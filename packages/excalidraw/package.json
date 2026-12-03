@@ -164,12 +164,12 @@
   },
   "scripts": {
     "gen:types": "rimraf ./types && tsc --project tsconfig-types.json",
-    "build:esm": "rimraf ./dist && node ../../scripts/buildPackage.js && yarn gen:types",
-    "pack": "yarn build:umd && yarn pack",
+    "build:esm": "rimraf ./dist && node ../../scripts/buildPackage.js && bun run gen:types",
+    "pack": "bun run build:umd && bun pm pack",
     "start": "node ../../scripts/buildExample.mjs && vite",
     "build:example": "node ../../scripts/buildExample.mjs",
-    "size": "yarn build:umd && size-limit",
-    "build:umd": "rimraf ./dist && cross-env NODE_ENV=production webpack --config webpack.prod.config.js && cross-env NODE_ENV=development webpack --config webpack.dev.config.js && yarn gen:types",
+    "size": "bun run build:umd && size-limit",
+    "build:umd": "rimraf ./dist && cross-env NODE_ENV=production webpack --config webpack.prod.config.js && cross-env NODE_ENV=development webpack --config webpack.dev.config.js && bun run gen:types",
     "prepublishOnly": "node ./scripts/ensure-npm-auth.cjs"
   }
 }

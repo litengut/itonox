@@ -3,6 +3,12 @@ import { Button } from "./components/ui/button";
 import { PromptInput } from "./components/ui/prompt-input";
 import type { PromptSubmission } from "./components/ui/prompt-input";
 import { Badge } from "./components/ui/badge";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarHeader,
+} from "./components/ui/sidebar";
 import { Bubble, BubbleContent } from "./components/ui/bubble";
 import {
   Message,
@@ -133,192 +139,210 @@ export function CodexDrawer({
   }, [running, started]);
 
   return (
-    <aside className="assistant" aria-label="Codex sidebar">
-      <header className="assistant-header">
-        <Sparkles size={16} aria-hidden="true" />
-        <h2>Codex</h2>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Close Codex"
-          onClick={onClose}
+    <Sidebar className="assistant" aria-label="Codex sidebar">
+      <SidebarHeader className="shrink-0 gap-1 border-b border-sidebar-border px-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="m-0 flex items-center gap-2 text-sm font-medium">
+            <Sparkles className="size-4" aria-hidden="true" />
+            Codex
+          </h2>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Close Codex"
+            onClick={onClose}
+          >
+            <X />
+          </Button>
+        </div>
+        <div
+          className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground"
+          title={note.title}
         >
-          <X size={17} />
-        </Button>
-      </header>
-      <div className="assistant-context" title={note.title}>
-        {contextIcon}
-        <span>{note.title}</span>
-        <Badge variant="secondary">
-          {note.kind === "canvas" ? "Canvas" : "Markdown"}
-        </Badge>
-      </div>
-      <MessageScrollerProvider autoScroll defaultScrollPosition="end">
-        <MessageScroller className="chat-thread">
-          <MessageScrollerViewport aria-label="Conversation">
-            <MessageScrollerContent className="chat-log">
-              {!messages.length && (
-                <Empty className="p-0 md:p-0">
-                  <EmptyHeader>
-                    <EmptyTitle>Work with this note</EmptyTitle>
-                    <EmptyDescription>
-                      Ask Codex to read, revise, or add to the open note.
-                    </EmptyDescription>
-                  </EmptyHeader>
-                  <div className="suggestions">
-                    {suggestions.map(([label, prompt]) => (
-                      <Button
-                        variant="outline"
-                        className="justify-between"
-                        key={label}
-                        type="button"
-                        disabled={blocked || running}
-                        onClick={() => {
-                          onDraft(prompt);
-                          input.current?.focus();
-                        }}
-                      >
-                        {label}
-                        <ArrowUp size={13} aria-hidden="true" />
-                      </Button>
-                    ))}
-                  </div>
-                </Empty>
-              )}
-              {messages.map((entry, index) => (
-                <MessageScrollerItem
-                  key={index}
-                  messageId={String(index)}
-                  scrollAnchor={entry.role === "You"}
-                >
-                  {entry.role === "Status" ? (
-                    <div>
-                      <TurnActivity entry={entry} />
-                      <p className="chat-status">{entry.text}</p>
+          <span className="flex shrink-0" aria-hidden="true">
+            {contextIcon}
+          </span>
+          <span className="flex-1 truncate">{note.title}</span>
+          <Badge variant="secondary">
+            {note.kind === "canvas" ? "Canvas" : "Markdown"}
+          </Badge>
+        </div>
+      </SidebarHeader>
+      <SidebarContent className="overflow-hidden">
+        <MessageScrollerProvider autoScroll defaultScrollPosition="end">
+          <MessageScroller className="chat-thread">
+            <MessageScrollerViewport
+              className="chat-viewport"
+              aria-label="Conversation"
+            >
+              <MessageScrollerContent className="chat-log">
+                {!messages.length && (
+                  <Empty className="p-0 md:p-0">
+                    <EmptyHeader>
+                      <EmptyTitle>Work with this note</EmptyTitle>
+                      <EmptyDescription>
+                        Ask Codex to read, revise, or add to the open note.
+                      </EmptyDescription>
+                    </EmptyHeader>
+                    <div className="suggestions">
+                      {suggestions.map(([label, prompt]) => (
+                        <Button
+                          variant="outline"
+                          className="justify-between"
+                          key={label}
+                          type="button"
+                          disabled={blocked || running}
+                          onClick={() => {
+                            onDraft(prompt);
+                            input.current?.focus();
+                          }}
+                        >
+                          {label}
+                          <ArrowUp size={13} aria-hidden="true" />
+                        </Button>
+                      ))}
                     </div>
-                  ) : (
-                    <Message
-                      align={entry.role === "You" ? "end" : "start"}
-                      className={
-                        entry.role === "You"
-                          ? "chat-message"
-                          : "chat-message markdown-content"
-                      }
-                    >
-                      <MessageContent>
-                        {entry.role === "You" ? (
-                          <Bubble variant="muted" align="end">
-                            <BubbleContent className="whitespace-pre-wrap">
-                              {entry.attachmentNames?.map(
-                                (name, attachmentIndex) => (
-                                  <Badge
-                                    variant="secondary"
-                                    key={attachmentIndex}
-                                  >
-                                    {name}
-                                  </Badge>
-                                ),
-                              )}
-                              <div>{entry.text}</div>
-                            </BubbleContent>
-                          </Bubble>
-                        ) : (
-                          <>
-                            <TurnActivity entry={entry} />
-                            <Markdown
-                              remarkPlugins={[remarkGfm]}
-                              components={{
-                                img: ({ alt }) => <span>{alt}</span>,
-                              }}
-                            >
-                              {entry.text}
-                            </Markdown>
-                            <MessageFooter className="text-xs text-muted-foreground [&_time]:tabular-nums">
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                title="Copy response"
-                                aria-label={
-                                  copied === index ? "Copied" : "Copy response"
-                                }
-                                onClick={async () => {
-                                  try {
-                                    await navigator.clipboard.writeText(
-                                      entry.text,
-                                    );
-                                    setCopied(index);
-                                    setCopyError(false);
-                                  } catch {
-                                    setCopyError(true);
-                                  }
-                                }}
-                              >
-                                {copied === index ? (
-                                  <Check size={14} />
-                                ) : (
-                                  <Copy size={14} />
+                  </Empty>
+                )}
+                {messages.map((entry, index) => (
+                  <MessageScrollerItem
+                    key={index}
+                    messageId={String(index)}
+                    scrollAnchor={entry.role === "You"}
+                  >
+                    {entry.role === "Status" ? (
+                      <div>
+                        <TurnActivity entry={entry} />
+                        <p className="chat-status">{entry.text}</p>
+                      </div>
+                    ) : (
+                      <Message
+                        align={entry.role === "You" ? "end" : "start"}
+                        className="chat-message"
+                      >
+                        <MessageContent className="gap-1">
+                          {entry.role === "You" ? (
+                            <Bubble variant="muted" align="end">
+                              <BubbleContent className="whitespace-pre-wrap">
+                                {entry.attachmentNames?.map(
+                                  (name, attachmentIndex) => (
+                                    <Badge
+                                      variant="secondary"
+                                      key={attachmentIndex}
+                                    >
+                                      {name}
+                                    </Badge>
+                                  ),
                                 )}
-                              </Button>
-                              {entry.createdAt !== undefined && (
-                                <time
-                                  dateTime={new Date(
-                                    entry.createdAt,
-                                  ).toISOString()}
+                                <div>{entry.text}</div>
+                              </BubbleContent>
+                            </Bubble>
+                          ) : (
+                            <>
+                              <TurnActivity entry={entry} />
+                              <div className="markdown-content">
+                                <Markdown
+                                  remarkPlugins={[remarkGfm]}
+                                  components={{
+                                    img: ({ alt }) => <span>{alt}</span>,
+                                  }}
                                 >
-                                  {new Date(entry.createdAt).toLocaleTimeString(
-                                    undefined,
-                                    { hour: "numeric", minute: "2-digit" },
+                                  {entry.text}
+                                </Markdown>
+                              </div>
+                              <MessageFooter className="gap-1 px-0 text-muted-foreground [&_time]:tabular-nums">
+                                <Button
+                                  variant="ghost"
+                                  size="icon-xs"
+                                  title="Copy response"
+                                  aria-label={
+                                    copied === index
+                                      ? "Copied"
+                                      : "Copy response"
+                                  }
+                                  onClick={async () => {
+                                    try {
+                                      await navigator.clipboard.writeText(
+                                        entry.text,
+                                      );
+                                      setCopied(index);
+                                      setCopyError(false);
+                                    } catch {
+                                      setCopyError(true);
+                                    }
+                                  }}
+                                >
+                                  {copied === index ? (
+                                    <Check size={14} />
+                                  ) : (
+                                    <Copy size={14} />
                                   )}
-                                </time>
-                              )}
-                            </MessageFooter>
-                          </>
-                        )}
-                      </MessageContent>
-                    </Message>
-                  )}
-                </MessageScrollerItem>
-              ))}
-              {copyError && (
-                <p className="chat-status" role="status">
-                  Could not copy the response.
-                </p>
-              )}
-              {running && (
-                <div className="turn-activity">
-                  <div className="chat-progress" role="status">
-                    {stopping ? "Stopping…" : "Working…"}
-                    {started !== undefined && clock >= started + 1000 && (
-                      <time aria-hidden="true">
-                        {formatDuration(clock - started)}
-                      </time>
+                                </Button>
+                                {entry.createdAt !== undefined && (
+                                  <time
+                                    dateTime={new Date(
+                                      entry.createdAt,
+                                    ).toISOString()}
+                                  >
+                                    {new Date(
+                                      entry.createdAt,
+                                    ).toLocaleTimeString(undefined, {
+                                      hour: "numeric",
+                                      minute: "2-digit",
+                                    })}
+                                  </time>
+                                )}
+                              </MessageFooter>
+                            </>
+                          )}
+                        </MessageContent>
+                      </Message>
+                    )}
+                  </MessageScrollerItem>
+                ))}
+                {copyError && (
+                  <p className="chat-status" role="status">
+                    Could not copy the response.
+                  </p>
+                )}
+                {running && (
+                  <div className="turn-activity">
+                    <div className="chat-progress" role="status">
+                      {stopping ? "Stopping…" : "Working…"}
+                      {started !== undefined && clock >= started + 1000 && (
+                        <time aria-hidden="true">
+                          {formatDuration(clock - started)}
+                        </time>
+                      )}
+                    </div>
+                    {activity && (
+                      <div className="chat-tool">
+                        <Terminal size={12} aria-hidden="true" />
+                        {activity}
+                      </div>
                     )}
                   </div>
-                  {activity && (
-                    <div className="chat-tool">
-                      <Terminal size={12} aria-hidden="true" />
-                      {activity}
-                    </div>
-                  )}
-                </div>
-              )}
-            </MessageScrollerContent>
-          </MessageScrollerViewport>
-          <MessageScrollerButton direction="end" size="sm">
-            <ArrowDown size={13} aria-hidden="true" /> Latest
-          </MessageScrollerButton>
-        </MessageScroller>
-      </MessageScrollerProvider>
-      <PromptInput
-        inputRef={input}
-        draft={draft}
-        onDraft={onDraft}
-        onSend={onSend}
-        onStop={onStop}
-        running={running}
-        stopping={stopping}
-        blocked={blocked}
-      />
-    </aside>
+                )}
+              </MessageScrollerContent>
+            </MessageScrollerViewport>
+            <MessageScrollerButton direction="end" size="sm">
+              <ArrowDown size={13} aria-hidden="true" /> Latest
+            </MessageScrollerButton>
+          </MessageScroller>
+        </MessageScrollerProvider>
+      </SidebarContent>
+      <SidebarFooter className="shrink-0 border-t border-sidebar-border p-3">
+        <PromptInput
+          inputRef={input}
+          draft={draft}
+          onDraft={onDraft}
+          onSend={onSend}
+          onStop={onStop}
+          running={running}
+          stopping={stopping}
+          blocked={blocked}
+        />
+      </SidebarFooter>
+    </Sidebar>
   );
 }

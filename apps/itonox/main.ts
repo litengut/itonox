@@ -1,14 +1,8 @@
-const {
-  app,
-  BrowserWindow,
-  ipcMain,
-  shell,
-  protocol,
-  net,
-} = require("electron");
-const { createLibrary } = require("./library.cjs");
-const path = require("node:path");
-const { pathToFileURL } = require("node:url");
+import { app, BrowserWindow, ipcMain, shell, protocol, net } from "electron";
+import { createLibrary } from "./library";
+import type { ItonoxBridge } from "./bridge";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -25,49 +19,64 @@ protocol.registerSchemesAsPrivileged([
 app.setName("Itonox");
 const library = createLibrary(app.getPath("userData"));
 let operations = Promise.resolve();
-function queue(operation) {
+function queue<T>(operation: () => Promise<T>) {
   const pending = operations.then(operation);
-  operations = pending.catch(() => {});
+  operations = pending.then(
+    () => {},
+    () => {},
+  );
   return pending;
 }
 ipcMain.handle("notes:load", () => queue(library.load));
-ipcMain.handle("notes:save", (_, notes) => queue(() => library.save(notes)));
-ipcMain.handle("notes:save-changes", (_, changes) =>
-  queue(() => library.saveChanges(changes)),
+ipcMain.handle("notes:save", (_, notes: Parameters<ItonoxBridge["save"]>[0]) =>
+  queue(() => library.save(notes)),
+);
+ipcMain.handle(
+  "notes:save-changes",
+  (_, changes: Parameters<ItonoxBridge["saveChanges"]>[0]) =>
+    queue(() => library.saveChanges(changes)),
 );
 ipcMain.handle("git:settings", () => queue(library.getSyncSettings));
-ipcMain.handle("git:configure", (_, settings) =>
-  queue(() => library.configure(settings)),
+ipcMain.handle(
+  "git:configure",
+  (_, settings: Parameters<ItonoxBridge["configureGit"]>[0]) =>
+    queue(() => library.configure(settings)),
 );
 ipcMain.handle("git:sync", () => queue(library.sync));
 
-const agentRuns = new Map();
+const agentRuns = new Map<number, AbortController>();
 
-ipcMain.handle("agent:run", async ({ sender }, request) => {
-  if (agentRuns.has(sender.id))
-    throw new Error("Codex already has a running request.");
-  const senderId = sender.id;
-  const controller = new AbortController();
-  const cancel = () => controller.abort();
-  agentRuns.set(senderId, controller);
-  sender.once("destroyed", cancel);
-  try {
-    const { runAssistant } = await import("./agent.mjs");
-    return await runAssistant(sender, request, controller.signal);
-  } catch (error) {
-    if (controller.signal.aborted) return { stopped: true };
-    throw error;
-  } finally {
-    sender.removeListener("destroyed", cancel);
-    agentRuns.delete(senderId);
-  }
-});
+ipcMain.handle(
+  "agent:run",
+  async ({ sender }, request: Parameters<ItonoxBridge["agent"]>[0]) => {
+    if (agentRuns.has(sender.id))
+      throw new Error("Codex already has a running request.");
+    const senderId = sender.id;
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    agentRuns.set(senderId, controller);
+    sender.once("destroyed", cancel);
+    try {
+      const { runAssistant } = await import("./agent");
+      return await runAssistant(sender, request, controller.signal);
+    } catch (error) {
+      if (controller.signal.aborted) return { stopped: true };
+      throw error;
+    } finally {
+      sender.removeListener("destroyed", cancel);
+      agentRuns.delete(senderId);
+    }
+  },
+);
 
 ipcMain.on("agent:stop", ({ sender }) => agentRuns.get(sender.id)?.abort());
-ipcMain.handle("agent:index", async (_, notes) => {
-  const { indexNotes } = await import("./agent.mjs");
-  return indexNotes(notes);
-});
+ipcMain.handle(
+  "agent:index",
+  async (_, notes: Parameters<ItonoxBridge["index"]>[0]) => {
+    const { indexNotes } = await import("./agent");
+    return indexNotes(notes);
+  },
+);
 
 function open() {
   const window = new BrowserWindow({
@@ -81,7 +90,7 @@ function open() {
       trafficLightPosition: { x: 12, y: 9 },
     }),
     webPreferences: {
-      preload: path.join(__dirname, "preload.cjs"),
+      preload: path.join(import.meta.dirname, "preload.cjs"),
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
@@ -108,7 +117,7 @@ function open() {
 }
 
 app.whenReady().then(() => {
-  const dist = path.resolve(__dirname, "dist");
+  const dist = path.resolve(import.meta.dirname, "../renderer");
   protocol.handle("itonox", (request) => {
     const url = new URL(request.url);
     const file = path.resolve(dist, "." + decodeURIComponent(url.pathname));

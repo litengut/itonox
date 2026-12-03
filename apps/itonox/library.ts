@@ -1,26 +1,28 @@
-const fs = require("node:fs/promises");
-const path = require("node:path");
-const { execFile } = require("node:child_process");
-const { promisify } = require("node:util");
+import fs from "node:fs/promises";
+import path from "node:path";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import type { GitSettings, NoteChanges } from "./bridge";
+import { noteDateKey, type Note } from "./src/notes";
 
 const exec = promisify(execFile);
-const filename = (id) => encodeURIComponent(id) + ".json";
+const filename = (id: string) => encodeURIComponent(id) + ".json";
 
-async function readOptional(file) {
+async function readOptional(file: string) {
   try {
     return await fs.readFile(file, "utf8");
   } catch (error) {
-    if (error.code === "ENOENT") return null;
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw error;
   }
 }
 
-async function writeAtomic(file, text) {
+async function writeAtomic(file: string, text: string) {
   await fs.writeFile(file + ".tmp", text, { mode: 0o600 });
   await fs.rename(file + ".tmp", file);
 }
 
-function decodeNote(text, name) {
+function decodeNote(text: string, name: string): Note {
   let note;
   try {
     note = JSON.parse(text);
@@ -41,10 +43,16 @@ function decodeNote(text, name) {
   ) {
     throw new Error(`Invalid Itonox note: ${name}`);
   }
+  if (
+    typeof note.creationDate !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(note.creationDate)
+  ) {
+    note.creationDate = noteDateKey(note.updated);
+  }
   return note;
 }
 
-function createLibrary(userData) {
+export function createLibrary(userData: string) {
   const repository = path.join(userData, "library");
   const directory = path.join(repository, "notes");
   const migration = path.join(userData, "library-migrated");
@@ -83,7 +91,7 @@ function createLibrary(userData) {
     return notes;
   }
 
-  async function save(notes) {
+  async function save(notes: Note[]) {
     const current = await load();
     const byId = new Map(current.map((note) => [note.id, note]));
     for (const note of notes) {
@@ -100,7 +108,7 @@ function createLibrary(userData) {
       await fs.unlink(path.join(directory, filename(id)));
   }
 
-  async function saveChanges({ upserts, removed }) {
+  async function saveChanges({ upserts, removed }: NoteChanges) {
     await initialize();
     for (const note of upserts) {
       await writeAtomic(
@@ -113,7 +121,7 @@ function createLibrary(userData) {
     }
   }
 
-  async function git(...args) {
+  async function git(...args: string[]) {
     try {
       const { stdout } = await exec(
         "git",
@@ -126,7 +134,12 @@ function createLibrary(userData) {
         },
       );
       return stdout.trimEnd();
-    } catch (error) {
+    } catch (cause) {
+      const error = cause as NodeJS.ErrnoException & {
+        killed?: boolean;
+        stderr?: string;
+        stdout?: string;
+      };
       if (error.code === "ENOENT")
         throw new Error("Install Git to sync your library.");
       if (error.killed)
@@ -138,12 +151,12 @@ function createLibrary(userData) {
     }
   }
 
-  async function getSyncSettings() {
+  async function getSyncSettings(): Promise<GitSettings> {
     const saved = await readOptional(settings);
     return saved ? JSON.parse(saved) : { remote: "", branch: "main" };
   }
 
-  async function configure({ remote, branch }) {
+  async function configure({ remote, branch }: GitSettings) {
     const next = { remote: remote.trim(), branch: branch.trim() };
     if (
       next.remote &&
@@ -259,5 +272,3 @@ function createLibrary(userData) {
 
   return { load, save, saveChanges, getSyncSettings, configure, sync };
 }
-
-module.exports = { createLibrary };

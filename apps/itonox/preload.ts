@@ -1,6 +1,7 @@
-const { contextBridge, ipcRenderer } = require("electron");
+import { contextBridge, ipcRenderer } from "electron";
+import type { ItonoxBridge } from "./bridge";
 
-contextBridge.exposeInMainWorld("itonox", {
+const bridge: ItonoxBridge = {
   load: () => ipcRenderer.invoke("notes:load"),
   save: (notes) => ipcRenderer.invoke("notes:save", notes),
   saveChanges: (changes) => ipcRenderer.invoke("notes:save-changes", changes),
@@ -10,7 +11,10 @@ contextBridge.exposeInMainWorld("itonox", {
   stopAgent: () => ipcRenderer.send("agent:stop"),
   agent: (request) => ipcRenderer.invoke("agent:run", request),
   index: (notes) => ipcRenderer.invoke("agent:index", notes),
-  onTool: (listener) =>
-    ipcRenderer.on("agent:tool", (_, call) => listener(call)),
+  onTool: (listener) => {
+    ipcRenderer.on("agent:tool", (_, call) => listener(call));
+  },
   reply: (reply) => ipcRenderer.send("agent:reply", reply),
-});
+};
+
+contextBridge.exposeInMainWorld("itonox", bridge);

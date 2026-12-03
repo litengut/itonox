@@ -1,14 +1,20 @@
-diff --git a/node_modules/mathjax-full/js/input/asciimath/mathjax2/input/AsciiMath.js b/node_modules/mathjax-full/js/input/asciimath/mathjax2/input/AsciiMath.js
-index 41f6a1f..25096c6 100644
---- a/node_modules/mathjax-full/js/input/asciimath/mathjax2/input/AsciiMath.js
-+++ b/node_modules/mathjax-full/js/input/asciimath/mathjax2/input/AsciiMath.js
-@@ -1,4 +1,4 @@
+diff --git a/js/input/asciimath/mathjax2/input/AsciiMath.js b/js/input/asciimath/mathjax2/input/AsciiMath.js
+--- a/js/input/asciimath/mathjax2/input/AsciiMath.js
++++ b/js/input/asciimath/mathjax2/input/AsciiMath.js
+@@ -1,39 +1,42 @@
 -MathJax = Object.assign(global.MathJax || {}, require("../legacy/MathJax.js").MathJax);
 +window.MathJax = Object.assign(window.MathJax || {}, require("../legacy/MathJax.js").MathJax);
  
  //
  //  Load component-based configuration, if any
-@@ -13,11 +13,13 @@ MathJax.Ajax.Preloading(
+ //
+ if (MathJax.config && MathJax.config.asciimath) {
+   MathJax.Hub.Config({AsciiMath: MathJax.config.asciimath});
+ }
+ 
+ MathJax.Ajax.Preloading(
+   "[MathJax]/jax/input/AsciiMath/config.js",
+   "[MathJax]/jax/input/AsciiMath/jax.js",
    "[MathJax]/jax/element/mml/jax.js"
  );
  
@@ -26,15 +32,27 @@ index 41f6a1f..25096c6 100644
  
  var MmlFactory = require("../../../../core/MmlTree/MmlFactory.js").MmlFactory;
  var factory = new MmlFactory();
-@@ -37,3 +38,4 @@ exports.LegacyAsciiMath = {
+ 
+ exports.LegacyAsciiMath = {
+   Compile: function (am,display) {
+     var script = {
+       type: "math/asciimath",
+       innerText: am,
+       MathJax: {}
+     };
+     var node = MathJax.InputJax.AsciiMath.Translate(script).root.toMmlNode(factory);
+     node.setInheritedAttributes({}, display, 0, false);
+     return node;
+   },
+   Translate: function (am,display) {
      return this.Compile(am,display);
    }
  };
 +})();
-diff --git a/node_modules/mathjax-full/js/input/asciimath/mathjax2/legacy/MathJax.js b/node_modules/mathjax-full/js/input/asciimath/mathjax2/legacy/MathJax.js
+diff --git a/js/input/asciimath/mathjax2/legacy/MathJax.js b/js/input/asciimath/mathjax2/legacy/MathJax.js
 index 903ede2..504ae4f 100644
---- a/node_modules/mathjax-full/js/input/asciimath/mathjax2/legacy/MathJax.js
-+++ b/node_modules/mathjax-full/js/input/asciimath/mathjax2/legacy/MathJax.js
+--- a/js/input/asciimath/mathjax2/legacy/MathJax.js
++++ b/js/input/asciimath/mathjax2/legacy/MathJax.js
 @@ -19,7 +19,7 @@ exports.MathJax = MathJax;
      return obj;
    };
@@ -71,10 +89,10 @@ index 903ede2..504ae4f 100644
      for (var id in CALLBACK.prototype) {
        if (CALLBACK.prototype.hasOwnProperty(id)) {
          if (typeof(data[id]) !== 'undefined') {cb[id] = data[id]}
-diff --git a/node_modules/mathjax-full/js/input/asciimath/mathjax2/legacy/jax/element/mml/jax.js b/node_modules/mathjax-full/js/input/asciimath/mathjax2/legacy/jax/element/mml/jax.js
+diff --git a/js/input/asciimath/mathjax2/legacy/jax/element/mml/jax.js b/js/input/asciimath/mathjax2/legacy/jax/element/mml/jax.js
 index 96fb918..473aca1 100644
---- a/node_modules/mathjax-full/js/input/asciimath/mathjax2/legacy/jax/element/mml/jax.js
-+++ b/node_modules/mathjax-full/js/input/asciimath/mathjax2/legacy/jax/element/mml/jax.js
+--- a/js/input/asciimath/mathjax2/legacy/jax/element/mml/jax.js
++++ b/js/input/asciimath/mathjax2/legacy/jax/element/mml/jax.js
 @@ -813,9 +813,9 @@ MathJax.ElementJax.mml.Augment({
        if (!(this.isEmbellished()) || typeof(this.core) === "undefined") {return this}
        return this.data[this.core].CoreMO();

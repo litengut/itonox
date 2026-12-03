@@ -15,20 +15,23 @@ export type Note = {
   title: string;
   kind: "canvas" | "markdown";
   updated: number;
+  creationDate?: string;
   markdown: string;
   tags?: string[];
   elements: readonly ExcalidrawElement[];
   files: BinaryFiles;
   conversation?: { threadId?: string; messages: ChatMessage[] };
-  ai?: { fingerprint: string; terms: string };
+  ai?: { fingerprint: string; terms: string; summary?: string };
 };
 
 export function newNote(kind: Note["kind"], title: string): Note {
+  const now = Date.now();
   return {
     id: crypto.randomUUID(),
     title,
     kind,
-    updated: Date.now(),
+    updated: now,
+    creationDate: noteDateKey(now),
     markdown: "",
     elements: [],
     files: {},
@@ -86,11 +89,50 @@ export function indexInput(note: Note) {
   };
 }
 
+export function noteSummary(note: Note) {
+  return note.ai?.fingerprint === indexInput(note).fingerprint
+    ? note.ai.summary
+    : undefined;
+}
+
+export function parseTags(value: string) {
+  return [
+    ...new Set(
+      value
+        .split(",")
+        .map((tag) =>
+          tag
+            .trim()
+            .replace(/^#+/, "")
+            .trim()
+            .toLowerCase()
+            .replace(/\s+/g, "-"),
+        )
+        .filter(Boolean),
+    ),
+  ];
+}
+
+export function noteDateKey(timestamp: number) {
+  const date = new Date(timestamp);
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, "0"),
+    String(date.getDate()).padStart(2, "0"),
+  ].join("-");
+}
+
+export function noteCreationDate(note: Note) {
+  return note.creationDate ?? noteDateKey(note.updated);
+}
+
 export function searchNotes(notes: Note[], query: string) {
   const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
   return notes
     .flatMap((note) => {
       if (!words.length) return [{ note, match: undefined, score: 0 }];
+      const tags = note.tags ?? [];
+      const date = noteCreationDate(note);
       const title = note.title.toLowerCase();
       const body = source(note).toLowerCase();
       const ai =
@@ -98,10 +140,16 @@ export function searchNotes(notes: Note[], query: string) {
           ? note.ai.terms.toLowerCase()
           : "";
       if (
-        !words.every(
-          (word) =>
-            title.includes(word) || body.includes(word) || ai.includes(word),
-        )
+        !words.every((word) => {
+          if (word.startsWith("#")) return tags.includes(word.slice(1));
+          if (word.startsWith("date:")) return date === word.slice(5);
+          return (
+            tags.some((tag) => tag.includes(word)) ||
+            title.includes(word) ||
+            body.includes(word) ||
+            ai.includes(word)
+          );
+        })
       )
         return [];
       const match = note.elements.find(

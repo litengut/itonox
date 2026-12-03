@@ -4,13 +4,14 @@ Itonox is an Electron notebook built around editable Excalidraw canvases, with s
 
 ## Run locally
 
-Use Node.js 22 or later and Yarn Classic to install the monorepo dependencies. Use Bun to build and launch Itonox. Electron runs the desktop window.
+Use Node.js 22 or later and Bun to install dependencies, build, and launch Itonox. Electron runs the desktop window.
 
 ```sh
-yarn install
-bun run build:itonox
-bun run start:itonox
+bun install
+bun run dev
 ```
+
+Use `bun run build` to build without launching, `bun run start` to launch an existing build, and `bun run typecheck` to check the desktop app.
 
 Itonox opens to **All notes**, a flat grid with drawing previews for canvases and text previews for Markdown notes. Open a note to use the full window. Open the command palette with **⌘K** on macOS or **Ctrl+K** on Windows and Linux to return to **All notes**, rename the current note, find notes, jump to matching canvas elements, or switch canvas tools. Itonox saves notes in Electron’s local user-data directory.
 
@@ -26,6 +27,6 @@ To sync, create an empty Git repository or choose a dedicated branch that contai
 
 ## Source
 
-The monorepo includes the normal Excalidraw editor and web workspace from the user's `excalidraw-math/excalidraw-zsviczian` snapshot at parent commit `bf3fc5a`. Itonox consumes the editor directly from workspace source. The standalone PDF port lives in `packages/itonox-pdf` and follows the page rendering and import workflow in Obsidian Excalidraw's `EmbeddedFileLoader` and `InsertPDFModal`.
+The monorepo includes the normal Excalidraw editor from the user's `excalidraw-math/excalidraw-zsviczian` snapshot at parent commit `bf3fc5a`. Itonox consumes the editor directly from workspace source. The standalone PDF port lives in `packages/itonox-pdf` and follows the page rendering and import workflow in Obsidian Excalidraw's `EmbeddedFileLoader` and `InsertPDFModal`.
 
 One-node integration is reserved for a future pass.

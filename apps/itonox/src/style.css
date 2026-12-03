@@ -225,8 +225,8 @@
 }
 
 .note-card {
-  position: relative;
   min-width: 0;
+  cursor: pointer;
 }
 
 .note-card:has(.drawing-preview) {
@@ -235,12 +235,6 @@
 
 .note-card-action {
   @apply inline-flex h-auto max-w-full justify-start p-0 text-left text-inherit;
-}
-
-.note-card-action::after {
-  content: "";
-  position: absolute;
-  inset: 0;
 }
 
 .drawing-preview {
@@ -266,42 +260,50 @@
 }
 
 .assistant {
-  display: flex;
-  flex: 0 0 clamp(280px, 30vw, 390px);
-  flex-direction: column;
-  min-width: 0;
+  --sidebar-width: clamp(280px, 32vw, 400px);
+  flex-shrink: 0;
+  max-width: 75%;
   min-height: 0;
-  overflow: hidden;
-  border-left: 1px solid var(--border);
+  box-sizing: border-box;
+  border-left: 1px solid var(--sidebar-border);
 }
 
-.assistant-header,
-.assistant-context {
-  @apply flex items-center gap-2 px-3 py-1.5;
+/* Keep Excalidraw's viewport the same size when the Codex panel opens. */
+.workbench:has(> .main > .canvas) {
+  position: relative;
+  isolation: isolate;
 }
 
-.assistant-header h2 {
-  @apply m-0 flex-1 text-sm font-medium;
+.workbench:has(> .main > .canvas) > .main {
+  isolation: isolate;
 }
 
-.assistant-context {
-  @apply border-y border-solid border-border text-sm text-muted-foreground;
+.workbench:has(> .main > .canvas) > .assistant {
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: 1;
+  height: auto;
 }
 
-.assistant-context > :nth-child(2) {
-  @apply flex-1 truncate;
-}
-
-.assistant-context > svg {
-  flex: none;
+@media (max-width: 1350px) {
+  /* Leave the toolbar and its hint clear where they overlap the panel. */
+  .workbench:has(> .main > .canvas) > .assistant {
+    top: 6rem;
+    border-top: 1px solid var(--sidebar-border);
+  }
 }
 
 .chat-thread {
   flex: 1;
 }
 
+.chat-viewport {
+  scrollbar-width: thin;
+  scrollbar-color: var(--sidebar-border) transparent;
+}
+
 .chat-log {
-  @apply p-4;
+  @apply gap-4 p-3;
   box-sizing: border-box;
 }
 
@@ -313,8 +315,12 @@
   @apply text-sm leading-relaxed wrap-anywhere;
 }
 
-.chat-message p {
-  margin-block: 0.5em;
+.chat-message .markdown-content > :first-child {
+  margin-top: 0;
+}
+
+.chat-message .markdown-content > :last-child {
+  margin-bottom: 0;
 }
 
 .chat-message pre {
@@ -334,16 +340,12 @@
   @apply text-xs text-muted-foreground;
 }
 
-.turn-activity {
-  @apply mb-2 border-b border-solid border-border pb-2;
-}
-
 .turn-activity [aria-expanded="true"] svg {
   transform: rotate(90deg);
 }
 
 .turn-activity ul {
-  @apply mt-1 list-none pl-3;
+  @apply my-1 grid list-none gap-1 pl-2;
 }
 
 .turn-activity li,
@@ -357,7 +359,7 @@
 }
 
 .composer {
-  @apply m-3;
+  @apply w-full min-w-0;
 }
 
 .composer textarea {

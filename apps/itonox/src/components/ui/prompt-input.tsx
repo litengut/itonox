@@ -131,6 +131,7 @@ export function PromptInput({
           </ul>
         )}
         <InputGroupTextarea
+          className="min-h-12"
           ref={inputRef}
           aria-label="Prompt Codex"
           placeholder="Ask about this note…"

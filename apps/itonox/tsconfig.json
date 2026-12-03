@@ -1,6 +1,7 @@
 {
   "extends": "../../tsconfig.json",
   "compilerOptions": {
+    "allowJs": false,
     "moduleResolution": "bundler",
     "types": ["node", "vite/client"],
     "paths": {
@@ -19,5 +20,5 @@
       "browser-fs-access": ["./node_modules/browser-fs-access/index.d.ts"]
     }
   },
-  "include": ["src", "../../packages/excalidraw/global.d.ts", "../../packages/excalidraw/css.d.ts", "vite.config.ts"]
+  "include": ["src", "../../packages/excalidraw/global.d.ts", "../../packages/excalidraw/css.d.ts", "*.ts"]
 }

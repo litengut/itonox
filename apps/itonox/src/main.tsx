@@ -40,7 +40,6 @@ import {
   Card,
   CardAction,
   CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle,
 } from "./components/ui/card";
@@ -48,6 +47,7 @@ import {
   ArrowDownToLine,
   Command as CommandIcon,
   FileText,
+  Tags,
   GitBranch,
   RefreshCw,
   LayoutGrid,
@@ -88,6 +88,9 @@ import {
   elementText,
   indexInput,
   newNote,
+  noteCreationDate,
+  noteSummary,
+  parseTags,
   preview,
   searchNotes,
 } from "./notes";
@@ -101,9 +104,9 @@ import "@excalidraw/excalidraw/css/styles.scss";
 import "./theme.css";
 import "./style.css";
 
-type GitSettings = { remote: string; branch: string };
+import type { GitSettings } from "../bridge";
+import type { ToolCall } from "../agent";
 
-type ToolCall = { id: string; name: string; args: any; noteId: string };
 type Form = {
   title: string;
   label: string;
@@ -123,35 +126,6 @@ type LayoutCommand = {
 const isMac = navigator.platform.startsWith("Mac");
 const shortcutLabel = (shortcut: string) =>
   isMac ? `⌘${shortcut.replace("Shift+", "⇧")}` : `Ctrl+${shortcut}`;
-
-declare global {
-  interface Window {
-    itonox: {
-      load: () => Promise<Note[]>;
-      save: (notes: Note[]) => Promise<void>;
-      saveChanges: (changes: {
-        upserts: Note[];
-        removed: string[];
-      }) => Promise<void>;
-      gitSettings: () => Promise<GitSettings>;
-      configureGit: (settings: GitSettings) => Promise<GitSettings>;
-      syncGit: () => Promise<{ notes: Note[]; message: string }>;
-      agent: (request: {
-        prompt: string;
-        attachments?: PromptSubmission["attachments"];
-        effort?: PromptSubmission["effort"];
-        threadId?: string;
-        noteId: string;
-      }) => Promise<{ text: string; threadId: string } | { stopped: true }>;
-      stopAgent: () => void;
-      index: (
-        notes: ReturnType<typeof indexInput>[],
-      ) => Promise<{ id: string; terms: string }[]>;
-      onTool: (listener: (call: ToolCall) => void) => void;
-      reply: (reply: { id: string; result?: unknown; error?: string }) => void;
-    };
-  }
-}
 
 type Appearance = "light" | "dark";
 const categoryKey = "itonox-sidebar-categories";
@@ -366,6 +340,16 @@ function App() {
     setTabIds((ids) => ids.filter((tabId) => tabId !== id));
   }
 
+  function moveTab(id: string, targetId: string, after: boolean) {
+    if (id === targetId) return;
+    setTabIds((ids) => {
+      if (!ids.includes(id) || !ids.includes(targetId)) return ids;
+      const next = ids.filter((tabId) => tabId !== id);
+      next.splice(next.indexOf(targetId) + Number(after), 0, id);
+      return next.every((tabId, index) => ids[index] === tabId) ? ids : next;
+    });
+  }
+
   function reopenTab() {
     const index = closedTabs.current.findIndex(
       (id) => notesById.has(id) && !tabIds.includes(id),
@@ -378,7 +362,7 @@ function App() {
 
   function addCategory() {
     ask({
-      title: "Add tag category",
+      title: "Add tag",
       label: "Tag name",
       value: "",
       confirm: (value) => {
@@ -411,6 +395,15 @@ function App() {
           : [...tags, tag],
         updated: Date.now(),
       };
+    });
+  }
+
+  function tagNote(id: string, tag: string) {
+    update(id, (item) => {
+      const tags = item.tags ?? [];
+      return tags.includes(tag)
+        ? item
+        : { ...item, tags: [...tags, tag], updated: Date.now() };
     });
   }
 
@@ -584,12 +577,16 @@ function App() {
 
   function addElements(
     instance: ExcalidrawImperativeAPI,
-    value: NonNullable<Parameters<typeof convertToExcalidrawElements>[0]>,
+    value: Extract<ToolCall, { name: "add_elements" }>["args"]["elements"],
   ) {
-    const skeletons = value.map((element) =>
-      element.type !== "text" && element.backgroundColor
-        ? { ...element, fillStyle: "solid" as const }
-        : element,
+    const skeletons = value.map(({ type, text, ...element }) =>
+      type === "text"
+        ? { ...element, type, text: text ?? "" }
+        : {
+            ...element,
+            type,
+            fillStyle: element.backgroundColor ? ("solid" as const) : undefined,
+          },
     );
     const elementsMap = instance.getSceneElementsMapIncludingDeleted();
     const elements = convertToExcalidrawElements(skeletons).map((element) => {
@@ -794,15 +791,18 @@ function App() {
     }
   }
 
-  async function buildIndex() {
+  async function buildIndex(noteId?: string) {
     if (indexing || busy) return;
     const input = currentNotes.current
-      .map(indexInput)
-      .filter(
-        (item) =>
-          currentNotes.current.find((entry) => entry.id === item.id)?.ai
-            ?.fingerprint !== item.fingerprint,
-      );
+      .filter((item) => !noteId || item.id === noteId)
+      .flatMap((note) => {
+        const input = indexInput(note);
+        return noteId ||
+          note.ai?.fingerprint !== input.fingerprint ||
+          note.ai.summary === undefined
+          ? [input]
+          : [];
+      });
     if (!input.length) {
       setMessage("The Codex index is up to date.");
       return;
@@ -818,11 +818,17 @@ function App() {
             return item;
           return {
             ...item,
-            ai: { fingerprint: original.fingerprint, terms: result.terms },
+            ai: {
+              fingerprint: original.fingerprint,
+              terms: result.terms,
+              summary: result.summary.trim(),
+            },
           };
         }),
       );
-      setMessage(`Indexed ${generated.length} notes with Codex.`);
+      setMessage(
+        `Updated AI summaries and search for ${generated.length} notes.`,
+      );
     } catch (error) {
       setMessage(String(error));
     } finally {
@@ -929,7 +935,7 @@ function App() {
       run: () => setShowSidebar(!showSidebar),
     },
     {
-      label: "Add tag category",
+      label: "Add tag",
       icon: Plus,
       shortcut: "Shift+A",
       run: addCategory,
@@ -976,7 +982,7 @@ function App() {
       run: () => fileInput.current?.click(),
     },
     {
-      label: "Index notes with Codex",
+      label: "Index and summarize notes with Codex",
       icon: Search,
       run: () => void buildIndex(),
     },
@@ -994,6 +1000,24 @@ function App() {
         icon: Sparkles,
         shortcut: "Shift+J",
         run: () => setShowCodex(!showCodex),
+      },
+      {
+        label: "Generate AI summary",
+        icon: Sparkles,
+        run: () => void buildIndex(note.id),
+      },
+      {
+        label: "Edit note tags",
+        icon: Tags,
+        run: () =>
+          ask({
+            title: "Edit tags",
+            label: "Tags",
+            detail: "Separate tags with commas. Leave blank to clear them.",
+            value: (note.tags ?? []).join(", "),
+            confirm: (value) =>
+              update(note.id, (item) => ({ ...item, tags: parseTags(value) })),
+          }),
       },
       {
         label: "Rename note",
@@ -1310,6 +1334,8 @@ function App() {
               ready={ready}
               onOpen={open}
               onClose={closeTab}
+              onMoveTab={moveTab}
+              onTagNote={tagNote}
               onGrid={() => open(null)}
               onCreate={() => create("canvas")}
               onAddCategory={addCategory}
@@ -1466,7 +1492,19 @@ function App() {
                 )}
                 <div className="note-grid">
                   {overviewResults.map(({ note: item, match }) => (
-                    <Card className="note-card" key={item.id}>
+                    <Card
+                      className="note-card"
+                      key={item.id}
+                      onClick={(event) => {
+                        if (
+                          event.target instanceof Element &&
+                          event.target.closest("button")
+                        ) {
+                          return;
+                        }
+                        open(item.id, filter ? match?.id : undefined);
+                      }}
+                    >
                       {item.kind === "canvas" && (
                         <DrawingPreview
                           key={appearance}
@@ -1494,25 +1532,45 @@ function App() {
                           </Badge>
                         </CardAction>
                         <CardDescription className="line-clamp-2 wrap-anywhere">
-                          {preview(item) ||
+                          {noteSummary(item) ||
+                            preview(item) ||
                             (item.kind === "canvas" &&
                             item.elements.some((element) => !element.isDeleted)
                               ? "Canvas drawing"
                               : "Empty note")}
                         </CardDescription>
+                        <div className="col-span-full flex flex-wrap items-center gap-1.5">
+                          {(item.tags ?? []).map((tag) => (
+                            <Badge
+                              key={tag}
+                              variant="secondary"
+                              render={<button type="button" />}
+                              aria-pressed={filter === `#${tag}`}
+                              onClick={() =>
+                                setFilter(filter === `#${tag}` ? "" : `#${tag}`)
+                              }
+                            >
+                              #{tag}
+                            </Badge>
+                          ))}
+                          <Badge
+                            variant="outline"
+                            render={<button type="button" />}
+                            aria-label={`Filter by creation date ${noteCreationDate(item)}`}
+                            aria-pressed={
+                              filter === `date:${noteCreationDate(item)}`
+                            }
+                            onClick={() => {
+                              const query = `date:${noteCreationDate(item)}`;
+                              setFilter(filter === query ? "" : query);
+                            }}
+                          >
+                            <time dateTime={noteCreationDate(item)}>
+                              {noteCreationDate(item)}
+                            </time>
+                          </Badge>
+                        </div>
                       </CardHeader>
-                      <CardFooter>
-                        <time dateTime={new Date(item.updated).toISOString()}>
-                          {new Date(item.updated).toLocaleDateString(
-                            undefined,
-                            {
-                              month: "short",
-                              day: "numeric",
-                              year: "numeric",
-                            },
-                          )}
-                        </time>
-                      </CardFooter>
                     </Card>
                   ))}
                 </div>

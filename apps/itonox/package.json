@@ -4,11 +4,12 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "main": "main.cjs",
+  "main": "dist/desktop/main.js",
   "scripts": {
-    "dev": "vite build && bun start.cjs",
-    "build": "vite build",
-    "start": "bun start.cjs",
+    "install:electron": "bun -e 'await import(require.resolve(\"electron/install.js\"))'",
+    "dev": "bun run build && bun run start",
+    "build": "vite build && bun build main.ts --target=node --packages=external --outfile=dist/desktop/main.js && bun build preload.ts --target=node --packages=external --format=cjs --outfile=dist/desktop/preload.cjs",
+    "start": "bun start.ts",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {

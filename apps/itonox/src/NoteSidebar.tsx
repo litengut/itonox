@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import {
   BookOpen,
   Briefcase,
@@ -34,7 +34,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "./components/ui/dialog";
-import type { Note } from "./notes";
+import { noteCreationDate, type Note } from "./notes";
 
 export const tagColors = {
   Sky: "bg-sky-500",
@@ -93,6 +93,32 @@ type Props = {
   onToggleTag: (tag: string) => void;
 };
 
+function CategoryNote({
+  item,
+  selected,
+  onOpen,
+}: {
+  item: Note;
+  selected: boolean;
+  onOpen: Props["onOpen"];
+}) {
+  const Icon = item.kind === "canvas" ? PenLine : FileText;
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      className="note-category-item"
+      aria-current={selected ? "page" : undefined}
+      title={item.title}
+      onClick={() => onOpen(item.id)}
+    >
+      <Icon size={13} aria-hidden="true" />
+      <span>{item.title}</span>
+    </Button>
+  );
+}
+
 export function NoteSidebar({
   tabs,
   notes,
@@ -113,6 +139,17 @@ export function NoteSidebar({
 }: Props) {
   const activeTab = useRef<HTMLDivElement>(null);
   const editing = categories.find(({ tag }) => tag === editingTag);
+
+  const dateGroups = useMemo(() => {
+    const groups = new Map<string, Note[]>();
+    for (const item of [...notes].sort((a, b) => b.updated - a.updated)) {
+      const date = noteCreationDate(item);
+      const group = groups.get(date);
+      if (group) group.push(item);
+      else groups.set(date, [item]);
+    }
+    return [...groups].sort(([a], [b]) => b.localeCompare(a));
+  }, [notes]);
 
   useEffect(() => {
     activeTab.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -208,9 +245,60 @@ export function NoteSidebar({
           </Button>
         </div>
         <div className="note-categories">
-          {categories.length === 0 && (
-            <p className="note-sidebar-hint">Add a tag to group notes here.</p>
-          )}
+          <Collapsible>
+            <div className="note-category-row">
+              <CalendarDays
+                size={16}
+                className="shrink-0 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <CollapsibleTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="note-category-trigger"
+                  />
+                }
+              >
+                <span>Dates</span>
+                <ChevronRight size={14} aria-hidden="true" />
+              </CollapsibleTrigger>
+            </div>
+            <CollapsibleContent className="note-category-items">
+              {dateGroups.map(([date, items]) => (
+                <Collapsible key={date}>
+                  <div className="note-category-row">
+                    <CollapsibleTrigger
+                      render={
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="note-category-trigger"
+                        />
+                      }
+                    >
+                      <time dateTime={date}>{date}</time>
+                      <ChevronRight size={14} aria-hidden="true" />
+                    </CollapsibleTrigger>
+                  </div>
+                  <CollapsibleContent className="note-category-items">
+                    {items.map((item) => (
+                      <CategoryNote
+                        key={item.id}
+                        item={item}
+                        selected={item.id === active?.id}
+                        onOpen={onOpen}
+                      />
+                    ))}
+                  </CollapsibleContent>
+                </Collapsible>
+              ))}
+              {dateGroups.length === 0 && (
+                <p className="note-sidebar-hint">No notes yet.</p>
+              )}
+            </CollapsibleContent>
+          </Collapsible>
           {categories.map(({ tag, color, icon }) => {
             const Icon = tagIcons[icon];
             const tagged = notes
@@ -259,26 +347,14 @@ export function NoteSidebar({
                   </Button>
                 </div>
                 <CollapsibleContent className="note-category-items">
-                  {tagged.map((item) => {
-                    const Icon = item.kind === "canvas" ? PenLine : FileText;
-                    return (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="note-category-item"
-                        key={item.id}
-                        aria-current={
-                          item.id === active?.id ? "page" : undefined
-                        }
-                        title={item.title}
-                        onClick={() => onOpen(item.id)}
-                      >
-                        <Icon size={13} aria-hidden="true" />
-                        <span>{item.title}</span>
-                      </Button>
-                    );
-                  })}
+                  {tagged.map((item) => (
+                    <CategoryNote
+                      key={item.id}
+                      item={item}
+                      selected={item.id === active?.id}
+                      onOpen={onOpen}
+                    />
+                  ))}
                   {tagged.length === 0 && (
                     <p className="note-sidebar-hint">
                       No notes with this tag yet.

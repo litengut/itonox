@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 import { defineConfig } from "vite";
+import tailwindcss from "@tailwindcss/postcss";
 import react from "@vitejs/plugin-react";
 
 const packages = resolve(__dirname, "../../packages");
@@ -29,5 +30,6 @@ export default defineConfig({
     alias: [{ find: "@", replacement: resolve(__dirname, "src") }, ...alias],
     dedupe: ["react", "react-dom"],
   },
-  build: { target: "chrome130" },
+  css: { postcss: { plugins: [tailwindcss()] } },
+  build: { target: "chrome130", outDir: "dist/renderer" },
 });
