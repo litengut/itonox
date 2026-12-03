@@ -1,0 +1,126 @@
+import type { ExcalidrawElement } from "@excalidraw/element/types";
+import type { BinaryFiles } from "@excalidraw/excalidraw/types";
+
+export type ChatMessage = {
+  role: "You" | "Codex" | "Status";
+  text: string;
+  createdAt?: number;
+  elapsedMs?: number;
+  actions?: string[];
+  attachmentNames?: string[];
+};
+
+export type Note = {
+  id: string;
+  title: string;
+  kind: "canvas" | "markdown";
+  updated: number;
+  markdown: string;
+  elements: readonly ExcalidrawElement[];
+  files: BinaryFiles;
+  conversation?: { threadId?: string; messages: ChatMessage[] };
+  ai?: { fingerprint: string; terms: string };
+};
+
+export function newNote(kind: Note["kind"], title: string): Note {
+  return {
+    id: crypto.randomUUID(),
+    title,
+    kind,
+    updated: Date.now(),
+    markdown: "",
+    elements: [],
+    files: {},
+  };
+}
+
+export function elementText(element: ExcalidrawElement) {
+  const data = element.customData;
+  return [
+    "originalText" in element ? element.rawText || element.originalText : "",
+    element.link,
+    data?.pdfName,
+    data?.pdfText,
+    data?.pdfPage ? `page ${data.pdfPage}` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+export function preview(note: Note) {
+  const source =
+    note.kind === "markdown"
+      ? note.markdown
+      : note.elements
+          .filter((e) => !e.isDeleted)
+          .map(elementText)
+          .join("\n");
+  return source
+    .replace(/[#*_~`]+/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function source(note: Note) {
+  return note.kind === "markdown"
+    ? note.markdown
+    : note.elements
+        .filter((e) => !e.isDeleted)
+        .map((e) =>
+          [e.type, e.subtype, elementText(e)].filter(Boolean).join(" "),
+        )
+        .join("\n");
+}
+
+export function indexInput(note: Note) {
+  const body = source(note);
+  let hash = 2166136261;
+  for (const character of note.title + "\n" + body)
+    hash = Math.imul(hash ^ character.codePointAt(0)!, 16777619);
+  return {
+    id: note.id,
+    fingerprint: String(hash),
+    title: note.title,
+    body: body.slice(0, 18000),
+  };
+}
+
+export function searchNotes(notes: Note[], query: string) {
+  const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  return notes
+    .flatMap((note) => {
+      if (!words.length) return [{ note, match: undefined, score: 0 }];
+      const title = note.title.toLowerCase();
+      const body = source(note).toLowerCase();
+      const ai =
+        note.ai?.fingerprint === indexInput(note).fingerprint
+          ? note.ai.terms.toLowerCase()
+          : "";
+      if (
+        !words.every(
+          (word) =>
+            title.includes(word) || body.includes(word) || ai.includes(word),
+        )
+      )
+        return [];
+      const match = note.elements.find(
+        (e) =>
+          !e.isDeleted &&
+          words.some((word) =>
+            (e.type + " " + elementText(e)).toLowerCase().includes(word),
+          ),
+      );
+      return [
+        {
+          note,
+          match,
+          score: words.reduce(
+            (score, word) =>
+              score + (title.includes(word) ? 4 : body.includes(word) ? 2 : 1),
+            0,
+          ),
+        },
+      ];
+    })
+    .sort((a, b) => b.score - a.score || b.note.updated - a.note.updated);
+}

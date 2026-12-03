@@ -1,0 +1,16 @@
+{
+  "labels": {
+    "changeMathMode": "Math mode",
+    "mathModeText": "Text only",
+    "mathModeMath": "Math only",
+    "mathModeMixed": "Mixed",
+    "resetUseTex": "Reset math input type",
+    "useTexTrueActive": "\u2714 LaTeX input",
+    "useTexTrueInactive": "LaTeX input",
+    "useTexFalseActive": "\u2714 AsciiMath input",
+    "useTexFalseInactive": "AsciiMath input"
+  },
+  "toolBar": {
+    "math": "Math"
+  }
+}

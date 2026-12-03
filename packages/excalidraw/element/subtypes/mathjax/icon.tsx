@@ -1,0 +1,72 @@
+import type { Theme } from "@excalidraw/element/types";
+import { createIcon, iconFillColor } from "../../../components/icons";
+
+// We inline font-awesome icons in order to save on js size rather than including the font awesome react library
+export const mathSubtypeIcon = ({ theme }: { theme: Theme }) =>
+  createIcon(
+    <path
+      fill={iconFillColor(theme)}
+      // fa-square-root-variable-solid
+      d="M289 24.2C292.5 10 305.3 0 320 0H544c17.7 0 32 14.3 32 32s-14.3 32-32 32H345L239 487.8c-3.2 13-14.2 22.6-27.6 24s-26.1-5.5-32.1-17.5L76.2 288H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H96c12.1 0 23.2 6.8 28.6 17.7l73.3 146.6L289 24.2zM393.4 233.4c12.5-12.5 32.8-12.5 45.3 0L480 274.7l41.4-41.4c12.5-12.5 32.8-12.5 45.3 0s12.5 32.8 0 45.3L525.3 320l41.4 41.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L480 365.3l-41.4 41.4c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L434.7 320l-41.4-41.4c-12.5-12.5-12.5-32.8 0-45.3z"
+    />,
+    { width: 576, height: 512, mirror: true, strokeWidth: 1.25 },
+  );
+
+// Math mode icons for the 3-way toggle (20x20 viewbox, matching font size button style)
+const modeIconProps = {
+  width: 20,
+  height: 20,
+  fill: "none",
+  stroke: "var(--icon-fill-color)",
+  strokeLinecap: "round",
+  strokeLinejoin: "round",
+} as const;
+
+// "Abc" — Text only mode icon: letter A
+export const MathModeTextIcon = createIcon(
+  <g>
+    <path
+      d="M5.5 16 10 4l4.5 12M7 12h6"
+      stroke="var(--icon-fill-color)"
+      strokeWidth="1.25"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </g>,
+  modeIconProps,
+);
+
+// Math only mode icon: summation sigma Σ
+export const MathModeMathIcon = createIcon(
+  <g>
+    <path
+      d="M14 4H6l4 6-4 6h8"
+      stroke="var(--icon-fill-color)"
+      strokeWidth="1.25"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </g>,
+  modeIconProps,
+);
+
+// Mixed mode icon: A + Σ side by side
+export const MathModeMixedIcon = createIcon(
+  <g>
+    <path
+      d="M2.5 16 5.5 5l3 11M3.5 12h4"
+      stroke="var(--icon-fill-color)"
+      strokeWidth="1.25"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M17 5h-5.5l2.75 5L11.5 15H17"
+      stroke="var(--icon-fill-color)"
+      strokeWidth="1.25"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </g>,
+  modeIconProps,
+);

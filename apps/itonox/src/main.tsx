@@ -1,0 +1,1550 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "./components/ui/dialog";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "./components/ui/command";
+import { Badge } from "./components/ui/badge";
+import { Input } from "./components/ui/input";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "./components/ui/input-group";
+import { Kbd } from "./components/ui/kbd";
+import { Label } from "./components/ui/label";
+import { Textarea } from "./components/ui/textarea";
+import {
+  Empty,
+  EmptyHeader,
+  EmptyTitle,
+  EmptyDescription,
+  EmptyMedia,
+} from "./components/ui/empty";
+import { Alert, AlertDescription } from "./components/ui/alert";
+import { Button } from "./components/ui/button";
+import {
+  Card,
+  CardAction,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "./components/ui/card";
+import {
+  ArrowDownToLine,
+  Command as CommandIcon,
+  FileText,
+  GitBranch,
+  RefreshCw,
+  LayoutGrid,
+  Moon,
+  Sun,
+  PenLine,
+  Plus,
+  Search,
+  Sparkles,
+  Upload,
+  X,
+} from "lucide-react";
+import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import {
+  Excalidraw,
+  convertToExcalidrawElements,
+  exportToSvg,
+  restoreElements,
+  serializeAsJSON,
+  useMathSubtype,
+} from "@excalidraw/excalidraw";
+import {
+  CaptureUpdateAction,
+  getContainerElement,
+  newElementWith,
+  refreshTextDimensions,
+} from "@excalidraw/element";
+import type { ExcalidrawElement, FileId } from "@excalidraw/element/types";
+import type {
+  BinaryFiles,
+  DataURL,
+  ExcalidrawImperativeAPI,
+} from "@excalidraw/excalidraw/types";
+import { parseCrop, parsePages, renderPdf } from "@itonox/pdf";
+import {
+  elementText,
+  indexInput,
+  newNote,
+  preview,
+  searchNotes,
+} from "./notes";
+import type { ChatMessage, Note } from "./notes";
+import { CodexDrawer } from "./CodexDrawer";
+import type { PromptSubmission } from "./components/ui/prompt-input";
+import { DrawingPreview } from "./DrawingPreview";
+import "@excalidraw/excalidraw/css/styles.scss";
+import "./theme.css";
+import "./style.css";
+
+type GitSettings = { remote: string; branch: string };
+
+type ToolCall = { id: string; name: string; args: any; noteId: string };
+type Form = {
+  title: string;
+  label: string;
+  value: string;
+  detail?: string;
+  columns?: boolean;
+  confirm: (value: string, columns: number, crop: string) => void;
+  cancel?: () => void;
+};
+type LayoutCommand = {
+  label: string;
+  icon: React.ElementType;
+  run: () => void;
+};
+
+declare global {
+  interface Window {
+    itonox: {
+      load: () => Promise<Note[]>;
+      save: (notes: Note[]) => Promise<void>;
+      saveChanges: (changes: {
+        upserts: Note[];
+        removed: string[];
+      }) => Promise<void>;
+      gitSettings: () => Promise<GitSettings>;
+      configureGit: (settings: GitSettings) => Promise<GitSettings>;
+      syncGit: () => Promise<{ notes: Note[]; message: string }>;
+      agent: (request: {
+        prompt: string;
+        attachments?: PromptSubmission["attachments"];
+        effort?: PromptSubmission["effort"];
+        threadId?: string;
+        noteId: string;
+      }) => Promise<{ text: string; threadId: string } | { stopped: true }>;
+      stopAgent: () => void;
+      index: (
+        notes: ReturnType<typeof indexInput>[],
+      ) => Promise<{ id: string; terms: string }[]>;
+      onTool: (listener: (call: ToolCall) => void) => void;
+      reply: (reply: { id: string; result?: unknown; error?: string }) => void;
+    };
+  }
+}
+
+type Appearance = "light" | "dark";
+
+function Canvas({
+  note,
+  appearance,
+  onApi,
+  onChange,
+}: {
+  note: Note;
+  appearance: Appearance;
+  onApi: (api: ExcalidrawImperativeAPI) => void;
+  onChange: (
+    elements: readonly ExcalidrawElement[],
+    files: BinaryFiles,
+  ) => void;
+}) {
+  const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
+  const [initialData] = useState(() => ({
+    elements: structuredClone(note.elements),
+    files: { ...note.files },
+    scrollToContent: true,
+  }));
+  useMathSubtype(api);
+  return (
+    <Excalidraw
+      theme={appearance}
+      initialData={initialData}
+      excalidrawAPI={(instance) => {
+        setApi(instance);
+        onApi(instance);
+      }}
+      onChange={(elements, _, files) => onChange(elements, files)}
+      UIOptions={{
+        getFormFactor: () => "desktop",
+        desktopUIMode: "full",
+        canvasActions: {
+          loadScene: false,
+          saveToActiveFile: false,
+          export: false,
+          toggleTheme: false,
+        },
+      }}
+    />
+  );
+}
+
+function download(name: string, content: string, type: string) {
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function App() {
+  const [appearance, setAppearance] = useState<Appearance>(() =>
+    localStorage.getItem("itonox-appearance") === "light" ? "light" : "dark",
+  );
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", appearance === "dark");
+    localStorage.setItem("itonox-appearance", appearance);
+  }, [appearance]);
+  const [notes, setNotes] = useState<Note[]>([]);
+  const [ready, setReady] = useState(false);
+  const [active, setActive] = useState<string | null>(null);
+  const [palette, setPalette] = useState(false);
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState("");
+  const [showCodex, setShowCodex] = useState(false);
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [runningNote, setRunningNote] = useState<string | null>(null);
+  const turnActions = useRef<string[]>([]);
+  const [activity, setActivity] = useState<string | null>(null);
+  const [stopping, setStopping] = useState(false);
+  const busy = runningNote !== null;
+  const [indexing, setIndexing] = useState(false);
+  const [message, setMessage] = useState("");
+  const [status, setStatus] = useState("Saved locally");
+  const [gitForm, setGitForm] = useState<GitSettings | null>(null);
+  const [gitError, setGitError] = useState("");
+  const [gitConfiguring, setGitConfiguring] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const syncLock = useRef(false);
+  const [form, setForm] = useState<Form | null>(null);
+  const [formValue, setFormValue] = useState("");
+  const [formColumns, setFormColumns] = useState(1);
+  const [formCrop, setFormCrop] = useState("");
+  const [formError, setFormError] = useState("");
+  const [markdownPreview, setMarkdownPreview] = useState(false);
+  const currentNotes = useRef(notes);
+  const importing = useRef(false);
+  const currentActive = useRef(active);
+  const api = useRef<ExcalidrawImperativeAPI | null>(null);
+  const focusElement = useRef<string | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const tool = useRef<(call: ToolCall) => unknown>(() => null);
+  const saveVersion = useRef(0);
+  const note = notes.find((item) => item.id === active);
+  const title = note?.title;
+  useEffect(() => {
+    document.title = title ? `${title} — Itonox` : "Itonox";
+  }, [title]);
+  const paletteResults = useMemo(
+    () => searchNotes(notes, query),
+    [notes, query],
+  );
+  const overviewResults = useMemo(
+    () => searchNotes(notes, filter),
+    [notes, filter],
+  );
+
+  function commit(next: Note[]) {
+    if (syncLock.current) return;
+    const previous = new Map(
+      currentNotes.current.map((item) => [item.id, item]),
+    );
+    const upserts = next.filter((item) => {
+      const changed = previous.get(item.id) !== item;
+      previous.delete(item.id);
+      return changed;
+    });
+    currentNotes.current = next;
+    setNotes(next);
+    const version = ++saveVersion.current;
+    setStatus("Saving…");
+    void window.itonox
+      .saveChanges({ upserts, removed: [...previous.keys()] })
+      .then(() => {
+        if (version === saveVersion.current) setStatus("Saved locally");
+      })
+      .catch((error) => {
+        if (version === saveVersion.current) setStatus("Save failed");
+        setMessage(String(error));
+      });
+  }
+
+  function update(id: string, change: (item: Note) => Note) {
+    const next = currentNotes.current.map((item) =>
+      item.id === id ? change(item) : item,
+    );
+    if (next.some((item, index) => item !== currentNotes.current[index]))
+      commit(next);
+  }
+
+  function open(id: string | null, element?: string) {
+    if (!id) setShowCodex(false);
+    if (currentActive.current !== id) api.current = null;
+    currentActive.current = id;
+    focusElement.current = element ?? null;
+    setActive(id);
+    setMarkdownPreview(false);
+    if (api.current) focus(api.current);
+  }
+
+  function focus(instance: ExcalidrawImperativeAPI) {
+    const target = instance
+      .getSceneElements()
+      .find((element) => element.id === focusElement.current);
+    if (!target) return;
+    focusElement.current = null;
+    instance.scrollToContent([target], { fitToViewport: true, animate: true });
+    instance.updateScene({
+      appState: { selectedElementIds: { [target.id]: true } },
+    });
+  }
+
+  function create(kind: Note["kind"]) {
+    if (!ready) return;
+    const created = newNote(
+      kind,
+      kind === "canvas" ? "Untitled canvas" : "Untitled note",
+    );
+    commit([created, ...currentNotes.current]);
+    open(created.id);
+  }
+
+  useEffect(() => {
+    void window.itonox
+      .load()
+      .then((items) => {
+        currentNotes.current = items;
+        setNotes(items);
+        setReady(true);
+      })
+      .catch((error) => setMessage(`Could not open notes. ${error}`));
+    const keydown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (syncLock.current) return;
+        setQuery("");
+        setPalette((visible) => !visible);
+      }
+    };
+    window.addEventListener("keydown", keydown, true);
+    window.itonox.onTool((call) => {
+      try {
+        window.itonox.reply({ id: call.id, result: tool.current(call) });
+      } catch (error) {
+        window.itonox.reply({ id: call.id, error: (error as Error).message });
+      }
+    });
+    return () => window.removeEventListener("keydown", keydown, true);
+  }, []);
+
+  function ask(value: Form) {
+    setFormValue(value.value);
+    setFormColumns(1);
+    setFormCrop("");
+    setFormError("");
+    setForm(value);
+  }
+
+  async function importFile(file?: File) {
+    if (!file || !ready || importing.current) return;
+    importing.current = true;
+    const title = file.name.replace(/\.[^.]+$/, "");
+    try {
+      if (/\.pdf$/i.test(file.name)) {
+        const target = currentNotes.current.find(
+          (item) => item.id === currentActive.current && item.kind === "canvas",
+        );
+        const rendered = await renderPdf(
+          await file.arrayBuffer(),
+          (count) =>
+            new Promise((resolve) =>
+              ask({
+                title: "Import PDF",
+                label: "Pages",
+                value: "",
+                columns: true,
+                detail: `${file.name} · ${count} pages. Leave Pages blank to import the whole document.`,
+                confirm: (pages, columns, crop) => {
+                  parsePages(pages, count);
+                  resolve({ pages, columns, crop: parseCrop(crop) });
+                },
+                cancel: () => resolve(null),
+              }),
+            ),
+        );
+        if (!rendered) return;
+        const existing =
+          target && currentNotes.current.find((item) => item.id === target.id);
+        const item = existing ?? newNote("canvas", title);
+        const files = { ...item.files };
+        const gap = 32;
+        const width =
+          Math.max(...rendered.pages.map((page) => page.width)) + gap;
+        const height =
+          Math.max(...rendered.pages.map((page) => page.height)) + gap;
+        const start = item.elements.reduce(
+          (right, element) =>
+            element.isDeleted
+              ? right
+              : Math.max(right, element.x + element.width + gap),
+          0,
+        );
+        const elements = convertToExcalidrawElements(
+          rendered.pages.map((page, index) => {
+            const id = crypto.randomUUID() as FileId;
+            files[id] = {
+              id,
+              dataURL: page.image as DataURL,
+              mimeType: "image/png",
+              created: Date.now(),
+            };
+            return {
+              type: "image",
+              fileId: id,
+              width: page.width,
+              height: page.height,
+              x: start + (index % rendered.columns) * width,
+              y: Math.floor(index / rendered.columns) * height,
+              status: "saved",
+              locked: true,
+              customData: {
+                pdfName: file.name,
+                pdfPage: page.page,
+                pdfText: page.text,
+                pdfRotation: page.rotation,
+              },
+            };
+          }),
+        );
+        const next = {
+          ...item,
+          updated: Date.now(),
+          elements: [...item.elements, ...elements],
+          files,
+        };
+        commit(
+          existing
+            ? currentNotes.current.map((value) =>
+                value.id === next.id ? next : value,
+              )
+            : [next, ...currentNotes.current],
+        );
+        if (currentActive.current === next.id && api.current) {
+          api.current.addFiles(Object.values(files));
+          api.current.updateScene({
+            elements: next.elements,
+            captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+          });
+          api.current.scrollToContent(elements, { fitToViewport: true });
+        } else open(next.id, elements[0]?.id);
+        setMessage(
+          `Imported ${elements.length} PDF ${
+            elements.length === 1 ? "page" : "pages"
+          }.`,
+        );
+      } else {
+        const item = newNote(
+          /\.md$/i.test(file.name) ? "markdown" : "canvas",
+          title,
+        );
+        if (item.kind === "markdown") item.markdown = await file.text();
+        else {
+          const scene = JSON.parse(await file.text());
+          if (!Array.isArray(scene.elements))
+            throw new Error("Choose an Excalidraw scene file.");
+          item.elements = restoreElements(scene.elements, null);
+          item.files = scene.files ?? {};
+        }
+        commit([item, ...currentNotes.current]);
+        open(item.id);
+      }
+    } catch (error) {
+      setMessage((error as Error).message);
+    } finally {
+      importing.current = false;
+    }
+  }
+
+  function addElements(
+    instance: ExcalidrawImperativeAPI,
+    value: NonNullable<Parameters<typeof convertToExcalidrawElements>[0]>,
+  ) {
+    const skeletons = value.map((element) =>
+      element.type !== "text" && element.backgroundColor
+        ? { ...element, fillStyle: "solid" as const }
+        : element,
+    );
+    const elementsMap = instance.getSceneElementsMapIncludingDeleted();
+    const elements = convertToExcalidrawElements(skeletons).map((element) => {
+      if (element.type !== "text" || !element.subtype) return element;
+      const dimensions = refreshTextDimensions(element, null, elementsMap);
+      return newElementWith(element, dimensions ?? {});
+    });
+    instance.updateScene({
+      elements: [...instance.getSceneElementsIncludingDeleted(), ...elements],
+      captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+    });
+    instance.scrollToContent(elements, { animate: true });
+    return { ids: elements.map((element) => element.id) };
+  }
+
+  tool.current = ({ name, args, noteId }) => {
+    const labels: Record<string, string> = {
+      read_note: "Reading the note",
+      search_notes: "Searching notes",
+      add_elements: "Adding canvas elements",
+      edit_text: "Editing canvas text",
+      append_markdown: "Updating Markdown",
+    };
+    const action = labels[name] ?? "Working in Itonox";
+    if (turnActions.current.at(-1) !== action) turnActions.current.push(action);
+    setActivity(action);
+
+    const item = currentNotes.current.find((entry) => entry.id === noteId);
+    if (!item) throw new Error("The note was deleted.");
+    const instance = currentActive.current === noteId ? api.current : null;
+    if (name === "search_notes")
+      return searchNotes(currentNotes.current, args.query)
+        .slice(0, 20)
+        .map(({ note }) => ({
+          id: note.id,
+          title: note.title,
+          preview: preview(note).slice(0, 320),
+        }));
+    if (name === "read_note") {
+      const offset = args.offset ?? 0;
+      const elements = (instance?.getSceneElements() ?? item.elements).filter(
+        (element) => !element.isDeleted,
+      );
+      return {
+        title: item.title,
+        kind: item.kind,
+        markdown:
+          item.kind === "markdown"
+            ? item.markdown.slice(offset, offset + 16000)
+            : undefined,
+        selected: instance?.getAppState().selectedElementIds,
+        elements:
+          item.kind === "canvas"
+            ? elements.slice(offset, offset + 100).map((e) => ({
+                id: e.id,
+                type: e.type,
+                subtype: e.subtype,
+                text: elementText(e).slice(0, 2500),
+                strokeColor: e.strokeColor,
+                backgroundColor: e.backgroundColor,
+                customData:
+                  e.subtype === "math"
+                    ? {
+                        useTex: e.customData?.useTex,
+                        mathMode:
+                          e.customData?.mathMode ??
+                          (e.customData?.mathOnly === undefined
+                            ? undefined
+                            : e.customData.mathOnly
+                            ? "math"
+                            : "mixed"),
+                      }
+                    : undefined,
+                x: e.x,
+                y: e.y,
+                width: e.width,
+                height: e.height,
+              }))
+            : undefined,
+        nextOffset:
+          item.kind === "markdown"
+            ? item.markdown.length > offset + 16000
+              ? offset + 16000
+              : null
+            : elements.length > offset + 100
+            ? offset + 100
+            : null,
+      };
+    }
+    if (currentActive.current !== noteId)
+      throw new Error("Open the original note to allow edits.");
+    if (name === "append_markdown" && item.kind === "markdown") {
+      update(noteId, (value) => ({
+        ...value,
+        markdown: [value.markdown, args.text].filter(Boolean).join("\n\n"),
+        updated: Date.now(),
+      }));
+      return { changed: true };
+    }
+    if (name === "add_elements" && instance)
+      return addElements(instance, args.elements);
+    if (name === "edit_text" && instance) {
+      const original = instance
+        .getSceneElements()
+        .find((element) => element.id === args.id);
+      if (original?.type !== "text" || original.locked)
+        throw new Error("Choose an unlocked text element.");
+      const elementsMap = instance.getSceneElementsMapIncludingDeleted();
+      const source = {
+        text: args.text,
+        originalText: args.text,
+        rawText: args.text,
+      };
+      const dimensions = refreshTextDimensions(
+        { ...original, ...source },
+        getContainerElement(original, elementsMap),
+        elementsMap,
+        args.text,
+      );
+      const next = newElementWith(original, {
+        ...source,
+        ...dimensions,
+      });
+      instance.updateScene({
+        elements: instance
+          .getSceneElementsIncludingDeleted()
+          .map((element) => (element.id === original.id ? next : element)),
+        captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+      });
+      return { changed: true };
+    }
+    throw new Error("This tool requires a matching open note.");
+  };
+
+  function appendChat(id: string, entry: ChatMessage, threadId?: string) {
+    update(id, (item) => ({
+      ...item,
+      conversation: {
+        threadId: threadId ?? item.conversation?.threadId,
+        messages: [
+          ...(item.conversation?.messages ?? []),
+          { createdAt: Date.now(), ...entry },
+        ],
+      },
+    }));
+  }
+
+  async function send({ text, attachments, effort }: PromptSubmission) {
+    const prompt = text.trim();
+    if (!note || !prompt || busy || indexing) return;
+    const id = note.id;
+    const started = Date.now();
+    turnActions.current = [];
+    const metadata = () => ({
+      elapsedMs: Date.now() - started,
+      actions: [...turnActions.current],
+    });
+    setDrafts((old) => ({ ...old, [id]: "" }));
+    setRunningNote(id);
+    setActivity(null);
+    appendChat(id, {
+      role: "You",
+      text: prompt,
+      createdAt: started,
+      attachmentNames: attachments.length
+        ? attachments.map(({ name }) => name)
+        : undefined,
+    });
+    try {
+      const result = await window.itonox.agent({
+        prompt,
+        attachments,
+        effort,
+        noteId: id,
+        threadId: note.conversation?.threadId,
+      });
+      if ("stopped" in result)
+        appendChat(id, {
+          role: "Status",
+          text: "Request stopped.",
+          ...metadata(),
+        });
+      else
+        appendChat(
+          id,
+          { role: "Codex", text: result.text, ...metadata() },
+          result.threadId,
+        );
+    } catch (error) {
+      appendChat(id, {
+        role: "Status",
+        ...metadata(),
+        text: String(error).replace(
+          /^Error invoking remote method '[^']+': Error: /,
+          "",
+        ),
+      });
+    } finally {
+      setRunningNote(null);
+      setActivity(null);
+      setStopping(false);
+    }
+  }
+
+  async function buildIndex() {
+    if (indexing || busy) return;
+    const input = currentNotes.current
+      .map(indexInput)
+      .filter(
+        (item) =>
+          currentNotes.current.find((entry) => entry.id === item.id)?.ai
+            ?.fingerprint !== item.fingerprint,
+      );
+    if (!input.length) {
+      setMessage("The Codex index is up to date.");
+      return;
+    }
+    setIndexing(true);
+    try {
+      const generated = await window.itonox.index(input);
+      commit(
+        currentNotes.current.map((item) => {
+          const original = input.find((entry) => entry.id === item.id);
+          const result = generated.find((entry) => entry.id === item.id);
+          if (!result || original?.fingerprint !== indexInput(item).fingerprint)
+            return item;
+          return {
+            ...item,
+            ai: { fingerprint: original.fingerprint, terms: result.terms },
+          };
+        }),
+      );
+      setMessage(`Indexed ${generated.length} notes with Codex.`);
+    } catch (error) {
+      setMessage(String(error));
+    } finally {
+      setIndexing(false);
+    }
+  }
+
+  async function exportNote(svg = false) {
+    if (!note) return;
+    const name = note.title.replace(/[\\/:*?"<>|]/g, "-");
+    try {
+      if (note.kind === "markdown")
+        download(name + ".md", note.markdown, "text/markdown");
+      else if (svg) {
+        const image = await exportToSvg({
+          elements: note.elements,
+          files: note.files,
+          appState: { exportBackground: true, viewBackgroundColor: "#ffffff" },
+        });
+        download(name + ".svg", image.outerHTML, "image/svg+xml");
+      } else
+        download(
+          name + ".excalidraw",
+          serializeAsJSON(note.elements, {}, note.files, "local"),
+          "application/json",
+        );
+    } catch (error) {
+      setMessage(String(error));
+    }
+  }
+
+  async function showGitSettings() {
+    setGitError("");
+    try {
+      setGitForm(await window.itonox.gitSettings());
+    } catch (error) {
+      setMessage(String(error));
+    }
+  }
+
+  async function syncNotes() {
+    if (!ready || syncLock.current) return;
+    if (busy || indexing || importing.current) {
+      setMessage("Wait for the current operation to finish before syncing.");
+      return;
+    }
+    syncLock.current = true;
+    setSyncing(true);
+    open(null);
+    setMessage("");
+    let saved = false;
+    try {
+      const settings = await window.itonox.gitSettings();
+      if (!settings.remote) {
+        setGitError("");
+        setGitForm(settings);
+        return;
+      }
+      await window.itonox.save(currentNotes.current);
+      saved = true;
+      const result = await window.itonox.syncGit();
+      currentNotes.current = result.notes;
+      setNotes(result.notes);
+      setStatus("Saved locally");
+      setMessage(result.message);
+    } catch (error) {
+      // A pull can succeed even if pushing fails. Reload the files before allowing edits.
+      if (saved) {
+        try {
+          const disk = await window.itonox.load();
+          currentNotes.current = disk;
+          setNotes(disk);
+        } catch (reloadError) {
+          setReady(false);
+          setMessage(
+            `Git sync failed and notes could not be reloaded. ${reloadError}`,
+          );
+          return;
+        }
+      }
+      setMessage(
+        String(error).replace(
+          /^Error invoking remote method '[^']+': Error: /,
+          "",
+        ),
+      );
+    } finally {
+      syncLock.current = false;
+      setSyncing(false);
+    }
+  }
+
+  const commands: LayoutCommand[] = [
+    { label: "All notes", icon: LayoutGrid, run: () => open(null) },
+    {
+      label: "Sync notes with Git",
+      icon: RefreshCw,
+      run: () => void syncNotes(),
+    },
+    {
+      label: "Git sync settings",
+      icon: GitBranch,
+      run: () => void showGitSettings(),
+    },
+    {
+      label:
+        appearance === "dark" ? "Switch to light mode" : "Switch to dark mode",
+      icon: appearance === "dark" ? Sun : Moon,
+      run: () => setAppearance(appearance === "dark" ? "light" : "dark"),
+    },
+    { label: "New canvas", icon: PenLine, run: () => create("canvas") },
+    {
+      label: "New Markdown note",
+      icon: FileText,
+      run: () => create("markdown"),
+    },
+    {
+      label: "Import PDF, Markdown, or Excalidraw",
+      icon: Upload,
+      run: () => fileInput.current?.click(),
+    },
+    {
+      label: "Index notes with Codex",
+      icon: Search,
+      run: () => void buildIndex(),
+    },
+  ];
+  if (note)
+    commands.push(
+      {
+        label: showCodex ? "Hide Codex" : "Show Codex",
+        icon: Sparkles,
+        run: () => setShowCodex(!showCodex),
+      },
+      {
+        label: "Rename note",
+        icon: PenLine,
+        run: () =>
+          ask({
+            title: "Rename note",
+            label: "Title",
+            value: note.title,
+            confirm: (title) => {
+              if (!title.trim()) throw new Error("Enter a title.");
+              update(note.id, (item) => ({
+                ...item,
+                title: title.trim(),
+                updated: Date.now(),
+              }));
+            },
+          }),
+      },
+      {
+        label: "Export note",
+        icon: ArrowDownToLine,
+        run: () => void exportNote(),
+      },
+      {
+        label: "Delete note",
+        icon: X,
+        run: () =>
+          ask({
+            title: "Delete note",
+            label: "",
+            value: "",
+            detail: `Delete “${note.title}” from this device?`,
+            confirm: () => {
+              commit(
+                currentNotes.current.filter((item) => item.id !== note.id),
+              );
+              open(null);
+            },
+          }),
+      },
+    );
+  if (note?.kind === "canvas") {
+    const tools = [
+      { label: "Selection tool", type: "selection" },
+      { label: "Text tool", type: "text" },
+      { label: "Rectangle tool", type: "rectangle" },
+      { label: "Arrow tool", type: "arrow" },
+      { label: "Freehand tool", type: "freedraw" },
+      { label: "Eraser tool", type: "eraser" },
+    ] as const;
+    commands.push(
+      ...tools.map(({ label, type }) => ({
+        label,
+        icon: PenLine,
+        run: () => api.current?.setActiveTool({ type }),
+      })),
+    );
+    commands.push(
+      {
+        label: "Excalidraw commands",
+        icon: CommandIcon,
+        run: () =>
+          requestAnimationFrame(() =>
+            api.current?.updateScene({
+              appState: { openDialog: { name: "commandPalette" } },
+            }),
+          ),
+      },
+      {
+        label: "Undo canvas edit",
+        icon: PenLine,
+        run: () => api.current?.history.undo(),
+      },
+      {
+        label: "Redo canvas edit",
+        icon: PenLine,
+        run: () => api.current?.history.redo(),
+      },
+      {
+        label: "Export canvas as SVG",
+        icon: ArrowDownToLine,
+        run: () => void exportNote(true),
+      },
+      {
+        label: "Fit canvas to content",
+        icon: LayoutGrid,
+        run: () =>
+          api.current?.scrollToContent(undefined, {
+            fitToViewport: true,
+            animate: true,
+          }),
+      },
+    );
+  }
+  if (note?.kind === "markdown")
+    commands.push({
+      label: markdownPreview ? "Edit Markdown" : "Preview Markdown",
+      icon: FileText,
+      run: () => setMarkdownPreview(!markdownPreview),
+    });
+
+  return (
+    <>
+      <div className="workspace">
+        <header
+          inert={syncing}
+          className={`top ${
+            navigator.platform.startsWith("Mac") ? "top-mac" : ""
+          }`}
+        >
+          <div className="titlebar-title">
+            <span className="brand">Itonox</span>
+            {note && (
+              <>
+                <span className="titlebar-separator" aria-hidden="true">
+                  /
+                </span>
+                {note.kind === "canvas" ? (
+                  <PenLine size={13} />
+                ) : (
+                  <FileText size={13} />
+                )}
+                <span title={note.title}>{note.title}</span>
+              </>
+            )}
+          </div>
+          <div className="titlebar-actions">
+            {note ? (
+              <>
+                {note.kind === "markdown" && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setMarkdownPreview(!markdownPreview)}
+                  >
+                    {markdownPreview ? "Edit" : "Preview"}
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant={showCodex ? "secondary" : "ghost"}
+                  size="icon-sm"
+                  aria-label="Toggle Codex"
+                  aria-pressed={showCodex}
+                  title="Toggle Codex"
+                  onClick={() => setShowCodex(!showCodex)}
+                >
+                  <Sparkles size={14} />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Close note"
+                  title="Close note"
+                  onClick={() => open(null)}
+                >
+                  <X size={15} />
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Sync notes with Git"
+                  title="Sync notes with Git"
+                  disabled={!ready || syncing}
+                  onClick={() => void syncNotes()}
+                >
+                  <RefreshCw size={14} />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Import file"
+                  title="Import file"
+                  onClick={() => fileInput.current?.click()}
+                >
+                  <Upload size={14} />
+                </Button>
+              </>
+            )}
+          </div>
+        </header>
+
+        <div className="workbench" inert={syncing}>
+          <main className="main">
+            {note ? (
+              <>
+                {note.kind === "canvas" ? (
+                  <div className="canvas">
+                    <Canvas
+                      key={note.id}
+                      note={note}
+                      appearance={appearance}
+                      onApi={(instance) => {
+                        api.current = instance;
+                        requestAnimationFrame(() => {
+                          if (api.current === instance) focus(instance);
+                        });
+                      }}
+                      onChange={(elements, files) => {
+                        if (currentActive.current !== note.id) return;
+                        update(note.id, (item) => {
+                          const unchanged =
+                            item.elements.length === elements.length &&
+                            elements.every((element, index) => {
+                              const before = item.elements[index];
+                              return (
+                                before.id === element.id &&
+                                before.version === element.version &&
+                                before.versionNonce === element.versionNonce
+                              );
+                            });
+                          const filesUnchanged =
+                            Object.keys(item.files).length ===
+                              Object.keys(files).length &&
+                            Object.values(files).every(
+                              (file) =>
+                                item.files[file.id]?.dataURL === file.dataURL,
+                            );
+                          if (unchanged && filesUnchanged) return item;
+                          return {
+                            ...item,
+                            elements: unchanged
+                              ? item.elements
+                              : structuredClone(elements),
+                            files: filesUnchanged ? item.files : { ...files },
+                            updated: Date.now(),
+                          };
+                        });
+                        const instance = api.current;
+                        if (instance && focusElement.current)
+                          requestAnimationFrame(() => {
+                            if (api.current === instance) focus(instance);
+                          });
+                      }}
+                    />
+                  </div>
+                ) : markdownPreview ? (
+                  <article className="markdown markdown-content">
+                    <Markdown
+                      remarkPlugins={[remarkGfm]}
+                      components={{ img: ({ alt }) => <span>{alt}</span> }}
+                    >
+                      {note.markdown}
+                    </Markdown>
+                  </article>
+                ) : (
+                  <Textarea
+                    className="markdown editor"
+                    aria-label="Markdown source"
+                    value={note.markdown}
+                    placeholder="Start writing…"
+                    onChange={(event) => {
+                      const markdown = event.target.value;
+                      update(note.id, (item) => ({
+                        ...item,
+                        markdown,
+                        updated: Date.now(),
+                      }));
+                    }}
+                  />
+                )}
+              </>
+            ) : (
+              <section className="overview">
+                <div className="overview-title">
+                  <div>
+                    <h1>All notes</h1>
+                    <p>
+                      {notes.length} {notes.length === 1 ? "note" : "notes"}
+                    </p>
+                  </div>
+                  <div className="actions">
+                    <Button
+                      variant="outline"
+                      onClick={() => create("markdown")}
+                      disabled={!ready}
+                    >
+                      <FileText size={15} /> Markdown
+                    </Button>
+                    <Button onClick={() => create("canvas")} disabled={!ready}>
+                      <Plus size={16} /> New canvas
+                    </Button>
+                  </div>
+                </div>
+                <InputGroup className="overview-search">
+                  <InputGroupAddon>
+                    <Search aria-hidden="true" />
+                  </InputGroupAddon>
+                  <InputGroupInput
+                    value={filter}
+                    onChange={(event) => setFilter(event.target.value)}
+                    aria-label="Filter notes"
+                    placeholder="Filter notes"
+                  />
+                </InputGroup>
+                {!overviewResults.length && (
+                  <Empty className="border border-dashed">
+                    <EmptyHeader>
+                      <EmptyMedia variant="icon">
+                        <LayoutGrid />
+                      </EmptyMedia>
+                      <EmptyTitle>
+                        {!ready
+                          ? "Opening notes…"
+                          : filter
+                          ? "No matching notes"
+                          : "Your notes will appear here"}
+                      </EmptyTitle>
+                      {ready && !filter && (
+                        <EmptyDescription>
+                          Create a canvas, start a Markdown note, or import a
+                          file.
+                        </EmptyDescription>
+                      )}
+                    </EmptyHeader>
+                  </Empty>
+                )}
+                <div className="note-grid">
+                  {overviewResults.map(({ note: item, match }) => (
+                    <Card className="note-card" key={item.id}>
+                      {item.kind === "canvas" && (
+                        <DrawingPreview
+                          key={appearance}
+                          elements={item.elements}
+                          files={item.files}
+                          dark={appearance === "dark"}
+                        />
+                      )}
+                      <CardHeader>
+                        <CardTitle className="min-w-0">
+                          <Button
+                            className="note-card-action"
+                            variant="link"
+                            aria-label={`Open ${item.title}`}
+                            onClick={() =>
+                              open(item.id, filter ? match?.id : undefined)
+                            }
+                          >
+                            <span className="truncate">{item.title}</span>
+                          </Button>
+                        </CardTitle>
+                        <CardAction>
+                          <Badge variant="secondary">
+                            {item.kind === "canvas" ? "Canvas" : "Markdown"}
+                          </Badge>
+                        </CardAction>
+                        <CardDescription className="line-clamp-2 wrap-anywhere">
+                          {preview(item) ||
+                            (item.kind === "canvas" &&
+                            item.elements.some((element) => !element.isDeleted)
+                              ? "Canvas drawing"
+                              : "Empty note")}
+                        </CardDescription>
+                      </CardHeader>
+                      <CardFooter>
+                        <time dateTime={new Date(item.updated).toISOString()}>
+                          {new Date(item.updated).toLocaleDateString(
+                            undefined,
+                            {
+                              month: "short",
+                              day: "numeric",
+                              year: "numeric",
+                            },
+                          )}
+                        </time>
+                      </CardFooter>
+                    </Card>
+                  ))}
+                </div>
+              </section>
+            )}
+          </main>
+
+          {showCodex && note && (
+            <CodexDrawer
+              key={note.id}
+              note={note}
+              draft={drafts[note.id] ?? ""}
+              onDraft={(text) =>
+                setDrafts((old) => ({ ...old, [note.id]: text }))
+              }
+              onSend={(submission) => void send(submission)}
+              onClose={() => setShowCodex(false)}
+              onStop={() => {
+                setStopping(true);
+                window.itonox.stopAgent();
+              }}
+              running={runningNote === note.id}
+              stopping={stopping}
+              blocked={indexing || (busy && runningNote !== note.id)}
+              activity={activity}
+            />
+          )}
+        </div>
+
+        {!note && (
+          <footer>
+            <span aria-live="polite">
+              {syncing
+                ? "Syncing notes with Git…"
+                : indexing
+                ? "Codex is indexing notes…"
+                : status}
+            </span>
+          </footer>
+        )}
+        {message && (
+          <Alert className="workspace-notice" role="status">
+            <AlertDescription>{message}</AlertDescription>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Dismiss message"
+              onClick={() => setMessage("")}
+            >
+              <X size={14} />
+            </Button>
+          </Alert>
+        )}
+        <input
+          ref={fileInput}
+          type="file"
+          accept=".pdf,.md,.excalidraw,.json"
+          hidden
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            void importFile(file);
+          }}
+        />
+      </div>
+
+      <Dialog open={palette} onOpenChange={setPalette}>
+        <DialogContent
+          className="palette"
+          showCloseButton={false}
+          initialFocus={() => document.getElementById("itonox-command-input")}
+        >
+          <DialogTitle className="sr-only">
+            Commands and note search
+          </DialogTitle>
+          <DialogDescription className="sr-only">
+            Search notes or run a command.
+          </DialogDescription>
+          <Command shouldFilter={false}>
+            <CommandInput
+              id="itonox-command-input"
+              value={query}
+              onValueChange={setQuery}
+              aria-label="Search notes and commands"
+              placeholder="Search notes or type a command…"
+            />
+            <CommandEmpty>No matches.</CommandEmpty>
+            <CommandList>
+              <CommandGroup heading="Commands">
+                {commands
+                  .filter((command) =>
+                    query
+                      .trim()
+                      .split(/\s+/)
+                      .every((word) =>
+                        command.label
+                          .toLowerCase()
+                          .includes(word.toLowerCase()),
+                      ),
+                  )
+                  .map((command) => (
+                    <CommandItem
+                      key={command.label}
+                      value={`command ${command.label}`}
+                      onSelect={() => {
+                        setPalette(false);
+                        command.run();
+                      }}
+                    >
+                      <command.icon size={16} />
+                      {command.label}
+                    </CommandItem>
+                  ))}
+              </CommandGroup>
+              <CommandGroup heading="Notes">
+                {paletteResults.map(({ note: item, match }) => (
+                  <CommandItem
+                    key={item.id}
+                    value={item.id}
+                    onSelect={() => {
+                      setPalette(false);
+                      open(item.id, query.trim() ? match?.id : undefined);
+                    }}
+                  >
+                    {item.kind === "canvas" ? (
+                      <PenLine size={16} />
+                    ) : (
+                      <FileText size={16} />
+                    )}
+                    <span className="min-w-0">
+                      {item.title}
+                      <small className="block truncate text-xs text-muted-foreground">
+                        {match ? elementText(match) : preview(item)}
+                      </small>
+                    </span>
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            </CommandList>
+          </Command>
+          <div className="palette-footer">
+            <span>
+              <Kbd>↑</Kbd> <Kbd>↓</Kbd> Navigate
+            </span>
+            <span>
+              <Kbd>↵</Kbd> Open or run
+            </span>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={!!gitForm}
+        onOpenChange={(visible) => {
+          if (!visible && !gitConfiguring) setGitForm(null);
+        }}
+      >
+        {gitForm && (
+          <DialogContent showCloseButton={false}>
+            <DialogHeader>
+              <DialogTitle>Git sync</DialogTitle>
+              <DialogDescription>
+                Use a dedicated Git branch. Sync sends your note files,
+                including embedded files and saved Codex conversations, to this
+                remote.
+              </DialogDescription>
+            </DialogHeader>
+            <form
+              className="dialog-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (gitConfiguring) return;
+                setGitConfiguring(true);
+                setGitError("");
+                void window.itonox
+                  .configureGit(gitForm)
+                  .then(() => {
+                    setGitForm(null);
+                    setMessage(
+                      gitForm.remote.trim()
+                        ? "Git settings saved. Use Sync notes with Git to sync."
+                        : "Git sync is disabled.",
+                    );
+                  })
+                  .catch((error) => {
+                    setGitError(
+                      String(error).replace(
+                        /^Error invoking remote method '[^']+': Error: /,
+                        "",
+                      ),
+                    );
+                  })
+                  .finally(() => setGitConfiguring(false));
+              }}
+            >
+              <Label>
+                Remote repository
+                <Input
+                  value={gitForm.remote}
+                  placeholder="git@host:account/notes.git"
+                  onChange={(event) =>
+                    setGitForm({ ...gitForm, remote: event.target.value })
+                  }
+                />
+              </Label>
+              <Label>
+                Branch
+                <Input
+                  value={gitForm.branch}
+                  required
+                  onChange={(event) =>
+                    setGitForm({ ...gitForm, branch: event.target.value })
+                  }
+                />
+              </Label>
+              {gitError && (
+                <Alert variant="destructive">
+                  <AlertDescription>{gitError}</AlertDescription>
+                </Alert>
+              )}
+              <DialogFooter>
+                <DialogClose
+                  className="ui-button"
+                  data-variant="outline"
+                  disabled={gitConfiguring}
+                >
+                  Cancel
+                </DialogClose>
+                <Button type="submit" disabled={gitConfiguring}>
+                  Save settings
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        )}
+      </Dialog>
+
+      <Dialog
+        open={!!form}
+        onOpenChange={(visible) => {
+          if (!visible) {
+            form?.cancel?.();
+            setForm(null);
+          }
+        }}
+      >
+        {form && (
+          <DialogContent showCloseButton={false}>
+            <DialogHeader>
+              <DialogTitle>{form.title}</DialogTitle>
+              {form.detail && (
+                <DialogDescription>{form.detail}</DialogDescription>
+              )}
+            </DialogHeader>
+            <form
+              className="dialog-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                try {
+                  form.confirm(formValue, formColumns, formCrop);
+                  setForm(null);
+                } catch (error) {
+                  setFormError((error as Error).message);
+                }
+              }}
+            >
+              {form.label && (
+                <Label>
+                  {form.label}
+                  <Input
+                    autoFocus
+                    value={formValue}
+                    onChange={(event) => setFormValue(event.target.value)}
+                  />
+                </Label>
+              )}
+              {form.columns && (
+                <Label>
+                  Columns
+                  <Input
+                    type="number"
+                    min={1}
+                    max={10}
+                    value={String(formColumns)}
+                    required
+                    onChange={(event) =>
+                      setFormColumns(Number(event.target.value))
+                    }
+                  />
+                </Label>
+              )}
+              {form.columns && (
+                <Label>
+                  Crop to PDF coordinates (optional)
+                  <Input
+                    placeholder="left, bottom, right, top"
+                    value={formCrop}
+                    onChange={(event) => setFormCrop(event.target.value)}
+                  />
+                </Label>
+              )}
+              {formError && (
+                <Alert variant="destructive">
+                  <AlertDescription>{formError}</AlertDescription>
+                </Alert>
+              )}
+              <DialogFooter>
+                <DialogClose className="ui-button" data-variant="outline">
+                  Cancel
+                </DialogClose>
+                <Button type="submit">{form.title.split(" ")[0]}</Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        )}
+      </Dialog>
+    </>
+  );
+}
+
+createRoot(document.getElementById("root")!).render(<App />);

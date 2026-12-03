@@ -1,0 +1,28 @@
+.footer-center {
+  pointer-events: none;
+
+  display: flex;
+  width: 100%;
+  justify-content: flex-start;
+  margin-inline-end: 0.6rem;
+
+  & > * {
+    pointer-events: var(--ui-pointerEvents);
+  }
+}
+
+.vim-mode-indicator {
+  pointer-events: none;
+  margin-inline-start: auto;
+  margin-inline-end: 0.75rem;
+  align-self: center;
+  border: 1px solid var(--default-border-color);
+  border-radius: var(--border-radius-md);
+  background: var(--island-bg-color);
+  color: var(--text-primary-color);
+  font-family: var(--ui-font);
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0.2rem 0.45rem;
+  text-transform: uppercase;
+}

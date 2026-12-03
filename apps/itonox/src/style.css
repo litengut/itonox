@@ -1,0 +1,292 @@
+@reference "./theme.css";
+
+.workspace {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.workbench,
+.main {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
+.main {
+  flex-direction: column;
+}
+
+.canvas {
+  container-type: inline-size;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.top {
+  @apply flex min-h-9 shrink-0 items-center justify-between gap-3 border-b border-solid border-border px-3;
+  -webkit-app-region: drag;
+}
+
+.top-mac {
+  padding-left: 80px;
+}
+
+.titlebar-title,
+.titlebar-actions {
+  @apply flex items-center gap-2;
+}
+
+.titlebar-title {
+  @apply min-w-0 text-xs text-muted-foreground;
+}
+
+.titlebar-title svg,
+.titlebar-separator,
+.titlebar-actions {
+  flex: none;
+}
+
+.titlebar-title span {
+  @apply truncate;
+}
+
+.brand {
+  @apply shrink-0 font-semibold text-foreground;
+}
+
+.titlebar-actions {
+  gap: 2px;
+  -webkit-app-region: no-drag;
+}
+
+.overview {
+  flex: 1;
+  overflow: auto;
+  padding: 44px max(24px, calc((100% - 1120px) / 2));
+}
+
+.overview-title {
+  @apply flex flex-wrap items-end justify-between gap-4;
+}
+
+.overview h1 {
+  @apply m-0 text-3xl font-semibold tracking-tight;
+}
+
+.overview-title p {
+  @apply mt-2 mb-0 text-sm text-muted-foreground;
+}
+
+.actions {
+  @apply flex flex-wrap items-center justify-end gap-2;
+}
+
+.overview-search {
+  @apply mt-6 mb-5 max-w-sm;
+}
+
+.note-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr));
+  align-items: start;
+  gap: 16px;
+}
+
+.note-card {
+  position: relative;
+  min-width: 0;
+}
+
+.note-card:has(.drawing-preview) {
+  padding-top: 0;
+}
+
+.note-card-action {
+  @apply inline-flex h-auto max-w-full justify-start p-0 text-left text-inherit;
+}
+
+.note-card-action::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.drawing-preview {
+  @apply grid aspect-video w-full place-items-center overflow-hidden bg-muted p-3.5;
+  box-sizing: border-box;
+}
+
+.drawing-preview img {
+  @apply block size-full min-h-0 min-w-0 object-contain;
+}
+
+.drawing-preview > span {
+  @apply grid justify-items-center gap-2 text-xs text-muted-foreground;
+}
+
+.workspace > footer {
+  @apply border-t border-solid border-border px-4 py-1.5 text-xs text-muted-foreground;
+}
+
+.workspace-notice {
+  @apply absolute bottom-11 left-4 z-20 flex w-auto max-w-[calc(100%-2rem)] items-center gap-3 shadow-sm;
+  overflow-wrap: anywhere;
+}
+
+.assistant {
+  display: flex;
+  flex: 0 0 clamp(280px, 30vw, 390px);
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-left: 1px solid var(--border);
+}
+
+.assistant-header,
+.assistant-context {
+  @apply flex items-center gap-2 px-3 py-1.5;
+}
+
+.assistant-header h2 {
+  @apply m-0 flex-1 text-sm font-medium;
+}
+
+.assistant-context {
+  @apply border-y border-solid border-border text-sm text-muted-foreground;
+}
+
+.assistant-context > :nth-child(2) {
+  @apply flex-1 truncate;
+}
+
+.assistant-context > svg {
+  flex: none;
+}
+
+.chat-thread {
+  flex: 1;
+}
+
+.chat-log {
+  @apply p-4;
+  box-sizing: border-box;
+}
+
+.suggestions {
+  @apply grid w-full gap-2;
+}
+
+.chat-message {
+  @apply text-sm leading-relaxed wrap-anywhere;
+}
+
+.chat-message p {
+  margin-block: 0.5em;
+}
+
+.chat-message pre {
+  @apply overflow-auto rounded-lg bg-muted p-2;
+}
+
+.chat-message table {
+  @apply block max-w-full overflow-x-auto;
+}
+
+.chat-progress time {
+  font-variant-numeric: tabular-nums;
+}
+
+.turn-activity,
+.chat-status {
+  @apply text-xs text-muted-foreground;
+}
+
+.turn-activity {
+  @apply mb-2 border-b border-solid border-border pb-2;
+}
+
+.turn-activity [aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+.turn-activity ul {
+  @apply mt-1 list-none pl-3;
+}
+
+.turn-activity li,
+.chat-tool,
+.chat-progress {
+  @apply flex items-center gap-2;
+}
+
+.chat-tool {
+  @apply mt-1.5;
+}
+
+.composer {
+  @apply m-3;
+}
+
+.composer textarea {
+  max-height: 35vh;
+}
+
+.prompt-attachments {
+  @apply m-0 flex w-full list-none flex-wrap gap-1 px-2.5 pt-2;
+  box-sizing: border-box;
+}
+
+.prompt-attachments li {
+  max-width: 100%;
+}
+
+.prompt-attachments span[data-slot="badge"] > span {
+  @apply truncate;
+}
+
+.markdown {
+  box-sizing: border-box;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 35px max(25px, calc((100% - 720px) / 2));
+  line-height: 1.65;
+}
+
+.markdown pre {
+  overflow: auto;
+}
+
+.editor {
+  @apply resize-none rounded-none font-mono;
+}
+
+.palette {
+  @apply top-1/3 max-w-[min(36rem,calc(100%-2rem))] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-[min(36rem,calc(100%-2rem))];
+}
+
+.palette-footer {
+  @apply flex justify-end gap-3 border-t border-solid border-border px-3 py-2 text-xs text-muted-foreground;
+}
+
+.dialog-form {
+  @apply grid gap-4;
+}
+
+.dialog-form label {
+  display: grid;
+}
+
+@container (max-width: 650px) {
+  .canvas .excalidraw .App-toolbar-container {
+    --lg-button-size: 1.75rem;
+    --lg-icon-size: 1rem;
+  }
+}
