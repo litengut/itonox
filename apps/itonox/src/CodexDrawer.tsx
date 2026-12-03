@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Button } from "./components/ui/button";
+import { Button, buttonVariants } from "./components/ui/button";
 import { PromptInput } from "./components/ui/prompt-input";
 import type { PromptSubmission } from "./components/ui/prompt-input";
 import { Badge } from "./components/ui/badge";
@@ -74,7 +74,9 @@ function TurnActivity({ entry }: { entry: ChatMessage }) {
   const label = `Worked for ${formatDuration(entry.elapsedMs)}`;
   return entry.actions?.length ? (
     <Collapsible className="turn-activity">
-      <CollapsibleTrigger render={<Button variant="ghost" size="xs" />}>
+      <CollapsibleTrigger
+        className={buttonVariants({ variant: "ghost", size: "xs" })}
+      >
         <ChevronRight size={13} aria-hidden="true" />
         {label}
       </CollapsibleTrigger>

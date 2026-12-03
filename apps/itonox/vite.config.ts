@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { defineConfig } from "vite";
 import tailwindcss from "@tailwindcss/postcss";
@@ -25,7 +26,36 @@ const alias = ["common", "element", "excalidraw", "math", "utils"].flatMap(
 
 export default defineConfig({
   base: "./",
-  plugins: [react()],
+  plugins: [
+    react(),
+    {
+      name: "itonox-dev-csp",
+      apply: "serve",
+      transformIndexHtml: {
+        order: "post",
+        handler(html, { server }) {
+          const hashes = [
+            ...html.matchAll(/<script type="module">([\s\S]*?)<\/script>/g),
+          ]
+            .map(
+              ([, script]) =>
+                `'sha256-${createHash("sha256")
+                  .update(script)
+                  .digest("base64")}'`,
+            )
+            .join(" ");
+          const address = server?.httpServer?.address();
+          const socket =
+            address && typeof address === "object"
+              ? ` ws://127.0.0.1:${address.port}`
+              : "";
+          return html
+            .replace("script-src 'self'", `script-src 'self' ${hashes}`)
+            .replace("connect-src 'self'", `connect-src 'self'${socket}`);
+        },
+      },
+    },
+  ],
   resolve: {
     alias: [{ find: "@", replacement: resolve(__dirname, "src") }, ...alias],
     dedupe: ["react", "react-dom"],

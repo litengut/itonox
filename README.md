@@ -11,6 +11,8 @@ bun install
 bun run dev
 ```
 
+`bun run dev` opens Electron with Vite Fast Refresh. Renderer edits update in place where Fast Refresh can preserve state. Changes to the main process or preload rebuild and restart Electron. Development uses the regular Itonox notebook library and a separate Electron profile for browser data.
+
 Use `bun run build` to build without launching, `bun run start` to launch an existing build, and `bun run typecheck` to check the desktop app.
 
 Itonox opens to **All notes**, a flat grid with drawing previews for canvases and text previews for Markdown notes. Open a note to use the full window. Open the command palette with **⌘K** on macOS or **Ctrl+K** on Windows and Linux to return to **All notes**, rename the current note, find notes, jump to matching canvas elements, or switch canvas tools. Itonox saves notes in Electron’s local user-data directory.

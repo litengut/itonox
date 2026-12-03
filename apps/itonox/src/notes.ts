@@ -127,6 +127,10 @@ export function noteCreationDate(note: Note) {
   return note.creationDate ?? noteDateKey(note.updated);
 }
 
+export function tagSearchName(tag: string) {
+  return (tag.slice(tag.lastIndexOf("/") + 1) || tag).toLowerCase();
+}
+
 export function searchNotes(notes: Note[], query: string) {
   const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
   return notes
@@ -142,7 +146,12 @@ export function searchNotes(notes: Note[], query: string) {
           : "";
       if (
         !words.every((word) => {
-          if (word.startsWith("#")) return tags.includes(word.slice(1));
+          if (word.startsWith("#")) {
+            const name = word.slice(1);
+            return tags.some(
+              (tag) => tag.toLowerCase() === name || tagSearchName(tag) === name,
+            );
+          }
           if (word.startsWith("date:")) return date === word.slice(5);
           return (
             tags.some((tag) => tag.includes(word)) ||

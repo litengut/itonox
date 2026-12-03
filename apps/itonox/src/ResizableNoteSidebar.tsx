@@ -1,88 +1,77 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import {
+  Resizable,
+  ResizableHandle,
+  ResizablePanel,
+  createResizableController,
+} from "@ui-sdk/react/resizable";
 
 const widthKey = "itonox-sidebar-width";
-const minWidth = 180;
-const maxWidth = 420;
-const resizeStep = 16;
+const sidebarPanel = "note-sidebar-panel";
 
-function clampWidth(width: number) {
-  return Math.round(Math.max(minWidth, Math.min(maxWidth, width)));
+function initialWidth() {
+  const saved = Number(localStorage.getItem(widthKey));
+  return Number.isFinite(saved) && saved > 0
+    ? Math.round(Math.max(180, Math.min(420, saved)))
+    : Math.max(208, Math.min(296, Math.round(window.innerWidth * 0.23)));
 }
 
 export function ResizableNoteSidebar({
   visible,
-  toolbar,
+  onVisibilityChange,
+  syncing,
+  sidebar,
   children,
 }: {
   visible: boolean;
-  toolbar: ReactNode;
+  onVisibilityChange: (visible: boolean) => void;
+  syncing: boolean;
+  sidebar: ReactNode;
   children: ReactNode;
 }) {
-  const [width, setWidth] = useState(() => {
-    const saved = Number(localStorage.getItem(widthKey));
-    return Number.isFinite(saved) && saved > 0
-      ? clampWidth(saved)
-      : Math.max(208, Math.min(296, Math.round(window.innerWidth * 0.23)));
-  });
-  const drag = useRef<{ pointerId: number; x: number; width: number } | null>(
-    null,
-  );
+  const [controller] = useState(createResizableController);
+  const [width] = useState(initialWidth);
+  const panel = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    localStorage.setItem(widthKey, String(width));
-  }, [width]);
+  useLayoutEffect(() => {
+    if (visible) controller.expand(sidebarPanel);
+    else controller.collapse(sidebarPanel);
+  }, [controller, visible]);
 
   return (
-    <div
-      className="note-sidebar-shell"
-      data-collapsed={!visible || undefined}
-      style={visible ? { flexBasis: width } : undefined}
+    <Resizable
+      className="workbench"
+      inert={syncing}
+      controller={controller}
+      onLayoutCommit={(_, details) => {
+        if (details.reason === "imperative") return;
+        const expanded = !controller.isCollapsed(sidebarPanel);
+        if (expanded && panel.current) {
+          localStorage.setItem(widthKey, String(panel.current.offsetWidth));
+        }
+        onVisibilityChange(expanded);
+      }}
     >
-      {toolbar}
-      <div className="note-sidebar-content">{children}</div>
-      <div
+      <ResizablePanel
+        ref={panel}
+        id={sidebarPanel}
+        className="note-sidebar-shell"
+        data-collapsed={!visible || undefined}
+        defaultSize={`${width}px`}
+        minSize="180px"
+        maxSize="420px"
+        collapsedSize="48px"
+        collapsible
+      >
+        <div className="note-sidebar-content">{sidebar}</div>
+      </ResizablePanel>
+      <ResizableHandle
         className="note-sidebar-resize"
-        hidden={!visible}
-        role="separator"
-        tabIndex={0}
         aria-label="Resize notes sidebar"
-        aria-controls="note-sidebar"
-        aria-orientation="vertical"
-        aria-valuemin={minWidth}
-        aria-valuemax={maxWidth}
-        aria-valuenow={width}
-        aria-valuetext={`${width} pixels`}
-        onPointerDown={(event) => {
-          if (event.button !== 0 || drag.current) return;
-          event.currentTarget.focus();
-          event.currentTarget.setPointerCapture(event.pointerId);
-          drag.current = {
-            pointerId: event.pointerId,
-            x: event.clientX,
-            width,
-          };
-          event.preventDefault();
-        }}
-        onPointerMove={(event) => {
-          const start = drag.current;
-          if (start?.pointerId !== event.pointerId) return;
-          setWidth(clampWidth(start.width + event.clientX - start.x));
-        }}
-        onLostPointerCapture={(event) => {
-          if (drag.current?.pointerId === event.pointerId) drag.current = null;
-        }}
-        onKeyDown={(event) => {
-          const direction = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-          if (direction) {
-            event.preventDefault();
-            setWidth((current) => clampWidth(current + direction * resizeStep));
-          } else if (event.key === "Home" || event.key === "End") {
-            event.preventDefault();
-            setWidth(event.key === "Home" ? minWidth : maxWidth);
-          }
-        }}
+        disabled={!visible}
       />
-    </div>
+      <ResizablePanel className="workbench-content">{children}</ResizablePanel>
+    </Resizable>
   );
 }

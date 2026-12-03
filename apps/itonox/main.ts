@@ -17,7 +17,14 @@ protocol.registerSchemesAsPrivileged([
 ]);
 
 app.setName("Itonox");
-const library = createLibrary(app.getPath("userData"));
+const libraryUserData = app.getPath("userData");
+const devUrl = !app.isPackaged && process.env.ITONOX_DEV_URL;
+const devOrigin =
+  devUrl && /^http:\/\/127\.0\.0\.1:\d+\/$/.test(devUrl) ? devUrl : undefined;
+if (devOrigin) {
+  app.setPath("userData", path.join(app.getPath("appData"), "Itonox Dev"));
+}
+const library = createLibrary(libraryUserData);
 let operations = Promise.resolve();
 function queue<T>(operation: () => Promise<T>) {
   const pending = operations.then(operation);
@@ -110,10 +117,18 @@ function open() {
   window.webContents.on("preload-error", (_, file, error) =>
     console.error("Preload failed:", file, error),
   );
+  if (devOrigin) {
+    window.webContents.on("console-message", ({ level, message }) => {
+      if (level === "error" || message.startsWith("[vite]"))
+        console.log(message);
+    });
+  }
   window.webContents.on("did-finish-load", () =>
     console.log("Itonox desktop window loaded."),
   );
-  void window.loadURL("itonox://app/index.html").catch(console.error);
+  void window
+    .loadURL(devOrigin ?? "itonox://app/index.html")
+    .catch(console.error);
 }
 
 app.whenReady().then(() => {

@@ -1,9 +1,10 @@
+@import "@ui-sdk/core/layer.css";
 @layer theme, base, components, utilities;
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
-@source "./";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+@source "./";
 
 @custom-variant dark (&:is(.dark *));
 

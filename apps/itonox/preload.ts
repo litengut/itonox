@@ -12,7 +12,14 @@ const bridge: ItonoxBridge = {
   agent: (request) => ipcRenderer.invoke("agent:run", request),
   index: (notes) => ipcRenderer.invoke("agent:index", notes),
   onTool: (listener) => {
-    ipcRenderer.on("agent:tool", (_, call) => listener(call));
+    const receive = (
+      _: Electron.IpcRendererEvent,
+      call: Parameters<typeof listener>[0],
+    ) => listener(call);
+    ipcRenderer.on("agent:tool", receive);
+    return () => {
+      ipcRenderer.removeListener("agent:tool", receive);
+    };
   },
   reply: (reply) => ipcRenderer.send("agent:reply", reply),
 };

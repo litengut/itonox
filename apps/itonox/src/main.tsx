@@ -1,5 +1,5 @@
+import { FileInput, createFileInputController } from "@ui-sdk/react/file-input";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { createRoot } from "react-dom/client";
 import {
   Dialog,
   DialogClose,
@@ -9,23 +9,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from "./components/ui/dialog";
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "./components/ui/command";
-import { Badge } from "./components/ui/badge";
+import { CommandPalette, type LayoutCommand } from "./CommandPalette";
+import { Badge, BadgeButton } from "./components/ui/badge";
 import { Input } from "./components/ui/input";
 import {
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
 } from "./components/ui/input-group";
-import { Kbd } from "./components/ui/kbd";
-import { Label } from "./components/ui/label";
+import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { Textarea } from "./components/ui/textarea";
 import {
   Empty,
@@ -35,7 +27,7 @@ import {
   EmptyMedia,
 } from "./components/ui/empty";
 import { Alert, AlertDescription } from "./components/ui/alert";
-import { Button } from "./components/ui/button";
+import { Button, buttonVariants } from "./components/ui/button";
 import {
   Card,
   CardAction,
@@ -103,9 +95,11 @@ import {
   loadTagIcon,
   NoteSidebar,
   sidebarTags,
+  tagColors,
   tagPalette,
 } from "./NoteSidebar";
 import type { Category } from "./NoteSidebar";
+import { normalizeTag } from "./tagQuery";
 import { ResizableNoteSidebar } from "./ResizableNoteSidebar";
 import "@excalidraw/excalidraw/css/styles.scss";
 import "./theme.css";
@@ -123,13 +117,6 @@ type Form = {
   confirm: (value: string, columns: number, crop: string) => void;
   cancel?: () => void;
 };
-type LayoutCommand = {
-  label: string;
-  icon: React.ElementType;
-  run: () => void;
-  shortcut?: string;
-};
-
 const isMac = navigator.platform.startsWith("Mac");
 const shortcutLabel = (shortcut: string) =>
   isMac ? `⌘${shortcut.replace("Shift+", "⇧")}` : `Ctrl+${shortcut}`;
@@ -251,7 +238,7 @@ function trackWorkspaceScroll(workspace: HTMLDivElement | null) {
   };
 }
 
-function App() {
+export function App() {
   const [appearance, setAppearance] = useState<Appearance>(() =>
     localStorage.getItem("itonox-appearance") === "light" ? "light" : "dark",
   );
@@ -272,6 +259,13 @@ function App() {
   const visibleCategories = useMemo(
     () => sidebarTags(notes, categories),
     [notes, categories],
+  );
+  const tagColorsByName = useMemo(
+    () =>
+      new Map(
+        visibleCategories.map(({ tag, color }) => [normalizeTag(tag), color]),
+      ),
+    [visibleCategories],
   );
   const [editingTag, setEditingTag] = useState<string | null>(null);
   const [palette, setPalette] = useState(false);
@@ -303,7 +297,7 @@ function App() {
   const currentActive = useRef(active);
   const api = useRef<ExcalidrawImperativeAPI | null>(null);
   const focusElement = useRef<string | null>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
+  const [fileInput] = useState(createFileInputController);
   const tool = useRef<(call: ToolCall) => unknown>(() => null);
   const saveVersion = useRef(0);
   const note = notes.find((item) => item.id === active);
@@ -331,10 +325,6 @@ function App() {
   useEffect(() => {
     document.title = title ? `${title} — Itonox` : "Itonox";
   }, [title]);
-  const paletteResults = useMemo(
-    () => searchNotes(notes, query),
-    [notes, query],
-  );
   const overviewResults = useMemo(
     () => searchNotes(notes, filter),
     [notes, filter],
@@ -450,15 +440,17 @@ function App() {
     ask({
       title: "Add tag",
       label: "Tag name",
-      detail: "Use / to nest tags, for example work/projects.",
+      detail: "Use name:value for a tag with data, such as project:alpha.",
       value: "",
       confirm: (value) => {
         const [tag] = parseTags(value);
         if (!tag) throw new Error("Enter a tag name.");
-        if (value.includes(",") || tag.split("/").some((part) => !part)) {
-          throw new Error("Enter one tag with a name at each level.");
+        if (value.includes(",")) {
+          throw new Error("Enter one tag name.");
         }
-        if (categories.some((item) => item.tag === tag))
+        if (
+          visibleCategories.some((item) => item.tag.toLowerCase() === tag.toLowerCase())
+        )
           throw new Error("This tag is already in the sidebar.");
         setCategories((items) => [
           ...items,
@@ -478,11 +470,12 @@ function App() {
   function toggleTag(id: string, tag: string) {
     update(id, (item) => {
       const tags = item.tags ?? [];
+      const remaining = tags.filter(
+        (value) => value.toLowerCase() !== tag.toLowerCase(),
+      );
       return {
         ...item,
-        tags: tags.includes(tag)
-          ? tags.filter((value) => value !== tag)
-          : [...tags, tag],
+        tags: remaining.length < tags.length ? remaining : [...tags, tag],
         updated: Date.now(),
       };
     });
@@ -491,7 +484,7 @@ function App() {
   function tagNote(id: string, tag: string) {
     update(id, (item) => {
       const tags = item.tags ?? [];
-      return tags.includes(tag)
+      return tags.some((value) => value.toLowerCase() === tag.toLowerCase())
         ? item
         : { ...item, tags: [...tags, tag], updated: Date.now() };
     });
@@ -519,22 +512,34 @@ function App() {
     open(created.id);
   }
 
+  const loaded = useRef(false);
   useEffect(() => {
-    void window.itonox
-      .load()
-      .then((items) => {
-        currentNotes.current = items;
-        setNotes(items);
-        setReady(true);
-      })
-      .catch((error) => setMessage(`Could not open notes. ${error}`));
-    window.itonox.onTool((call) => {
+    let cancelled = false;
+    if (!loaded.current) {
+      void window.itonox
+        .load()
+        .then((items) => {
+          if (cancelled) return;
+          loaded.current = true;
+          currentNotes.current = items;
+          setNotes(items);
+          setReady(true);
+        })
+        .catch((error) => {
+          if (!cancelled) setMessage(`Could not open notes. ${error}`);
+        });
+    }
+    const unsubscribe = window.itonox.onTool((call) => {
       try {
         window.itonox.reply({ id: call.id, result: tool.current(call) });
       } catch (error) {
         window.itonox.reply({ id: call.id, error: (error as Error).message });
       }
     });
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
   }, []);
 
   function ask(value: Form) {
@@ -1014,65 +1019,76 @@ function App() {
 
   const commands: LayoutCommand[] = [
     {
+      group: "Quick actions",
       label: "All notes",
       icon: LayoutGrid,
       shortcut: "O",
       run: () => open(null),
     },
     {
+      group: "Workspace",
       label: showSidebar ? "Hide notes sidebar" : "Show notes sidebar",
       icon: PanelLeft,
       shortcut: "Shift+B",
       run: () => setShowSidebar(!showSidebar),
     },
     {
+      group: "Workspace",
       label: "Add tag",
       icon: Plus,
       shortcut: "Shift+A",
       run: addCategory,
     },
     {
+      group: "Workspace",
       label: "Reopen closed tab",
       icon: FileText,
       shortcut: "Shift+T",
       run: reopenTab,
     },
     {
+      group: "Settings and sync",
       label: "Sync notes with Git",
       icon: RefreshCw,
       shortcut: "Shift+G",
       run: () => void syncNotes(),
     },
     {
+      group: "Settings and sync",
       label: "Git sync settings",
       icon: GitBranch,
       run: () => void showGitSettings(),
     },
     {
+      group: "Settings and sync",
       label:
         appearance === "dark" ? "Switch to light mode" : "Switch to dark mode",
       icon: appearance === "dark" ? Sun : Moon,
       run: () => setAppearance(appearance === "dark" ? "light" : "dark"),
     },
     {
+      group: "Quick actions",
       label: "New canvas",
       icon: PenLine,
       shortcut: "T",
       run: () => create("canvas"),
     },
     {
+      group: "Quick actions",
       label: "New Markdown note",
       icon: FileText,
       shortcut: "Shift+N",
       run: () => create("markdown"),
     },
     {
+      group: "Quick actions",
       label: "Import PDF, Markdown, or Excalidraw",
       icon: Upload,
       shortcut: "Shift+O",
-      run: () => fileInput.current?.click(),
+      run: () => fileInput.open(),
     },
     {
+      group: "Codex",
       label: "Index and summarize notes with Codex",
       icon: Search,
       run: () => void buildIndex(),
@@ -1081,42 +1097,48 @@ function App() {
   if (note)
     commands.push(
       {
+        group: "Current note",
         label: "Keep note open",
         icon: Pin,
         shortcut: "S",
         run: () => keepTab(note.id),
       },
       {
+        group: "Current note",
         label: "Close active note tab",
         icon: X,
         shortcut: "W",
         run: () => closeTab(note.id),
       },
       {
+        group: "Codex",
         label: showCodex ? "Hide Codex" : "Show Codex",
         icon: Sparkles,
         shortcut: "Shift+J",
         run: () => setShowCodex(!showCodex),
       },
       {
+        group: "Current note",
         label: "Generate AI summary",
         icon: Sparkles,
         run: () => void buildIndex(note.id),
       },
       {
+        group: "Current note",
         label: "Edit note tags",
         icon: Tags,
         run: () =>
           ask({
             title: "Edit tags",
             label: "Tags",
-            detail: "Separate tags with commas. Use / for nested tags.",
+            detail: "Separate tags with commas.",
             value: (note.tags ?? []).join(", "),
             confirm: (value) =>
               update(note.id, (item) => ({ ...item, tags: parseTags(value) })),
           }),
       },
       {
+        group: "Current note",
         label: "Rename note",
         icon: PenLine,
         run: () =>
@@ -1135,11 +1157,13 @@ function App() {
           }),
       },
       {
+        group: "Current note",
         label: "Export note",
         icon: ArrowDownToLine,
         run: () => void exportNote(),
       },
       {
+        group: "Current note",
         label: "Delete note",
         icon: X,
         run: () =>
@@ -1168,6 +1192,7 @@ function App() {
     ] as const;
     commands.push(
       ...tools.map(({ label, type }) => ({
+        group: "Canvas" as const,
         label,
         icon: PenLine,
         run: () => api.current?.setActiveTool({ type }),
@@ -1175,6 +1200,7 @@ function App() {
     );
     commands.push(
       {
+        group: "Canvas",
         label: "Excalidraw commands",
         icon: CommandIcon,
         run: () =>
@@ -1185,21 +1211,25 @@ function App() {
           ),
       },
       {
+        group: "Canvas",
         label: "Undo canvas edit",
         icon: PenLine,
         run: () => api.current?.history.undo(),
       },
       {
+        group: "Canvas",
         label: "Redo canvas edit",
         icon: PenLine,
         run: () => api.current?.history.redo(),
       },
       {
+        group: "Canvas",
         label: "Export canvas as SVG",
         icon: ArrowDownToLine,
         run: () => void exportNote(true),
       },
       {
+        group: "Canvas",
         label: "Fit canvas to content",
         icon: LayoutGrid,
         run: () =>
@@ -1212,6 +1242,7 @@ function App() {
   }
   if (note?.kind === "markdown")
     commands.push({
+      group: "Current note",
       label: markdownPreview ? "Edit Markdown" : "Preview Markdown",
       icon: FileText,
       shortcut: "Shift+P",
@@ -1219,7 +1250,8 @@ function App() {
     });
   for (const { tag, automatic } of visibleCategories) {
     commands.push({
-      label: `Customize tag: ${automatic ? tag.slice(1) : tag}`,
+      group: "Tags",
+      label: `Customize tag: ${tag}`,
       icon: PenLine,
       run: () => {
         setShowSidebar(true);
@@ -1228,7 +1260,10 @@ function App() {
     });
     if (note && ready && !automatic) {
       commands.push({
-        label: note.tags?.includes(tag)
+        group: "Tags",
+        label: note.tags?.some(
+          (value) => value.toLowerCase() === tag.toLowerCase(),
+        )
           ? `Remove tag from note: ${tag}`
           : `Add tag to note: ${tag}`,
         icon: Plus,
@@ -1238,6 +1273,7 @@ function App() {
   }
   if (message)
     commands.push({
+      group: "Workspace",
       label: "Dismiss message",
       icon: X,
       run: () => setMessage(""),
@@ -1327,48 +1363,36 @@ function App() {
   return (
     <>
       <div className="workspace" ref={trackWorkspaceScroll}>
-        <div className="workbench" inert={syncing}>
-          <ResizableNoteSidebar
-            visible={showSidebar}
-            toolbar={
-              <div className={`note-sidebar-toolbar${isMac ? " is-mac" : ""}`}>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Search notes and commands"
-                  aria-keyshortcuts={isMac ? "Meta+K" : "Control+K"}
-                  title={`Search notes and commands (${shortcutLabel("K")})`}
-                  onClick={() => {
-                    setQuery("");
-                    setPalette(true);
-                  }}
-                >
-                  <Search size={15} />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Toggle notes sidebar"
-                  aria-expanded={showSidebar}
-                  aria-controls="note-sidebar"
-                  title={`Toggle notes sidebar (${shortcutLabel("Shift+B")})`}
-                  onClick={() => setShowSidebar(!showSidebar)}
-                >
-                  <PanelLeft size={15} />
-                </Button>
-              </div>
-            }
-          >
+        <ResizableNoteSidebar
+          visible={showSidebar}
+          onVisibilityChange={setShowSidebar}
+          syncing={syncing}
+          sidebar={
             <NoteSidebar
+              macTitlebar={isMac}
+              onCollapse={() => setShowSidebar(false)}
+              onReveal={() => setShowSidebar(true)}
+              onRenameQuery={(name, rename) =>
+                ask({
+                  title: "Rename query",
+                  label: "Query name",
+                  value: name,
+                  confirm: (value) => {
+                    const trimmed = value.trim();
+                    if (!trimmed) throw new Error("Enter a query name.");
+                    rename(trimmed);
+                  },
+                })
+              }
               collapsed={!showSidebar}
               tabs={tabs}
               previewTabId={previewTabId}
+              shortcutLabel={shortcutLabel}
               notes={notes}
               active={note}
               categories={visibleCategories}
               editingTag={editingTag}
               onEditTag={setEditingTag}
-              shortcutLabel={shortcutLabel}
               ready={ready}
               onOpen={open}
               onKeepOpen={(id) => open(id, undefined, true)}
@@ -1401,7 +1425,8 @@ function App() {
                 if (note) toggleTag(note.id, tag);
               }}
             />
-          </ResizableNoteSidebar>
+          }
+        >
           <main className="main">
             {note ? (
               <>
@@ -1483,8 +1508,7 @@ function App() {
                     aria-label="Markdown source"
                     value={note.markdown}
                     placeholder="Start writing…"
-                    onChange={(event) => {
-                      const markdown = event.target.value;
+                    onValueChange={(markdown) => {
                       update(note.id, (item) =>
                         item.markdown === markdown
                           ? item
@@ -1521,7 +1545,7 @@ function App() {
                       size="icon-sm"
                       aria-label="Import file"
                       title={`Import file (${shortcutLabel("Shift+O")})`}
-                      onClick={() => fileInput.current?.click()}
+                      onClick={() => fileInput.open()}
                     >
                       <Upload size={14} />
                     </Button>
@@ -1543,7 +1567,7 @@ function App() {
                   </InputGroupAddon>
                   <InputGroupInput
                     value={filter}
-                    onChange={(event) => setFilter(event.target.value)}
+                    onValueChange={setFilter}
                     aria-label="Filter notes"
                     placeholder="Filter notes"
                   />
@@ -1620,22 +1644,29 @@ function App() {
                               : "Empty note")}
                         </CardDescription>
                         <div className="col-span-full flex flex-wrap items-center gap-1.5">
-                          {(item.tags ?? []).map((tag) => (
-                            <Badge
-                              key={tag}
-                              variant="secondary"
-                              render={<button type="button" />}
-                              aria-pressed={filter === `#${tag}`}
-                              onClick={() =>
-                                setFilter(filter === `#${tag}` ? "" : `#${tag}`)
-                              }
-                            >
-                              #{tag}
-                            </Badge>
-                          ))}
-                          <Badge
+                          {(item.tags ?? []).map((tag) => {
+                            const color =
+                              tagColorsByName.get(normalizeTag(tag)) ?? "Slate";
+                            const foreground =
+                              color === "Slate" ? "text-white" : "text-black";
+                            return (
+                              <BadgeButton
+                                key={tag}
+                                variant="secondary"
+                                className={`${tagColors[color]} ${foreground} hover:underline`}
+                                type="button"
+                                aria-pressed={filter === `#${tag}`}
+                                onClick={() =>
+                                  setFilter(filter === `#${tag}` ? "" : `#${tag}`)
+                                }
+                              >
+                                {tag}
+                              </BadgeButton>
+                            );
+                          })}
+                          <BadgeButton
                             variant="outline"
-                            render={<button type="button" />}
+                            type="button"
                             aria-label={`Filter by creation date ${noteCreationDate(
                               item,
                             )}`}
@@ -1650,7 +1681,7 @@ function App() {
                             <time dateTime={noteCreationDate(item)}>
                               {noteCreationDate(item)}
                             </time>
-                          </Badge>
+                          </BadgeButton>
                         </div>
                       </CardHeader>
                     </Card>
@@ -1680,19 +1711,8 @@ function App() {
               activity={activity}
             />
           )}
-        </div>
+        </ResizableNoteSidebar>
 
-        {!note && (
-          <footer>
-            <span aria-live="polite">
-              {syncing
-                ? "Syncing notes with Git…"
-                : indexing
-                ? "Codex is indexing notes…"
-                : status}
-            </span>
-          </footer>
-        )}
         {message && (
           <Alert className="workspace-notice" role="status">
             <AlertDescription>{message}</AlertDescription>
@@ -1706,113 +1726,36 @@ function App() {
             </Button>
           </Alert>
         )}
-        <input
-          ref={fileInput}
-          type="file"
+        <FileInput
+          controller={fileInput}
+          aria-label="Import source file"
           accept=".pdf,.md,.excalidraw,.json"
-          hidden
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            event.target.value = "";
-            void importFile(file);
-          }}
+          value={[]}
+          onValueChange={([file]) => void importFile(file)}
+          onReject={() =>
+            setMessage("Choose a PDF, Markdown, or Excalidraw file.")
+          }
         />
       </div>
 
-      <Dialog open={palette} onOpenChange={setPalette}>
-        <DialogContent
-          className="palette"
-          showCloseButton={false}
-          initialFocus={() => document.getElementById("itonox-command-input")}
-        >
-          <DialogTitle className="sr-only">
-            Commands and note search
-          </DialogTitle>
-          <DialogDescription className="sr-only">
-            Search notes or run a command.
-          </DialogDescription>
-          <Command shouldFilter={false}>
-            <CommandInput
-              id="itonox-command-input"
-              value={query}
-              onValueChange={setQuery}
-              aria-label="Search notes and commands"
-              placeholder="Search notes or type a command…"
-            />
-            <CommandEmpty>No matches.</CommandEmpty>
-            <CommandList>
-              <CommandGroup heading="Commands">
-                {commands
-                  .filter((command) =>
-                    query
-                      .trim()
-                      .split(/\s+/)
-                      .every((word) =>
-                        command.label
-                          .toLowerCase()
-                          .includes(word.toLowerCase()),
-                      ),
-                  )
-                  .map((command) => (
-                    <CommandItem
-                      key={command.label}
-                      value={`command ${command.label}`}
-                      onSelect={() => {
-                        setPalette(false);
-                        command.run();
-                      }}
-                    >
-                      <command.icon size={16} />
-                      {command.label}
-                      {command.shortcut && (
-                        <Kbd className="ml-auto">
-                          {shortcutLabel(command.shortcut)}
-                        </Kbd>
-                      )}
-                    </CommandItem>
-                  ))}
-              </CommandGroup>
-              <CommandGroup heading="Notes">
-                {paletteResults.map(({ note: item, match }) => (
-                  <CommandItem
-                    key={item.id}
-                    value={item.id}
-                    onSelect={() => {
-                      setPalette(false);
-                      open(item.id, query.trim() ? match?.id : undefined);
-                    }}
-                  >
-                    {item.kind === "canvas" ? (
-                      <PenLine size={16} />
-                    ) : (
-                      <FileText size={16} />
-                    )}
-                    <span className="min-w-0">
-                      {item.title}
-                      <small className="block truncate text-xs text-muted-foreground">
-                        {match ? elementText(match) : preview(item)}
-                      </small>
-                    </span>
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            </CommandList>
-          </Command>
-          <div className="palette-footer">
-            <span>
-              <Kbd>↑</Kbd> <Kbd>↓</Kbd> Navigate
-            </span>
-            <span>
-              <Kbd>↵</Kbd> Open or run
-            </span>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <CommandPalette
+        open={palette}
+        onOpenChange={setPalette}
+        query={query}
+        onQueryChange={setQuery}
+        commands={commands}
+        notes={notes}
+        categories={visibleCategories}
+        onOpenNote={open}
+        shortcutLabel={shortcutLabel}
+      />
 
       <Dialog
         open={!!gitForm}
-        onOpenChange={(visible) => {
-          if (!visible && !gitConfiguring) setGitForm(null);
+        onOpenChange={(visible, details) => {
+          if (visible) return;
+          if (gitConfiguring) details.cancel();
+          else setGitForm(null);
         }}
       >
         {gitForm && (
@@ -1853,26 +1796,22 @@ function App() {
                   .finally(() => setGitConfiguring(false));
               }}
             >
-              <Label>
-                Remote repository
+              <Field className="dialog-field">
+                <FieldLabel>Remote repository</FieldLabel>
                 <Input
                   value={gitForm.remote}
                   placeholder="git@host:account/notes.git"
-                  onChange={(event) =>
-                    setGitForm({ ...gitForm, remote: event.target.value })
-                  }
+                  onValueChange={(remote) => setGitForm({ ...gitForm, remote })}
                 />
-              </Label>
-              <Label>
-                Branch
+              </Field>
+              <Field className="dialog-field">
+                <FieldLabel>Branch</FieldLabel>
                 <Input
                   value={gitForm.branch}
                   required
-                  onChange={(event) =>
-                    setGitForm({ ...gitForm, branch: event.target.value })
-                  }
+                  onValueChange={(branch) => setGitForm({ ...gitForm, branch })}
                 />
-              </Label>
+              </Field>
               {gitError && (
                 <Alert variant="destructive">
                   <AlertDescription>{gitError}</AlertDescription>
@@ -1880,8 +1819,7 @@ function App() {
               )}
               <DialogFooter>
                 <DialogClose
-                  className="ui-button"
-                  data-variant="outline"
+                  className={buttonVariants({ variant: "outline" })}
                   disabled={gitConfiguring}
                 >
                   Cancel
@@ -1925,39 +1863,37 @@ function App() {
               }}
             >
               {form.label && (
-                <Label>
-                  {form.label}
+                <Field className="dialog-field">
+                  <FieldLabel>{form.label}</FieldLabel>
                   <Input
                     autoFocus
                     value={formValue}
-                    onChange={(event) => setFormValue(event.target.value)}
+                    onValueChange={setFormValue}
                   />
-                </Label>
+                </Field>
               )}
               {form.columns && (
-                <Label>
-                  Columns
+                <Field className="dialog-field">
+                  <FieldLabel>Columns</FieldLabel>
                   <Input
                     type="number"
                     min={1}
                     max={10}
                     value={String(formColumns)}
                     required
-                    onChange={(event) =>
-                      setFormColumns(Number(event.target.value))
-                    }
+                    onValueChange={(value) => setFormColumns(Number(value))}
                   />
-                </Label>
+                </Field>
               )}
               {form.columns && (
-                <Label>
-                  Crop to PDF coordinates (optional)
+                <Field className="dialog-field">
+                  <FieldLabel>Crop to PDF coordinates (optional)</FieldLabel>
                   <Input
                     placeholder="left, bottom, right, top"
                     value={formCrop}
-                    onChange={(event) => setFormCrop(event.target.value)}
+                    onValueChange={setFormCrop}
                   />
-                </Label>
+                </Field>
               )}
               {formError && (
                 <Alert variant="destructive">
@@ -1965,7 +1901,7 @@ function App() {
                 </Alert>
               )}
               <DialogFooter>
-                <DialogClose className="ui-button" data-variant="outline">
+                <DialogClose className={buttonVariants({ variant: "outline" })}>
                   Cancel
                 </DialogClose>
                 <Button type="submit">{form.title.split(" ")[0]}</Button>
@@ -1977,5 +1913,3 @@ function App() {
     </>
   );
 }
-
-createRoot(document.getElementById("root")!).render(<App />);

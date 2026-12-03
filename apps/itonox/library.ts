@@ -22,18 +22,22 @@ async function writeAtomic(file: string, text: string) {
   await fs.rename(file + ".tmp", file);
 }
 
-function decodeNote(text: string, name: string): Note {
-  let note;
+function parseJson(text: string) {
   try {
-    note = JSON.parse(text);
+    return JSON.parse(text);
   } catch {
-    throw new Error(`Invalid note JSON: ${name}`);
+    return null;
   }
+}
+
+function validateNote(
+  note: ReturnType<typeof parseJson>,
+  name?: string,
+): Note | null {
   if (
     !note ||
     typeof note.id !== "string" ||
     !note.id ||
-    filename(note.id) !== name ||
     !["canvas", "markdown"].includes(note.kind) ||
     typeof note.title !== "string" ||
     typeof note.markdown !== "string" ||
@@ -41,7 +45,13 @@ function decodeNote(text: string, name: string): Note {
     !note.files ||
     !Number.isFinite(note.updated)
   ) {
-    throw new Error(`Invalid Itonox note: ${name}`);
+    return null;
+  }
+  try {
+    const expectedName = filename(note.id);
+    if (name !== undefined && expectedName !== name) return null;
+  } catch {
+    return null;
   }
   if (
     typeof note.creationDate !== "string" ||
@@ -65,7 +75,10 @@ export function createLibrary(userData: string) {
     }
     if (await readOptional(migration)) return;
     const legacy = await readOptional(path.join(userData, "notes.json"));
-    for (const note of legacy ? JSON.parse(legacy) : []) {
+    const legacyNotes = legacy === null ? null : parseJson(legacy);
+    for (const value of Array.isArray(legacyNotes) ? legacyNotes : []) {
+      const note = validateNote(value);
+      if (!note) continue;
       const file = path.join(directory, filename(note.id));
       if ((await readOptional(file)) === null) {
         await writeAtomic(file, JSON.stringify(note, null, 2) + "\n");
@@ -79,14 +92,11 @@ export function createLibrary(userData: string) {
     const entries = await fs.readdir(directory, { withFileTypes: true });
     const notes = [];
     for (const entry of entries) {
-      if (!entry.name.endsWith(".json")) continue;
-      if (!entry.isFile()) throw new Error(`Invalid note file: ${entry.name}`);
-      notes.push(
-        decodeNote(
-          await fs.readFile(path.join(directory, entry.name), "utf8"),
-          entry.name,
-        ),
-      );
+      if (!entry.name.endsWith(".json") || !entry.isFile()) continue;
+      const contents = await readOptional(path.join(directory, entry.name));
+      if (contents === null) continue;
+      const note = validateNote(parseJson(contents), entry.name);
+      if (note) notes.push(note);
     }
     return notes;
   }
@@ -205,10 +215,6 @@ export function createLibrary(userData: string) {
             "Use a dedicated Git branch containing only Itonox note files.",
           );
         }
-        decodeNote(
-          await git("show", `FETCH_HEAD:${file}`),
-          path.basename(file),
-        );
       }
     }
 

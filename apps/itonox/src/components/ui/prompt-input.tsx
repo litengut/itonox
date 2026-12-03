@@ -1,14 +1,29 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import type { Ref } from "react";
-import { ArrowUp, FileText, Paperclip, Square, X } from "lucide-react";
-import { Button } from "./button";
+import {
+  ArrowUp,
+  ChevronDown,
+  FileText,
+  Paperclip,
+  Square,
+  X,
+} from "lucide-react";
+import { Button, buttonVariants } from "./button";
 import { InputGroup, InputGroupAddon, InputGroupTextarea } from "./input-group";
 
-import { NativeSelect, NativeSelectOption } from "./native-select";
+import { FileInput, FileInputTrigger } from "@ui-sdk/react/file-input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@ui-sdk/react/select";
 import { Badge } from "./badge";
 import { Alert, AlertDescription } from "./alert";
 
 export type PromptAttachment = { name: string; text: string };
+type AttachedFile = PromptAttachment & { id: string };
 export type PromptEffort = "" | "low" | "medium" | "high";
 export type PromptSubmission = {
   text: string;
@@ -16,11 +31,19 @@ export type PromptSubmission = {
   effort: PromptEffort;
 };
 
+type EffortOption = Exclude<PromptEffort, ""> | "default";
+
+const effortOptions: { value: EffortOption; label: string }[] = [
+  { value: "default", label: "Default effort" },
+  { value: "low", label: "Low effort" },
+  { value: "medium", label: "Medium effort" },
+  { value: "high", label: "High effort" },
+];
+
 const maxFiles = 4;
 const maxFileBytes = 32 * 1024;
 const fileExtensions = /\.(txt|md|csv|tsv|json|log|tex)$/i;
 
-// shadcn Prompt Input composition using the app's Input Group and buttons.
 export function PromptInput({
   inputRef,
   draft,
@@ -40,8 +63,8 @@ export function PromptInput({
   stopping: boolean;
   blocked: boolean;
 }) {
-  const picker = useRef<HTMLInputElement>(null);
-  const [attachments, setAttachments] = useState<PromptAttachment[]>([]);
+  const [pickedFiles, setPickedFiles] = useState<File[]>([]);
+  const [attachments, setAttachments] = useState<AttachedFile[]>([]);
   const [effort, setEffort] = useState<PromptEffort>("");
   const [reading, setReading] = useState(false);
   const [error, setError] = useState("");
@@ -65,7 +88,7 @@ export function PromptInput({
             await file.arrayBuffer(),
           );
           if (text.includes("\0")) throw new Error("Choose UTF-8 text files.");
-          return { name: file.name, text };
+          return { id: crypto.randomUUID(), name: file.name, text };
         }),
       );
       setAttachments((current) => [...current, ...loaded]);
@@ -87,28 +110,20 @@ export function PromptInput({
       onSubmit={(event) => {
         event.preventDefault();
         if (!canSend) return;
-        onSend({ text: draft, attachments, effort });
+        onSend({
+          text: draft,
+          attachments: attachments.map(({ name, text }) => ({ name, text })),
+          effort,
+        });
         setAttachments([]);
         setError("");
       }}
     >
       <InputGroup>
-        <input
-          ref={picker}
-          type="file"
-          multiple
-          hidden
-          accept=".txt,.md,.csv,.tsv,.json,.log,.tex"
-          onChange={(event) => {
-            const files = Array.from(event.currentTarget.files ?? []);
-            event.currentTarget.value = "";
-            void attach(files);
-          }}
-        />
         {attachments.length > 0 && (
           <ul className="prompt-attachments" aria-label="Attached files">
-            {attachments.map(({ name }, index) => (
-              <li key={index}>
+            {attachments.map(({ id, name }) => (
+              <li key={id}>
                 <Badge variant="outline" className="max-w-full">
                   <FileText size={13} aria-hidden="true" />
                   <span title={name}>{name}</span>
@@ -119,7 +134,7 @@ export function PromptInput({
                     aria-label={`Remove ${name}`}
                     onClick={() =>
                       setAttachments((current) =>
-                        current.filter((_, position) => position !== index),
+                        current.filter((attachment) => attachment.id !== id),
                       )
                     }
                   >
@@ -136,7 +151,7 @@ export function PromptInput({
           aria-label="Prompt Codex"
           placeholder="Ask about this note…"
           value={draft}
-          onChange={(event) => onDraft(event.target.value)}
+          onValueChange={onDraft}
           onKeyDown={(event) => {
             if (
               event.key === "Enter" &&
@@ -154,32 +169,53 @@ export function PromptInput({
           </Alert>
         )}
         <InputGroupAddon align="block-end">
-          <Button
-            type="button"
-            size="icon-sm"
-            variant="ghost"
-            title="Attach text files"
-            aria-label="Attach text files"
+          <FileInput
+            aria-label="Prompt attachments"
+            multiple
+            accept=".txt,.md,.csv,.tsv,.json,.log,.tex"
+            value={pickedFiles}
             disabled={running || reading || attachments.length >= maxFiles}
-            onClick={() => picker.current?.click()}
+            onReject={() => setError("Choose text files of 32 KB or less.")}
+            onValueChange={(files, details) => {
+              if (details.rejected.length) {
+                details.cancel();
+                return;
+              }
+              setPickedFiles(files);
+              void attach(files).finally(() => setPickedFiles([]));
+            }}
           >
-            <Paperclip size={15} />
-          </Button>
-          <NativeSelect
-            size="sm"
-            className="ml-auto"
-            aria-label="Reasoning effort"
-            value={effort}
+            <FileInputTrigger
+              className={buttonVariants({ variant: "ghost", size: "icon-sm" })}
+              title="Attach text files"
+              aria-label="Attach text files"
+            >
+              <Paperclip size={15} />
+            </FileInputTrigger>
+          </FileInput>
+          <Select<EffortOption>
+            items={effortOptions}
+            value={effort || "default"}
             disabled={running}
-            onChange={(event) => setEffort(event.target.value as PromptEffort)}
+            onValueChange={(value) => {
+              if (value) setEffort(value === "default" ? "" : value);
+            }}
           >
-            <NativeSelectOption value="">Default effort</NativeSelectOption>
-            <NativeSelectOption value="low">Low effort</NativeSelectOption>
-            <NativeSelectOption value="medium">
-              Medium effort
-            </NativeSelectOption>
-            <NativeSelectOption value="high">High effort</NativeSelectOption>
-          </NativeSelect>
+            <SelectTrigger
+              aria-label="Reasoning effort"
+              className="effort-trigger"
+            >
+              <SelectValue />
+              <ChevronDown size={16} aria-hidden="true" />
+            </SelectTrigger>
+            <SelectContent className="effort-options">
+              {effortOptions.map(({ value, label }) => (
+                <SelectItem key={value} value={value}>
+                  {label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           {running ? (
             <Button
               type="button"

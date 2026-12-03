@@ -7,6 +7,8 @@ const executable: string = require("electron");
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;
 
+delete env.ITONOX_DEV_URL;
+
 const child = spawn(executable, [import.meta.dirname], {
   env,
   stdio: "inherit",

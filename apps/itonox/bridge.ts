@@ -27,7 +27,7 @@ export interface ItonoxBridge {
   index: (
     notes: ReturnType<typeof indexInput>[],
   ) => Promise<{ id: string; terms: string; summary: string }[]>;
-  onTool: (listener: (call: ToolCall) => void) => void;
+  onTool: (listener: (call: ToolCall) => void) => () => void;
   reply: (reply: ToolReply) => void;
 }
 
