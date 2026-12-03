@@ -106,6 +106,7 @@ export function parseTags(value: string) {
             .replace(/^#+/, "")
             .trim()
             .toLowerCase()
+            .replace(/\s*\/\s*/g, "/")
             .replace(/\s+/g, "-"),
         )
         .filter(Boolean),

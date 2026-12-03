@@ -55,6 +55,7 @@ import {
   Moon,
   Sun,
   PenLine,
+  Pin,
   Plus,
   Search,
   Sparkles,
@@ -98,8 +99,14 @@ import type { ChatMessage, Note } from "./notes";
 import { CodexDrawer } from "./CodexDrawer";
 import type { PromptSubmission } from "./components/ui/prompt-input";
 import { DrawingPreview } from "./DrawingPreview";
-import { loadTagIcon, NoteSidebar, tagPalette } from "./NoteSidebar";
+import {
+  loadTagIcon,
+  NoteSidebar,
+  sidebarTags,
+  tagPalette,
+} from "./NoteSidebar";
 import type { Category } from "./NoteSidebar";
+import { ResizableNoteSidebar } from "./ResizableNoteSidebar";
 import "@excalidraw/excalidraw/css/styles.scss";
 import "./theme.css";
 import "./style.css";
@@ -155,11 +162,13 @@ function loadCategories(): Category[] {
 function Canvas({
   note,
   appearance,
+  agentToggle,
   onApi,
   onChange,
 }: {
   note: Note;
   appearance: Appearance;
+  agentToggle: React.ReactElement;
   onApi: (api: ExcalidrawImperativeAPI) => void;
   onChange: (
     elements: readonly ExcalidrawElement[],
@@ -176,6 +185,7 @@ function Canvas({
   return (
     <Excalidraw
       theme={appearance}
+      renderTopRightUI={() => agentToggle}
       initialData={initialData}
       excalidrawAPI={(instance) => {
         setApi(instance);
@@ -205,6 +215,42 @@ function download(name: string, content: string, type: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function trackWorkspaceScroll(workspace: HTMLDivElement | null) {
+  if (!workspace) return;
+
+  const hideTimers = new Map<HTMLElement, number>();
+  const onScroll = ({ target }: Event) => {
+    if (
+      !(target instanceof HTMLElement) ||
+      !target.matches(".scroll-on-move")
+    ) {
+      return;
+    }
+
+    target.setAttribute("data-scrolling", "");
+    window.clearTimeout(hideTimers.get(target));
+    hideTimers.set(
+      target,
+      window.setTimeout(() => {
+        target.removeAttribute("data-scrolling");
+        hideTimers.delete(target);
+      }, 180),
+    );
+  };
+
+  workspace.addEventListener("scroll", onScroll, {
+    capture: true,
+    passive: true,
+  });
+  return () => {
+    workspace.removeEventListener("scroll", onScroll, true);
+    for (const [target, timeout] of hideTimers) {
+      window.clearTimeout(timeout);
+      target.removeAttribute("data-scrolling");
+    }
+  };
+}
+
 function App() {
   const [appearance, setAppearance] = useState<Appearance>(() =>
     localStorage.getItem("itonox-appearance") === "light" ? "light" : "dark",
@@ -216,10 +262,17 @@ function App() {
   const [notes, setNotes] = useState<Note[]>([]);
   const [ready, setReady] = useState(false);
   const [active, setActive] = useState<string | null>(null);
-  const [tabIds, setTabIds] = useState<string[]>([]);
+  const [{ kept: tabIds, preview: previewTabId }, setTabs] = useState<{
+    kept: string[];
+    preview: string | null;
+  }>({ kept: [], preview: null });
   const closedTabs = useRef<string[]>([]);
   const [showSidebar, setShowSidebar] = useState(true);
   const [categories, setCategories] = useState(loadCategories);
+  const visibleCategories = useMemo(
+    () => sidebarTags(notes, categories),
+    [notes, categories],
+  );
   const [editingTag, setEditingTag] = useState<string | null>(null);
   const [palette, setPalette] = useState(false);
   const [query, setQuery] = useState("");
@@ -258,13 +311,18 @@ function App() {
     () => new Map(notes.map((item) => [item.id, item])),
     [notes],
   );
-  const tabs = tabIds.flatMap((id) => notesById.get(id) ?? []);
+  const tabs = (previewTabId ? [...tabIds, previewTabId] : tabIds).flatMap(
+    (id) => notesById.get(id) ?? [],
+  );
   useEffect(() => {
-    setTabIds((ids) =>
-      ids.every((id) => notesById.has(id))
-        ? ids
-        : ids.filter((id) => notesById.has(id)),
-    );
+    setTabs((state) => {
+      const kept = state.kept.filter((id) => notesById.has(id));
+      const preview =
+        state.preview && notesById.has(state.preview) ? state.preview : null;
+      return kept.length === state.kept.length && preview === state.preview
+        ? state
+        : { kept, preview };
+    });
   }, [notesById]);
   useEffect(() => {
     localStorage.setItem(categoryKey, JSON.stringify(categories));
@@ -307,16 +365,36 @@ function App() {
       });
   }
 
+  function keepTab(id: string) {
+    setTabs((state) =>
+      state.preview === id
+        ? { kept: [...state.kept, id], preview: null }
+        : state,
+    );
+  }
+
   function update(id: string, change: (item: Note) => Note) {
+    if (syncLock.current) return;
     const next = currentNotes.current.map((item) =>
       item.id === id ? change(item) : item,
     );
-    if (next.some((item, index) => item !== currentNotes.current[index]))
+    if (next.some((item, index) => item !== currentNotes.current[index])) {
       commit(next);
+      keepTab(id);
+    }
   }
 
-  function open(id: string | null, element?: string) {
-    if (id) setTabIds((ids) => (ids.includes(id) ? ids : [...ids, id]));
+  function open(id: string | null, element?: string, keepOpen = false) {
+    if (id)
+      setTabs((state) => {
+        if (state.kept.includes(id)) return state;
+        return keepOpen
+          ? {
+              kept: [...state.kept, id],
+              preview: state.preview === id ? null : state.preview,
+            }
+          : { ...state, preview: id };
+      });
     else setShowCodex(false);
     if (currentActive.current !== id) {
       api.current = null;
@@ -329,24 +407,32 @@ function App() {
   }
 
   function closeTab(id: string) {
-    closedTabs.current = [
-      id,
-      ...closedTabs.current.filter((item) => item !== id),
-    ];
+    if (id !== previewTabId) {
+      closedTabs.current = [
+        id,
+        ...closedTabs.current.filter((item) => item !== id),
+      ];
+    }
     if (id === active) {
       const index = tabs.findIndex((tab) => tab.id === id);
       open((tabs[index + 1] ?? tabs[index - 1])?.id ?? null);
     }
-    setTabIds((ids) => ids.filter((tabId) => tabId !== id));
+    setTabs((state) => ({
+      kept: state.kept.filter((tabId) => tabId !== id),
+      preview: state.preview === id ? null : state.preview,
+    }));
   }
 
   function moveTab(id: string, targetId: string, after: boolean) {
     if (id === targetId) return;
-    setTabIds((ids) => {
-      if (!ids.includes(id) || !ids.includes(targetId)) return ids;
+    setTabs((state) => {
+      const ids = state.kept;
+      if (!ids.includes(id) || !ids.includes(targetId)) return state;
       const next = ids.filter((tabId) => tabId !== id);
       next.splice(next.indexOf(targetId) + Number(after), 0, id);
-      return next.every((tabId, index) => ids[index] === tabId) ? ids : next;
+      return next.every((tabId, index) => ids[index] === tabId)
+        ? state
+        : { ...state, kept: next };
     });
   }
 
@@ -356,7 +442,7 @@ function App() {
     );
     if (index >= 0) {
       const [id] = closedTabs.current.splice(index, 1);
-      open(id);
+      open(id, undefined, true);
     }
   }
 
@@ -364,10 +450,14 @@ function App() {
     ask({
       title: "Add tag",
       label: "Tag name",
+      detail: "Use / to nest tags, for example work/projects.",
       value: "",
       confirm: (value) => {
-        const tag = value.trim().replace(/^#+/, "").trim().toLowerCase();
+        const [tag] = parseTags(value);
         if (!tag) throw new Error("Enter a tag name.");
+        if (value.includes(",") || tag.split("/").some((part) => !part)) {
+          throw new Error("Enter one tag with a name at each level.");
+        }
         if (categories.some((item) => item.tag === tag))
           throw new Error("This tag is already in the sidebar.");
         setCategories((items) => [
@@ -540,13 +630,14 @@ function App() {
             : [next, ...currentNotes.current],
         );
         if (currentActive.current === next.id && api.current) {
+          keepTab(next.id);
           api.current.addFiles(Object.values(files));
           api.current.updateScene({
             elements: next.elements,
             captureUpdate: CaptureUpdateAction.IMMEDIATELY,
           });
           api.current.scrollToContent(elements, { fitToViewport: true });
-        } else open(next.id, elements[0]?.id);
+        } else open(next.id, elements[0]?.id, true);
         setMessage(
           `Imported ${elements.length} PDF ${
             elements.length === 1 ? "page" : "pages"
@@ -566,7 +657,7 @@ function App() {
           item.files = scene.files ?? {};
         }
         commit([item, ...currentNotes.current]);
-        open(item.id);
+        open(item.id, undefined, true);
       }
     } catch (error) {
       setMessage((error as Error).message);
@@ -990,6 +1081,12 @@ function App() {
   if (note)
     commands.push(
       {
+        label: "Keep note open",
+        icon: Pin,
+        shortcut: "S",
+        run: () => keepTab(note.id),
+      },
+      {
         label: "Close active note tab",
         icon: X,
         shortcut: "W",
@@ -1013,7 +1110,7 @@ function App() {
           ask({
             title: "Edit tags",
             label: "Tags",
-            detail: "Separate tags with commas. Leave blank to clear them.",
+            detail: "Separate tags with commas. Use / for nested tags.",
             value: (note.tags ?? []).join(", "),
             confirm: (value) =>
               update(note.id, (item) => ({ ...item, tags: parseTags(value) })),
@@ -1120,16 +1217,16 @@ function App() {
       shortcut: "Shift+P",
       run: () => setMarkdownPreview(!markdownPreview),
     });
-  for (const { tag } of categories) {
+  for (const { tag, automatic } of visibleCategories) {
     commands.push({
-      label: `Customize tag: ${tag}`,
+      label: `Customize tag: ${automatic ? tag.slice(1) : tag}`,
       icon: PenLine,
       run: () => {
         setShowSidebar(true);
         setEditingTag(tag);
       },
     });
-    if (note && ready) {
+    if (note && ready && !automatic) {
       commands.push({
         label: note.tags?.includes(tag)
           ? `Remove tag from note: ${tag}`
@@ -1160,7 +1257,11 @@ function App() {
       if (!primary && !cycle) return;
 
       const digit = !event.shiftKey && /^[1-9]$/.test(key) ? Number(key) : 0;
-      const shortcut = event.shiftKey ? `Shift+${key}` : key === "N" ? "T" : key;
+      const shortcut = event.shiftKey
+        ? `Shift+${key}`
+        : key === "N"
+        ? "T"
+        : key;
       const command = commands.find((item) => item.shortcut === shortcut);
       if (!command && !digit && !cycle && shortcut !== "K" && shortcut !== "W")
         return;
@@ -1208,131 +1309,69 @@ function App() {
     return () => window.removeEventListener("keydown", keydown, true);
   });
 
+  const agentToggle = (
+    <Button
+      type="button"
+      variant={showCodex ? "secondary" : "ghost"}
+      size="icon-sm"
+      className="agent-panel-toggle"
+      aria-label="Toggle Codex"
+      aria-pressed={showCodex}
+      title={`Toggle Codex (${shortcutLabel("Shift+J")})`}
+      onClick={() => setShowCodex(!showCodex)}
+    >
+      <Sparkles size={16} />
+    </Button>
+  );
+
   return (
     <>
-      <div className="workspace">
-        <header
-          inert={syncing}
-          className={`top ${
-            navigator.platform.startsWith("Mac") ? "top-mac" : ""
-          }`}
-        >
-          <div className="titlebar-title">
-            <span className="brand">Itonox</span>
-            {note && (
-              <>
-                <span className="titlebar-separator" aria-hidden="true">
-                  /
-                </span>
-                {note.kind === "canvas" ? (
-                  <PenLine size={13} />
-                ) : (
-                  <FileText size={13} />
-                )}
-                <span title={note.title}>{note.title}</span>
-              </>
-            )}
-          </div>
-          <div className="titlebar-actions">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Search notes and commands"
-              aria-keyshortcuts={isMac ? "Meta+K" : "Control+K"}
-              title={`Search notes and commands (${shortcutLabel("K")})`}
-              onClick={() => {
-                setQuery("");
-                setPalette(true);
-              }}
-            >
-              <Search size={15} />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Toggle notes sidebar"
-              aria-expanded={showSidebar}
-              aria-controls="note-sidebar"
-              title={`Toggle notes sidebar (${shortcutLabel("Shift+B")})`}
-              onClick={() => setShowSidebar(!showSidebar)}
-            >
-              <PanelLeft size={15} />
-            </Button>
-            {note ? (
-              <>
-                {note.kind === "markdown" && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setMarkdownPreview(!markdownPreview)}
-                  >
-                    {markdownPreview ? "Edit" : "Preview"}
-                  </Button>
-                )}
-                <Button
-                  type="button"
-                  variant={showCodex ? "secondary" : "ghost"}
-                  size="icon-sm"
-                  aria-label="Toggle Codex"
-                  aria-pressed={showCodex}
-                  title={`Toggle Codex (${shortcutLabel("Shift+J")})`}
-                  onClick={() => setShowCodex(!showCodex)}
-                >
-                  <Sparkles size={14} />
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Close note"
-                  title={`Close note (${shortcutLabel("W")})`}
-                  onClick={() => closeTab(note.id)}
-                >
-                  <X size={15} />
-                </Button>
-              </>
-            ) : (
-              <>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Sync notes with Git"
-                  title={`Sync notes with Git (${shortcutLabel("Shift+G")})`}
-                  disabled={!ready || syncing}
-                  onClick={() => void syncNotes()}
-                >
-                  <RefreshCw size={14} />
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Import file"
-                  title={`Import file (${shortcutLabel("Shift+O")})`}
-                  onClick={() => fileInput.current?.click()}
-                >
-                  <Upload size={14} />
-                </Button>
-              </>
-            )}
-          </div>
-        </header>
-
+      <div className="workspace" ref={trackWorkspaceScroll}>
         <div className="workbench" inert={syncing}>
-          <div className="note-sidebar-shell" hidden={!showSidebar}>
+          <ResizableNoteSidebar
+            visible={showSidebar}
+            toolbar={
+              <div className={`note-sidebar-toolbar${isMac ? " is-mac" : ""}`}>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Search notes and commands"
+                  aria-keyshortcuts={isMac ? "Meta+K" : "Control+K"}
+                  title={`Search notes and commands (${shortcutLabel("K")})`}
+                  onClick={() => {
+                    setQuery("");
+                    setPalette(true);
+                  }}
+                >
+                  <Search size={15} />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Toggle notes sidebar"
+                  aria-expanded={showSidebar}
+                  aria-controls="note-sidebar"
+                  title={`Toggle notes sidebar (${shortcutLabel("Shift+B")})`}
+                  onClick={() => setShowSidebar(!showSidebar)}
+                >
+                  <PanelLeft size={15} />
+                </Button>
+              </div>
+            }
+          >
             <NoteSidebar
+              collapsed={!showSidebar}
               tabs={tabs}
+              previewTabId={previewTabId}
               notes={notes}
               active={note}
-              categories={categories}
+              categories={visibleCategories}
               editingTag={editingTag}
               onEditTag={setEditingTag}
               shortcutLabel={shortcutLabel}
               ready={ready}
               onOpen={open}
+              onKeepOpen={(id) => open(id, undefined, true)}
               onClose={closeTab}
               onMoveTab={moveTab}
               onTagNote={tagNote}
@@ -1344,27 +1383,47 @@ function App() {
                   items.filter((item) => item.tag !== tag),
                 )
               }
-              onSetAppearance={(tag, appearance) =>
+              onSetAppearance={(tag, appearance) => {
+                const category = visibleCategories.find(
+                  (item) => item.tag === tag,
+                );
+                if (!category) return;
+                const { color, icon } = category;
                 setCategories((items) =>
-                  items.map((item) =>
-                    item.tag === tag ? { ...item, ...appearance } : item,
-                  ),
-                )
-              }
+                  items.some((item) => item.tag === tag)
+                    ? items.map((item) =>
+                        item.tag === tag ? { ...item, ...appearance } : item,
+                      )
+                    : [...items, { tag, color, icon, ...appearance }],
+                );
+              }}
               onToggleTag={(tag) => {
                 if (note) toggleTag(note.id, tag);
               }}
             />
-          </div>
+          </ResizableNoteSidebar>
           <main className="main">
             {note ? (
               <>
+                {note.kind === "markdown" && (
+                  <div className="markdown-actions">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setMarkdownPreview(!markdownPreview)}
+                    >
+                      {markdownPreview ? "Edit" : "Preview"}
+                    </Button>
+                    {agentToggle}
+                  </div>
+                )}
                 {note.kind === "canvas" ? (
                   <div className="canvas">
                     <Canvas
                       key={note.id}
                       note={note}
                       appearance={appearance}
+                      agentToggle={agentToggle}
                       onApi={(instance) => {
                         api.current = instance;
                         requestAnimationFrame(() => {
@@ -1410,7 +1469,7 @@ function App() {
                     />
                   </div>
                 ) : markdownPreview ? (
-                  <article className="markdown markdown-content">
+                  <article className="markdown markdown-content scroll-on-move">
                     <Markdown
                       remarkPlugins={[remarkGfm]}
                       components={{ img: ({ alt }) => <span>{alt}</span> }}
@@ -1420,23 +1479,23 @@ function App() {
                   </article>
                 ) : (
                   <Textarea
-                    className="markdown editor"
+                    className="markdown editor scroll-on-move"
                     aria-label="Markdown source"
                     value={note.markdown}
                     placeholder="Start writing…"
                     onChange={(event) => {
                       const markdown = event.target.value;
-                      update(note.id, (item) => ({
-                        ...item,
-                        markdown,
-                        updated: Date.now(),
-                      }));
+                      update(note.id, (item) =>
+                        item.markdown === markdown
+                          ? item
+                          : { ...item, markdown, updated: Date.now() },
+                      );
                     }}
                   />
                 )}
               </>
             ) : (
-              <section className="overview">
+              <section className="overview scroll-on-move">
                 <div className="overview-title">
                   <div>
                     <h1>All notes</h1>
@@ -1445,6 +1504,27 @@ function App() {
                     </p>
                   </div>
                   <div className="actions">
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Sync notes with Git"
+                      title={`Sync notes with Git (${shortcutLabel(
+                        "Shift+G",
+                      )})`}
+                      disabled={!ready || syncing}
+                      onClick={() => void syncNotes()}
+                    >
+                      <RefreshCw size={14} />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Import file"
+                      title={`Import file (${shortcutLabel("Shift+O")})`}
+                      onClick={() => fileInput.current?.click()}
+                    >
+                      <Upload size={14} />
+                    </Button>
                     <Button
                       variant="outline"
                       onClick={() => create("markdown")}
@@ -1556,7 +1636,9 @@ function App() {
                           <Badge
                             variant="outline"
                             render={<button type="button" />}
-                            aria-label={`Filter by creation date ${noteCreationDate(item)}`}
+                            aria-label={`Filter by creation date ${noteCreationDate(
+                              item,
+                            )}`}
                             aria-pressed={
                               filter === `date:${noteCreationDate(item)}`
                             }

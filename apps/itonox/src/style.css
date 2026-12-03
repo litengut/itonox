@@ -21,12 +21,36 @@
 }
 
 .note-sidebar-shell {
-  flex: 0 0 clamp(208px, 23vw, 296px);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
   min-width: 0;
   min-height: 0;
   border-right: 1px solid var(--sidebar-border);
   background: var(--sidebar);
   color: var(--sidebar-foreground);
+}
+
+.note-sidebar-resize {
+  position: absolute;
+  z-index: 1;
+  inset: 0 -4px 0 auto;
+  width: 7px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.note-sidebar-resize::after {
+  position: absolute;
+  inset: 0 3px;
+  content: "";
+}
+
+.note-sidebar-resize:hover::after,
+.note-sidebar-resize:active::after,
+.note-sidebar-resize:focus-visible::after {
+  background: var(--sidebar-ring);
 }
 
 .note-sidebar {
@@ -47,10 +71,34 @@
 
 .note-sidebar-body {
   @apply min-h-0 flex-1 overflow-y-auto px-3 pb-4;
+  overflow-anchor: none;
+  --scrollbar-foreground: var(--sidebar-foreground);
+}
+
+.scroll-on-move {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.scroll-on-move[data-scrolling] {
+  scrollbar-color: color-mix(
+      in oklab,
+      var(--scrollbar-foreground, var(--foreground)) 32%,
+      transparent
+    )
+    transparent;
+}
+
+.note-open-section {
+  @apply flex flex-col;
+}
+
+.note-tag-section {
+  min-height: 100%;
 }
 
 .note-sidebar-heading {
-  @apply flex min-h-8 items-center gap-1 px-2;
+  @apply flex min-h-8 shrink-0 items-center gap-1 px-2;
 }
 
 .note-sidebar-heading h2 {
@@ -58,24 +106,53 @@
 }
 
 .note-tabs {
-  @apply grid gap-1;
+  @apply grid content-start gap-1 py-1;
 }
 
 .note-tab {
-  @apply flex min-w-0 items-center rounded-lg bg-sidebar-accent/50 pr-1;
+  @apply relative flex min-w-0 items-center rounded-lg bg-sidebar-accent/50 pr-1;
+}
+
+.note-tab .note-tab-trigger {
+  cursor: grab;
+}
+
+.note-tab[data-dragging] {
+  opacity: 0.5;
+}
+
+.note-tab[data-insert]::after {
+  @apply pointer-events-none absolute inset-x-1 h-0.5 rounded-full bg-sidebar-primary;
+  content: "";
+}
+
+.note-tab[data-insert="before"]::after {
+  top: -3px;
+}
+
+.note-tab[data-insert="after"]::after {
+  bottom: -3px;
 }
 
 .note-tab[data-active="true"] {
   @apply bg-sidebar-accent text-sidebar-accent-foreground;
 }
 
-.note-tab .note-tab-trigger,
-.note-tabs .note-tab-new {
-  @apply h-9 min-w-0 flex-1 justify-start gap-2.5 px-2.5 text-sm font-normal;
+.note-tab[data-preview] .note-tab-trigger > span {
+  font-style: italic;
 }
 
-.note-tabs .note-tab-new {
-  @apply mt-0.5 w-full text-muted-foreground;
+.note-tab .note-tab-trigger,
+.note-open-section .note-tab-new {
+  @apply h-9 min-w-0 justify-start gap-2.5 px-2.5 text-sm font-normal;
+}
+
+.note-tab .note-tab-trigger {
+  @apply flex-1;
+}
+
+.note-open-section .note-tab-new {
+  @apply mt-0.5 w-full shrink-0 text-muted-foreground;
 }
 
 .note-tab-trigger span,
@@ -86,7 +163,8 @@
 
 .note-tab-trigger svg,
 .note-category-item svg,
-.note-category-trigger svg {
+.note-category-trigger > svg,
+.note-tag-row-icon {
   flex: none;
 }
 
@@ -102,6 +180,10 @@
   @apply flex min-w-0 items-center gap-0.5 rounded-md px-1 hover:bg-sidebar-accent;
 }
 
+.note-category-row[data-drop-target] {
+  @apply bg-sidebar-accent ring-1 ring-inset ring-sidebar-ring;
+}
+
 .note-categories .note-category-trigger {
   @apply h-9 min-w-0 flex-1 justify-between px-1 text-sm font-medium hover:bg-transparent;
 }
@@ -110,8 +192,24 @@
   @apply text-muted-foreground;
 }
 
-.note-category-trigger[aria-expanded="true"] svg {
+.note-category-trigger[aria-expanded="true"] > svg {
   transform: rotate(90deg);
+}
+
+.note-categories .note-tag-row .note-category-trigger {
+  @apply justify-start gap-2;
+}
+
+.note-tag-row-icon {
+  @apply grid size-4 shrink-0 place-items-center;
+}
+
+.note-tag-menu {
+  @apply min-w-32 rounded-md border border-solid border-border bg-popover p-1 text-popover-foreground shadow-md outline-none;
+}
+
+.note-tag-menu-item {
+  @apply flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground;
 }
 
 .note-category-items {
@@ -154,41 +252,98 @@
   min-height: 0;
 }
 
-.top {
-  @apply flex min-h-9 shrink-0 items-center justify-between gap-3 border-b border-solid border-border px-3;
+.note-sidebar-toolbar {
+  @apply flex h-9 shrink-0 items-center justify-end gap-1 px-2;
   -webkit-app-region: drag;
 }
 
-.top-mac {
+.note-sidebar-toolbar.is-mac {
   padding-left: 80px;
 }
 
-.titlebar-title,
-.titlebar-actions {
-  @apply flex items-center gap-2;
-}
-
-.titlebar-title {
-  @apply min-w-0 text-xs text-muted-foreground;
-}
-
-.titlebar-title svg,
-.titlebar-separator,
-.titlebar-actions {
-  flex: none;
-}
-
-.titlebar-title span {
-  @apply truncate;
-}
-
-.brand {
-  @apply shrink-0 font-semibold text-foreground;
-}
-
-.titlebar-actions {
-  gap: 2px;
+.note-sidebar-toolbar button {
   -webkit-app-region: no-drag;
+}
+
+.note-sidebar-shell[data-collapsed] {
+  flex-basis: 72px;
+}
+
+.note-sidebar-shell[data-collapsed] .note-sidebar-toolbar {
+  @apply justify-center px-1;
+}
+
+.note-sidebar-shell[data-collapsed] .note-sidebar-toolbar.is-mac {
+  box-sizing: content-box;
+  padding-top: 30px;
+}
+
+.note-sidebar-shell[data-collapsed]
+  :is(.note-sidebar-home, .note-sidebar-body) {
+  @apply px-2;
+}
+
+.note-sidebar-shell[data-collapsed] .note-sidebar-home {
+  @apply py-1;
+}
+
+.note-sidebar-shell[data-collapsed] .note-sidebar-grid {
+  @apply h-9;
+}
+
+.note-sidebar-shell[data-collapsed] .note-sidebar-grid,
+.note-sidebar-shell[data-collapsed] .note-tab-trigger,
+.note-sidebar-shell[data-collapsed] .note-tab-new,
+.note-sidebar-shell[data-collapsed] .note-categories .note-category-item,
+.note-sidebar-shell[data-collapsed] .note-tag-row .note-category-trigger {
+  @apply justify-center px-0;
+}
+
+.note-sidebar-shell[data-collapsed] .note-tag-section {
+  min-height: 0;
+}
+
+.note-sidebar-shell[data-collapsed] .note-category-items {
+  @apply m-0 border-0 px-0;
+}
+
+.note-sidebar-shell[data-collapsed] .note-tag-icon {
+  @apply size-6 rounded-md;
+}
+
+.note-sidebar-shell[data-collapsed] .note-tab {
+  @apply bg-transparent pr-0;
+}
+
+.note-sidebar-shell[data-collapsed] .note-tab[data-active="true"] {
+  @apply bg-sidebar-accent;
+}
+
+.note-sidebar-shell[data-collapsed]
+  :is(
+    .note-sidebar-heading,
+    .note-rail-label,
+    .note-tab kbd,
+    .note-tab-close,
+    .note-tag-row .note-category-trigger > svg,
+    .note-sidebar-hint
+  ) {
+  display: none;
+}
+
+.note-sidebar-content {
+  flex: 1;
+  min-height: 0;
+}
+
+.markdown-actions {
+  @apply flex shrink-0 items-center justify-end gap-1 px-2 pt-2;
+}
+
+.canvas .mobile-misc-tools-container .agent-panel-toggle {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0;
 }
 
 .overview {
@@ -280,17 +435,10 @@
 
 .workbench:has(> .main > .canvas) > .assistant {
   position: absolute;
-  inset: 0 0 0 auto;
+  inset: 9.5rem 0 0 auto;
+  border-top: 1px solid var(--sidebar-border);
   z-index: 1;
   height: auto;
-}
-
-@media (max-width: 1350px) {
-  /* Leave the toolbar and its hint clear where they overlap the panel. */
-  .workbench:has(> .main > .canvas) > .assistant {
-    top: 6rem;
-    border-top: 1px solid var(--sidebar-border);
-  }
 }
 
 .chat-thread {
