@@ -20,6 +20,132 @@
   flex-direction: column;
 }
 
+.note-sidebar-shell {
+  flex: 0 0 clamp(208px, 23vw, 296px);
+  min-width: 0;
+  min-height: 0;
+  border-right: 1px solid var(--sidebar-border);
+  background: var(--sidebar);
+  color: var(--sidebar-foreground);
+}
+
+.note-sidebar {
+  @apply flex h-full flex-col;
+}
+
+.note-sidebar-home {
+  @apply shrink-0 px-3 pt-3 pb-2;
+}
+
+.note-sidebar .note-sidebar-grid {
+  @apply h-12 w-full justify-start gap-2.5 px-2 text-sm font-semibold;
+}
+
+.note-sidebar-grid-icon {
+  @apply grid size-8 shrink-0 place-items-center rounded-lg bg-indigo-600 text-white;
+}
+
+.note-sidebar-body {
+  @apply min-h-0 flex-1 overflow-y-auto px-3 pb-4;
+}
+
+.note-sidebar-heading {
+  @apply flex min-h-8 items-center gap-1 px-2;
+}
+
+.note-sidebar-heading h2 {
+  @apply m-0 flex-1 text-xs font-medium text-muted-foreground;
+}
+
+.note-tabs {
+  @apply grid gap-1;
+}
+
+.note-tab {
+  @apply flex min-w-0 items-center rounded-lg bg-sidebar-accent/50 pr-1;
+}
+
+.note-tab[data-active="true"] {
+  @apply bg-sidebar-accent text-sidebar-accent-foreground;
+}
+
+.note-tab .note-tab-trigger,
+.note-tabs .note-tab-new {
+  @apply h-9 min-w-0 flex-1 justify-start gap-2.5 px-2.5 text-sm font-normal;
+}
+
+.note-tabs .note-tab-new {
+  @apply mt-0.5 w-full text-muted-foreground;
+}
+
+.note-tab-trigger span,
+.note-category-trigger span,
+.note-category-item span {
+  @apply truncate;
+}
+
+.note-tab-trigger svg,
+.note-category-item svg,
+.note-category-trigger svg {
+  flex: none;
+}
+
+.note-categories-heading {
+  @apply mt-4;
+}
+
+.note-categories {
+  @apply grid gap-0.5;
+}
+
+.note-category-row {
+  @apply flex min-w-0 items-center gap-0.5 rounded-md px-1 hover:bg-sidebar-accent;
+}
+
+.note-categories .note-category-trigger {
+  @apply h-9 min-w-0 flex-1 justify-between px-1 text-sm font-medium hover:bg-transparent;
+}
+
+.note-category-trigger svg {
+  @apply text-muted-foreground;
+}
+
+.note-category-trigger[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+.note-category-items {
+  @apply ml-4 border-l border-solid border-sidebar-border py-0.5 pl-3;
+}
+
+.note-categories .note-category-item {
+  @apply h-8 w-full justify-start gap-2 px-2 text-left text-sm font-normal;
+}
+
+.note-category-item[aria-current="page"] {
+  @apply bg-sidebar-accent text-sidebar-accent-foreground;
+}
+
+.note-tag-dot {
+  @apply block size-2.5 shrink-0 rounded-full;
+}
+
+.note-tag-icon {
+  @apply grid size-4 shrink-0 place-items-center rounded-sm text-black;
+}
+
+.note-tag-palette {
+  @apply grid grid-cols-3 gap-1.5;
+}
+
+.note-tag-palette button {
+  @apply justify-start px-1.5 text-xs;
+}
+
+.note-sidebar-hint {
+  @apply m-0 px-2 py-1.5 text-xs text-muted-foreground;
+}
+
 .canvas {
   container-type: inline-size;
   position: relative;

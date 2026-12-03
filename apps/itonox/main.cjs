@@ -87,6 +87,12 @@ function open() {
       nodeIntegration: false,
     },
   });
+  window.webContents.on("before-input-event", (_, input) => {
+    const primary = process.platform === "darwin" ? input.meta : input.control;
+    window.webContents.setIgnoreMenuShortcuts(
+      primary && !input.alt && !input.shift && input.code === "KeyW",
+    );
+  });
   window.webContents.on("will-navigate", (event) => event.preventDefault());
   window.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//i.test(url)) void shell.openExternal(url);

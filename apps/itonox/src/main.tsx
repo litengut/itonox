@@ -51,6 +51,7 @@ import {
   GitBranch,
   RefreshCw,
   LayoutGrid,
+  PanelLeft,
   Moon,
   Sun,
   PenLine,
@@ -94,6 +95,8 @@ import type { ChatMessage, Note } from "./notes";
 import { CodexDrawer } from "./CodexDrawer";
 import type { PromptSubmission } from "./components/ui/prompt-input";
 import { DrawingPreview } from "./DrawingPreview";
+import { loadTagIcon, NoteSidebar, tagPalette } from "./NoteSidebar";
+import type { Category } from "./NoteSidebar";
 import "@excalidraw/excalidraw/css/styles.scss";
 import "./theme.css";
 import "./style.css";
@@ -114,7 +117,12 @@ type LayoutCommand = {
   label: string;
   icon: React.ElementType;
   run: () => void;
+  shortcut?: string;
 };
+
+const isMac = navigator.platform.startsWith("Mac");
+const shortcutLabel = (shortcut: string) =>
+  isMac ? `⌘${shortcut.replace("Shift+", "⇧")}` : `Ctrl+${shortcut}`;
 
 declare global {
   interface Window {
@@ -146,6 +154,29 @@ declare global {
 }
 
 type Appearance = "light" | "dark";
+const categoryKey = "itonox-sidebar-categories";
+
+function loadCategories(): Category[] {
+  try {
+    const categories: unknown = JSON.parse(
+      localStorage.getItem(categoryKey) ?? "[]",
+    );
+    if (!Array.isArray(categories)) return [];
+    return categories.flatMap((entry, index) => {
+      const fallback = tagPalette[index % tagPalette.length];
+      if (typeof entry === "string")
+        return { tag: entry, color: fallback, icon: "Tag" };
+      if (typeof entry?.tag !== "string") return [];
+      return {
+        tag: entry.tag,
+        color: tagPalette.find((color) => color === entry.color) ?? fallback,
+        icon: loadTagIcon(entry.icon),
+      };
+    });
+  } catch {
+    return [];
+  }
+}
 
 function Canvas({
   note,
@@ -211,6 +242,11 @@ function App() {
   const [notes, setNotes] = useState<Note[]>([]);
   const [ready, setReady] = useState(false);
   const [active, setActive] = useState<string | null>(null);
+  const [tabIds, setTabIds] = useState<string[]>([]);
+  const closedTabs = useRef<string[]>([]);
+  const [showSidebar, setShowSidebar] = useState(true);
+  const [categories, setCategories] = useState(loadCategories);
+  const [editingTag, setEditingTag] = useState<string | null>(null);
   const [palette, setPalette] = useState(false);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("");
@@ -244,6 +280,21 @@ function App() {
   const tool = useRef<(call: ToolCall) => unknown>(() => null);
   const saveVersion = useRef(0);
   const note = notes.find((item) => item.id === active);
+  const notesById = useMemo(
+    () => new Map(notes.map((item) => [item.id, item])),
+    [notes],
+  );
+  const tabs = tabIds.flatMap((id) => notesById.get(id) ?? []);
+  useEffect(() => {
+    setTabIds((ids) =>
+      ids.every((id) => notesById.has(id))
+        ? ids
+        : ids.filter((id) => notesById.has(id)),
+    );
+  }, [notesById]);
+  useEffect(() => {
+    localStorage.setItem(categoryKey, JSON.stringify(categories));
+  }, [categories]);
   const title = note?.title;
   useEffect(() => {
     document.title = title ? `${title} — Itonox` : "Itonox";
@@ -291,13 +342,76 @@ function App() {
   }
 
   function open(id: string | null, element?: string) {
-    if (!id) setShowCodex(false);
-    if (currentActive.current !== id) api.current = null;
+    if (id) setTabIds((ids) => (ids.includes(id) ? ids : [...ids, id]));
+    else setShowCodex(false);
+    if (currentActive.current !== id) {
+      api.current = null;
+      setMarkdownPreview(false);
+    }
     currentActive.current = id;
     focusElement.current = element ?? null;
     setActive(id);
-    setMarkdownPreview(false);
     if (api.current) focus(api.current);
+  }
+
+  function closeTab(id: string) {
+    closedTabs.current = [
+      id,
+      ...closedTabs.current.filter((item) => item !== id),
+    ];
+    if (id === active) {
+      const index = tabs.findIndex((tab) => tab.id === id);
+      open((tabs[index + 1] ?? tabs[index - 1])?.id ?? null);
+    }
+    setTabIds((ids) => ids.filter((tabId) => tabId !== id));
+  }
+
+  function reopenTab() {
+    const index = closedTabs.current.findIndex(
+      (id) => notesById.has(id) && !tabIds.includes(id),
+    );
+    if (index >= 0) {
+      const [id] = closedTabs.current.splice(index, 1);
+      open(id);
+    }
+  }
+
+  function addCategory() {
+    ask({
+      title: "Add tag category",
+      label: "Tag name",
+      value: "",
+      confirm: (value) => {
+        const tag = value.trim().replace(/^#+/, "").trim().toLowerCase();
+        if (!tag) throw new Error("Enter a tag name.");
+        if (categories.some((item) => item.tag === tag))
+          throw new Error("This tag is already in the sidebar.");
+        setCategories((items) => [
+          ...items,
+          {
+            tag,
+            icon: "Tag",
+            color:
+              tagPalette.find(
+                (color) => !items.some((item) => item.color === color),
+              ) ?? tagPalette[items.length % tagPalette.length],
+          },
+        ]);
+      },
+    });
+  }
+
+  function toggleTag(id: string, tag: string) {
+    update(id, (item) => {
+      const tags = item.tags ?? [];
+      return {
+        ...item,
+        tags: tags.includes(tag)
+          ? tags.filter((value) => value !== tag)
+          : [...tags, tag],
+        updated: Date.now(),
+      };
+    });
   }
 
   function focus(instance: ExcalidrawImperativeAPI) {
@@ -331,16 +445,6 @@ function App() {
         setReady(true);
       })
       .catch((error) => setMessage(`Could not open notes. ${error}`));
-    const keydown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        if (syncLock.current) return;
-        setQuery("");
-        setPalette((visible) => !visible);
-      }
-    };
-    window.addEventListener("keydown", keydown, true);
     window.itonox.onTool((call) => {
       try {
         window.itonox.reply({ id: call.id, result: tool.current(call) });
@@ -348,7 +452,6 @@ function App() {
         window.itonox.reply({ id: call.id, error: (error as Error).message });
       }
     });
-    return () => window.removeEventListener("keydown", keydown, true);
   }, []);
 
   function ask(value: Form) {
@@ -813,10 +916,34 @@ function App() {
   }
 
   const commands: LayoutCommand[] = [
-    { label: "All notes", icon: LayoutGrid, run: () => open(null) },
+    {
+      label: "All notes",
+      icon: LayoutGrid,
+      shortcut: "O",
+      run: () => open(null),
+    },
+    {
+      label: showSidebar ? "Hide notes sidebar" : "Show notes sidebar",
+      icon: PanelLeft,
+      shortcut: "Shift+B",
+      run: () => setShowSidebar(!showSidebar),
+    },
+    {
+      label: "Add tag category",
+      icon: Plus,
+      shortcut: "Shift+A",
+      run: addCategory,
+    },
+    {
+      label: "Reopen closed tab",
+      icon: FileText,
+      shortcut: "Shift+T",
+      run: reopenTab,
+    },
     {
       label: "Sync notes with Git",
       icon: RefreshCw,
+      shortcut: "Shift+G",
       run: () => void syncNotes(),
     },
     {
@@ -830,15 +957,22 @@ function App() {
       icon: appearance === "dark" ? Sun : Moon,
       run: () => setAppearance(appearance === "dark" ? "light" : "dark"),
     },
-    { label: "New canvas", icon: PenLine, run: () => create("canvas") },
+    {
+      label: "New canvas",
+      icon: PenLine,
+      shortcut: "T",
+      run: () => create("canvas"),
+    },
     {
       label: "New Markdown note",
       icon: FileText,
+      shortcut: "Shift+N",
       run: () => create("markdown"),
     },
     {
       label: "Import PDF, Markdown, or Excalidraw",
       icon: Upload,
+      shortcut: "Shift+O",
       run: () => fileInput.current?.click(),
     },
     {
@@ -850,8 +984,15 @@ function App() {
   if (note)
     commands.push(
       {
+        label: "Close active note tab",
+        icon: X,
+        shortcut: "W",
+        run: () => closeTab(note.id),
+      },
+      {
         label: showCodex ? "Hide Codex" : "Show Codex",
         icon: Sparkles,
+        shortcut: "Shift+J",
         run: () => setShowCodex(!showCodex),
       },
       {
@@ -952,8 +1093,96 @@ function App() {
     commands.push({
       label: markdownPreview ? "Edit Markdown" : "Preview Markdown",
       icon: FileText,
+      shortcut: "Shift+P",
       run: () => setMarkdownPreview(!markdownPreview),
     });
+  for (const { tag } of categories) {
+    commands.push({
+      label: `Customize tag: ${tag}`,
+      icon: PenLine,
+      run: () => {
+        setShowSidebar(true);
+        setEditingTag(tag);
+      },
+    });
+    if (note && ready) {
+      commands.push({
+        label: note.tags?.includes(tag)
+          ? `Remove tag from note: ${tag}`
+          : `Add tag to note: ${tag}`,
+        icon: Plus,
+        run: () => toggleTag(note.id, tag),
+      });
+    }
+  }
+  if (message)
+    commands.push({
+      label: "Dismiss message",
+      icon: X,
+      run: () => setMessage(""),
+    });
+
+  useEffect(() => {
+    function keydown(event: KeyboardEvent) {
+      if (
+        event.altKey ||
+        event.isComposing ||
+        event.getModifierState("AltGraph")
+      )
+        return;
+      const primary = isMac ? event.metaKey : event.ctrlKey;
+      const key = event.key.toUpperCase();
+      const cycle = event.ctrlKey && !event.metaKey && event.key === "Tab";
+      if (!primary && !cycle) return;
+
+      const digit = !event.shiftKey && /^[1-9]$/.test(key) ? Number(key) : 0;
+      const shortcut = event.shiftKey ? `Shift+${key}` : key === "N" ? "T" : key;
+      const command = commands.find((item) => item.shortcut === shortcut);
+      if (!command && !digit && !cycle && shortcut !== "K" && shortcut !== "W")
+        return;
+      if (
+        form ||
+        gitForm ||
+        editingTag ||
+        document.querySelector(
+          '[role="dialog"][aria-modal="true"]:not(.palette)',
+        )
+      )
+        return;
+
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (syncLock.current || (event.repeat && !cycle && !digit)) return;
+      if (shortcut === "K") {
+        setQuery("");
+        setPalette(!palette);
+        return;
+      }
+
+      if (cycle || digit) {
+        if (!tabs.length) return;
+        const index = tabs.findIndex((tab) => tab.id === active);
+        const step = event.shiftKey ? -1 : 1;
+        const start = index < 0 && step === -1 ? 0 : index;
+        const target = cycle
+          ? tabs[(start + step + tabs.length) % tabs.length]
+          : digit === 9
+          ? tabs.at(-1)
+          : tabs[digit - 1];
+        if (target) {
+          setPalette(false);
+          open(target.id);
+        }
+        return;
+      }
+      if (command) {
+        setPalette(false);
+        command.run();
+      }
+    }
+    window.addEventListener("keydown", keydown, true);
+    return () => window.removeEventListener("keydown", keydown, true);
+  });
 
   return (
     <>
@@ -981,6 +1210,31 @@ function App() {
             )}
           </div>
           <div className="titlebar-actions">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Search notes and commands"
+              aria-keyshortcuts={isMac ? "Meta+K" : "Control+K"}
+              title={`Search notes and commands (${shortcutLabel("K")})`}
+              onClick={() => {
+                setQuery("");
+                setPalette(true);
+              }}
+            >
+              <Search size={15} />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Toggle notes sidebar"
+              aria-expanded={showSidebar}
+              aria-controls="note-sidebar"
+              title={`Toggle notes sidebar (${shortcutLabel("Shift+B")})`}
+              onClick={() => setShowSidebar(!showSidebar)}
+            >
+              <PanelLeft size={15} />
+            </Button>
             {note ? (
               <>
                 {note.kind === "markdown" && (
@@ -999,7 +1253,7 @@ function App() {
                   size="icon-sm"
                   aria-label="Toggle Codex"
                   aria-pressed={showCodex}
-                  title="Toggle Codex"
+                  title={`Toggle Codex (${shortcutLabel("Shift+J")})`}
                   onClick={() => setShowCodex(!showCodex)}
                 >
                   <Sparkles size={14} />
@@ -1009,8 +1263,8 @@ function App() {
                   variant="ghost"
                   size="icon-sm"
                   aria-label="Close note"
-                  title="Close note"
-                  onClick={() => open(null)}
+                  title={`Close note (${shortcutLabel("W")})`}
+                  onClick={() => closeTab(note.id)}
                 >
                   <X size={15} />
                 </Button>
@@ -1022,7 +1276,7 @@ function App() {
                   variant="ghost"
                   size="icon-sm"
                   aria-label="Sync notes with Git"
-                  title="Sync notes with Git"
+                  title={`Sync notes with Git (${shortcutLabel("Shift+G")})`}
                   disabled={!ready || syncing}
                   onClick={() => void syncNotes()}
                 >
@@ -1033,7 +1287,7 @@ function App() {
                   variant="ghost"
                   size="icon-sm"
                   aria-label="Import file"
-                  title="Import file"
+                  title={`Import file (${shortcutLabel("Shift+O")})`}
                   onClick={() => fileInput.current?.click()}
                 >
                   <Upload size={14} />
@@ -1044,6 +1298,38 @@ function App() {
         </header>
 
         <div className="workbench" inert={syncing}>
+          <div className="note-sidebar-shell" hidden={!showSidebar}>
+            <NoteSidebar
+              tabs={tabs}
+              notes={notes}
+              active={note}
+              categories={categories}
+              editingTag={editingTag}
+              onEditTag={setEditingTag}
+              shortcutLabel={shortcutLabel}
+              ready={ready}
+              onOpen={open}
+              onClose={closeTab}
+              onGrid={() => open(null)}
+              onCreate={() => create("canvas")}
+              onAddCategory={addCategory}
+              onRemoveCategory={(tag) =>
+                setCategories((items) =>
+                  items.filter((item) => item.tag !== tag),
+                )
+              }
+              onSetAppearance={(tag, appearance) =>
+                setCategories((items) =>
+                  items.map((item) =>
+                    item.tag === tag ? { ...item, ...appearance } : item,
+                  ),
+                )
+              }
+              onToggleTag={(tag) => {
+                if (note) toggleTag(note.id, tag);
+              }}
+            />
+          </div>
           <main className="main">
             {note ? (
               <>
@@ -1338,6 +1624,11 @@ function App() {
                     >
                       <command.icon size={16} />
                       {command.label}
+                      {command.shortcut && (
+                        <Kbd className="ml-auto">
+                          {shortcutLabel(command.shortcut)}
+                        </Kbd>
+                      )}
                     </CommandItem>
                   ))}
               </CommandGroup>

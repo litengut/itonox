@@ -16,6 +16,7 @@ export type Note = {
   kind: "canvas" | "markdown";
   updated: number;
   markdown: string;
+  tags?: string[];
   elements: readonly ExcalidrawElement[];
   files: BinaryFiles;
   conversation?: { threadId?: string; messages: ChatMessage[] };
