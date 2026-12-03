@@ -253,7 +253,7 @@ const methods: Partial<SubtypeMethods> = {
     }
     context.restore();
   },
-  renderSvg(root, addToRoot, element, elements, offset) {
+  renderSvg(root, addToRoot, element, elements, options) {
     if (!isTextElement(element)) return;
     const family = getFontFamilyString(element);
     const { lines } = layout(
@@ -267,11 +267,16 @@ const methods: Partial<SubtypeMethods> = {
     const node = root.ownerDocument.createElementNS(SVG_NS, "g");
     node.setAttribute(
       "transform",
-      `translate(${offset?.offsetX ?? 0} ${offset?.offsetY ?? 0}) rotate(${
+      `translate(${options?.offsetX ?? 0} ${options?.offsetY ?? 0}) rotate(${
         (element.angle * 180) / Math.PI
       } ${(x1 + x2) / 2 - element.x} ${(y1 + y2) / 2 - element.y})`,
     );
-    node.setAttribute("fill", element.strokeColor);
+    node.setAttribute(
+      "fill",
+      options?.theme === THEME.DARK
+        ? applyDarkModeFilter(element.strokeColor)
+        : element.strokeColor,
+    );
     node.setAttribute("opacity", String(element.opacity / 100));
     let y = 0;
     for (const line of lines) {

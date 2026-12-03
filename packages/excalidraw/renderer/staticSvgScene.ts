@@ -713,6 +713,7 @@ const renderElementToSvg = (
         subtypeMethods.renderSvg(svgRoot, addToRoot, element, elementsMap, {
           offsetX,
           offsetY,
+          theme: renderConfig.theme,
         });
         break;
       }

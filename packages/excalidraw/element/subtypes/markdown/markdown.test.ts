@@ -3,7 +3,8 @@ import {
   isValidSubtype,
   newTextElement,
 } from "@excalidraw/element";
-import { SVG_NS } from "@excalidraw/common";
+import { applyDarkModeFilter, SVG_NS } from "@excalidraw/common";
+import { exportToSvg } from "@excalidraw/utils/export";
 
 import { Scene } from "@excalidraw/element/Scene";
 
@@ -13,6 +14,30 @@ import type { AppState } from "../../../types";
 import { actionToggleMarkdown } from "./index";
 
 describe("Markdown text subtype", () => {
+  it("uses the preview theme for Markdown text in SVG exports", async () => {
+    const source = "**Preview**";
+    const text = newTextElement({
+      x: 0,
+      y: 0,
+      text: source,
+      rawText: source,
+      strokeColor: "#1e1e1e",
+    });
+    const markdown = { ...text, subtype: "markdown" };
+
+    for (const dark of [true, false]) {
+      const svg = await exportToSvg({
+        elements: [markdown],
+        appState: { exportBackground: false, exportWithDarkMode: dark },
+        skipInliningFonts: true,
+      });
+      const group = svg.querySelector('text[font-weight="bold"]')?.parentElement;
+      expect(group?.getAttribute("fill")).toBe(
+        dark ? applyDarkModeFilter(text.strokeColor) : text.strokeColor,
+      );
+    }
+  });
+
   it("uses the same Markdown source for wrapping, measurement, and SVG export", () => {
     const source = "# Heading\n\n- **Bold** and *italic*";
     const element = newTextElement({

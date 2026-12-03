@@ -1810,6 +1810,8 @@ const renderSvgMathElement = function (
   const fontSize = _element.fontSize;
   const lineHeight = _element.lineHeight;
   const strokeColor = _element.strokeColor;
+  const isDark = opt?.theme === THEME.DARK;
+  const themedColor = isDark ? applyDarkModeFilter : (color: string) => color;
   const textAlign = _element.textAlign;
   const opacity = _element.opacity / 100;
   const [x1, y1, x2, y2] = getElementAbsoluteCoords(element, elementsMap);
@@ -1840,7 +1842,7 @@ const renderSvgMathElement = function (
     textAlign,
     opacity,
     mathProps,
-  )} ${effectiveParentWidth ?? ""}`;
+  )} ${effectiveParentWidth ?? ""} ${isDark}`;
 
   if (isMathJaxLoaded && svgCache[key]) {
     const cachedDiv = svgRoot.ownerDocument!.createElement("div");
@@ -1856,7 +1858,7 @@ const renderSvgMathElement = function (
   const font = getFontFamilyString({ fontFamily: FONT_FAMILY_MATH });
   groupNode.setAttribute("font-family", `${font}`);
   groupNode.setAttribute("font-size", `${fontSize}px`);
-  groupNode.setAttribute("color", `${strokeColor}`);
+  groupNode.setAttribute("color", themedColor(strokeColor));
   if (opacity !== 1) {
     groupNode.setAttribute("stroke-opacity", `${opacity}`);
     groupNode.setAttribute("fill-opacity", `${opacity}`);
@@ -1896,9 +1898,7 @@ const renderSvgMathElement = function (
     lineHeight,
     segmentColor,
   ) {
-    // Resolve per-segment color: use §-code color if present, else element strokeColor.
-    // SVG export typically uses light-mode colors, so no dark-mode filter here.
-    _segFill = segmentColor !== null ? segmentColor : strokeColor;
+    _segFill = themedColor(segmentColor ?? strokeColor);
 
     if (childIsSvg && text !== "") {
       childNode = svg!;
@@ -1995,7 +1995,13 @@ const renderSvgMathElement = function (
               }
             }
           } else if (existingFill !== null) {
-            // Element has an explicit fill (e.g. from MathJax's handleColor) — keep it
+            if (isDark && existingFill !== "none") {
+              el.setAttribute("fill", themedColor(existingFill));
+              const stroke = el.getAttribute("stroke");
+              if (stroke && stroke !== "none" && stroke !== "currentColor") {
+                el.setAttribute("stroke", themedColor(stroke));
+              }
+            }
           } else if (!insideColored) {
             // No explicit fill AND not inside a colored group —
             // set the default segment color

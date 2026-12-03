@@ -384,7 +384,7 @@
 }
 
 .drawing-preview {
-  @apply grid aspect-video w-full place-items-center overflow-hidden bg-muted p-3.5;
+  @apply grid aspect-video w-full place-items-center overflow-hidden bg-background p-3.5;
   box-sizing: border-box;
 }
 

@@ -18,6 +18,7 @@ import type {
   ExcalidrawElement,
   ExcalidrawTextElement,
   NonDeleted,
+  Theme,
 } from "./types";
 
 // ---------------------------------------------------------------------------
@@ -115,7 +116,7 @@ export type SubtypeMethods = {
     addToRoot: (node: SVGElement, element: ExcalidrawElement) => void,
     element: NonDeleted<ExcalidrawElement>,
     elementsMap: ElementsMap,
-    opt?: { offsetX?: number; offsetY?: number },
+    opt?: { offsetX?: number; offsetY?: number; theme?: Theme },
   ) => void;
 
   /** Wrap text with subtype-aware logic (e.g. preserving math delimiters) */
