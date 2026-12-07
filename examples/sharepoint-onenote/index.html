@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OneNote explorer</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header>
+    <a class="brand" href="/">OneNote explorer</a>
+    <span>Read-only browser</span>
+  </header>
+  <main>
+    <div class="top">
+      <nav aria-label="Source">
+        <button id="live" type="button" aria-pressed="false">SharePoint /sites/</button>
+        <button id="drive" type="button" aria-pressed="false">My OneDrive</button>
+        <button id="local" type="button" aria-pressed="true">Obsidian imports</button>
+      </nav>
+      <button id="refresh" type="button">Refresh</button>
+    </div>
+    <details id="analyzer">
+      <summary>Analyze a OneNote section</summary>
+      <form id="analyzer-form">
+        <label>Local .one file<input id="one-file" type="file" accept=".one" required></label>
+        <button type="submit">Analyze file</button>
+      </form>
+      <p id="analyzer-status" role="status"></p>
+      <div id="revision-controls" hidden>
+        <button id="stage-revision" type="button">Add test revision to a copy</button>
+        <a id="download-revision" hidden>Download revised .one</a>
+        <button id="push-revision" type="button" hidden>Push test copy to SharePoint</button>
+        <a id="open-published-revision" target="_blank" rel="noopener noreferrer" hidden>Open test page in OneNote</a>
+        <p id="revision-status" role="status"></p>
+      </div>
+      <div id="analyzer-report"></div>
+    </details>
+    <div class="workspace">
+      <aside aria-label="Notebook navigation">
+        <label for="filter">Filter by name or path</label>
+        <input id="filter" type="search" autocomplete="off">
+        <p id="count"></p>
+        <div id="tree"></div>
+      </aside>
+      <section aria-labelledby="heading">
+        <p id="location" class="location"></p>
+        <h1 id="heading"></h1>
+        <p id="status" role="status"></p>
+        <div id="actions"></div>
+        <div id="section-details" hidden>
+          <dl>
+            <dt id="section-source-label">SharePoint site</dt>
+            <dd id="section-site"></dd>
+            <dt>File location</dt>
+            <dd id="section-path"></dd>
+            <dt>Your edit access</dt>
+            <dd id="section-access" role="status"></dd>
+            <dt id="section-inheritance-label">Permission inheritance</dt>
+            <dd id="section-inheritance"></dd>
+          </dl>
+          <p id="section-help"></p>
+        </div>
+        <details id="manual" hidden>
+          <summary>Open a known SharePoint folder</summary>
+          <form id="folder-form">
+            <label>Site path<input name="site" placeholder="/sites/course" required></label>
+            <label>Folder path<input name="path" placeholder="/sites/course/SiteAssets/Notebook" required></label>
+            <button type="submit">Browse folder</button>
+          </form>
+        </details>
+        <ul id="listing"></ul>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

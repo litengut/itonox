@@ -3,6 +3,7 @@ import { createLibrary } from "./library";
 import type { ItonoxBridge } from "./bridge";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { publishDrawing } from "./onenote";
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -50,6 +51,9 @@ ipcMain.handle(
     queue(() => library.configure(settings)),
 );
 ipcMain.handle("git:sync", () => queue(library.sync));
+ipcMain.handle("onenote:publish", (_, sectionPath, png) =>
+  publishDrawing(sectionPath, png),
+);
 
 const agentRuns = new Map<number, AbortController>();
 

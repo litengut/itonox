@@ -20,6 +20,10 @@ export interface ItonoxBridge {
   gitSettings: () => Promise<GitSettings>;
   configureGit: (settings: GitSettings) => Promise<GitSettings>;
   syncGit: () => Promise<{ notes: Note[]; message: string }>;
+  publishDrawing: (
+    sectionPath: string,
+    png: ArrayBuffer,
+  ) => Promise<{ name: string; href: string }>;
   agent: (
     request: AgentRequest,
   ) => Promise<{ text: string; threadId: string } | { stopped: true }>;

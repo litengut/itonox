@@ -1,6 +1,8 @@
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type { BinaryFiles } from "@excalidraw/excalidraw/types";
 
+import { indexSearchText, scoreSearchTerm, searchTerms } from "./fuzzySearch";
+
 export type ChatMessage = {
   role: "You" | "Codex" | "Status";
   text: string;
@@ -65,25 +67,33 @@ export function preview(note: Note) {
     .trim();
 }
 
+function elementSearchText(element: ExcalidrawElement) {
+  return [element.type, element.subtype, elementText(element)]
+    .filter(Boolean)
+    .join(" ");
+}
+
 function source(note: Note) {
   return note.kind === "markdown"
     ? note.markdown
     : note.elements
         .filter((e) => !e.isDeleted)
-        .map((e) =>
-          [e.type, e.subtype, elementText(e)].filter(Boolean).join(" "),
-        )
+        .map(elementSearchText)
         .join("\n");
+}
+
+function fingerprint(title: string, body: string) {
+  let hash = 2166136261;
+  for (const character of title + "\n" + body)
+    hash = Math.imul(hash ^ character.codePointAt(0)!, 16777619);
+  return String(hash);
 }
 
 export function indexInput(note: Note) {
   const body = source(note);
-  let hash = 2166136261;
-  for (const character of note.title + "\n" + body)
-    hash = Math.imul(hash ^ character.codePointAt(0)!, 16777619);
   return {
     id: note.id,
-    fingerprint: String(hash),
+    fingerprint: fingerprint(note.title, body),
     title: note.title,
     body: body.slice(0, 18000),
   };
@@ -131,55 +141,95 @@ export function tagSearchName(tag: string) {
   return (tag.slice(tag.lastIndexOf("/") + 1) || tag).toLowerCase();
 }
 
+function indexNote(note: Note) {
+  const body = source(note);
+  const ai = note.ai;
+  return {
+    title: indexSearchText(note.title),
+    body: indexSearchText(body),
+    tags: indexSearchText((note.tags ?? []).join("\n")),
+    ai: indexSearchText(
+      ai && ai.fingerprint === fingerprint(note.title, body)
+        ? [ai.terms, ai.summary].filter(Boolean).join("\n")
+        : "",
+    ),
+  };
+}
+
+const noteIndexes = new WeakMap<Note, ReturnType<typeof indexNote>>();
+const elementIndexes = new WeakMap<
+  ExcalidrawElement,
+  ReturnType<typeof indexSearchText>
+>();
+
 export function searchNotes(notes: Note[], query: string) {
-  const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const filters = query.toLowerCase().match(/\S+/g) ?? [];
+  const tags = filters
+    .filter((term) => term.startsWith("#"))
+    .map((term) => term.slice(1));
+  const dates = filters
+    .filter((term) => term.startsWith("date:"))
+    .map((term) => term.slice(5));
+  const terms = searchTerms(
+    filters
+      .filter((term) => !term.startsWith("#") && !term.startsWith("date:"))
+      .join(" "),
+  );
+
   return notes
     .flatMap((note) => {
-      if (!words.length) return [{ note, match: undefined, score: 0 }];
-      const tags = note.tags ?? [];
-      const date = noteCreationDate(note);
-      const title = note.title.toLowerCase();
-      const body = source(note).toLowerCase();
-      const ai =
-        note.ai?.fingerprint === indexInput(note).fingerprint
-          ? note.ai.terms.toLowerCase()
-          : "";
       if (
-        !words.every((word) => {
-          if (word.startsWith("#")) {
-            const name = word.slice(1);
-            return tags.some(
-              (tag) => tag.toLowerCase() === name || tagSearchName(tag) === name,
-            );
-          }
-          if (word.startsWith("date:")) return date === word.slice(5);
-          return (
-            tags.some((tag) => tag.includes(word)) ||
-            title.includes(word) ||
-            body.includes(word) ||
-            ai.includes(word)
-          );
-        })
+        !dates.every((date) => noteCreationDate(note) === date) ||
+        !tags.every((name) =>
+          note.tags?.some(
+            (tag) => tag.toLowerCase() === name || tagSearchName(tag) === name,
+          ),
+        )
       )
         return [];
-      const match = note.elements.find(
-        (e) =>
-          !e.isDeleted &&
-          words.some((word) =>
-            (e.type + " " + elementText(e)).toLowerCase().includes(word),
-          ),
-      );
-      return [
-        {
-          note,
-          match,
-          score: words.reduce(
-            (score, word) =>
-              score + (title.includes(word) ? 4 : body.includes(word) ? 2 : 1),
-            0,
-          ),
-        },
-      ];
+      if (!terms.length) return [{ note, match: undefined, score: 0 }];
+
+      let index = noteIndexes.get(note);
+      if (!index) {
+        index = indexNote(note);
+        noteIndexes.set(note, index);
+      }
+
+      let score = 0;
+      for (const term of terms) {
+        const titleScore = scoreSearchTerm(index.title, term);
+        const termScore =
+          titleScore === 4
+            ? 44
+            : Math.max(
+                titleScore ? titleScore * 10 + 4 : 0,
+                scoreSearchTerm(index.tags, term) * 10,
+                scoreSearchTerm(index.body, term) * 10,
+                scoreSearchTerm(index.ai, term) * 10,
+              );
+        if (!termScore) return [];
+        score += termScore;
+      }
+
+      let match: ExcalidrawElement | undefined;
+      let bestElementScore = 0;
+      for (const element of note.elements) {
+        if (element.isDeleted || note.kind !== "canvas") continue;
+        let elementIndex = elementIndexes.get(element);
+        if (!elementIndex) {
+          elementIndex = indexSearchText(elementSearchText(element));
+          elementIndexes.set(element, elementIndex);
+        }
+        const elementScore = terms.reduce(
+          (sum, term) => sum + scoreSearchTerm(elementIndex, term),
+          0,
+        );
+        if (elementScore > bestElementScore) {
+          match = element;
+          bestElementScore = elementScore;
+        }
+      }
+      return [{ note, match, score }];
     })
     .sort((a, b) => b.score - a.score || b.note.updated - a.note.updated);
 }

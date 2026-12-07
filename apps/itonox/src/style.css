@@ -289,7 +289,9 @@
 }
 
 .note-sidebar-shell[data-collapsed]:has(.note-sidebar-titlebar)
-  ~ .workbench-content .canvas .App-menu_top__left {
+  ~ .workbench-content
+  .canvas
+  .App-menu_top__left {
   margin-left: 24px;
 }
 
@@ -298,7 +300,9 @@
   scrollbar-gutter: stable both-edges;
 }
 
-.note-sidebar-shell[data-collapsed] :is(.note-sidebar-home, .note-sidebar-heading, .note-rail-label, .note-tab kbd, .note-tab-close, .note-tab-new) {
+.note-sidebar-shell[data-collapsed]
+  :is(.note-sidebar-home, .note-sidebar-heading, .note-rail-label, .note-tab
+    kbd, .note-tab-close, .note-tab-new) {
   display: none;
 }
 
@@ -406,30 +410,46 @@
 }
 
 .assistant {
-  --sidebar-width: clamp(280px, 32vw, 400px);
+  --sidebar-width: clamp(19rem, 34vw, 30rem);
+  --codex-accent: light-dark(#4338a3, #c0b9ff);
+  --codex-tint: light-dark(#eeecff, #302a4d);
   flex-shrink: 0;
-  max-width: 75%;
+  max-width: 55%;
+  min-width: 0;
   min-height: 0;
   box-sizing: border-box;
   border-left: 1px solid var(--sidebar-border);
 }
 
-/* Keep Excalidraw's viewport the same size when the Codex panel opens. */
-.workbench-content:has(> .main > .canvas) {
-  position: relative;
-  isolation: isolate;
+.assistant .codex-header {
+  @apply shrink-0 gap-3 border-b border-sidebar-border px-4 pt-3 pb-3.5;
 }
 
-.workbench-content:has(> .main > .canvas) > .main {
-  isolation: isolate;
+.codex-heading,
+.codex-heading h2 {
+  @apply m-0 flex items-center gap-2.5;
 }
 
-.workbench-content:has(> .main > .canvas) > .assistant {
-  position: absolute;
-  inset: 9.5rem 0 0 auto;
-  border-top: 1px solid var(--sidebar-border);
-  z-index: 1;
-  height: auto;
+.codex-heading {
+  justify-content: space-between;
+}
+
+.codex-heading h2 {
+  @apply text-sm font-semibold;
+}
+
+.codex-mark {
+  @apply grid size-8 shrink-0 place-items-center rounded-lg;
+  background: var(--codex-tint);
+  color: var(--codex-accent);
+}
+
+.codex-context {
+  @apply flex min-w-0 items-center gap-2.5 rounded-lg border border-sidebar-border bg-background px-2.5 py-2 text-sm;
+}
+
+.codex-context-icon {
+  @apply grid size-7 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground;
 }
 
 .chat-thread {
@@ -442,16 +462,70 @@
 }
 
 .chat-log {
-  @apply gap-4 p-3;
+  @apply gap-6 px-4 pt-5 pb-10;
   box-sizing: border-box;
 }
 
-.suggestions {
-  @apply grid w-full gap-2;
+.chat-log[data-empty="true"] {
+  @apply justify-center py-5;
+}
+
+.codex-starters {
+  @apply mx-auto w-full max-w-80;
+}
+
+.codex-starters h3 {
+  @apply m-0 text-xl leading-tight font-semibold tracking-tight;
+}
+
+.codex-starters p {
+  @apply mt-2 mb-4 text-sm leading-relaxed text-muted-foreground;
+}
+
+.codex-suggestions {
+  @apply grid gap-2;
+}
+
+.codex-suggestions .codex-suggestion {
+  @apply h-auto min-h-10 justify-start gap-2.5 px-3 py-2 text-start whitespace-normal;
+}
+
+.codex-suggestion > svg:first-child {
+  color: var(--codex-accent);
+}
+
+.codex-suggestion > svg:last-child {
+  @apply ms-auto text-muted-foreground;
 }
 
 .chat-message {
   @apply text-sm leading-relaxed wrap-anywhere;
+}
+
+.chat-message[data-speaker="Codex"] {
+  @apply border-t border-sidebar-border pt-3;
+}
+
+.chat-speaker {
+  @apply text-xs font-semibold;
+  color: var(--codex-accent);
+}
+
+.chat-message [data-slot="bubble"] {
+  max-width: 92%;
+}
+
+.chat-message [data-slot="bubble-content"] {
+  background: var(--codex-tint);
+  border-end-end-radius: 0.25rem;
+}
+
+.chat-message .chat-attachment {
+  @apply mb-1 me-1 max-w-full whitespace-normal wrap-anywhere;
+}
+
+.chat-notice {
+  @apply rounded-md border border-sidebar-border bg-muted/40 px-3 py-2 wrap-anywhere;
 }
 
 .chat-message .markdown-content > :first-child {
@@ -463,11 +537,15 @@
 }
 
 .chat-message pre {
-  @apply overflow-auto rounded-lg bg-muted p-2;
+  @apply max-w-full overflow-auto rounded-lg border border-sidebar-border bg-muted p-3 text-xs;
 }
 
 .chat-message table {
   @apply block max-w-full overflow-x-auto;
+}
+
+.chat-message :is(th, td) {
+  @apply border border-sidebar-border px-2 py-1 text-start;
 }
 
 .chat-progress time {
@@ -494,7 +572,58 @@
 }
 
 .chat-tool {
-  @apply mt-1.5;
+  @apply mt-1.5 text-muted-foreground;
+}
+
+.chat-tool svg {
+  flex-shrink: 0;
+}
+
+.chat-tool span {
+  @apply truncate;
+}
+
+.assistant .codex-footer {
+  @apply shrink-0 gap-2 border-t border-sidebar-border px-4 pt-2.5 pb-3;
+}
+
+.codex-run {
+  @apply rounded-lg border border-sidebar-border bg-background px-2.5 py-2 text-xs;
+}
+
+.codex-run-dot {
+  @apply size-2 shrink-0 rounded-full;
+  background: var(--codex-accent);
+}
+
+.chat-progress time {
+  @apply ms-auto text-muted-foreground;
+}
+
+.composer .codex-composer {
+  @apply rounded-xl bg-background;
+}
+
+.composer .codex-composer-action {
+  @apply ms-auto;
+  background: var(--codex-accent);
+  color: light-dark(#fff, #201a38);
+}
+
+.composer .codex-composer-action:hover {
+  background: color-mix(in oklab, var(--codex-accent) 87%, var(--background));
+}
+
+.assistant .effort-trigger {
+  min-width: 0;
+}
+
+.assistant .effort-trigger [data-slot="select-value"] {
+  @apply truncate;
+}
+
+.assistant .effort-trigger svg {
+  flex-shrink: 0;
 }
 
 .composer {
@@ -608,7 +737,8 @@
   color: inherit;
   border-radius: 0.25rem;
   background: color-mix(in srgb, var(--palette-tag-color) 20%, transparent);
-  outline: 1px solid color-mix(in srgb, var(--palette-tag-color) 68%, transparent);
+  outline: 1px solid
+    color-mix(in srgb, var(--palette-tag-color) 68%, transparent);
   outline-offset: 1px;
 }
 
@@ -621,7 +751,11 @@
   padding: 1px;
   border-radius: 0.2rem;
   color: var(--palette-text);
-  background: color-mix(in srgb, var(--palette-tag-color) 35%, var(--palette-surface));
+  background: color-mix(
+    in srgb,
+    var(--palette-tag-color) 35%,
+    var(--palette-surface)
+  );
 }
 
 @media (forced-colors: active) {

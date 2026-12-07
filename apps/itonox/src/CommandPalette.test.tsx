@@ -71,7 +71,7 @@ test("searches commands and note content, and activates the highlighted result",
   await waitFor(() => expect(input).toHaveFocus());
   expect(screen.queryByText("No matches")).toBeNull();
 
-  fireEvent.input(input, { target: { value: "checklist #launch" } });
+  fireEvent.input(input, { target: { value: "cheklist #launch" } });
   const highlight = screen.getByText("#launch", { selector: "mark" });
   expect(highlight.parentElement).toHaveAttribute("aria-hidden", "true");
   expect(highlight.querySelector("svg")).toHaveAttribute(
@@ -80,7 +80,7 @@ test("searches commands and note content, and activates the highlighted result",
   );
   const tagColor = highlight.style.getPropertyValue("--palette-tag-color");
   expect(tagColor).toMatch(/^var\(--color-[a-z]+-500\)$/);
-  expect(input).toHaveValue("checklist #launch");
+  expect(input).toHaveValue("cheklist #launch");
   expect(screen.getByRole("option", { name: "April planning" })).toBeVisible();
 
   fireEvent.input(input, { target: { value: "LAUNCH" } });
@@ -97,7 +97,7 @@ test("searches commands and note content, and activates the highlighted result",
   fireEvent.keyDown(input, { key: "Enter" });
   expect(openNote).toHaveBeenCalledWith("launch", undefined);
 
-  fireEvent.input(input, { target: { value: "new can" } });
+  fireEvent.input(input, { target: { value: "new canavs" } });
   fireEvent.click(await screen.findByRole("button", { name: "Select" }));
   expect(createCanvas).toHaveBeenCalledOnce();
   expect(onOpenChange).toHaveBeenCalledWith(false);

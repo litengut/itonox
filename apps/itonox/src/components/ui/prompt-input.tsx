@@ -119,7 +119,7 @@ export function PromptInput({
         setError("");
       }}
     >
-      <InputGroup>
+      <InputGroup className="codex-composer">
         {attachments.length > 0 && (
           <ul className="prompt-attachments" aria-label="Attached files">
             {attachments.map(({ id, name }) => (
@@ -146,7 +146,7 @@ export function PromptInput({
           </ul>
         )}
         <InputGroupTextarea
-          className="min-h-12"
+          className="min-h-16 px-3 pt-3"
           ref={inputRef}
           aria-label="Prompt Codex"
           placeholder="Ask about this note…"
@@ -168,7 +168,7 @@ export function PromptInput({
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
-        <InputGroupAddon align="block-end">
+        <InputGroupAddon align="block-end" className="gap-1.5">
           <FileInput
             aria-label="Prompt attachments"
             multiple
@@ -221,17 +221,19 @@ export function PromptInput({
               type="button"
               size="icon-sm"
               variant="secondary"
+              className="codex-composer-action"
               aria-label="Stop request"
               title="Stop request"
               onClick={onStop}
               disabled={stopping}
             >
-              <Square size={14} />
+              <Square size={14} aria-hidden="true" />
             </Button>
           ) : (
             <Button
               type="submit"
               size="icon-sm"
+              className="codex-composer-action"
               aria-label="Send to Codex"
               title="Send to Codex · Enter"
               disabled={!canSend}

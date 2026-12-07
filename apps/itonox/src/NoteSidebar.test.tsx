@@ -76,6 +76,7 @@ test("flat tag suggestions compose a live query and results open notes", () => {
   expect(agent.snapshot().some(({ label }) => label === "Search")).toBe(true);
   fireEvent.input(search, { target: { value: "bud" } });
   expect(screen.queryByRole("button", { name: "Use tag personal" })).toBeNull();
+  fireEvent.input(search, { target: { value: "bugdet" } });
   fireEvent.click(screen.getByRole("button", { name: "Use tag work/budget" }));
   expect(search).toHaveValue("work/budget");
 

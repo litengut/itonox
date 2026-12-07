@@ -24,19 +24,15 @@ import {
   MessageScrollerButton,
 } from "./components/ui/message-scroller";
 import {
-  Empty,
-  EmptyHeader,
-  EmptyTitle,
-  EmptyDescription,
-} from "./components/ui/empty";
-import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from "./components/ui/collapsible";
 import {
   ArrowDown,
-  ArrowUp,
+  ArrowUpLeft,
+  ListChecks,
+  ListTree,
   ChevronRight,
   Check,
   Copy,
@@ -53,14 +49,16 @@ import type { ChatMessage, Note } from "./notes";
 const emptyMessages: NonNullable<Note["conversation"]>["messages"] = [];
 const suggestions = [
   [
+    ListTree,
     "Summarize this note",
     "Read the current note and summarize its main points.",
   ],
   [
+    ListChecks,
     "Suggest next steps",
     "Read the current note and suggest practical next steps.",
   ],
-];
+] as const;
 
 function formatDuration(ms: number) {
   const seconds = Math.floor(ms / 1000);
@@ -105,7 +103,7 @@ export function CodexDrawer({
   onClose,
   running,
   stopping,
-  blocked,
+  unavailableReason,
   activity,
 }: {
   note: Note;
@@ -116,13 +114,15 @@ export function CodexDrawer({
   onClose: () => void;
   running: boolean;
   stopping: boolean;
-  blocked: boolean;
+  unavailableReason: string | null;
   activity: string | null;
 }) {
   const messages = note.conversation?.messages ?? emptyMessages;
   const input = useRef<HTMLTextAreaElement>(null);
   const [clock, setClock] = useState(0);
-  const started = messages.at(-1)?.createdAt;
+  const lastEntry = messages.at(-1);
+  const started = lastEntry?.role === "You" ? lastEntry.createdAt : undefined;
+  const blocked = unavailableReason !== null;
   const [copied, setCopied] = useState<number | null>(null);
   const [copyError, setCopyError] = useState(false);
   const contextIcon =
@@ -142,32 +142,34 @@ export function CodexDrawer({
 
   return (
     <Sidebar className="assistant" aria-label="Codex sidebar">
-      <SidebarHeader className="shrink-0 gap-1 border-b border-sidebar-border px-3">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="m-0 flex items-center gap-2 text-sm font-medium">
-            <Sparkles className="size-4" aria-hidden="true" />
+      <SidebarHeader className="codex-header">
+        <div className="codex-heading">
+          <h2>
+            <span className="codex-mark">
+              <Sparkles size={16} aria-hidden="true" />
+            </span>
             Codex
           </h2>
           <Button
             variant="ghost"
             size="icon-sm"
+            title="Close Codex"
             aria-label="Close Codex"
             onClick={onClose}
           >
             <X />
           </Button>
         </div>
-        <div
-          className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground"
-          title={note.title}
-        >
-          <span className="flex shrink-0" aria-hidden="true">
+        <div className="codex-context" title={note.title}>
+          <span className="codex-context-icon" aria-hidden="true">
             {contextIcon}
           </span>
-          <span className="flex-1 truncate">{note.title}</span>
-          <Badge variant="secondary">
-            {note.kind === "canvas" ? "Canvas" : "Markdown"}
-          </Badge>
+          <div className="min-w-0">
+            <div className="truncate font-medium">{note.title}</div>
+            <div className="text-xs text-muted-foreground">
+              {note.kind === "canvas" ? "Current canvas" : "Current note"}
+            </div>
+          </div>
         </div>
       </SidebarHeader>
       <SidebarContent className="overflow-hidden">
@@ -177,34 +179,51 @@ export function CodexDrawer({
               className="chat-viewport"
               aria-label="Conversation"
             >
-              <MessageScrollerContent className="chat-log">
+              <MessageScrollerContent
+                className="chat-log"
+                data-empty={!messages.length}
+              >
                 {!messages.length && (
-                  <Empty className="p-0 md:p-0">
-                    <EmptyHeader>
-                      <EmptyTitle>Work with this note</EmptyTitle>
-                      <EmptyDescription>
-                        Ask Codex to read, revise, or add to the open note.
-                      </EmptyDescription>
-                    </EmptyHeader>
-                    <div className="suggestions">
-                      {suggestions.map(([label, prompt]) => (
+                  <section
+                    className="codex-starters"
+                    aria-label="Suggested prompts"
+                  >
+                    <h3>What are you working on?</h3>
+                    <p>
+                      Ask a question or start with a prompt for the open note.
+                    </p>
+                    <div className="codex-suggestions">
+                      {suggestions.map(([Icon, label, prompt]) => (
                         <Button
                           variant="outline"
-                          className="justify-between"
+                          className="codex-suggestion"
                           key={label}
-                          type="button"
                           disabled={blocked || running}
                           onClick={() => {
-                            onDraft(prompt);
-                            input.current?.focus();
+                            const existing = draft.trimEnd();
+                            const isSuggestion = suggestions.some(
+                              ([, , text]) => text === existing,
+                            );
+                            if (
+                              existing !== prompt &&
+                              !existing.endsWith(`\n\n${prompt}`)
+                            ) {
+                              onDraft(
+                                existing && !isSuggestion
+                                  ? `${existing}\n\n${prompt}`
+                                  : prompt,
+                              );
+                            }
+                            input.current?.focus({ preventScroll: true });
                           }}
                         >
-                          {label}
-                          <ArrowUp size={13} aria-hidden="true" />
+                          <Icon aria-hidden="true" />
+                          <span>{label}</span>
+                          <ArrowUpLeft aria-hidden="true" />
                         </Button>
                       ))}
                     </div>
-                  </Empty>
+                  </section>
                 )}
                 {messages.map((entry, index) => (
                   <MessageScrollerItem
@@ -213,7 +232,7 @@ export function CodexDrawer({
                     scrollAnchor={entry.role === "You"}
                   >
                     {entry.role === "Status" ? (
-                      <div>
+                      <div className="chat-notice">
                         <TurnActivity entry={entry} />
                         <p className="chat-status">{entry.text}</p>
                       </div>
@@ -221,14 +240,16 @@ export function CodexDrawer({
                       <Message
                         align={entry.role === "You" ? "end" : "start"}
                         className="chat-message"
+                        data-speaker={entry.role}
                       >
-                        <MessageContent className="gap-1">
+                        <MessageContent className="min-w-0 gap-2">
                           {entry.role === "You" ? (
                             <Bubble variant="muted" align="end">
                               <BubbleContent className="whitespace-pre-wrap">
                                 {entry.attachmentNames?.map(
                                   (name, attachmentIndex) => (
                                     <Badge
+                                      className="chat-attachment"
                                       variant="secondary"
                                       key={attachmentIndex}
                                     >
@@ -241,6 +262,7 @@ export function CodexDrawer({
                             </Bubble>
                           ) : (
                             <>
+                              <span className="chat-speaker">Codex</span>
                               <TurnActivity entry={entry} />
                               <div className="markdown-content">
                                 <Markdown
@@ -302,29 +324,6 @@ export function CodexDrawer({
                     )}
                   </MessageScrollerItem>
                 ))}
-                {copyError && (
-                  <p className="chat-status" role="status">
-                    Could not copy the response.
-                  </p>
-                )}
-                {running && (
-                  <div className="turn-activity">
-                    <div className="chat-progress" role="status">
-                      {stopping ? "Stopping…" : "Working…"}
-                      {started !== undefined && clock >= started + 1000 && (
-                        <time aria-hidden="true">
-                          {formatDuration(clock - started)}
-                        </time>
-                      )}
-                    </div>
-                    {activity && (
-                      <div className="chat-tool">
-                        <Terminal size={12} aria-hidden="true" />
-                        {activity}
-                      </div>
-                    )}
-                  </div>
-                )}
               </MessageScrollerContent>
             </MessageScrollerViewport>
             <MessageScrollerButton direction="end" size="sm">
@@ -333,7 +332,43 @@ export function CodexDrawer({
           </MessageScroller>
         </MessageScrollerProvider>
       </SidebarContent>
-      <SidebarFooter className="shrink-0 border-t border-sidebar-border p-3">
+      <SidebarFooter className="codex-footer">
+        {running && (
+          <div className="codex-run">
+            <div className="chat-progress">
+              <span className="codex-run-dot" aria-hidden="true" />
+              <span role="status">{stopping ? "Stopping…" : "Working…"}</span>
+              {started !== undefined && clock >= started + 1000 && (
+                <time aria-hidden="true">
+                  {formatDuration(clock - started)}
+                </time>
+              )}
+            </div>
+            {activity && (
+              <div className="chat-tool">
+                <Terminal size={12} aria-hidden="true" />
+                <span title={activity}>{activity}</span>
+              </div>
+            )}
+          </div>
+        )}
+        {unavailableReason && (
+          <p className="chat-status m-0" role="status">
+            {unavailableReason}
+          </p>
+        )}
+        <span className="sr-only" role="status">
+          {copyError
+            ? "Could not copy the response."
+            : copied !== null
+            ? "Response copied."
+            : ""}
+        </span>
+        {copyError && (
+          <p className="chat-status m-0" aria-hidden="true">
+            Could not copy the response.
+          </p>
+        )}
         <PromptInput
           inputRef={input}
           draft={draft}

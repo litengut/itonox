@@ -8,6 +8,7 @@ const bridge: ItonoxBridge = {
   gitSettings: () => ipcRenderer.invoke("git:settings"),
   configureGit: (settings) => ipcRenderer.invoke("git:configure", settings),
   syncGit: () => ipcRenderer.invoke("git:sync"),
+  publishDrawing: (path, png) => ipcRenderer.invoke("onenote:publish", path, png),
   stopAgent: () => ipcRenderer.send("agent:stop"),
   agent: (request) => ipcRenderer.invoke("agent:run", request),
   index: (notes) => ipcRenderer.invoke("agent:index", notes),

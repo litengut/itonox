@@ -9,6 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "./components/ui/dialog";
+import { OneNoteExportDialog } from "./OneNoteExportDialog";
 import { CommandPalette, type LayoutCommand } from "./CommandPalette";
 import { Badge, BadgeButton } from "./components/ui/badge";
 import { Input } from "./components/ui/input";
@@ -59,6 +60,7 @@ import remarkGfm from "remark-gfm";
 import {
   Excalidraw,
   convertToExcalidrawElements,
+  exportToBlob,
   exportToSvg,
   restoreElements,
   serializeAsJSON,
@@ -272,6 +274,7 @@ export function App() {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("");
   const [showCodex, setShowCodex] = useState(false);
+  const codexToggle = useRef<HTMLButtonElement>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [runningNote, setRunningNote] = useState<string | null>(null);
   const turnActions = useRef<string[]>([]);
@@ -284,6 +287,7 @@ export function App() {
   const [gitForm, setGitForm] = useState<GitSettings | null>(null);
   const [gitError, setGitError] = useState("");
   const [gitConfiguring, setGitConfiguring] = useState(false);
+  const [oneNoteOpen, setOneNoteOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const syncLock = useRef(false);
   const [form, setForm] = useState<Form | null>(null);
@@ -956,6 +960,27 @@ export function App() {
     }
   }
 
+  async function exportDrawingToOneNote(sectionPath: string) {
+    if (note?.kind !== "canvas") throw new Error("Open a canvas to export.");
+    const elements = (api.current?.getSceneElements() ?? note.elements).filter(
+      (element) => !element.isDeleted,
+    );
+    if (!elements.length) {
+      throw new Error("Add something to the canvas before exporting.");
+    }
+    const png = await exportToBlob({
+      elements,
+      files: api.current?.getFiles() ?? note.files,
+      appState: {
+        exportBackground: true,
+        viewBackgroundColor:
+          api.current?.getAppState().viewBackgroundColor ?? "#ffffff",
+      },
+      maxWidthOrHeight: 4096,
+    });
+    return window.itonox.publishDrawing(sectionPath, await png.arrayBuffer());
+  }
+
   async function showGitSettings() {
     setGitError("");
     try {
@@ -1230,6 +1255,12 @@ export function App() {
       },
       {
         group: "Canvas",
+        label: "Export canvas to OneNote",
+        icon: Upload,
+        run: () => setOneNoteOpen(true),
+      },
+      {
+        group: "Canvas",
         label: "Fit canvas to content",
         icon: LayoutGrid,
         run: () =>
@@ -1304,6 +1335,7 @@ export function App() {
       if (
         form ||
         gitForm ||
+        oneNoteOpen ||
         editingTag ||
         document.querySelector(
           '[role="dialog"][aria-modal="true"]:not(.palette)',
@@ -1350,6 +1382,7 @@ export function App() {
       type="button"
       variant={showCodex ? "secondary" : "ghost"}
       size="icon-sm"
+      ref={codexToggle}
       className="agent-panel-toggle"
       aria-label="Toggle Codex"
       aria-pressed={showCodex}
@@ -1700,14 +1733,23 @@ export function App() {
                 setDrafts((old) => ({ ...old, [note.id]: text }))
               }
               onSend={(submission) => void send(submission)}
-              onClose={() => setShowCodex(false)}
+              onClose={() => {
+                setShowCodex(false);
+                codexToggle.current?.focus({ preventScroll: true });
+              }}
               onStop={() => {
                 setStopping(true);
                 window.itonox.stopAgent();
               }}
               running={runningNote === note.id}
               stopping={stopping}
-              blocked={indexing || (busy && runningNote !== note.id)}
+              unavailableReason={
+                indexing
+                  ? "Codex is indexing your notes. You can draft a prompt while it works."
+                  : busy && runningNote !== note.id
+                  ? "Codex is working in another note. You can draft a prompt here."
+                  : null
+              }
               activity={activity}
             />
           )}
@@ -1748,6 +1790,12 @@ export function App() {
         categories={visibleCategories}
         onOpenNote={open}
         shortcutLabel={shortcutLabel}
+      />
+
+      <OneNoteExportDialog
+        open={oneNoteOpen}
+        onOpenChange={setOneNoteOpen}
+        onExport={exportDrawingToOneNote}
       />
 
       <Dialog

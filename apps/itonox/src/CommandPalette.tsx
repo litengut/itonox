@@ -25,6 +25,7 @@ import {
   DialogTitle,
 } from "./components/ui/dialog";
 import { Kbd } from "./components/ui/kbd";
+import { rankSearchItems, searchTerms } from "./fuzzySearch";
 import {
   elementText,
   preview,
@@ -106,16 +107,14 @@ export function CommandPalette({
     }
   }
   useLayoutEffect(syncHighlights, [open, query]);
-  const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const words = searchTerms(query);
   const searching = words.length > 0;
   const noteResults = useMemo(
     () => (open ? searchNotes(notes, query) : []),
     [notes, open, query],
   );
   const visibleNotes = searching ? noteResults : noteResults.slice(0, 4);
-  const matches = commands.filter(({ label }) =>
-    words.every((word) => label.toLowerCase().includes(word)),
-  );
+  const matches = rankSearchItems(commands, words, ({ label }) => label);
 
   const canSelect =
     visibleNotes.some(({ note }) => highlighted === `note ${note.id}`) ||

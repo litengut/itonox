@@ -44,6 +44,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "./components/ui/dialog";
+import { rankSearchItems, searchTerms } from "./fuzzySearch";
 import type { Note } from "./notes";
 import {
   creationDateTag,
@@ -422,8 +423,10 @@ export function NoteSidebar({
     !categories.some(({ tag }) => tag.toLowerCase() === lastTerm.toLowerCase())
       ? lastTerm
       : "";
-  const suggestions = categories.filter(({ tag }) =>
-    tag.toLowerCase().includes(partial.toLowerCase()),
+  const suggestions = rankSearchItems(
+    categories,
+    searchTerms(partial),
+    ({ tag }) => tag,
   );
 
   function updateQuery(value: string) {
