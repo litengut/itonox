@@ -90,15 +90,23 @@ export function createLibrary(userData: string) {
   async function load() {
     await initialize();
     const entries = await fs.readdir(directory, { withFileTypes: true });
-    const notes = [];
-    for (const entry of entries) {
-      if (!entry.name.endsWith(".json") || !entry.isFile()) continue;
-      const contents = await readOptional(path.join(directory, entry.name));
-      if (contents === null) continue;
-      const note = validateNote(parseJson(contents), entry.name);
-      if (note) notes.push(note);
-    }
-    return notes;
+    const files = entries.filter(
+      (entry) => entry.name.endsWith(".json") && entry.isFile(),
+    );
+    const notes: (Note | null)[] = new Array(files.length);
+    let next = 0;
+    await Promise.all(
+      Array.from({ length: Math.min(16, files.length) }, async () => {
+        while (next < files.length) {
+          const index = next++;
+          const name = files[index].name;
+          const contents = await readOptional(path.join(directory, name));
+          notes[index] =
+            contents === null ? null : validateNote(parseJson(contents), name);
+        }
+      }),
+    );
+    return notes.filter((note): note is Note => note !== null);
   }
 
   async function save(notes: Note[]) {
@@ -197,13 +205,22 @@ export function createLibrary(userData: string) {
     await initialize();
     await git("init", "--initial-branch=main");
     const ref = `refs/heads/${branch}`;
-    const remoteBranches = await git("ls-remote", "--heads", "--", remote);
-    const exists = remoteBranches
-      .split("\n")
-      .some((line) => line.split("\t")[1] === ref);
+    let exists = true;
+    try {
+      await git("fetch", "--no-tags", "--", remote, ref);
+    } catch (error) {
+      // A new remote may not have the branch yet. Preserve other fetch errors.
+      const branches = await git("ls-remote", "--heads", "--", remote, ref);
+      const branchExists = branches
+        .split("\n")
+        .some((line) => line.split("\t")[1] === ref);
+      if (branchExists) {
+        throw error;
+      }
+      exists = false;
+    }
 
     if (exists) {
-      await git("fetch", "--no-tags", "--", remote, ref);
       const entries = await git("ls-tree", "-r", "-z", "FETCH_HEAD");
       for (const entry of entries.split("\0").filter(Boolean)) {
         const [header, file] = entry.split("\t");
@@ -220,23 +237,43 @@ export function createLibrary(userData: string) {
 
     await git("add", "-A", "--", "notes", ":(glob,exclude)notes/*.tmp");
     const changed = await git("diff", "--cached", "--name-only");
-    const identity = [];
-    try {
-      await git("var", "GIT_AUTHOR_IDENT");
-      await git("var", "GIT_COMMITTER_IDENT");
-    } catch {
-      identity.push(
-        "-c",
-        "user.name=Itonox",
-        "-c",
-        "user.email=itonox@localhost",
-      );
+    let identity: string[] | undefined;
+    async function commitIdentity() {
+      if (identity) return identity;
+      try {
+        await Promise.all([
+          git("var", "GIT_AUTHOR_IDENT"),
+          git("var", "GIT_COMMITTER_IDENT"),
+        ]);
+        identity = [];
+      } catch {
+        identity = [
+          "-c",
+          "user.name=Itonox",
+          "-c",
+          "user.email=itonox@localhost",
+        ];
+      }
+      return identity;
     }
-    if (changed) await git(...identity, "commit", "-m", "Save Itonox notes");
+
+    if (changed) {
+      await git(...(await commitIdentity()), "commit", "-m", "Save Itonox notes");
+    }
+    const message = `Notes synced to ${branch}.`;
+    let notes: Note[] | undefined;
     if (exists) {
+      const commits = (
+        await git("rev-parse", "--revs-only", "HEAD", "FETCH_HEAD")
+      ).split("\n");
+      const fetched = commits[commits.length - 1];
+      if (commits.length === 2 && commits[0] === fetched) {
+        return { notes: await load(), message };
+      }
+      const mergeIdentity = await commitIdentity();
       try {
         await git(
-          ...identity,
+          ...mergeIdentity,
           "merge",
           "--allow-unrelated-histories",
           "--no-edit",
@@ -255,12 +292,14 @@ export function createLibrary(userData: string) {
       }
       if (await readOptional(path.join(repository, ".git", "MERGE_HEAD"))) {
         try {
-          await load();
+          notes = await load();
         } catch (error) {
           await git("merge", "--abort");
           throw error;
         }
-        await git(...identity, "commit", "--no-edit");
+        await git(...mergeIdentity, "commit", "--no-edit");
+      } else if ((await git("rev-parse", "--verify", "HEAD")) === fetched) {
+        return { notes: await load(), message };
       }
     } else if (!changed) {
       let hasCommit = true;
@@ -273,7 +312,7 @@ export function createLibrary(userData: string) {
         return { notes: [], message: "There are no notes to sync yet." };
     }
     await git("push", "--", remote, `HEAD:${ref}`);
-    return { notes: await load(), message: `Notes synced to ${branch}.` };
+    return { notes: notes ?? (await load()), message };
   }
 
   return { load, save, saveChanges, getSyncSettings, configure, sync };

@@ -78,7 +78,6 @@ import type {
   DataURL,
   ExcalidrawImperativeAPI,
 } from "@excalidraw/excalidraw/types";
-import { parseCrop, parsePages, renderPdf } from "@itonox/pdf";
 import {
   elementText,
   indexInput,
@@ -304,6 +303,8 @@ export function App() {
   const [fileInput] = useState(createFileInputController);
   const tool = useRef<(call: ToolCall) => unknown>(() => null);
   const saveVersion = useRef(0);
+  const latestSave = useRef(Promise.resolve());
+  const saveFailed = useRef(false);
   const note = notes.find((item) => item.id === active);
   const notesById = useMemo(
     () => new Map(notes.map((item) => [item.id, item])),
@@ -348,12 +349,13 @@ export function App() {
     setNotes(next);
     const version = ++saveVersion.current;
     setStatus("Saving…");
-    void window.itonox
+    latestSave.current = window.itonox
       .saveChanges({ upserts, removed: [...previous.keys()] })
       .then(() => {
         if (version === saveVersion.current) setStatus("Saved locally");
       })
       .catch((error) => {
+        saveFailed.current = true;
         if (version === saveVersion.current) setStatus("Save failed");
         setMessage(String(error));
       });
@@ -563,8 +565,12 @@ export function App() {
         const target = currentNotes.current.find(
           (item) => item.id === currentActive.current && item.kind === "canvas",
         );
+        const [{ parseCrop, parsePages, renderPdf }, bytes] = await Promise.all([
+          import("@itonox/pdf"),
+          file.arrayBuffer(),
+        ]);
         const rendered = await renderPdf(
-          await file.arrayBuffer(),
+          bytes,
           (count) =>
             new Promise((resolve) =>
               ask({
@@ -1008,7 +1014,13 @@ export function App() {
         setGitForm(settings);
         return;
       }
-      await window.itonox.save(currentNotes.current);
+      // The desktop queue runs incremental writes in order. Repair partial
+      // writes with the full snapshot only when an incremental save failed.
+      await latestSave.current;
+      if (saveFailed.current) {
+        await window.itonox.save(currentNotes.current);
+        saveFailed.current = false;
+      }
       saved = true;
       const result = await window.itonox.syncGit();
       currentNotes.current = result.notes;
