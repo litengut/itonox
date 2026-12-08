@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using OfficeIMO.OneNote;
@@ -120,6 +121,48 @@ internal static class Program {
     private const long MaxSingleImageBytes = 16 * 1024 * 1024;
     private const double PixelsPerHalfInch = 48.0;
 
+    private static readonly PropertyInfo? OutlineElementWrapperProp =
+        typeof(OneNoteOutline).GetProperty(
+            "IsOutlineElementWrapper",
+            BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+
+    private static readonly PropertyInfo? PayloadObjectIdProp =
+        typeof(OneNoteBinaryElement).GetProperty(
+            "PayloadObjectId",
+            BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+
+    private static readonly PropertyInfo? PayloadFileDataIdProp =
+        typeof(OneNoteBinaryElement).GetProperty(
+            "PayloadFileDataId",
+            BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+
+    private static readonly PropertyInfo? PictureContainerObjectIdProp =
+        typeof(OneNoteImage).GetProperty(
+            "PictureContainerObjectId",
+            BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+
+    private static readonly PropertyInfo? WebPictureContainerObjectIdProp =
+        typeof(OneNoteImage).GetProperty(
+            "WebPictureContainerObjectId",
+            BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+
+    private static void ResetImagePayloadIdentity(OneNoteImage image) {
+        PayloadObjectIdProp?.SetValue(image, null);
+        PayloadFileDataIdProp?.SetValue(image, null);
+        PictureContainerObjectIdProp?.SetValue(image, null);
+        WebPictureContainerObjectIdProp?.SetValue(image, null);
+    }
+
+    private static OneNoteOutline WrapInOutlineElement(OneNoteElement child) {
+        var wrapper = new OneNoteOutline();
+        if (OutlineElementWrapperProp == null) {
+            throw new InvalidOperationException("OfficeIMO OneNoteOutline.IsOutlineElementWrapper property was not found.");
+        }
+        OutlineElementWrapperProp.SetValue(wrapper, true);
+        wrapper.Children.Add(child);
+        return wrapper;
+    }
+
     private static readonly JsonSerializerOptions JsonOptions = new() {
         PropertyNameCaseInsensitive = true,
     };
@@ -232,13 +275,15 @@ internal static class Program {
         if (!modified) {
             outputBytes = inputBytes;
         } else {
-            // Emit standard desktop MS-ONESTORE (RevisionStore) .one format rather than
-            // OfficeIMO's FSSHTTP package writer (which omits StorageIndexManifestMapping 0x10
-            // and writes null serial numbers that SharePoint/OneNote Online rejects).
-            // SharePoint ingests uploaded RevisionStore .one files natively.
+            // Emit clean canonical desktop MS-ONESTORE (RevisionStore) .one format.
+            // 1) OfficeIMO's FSSHTTP writer omits StorageIndexManifestMapping (0x10) and writes null serials,
+            //    which SharePoint/OneNote Online rejects.
+            // 2) Carrying FSSHTTP opaque objects/properties (PreserveUnknownData = true) into a RevisionStore
+            //    file causes SharePoint/OneNote Online to reject the re-uploaded section ("We're Sorry").
+            //    Clean canonical RevisionStore output is ingested and converted natively by SharePoint.
             var saveOptions = new OneNoteSaveOptions {
                 StorageFormat = OneNoteStorageFormat.RevisionStore,
-                PreserveUnknownData = true,
+                PreserveUnknownData = false,
                 ValidateRoundTrip = true,
                 MaxOutputBytes = maxBytes,
             };
@@ -450,6 +495,11 @@ internal static class Program {
                         Y = yHalfIn,
                         Width = outlineWidthHalfIn,
                     };
+                    var directIdx = existingOutline.Children.IndexOf(existingImage);
+                    if (directIdx >= 0) {
+                        existingOutline.Children.RemoveAt(directIdx);
+                        existingOutline.Children.Insert(directIdx, WrapInOutlineElement(existingImage));
+                    }
                 }
                 existingImage.FileName = fileName;
                 existingImage.MediaType = mediaType;
@@ -461,6 +511,9 @@ internal static class Program {
                     Width = wHalfIn,
                     Height = hHalfIn,
                 };
+                if (!samePayload) {
+                    ResetImagePayloadIdentity(existingImage);
+                }
                 existingImage.Payload = OneNoteBinaryPayload.FromBytes(data);
                 changed = true;
                 continue;
@@ -486,7 +539,9 @@ internal static class Program {
                     Width = outlineWidthHalfIn,
                 },
             };
-            outline.Children.Add(imageNode);
+            // MS-ONE requires OutlineNode (0x6000c) children to be OutlineElementNode (0x6000d)
+            // wrapping the ImageNode (0x60011); a bare ImageNode under OutlineNode is ignored by OneNote Online.
+            outline.Children.Add(WrapInOutlineElement(imageNode));
             page.Outlines.Add(outline);
             trackedImages.Add((img.ElementId, imageNode));
             changed = true;
