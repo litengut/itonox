@@ -144,6 +144,7 @@ export function createOneNoteService(userData: string) {
       lastSyncedAt: c.lastSyncedAt,
       signedInRead: !!a.read,
       signedInWrite: !!a.write,
+      storageEncrypted: safeStorage.isEncryptionAvailable(),
     };
   }
 

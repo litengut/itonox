@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "scripts": {
+    "build:writer": "dotnet build officeimo-writer/ItonoxOneNoteWriter.csproj -c Release --nologo"
+  },
   "exports": {
     ".": "./src/index.ts",
     "./sharepoint": "./src/sharepoint.ts",

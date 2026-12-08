@@ -8,7 +8,7 @@
   "scripts": {
     "install:electron": "bun -e 'await import(require.resolve(\"electron/install.js\"))'",
     "dev": "bun dev.ts",
-    "build": "vite build && bun build main.ts --target=node --packages=external --outfile=dist/desktop/main.js && bun build preload.ts --target=node --packages=external --format=cjs --outfile=dist/desktop/preload.cjs",
+    "build": "bun run --cwd ../../packages/itonox-onenote build:writer && vite build && bun build main.ts --target=node --packages=external --outfile=dist/desktop/main.js && bun build preload.ts --target=node --packages=external --format=cjs --outfile=dist/desktop/preload.cjs",
     "start": "bun start.ts",
     "typecheck": "tsc -p tsconfig.json"
   },

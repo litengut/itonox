@@ -7,19 +7,28 @@ NuGet package) for constructing uploaded OneNote sections.
 ## How it works
 
 - `packages/itonox-onenote/officeimo-writer/` is a small .NET console helper
-  (`ItonoxOneNoteWriter`) referencing `OfficeIMO.OneNote`.
+  (`ItonoxOneNoteWriter`) referencing `OfficeIMO.OneNote` (exact-pinned to
+  `[3.6.2]`, since it uses internal reflection hooks for `IsOutlineElementWrapper`
+  and image payload identity reset).
 - `packages/itonox-onenote/src/writer/officeimo.ts` invokes the compiled
   `ItonoxOneNoteWriter.dll` via `dotnet`, passing a JSON request over `stdin`
   and receiving the serialized `.one` bytes plus assigned page/object IDs over
   `stdout`.
-- If `ItonoxOneNoteWriter.dll` has not been built yet (or `Program.cs` /
-  `.csproj` changed), `officeimo.ts` runs `dotnet build -c Release` once
-  automatically.
-- Every output section is validated both by OfficeIMO (`ValidateRoundTrip = true`)
-  and by Itonox's local reader (`readSectionForWriting`), while preserving
-  unknown OneNote structures (`PreserveUnknownData = true`) and the source
-  section's storage format (FSSHTTP for SharePoint sections, RevisionStore for
-  desktop `.one` files).
+- Run `bun run --cwd packages/itonox-onenote build:writer` (also run
+  automatically by `apps/itonox`'s `build` script) to prebuild
+  `ItonoxOneNoteWriter.dll`. In development, if the DLL is missing or stale,
+  `officeimo.ts` runs `dotnet build -c Release` once automatically.
+- Every output section is emitted in canonical desktop `RevisionStore` `.one`
+  format (`PreserveUnknownData = false`, `ValidateRoundTrip = true`) so
+  SharePoint / OneNote Online ingests and converts uploaded sections cleanly,
+  and is also validated by Itonox's local reader (`readSectionForWriting`).
+  **Note:** because `PreserveUnknownData = false` is required for SharePoint
+  compatibility, unknown OneNote structures (such as native ink strokes,
+  embedded attachments, or custom tags) are not preserved when rewriting a
+  section.
+- Test fixtures in `packages/itonox-onenote/tests/fixtures/` (`fsshttpb.one`
+  and `revision-store.one`, ~6.2 KiB each) are minimal synthetic sections
+  ("Synthetic section") containing no private or tenant data.
 
 ## Requirements
 

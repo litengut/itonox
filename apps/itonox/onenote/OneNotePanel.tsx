@@ -1335,6 +1335,12 @@ export function SyncSettingsPage({
                   {formatLastSync(state?.lastSyncedAt)} · Overwrites sections in
                   place
                 </p>
+                {state?.storageEncrypted === false && (
+                  <p className="mt-0.5 text-[11px] text-amber-500">
+                    OS credential encryption is unavailable; sign-in lasts for
+                    this session only.
+                  </p>
+                )}
               </div>
             </div>
 

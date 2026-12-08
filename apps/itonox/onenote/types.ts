@@ -30,6 +30,7 @@ export type OneNoteState = {
   config: OneNoteConfig;
   signedInRead: boolean;
   signedInWrite: boolean;
+  storageEncrypted?: boolean;
   notebooks: OneNoteNotebook[];
   selectedNotebookIds: string[];
   lastSyncedAt?: number;

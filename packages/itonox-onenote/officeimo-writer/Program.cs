@@ -150,19 +150,38 @@ internal static class Program {
             "WebPictureContainerObjectId",
             BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
 
-    private static void ResetImagePayloadIdentity(OneNoteImage image) {
-        PayloadObjectIdProp?.SetValue(image, null);
-        PayloadFileDataIdProp?.SetValue(image, null);
-        PictureContainerObjectIdProp?.SetValue(image, null);
-        WebPictureContainerObjectIdProp?.SetValue(image, null);
-    }
-
-    private static OneNoteOutline WrapInOutlineElement(OneNoteElement child) {
-        var wrapper = new OneNoteOutline();
+    private static void EnsureReflectionHooks() {
         if (OutlineElementWrapperProp == null) {
             throw new InvalidOperationException("OfficeIMO OneNoteOutline.IsOutlineElementWrapper property was not found.");
         }
-        OutlineElementWrapperProp.SetValue(wrapper, true);
+        if (PayloadObjectIdProp == null) {
+            throw new InvalidOperationException("OfficeIMO OneNoteBinaryElement.PayloadObjectId property was not found.");
+        }
+        if (PayloadFileDataIdProp == null) {
+            throw new InvalidOperationException("OfficeIMO OneNoteBinaryElement.PayloadFileDataId property was not found.");
+        }
+        if (PictureContainerObjectIdProp == null) {
+            throw new InvalidOperationException("OfficeIMO OneNoteImage.PictureContainerObjectId property was not found.");
+        }
+        if (WebPictureContainerObjectIdProp == null) {
+            throw new InvalidOperationException("OfficeIMO OneNoteImage.WebPictureContainerObjectId property was not found.");
+        }
+    }
+
+    private static long MaxBase64Length(long maxRawBytes) => ((maxRawBytes + 2) / 3) * 4;
+
+    private static void ResetImagePayloadIdentity(OneNoteImage image) {
+        EnsureReflectionHooks();
+        PayloadObjectIdProp!.SetValue(image, null);
+        PayloadFileDataIdProp!.SetValue(image, null);
+        PictureContainerObjectIdProp!.SetValue(image, null);
+        WebPictureContainerObjectIdProp!.SetValue(image, null);
+    }
+
+    private static OneNoteOutline WrapInOutlineElement(OneNoteElement child) {
+        EnsureReflectionHooks();
+        var wrapper = new OneNoteOutline();
+        OutlineElementWrapperProp!.SetValue(wrapper, true);
         wrapper.Children.Add(child);
         return wrapper;
     }
@@ -199,7 +218,13 @@ internal static class Program {
     }
 
     private static WriterResponse Execute(WriterRequest req) {
-        var maxBytes = req.MaxOutputBytes is > 0 ? req.MaxOutputBytes.Value : DefaultMaxSectionBytes;
+        EnsureReflectionHooks();
+        var maxBytes = req.MaxOutputBytes is > 0
+            ? Math.Min(req.MaxOutputBytes.Value, DefaultMaxSectionBytes)
+            : DefaultMaxSectionBytes;
+        if (req.SectionBase64.Length > MaxBase64Length(maxBytes)) {
+            throw new InvalidOperationException("The OneNote section exceeds 32 MiB.");
+        }
         var inputBytes = Convert.FromBase64String(req.SectionBase64);
         if (inputBytes.Length > maxBytes) {
             throw new InvalidOperationException("The OneNote section exceeds 32 MiB.");
@@ -443,12 +468,15 @@ internal static class Program {
         }
 
         long totalEncoded = 0;
+        long totalDecoded = 0;
+        var maxTotalBase64 = MaxBase64Length(DefaultMaxSectionBytes);
+        var maxSingleImageBase64 = MaxBase64Length(MaxSingleImageBytes);
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var changed = false;
 
         foreach (var img in images) {
             totalEncoded += img.Bytes.Length;
-            if (totalEncoded > DefaultMaxSectionBytes) {
+            if (totalEncoded > maxTotalBase64) {
                 throw new InvalidOperationException("Total staged image size exceeds 32 MiB.");
             }
             if (string.IsNullOrEmpty(img.ElementId) || img.ElementId.Length > 256 ||
@@ -463,8 +491,15 @@ internal static class Program {
             if (!seen.Add(img.ElementId)) {
                 throw new InvalidOperationException($"Duplicate image elementId: {img.ElementId}");
             }
+            if (img.Bytes.Length == 0 || img.Bytes.Length > maxSingleImageBase64) {
+                throw new InvalidOperationException("Image payload is empty or exceeds 16 MiB.");
+            }
 
             var data = Convert.FromBase64String(img.Bytes);
+            totalDecoded += data.Length;
+            if (totalDecoded > DefaultMaxSectionBytes) {
+                throw new InvalidOperationException("Total staged image size exceeds 32 MiB.");
+            }
             if (data.Length == 0 || data.Length > MaxSingleImageBytes) {
                 throw new InvalidOperationException("Image payload is empty or exceeds 16 MiB.");
             }

@@ -21,16 +21,44 @@ import {
   stageTextBox,
   stageTextEdit,
 } from "../src/writer/index";
-import { readPackageRoot } from "../src/parser/fsshttpb";
-import { Cursor } from "../src/parser/binary";
+import { parseSectionWithAttachments } from "../src/parser/index";
+import { readRevisionStore } from "../src/parser/revision-store";
 
 const fixturesDir = path.resolve(__dirname, "fixtures");
 const loadFixture = (name: string) =>
   new Uint8Array(fs.readFileSync(path.join(fixturesDir, name)));
 
-// Minimal valid 1x1 PNG
+// Minimal valid 1x1 PNGs (two distinct payloads for image replacement verification)
 const TINY_PNG_BASE64 =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+const TINY_PNG_RED_BASE64 =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
+function xorGuidStrings(a: string, b: string): string {
+  const parse = (g: string) => {
+    const clean = g.replace(/[{}-]/g, "");
+    const bytes = new Uint8Array(16);
+    // .NET Guid byte order: first 3 components little-endian, last 8 bytes big-endian
+    const hex = (i: number) => parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+    bytes[0] = hex(3); bytes[1] = hex(2); bytes[2] = hex(1); bytes[3] = hex(0);
+    bytes[4] = hex(5); bytes[5] = hex(4);
+    bytes[6] = hex(7); bytes[7] = hex(6);
+    for (let i = 8; i < 16; i++) bytes[i] = hex(i);
+    return bytes;
+  };
+  const ba = parse(a);
+  const bb = parse(b);
+  const out = new Uint8Array(16);
+  for (let i = 0; i < 16; i++) out[i] = ba[i]! ^ bb[i]!;
+  const h = (n: number) => n.toString(16).padStart(2, "0");
+  return [
+    h(out[3]!) + h(out[2]!) + h(out[1]!) + h(out[0]!),
+    h(out[5]!) + h(out[4]!),
+    h(out[7]!) + h(out[6]!),
+    h(out[8]!) + h(out[9]!),
+    Array.from(out.slice(10), h).join(""),
+  ].join("-");
+}
 
 describe("@itonox/onenote codec and writer", () => {
   it("parses fsshttpb and revision-store .one fixtures", () => {
@@ -277,6 +305,89 @@ describe("@itonox/onenote codec and writer", () => {
     const blocks = new Set(mdPage.objects.map((o) => o.textBlock));
     expect(blocks.size).toBe(1);
   });
+
+  it("resets image payload identity on replacement and patches cached PageMetaData GUIDs via XOR mask", async () => {
+    const bytes = loadFixture("fsshttpb.one");
+    const created = await createPageWithOfficeImo(bytes, {
+      title: "Image & Metadata Check",
+      images: [
+        {
+          elementId: "img-replace-1",
+          extension: "png",
+          bytes: TINY_PNG_BASE64,
+          x: 48,
+          y: 96,
+          width: 96,
+          height: 96,
+        },
+      ],
+    });
+    const mappedImgId = created.mappedImages["img-replace-1"]!;
+    expect(mappedImgId).toBeTruthy();
+
+    // Replace the image with a different PNG payload and verify the new bytes are stored
+    const replaced = await mutatePageWithOfficeImo(created.bytes, {
+      pageId: created.pageId,
+      images: [
+        {
+          elementId: "img-replace-1",
+          objectId: mappedImgId,
+          extension: "png",
+          bytes: TINY_PNG_RED_BASE64,
+          x: 48,
+          y: 96,
+          width: 96,
+          height: 96,
+        },
+      ],
+    });
+    const parsed = parseSectionWithAttachments(replaced.bytes, new Set());
+    const page = parsed.snapshot.pages.find((p) => p.id === created.pageId)!;
+    expect(page.visuals).toHaveLength(1);
+    const visual = page.visuals![0]!;
+    expect(visual.dataURL).toBe(`data:image/png;base64,${TINY_PNG_RED_BASE64}`);
+
+    // Verify cached jcidPageMetaData GUIDs in SectionNode (0x60008) match XOR mask
+    const store = readRevisionStore(replaced.bytes);
+    const XOR_MASK = "22a8c031-3600-42ee-b714-d7acda2435e8";
+    let checkedPairs = 0;
+    for (const rev of store.current.values()) {
+      for (const obj of rev.objects().values()) {
+        if (obj.jcid !== 0x60008) continue;
+        const spaceIds = obj.properties.get(0x2c001d63);
+        const metaIds = obj.properties.get(0x24003442);
+        if (!Array.isArray(spaceIds) || !Array.isArray(metaIds)) continue;
+        const count = Math.min(spaceIds.length, metaIds.length);
+        for (let i = 0; i < count; i++) {
+          const sp = spaceIds[i]!;
+          const mt = metaIds[i]!;
+          const spGuid = sp.slice(2, 38);
+          const mtGuid = mt.slice(2, 38);
+          expect(mtGuid.toLowerCase()).toBe(xorGuidStrings(spGuid, XOR_MASK));
+          checkedPairs++;
+        }
+      }
+    }
+    expect(checkedPairs).toBeGreaterThanOrEqual(3);
+  });
+
+  it("rejects oversized or malformed image payloads cleanly", async () => {
+    const bytes = loadFixture("fsshttpb.one");
+    const pageId = "{{e8189682-4586-499e-9d18-4880c22bddc4},1}";
+    await expect(
+      stageImages(bytes, pageId, [
+        {
+          elementId: "bad-img",
+          extension: "png",
+          bytes: Buffer.from("not-a-png").toString("base64"),
+          x: 0,
+          y: 0,
+          width: 100,
+          height: 100,
+        },
+      ]),
+    ).rejects.toThrow(/does not match|do not match/i);
+  });
 });
 
 describe("@itonox/onenote SharePoint REST client", () => {
@@ -505,11 +616,11 @@ describe("@itonox/onenote diffSceneForOneNote", () => {
         width: 10,
         height: 10,
       },
-    ] as any;
+    ] as unknown as Parameters<typeof diffSceneForOneNote>[1];
 
     const baseline = extractOneNoteBaseline([
       { ...elements[1], rawText: "Original line" },
-    ] as any);
+    ] as unknown as Parameters<typeof extractOneNoteBaseline>[0]);
     expect(baseline).toEqual({ "obj-1": "Original line" });
 
     const plan = diffSceneForOneNote(pageId, elements, baseline);
@@ -530,7 +641,9 @@ describe("@itonox/onenote diffSceneForOneNote", () => {
     // Multi-line edit and deleted baseline object are reported as unsupported
     const withUnsupported = diffSceneForOneNote(
       pageId,
-      [{ ...elements[1], rawText: "Line 1\nLine 2" }] as any,
+      [{ ...elements[1], rawText: "Line 1\nLine 2" }] as unknown as Parameters<
+        typeof diffSceneForOneNote
+      >[1],
       { "obj-1": "Original line", "obj-deleted": "Gone" },
     );
     expect(withUnsupported.textEdits).toEqual([]);

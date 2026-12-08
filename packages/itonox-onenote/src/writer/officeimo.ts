@@ -72,15 +72,35 @@ export function readSectionForWriting(bytes: Uint8Array) {
   return parseSectionWithAttachments(bytes, new Set()).snapshot;
 }
 
+const DEFAULT_INVOKE_TIMEOUT_MS = 60_000;
+const DEFAULT_BUILD_TIMEOUT_MS = 120_000;
+const MAX_STDOUT_BYTES = 64 * 1024 * 1024;
+const MAX_STDERR_BYTES = 1024 * 1024;
+
 function findDotnetExecutable(): string {
+  const isWin = process.platform === "win32";
+  const exeName = isWin ? "dotnet.exe" : "dotnet";
   const candidates = [
     process.env.DOTNET_EXECUTABLE,
-    process.env.DOTNET_ROOT ? path.join(process.env.DOTNET_ROOT, "dotnet") : undefined,
-    "/opt/homebrew/bin/dotnet",
-    "/opt/homebrew/opt/dotnet/bin/dotnet",
-    "/opt/homebrew/opt/dotnet@10/bin/dotnet",
-    "/usr/local/share/dotnet/dotnet",
-    "/usr/local/bin/dotnet",
+    process.env.DOTNET_ROOT ? path.join(process.env.DOTNET_ROOT, exeName) : undefined,
+    ...(isWin
+      ? [
+          process.env.ProgramFiles
+            ? path.join(process.env.ProgramFiles, "dotnet", "dotnet.exe")
+            : undefined,
+          process.env.LOCALAPPDATA
+            ? path.join(process.env.LOCALAPPDATA, "Microsoft", "dotnet", "dotnet.exe")
+            : undefined,
+        ]
+      : [
+          "/opt/homebrew/bin/dotnet",
+          "/opt/homebrew/opt/dotnet/bin/dotnet",
+          "/opt/homebrew/opt/dotnet@10/bin/dotnet",
+          "/usr/local/share/dotnet/dotnet",
+          "/usr/local/bin/dotnet",
+          "/usr/share/dotnet/dotnet",
+          "/usr/bin/dotnet",
+        ]),
   ].filter((p): p is string => Boolean(p));
 
   for (const candidate of candidates) {
@@ -88,22 +108,23 @@ function findDotnetExecutable(): string {
       return candidate;
     }
   }
-  return "dotnet";
+  return exeName;
 }
 
 function findProjectDir(): string {
   const here = import.meta.dirname;
   const candidates = [
-    process.env.ITONOX_OFFICEIMO_WRITER_DIR,
     path.resolve(here, "../../officeimo-writer"),
     path.resolve(here, "../../../../packages/itonox-onenote/officeimo-writer"),
     path.resolve(here, "../../../packages/itonox-onenote/officeimo-writer"),
-    path.resolve(process.cwd(), "packages/itonox-onenote/officeimo-writer"),
-    path.resolve(process.cwd(), "../../packages/itonox-onenote/officeimo-writer"),
+    process.env.ITONOX_OFFICEIMO_WRITER_DIR,
   ].filter((p): p is string => Boolean(p));
 
   for (const dir of candidates) {
-    if (fs.existsSync(path.join(dir, "ItonoxOneNoteWriter.csproj"))) {
+    if (
+      fs.existsSync(path.join(dir, "ItonoxOneNoteWriter.csproj")) ||
+      fs.existsSync(path.join(dir, "ItonoxOneNoteWriter.dll"))
+    ) {
       return dir;
     }
   }
@@ -112,10 +133,31 @@ function findProjectDir(): string {
   );
 }
 
+function readTargetFramework(projectDir: string): string | null {
+  const csprojPath = path.join(projectDir, "ItonoxOneNoteWriter.csproj");
+  if (!fs.existsSync(csprojPath)) return null;
+  try {
+    const xml = fs.readFileSync(csprojPath, "utf8");
+    const match = /<TargetFramework>\s*([^<\s]+)\s*<\/TargetFramework>/i.exec(xml);
+    return match?.[1] ?? null;
+  } catch {
+    return null;
+  }
+}
+
 function findBuiltDll(projectDir: string): string | null {
+  const directDll = path.join(projectDir, "ItonoxOneNoteWriter.dll");
+  if (fs.existsSync(directDll)) {
+    return directDll;
+  }
   const releaseDir = path.join(projectDir, "bin", "Release");
   if (!fs.existsSync(releaseDir)) return null;
-  for (const entry of fs.readdirSync(releaseDir)) {
+  const tfm = readTargetFramework(projectDir);
+  if (tfm) {
+    const expected = path.join(releaseDir, tfm, "ItonoxOneNoteWriter.dll");
+    return fs.existsSync(expected) ? expected : null;
+  }
+  for (const entry of fs.readdirSync(releaseDir).sort().reverse()) {
     const dll = path.join(releaseDir, entry, "ItonoxOneNoteWriter.dll");
     if (fs.existsSync(dll)) {
       return dll;
@@ -126,9 +168,19 @@ function findBuiltDll(projectDir: string): string | null {
 
 function isBuildStale(projectDir: string, dllPath: string): boolean {
   try {
+    const csprojPath = path.join(projectDir, "ItonoxOneNoteWriter.csproj");
+    const programPath = path.join(projectDir, "Program.cs");
+    // Prebuilt/packaged deployment without source files.
+    if (!fs.existsSync(csprojPath) && !fs.existsSync(programPath)) {
+      return false;
+    }
     const dllMtime = fs.statSync(dllPath).mtimeMs;
-    for (const file of ["Program.cs", "ItonoxOneNoteWriter.csproj"]) {
-      const srcPath = path.join(projectDir, file);
+    for (const rel of [
+      "Program.cs",
+      "ItonoxOneNoteWriter.csproj",
+      path.join("obj", "project.assets.json"),
+    ]) {
+      const srcPath = path.join(projectDir, rel);
       if (fs.existsSync(srcPath) && fs.statSync(srcPath).mtimeMs > dllMtime) {
         return true;
       }
@@ -139,12 +191,44 @@ function isBuildStale(projectDir: string, dllPath: string): boolean {
   }
 }
 
+function raceWithSignal<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) {
+    return Promise.reject(
+      signal.reason instanceof Error
+        ? signal.reason
+        : new DOMException("The operation was aborted.", "AbortError"),
+    );
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => {
+      reject(
+        signal.reason instanceof Error
+          ? signal.reason
+          : new DOMException("The operation was aborted.", "AbortError"),
+      );
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (err) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(err);
+      },
+    );
+  });
+}
+
 let buildPromise: Promise<string> | null = null;
 
 async function ensureWriterDll(signal?: AbortSignal): Promise<{
   dotnet: string;
   dllPath: string;
 }> {
+  signal?.throwIfAborted();
   const dotnet = findDotnetExecutable();
   const projectDir = findProjectDir();
   const existing = findBuiltDll(projectDir);
@@ -152,13 +236,33 @@ async function ensureWriterDll(signal?: AbortSignal): Promise<{
     return { dotnet, dllPath: existing };
   }
 
+  const csproj = path.join(projectDir, "ItonoxOneNoteWriter.csproj");
+  if (!fs.existsSync(csproj)) {
+    throw new Error(
+      "Prebuilt ItonoxOneNoteWriter.dll was not found and no .csproj is available to build it.",
+    );
+  }
+
   if (!buildPromise) {
     buildPromise = (async () => {
-      const csproj = path.join(projectDir, "ItonoxOneNoteWriter.csproj");
-      await runProcess(dotnet, ["build", csproj, "-c", "Release", "--nologo"], {
-        cwd: projectDir,
-        signal,
-      });
+      const { stdout, stderr, code } = await runProcess(
+        dotnet,
+        ["build", csproj, "-c", "Release", "--nologo"],
+        {
+          cwd: projectDir,
+          timeoutMs: DEFAULT_BUILD_TIMEOUT_MS,
+          maxStdoutBytes: MAX_STDERR_BYTES,
+          maxStderrBytes: MAX_STDERR_BYTES,
+        },
+      );
+      if (code !== 0) {
+        const detail = (stderr || stdout).trim();
+        throw new Error(
+          detail
+            ? `Failed to build OfficeIMO writer (exit ${code}): ${detail}`
+            : `Failed to build OfficeIMO writer (exit ${code}).`,
+        );
+      }
       const built = findBuiltDll(projectDir);
       if (!built) {
         throw new Error(
@@ -171,17 +275,28 @@ async function ensureWriterDll(signal?: AbortSignal): Promise<{
     });
   }
 
-  const dllPath = await buildPromise;
+  const dllPath = await raceWithSignal(buildPromise, signal);
   return { dotnet, dllPath };
 }
 
 function runProcess(
   command: string,
   args: string[],
-  options: { cwd?: string; stdin?: string; signal?: AbortSignal } = {},
+  options: {
+    cwd?: string;
+    stdin?: string;
+    signal?: AbortSignal;
+    timeoutMs?: number;
+    maxStdoutBytes?: number;
+    maxStderrBytes?: number;
+  } = {},
 ): Promise<{ stdout: string; stderr: string; code: number }> {
   return new Promise((resolve, reject) => {
     options.signal?.throwIfAborted();
+    const maxStdout = options.maxStdoutBytes ?? MAX_STDOUT_BYTES;
+    const maxStderr = options.maxStderrBytes ?? MAX_STDERR_BYTES;
+    const timeoutMs = options.timeoutMs ?? DEFAULT_INVOKE_TIMEOUT_MS;
+
     const child = spawn(command, args, {
       cwd: options.cwd,
       stdio: ["pipe", "pipe", "pipe"],
@@ -189,21 +304,67 @@ function runProcess(
     });
     const stdoutChunks: Buffer[] = [];
     const stderrChunks: Buffer[] = [];
-    child.stdout.on("data", (chunk: Buffer) => stdoutChunks.push(chunk));
-    child.stderr.on("data", (chunk: Buffer) => stderrChunks.push(chunk));
+    let stdoutLen = 0;
+    let stderrLen = 0;
+    let settled = false;
+
+    const finish = (err: Error | null, result?: { stdout: string; stderr: string; code: number }) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      if (err) {
+        reject(err);
+      } else {
+        resolve(result!);
+      }
+    };
+
+    const timer =
+      timeoutMs > 0
+        ? setTimeout(() => {
+            child.kill();
+            finish(
+              new Error(
+                `OfficeIMO writer process timed out after ${Math.round(timeoutMs / 1000)}s.`,
+              ),
+            );
+          }, timeoutMs)
+        : null;
+
+    child.stdout.on("data", (chunk: Buffer) => {
+      stdoutLen += chunk.length;
+      if (stdoutLen > maxStdout) {
+        child.kill();
+        finish(new Error("OfficeIMO writer stdout exceeded size limit."));
+        return;
+      }
+      stdoutChunks.push(chunk);
+    });
+    child.stderr.on("data", (chunk: Buffer) => {
+      stderrLen += chunk.length;
+      if (stderrLen > maxStderr) {
+        child.kill();
+        finish(new Error("OfficeIMO writer stderr exceeded size limit."));
+        return;
+      }
+      stderrChunks.push(chunk);
+    });
+    child.stdin.on("error", () => {
+      // Ignore EPIPE if child exits before reading stdin
+    });
     child.once("error", (err) => {
       if ((err as NodeJS.ErrnoException).code === "ENOENT") {
-        reject(
+        finish(
           new Error(
             "The .NET runtime (dotnet) is required for the OfficeIMO OneNote writer.",
           ),
         );
       } else {
-        reject(err);
+        finish(err);
       }
     });
     child.once("close", (code) => {
-      resolve({
+      finish(null, {
         stdout: Buffer.concat(stdoutChunks).toString("utf8"),
         stderr: Buffer.concat(stderrChunks).toString("utf8"),
         code: code ?? 1,
