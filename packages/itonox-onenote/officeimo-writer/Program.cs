@@ -120,6 +120,7 @@ internal static class Program {
     private const long DefaultMaxSectionBytes = 32 * 1024 * 1024;
     private const long MaxSingleImageBytes = 16 * 1024 * 1024;
     private const double PixelsPerHalfInch = 48.0;
+    private static readonly Guid CachedPageMetadataXorGuid = new("22a8c031-3600-42ee-b714-d7acda2435e8");
 
     private static readonly PropertyInfo? OutlineElementWrapperProp =
         typeof(OneNoteOutline).GetProperty(
@@ -288,6 +289,11 @@ internal static class Program {
                 MaxOutputBytes = maxBytes,
             };
             outputBytes = section.ToBytes(saveOptions);
+            FixCachedPageMetadataIds(outputBytes);
+            // Re-verify the patched section still loads cleanly with OfficeIMO.
+            using (var verifyStream = new MemoryStream(outputBytes, writable: false)) {
+                using var _ = OneNoteSection.Load(verifyStream);
+            }
             if (outputBytes.Length > maxBytes) {
                 throw new InvalidOperationException("The staged OneNote section exceeds 32 MiB.");
             }
@@ -635,6 +641,48 @@ internal static class Program {
 
     private static string NormalizeLineBreaks(string value) =>
         value.Replace("\r\n", "\n").Replace('\r', '\n').Replace('\u000b', '\n').Replace('\u2028', '\n').Replace('\u2029', '\n');
+
+    private static void FixCachedPageMetadataIds(byte[] bytes) {
+        using var ms = new MemoryStream(bytes, writable: false);
+        var store = OneNoteRevisionStoreReader.Read(ms);
+        foreach (var obj in store.Objects) {
+            if (obj.Jcid.Value != 0x60008U || obj.PropertySet == null) continue;
+            var spaceProp = obj.PropertySet.Properties.FirstOrDefault(p => p.RawPropertyId == 0x2c001d63U);
+            var metaProp = obj.PropertySet.Properties.FirstOrDefault(p => p.RawPropertyId == 0x24003442U);
+            if (spaceProp == null || metaProp == null) continue;
+            var spaces = spaceProp.ReferencedIds;
+            var metas = metaProp.ReferencedIds;
+            var count = Math.Min(spaces.Count, metas.Count);
+            for (var i = 0; i < count; i++) {
+                var pageSpaceId = spaces[i];
+                var metaId = metas[i];
+                if (pageSpaceId.Value != metaId.Value) continue;
+                var expectedGuid = XorGuid(pageSpaceId.Identifier, CachedPageMetadataXorGuid);
+                if (metaId.Identifier == expectedGuid) continue;
+                var oldBytes = metaId.Identifier.ToByteArray();
+                var newBytes = expectedGuid.ToByteArray();
+                var offset = FindSingleOccurrence(bytes, oldBytes);
+                if (offset >= 0) {
+                    Buffer.BlockCopy(newBytes, 0, bytes, offset, 16);
+                }
+            }
+        }
+    }
+
+    private static Guid XorGuid(Guid left, Guid right) {
+        var a = left.ToByteArray();
+        var b = right.ToByteArray();
+        for (var i = 0; i < 16; i++) a[i] ^= b[i];
+        return new Guid(a);
+    }
+
+    private static int FindSingleOccurrence(byte[] haystack, byte[] needle) {
+        var span = haystack.AsSpan();
+        var first = span.IndexOf(needle);
+        if (first < 0) return -1;
+        var second = span.Slice(first + 1).IndexOf(needle);
+        return second < 0 ? first : -1;
+    }
 
     private static bool ApproxEqual(double? actual, double expected) =>
         actual.HasValue && Math.Abs((float)actual.Value - (float)expected) < 1e-4f;
