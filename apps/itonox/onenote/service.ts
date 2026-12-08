@@ -347,6 +347,7 @@ export function createOneNoteService(userData: string) {
         y: box.y,
         width: box.width,
         fontSize: box.fontSize,
+        markdown: box.markdown,
       })),
       images: req.images,
     });
@@ -405,6 +406,7 @@ export function createOneNoteService(userData: string) {
         y: box.y,
         width: box.width,
         fontSize: box.fontSize,
+        markdown: box.markdown,
       })),
       images: req.images,
     });

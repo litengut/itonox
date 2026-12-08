@@ -63,6 +63,9 @@ internal sealed class TextBoxRequest {
 
     [JsonPropertyName("fontSize")]
     public double? FontSize { get; set; }
+
+    [JsonPropertyName("markdown")]
+    public bool Markdown { get; set; }
 }
 
 internal sealed class ImageRequest {
@@ -388,7 +391,7 @@ internal static class Program {
 
         var changed = false;
         foreach (var box in boxes) {
-            RequireValidText(box.Text);
+            RequireValidBoxText(box.Text);
             if (string.IsNullOrEmpty(box.ElementId) || box.ElementId.Length > 256 ||
                 !double.IsFinite(box.X) || !double.IsFinite(box.Y) || !double.IsFinite(box.Width) ||
                 box.Width <= 0 ||
@@ -404,14 +407,11 @@ internal static class Program {
             var yHalfIn = box.Y / PixelsPerHalfInch;
             var wHalfIn = box.Width / PixelsPerHalfInch;
 
-            var run = new OneNoteTextRun { Text = box.Text };
-            run.Style.LanguageId = 0x0409;
-            if (fontSizePt.HasValue) {
-                run.Style.FontSize = fontSizePt.Value;
-            }
+            var paragraphs = box.Markdown
+                ? BuildMarkdownParagraphs(box.Text, fontSizePt)
+                : BuildPlainParagraphs(box.Text, fontSizePt);
 
-            var paragraph = new OneNoteParagraph();
-            paragraph.Runs.Add(run);
+            if (paragraphs.Count == 0) continue;
 
             var outline = new OneNoteOutline {
                 Layout = new OneNoteLayout {
@@ -420,9 +420,11 @@ internal static class Program {
                     Width = wHalfIn,
                 },
             };
-            outline.Children.Add(paragraph);
+            foreach (var p in paragraphs) {
+                outline.Children.Add(p);
+            }
             page.Outlines.Add(outline);
-            trackedTextBoxes.Add((box.ElementId, paragraph));
+            trackedTextBoxes.Add((box.ElementId, paragraphs[0]));
             changed = true;
         }
 
@@ -626,6 +628,278 @@ internal static class Program {
             return data.Length >= 3 && data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF;
         }
         return false;
+    }
+
+    private static void RequireValidBoxText(string text) {
+        if (string.IsNullOrWhiteSpace(text) || text.Length > 256 * 1024) {
+            throw new InvalidOperationException("Enter nonempty text.");
+        }
+        foreach (var ch in text) {
+            if (ch == '\n' || ch == '\r' || ch == '\t') continue;
+            if (ch <= 0x1f || (ch >= 0x7f && ch <= 0x9f) || ch == 0x2028 || ch == 0x2029 || ch == 0xfffe || ch == 0xffff) {
+                throw new InvalidOperationException("Text contains unsupported control characters.");
+            }
+        }
+    }
+
+    private static List<OneNoteParagraph> BuildPlainParagraphs(string text, double? fontSizePt) {
+        var result = new List<OneNoteParagraph>();
+        var normalized = NormalizeLineBreaks(text);
+        foreach (var line in normalized.Split('\n')) {
+            var run = new OneNoteTextRun { Text = line };
+            run.Style.LanguageId = 0x0409;
+            if (fontSizePt.HasValue) run.Style.FontSize = fontSizePt.Value;
+            var p = new OneNoteParagraph();
+            p.Runs.Add(run);
+            result.Add(p);
+        }
+        return result;
+    }
+
+    private static List<OneNoteParagraph> BuildMarkdownParagraphs(string markdown, double? baseFontSizePt) {
+        var result = new List<OneNoteParagraph>();
+        var lines = NormalizeLineBreaks(markdown).Split('\n');
+        var inCodeFence = false;
+
+        foreach (var rawLine in lines) {
+            var trimmed = rawLine.Trim();
+            if (trimmed.StartsWith("```", StringComparison.Ordinal)) {
+                inCodeFence = !inCodeFence;
+                continue;
+            }
+
+            if (inCodeFence) {
+                var codeRun = new OneNoteTextRun { Text = rawLine };
+                codeRun.Style.LanguageId = 0x0409;
+                codeRun.Style.FontFamily = "Consolas";
+                codeRun.Style.FontSize = baseFontSizePt ?? 10.5;
+                var codeP = new OneNoteParagraph();
+                codeP.Runs.Add(codeRun);
+                result.Add(codeP);
+                continue;
+            }
+
+            if (string.IsNullOrWhiteSpace(rawLine)) {
+                // Keep blank lines as spacing only between paragraphs
+                if (result.Count > 0) {
+                    var emptyP = new OneNoteParagraph();
+                    var emptyRun = new OneNoteTextRun { Text = "" };
+                    emptyRun.Style.LanguageId = 0x0409;
+                    emptyP.Runs.Add(emptyRun);
+                    result.Add(emptyP);
+                }
+                continue;
+            }
+
+            // Headings: # .. ######
+            var headingLevel = 0;
+            while (headingLevel < 6 && headingLevel < trimmed.Length && trimmed[headingLevel] == '#') {
+                headingLevel++;
+            }
+            if (headingLevel > 0 && headingLevel < trimmed.Length && trimmed[headingLevel] == ' ') {
+                var headingText = trimmed[(headingLevel + 1)..].Trim();
+                var headingPt = headingLevel switch {
+                    1 => 20.0,
+                    2 => 16.0,
+                    3 => 14.0,
+                    4 => 12.0,
+                    _ => 11.0,
+                };
+                var hp = new OneNoteParagraph();
+                hp.Style.StyleId = $"h{headingLevel}";
+                foreach (var run in ParseInlineMarkdownRuns(headingText, headingPt, forceBold: headingLevel <= 4)) {
+                    hp.Runs.Add(run);
+                }
+                result.Add(hp);
+                continue;
+            }
+
+            // Lists: leading spaces + (- | * | + | 1. | 1))
+            var indentSpaces = 0;
+            while (indentSpaces < rawLine.Length && (rawLine[indentSpaces] == ' ' || rawLine[indentSpaces] == '\t')) {
+                indentSpaces += rawLine[indentSpaces] == '\t' ? 4 : 1;
+            }
+            var rest = rawLine.TrimStart(' ', '\t');
+            var level = Math.Min(OneNoteListInfo.MaxLevel, indentSpaces / 2);
+
+            if (rest.Length >= 2 && (rest[0] == '-' || rest[0] == '*' || rest[0] == '+') && rest[1] == ' ') {
+                var lp = new OneNoteParagraph {
+                    List = new OneNoteListInfo { Ordered = false, Level = level },
+                };
+                foreach (var run in ParseInlineMarkdownRuns(rest[2..], baseFontSizePt, forceBold: false)) {
+                    lp.Runs.Add(run);
+                }
+                result.Add(lp);
+                continue;
+            }
+
+            var digitEnd = 0;
+            while (digitEnd < rest.Length && char.IsAsciiDigit(rest[digitEnd])) digitEnd++;
+            if (digitEnd > 0 && digitEnd + 1 < rest.Length &&
+                (rest[digitEnd] == '.' || rest[digitEnd] == ')') && rest[digitEnd + 1] == ' ') {
+                var lp = new OneNoteParagraph {
+                    List = new OneNoteListInfo { Ordered = true, Level = level },
+                };
+                foreach (var run in ParseInlineMarkdownRuns(rest[(digitEnd + 2)..], baseFontSizePt, forceBold: false)) {
+                    lp.Runs.Add(run);
+                }
+                result.Add(lp);
+                continue;
+            }
+
+            // Blockquote: > text
+            if (rest.StartsWith("> ", StringComparison.Ordinal)) {
+                var qp = new OneNoteParagraph();
+                foreach (var run in ParseInlineMarkdownRuns(rest[2..], baseFontSizePt, forceBold: false)) {
+                    run.Style.Italic = true;
+                    qp.Runs.Add(run);
+                }
+                result.Add(qp);
+                continue;
+            }
+
+            // Normal paragraph with inline markdown runs
+            var p = new OneNoteParagraph();
+            foreach (var run in ParseInlineMarkdownRuns(rest, baseFontSizePt, forceBold: false)) {
+                p.Runs.Add(run);
+            }
+            result.Add(p);
+        }
+
+        // Trim trailing empty spacer paragraphs
+        while (result.Count > 1 && result[^1].Runs.All(r => string.IsNullOrEmpty(r.Text))) {
+            result.RemoveAt(result.Count - 1);
+        }
+        return result;
+    }
+
+    private static List<OneNoteTextRun> ParseInlineMarkdownRuns(string text, double? fontSizePt, bool forceBold) {
+        var runs = new List<OneNoteTextRun>();
+        var plain = new System.Text.StringBuilder();
+
+        void FlushPlain() {
+            if (plain.Length == 0) return;
+            var r = MakeRun(plain.ToString(), fontSizePt, bold: forceBold);
+            runs.Add(r);
+            plain.Clear();
+        }
+
+        var i = 0;
+        while (i < text.Length) {
+            // Escaped character
+            if (text[i] == '\\' && i + 1 < text.Length) {
+                plain.Append(text[i + 1]);
+                i += 2;
+                continue;
+            }
+
+            // Markdown link: [label](url)
+            if (text[i] == '[') {
+                var closeBracket = text.IndexOf(']', i + 1);
+                if (closeBracket > i + 1 && closeBracket + 1 < text.Length && text[closeBracket + 1] == '(') {
+                    var closeParen = text.IndexOf(')', closeBracket + 2);
+                    if (closeParen > closeBracket + 2) {
+                        var label = text[(i + 1)..closeBracket];
+                        var url = text[(closeBracket + 2)..closeParen].Trim();
+                        if (url.StartsWith('<') && url.EndsWith('>') && url.Length > 2) {
+                            url = url[1..^1];
+                        }
+                        if (url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+                            url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                            url.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase) ||
+                            url.StartsWith("onenote:", StringComparison.OrdinalIgnoreCase)) {
+                            FlushPlain();
+                            var linkRun = MakeRun(label, fontSizePt, bold: forceBold);
+                            linkRun.Hyperlink = url;
+                            runs.Add(linkRun);
+                            i = closeParen + 1;
+                            continue;
+                        }
+                    }
+                }
+            }
+
+            // Inline code: `code`
+            if (text[i] == '`') {
+                var end = text.IndexOf('`', i + 1);
+                if (end > i + 1) {
+                    FlushPlain();
+                    var codeRun = MakeRun(text[(i + 1)..end], fontSizePt, bold: forceBold);
+                    codeRun.Style.FontFamily = "Consolas";
+                    runs.Add(codeRun);
+                    i = end + 1;
+                    continue;
+                }
+            }
+
+            // Bold + italic: ***text***
+            if (i + 2 < text.Length && text[i] == '*' && text[i + 1] == '*' && text[i + 2] == '*') {
+                var end = text.IndexOf("***", i + 3, StringComparison.Ordinal);
+                if (end > i + 3) {
+                    FlushPlain();
+                    runs.Add(MakeRun(text[(i + 3)..end], fontSizePt, bold: true, italic: true));
+                    i = end + 3;
+                    continue;
+                }
+            }
+
+            // Bold: **text**
+            if (i + 1 < text.Length && text[i] == '*' && text[i + 1] == '*') {
+                var end = text.IndexOf("**", i + 2, StringComparison.Ordinal);
+                if (end > i + 2) {
+                    FlushPlain();
+                    runs.Add(MakeRun(text[(i + 2)..end], fontSizePt, bold: true));
+                    i = end + 2;
+                    continue;
+                }
+            }
+
+            // Strikethrough: ~~text~~
+            if (i + 1 < text.Length && text[i] == '~' && text[i + 1] == '~') {
+                var end = text.IndexOf("~~", i + 2, StringComparison.Ordinal);
+                if (end > i + 2) {
+                    FlushPlain();
+                    runs.Add(MakeRun(text[(i + 2)..end], fontSizePt, bold: forceBold, strikethrough: true));
+                    i = end + 2;
+                    continue;
+                }
+            }
+
+            // Italic: *text*
+            if (text[i] == '*') {
+                var end = text.IndexOf('*', i + 1);
+                if (end > i + 1) {
+                    FlushPlain();
+                    runs.Add(MakeRun(text[(i + 1)..end], fontSizePt, bold: forceBold, italic: true));
+                    i = end + 1;
+                    continue;
+                }
+            }
+
+            plain.Append(text[i]);
+            i++;
+        }
+
+        FlushPlain();
+        if (runs.Count == 0) {
+            runs.Add(MakeRun(text, fontSizePt, bold: forceBold));
+        }
+        return runs;
+    }
+
+    private static OneNoteTextRun MakeRun(
+        string text,
+        double? fontSizePt,
+        bool bold = false,
+        bool italic = false,
+        bool strikethrough = false) {
+        var run = new OneNoteTextRun { Text = text };
+        run.Style.LanguageId = 0x0409;
+        if (fontSizePt.HasValue) run.Style.FontSize = fontSizePt.Value;
+        if (bold) run.Style.Bold = true;
+        if (italic) run.Style.Italic = true;
+        if (strikethrough) run.Style.Strikethrough = true;
+        return run;
     }
 
     private static void RequireValidText(string text) {

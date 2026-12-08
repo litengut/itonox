@@ -8,6 +8,7 @@ export type NewTextBox = {
   y: number;
   width: number;
   fontSize?: number;
+  markdown?: boolean;
 };
 
 export type SceneWritePlan = {
@@ -128,10 +129,10 @@ export function diffSceneForOneNote(
     if (
       element.type === "text" &&
       !element.containerId &&
-      !element.subtype
+      (!element.subtype || element.subtype === "markdown")
     ) {
       const text = readElementText(element);
-      if (text && isSingleNonEmptyLine(text)) {
+      if (text && text.trim().length > 0) {
         newTextBoxes.push({
           id: element.id,
           text,
@@ -141,6 +142,7 @@ export function diffSceneForOneNote(
           ...(Number.isFinite(element.fontSize) && element.fontSize > 0
             ? { fontSize: element.fontSize }
             : {}),
+          ...(element.subtype === "markdown" ? { markdown: true } : {}),
         });
         continue;
       }

@@ -92,6 +92,7 @@ export type OneNotePushRequest = {
     y: number;
     width: number;
     fontSize?: number;
+    markdown?: boolean;
   }>;
   images: OneNotePushImage[];
 };

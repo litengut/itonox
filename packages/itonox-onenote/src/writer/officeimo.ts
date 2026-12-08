@@ -20,6 +20,7 @@ export interface TextBoxInput {
   y: number;
   width: number;
   fontSize?: number;
+  markdown?: boolean;
 }
 
 export interface ImageInput {

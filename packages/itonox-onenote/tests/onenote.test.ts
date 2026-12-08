@@ -251,6 +251,31 @@ describe("@itonox/onenote codec and writer", () => {
           p.objects.some((o) => o.text === "Desktop paragraph"),
       ),
     ).toBe(true);
+
+    // Markdown body writes a single native OneNote outline with headings, rich runs, and lists
+    const mdCreated = await createPageWithOfficeImo(bytes, {
+      title: "Markdown Body",
+      newTextBoxes: [
+        {
+          elementId: "md-body",
+          text: "# Heading\nA **bold** and *italic* note with [link](https://example.com)\n- First item\n- Second item",
+          x: 48,
+          y: 120,
+          width: 600,
+          markdown: true,
+        },
+      ],
+    });
+    const parsedMd = readSectionForWriting(mdCreated.bytes);
+    const mdPage = parsedMd.pages.find((p) => p.id === mdCreated.pageId)!;
+    expect(mdPage.title).toBe("Markdown Body");
+    expect(mdPage.objects.some((o) => o.markdown?.includes("**bold**"))).toBe(true);
+    expect(mdPage.objects.some((o) => o.markdown?.includes("*italic*"))).toBe(true);
+    expect(mdPage.objects.some((o) => o.text.includes("First item"))).toBe(true);
+    expect(mdPage.objects.some((o) => o.link === "https://example.com")).toBe(true);
+    // All paragraphs share one textBlock so canvas.ts projects them as one Excalidraw markdown element
+    const blocks = new Set(mdPage.objects.map((o) => o.textBlock));
+    expect(blocks.size).toBe(1);
   });
 });
 

@@ -205,6 +205,7 @@ export async function uploadNoteToOneNoteSection(
     y: number;
     width: number;
     fontSize?: number;
+    markdown?: boolean;
   }> = [];
   const images: OneNotePushImage[] = [];
   const imageUnits: Array<{
@@ -253,18 +254,13 @@ export async function uploadNoteToOneNoteSection(
       }
     }
   } else if (note.markdown?.trim()) {
-    const lines = note.markdown
-      .split(/\r?\n/)
-      .map((l: string) => l.trim())
-      .filter(Boolean);
-    lines.forEach((line: string, idx: number) => {
-      newTextBoxes.push({
-        id: `md-${idx}`,
-        text: line,
-        x: 48,
-        y: 120 + idx * 28,
-        width: 520,
-      });
+    newTextBoxes.push({
+      id: "md-body",
+      text: note.markdown,
+      x: 48,
+      y: 120,
+      width: 600,
+      markdown: true,
     });
   }
 
