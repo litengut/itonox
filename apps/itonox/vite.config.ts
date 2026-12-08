@@ -57,7 +57,18 @@ export default defineConfig({
     },
   ],
   resolve: {
-    alias: [{ find: "@", replacement: resolve(__dirname, "src") }, ...alias],
+    alias: [
+      { find: "@", replacement: resolve(__dirname, "src") },
+      {
+        find: "@itonox/onenote",
+        replacement: resolve(packages, "itonox-onenote/src/index.ts"),
+      },
+      {
+        find: "@itonox/onenote/sync-diff",
+        replacement: resolve(packages, "itonox-onenote/src/sync-diff.ts"),
+      },
+      ...alias,
+    ],
     dedupe: ["react", "react-dom"],
   },
   css: { postcss: { plugins: [tailwindcss()] } },

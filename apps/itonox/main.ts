@@ -4,6 +4,7 @@ import type { ItonoxBridge } from "./bridge";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { publishDrawing } from "./onenote";
+import { registerOneNoteIpc } from "./onenote/service";
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -54,6 +55,7 @@ ipcMain.handle("git:sync", () => queue(library.sync));
 ipcMain.handle("onenote:publish", (_, sectionPath, png) =>
   publishDrawing(sectionPath, png),
 );
+registerOneNoteIpc(ipcMain, libraryUserData);
 
 const agentRuns = new Map<number, AbortController>();
 

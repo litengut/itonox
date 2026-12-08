@@ -1,7 +1,11 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { createAgent } from "@ui-sdk/react/agent";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { NoteSidebar, sidebarTags } from "./NoteSidebar";
+import {
+  buildOneNoteTree,
+  NoteSidebar,
+  sidebarTags,
+} from "./NoteSidebar";
 import { noteCreationDate, type Note } from "./notes";
 
 const fixtures = [
@@ -241,4 +245,52 @@ test("plain tags remain searchable alongside tags with data", () => {
   });
   expect(results.getByRole("button", { name: "Budget sketch" })).toBeVisible();
   expect(results.getAllByRole("button")).toHaveLength(1);
+});
+
+test("displays synced OneNote notes in a nested Notebook -> Group -> Section -> Page tree", () => {
+  const onOpen = vi.fn();
+  const syncedNotes = [
+    {
+      ...notes[0],
+      id: "on-1",
+      title: "Dynamics",
+      oneNote: {
+        siteUrl: "https://school.sharepoint.com/sites/MUN",
+        notebookId: "nb-1",
+        notebookName: "MUN-AG-Notizbuch",
+        sectionPath: "/sites/MUN/SiteAssets/MUN-AG-Notizbuch/Physics/Kinematics.one",
+        sectionName: "Kinematics",
+        groupPath: ["Physics"],
+        pageId: "p-1",
+        revision: "r-1",
+        baselineText: {},
+      },
+    },
+    notes[1],
+  ];
+
+  const tree = buildOneNoteTree(syncedNotes);
+  expect(tree).toHaveLength(1);
+  expect(tree[0]!.name).toBe("MUN-AG-Notizbuch");
+  expect(tree[0]!.children[0]!.name).toBe("Physics");
+  expect(tree[0]!.children[0]!.children[0]!.name).toBe("Kinematics");
+  expect(tree[0]!.children[0]!.children[0]!.notes.map((n) => n.title)).toEqual([
+    "Dynamics",
+  ]);
+
+  render(
+    <NoteSidebar
+      {...sidebarProps()}
+      notes={syncedNotes}
+      categories={sidebarTags(syncedNotes, [])}
+      onOpen={onOpen}
+    />,
+  );
+
+  const treeRegion = screen.getByRole("region", { name: "OneNote notebooks" });
+  fireEvent.click(within(treeRegion).getByRole("button", { name: "MUN-AG-Notizbuch" }));
+  fireEvent.click(within(treeRegion).getByRole("button", { name: "Physics" }));
+  fireEvent.click(within(treeRegion).getByRole("button", { name: "Kinematics" }));
+  fireEvent.click(within(treeRegion).getByRole("button", { name: "Dynamics" }));
+  expect(onOpen).toHaveBeenCalledWith("on-1");
 });

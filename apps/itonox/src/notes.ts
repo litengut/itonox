@@ -1,5 +1,6 @@
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type { BinaryFiles } from "@excalidraw/excalidraw/types";
+import type { OneNoteLink } from "../onenote/types";
 
 import { indexSearchText, scoreSearchTerm, searchTerms } from "./fuzzySearch";
 
@@ -24,6 +25,7 @@ export type Note = {
   files: BinaryFiles;
   conversation?: { threadId?: string; messages: ChatMessage[] };
   ai?: { fingerprint: string; terms: string; summary?: string };
+  oneNote?: OneNoteLink;
 };
 
 export function newNote(kind: Note["kind"], title: string): Note {

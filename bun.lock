@@ -46,6 +46,7 @@
       "version": "0.1.0",
       "dependencies": {
         "@excalidraw/excalidraw": "0.18.0-79",
+        "@itonox/onenote": "0.1.0",
         "@itonox/pdf": "0.1.0",
         "@modelcontextprotocol/sdk": "^1.27.1",
         "@openai/codex-sdk": "0.172.0",
@@ -190,6 +191,17 @@
       "peerDependencies": {
         "react": "^17.0.2 || ^18.2.0 || ^19.0.0",
         "react-dom": "^17.0.2 || ^18.2.0 || ^19.0.0",
+      },
+    },
+    "packages/itonox-onenote": {
+      "name": "@itonox/onenote",
+      "version": "0.1.0",
+      "dependencies": {
+        "@excalidraw/common": "0.18.0",
+        "@excalidraw/element": "0.18.0",
+        "@excalidraw/excalidraw": "0.18.0-79",
+        "@excalidraw/math": "0.18.0",
+        "@itonox/pdf": "0.1.0",
       },
     },
     "packages/itonox-pdf": {
@@ -599,6 +611,8 @@
     "@isaacs/nonrecursive-glob-match": ["@isaacs/nonrecursive-glob-match@1.1.0", "", {}, "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="],
 
     "@istanbuljs/schema": ["@istanbuljs/schema@0.1.6", "", {}, "sha512-+Sg6GCR/wy1oSmQDFq4LQDAhm3ETKnorxN+y5nbLULOR3P0c14f2Wurzj3/xqPXtasLFfHd5iRFQ7AJt4KH2cw=="],
+
+    "@itonox/onenote": ["@itonox/onenote@workspace:packages/itonox-onenote"],
 
     "@itonox/pdf": ["@itonox/pdf@workspace:packages/itonox-pdf"],
 
