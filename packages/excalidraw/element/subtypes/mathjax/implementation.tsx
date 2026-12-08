@@ -296,7 +296,7 @@ const mathJax = {} as {
 };
 
 let mathJaxLoaded = false;
-let mathJaxLoading = false;
+let mathJaxLoadPromise: Promise<void> | null = null;
 let mathJaxLoadedCallback: SubtypeLoadedCb | undefined;
 
 // Scene reference for async image-load callbacks.
@@ -328,11 +328,15 @@ const useSRE = false;
 let errorSvg: string;
 let errorAria: string;
 
-const loadMathJax = async () => {
-  const continueLoading = !mathJaxLoading;
-  if (!mathJaxLoaded) {
-    mathJaxLoading = true;
+const loadMathJax = (): Promise<void> => {
+  if (mathJaxLoaded) {
+    return Promise.resolve();
+  }
+  if (mathJaxLoadPromise) {
+    return mathJaxLoadPromise;
+  }
 
+  mathJaxLoadPromise = (async () => {
     // MathJax components we use
     const AsciiMath = (await import("mathjax-full/js/input/asciimath"))
       .AsciiMath;
@@ -395,9 +399,6 @@ const loadMathJax = async () => {
     type E = typeof LiteElement;
     type T = typeof LiteText;
     type D = typeof LiteDocument;
-    if (mathJaxLoading && !continueLoading) {
-      return;
-    }
 
     // Set up shared components
     mathJax.adaptor = liteAdaptor();
@@ -464,13 +465,17 @@ const loadMathJax = async () => {
       global.SREfeature = { custom };
 
       // Configure MathJax for accessibility
-      Sre?.setupEngine({ speech: "shallow", custom: true }).then(() => {
-        mathJaxReady();
-      });
+      await Sre?.setupEngine({ speech: "shallow", custom: true });
+      mathJaxReady();
     } else {
       mathJaxReady();
     }
-  }
+  })().catch((error) => {
+    mathJaxLoadPromise = null;
+    throw error;
+  });
+
+  return mathJaxLoadPromise;
 };
 
 // Round `x` to `n` decimal places
@@ -1904,7 +1909,16 @@ const renderSvgMathElement = function (
       childNode = svg!;
 
       // Scale the viewBox to have a centered height of 1.2 * lineHeight
-      const rect = childNode.viewBox.baseVal;
+      const viewBoxParts = (childNode.getAttribute("viewBox") || "")
+        .trim()
+        .split(/[\s,]+/)
+        .map(Number);
+      const rect = childNode.viewBox?.baseVal ?? {
+        x: viewBoxParts[0] || 0,
+        y: viewBoxParts[1] || 0,
+        width: viewBoxParts[2] || 0,
+        height: viewBoxParts[3] || 1,
+      };
       const scale = (1.2 * lineHeight) / rect.height;
       const goffset = roundDec(0.12 * lineHeight, 3);
       const gx = roundDec(rect.x * scale, 3) + goffset;

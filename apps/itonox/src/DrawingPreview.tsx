@@ -2,12 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { PenLine } from "lucide-react";
 import { exportToSvg } from "@excalidraw/excalidraw";
 import { getVisibleElements } from "@excalidraw/element";
-import {
-  ensureSubtypesLoadedForElements,
-  prepareSubtype,
-} from "@excalidraw/excalidraw/element/subtypes";
-import { prepareMathSubtype } from "@excalidraw/excalidraw/element/subtypes/mathjax/implementation";
-import { getMathSubtypeRecord } from "@excalidraw/excalidraw/element/subtypes/mathjax/types";
 import type { Note } from "./notes";
 
 export function DrawingPreview({
@@ -33,11 +27,6 @@ export function DrawingPreview({
         if (!entry.isIntersecting) return;
         observer.disconnect();
         void (async () => {
-          if (visible.some((element) => element.subtype === "math")) {
-            prepareSubtype(getMathSubtypeRecord(), prepareMathSubtype);
-          }
-          await ensureSubtypesLoadedForElements(visible);
-          if (disposed) return;
           const svg = await exportToSvg({
             elements: visible,
             files,

@@ -57,6 +57,10 @@ import { Fonts } from "../fonts";
 
 import { renderStaticScene } from "../renderer/staticScene";
 import { renderSceneToSvg } from "../renderer/staticSvgScene";
+import {
+  ensureSubtypesLoadedForElements,
+  prepareSubtype,
+} from "../element/subtypes";
 
 import type { RenderableElementsMap } from "./types";
 
@@ -291,6 +295,23 @@ const createHTMLComment = (text: string) => {
   return document.createComment(` ${text} `);
 };
 
+const ensureExportSubtypesReady = async (
+  elements: readonly NonDeletedExcalidrawElement[],
+) => {
+  if (elements.some((element) => element.subtype === "markdown")) {
+    await import("../element/subtypes/markdown");
+  }
+  if (elements.some((element) => element.subtype === "math")) {
+    const [{ getMathSubtypeRecord }, { prepareMathSubtype }] =
+      await Promise.all([
+        import("../element/subtypes/mathjax/types"),
+        import("../element/subtypes/mathjax/implementation"),
+      ]);
+    prepareSubtype(getMathSubtypeRecord(), prepareMathSubtype);
+  }
+  await ensureSubtypesLoadedForElements(elements);
+};
+
 export const exportToSvg = async (
   elements: readonly NonDeletedExcalidrawElement[],
   appState: {
@@ -483,6 +504,8 @@ export const exportToSvg = async (
   const rsvg = rough.svg(svgRoot);
 
   const renderEmbeddables = opts?.renderEmbeddables ?? false;
+
+  await ensureExportSubtypesReady(elementsForRender);
 
   renderSceneToSvg(
     elementsForRender,
