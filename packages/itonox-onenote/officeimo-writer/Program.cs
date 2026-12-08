@@ -232,10 +232,12 @@ internal static class Program {
         if (!modified) {
             outputBytes = inputBytes;
         } else {
+            // Emit standard desktop MS-ONESTORE (RevisionStore) .one format rather than
+            // OfficeIMO's FSSHTTP package writer (which omits StorageIndexManifestMapping 0x10
+            // and writes null serial numbers that SharePoint/OneNote Online rejects).
+            // SharePoint ingests uploaded RevisionStore .one files natively.
             var saveOptions = new OneNoteSaveOptions {
-                StorageFormat = section.StorageFormat != OneNoteStorageFormat.Unknown
-                    ? section.StorageFormat
-                    : OneNoteStorageFormat.FileSynchronizationPackage,
+                StorageFormat = OneNoteStorageFormat.RevisionStore,
                 PreserveUnknownData = true,
                 ValidateRoundTrip = true,
                 MaxOutputBytes = maxBytes,

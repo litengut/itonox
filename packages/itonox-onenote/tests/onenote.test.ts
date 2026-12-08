@@ -117,9 +117,8 @@ describe("@itonox/onenote codec and writer", () => {
     const updatedPage = reopenedUpdated.pages.find((p) => p.id === pageId)!;
     expect(updatedPage.visuals?.length).toBe(page.visuals?.length);
 
-    // Verify MS-FSSHTTPB package header + storage index remain valid
-    const newIndexId = new Cursor(readPackageRoot(withImage).bytes).extendedGuid();
-    expect(newIndexId).toBeTruthy();
+    // Verify OfficeIMO emits valid RevisionStore .one output
+    expect(reopenedUpdated.format).toBe("revision-store");
 
     // Verify stageNewPage + stageDeletePage round-trip
     const created = await stageNewPage(bytes, "Fresh Page");
