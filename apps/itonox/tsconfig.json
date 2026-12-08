@@ -16,9 +16,12 @@
       "@excalidraw/math/*": ["./packages/math/src/*"],
       "@excalidraw/utils": ["./packages/utils/src/index.ts"],
       "@excalidraw/utils/*": ["./packages/utils/src/*"],
+      "@itonox/onenote": ["./packages/itonox-onenote/src/index.ts"],
+      "@itonox/onenote/writer": ["./packages/itonox-onenote/src/writer/index.ts"],
+      "@itonox/onenote/*": ["./packages/itonox-onenote/src/*"],
       "@itonox/pdf": ["./packages/itonox-pdf/index.ts"],
       "browser-fs-access": ["./node_modules/browser-fs-access/index.d.ts"]
     }
   },
-  "include": ["src", "../../packages/excalidraw/global.d.ts", "../../packages/excalidraw/css.d.ts", "*.ts"]
+  "include": ["src", "onenote", "../../packages/excalidraw/global.d.ts", "../../packages/excalidraw/css.d.ts", "*.ts"]
 }

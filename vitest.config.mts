@@ -45,6 +45,26 @@ export default defineConfig({
         find: /^@excalidraw\/utils\/(.*?)/,
         replacement: path.resolve(__dirname, "./packages/utils/src/$1"),
       },
+      {
+        find: /^@itonox\/onenote$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-onenote/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/onenote\/sharepoint$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-onenote/src/sharepoint.ts"),
+      },
+      {
+        find: /^@itonox\/onenote\/writer$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-onenote/src/writer/index.ts"),
+      },
+      {
+        find: /^@itonox\/onenote\/sync-diff$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-onenote/src/sync-diff.ts"),
+      },
+      {
+        find: /^@itonox\/pdf$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-pdf/index.ts"),
+      },
     ],
   },
   //@ts-ignore

@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from "electron";
 import type { ItonoxBridge } from "./bridge";
+import type { OneNoteSignInStatus } from "./onenote/types";
 
 const bridge: ItonoxBridge = {
   load: () => ipcRenderer.invoke("notes:load"),
@@ -9,6 +10,32 @@ const bridge: ItonoxBridge = {
   configureGit: (settings) => ipcRenderer.invoke("git:configure", settings),
   syncGit: () => ipcRenderer.invoke("git:sync"),
   publishDrawing: (path, png) => ipcRenderer.invoke("onenote:publish", path, png),
+  oneNote: {
+    getState: () => ipcRenderer.invoke("onenote:state"),
+    saveConfig: (cfg) => ipcRenderer.invoke("onenote:save-config", cfg),
+    signIn: (resource) => ipcRenderer.invoke("onenote:sign-in", resource),
+    cancelSignIn: () => ipcRenderer.send("onenote:cancel-sign-in"),
+    signOut: () => ipcRenderer.invoke("onenote:sign-out"),
+    discoverNotebooks: () => ipcRenderer.invoke("onenote:discover"),
+    selectNotebooks: (ids) => ipcRenderer.invoke("onenote:select", ids),
+    listSyncSections: () => ipcRenderer.invoke("onenote:list-sections"),
+    downloadSection: (meta) =>
+      ipcRenderer.invoke("onenote:download-section", meta),
+    ackSections: (etags) => ipcRenderer.invoke("onenote:ack", etags),
+    pushSection: (req) => ipcRenderer.invoke("onenote:push", req),
+    createPage: (req) => ipcRenderer.invoke("onenote:create-page", req),
+    deletePage: (req) => ipcRenderer.invoke("onenote:delete-page", req),
+    onDeviceCode: (listener) => {
+      const receive = (
+        _: Electron.IpcRendererEvent,
+        status: OneNoteSignInStatus,
+      ) => listener(status);
+      ipcRenderer.on("onenote:device-code", receive);
+      return () => {
+        ipcRenderer.removeListener("onenote:device-code", receive);
+      };
+    },
+  },
   stopAgent: () => ipcRenderer.send("agent:stop"),
   agent: (request) => ipcRenderer.invoke("agent:run", request),
   index: (notes) => ipcRenderer.invoke("agent:index", notes),

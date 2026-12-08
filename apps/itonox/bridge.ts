@@ -1,4 +1,5 @@
 import type { ToolCall } from "./agent";
+import type { OneNoteBridge } from "./onenote/types";
 import type { PromptSubmission } from "./src/components/ui/prompt-input";
 import type { indexInput, Note } from "./src/notes";
 
@@ -24,6 +25,7 @@ export interface ItonoxBridge {
     sectionPath: string,
     png: ArrayBuffer,
   ) => Promise<{ name: string; href: string }>;
+  oneNote: OneNoteBridge;
   agent: (
     request: AgentRequest,
   ) => Promise<{ text: string; threadId: string } | { stopped: true }>;

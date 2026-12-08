@@ -10,6 +10,13 @@ import {
   DialogTitle,
 } from "./components/ui/dialog";
 import { OneNoteExportDialog } from "./OneNoteExportDialog";
+import {
+  OneNoteConflictBanner,
+  OneNoteSyncFooter,
+  SyncSettingsPage,
+  uploadNoteToOneNoteSection,
+} from "../onenote/OneNotePanel";
+import type { OneNoteSectionTarget } from "../onenote/types";
 import { CommandPalette, type LayoutCommand } from "./CommandPalette";
 import { Badge, BadgeButton } from "./components/ui/badge";
 import { Input } from "./components/ui/input";
@@ -287,6 +294,15 @@ export function App() {
   const [gitError, setGitError] = useState("");
   const [gitConfiguring, setGitConfiguring] = useState(false);
   const [oneNoteOpen, setOneNoteOpen] = useState(false);
+  const [oneNoteSyncOpen, setOneNoteSyncOpen] = useState(false);
+  const [oneNoteAutoSync, setOneNoteAutoSync] = useState(false);
+  const [oneNoteSyncVersion, setOneNoteSyncVersion] = useState(0);
+  const [deleteOneNoteTarget, setDeleteOneNoteTarget] = useState<Note | null>(
+    null,
+  );
+  const [deleteOneNoteAck, setDeleteOneNoteAck] = useState(false);
+  const [deleteOneNoteBusy, setDeleteOneNoteBusy] = useState(false);
+  const [deleteOneNoteError, setDeleteOneNoteError] = useState("");
   const [syncing, setSyncing] = useState(false);
   const syncLock = useRef(false);
   const [form, setForm] = useState<Form | null>(null);
@@ -381,6 +397,8 @@ export function App() {
   }
 
   function open(id: string | null, element?: string, keepOpen = false) {
+    setOneNoteSyncOpen(false);
+    setOneNoteAutoSync(false);
     if (id)
       setTabs((state) => {
         if (state.kept.includes(id)) return state;
@@ -487,6 +505,122 @@ export function App() {
     });
   }
 
+  function deleteNoteById(id: string) {
+    const target = currentNotes.current.find((item) => item.id === id);
+    if (!target) return;
+    if (target.oneNote) {
+      setDeleteOneNoteTarget(target);
+      setDeleteOneNoteAck(false);
+      setDeleteOneNoteBusy(false);
+      setDeleteOneNoteError("");
+      return;
+    }
+    ask({
+      title: "Delete note",
+      label: "",
+      value: "",
+      detail: `Delete “${target.title}” from this device?`,
+      confirm: () => {
+        commit(currentNotes.current.filter((item) => item.id !== target.id));
+        closeTab(target.id);
+        if (currentActive.current === target.id) open(null);
+      },
+    });
+  }
+
+  async function confirmDeleteOneNote(remote: boolean) {
+    const target = deleteOneNoteTarget;
+    if (!target) return;
+    if (!remote) {
+      commit(currentNotes.current.filter((item) => item.id !== target.id));
+      closeTab(target.id);
+      if (currentActive.current === target.id) open(null);
+      setDeleteOneNoteTarget(null);
+      setMessage(
+        `Removed local copy of “${target.title}”. It will return on the next OneNote sync unless deleted in OneNote.`,
+      );
+      return;
+    }
+    if (!target.oneNote || !deleteOneNoteAck) return;
+    setDeleteOneNoteBusy(true);
+    setDeleteOneNoteError("");
+    try {
+      await window.itonox.oneNote.deletePage({
+        siteUrl: target.oneNote.siteUrl,
+        sectionPath: target.oneNote.sectionPath,
+        pageId: target.oneNote.pageId,
+      });
+      commit(currentNotes.current.filter((item) => item.id !== target.id));
+      closeTab(target.id);
+      if (currentActive.current === target.id) open(null);
+      setOneNoteSyncVersion((v) => v + 1);
+      setDeleteOneNoteTarget(null);
+      setMessage(
+        `Permanently deleted “${target.title}” from ${target.oneNote.sectionName} in OneNote.`,
+      );
+    } catch (error) {
+      setDeleteOneNoteError(
+        String(error instanceof Error ? error.message : error).replace(
+          /^Error invoking remote method '[^']+': Error: /,
+          "",
+        ),
+      );
+    } finally {
+      setDeleteOneNoteBusy(false);
+    }
+  }
+
+  async function uploadToOneNote(
+    noteId: string,
+    section: OneNoteSectionTarget,
+  ) {
+    const target = currentNotes.current.find((item) => item.id === noteId);
+    if (!target) return;
+    setMessage(`Uploading “${target.title}” to ${section.sectionName}…`);
+    try {
+      const scene =
+        currentActive.current === noteId && api.current
+          ? {
+              elements: api.current.getSceneElements(),
+              files: api.current.getFiles(),
+              background:
+                api.current.getAppState().viewBackgroundColor ?? "#ffffff",
+            }
+          : undefined;
+      const linked = await uploadNoteToOneNoteSection(target, section, scene);
+      commit(
+        currentNotes.current.map((item) =>
+          item.id === noteId ? { ...linked, updated: Date.now() } : item,
+        ),
+      );
+      setOneNoteSyncVersion((v) => v + 1);
+      setMessage(`Uploaded “${target.title}” to ${section.sectionName}.`);
+    } catch (error) {
+      setMessage(
+        String(error instanceof Error ? error.message : error).replace(
+          /^Error invoking remote method '[^']+': Error: /,
+          "",
+        ),
+      );
+    }
+  }
+
+  function createInOneNote(section: OneNoteSectionTarget) {
+    if (!ready) return;
+    ask({
+      title: `New note in ${section.sectionName}`,
+      label: "Note title",
+      value: "Untitled canvas",
+      confirm: (value) => {
+        const title = value.trim() || "Untitled canvas";
+        const created = newNote("canvas", title);
+        commit([created, ...currentNotes.current]);
+        open(created.id, undefined, true);
+        void uploadToOneNote(created.id, section);
+      },
+    });
+  }
+
   function tagNote(id: string, tag: string) {
     update(id, (item) => {
       const tags = item.tags ?? [];
@@ -494,6 +628,23 @@ export function App() {
         ? item
         : { ...item, tags: [...tags, tag], updated: Date.now() };
     });
+    if (tag.toLowerCase().startsWith("onenote/")) {
+      const donor = currentNotes.current.find(
+        (n) =>
+          n.oneNote &&
+          n.tags?.some((t) => t.toLowerCase() === tag.toLowerCase()),
+      );
+      if (donor?.oneNote) {
+        void uploadToOneNote(id, {
+          siteUrl: donor.oneNote.siteUrl,
+          notebookId: donor.oneNote.notebookId,
+          notebookName: donor.oneNote.notebookName,
+          sectionPath: donor.oneNote.sectionPath,
+          sectionName: donor.oneNote.sectionName,
+          groupPath: donor.oneNote.groupPath,
+        });
+      }
+    }
   }
 
   function focus(instance: ExcalidrawImperativeAPI) {
@@ -1098,6 +1249,25 @@ export function App() {
     },
     {
       group: "Settings and sync",
+      label: "Settings",
+      icon: RefreshCw,
+      shortcut: ".",
+      run: () => {
+        setOneNoteAutoSync(false);
+        setOneNoteSyncOpen((open) => !open);
+      },
+    },
+    {
+      group: "Settings and sync",
+      label: "Sync OneNote notebooks",
+      icon: RefreshCw,
+      run: () => {
+        setOneNoteAutoSync(true);
+        setOneNoteSyncOpen(true);
+      },
+    },
+    {
+      group: "Settings and sync",
       label:
         appearance === "dark" ? "Switch to light mode" : "Switch to dark mode",
       icon: appearance === "dark" ? Sun : Moon,
@@ -1348,6 +1518,7 @@ export function App() {
         form ||
         gitForm ||
         oneNoteOpen ||
+        oneNoteSyncOpen ||
         editingTag ||
         document.querySelector(
           '[role="dialog"][aria-modal="true"]:not(.palette)',
@@ -1469,12 +1640,82 @@ export function App() {
               onToggleTag={(tag) => {
                 if (note) toggleTag(note.id, tag);
               }}
+              onDeleteNote={deleteNoteById}
+              onCreateInOneNote={createInOneNote}
+              onUploadToOneNote={(noteId, section) =>
+                void uploadToOneNote(noteId, section)
+              }
+              footer={
+                <OneNoteSyncFooter
+                  syncVersion={oneNoteSyncVersion}
+                  settingsOpen={oneNoteSyncOpen}
+                  shortcutHint={shortcutLabel(".")}
+                  onToggleSettings={() => {
+                    setOneNoteAutoSync(false);
+                    setOneNoteSyncOpen((open) => !open);
+                  }}
+                  getLatestNotes={() => currentNotes.current}
+                  activeNote={note}
+                  getActiveScene={() => ({
+                    elements:
+                      api.current?.getSceneElements() ?? note?.elements ?? [],
+                    files: api.current?.getFiles() ?? note?.files ?? {},
+                    background:
+                      api.current?.getAppState().viewBackgroundColor ??
+                      "#ffffff",
+                  })}
+                  onCommitNotes={commit}
+                  onStatusMessage={setMessage}
+                  onSynced={() => setOneNoteSyncVersion((v) => v + 1)}
+                />
+              }
             />
           }
         >
           <main className="main">
-            {note ? (
+            {oneNoteSyncOpen ? (
+              <SyncSettingsPage
+                autoSync={oneNoteAutoSync}
+                appearance={appearance}
+                shortcutHint={shortcutLabel(".")}
+                onSetAppearance={setAppearance}
+                onClose={() => {
+                  setOneNoteAutoSync(false);
+                  setOneNoteSyncOpen(false);
+                }}
+                onOpenGitSettings={() => void showGitSettings()}
+                onSyncGit={() => void syncNotes()}
+                getLatestNotes={() => currentNotes.current}
+                activeNote={note}
+                getActiveScene={() => ({
+                  elements:
+                    api.current?.getSceneElements() ?? note?.elements ?? [],
+                  files: api.current?.getFiles() ?? note?.files ?? {},
+                  background:
+                    api.current?.getAppState().viewBackgroundColor ?? "#ffffff",
+                })}
+                onCommitNotes={commit}
+                onStatusMessage={setMessage}
+                onSynced={() => setOneNoteSyncVersion((v) => v + 1)}
+              />
+            ) : note ? (
               <>
+                <OneNoteConflictBanner
+                  note={note}
+                  notes={notes}
+                  getActiveScene={() => ({
+                    elements:
+                      api.current?.getSceneElements() ?? note.elements ?? [],
+                    files: api.current?.getFiles() ?? note.files ?? {},
+                    background:
+                      api.current?.getAppState().viewBackgroundColor ??
+                      "#ffffff",
+                  })}
+                  onOpenNote={(id) => open(id, undefined, true)}
+                  onCommitNotes={commit}
+                  onStatusMessage={setMessage}
+                  onSynced={() => setOneNoteSyncVersion((v) => v + 1)}
+                />
                 {note.kind === "markdown" && (
                   <div className="markdown-actions">
                     <Button
@@ -1967,6 +2208,80 @@ export function App() {
                 <Button type="submit">{form.title.split(" ")[0]}</Button>
               </DialogFooter>
             </form>
+          </DialogContent>
+        )}
+      </Dialog>
+
+      <Dialog
+        open={!!deleteOneNoteTarget}
+        onOpenChange={(visible) => {
+          if (!visible && !deleteOneNoteBusy) {
+            setDeleteOneNoteTarget(null);
+          }
+        }}
+      >
+        {deleteOneNoteTarget?.oneNote && (
+          <DialogContent showCloseButton={false}>
+            <DialogHeader>
+              <DialogTitle>Permanently delete OneNote page?</DialogTitle>
+              <DialogDescription>
+                “{deleteOneNoteTarget.title}” in{" "}
+                {deleteOneNoteTarget.oneNote.notebookName} /{" "}
+                {deleteOneNoteTarget.oneNote.sectionName}
+              </DialogDescription>
+            </DialogHeader>
+            <div className="dialog-form">
+              <Alert variant="destructive">
+                <AlertDescription>
+                  <strong>You should not delete this unless you are sure.</strong>{" "}
+                  Deleting a page from OneNote directly rewrites the{" "}
+                  <code>.one</code> section file on SharePoint, skips OneNote’s
+                  recycle bin, and is <strong>permanent and irreversible</strong>.
+                </AlertDescription>
+              </Alert>
+              <label className="flex items-start gap-2 text-sm cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  checked={deleteOneNoteAck}
+                  disabled={deleteOneNoteBusy}
+                  onChange={(event) => setDeleteOneNoteAck(event.target.checked)}
+                />
+                <span>
+                  I understand that deleting this page from OneNote is
+                  irreversible and cannot be undone.
+                </span>
+              </label>
+              {deleteOneNoteError && (
+                <Alert variant="destructive">
+                  <AlertDescription>{deleteOneNoteError}</AlertDescription>
+                </Alert>
+              )}
+              <DialogFooter>
+                <DialogClose
+                  className={buttonVariants({ variant: "outline" })}
+                  disabled={deleteOneNoteBusy}
+                >
+                  Cancel
+                </DialogClose>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={deleteOneNoteBusy}
+                  onClick={() => void confirmDeleteOneNote(false)}
+                >
+                  Local copy only
+                </Button>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  disabled={!deleteOneNoteAck || deleteOneNoteBusy}
+                  onClick={() => void confirmDeleteOneNote(true)}
+                >
+                  {deleteOneNoteBusy ? "Deleting…" : "Delete from OneNote"}
+                </Button>
+              </DialogFooter>
+            </div>
           </DialogContent>
         )}
       </Dialog>

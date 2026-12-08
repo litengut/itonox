@@ -106,6 +106,8 @@ try {
     const path = relative(root, file).replaceAll("\\", "/");
     if (
       path === "src/notes.ts" ||
+      path === "onenote/service.ts" ||
+      path === "onenote/types.ts" ||
       (/^[^/]+\.ts$/.test(path) && !/^(dev|start|vite\.config)\.ts$/.test(path))
     ) {
       scheduleBuild();
