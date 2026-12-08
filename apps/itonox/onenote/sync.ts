@@ -647,11 +647,13 @@ export async function pushNoteToOneNote(
       (el) => !el.isDeleted && idSet.has(el.id),
     );
     for (const unit of groupFallbackElements(fallbackElements)) {
-      const existingUnitKey = (
+      const existingMeta = (
         unit.elements[0]?.customData as
-          | { oneNote?: { unitKey?: string } }
+          | { oneNote?: { unitKey?: string; objectId?: string } }
           | undefined
-      )?.oneNote?.unitKey;
+      )?.oneNote;
+      const existingUnitKey = existingMeta?.unitKey;
+      const existingObjectId = existingMeta?.objectId;
       const unitKey =
         existingUnitKey || `el-${hashIds(unit.elements.map((e) => e.id))}`;
       const rendered = await renderFallbackPng(unit.elements, files);
@@ -668,6 +670,7 @@ export async function pushNoteToOneNote(
       const y = Math.round(unit.minY + (isRich ? rendered.offsetY ?? 0 : 0));
       images.push({
         elementId: unitKey,
+        ...(existingObjectId ? { objectId: existingObjectId } : {}),
         extension: "png",
         bytes: bytesToBase64(bytes),
         x,

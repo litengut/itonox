@@ -66,6 +66,7 @@ export type SectionDownloadResult =
 
 export type OneNotePushImage = {
   elementId: string;
+  objectId?: string;
   extension: "png" | "jpg";
   bytes: string;
   x: number;

@@ -1,31 +1,41 @@
-# OneNote copy writer
+# OneNote Writer (OfficeIMO.OneNote)
 
-The writer adapts the native TypeScript codec in the Itonox OneNote Sync
-workspace, `onenote-sync/packages/one-revision-writer/src` in
-`excalidraw-math`. The source checkout was based on
-`bf3fc5a79a53d9530302d97a71edaea35a73850f` and included local changes for
-preserving the active revision when staging an upload copy. The raw stream
-frame capture also comes from its sibling `one-parser`. The adaptation uses
-the existing `@itonox/onenote` parser and includes its code and fixtures in
-this repository, so builds and tests require no external checkout.
+This branch replaces the custom TypeScript binary `.one` writer with
+[EvotecIT/OfficeIMO](https://github.com/EvotecIT/OfficeIMO) (`OfficeIMO.OneNote`
+NuGet package) for constructing uploaded OneNote sections.
 
-[OfficeIMO's OneNote current state](https://github.com/EvotecIT/OfficeIMO/blob/6f5574ed0e9b8f4ad4452ee8e97450b1f372a133/Docs/officeimo.onenote.current-state.md)
-and its
-[FSSHTTP package writer](https://github.com/EvotecIT/OfficeIMO/blob/6f5574ed0e9b8f4ad4452ee8e97450b1f372a133/Sources/OfficeIMO.OneNote/Internal/Writing/OneNotePackageStoreWriter.cs)
-were used as references for preservation, revision roots, native object
-group structure, and read-after-write verification.
+## How it works
 
-Use `@itonox/onenote/writer` from the main process. `stageTextEdit` stages a
-single nonempty line in a supported writable FSSHTTPB paragraph using its
-native page and object IDs and exact expected source text. `stageImages`
-stages images and verifies their native links, dimensions, and payloads.
-A supported edit preserves the active revision and retains unrelated
-records as raw bytes. The writer rejects groups shared between revisions and
-updates to objects inherited from a previous revision. Both APIs stage bytes
-in memory and enforce a 32 MiB section limit.
+- `packages/itonox-onenote/officeimo-writer/` is a small .NET console helper
+  (`ItonoxOneNoteWriter`) referencing `OfficeIMO.OneNote`.
+- `packages/itonox-onenote/src/writer/officeimo.ts` invokes the compiled
+  `ItonoxOneNoteWriter.dll` via `dotnet`, passing a JSON request over `stdin`
+  and receiving the serialized `.one` bytes plus assigned page/object IDs over
+  `stdout`.
+- If `ItonoxOneNoteWriter.dll` has not been built yet (or `Program.cs` /
+  `.csproj` changed), `officeimo.ts` runs `dotnet build -c Release` once
+  automatically.
+- Every output section is validated both by OfficeIMO (`ValidateRoundTrip = true`)
+  and by Itonox's local reader (`readSectionForWriting`), while preserving
+  unknown OneNote structures (`PreserveUnknownData = true`) and the source
+  section's storage format (FSSHTTP for SharePoint sections, RevisionStore for
+  desktop `.one` files).
 
-Use `publishSharePointCopy` from `@itonox/onenote/sharepoint-publisher` to
-create a new file via SharePoint REST. It uses `overwrite=false`, downloads the
-result, and compares every byte. If verification fails after creation was
-acknowledged, `verifySharePointCopy` can retry the read without writing again.
-Original replacements are disabled.
+## Requirements
+
+- `.NET SDK / Runtime` (`dotnet`) installed on PATH or in a standard Homebrew /
+  system location (or configured via `DOTNET_EXECUTABLE` / `DOTNET_ROOT`).
+
+## API
+
+Use `@itonox/onenote/writer` from the Electron main process:
+
+- `mutatePageWithOfficeImo` applies text edits, new positioned text boxes, and
+  images in a single OfficeIMO load/save pass and returns the assigned
+  `mappedTextBoxes` and `mappedImages` object IDs.
+- `createPageWithOfficeImo` appends a new page (with optional initial text boxes
+  and images) and returns the new `pageId` and object ID maps.
+- `deletePageWithOfficeImo` removes a page from a section.
+- `stageTextEdit`, `stageTextBox`, `stageTextBoxes`, `stageImages`,
+  `stageNewPage`, and `stageDeletePage` remain available as single-operation
+  async wrappers around the OfficeIMO backend.

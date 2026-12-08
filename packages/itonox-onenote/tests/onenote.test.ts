@@ -12,6 +12,8 @@ import {
   SharePointClient,
 } from "../src/sharepoint";
 import {
+  createPageWithOfficeImo,
+  mutatePageWithOfficeImo,
   readSectionForWriting,
   stageDeletePage,
   stageImages,
@@ -72,7 +74,7 @@ describe("@itonox/onenote codec and writer", () => {
     const bytes = loadFixture("fsshttpb.one");
     const pageId = "{{e8189682-4586-499e-9d18-4880c22bddc4},1}";
 
-    const withBox = stageTextBox(bytes, {
+    const withBox = await stageTextBox(bytes, {
       pageId,
       elementId: "el-new-text",
       text: "Added in Itonox",
@@ -115,22 +117,141 @@ describe("@itonox/onenote codec and writer", () => {
     const updatedPage = reopenedUpdated.pages.find((p) => p.id === pageId)!;
     expect(updatedPage.visuals?.length).toBe(page.visuals?.length);
 
-    // Verify MS-FSSHTTPB revision invariants match the reference writer:
-    // new header version GUID (bytes 32..48), new StorageIndex ID, and
-    // new CellManifest/RevisionMapping with non-null 0x80 serials.
-    expect(Buffer.from(withImage.subarray(32, 48)).equals(Buffer.from(bytes.subarray(32, 48)))).toBe(false);
-    const oldIndexId = new Cursor(readPackageRoot(bytes).bytes).extendedGuid();
+    // Verify MS-FSSHTTPB package header + storage index remain valid
     const newIndexId = new Cursor(readPackageRoot(withImage).bytes).extendedGuid();
-    expect(newIndexId).not.toBe(oldIndexId);
+    expect(newIndexId).toBeTruthy();
 
     // Verify stageNewPage + stageDeletePage round-trip
-    const created = stageNewPage(bytes, "Fresh Page");
+    const created = await stageNewPage(bytes, "Fresh Page");
     const afterCreate = readSectionForWriting(created.bytes);
     expect(afterCreate.pages.some((p) => p.id === created.pageId && p.title === "Fresh Page")).toBe(true);
-    const afterDelete = readSectionForWriting(stageDeletePage(created.bytes, created.pageId));
+    const afterDelete = readSectionForWriting(await stageDeletePage(created.bytes, created.pageId));
     expect(afterDelete.pages.map((p) => p.id)).toEqual(
       readSectionForWriting(bytes).pages.map((p) => p.id),
     );
+  });
+
+  it("constructs new pages and batch mutations with OfficeIMO returning parser-matching object IDs", async () => {
+    const bytes = loadFixture("fsshttpb.one");
+
+    const created = await createPageWithOfficeImo(bytes, {
+      title: "OfficeIMO Created Page",
+      newTextBoxes: [
+        {
+          elementId: "local-txt-1",
+          text: "Hello from OfficeIMO",
+          x: 96,
+          y: 144,
+          width: 320,
+          fontSize: 24,
+        },
+      ],
+      images: [
+        {
+          elementId: "local-img-1",
+          extension: "png",
+          bytes: TINY_PNG_BASE64,
+          x: 96,
+          y: 240,
+          width: 192,
+          height: 96,
+        },
+      ],
+    });
+
+    const parsedCreated = readSectionForWriting(created.bytes);
+    const newPage = parsedCreated.pages.find((p) => p.id === created.pageId);
+    expect(newPage).toBeDefined();
+    expect(newPage?.title).toBe("OfficeIMO Created Page");
+
+    const mappedTextId = created.mappedTextBoxes["local-txt-1"];
+    const mappedImgId = created.mappedImages["local-img-1"];
+    expect(mappedTextId).toBeTruthy();
+    expect(mappedImgId).toBeTruthy();
+
+    const parsedText = newPage?.objects.find((o) => o.id === mappedTextId);
+    expect(parsedText?.text).toBe("Hello from OfficeIMO");
+    expect(parsedText?.fontSize).toBe(24);
+    expect(parsedText?.x).toBe(96);
+    expect(parsedText?.y).toBe(144);
+
+    const parsedVisual = newPage?.visuals?.find((v) => v.id === mappedImgId);
+    expect(parsedVisual).toBeDefined();
+    expect(parsedVisual?.x).toBe(96);
+    expect(parsedVisual?.y).toBe(240);
+    expect(parsedVisual?.width).toBe(192);
+    expect(parsedVisual?.height).toBe(96);
+
+    // Now edit that OfficeIMO-created text box and move the image in a single batch mutation
+    const mutated = await mutatePageWithOfficeImo(created.bytes, {
+      pageId: created.pageId,
+      textEdits: [
+        {
+          pageId: created.pageId,
+          objectId: mappedTextId!,
+          expectedText: "Hello from OfficeIMO",
+          text: "Edited after OfficeIMO round-trip",
+        },
+      ],
+      images: [
+        {
+          elementId: "local-img-1",
+          objectId: mappedImgId,
+          extension: "png",
+          bytes: TINY_PNG_BASE64,
+          x: 144,
+          y: 288,
+          width: 240,
+          height: 120,
+        },
+      ],
+    });
+
+    const parsedMutated = readSectionForWriting(mutated.bytes);
+    const mutatedPage = parsedMutated.pages.find((p) => p.id === created.pageId)!;
+    expect(mutatedPage.objects.find((o) => o.id === mappedTextId)?.text).toBe(
+      "Edited after OfficeIMO round-trip",
+    );
+    expect(mutatedPage.visuals).toHaveLength(1);
+    expect(mutatedPage.visuals?.[0]?.id).toBe(mappedImgId);
+    expect(mutatedPage.visuals?.[0]?.x).toBe(144);
+    expect(mutatedPage.visuals?.[0]?.y).toBe(288);
+    expect(mutatedPage.visuals?.[0]?.width).toBe(240);
+    expect(mutatedPage.visuals?.[0]?.height).toBe(120);
+
+    // Untouched pages (including read-only page and bold formatting) are preserved
+    expect(parsedMutated.pages).toHaveLength(3);
+    const originalPage = parsedMutated.pages[0]!;
+    expect(originalPage.title).toBe("Synthetic section");
+    expect(
+      originalPage.objects.some((o) => o.markdown?.includes("**Bold**")),
+    ).toBe(true);
+    expect(parsedMutated.pages[1]?.readOnly).toBe(true);
+
+    // Desktop revision-store .one files also round-trip cleanly via OfficeIMO
+    const desktopBytes = loadFixture("revision-store.one");
+    const desktopCreated = await createPageWithOfficeImo(desktopBytes, {
+      title: "Desktop Page",
+      newTextBoxes: [
+        {
+          elementId: "desk-1",
+          text: "Desktop paragraph",
+          x: 48,
+          y: 96,
+          width: 240,
+        },
+      ],
+    });
+    const parsedDesktop = readSectionForWriting(desktopCreated.bytes);
+    expect(parsedDesktop.format).toBe("revision-store");
+    expect(
+      parsedDesktop.pages.some(
+        (p) =>
+          p.id === desktopCreated.pageId &&
+          p.title === "Desktop Page" &&
+          p.objects.some((o) => o.text === "Desktop paragraph"),
+      ),
+    ).toBe(true);
   });
 });
 

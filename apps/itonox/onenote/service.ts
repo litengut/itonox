@@ -12,13 +12,9 @@ import {
   readSection,
 } from "../../../packages/itonox-onenote/src/read-section";
 import {
-  stagedImageId,
-  stagedTextBoxId,
-  stageDeletePage,
-  stageImages,
-  stageNewPage,
-  stageTextBoxes,
-  stageTextEdit,
+  createPageWithOfficeImo,
+  deletePageWithOfficeImo,
+  mutatePageWithOfficeImo,
 } from "../../../packages/itonox-onenote/src/writer/index";
 import type {
   OneNoteConfig,
@@ -341,27 +337,20 @@ export function createOneNoteService(userData: string) {
     if (download.status !== "downloaded") {
       throw new Error("Could not download the source OneNote section.");
     }
-    let staged = download.bytes;
-    for (const edit of req.textEdits) {
-      staged = await stageTextEdit(staged, edit);
-    }
-    if (req.newTextBoxes.length) {
-      staged = stageTextBoxes(
-        staged,
-        req.pageId,
-        req.newTextBoxes.map((box) => ({
-          elementId: box.id,
-          text: box.text,
-          x: box.x,
-          y: box.y,
-          width: box.width,
-          fontSize: box.fontSize,
-        })),
-      );
-    }
-    if (req.images.length) {
-      staged = await stageImages(staged, req.pageId, req.images);
-    }
+    const mutated = await mutatePageWithOfficeImo(download.bytes, {
+      pageId: req.pageId,
+      textEdits: req.textEdits,
+      newTextBoxes: req.newTextBoxes.map((box) => ({
+        elementId: box.id,
+        text: box.text,
+        x: box.x,
+        y: box.y,
+        width: box.width,
+        fontSize: box.fontSize,
+      })),
+      images: req.images,
+    });
+    const staged = mutated.bytes;
     const slash = req.sectionPath.lastIndexOf("/");
     const folder = req.sectionPath.slice(0, slash);
     const name = req.sectionPath.slice(slash + 1);
@@ -388,22 +377,14 @@ export function createOneNoteService(userData: string) {
     const revision = syncedPage
       ? await pageFingerprint(syncedPage, parsedAfter.pdfs.get(syncedPage.id))
       : undefined;
-    const mappedTextBoxes: Record<string, string> = {};
-    for (const box of req.newTextBoxes) {
-      mappedTextBoxes[box.id] = stagedTextBoxId(req.pageId, box.id);
-    }
-    const mappedImages: Record<string, string> = {};
-    for (const img of req.images) {
-      mappedImages[img.elementId] = stagedImageId(req.pageId, img.elementId);
-    }
     return {
       path: result.path,
       byteLength: result.byteLength,
       name,
       eTag: result.eTag,
       revision,
-      mappedTextBoxes,
-      mappedImages,
+      mappedTextBoxes: mutated.mappedTextBoxes,
+      mappedImages: mutated.mappedImages,
     };
   }
 
@@ -415,25 +396,19 @@ export function createOneNoteService(userData: string) {
     if (download.status !== "downloaded") {
       throw new Error("Could not download the target OneNote section.");
     }
-    const created = stageNewPage(download.bytes, req.title);
-    let staged = created.bytes;
-    if (req.newTextBoxes?.length) {
-      staged = stageTextBoxes(
-        staged,
-        created.pageId,
-        req.newTextBoxes.map((box) => ({
-          elementId: box.id,
-          text: box.text,
-          x: box.x,
-          y: box.y,
-          width: box.width,
-          fontSize: box.fontSize,
-        })),
-      );
-    }
-    if (req.images?.length) {
-      staged = await stageImages(staged, created.pageId, req.images);
-    }
+    const created = await createPageWithOfficeImo(download.bytes, {
+      title: req.title,
+      newTextBoxes: req.newTextBoxes?.map((box) => ({
+        elementId: box.id,
+        text: box.text,
+        x: box.x,
+        y: box.y,
+        width: box.width,
+        fontSize: box.fontSize,
+      })),
+      images: req.images,
+    });
+    const staged = created.bytes;
     const slash = req.sectionPath.lastIndexOf("/");
     const folder = req.sectionPath.slice(0, slash);
     const name = req.sectionPath.slice(slash + 1);
@@ -460,14 +435,6 @@ export function createOneNoteService(userData: string) {
     const revision = syncedPage
       ? await pageFingerprint(syncedPage, parsedAfter.pdfs.get(syncedPage.id))
       : undefined;
-    const mappedTextBoxes: Record<string, string> = {};
-    for (const box of req.newTextBoxes ?? []) {
-      mappedTextBoxes[box.id] = stagedTextBoxId(created.pageId, box.id);
-    }
-    const mappedImages: Record<string, string> = {};
-    for (const img of req.images ?? []) {
-      mappedImages[img.elementId] = stagedImageId(created.pageId, img.elementId);
-    }
     return {
       pageId: created.pageId,
       path: result.path,
@@ -475,8 +442,8 @@ export function createOneNoteService(userData: string) {
       name,
       eTag: result.eTag,
       revision,
-      mappedTextBoxes,
-      mappedImages,
+      mappedTextBoxes: created.mappedTextBoxes,
+      mappedImages: created.mappedImages,
     };
   }
 
@@ -488,7 +455,7 @@ export function createOneNoteService(userData: string) {
     if (download.status !== "downloaded") {
       throw new Error("Could not download the target OneNote section.");
     }
-    const staged = stageDeletePage(download.bytes, req.pageId);
+    const staged = await deletePageWithOfficeImo(download.bytes, req.pageId);
     const slash = req.sectionPath.lastIndexOf("/");
     const folder = req.sectionPath.slice(0, slash);
     const name = req.sectionPath.slice(slash + 1);
