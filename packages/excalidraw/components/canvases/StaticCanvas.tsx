@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useLayoutEffect, useRef } from "react";
 
 import { isShallowEqual } from "@excalidraw/common";
 
@@ -8,7 +8,10 @@ import type {
 } from "@excalidraw/element/types";
 
 import { isRenderThrottlingEnabled } from "../../reactUtils";
-import { renderStaticScene } from "../../renderer/staticScene";
+import {
+  renderStaticScene,
+  renderStaticSceneThrottled,
+} from "../../renderer/staticScene";
 
 import type {
   RenderableElementsMap,
@@ -33,15 +36,27 @@ type StaticCanvasProps = {
 const StaticCanvas = (props: StaticCanvasProps) => {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const isComponentMounted = useRef(false);
+  const bufferSizeRef = useRef<{
+    width: number;
+    height: number;
+    scale: number;
+  } | null>(null);
+  const lastOffsetRef = useRef<{ left: number; top: number } | null>(null);
+  const latestPropsRef = useRef(props);
+  latestPropsRef.current = props;
+  const shrinkTimerRef = useRef<number | null>(null);
 
-  useEffect(() => {
-    props.canvas.style.width = `${props.appState.width}px`;
-    props.canvas.style.height = `${props.appState.height}px`;
-    props.canvas.width = props.appState.width * props.scale;
-    props.canvas.height = props.appState.height * props.scale;
-  }, [props.appState.height, props.appState.width, props.canvas, props.scale]);
+  useEffect(
+    () => () => {
+      if (shrinkTimerRef.current !== null) {
+        window.clearTimeout(shrinkTimerRef.current);
+        shrinkTimerRef.current = null;
+      }
+    },
+    [],
+  );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const wrapper = wrapperRef.current;
     if (!wrapper) {
       return;
@@ -56,6 +71,94 @@ const StaticCanvas = (props: StaticCanvasProps) => {
       canvas.classList.add("excalidraw__canvas", "static");
     }
 
+    const targetWidth = props.appState.width;
+    const targetHeight = props.appState.height;
+    const prevBuffer = bufferSizeRef.current;
+    const needsGrow =
+      !prevBuffer ||
+      targetWidth > prevBuffer.width ||
+      targetHeight > prevBuffer.height ||
+      props.scale !== prevBuffer.scale;
+
+    if (needsGrow) {
+      // On subsequent grows (e.g. expanding the canvas during a sidebar drag),
+      // allocate with horizontal headroom so the backing buffer reallocates at
+      // most once instead of every frame.
+      const nextWidth = prevBuffer
+        ? Math.max(targetWidth, window.innerWidth)
+        : targetWidth;
+      const nextHeight = prevBuffer
+        ? Math.max(targetHeight, prevBuffer.height)
+        : targetHeight;
+      bufferSizeRef.current = {
+        width: nextWidth,
+        height: nextHeight,
+        scale: props.scale,
+      };
+      canvas.style.width = `${nextWidth}px`;
+      canvas.style.height = `${nextHeight}px`;
+      canvas.width = nextWidth * props.scale;
+      canvas.height = nextHeight * props.scale;
+      renderStaticSceneThrottled.cancel();
+    }
+
+    // If the backing buffer is larger than the visible viewport (because we
+    // avoided reallocating mid-resize), trim it back once resizing settles.
+    const curBuffer = bufferSizeRef.current;
+    if (
+      curBuffer &&
+      (curBuffer.width !== targetWidth || curBuffer.height !== targetHeight)
+    ) {
+      if (shrinkTimerRef.current !== null) {
+        window.clearTimeout(shrinkTimerRef.current);
+      }
+      shrinkTimerRef.current = window.setTimeout(() => {
+        shrinkTimerRef.current = null;
+        const latest = latestPropsRef.current;
+        const w = latest.appState.width;
+        const h = latest.appState.height;
+        const buf = bufferSizeRef.current;
+        if (
+          !buf ||
+          (buf.width === w && buf.height === h && buf.scale === latest.scale)
+        ) {
+          return;
+        }
+        bufferSizeRef.current = { width: w, height: h, scale: latest.scale };
+        latest.canvas.style.width = `${w}px`;
+        latest.canvas.style.height = `${h}px`;
+        latest.canvas.width = w * latest.scale;
+        latest.canvas.height = h * latest.scale;
+        renderStaticSceneThrottled.cancel();
+        renderStaticScene(
+          {
+            canvas: latest.canvas,
+            rc: latest.rc,
+            scale: latest.scale,
+            elementsMap: latest.elementsMap,
+            allElementsMap: latest.allElementsMap,
+            visibleElements: latest.visibleElements,
+            appState: latest.appState,
+            renderConfig: latest.renderConfig,
+          },
+          false,
+        );
+      }, 200);
+    }
+
+    const prevOffset = lastOffsetRef.current;
+    const offsetChanged =
+      !prevOffset ||
+      prevOffset.left !== props.appState.offsetLeft ||
+      prevOffset.top !== props.appState.offsetTop;
+    if (offsetChanged) {
+      lastOffsetRef.current = {
+        left: props.appState.offsetLeft,
+        top: props.appState.offsetTop,
+      };
+      renderStaticSceneThrottled.cancel();
+    }
+
     renderStaticScene(
       {
         canvas,
@@ -67,7 +170,7 @@ const StaticCanvas = (props: StaticCanvasProps) => {
         appState: props.appState,
         renderConfig: props.renderConfig,
       },
-      isRenderThrottlingEnabled(),
+      needsGrow || offsetChanged ? false : isRenderThrottlingEnabled(),
     );
   });
 

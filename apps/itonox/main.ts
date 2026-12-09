@@ -211,7 +211,10 @@ function open() {
   window.webContents.on("before-input-event", (_, input) => {
     const primary = process.platform === "darwin" ? input.meta : input.control;
     window.webContents.setIgnoreMenuShortcuts(
-      primary && !input.alt && !input.shift && input.code === "KeyW",
+      primary &&
+        !input.alt &&
+        ((!input.shift && input.code === "KeyW") ||
+          (input.shift && input.code === "KeyR")),
     );
   });
   // Block navigation away from the app, but let Vite's dev client reload the

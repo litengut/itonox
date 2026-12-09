@@ -184,7 +184,7 @@ export const ToolButton = React.forwardRef(
         <input
           className={`ToolIcon_type_radio ${sizeCn}`}
           type="radio"
-          name={props.name}
+          name={props.name ? `${excalId}-${props.name}` : undefined}
           aria-label={props["aria-label"]}
           aria-keyshortcuts={props["aria-keyshortcuts"]}
           data-testid={props["data-testid"]}

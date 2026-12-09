@@ -3279,7 +3279,9 @@ class App extends React.Component<AppProps, AppState> {
     if (supportsResizeObserver && this.excalidrawContainerRef.current) {
       this.resizeObserver = new ResizeObserver(() => {
         this.refreshEditorInterface();
-        this.updateDOMRect();
+        flushSync(() => {
+          this.updateDOMRect();
+        });
       });
       this.resizeObserver?.observe(this.excalidrawContainerRef.current);
     }
@@ -13598,11 +13600,28 @@ class App extends React.Component<AppProps, AppState> {
       }
 
       this.setState(
-        {
-          width,
-          height,
-          offsetLeft,
-          offsetTop,
+        (prevState) => {
+          // Keep the drawing anchored to the same screen coordinates when the
+          // container shifts (e.g. left sidebar expanding/collapsing).
+          const keepAnchored = prevState.width > 0 && prevState.height > 0;
+          const scrollX =
+            keepAnchored && offsetLeft !== prevState.offsetLeft
+              ? prevState.scrollX -
+                (offsetLeft - prevState.offsetLeft) / prevState.zoom.value
+              : prevState.scrollX;
+          const scrollY =
+            keepAnchored && offsetTop !== prevState.offsetTop
+              ? prevState.scrollY -
+                (offsetTop - prevState.offsetTop) / prevState.zoom.value
+              : prevState.scrollY;
+          return {
+            width,
+            height,
+            offsetLeft,
+            offsetTop,
+            scrollX,
+            scrollY,
+          };
         },
         () => {
           cb && cb();

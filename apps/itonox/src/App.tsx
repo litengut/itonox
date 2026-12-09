@@ -1,5 +1,5 @@
 /** @jsxImportSource @solidjs/web */
-import { Loader, Sparkles, X } from "lucide";
+import { Loader, X } from "lucide";
 import {
   createEffect,
   createSignal,
@@ -136,10 +136,14 @@ function StatusPill() {
 /**
  * Pull handle on the right edge of the canvas for the Claude panel. Rendered
  * by the app shell rather than Excalidraw, so it never competes with
- * Excalidraw's own corner controls. Click to open; or grab it and drag left
- * to pull the panel out at the width you release it at.
+ * Excalidraw's own corner controls. Click to toggle; or drag left/right to
+ * pull the panel open, resize it, or push it shut.
  */
-function ClaudeHandle(props: { onPull: (clientX: number) => void; onPullEnd: () => void }) {
+function ClaudeHandle(props: {
+  onPullStart: () => void;
+  onPull: (width: number) => void;
+  onPullEnd: (width: number) => void;
+}) {
   const app = useApp();
   const dragThreshold = 6;
 
@@ -147,57 +151,67 @@ function ClaudeHandle(props: { onPull: (clientX: number) => void; onPullEnd: () 
     if (event.button !== 0) return;
     event.preventDefault();
     event.stopPropagation();
+    const wasOpen = app.showClaude();
     const startX = event.clientX;
+    let lastX = startX;
     let dragging = false;
-    const move = (moveEvent: PointerEvent) => {
-      if (!dragging && startX - moveEvent.clientX < dragThreshold) return;
-      if (!dragging) {
-        dragging = true;
-        document.documentElement.dataset.resizing = "";
-        app.setShowClaude(true);
-      }
-      props.onPull(moveEvent.clientX);
+    let rafId = 0;
+    const rawWidth = () => Math.max(0, window.innerWidth - gap - lastX);
+    const schedulePull = () => {
+      if (rafId) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        props.onPull(rawWidth());
+      });
     };
-    const stop = () => {
+    const move = (moveEvent: PointerEvent) => {
+      lastX = moveEvent.clientX;
+      const delta = startX - moveEvent.clientX;
+      if (!dragging) {
+        if (wasOpen ? Math.abs(delta) < dragThreshold : delta < dragThreshold) {
+          return;
+        }
+        dragging = true;
+        props.onPullStart();
+      }
+      schedulePull();
+    };
+    const stop = (stopEvent: PointerEvent) => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", stop);
       window.removeEventListener("pointercancel", stop);
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
       if (dragging) {
-        delete document.documentElement.dataset.resizing;
-        props.onPullEnd();
-      } else {
-        app.setShowClaude(true);
+        props.onPullEnd(rawWidth());
+      } else if (stopEvent.type === "pointerup") {
+        app.setShowClaude(!wasOpen);
       }
     };
-    // Window listeners, not pointer capture: the handle unmounts as soon as
-    // the panel opens mid-drag.
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", stop);
     window.addEventListener("pointercancel", stop);
   }
 
   return (
-    <Show when={!app.showClaude()}>
-      <button
-        type="button"
-        class="group app-no-drag absolute top-1/2 right-0 z-5 flex h-24 w-5 -translate-y-1/2 cursor-grab items-center justify-end pr-1.5 outline-none active:cursor-grabbing"
-        aria-label={`Open Claude (${shortcutLabel("Shift+J")})`}
-        title={`Claude (${shortcutLabel("Shift+J")}) — click or drag to open`}
-        onPointerDown={start}
-        onClick={(event: MouseEvent) => event.stopPropagation()}
-        onKeyDown={(event: KeyboardEvent) => {
-          if (event.key !== "Enter" && event.key !== " ") return;
-          event.preventDefault();
-          app.setShowClaude(true);
-        }}
-      >
-        <span class="flex h-14 w-1.5 items-center justify-center overflow-hidden rounded-full bg-surface-fg/25 shadow-(--card-shadow) transition-[width,background-color] duration-150 ease-out group-hover:w-6 group-hover:bg-surface group-focus-visible:w-6 group-focus-visible:bg-surface">
-          <span class="opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100">
-            <Icon icon={Sparkles} size={14} />
-          </span>
-        </span>
-      </button>
-    </Show>
+    <button
+      type="button"
+      class="group app-no-drag absolute top-1/2 right-0 z-5 flex h-24 w-5 -translate-y-1/2 cursor-grab items-center justify-end pr-1.5 outline-none active:cursor-grabbing"
+      aria-label={`${app.showClaude() ? "Close" : "Open"} Claude (${shortcutLabel("Shift+J")})`}
+      aria-expanded={app.showClaude() ? "true" : "false"}
+      title={`${app.showClaude() ? "Close" : "Open"} Claude (${shortcutLabel("Shift+J")}) — click or drag`}
+      onPointerDown={start}
+      onClick={(event: MouseEvent) => event.stopPropagation()}
+      onKeyDown={(event: KeyboardEvent) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        app.setShowClaude(!app.showClaude());
+      }}
+    >
+      <span class="h-14 w-1.5 rounded-full bg-surface-fg/25 transition-[background-color,transform] duration-150 ease-out group-hover:bg-surface-fg/55 group-focus-visible:bg-surface-fg/55 group-active:scale-y-95" />
+    </button>
   );
 }
 
@@ -210,6 +224,130 @@ function Shell() {
     (app.sidebarCollapsed() && app.collapsedStyle() === "hidden");
   const railed = () => app.sidebarCollapsed() && app.collapsedStyle() === "rail";
   const [claudeWidth, setClaudeWidth] = createSignal(loadClaudeWidth());
+  const [pullWidth, setPullWidth] = createSignal<number | null>(null);
+  const [claudeAnimating, setClaudeAnimating] = createSignal(false);
+  const [renderedClaudeOpen, setRenderedClaudeOpen] = createSignal(
+    app.showClaude(),
+  );
+  let claudeAnimRaf = 0;
+
+  const cancelClaudeAnimation = () => {
+    if (claudeAnimRaf) {
+      cancelAnimationFrame(claudeAnimRaf);
+      claudeAnimRaf = 0;
+    }
+  };
+  const finishClaudeMotion = () => {
+    cancelClaudeAnimation();
+    setClaudeAnimating(false);
+  };
+  const reducedMotion = () =>
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /**
+   * Animate the Claude panel through the exact same `pullWidth` pipeline used
+   * when dragging the handle, so clicking the handle, pressing Cmd+Shift+R, or
+   * releasing a partial drag all share the same smooth Zen pull motion.
+   */
+  const animateClaudeTo = (
+    fromWidth: number,
+    toWidth: number,
+    nextOpen: boolean,
+  ) => {
+    cancelClaudeAnimation();
+    if (reducedMotion() || Math.abs(toWidth - fromWidth) < 1) {
+      setRenderedClaudeOpen(nextOpen);
+      setPullWidth(null);
+      if (app.showClaude() !== nextOpen) {
+        suppressClaudeTransition = true;
+        app.setShowClaude(nextOpen);
+      }
+      finishClaudeMotion();
+      return;
+    }
+    setClaudeAnimating(true);
+    setPullWidth(fromWidth);
+    const duration = 280;
+    const startTime = performance.now();
+    const step = (now: number) => {
+      const t = Math.min(1, (now - startTime) / duration);
+      // Matches Zen's ease-out curve (cubic-bezier(0.22, 1, 0.36, 1)).
+      const eased = 1 - Math.pow(1 - t, 3.5);
+      setPullWidth(Math.round(fromWidth + (toWidth - fromWidth) * eased));
+      if (t < 1) {
+        claudeAnimRaf = requestAnimationFrame(step);
+      } else {
+        claudeAnimRaf = 0;
+        setRenderedClaudeOpen(nextOpen);
+        setPullWidth(null);
+        if (app.showClaude() !== nextOpen) {
+          suppressClaudeTransition = true;
+          app.setShowClaude(nextOpen);
+        }
+        finishClaudeMotion();
+      }
+    };
+    claudeAnimRaf = requestAnimationFrame(step);
+  };
+
+  let claudeInitialized = false;
+  let suppressClaudeTransition = false;
+  createEffect(
+    () => app.showClaude(),
+    (open) => {
+      if (!claudeInitialized) {
+        claudeInitialized = true;
+        setRenderedClaudeOpen(open);
+        return;
+      }
+      if (suppressClaudeTransition) {
+        suppressClaudeTransition = false;
+        return;
+      }
+      if (!app.activeNote()) {
+        cancelClaudeAnimation();
+        setPullWidth(null);
+        setRenderedClaudeOpen(open);
+        setClaudeAnimating(false);
+        return;
+      }
+      const current = pullWidth() ?? (renderedClaudeOpen() ? claudeWidth() : 0);
+      const target = open ? claudeWidth() : 0;
+      animateClaudeTo(current, target, open);
+    },
+  );
+
+  onSettled(() => () => {
+    cancelClaudeAnimation();
+  });
+
+  const claudeOpen = () => renderedClaudeOpen() && Boolean(app.activeNote());
+  const claudeMounted = () =>
+    claudeOpen() || pullWidth() !== null || claudeAnimating();
+  const claudeSlotWidth = () => {
+    const pulled = pullWidth();
+    if (pulled !== null) {
+      return pulled > 0 ? pulled + Math.min(gap, pulled) : 0;
+    }
+    return claudeOpen() ? claudeWidth() + gap : 0;
+  };
+  const claudeInnerWidth = () => {
+    if (claudeAnimating()) return claudeWidth();
+    const pulled = pullWidth();
+    if (pulled !== null) {
+      return Math.max(minClaude, pulled);
+    }
+    return claudeWidth();
+  };
+  const claudePullCardStyle = () => {
+    const pulled = pullWidth();
+    if (pulled === null) return undefined;
+    const progress = Math.min(1, pulled / Math.max(120, minClaude * 0.6));
+    const offset = Math.round((1 - progress) * 18);
+    const scale = 0.96 + 0.04 * progress;
+    return `opacity:${progress.toFixed(3)};transform:translate3d(${offset}px,0,0) scale(${scale.toFixed(4)})`;
+  };
   const showingOverview = () =>
     !app.settingsOpen() && !app.showingActivity() && !app.activeNote();
   const showingCanvas = () =>
@@ -242,16 +380,51 @@ function Shell() {
   const saveClaudeWidth = () => {
     writePreference(claudeWidthKey, claudeWidth(), "itonox-claude-width");
   };
+  const closeThreshold = minClaude * 0.5;
+  const handlePullStart = () => {
+    cancelClaudeAnimation();
+    setClaudeAnimating(false);
+    document.documentElement.dataset.resizing = "";
+  };
+  const handlePull = (rawWidth: number) => {
+    setPullWidth(Math.max(0, Math.min(maxClaude(), Math.round(rawWidth))));
+  };
+  const handlePullEnd = (rawWidth: number) => {
+    const clampedPull = Math.max(0, Math.min(maxClaude(), Math.round(rawWidth)));
+    delete document.documentElement.dataset.resizing;
+    if (clampedPull < closeThreshold) {
+      animateClaudeTo(clampedPull, 0, false);
+      return;
+    }
+    const target = clampClaude(clampedPull);
+    setClaudeWidth(target);
+    saveClaudeWidth();
+    animateClaudeTo(clampedPull, target, true);
+  };
   function startClaudeResize(event: PointerEvent) {
     if (event.button !== 0) return;
     event.preventDefault();
     const handle = event.currentTarget as HTMLElement;
     handle.setPointerCapture(event.pointerId);
     document.documentElement.dataset.resizing = "";
-    const move = (moveEvent: PointerEvent) =>
-      setClaudeWidth(clampClaude(window.innerWidth - gap - moveEvent.clientX));
+    let lastX = event.clientX;
+    let rafId = 0;
+    const move = (moveEvent: PointerEvent) => {
+      lastX = moveEvent.clientX;
+      if (rafId) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        setClaudeWidth(clampClaude(window.innerWidth - gap - lastX));
+      });
+    };
     const stop = () => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      setClaudeWidth(clampClaude(window.innerWidth - gap - lastX));
       delete document.documentElement.dataset.resizing;
+      finishClaudeMotion();
       handle.removeEventListener("pointermove", move);
       handle.removeEventListener("pointerup", stop);
       handle.removeEventListener("pointercancel", stop);
@@ -328,10 +501,9 @@ function Shell() {
                     </Show>
                     <Canvas active={showingCanvas()} />
                     <ClaudeHandle
-                      onPull={(clientX) =>
-                        setClaudeWidth(clampClaude(window.innerWidth - gap - clientX))
-                      }
-                      onPullEnd={saveClaudeWidth}
+                      onPullStart={handlePullStart}
+                      onPull={handlePull}
+                      onPullEnd={handlePullEnd}
                     />
                   </div>
                   <div
@@ -354,32 +526,43 @@ function Shell() {
                 <StatusPill />
               </div>
             </div>
-            <Show when={app.showClaude() && app.activeNote()}>
+            <Show when={app.activeNote()}>
               <div
-                class="split-handle"
-                role="separator"
-                aria-orientation="vertical"
-                aria-label="Resize Claude panel"
-                aria-valuemin={minClaude}
-                aria-valuenow={claudeWidth()}
-                tabindex={0}
-                onPointerDown={startClaudeResize}
-                onDblClick={() => {
-                  setClaudeWidth(380);
-                  saveClaudeWidth();
-                }}
-                onKeyDown={(event) => {
-                  const step = event.shiftKey ? 48 : 16;
-                  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-                  event.preventDefault();
-                  setClaudeWidth(
-                    clampClaude(claudeWidth() + (event.key === "ArrowLeft" ? step : -step)),
-                  );
-                  saveClaudeWidth();
-                }}
-              />
-              <div class="zen-card claude-card" style={`width:${claudeWidth()}px`}>
-                <ClaudePanel />
+                class="claude-slot"
+                data-open={claudeOpen() ? "" : undefined}
+                data-pulling={pullWidth() !== null ? "" : undefined}
+                style={`--claude-slot-w:${claudeSlotWidth()}px;--claude-inner-w:${claudeInnerWidth()}px`}
+                aria-hidden={!claudeOpen() && pullWidth() === null ? "true" : undefined}
+                inert={!claudeOpen() && pullWidth() === null}
+              >
+                <div
+                  class="split-handle"
+                  role="separator"
+                  aria-orientation="vertical"
+                  aria-label="Resize Claude panel"
+                  aria-valuemin={minClaude}
+                  aria-valuenow={claudeWidth()}
+                  tabindex={claudeOpen() ? 0 : -1}
+                  onPointerDown={startClaudeResize}
+                  onDblClick={() => {
+                    setClaudeWidth(380);
+                    saveClaudeWidth();
+                  }}
+                  onKeyDown={(event) => {
+                    const step = event.shiftKey ? 48 : 16;
+                    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+                    event.preventDefault();
+                    setClaudeWidth(
+                      clampClaude(claudeWidth() + (event.key === "ArrowLeft" ? step : -step)),
+                    );
+                    saveClaudeWidth();
+                  }}
+                />
+                <div class="zen-card claude-card" style={claudePullCardStyle()}>
+                  <Show when={claudeMounted()}>
+                    <ClaudePanel />
+                  </Show>
+                </div>
               </div>
             </Show>
           </main>

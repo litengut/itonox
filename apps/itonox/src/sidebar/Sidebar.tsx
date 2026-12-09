@@ -676,6 +676,7 @@ export function Sidebar(props: { state: SidebarState }) {
         class="sidebar"
         aria-label="Sidebar"
         data-mode={floating() ? "compact" : "expanded"}
+        data-railed={railed() ? "" : undefined}
         data-collapsed={railed() && !peek() ? "" : undefined}
         data-rail-peek={railed() && peek() ? "" : undefined}
         data-peek={peek() ? "" : undefined}

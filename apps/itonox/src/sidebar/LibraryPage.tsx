@@ -7,6 +7,7 @@ import {
   FileText,
   Folder,
   GitBranch,
+  Keyboard,
   Layers,
   Loader,
   MessageSquare,
@@ -41,8 +42,15 @@ import { Icon, type IconNode } from "../ui/Icon";
 import { relativeTime } from "../views/time";
 import { TagSettings } from "../tags/TagSettings";
 import { spaceIconNodes } from "./model";
+import { ShortcutsPanel } from "./ShortcutsPanel";
 
-export type LibrarySection = "spaces" | "recent" | "tags" | "activity" | "settings";
+export type LibrarySection =
+  | "spaces"
+  | "recent"
+  | "tags"
+  | "activity"
+  | "shortcuts"
+  | "settings";
 type ActivityFilter = "all" | "chat" | "index" | "errors";
 
 const settingsEntries: {
@@ -74,8 +82,8 @@ function formatTokens(n: number) {
 
 /**
  * Zen-inspired leftmost Library drawer:
- * - Left icon rail (`Spaces`, `Recent`, `Tags`, `Activity`, `Settings`)
- * - In `Spaces`, `Tags`, and `Activity` (and narrower in `Recent`), expands over the
+ * - Left icon rail (`Spaces`, `Recent`, `Tags`, `Activity`, `Shortcuts`, `Settings`)
+ * - In `Spaces`, `Tags`, `Activity`, and `Shortcuts` (and narrower in `Recent`), expands over the
  *   window (with the content card peeking on the right edge, like Zen Browser)
  * - In `Settings`, stays docked with a Settings categories sidebar next to the
  *   rail while opening each selected section in the main big view.
@@ -135,7 +143,12 @@ export function LibraryPage(props: {
       const shell = drawerEl?.closest<HTMLElement>(".shell");
       if (!shell) return;
       shell.dataset.librarySize =
-        sec === "spaces" || sec === "activity" || sec === "tags" ? "wide" : "compact";
+        sec === "spaces" ||
+        sec === "activity" ||
+        sec === "tags" ||
+        sec === "shortcuts"
+          ? "wide"
+          : "compact";
     },
   );
 
@@ -157,7 +170,12 @@ export function LibraryPage(props: {
         if (!app.settingsOpen()) app.openSettings(false, app.settingsSection());
       } else {
         app.setLibraryMode(
-          sec === "spaces" || sec === "activity" || sec === "tags" ? "wide" : "compact",
+          sec === "spaces" ||
+            sec === "activity" ||
+            sec === "tags" ||
+            sec === "shortcuts"
+            ? "wide"
+            : "compact",
         );
         if (app.settingsOpen()) app.closeSettings();
       }
@@ -394,6 +412,18 @@ export function LibraryPage(props: {
                 class={app.indexing() || app.runningNote() ? "spin" : undefined}
               />
               <span>Activity</span>
+            </button>
+            <button
+              type="button"
+              class="library-rail-item"
+              data-active={section() === "shortcuts" ? "" : undefined}
+              onClick={() => {
+                setSection("shortcuts");
+                setQuery("");
+              }}
+            >
+              <Icon icon={Keyboard} size={17} />
+              <span>Shortcuts</span>
             </button>
             <button
               type="button"
@@ -1058,6 +1088,15 @@ export function LibraryPage(props: {
                   </Show>
                 </div>
               </div>
+            </Match>
+
+            {/* ------------------------------ SHORTCUTS */}
+            <Match when={section() === "shortcuts"}>
+              <ShortcutsPanel
+                query={query()}
+                onQueryChange={setQuery}
+                onReturnToSpace={props.onReturnToSpace}
+              />
             </Match>
 
             {/* ------------------------------ TAGS */}

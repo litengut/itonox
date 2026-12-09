@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useLayoutEffect, useRef } from "react";
 
 import {
   CURSOR_TYPE,
@@ -84,8 +84,37 @@ export const INTERACTIVE_SCENE_ANIMATION_KEY = "animateInteractiveScene";
 const InteractiveCanvas = (props: InteractiveCanvasProps) => {
   const isComponentMounted = useRef(false);
   const rendererParams = useRef(null as InteractiveSceneRenderConfig | null);
+  const bufferSizeRef = useRef<{
+    width: number;
+    height: number;
+    scale: number;
+  } | null>(null);
+  const lastOffsetRef = useRef<{ left: number; top: number } | null>(null);
+  const latestSizeRef = useRef({
+    width: props.appState.width,
+    height: props.appState.height,
+    scale: props.scale,
+    canvas: props.canvas,
+  });
+  latestSizeRef.current = {
+    width: props.appState.width,
+    height: props.appState.height,
+    scale: props.scale,
+    canvas: props.canvas,
+  };
+  const shrinkTimerRef = useRef<number | null>(null);
 
-  useEffect(() => {
+  useEffect(
+    () => () => {
+      if (shrinkTimerRef.current !== null) {
+        window.clearTimeout(shrinkTimerRef.current);
+        shrinkTimerRef.current = null;
+      }
+    },
+    [],
+  );
+
+  useLayoutEffect(() => {
     if (!isComponentMounted.current) {
       isComponentMounted.current = true;
       return;
@@ -168,6 +197,87 @@ const InteractiveCanvas = (props: InteractiveCanvasProps) => {
       deltaTime: 0,
     };
 
+    const canvas = props.canvas;
+    if (canvas) {
+      const targetWidth = props.appState.width;
+      const targetHeight = props.appState.height;
+      const prevBuffer = bufferSizeRef.current;
+      const needsGrow =
+        !prevBuffer ||
+        targetWidth > prevBuffer.width ||
+        targetHeight > prevBuffer.height ||
+        props.scale !== prevBuffer.scale;
+
+      const prevOffset = lastOffsetRef.current;
+      const offsetChanged =
+        !prevOffset ||
+        prevOffset.left !== props.appState.offsetLeft ||
+        prevOffset.top !== props.appState.offsetTop;
+      if (offsetChanged) {
+        lastOffsetRef.current = {
+          left: props.appState.offsetLeft,
+          top: props.appState.offsetTop,
+        };
+      }
+
+      if (needsGrow) {
+        const nextWidth = prevBuffer
+          ? Math.max(targetWidth, window.innerWidth)
+          : targetWidth;
+        const nextHeight = prevBuffer
+          ? Math.max(targetHeight, prevBuffer.height)
+          : targetHeight;
+        bufferSizeRef.current = {
+          width: nextWidth,
+          height: nextHeight,
+          scale: props.scale,
+        };
+        canvas.style.width = `${nextWidth}px`;
+        canvas.style.height = `${nextHeight}px`;
+        canvas.width = nextWidth * props.scale;
+        canvas.height = nextHeight * props.scale;
+        renderInteractiveScene(rendererParams.current);
+      } else if (offsetChanged) {
+        renderInteractiveScene(rendererParams.current);
+      }
+
+      const curBuffer = bufferSizeRef.current;
+      if (
+        curBuffer &&
+        (curBuffer.width !== targetWidth || curBuffer.height !== targetHeight)
+      ) {
+        if (shrinkTimerRef.current !== null) {
+          window.clearTimeout(shrinkTimerRef.current);
+        }
+        shrinkTimerRef.current = window.setTimeout(() => {
+          shrinkTimerRef.current = null;
+          const latest = latestSizeRef.current;
+          const buf = bufferSizeRef.current;
+          if (
+            !latest.canvas ||
+            !buf ||
+            (buf.width === latest.width &&
+              buf.height === latest.height &&
+              buf.scale === latest.scale)
+          ) {
+            return;
+          }
+          bufferSizeRef.current = {
+            width: latest.width,
+            height: latest.height,
+            scale: latest.scale,
+          };
+          latest.canvas.style.width = `${latest.width}px`;
+          latest.canvas.style.height = `${latest.height}px`;
+          latest.canvas.width = latest.width * latest.scale;
+          latest.canvas.height = latest.height * latest.scale;
+          if (rendererParams.current) {
+            renderInteractiveScene(rendererParams.current);
+          }
+        }, 200);
+      }
+    }
+
     if (!AnimationController.running(INTERACTIVE_SCENE_ANIMATION_KEY)) {
       AnimationController.start<InteractiveSceneRenderAnimationState>(
         INTERACTIVE_SCENE_ANIMATION_KEY,
@@ -200,14 +310,10 @@ const InteractiveCanvas = (props: InteractiveCanvasProps) => {
     <canvas
       className="excalidraw__canvas interactive"
       style={{
-        width: props.appState.width,
-        height: props.appState.height,
         cursor: props.appState.viewModeEnabled
           ? CURSOR_TYPE.GRAB
           : CURSOR_TYPE.AUTO,
       }}
-      width={props.appState.width * props.scale}
-      height={props.appState.height * props.scale}
       ref={props.handleCanvasRef}
       onContextMenu={props.onContextMenu}
       onPointerMove={props.onPointerMove}

@@ -65,7 +65,13 @@ export function installShortcuts(app: AppStore): () => void {
     if (!primary && !cycle) return;
 
     const digit = !event.shiftKey && /^[1-9]$/.test(key) ? Number(key) : 0;
-    const shortcut = event.shiftKey ? `Shift+${key}` : key === "N" ? "T" : key;
+    const shortcut = event.shiftKey
+      ? key === "R"
+        ? "Shift+J"
+        : `Shift+${key}`
+      : key === "N"
+      ? "T"
+      : key;
     // Leave Excalidraw its own keys (⌘[ / ⌘] reorder, ⌘⇧E exports).
     if (canvasKeys.has(shortcut) && inCanvas(event)) return;
     const command = app.commands().find((item) => item.shortcut === shortcut);
