@@ -11,7 +11,6 @@ import {
   Star,
   Tag,
 } from "lucide-react";
-import type { OneNoteSectionTarget } from "../onenote/types";
 import type { Note } from "./notes";
 import { creationDateTag, normalizeTag, noteTags } from "./tagQuery";
 
@@ -171,130 +170,6 @@ export function sidebarTags(notes: Note[], saved: Category[]): Category[] {
       ? b.tag.localeCompare(a.tag)
       : a.tag.localeCompare(b.tag);
   });
-}
-
-export type OneNoteTreeNode = {
-  key: string;
-  name: string;
-  kind: "notebook" | "group" | "section";
-  children: OneNoteTreeNode[];
-  notes: Note[];
-  section?: OneNoteSectionTarget;
-};
-
-export function buildOneNoteTree(notes: readonly Note[]): OneNoteTreeNode[] {
-  const roots = new Map<string, OneNoteTreeNode>();
-  const slugKey = (value: string) =>
-    value
-      .trim()
-      .toLowerCase()
-      .replace(/[\s/]+/g, "-")
-      .replace(/-+/g, "-");
-
-  function getOrCreate(
-    map: Map<string, OneNoteTreeNode>,
-    parentChildren: OneNoteTreeNode[],
-    key: string,
-    name: string,
-    kind: OneNoteTreeNode["kind"],
-    preferName: boolean,
-  ): OneNoteTreeNode {
-    let node = map.get(key);
-    if (!node) {
-      node = { key, name, kind, children: [], notes: [] };
-      map.set(key, node);
-      parentChildren.push(node);
-    } else if (preferName) {
-      node.name = name;
-    }
-    return node;
-  }
-
-  const rootList: OneNoteTreeNode[] = [];
-  const childMaps = new WeakMap<
-    OneNoteTreeNode,
-    Map<string, OneNoteTreeNode>
-  >();
-  const mapFor = (node: OneNoteTreeNode) => {
-    let m = childMaps.get(node);
-    if (!m) {
-      m = new Map();
-      childMaps.set(node, m);
-    }
-    return m;
-  };
-
-  for (const item of notes) {
-    let notebookName: string | undefined;
-    let groupPath: string[] = [];
-    let sectionName: string | undefined;
-    const fromMeta = !!item.oneNote;
-
-    if (item.oneNote) {
-      notebookName = item.oneNote.notebookName || "OneNote";
-      groupPath = item.oneNote.groupPath ?? [];
-      sectionName = item.oneNote.sectionName || "Section";
-    } else {
-      const tag = item.tags?.find((t) =>
-        t.toLowerCase().startsWith("onenote/"),
-      );
-      if (!tag) continue;
-      const parts = tag.split("/").slice(1).filter(Boolean);
-      if (!parts.length) continue;
-      notebookName = parts[0]!;
-      sectionName = parts.length > 1 ? parts[parts.length - 1]! : "General";
-      groupPath = parts.slice(1, -1);
-    }
-
-    let current = getOrCreate(
-      roots,
-      rootList,
-      `nb:${slugKey(notebookName)}`,
-      notebookName,
-      "notebook",
-      fromMeta,
-    );
-    for (const group of groupPath) {
-      current = getOrCreate(
-        mapFor(current),
-        current.children,
-        `${current.key}/g:${slugKey(group)}`,
-        group,
-        "group",
-        fromMeta,
-      );
-    }
-    const section = getOrCreate(
-      mapFor(current),
-      current.children,
-      `${current.key}/s:${slugKey(sectionName)}`,
-      sectionName,
-      "section",
-      fromMeta,
-    );
-    if (item.oneNote && !section.section) {
-      section.section = {
-        siteUrl: item.oneNote.siteUrl,
-        notebookId: item.oneNote.notebookId,
-        notebookName: item.oneNote.notebookName,
-        sectionPath: item.oneNote.sectionPath,
-        sectionName: item.oneNote.sectionName,
-        groupPath: item.oneNote.groupPath,
-      };
-    }
-    section.notes.push(item);
-  }
-
-  const sortNodes = (list: OneNoteTreeNode[]) => {
-    list.sort((a, b) =>
-      a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
-    );
-    for (const node of list) {
-      sortNodes(node.children);
-    }
-  };
-  sortNodes(rootList);
-  return rootList;
 }
 
 /** Tags whose badges are hidden on note cards in the All notes view. */

@@ -7,6 +7,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { publishDrawing } from "./onenote";
 import { registerOneNoteIpc } from "./onenote/service";
+import { loadWindowState, trackWindowState } from "./windowState";
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -139,11 +140,14 @@ ipcMain.handle(
 );
 
 function open() {
+  const minimum = { width: 850, height: 560 };
+  const saved = loadWindowState(minimum);
   const window = new BrowserWindow({
     width: 1440,
     height: 900,
-    minWidth: 850,
-    minHeight: 560,
+    ...saved?.bounds,
+    minWidth: minimum.width,
+    minHeight: minimum.height,
     backgroundColor: "#080808",
     icon: appIcon,
     title: branch ? `Itonox (${branch})` : "Itonox",
@@ -158,6 +162,9 @@ function open() {
       nodeIntegration: false,
     },
   });
+  if (saved?.fullScreen) window.setFullScreen(true);
+  else if (saved?.maximized) window.maximize();
+  trackWindowState(window);
   window.webContents.on("before-input-event", (_, input) => {
     const primary = process.platform === "darwin" ? input.meta : input.control;
     window.webContents.setIgnoreMenuShortcuts(
