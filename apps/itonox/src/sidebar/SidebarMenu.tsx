@@ -79,15 +79,15 @@ export function SidebarMenu(props: {
           .find((item) => normalizeTag(item.tag) === normalizeTag(name))
       : undefined;
   };
-  const section = () =>
+  const branch = () =>
     ctx().treeBranch && ctx().treeQuery
-      ? state.branchSection(ctx().treeQuery!, ctx().treeBranch!)
+      ? state.branchNode(ctx().treeQuery!, ctx().treeBranch!)
       : undefined;
   const space = () =>
     ctx().spaceId
       ? app.spaces().find(({ id }) => id === ctx().spaceId)
       : undefined;
-  const hasTarget = () => !!(query() || note() || tag() || section() || space());
+  const hasTarget = () => !!(query() || note() || tag() || branch() || space());
   const realNote = () => (note()?.id === activityTabId ? undefined : note());
   const inTabs = () => app.tabs().some(({ id }) => id === note()?.id);
   const pinned = () => app.pinnedTabs().some(({ id }) => id === note()?.id);
@@ -345,14 +345,14 @@ export function SidebarMenu(props: {
         )}
       </Show>
 
-      <Show when={section()}>
+      <Show when={branch()}>
         {(current) => (
           <MenuItem
-            value="new-onenote-note"
-            onSelect={() => app.createInOneNote(current())}
+            value="new-branch-note"
+            onSelect={() => state.newNoteIn(ctx().treeQuery!, current())}
           >
             <MenuIcon icon={Plus} />
-            New note in {current().sectionName}
+            New note in {state.branchLook(ctx().treeQuery!, current()).label}
           </MenuItem>
         )}
       </Show>

@@ -3,12 +3,19 @@ import { createContext, createMemo, createSignal, useContext } from "solid-js";
 import { useApp } from "../app/context";
 import { rankSearchItems, searchTerms } from "../fuzzySearch";
 import { activityTab, activityTabId, type Note } from "../notes";
-import { normalizeTag, noteTags, parseTagQuery, tagQueryTerm } from "../tagQuery";
+import {
+  normalizeTag,
+  noteTags,
+  parseTagQuery,
+  tagQueryTerm,
+  tagsMatching,
+} from "../tagQuery";
 import type { Category } from "../sidebarModel";
 import { tagIcons } from "../sidebarModel";
 import { Folder } from "lucide";
 import { dataTagText, splitDataTag } from "../tags/dataTags";
-import type { TagTreeNode } from "../tagTree";
+import { walkTagTree, type TagTreeNode } from "../tagTree";
+import { mergeParents, oneNoteParents, type TagParents } from "../tagParents";
 import {
   loadTreeOpen,
   queryOpenKey,
@@ -237,8 +244,29 @@ export function createSidebarState() {
     }
     return { always, never };
   });
+  /**
+   * Tag parents for tree queries: the ones set in tag settings first, then
+   * notebook > group > section from synced OneNote pages. Kept stable while
+   * the relations are unchanged.
+   */
+  let lastParentsKey = "";
+  const tagParents = createMemo<TagParents>((prev) => {
+    const own = new Map<string, string[]>();
+    for (const { tag, parents } of app.categories())
+      if (parents?.length) own.set(normalizeTag(tag), parents);
+    const next = mergeParents(
+      own,
+      oneNoteParents(indexed().map(({ item }) => item.oneNote)),
+    );
+    const key = JSON.stringify([...next]);
+    if (prev && key === lastParentsKey) return prev;
+    lastParentsKey = key;
+    return next;
+  });
+
   let lastIndexed: readonly IndexedNote[] | undefined;
   let lastFolders: FolderOverrides | undefined;
+  let lastParents: TagParents | undefined;
   /**
    * What each open saved query shows. A view is reused until the notes or
    * folder settings change, so opening one query doesn't rerun the others.
@@ -246,15 +274,18 @@ export function createSidebarState() {
   const queryViews = createMemo<Map<string, QueryView>>((prev) => {
     const notes = indexed();
     const overrides = folders();
-    const reuse = notes === lastIndexed && overrides === lastFolders;
+    const parents = tagParents();
+    const reuse =
+      notes === lastIndexed && overrides === lastFolders && parents === lastParents;
     lastIndexed = notes;
     lastFolders = overrides;
+    lastParents = parents;
     const next = new Map<string, QueryView>();
     for (const { expression, tree } of app.savedQueries()) {
       if (!queryOpen(expression)) continue;
       const key = `${tree ? "tree" : "list"}:${expression}`;
       const old = reuse ? prev?.get(key) : undefined;
-      next.set(key, old ?? queryView(notes, expression, overrides, tree));
+      next.set(key, old ?? queryView(notes, expression, overrides, tree, parents));
     }
     return next;
   });
@@ -276,11 +307,29 @@ export function createSidebarState() {
   function branchLook(expression: string, node: TagTreeNode<Note>): BranchLook {
     return { ...tagLook(node), ...savedView(expression, true).looks.get(node.key) };
   }
-  /** The OneNote section a tree branch uploads to, if any. */
-  function branchSection(expression: string, branch: string) {
+  /**
+   * New note in a tree branch: a OneNote section uploads it there; any other
+   * branch tags it with the branch's tags and what the query needs.
+   */
+  function newNoteIn(expression: string, node: TagTreeNode<Note>) {
+    const look = branchLook(expression, node);
+    if (look.section) return app.createInOneNote(look.section);
+    const original = (tag: string) => categoryByTag().get(tag)?.tag ?? tag;
+    app.createTagged(
+      tagsMatching(expression, node.path).map(original),
+      look.label,
+    );
+  }
+  /** The tree branch under a context menu row. */
+  function branchNode(expression: string, branch: string) {
     const prefix = `${queryOpenKey(expression)}:`;
     if (!branch.startsWith(prefix)) return undefined;
-    return savedView(expression, true).looks.get(branch.slice(prefix.length))?.section;
+    const key = branch.slice(prefix.length);
+    let found: TagTreeNode<Note> | undefined;
+    walkTagTree(savedView(expression, true).tree.children, (node) => {
+      if (node.key === key) found = node;
+    });
+    return found;
   }
 
   // -------------------------------------------------------- drag & drop
@@ -339,10 +388,12 @@ export function createSidebarState() {
     combineSaved,
     saveQuery,
     folders,
+    tagParents,
     savedView,
     tagLook,
     branchLook,
-    branchSection,
+    branchNode,
+    newNoteIn,
     categoryByTag,
     endDrag,
     leaveDropTarget,

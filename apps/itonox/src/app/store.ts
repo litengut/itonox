@@ -337,10 +337,6 @@ export function createAppStore(): AppStore {
     oneNoteExportOpen: [oneNoteExportOpen, setOneNoteExportOpen],
     editingTag: [editingTag, setEditingTag],
   } as const;
-  for (const [name, [get]] of Object.entries(sessionSignals)) {
-    persistInSession(name, get);
-  }
-  persistInSession("histories", () => Object.fromEntries(histories));
   const restoreSession = () => {
     for (const [name, [, set]] of Object.entries(sessionSignals)) {
       const value = restoredFromSession(name);
@@ -357,6 +353,11 @@ export function createAppStore(): AppStore {
       }
       setHistoryTick((tick) => tick + 1);
     }
+    // Only save from here on; before this the signals still hold defaults.
+    for (const [name, [get]] of Object.entries(sessionSignals)) {
+      persistInSession(name, get);
+    }
+    persistInSession("histories", () => Object.fromEntries(histories));
   };
   const canGoForward = createMemo(() => {
     const entry = historyEntry();
@@ -1045,10 +1046,27 @@ export function createAppStore(): AppStore {
           );
         }
         // Save the look under the new name, so a default color stays put.
-        const { color, icon, folder } = category;
+        const { color, icon, folder, parents } = category;
+        const oldTag = normalizeTag(tag);
+        const newTag = normalizeTag(next);
         writeCategories([
-          ...categoriesNow.filter((item) => item.tag.toLowerCase() !== key),
-          { tag: next, color, icon, ...(folder !== undefined && { folder }) },
+          ...categoriesNow
+            .filter((item) => item.tag.toLowerCase() !== key)
+            .map((item) =>
+              item.parents?.includes(oldTag)
+                ? {
+                    ...item,
+                    parents: item.parents.map((p) => (p === oldTag ? newTag : p)),
+                  }
+                : item,
+            ),
+          {
+            tag: next,
+            color,
+            icon,
+            ...(folder !== undefined && { folder }),
+            ...(parents?.length && { parents }),
+          },
         ]);
         const hidden = hiddenOverviewTags();
         if (hidden.includes(normalizeTag(tag)))
@@ -1361,6 +1379,21 @@ export function createAppStore(): AppStore {
         commit([created, ...notesNow]);
         open(created.id, undefined, true);
         void uploadToOneNote(created.id, section);
+      },
+    });
+  }
+
+  function createTagged(tags: readonly string[], place: string) {
+    if (!ready()) return;
+    ask({
+      title: `New note in ${place}`,
+      label: "Note title",
+      value: "Untitled canvas",
+      confirm: (value) => {
+        const title = value.trim() || "Untitled canvas";
+        const created = { ...newNote("canvas", title), tags: [...tags] };
+        commit([created, ...notesNow]);
+        open(created.id, undefined, true);
       },
     });
   }
@@ -2088,6 +2121,7 @@ export function createAppStore(): AppStore {
     closeSettings,
     uploadToOneNote,
     createInOneNote,
+    createTagged,
     oneNoteExportOpen,
     setOneNoteExportOpen,
     exportDrawingToOneNote,

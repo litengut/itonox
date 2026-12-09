@@ -3,6 +3,7 @@ import {
   isCreatedTag,
   migrateCreatedTerms,
   normalizeTag,
+  tagsMatching,
   parseTagQuery,
 } from "./tagQuery";
 
@@ -30,5 +31,21 @@ describe("created tags", () => {
     expect(migrateCreatedTerms("update:2026-12-09 & mandate:x")).toBe(
       "update:2026-12-09 & mandate:x",
     );
+  });
+});
+
+describe("tagsMatching", () => {
+  it("adds the fewest query terms a new note needs", () => {
+    expect(tagsMatching("onenote", ["mathe", "integrale"])).toEqual([
+      "mathe",
+      "integrale",
+      "onenote",
+    ]);
+    expect(tagsMatching("a | b", ["x"])).toEqual(["x", "a"]);
+    expect(tagsMatching("a & !b", ["x"])).toEqual(["x", "a"]);
+    expect(tagsMatching("a", ["a"])).toEqual(["a"]);
+  });
+  it("keeps the branch tags when nothing can match", () => {
+    expect(tagsMatching("!x", ["x"])).toEqual(["x"]);
   });
 });

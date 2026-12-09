@@ -15,7 +15,9 @@ import type { GitSettings } from "../../bridge";
 import type { Space, SpacesState } from "./spaces";
 
 export type Appearance = "light" | "dark";
-export type TagAppearance = Partial<Pick<Category, "color" | "icon" | "folder">>;
+export type TagAppearance = Partial<
+  Pick<Category, "color" | "icon" | "folder" | "parents">
+>;
 
 /** A text prompt dialog (rename, add tag, import PDF, confirmations). */
 export type Form = {
@@ -372,6 +374,8 @@ export type AppStore = {
   closeSettings: () => void;
   uploadToOneNote: (noteId: string, section: OneNoteSectionTarget) => Promise<void>;
   createInOneNote: (section: OneNoteSectionTarget) => void;
+  /** Asks for a title, then creates a canvas carrying `tags`. */
+  createTagged: (tags: readonly string[], place: string) => void;
   oneNoteExportOpen: Accessor<boolean>;
   setOneNoteExportOpen: (open: boolean) => void;
   /** Publishes the open canvas as an image to a SharePoint section copy. */

@@ -1282,6 +1282,7 @@ html[data-resizing] * {
   flex: none;
 }
 .pinned-area,
+.tags-area,
 .tabs-area,
 .tabs,
 .folder,
@@ -1372,6 +1373,41 @@ html[data-resizing] * {
 }
 
 /* Folders */
+.folder-head {
+  position: relative;
+}
+.folder-action {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  display: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--fg-muted);
+  transform: translateY(-50%);
+  transition: background-color 120ms, color 120ms;
+}
+.folder-action:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+.folder-head:hover .folder-action,
+.folder-head:focus-within .folder-action {
+  display: grid;
+}
+/* The action sits where the count is. */
+.folder-head:hover .row-meta,
+.folder-head:focus-within .row-meta {
+  visibility: hidden;
+}
+.sidebar[data-collapsed] .folder-action {
+  display: none !important;
+}
 .folder-row .folder-chevron {
   margin-left: -3px;
   margin-right: -3px;

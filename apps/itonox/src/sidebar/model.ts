@@ -29,7 +29,15 @@ import {
   ownedTags,
   walkTagTree,
   type TagTree,
+  type TagTreeNode,
 } from "../tagTree";
+import {
+  buildParentTree,
+  mergeTrees,
+  noParents,
+  parentTreeTags,
+  type TagParents,
+} from "../tagParents";
 import type { SpaceIcon } from "../app/spaces";
 
 export type IndexedNote = {
@@ -100,13 +108,16 @@ export function structuralTags(notes: readonly Note[]) {
 export const emptyTree: TagTree<Note> = { children: [], items: [] };
 
 /**
- * Run a tag query and arrange its results as a tree of its own tags. Tags set
- * to "always" or "never" be folders override what the tree would infer.
+ * Run a tag query and arrange its results as a tree. Notes carrying tags with
+ * parents (tag settings, OneNote) are placed by those; the rest form a tree
+ * inferred from their own tags. Tags set to "always" or "never" be folders
+ * override what the tree would infer.
  */
 export function queryTree(
   indexed: readonly IndexedNote[],
   expression: string,
   folders: FolderOverrides = noOverrides,
+  parents: TagParents = noParents,
 ) {
   const { match, terms } = parseTagQuery(expression);
   if (!match) return { results: [] as IndexedNote[], tree: emptyTree };
@@ -119,8 +130,21 @@ export function queryTree(
   for (const tag of folders.never) facets.delete(tag);
   for (const tag of folders.always) if (!terms.has(tag)) facets.add(tag);
   const results = indexed.filter((_, index) => matched[index]);
-  const tree = buildTagTree(
-    results.map(({ item, order, structure }) => ({
+  const declared = buildParentTree(
+    results.map((entry) => ({
+      item: entry,
+      tags: entry.tags,
+      home: entry.item.oneNote
+        ? [...oneNoteLevels(entry.item.oneNote).keys()].at(-1)
+        : undefined,
+    })),
+    parents,
+    terms,
+    folders.never,
+  );
+  for (const tag of parentTreeTags(parents)) facets.delete(tag);
+  const inferred = buildTagTree(
+    declared.rest.map(({ item: { item, order, structure } }) => ({
       item,
       tags: folders.always.size
         ? order.filter(
@@ -130,7 +154,18 @@ export function queryTree(
     })),
     facets,
   );
+  const tree = mergeTrees(mapTree(declared.tree, ({ item }) => item), inferred);
   return { results, tree };
+}
+
+function mapTree<A, B>(tree: TagTree<A>, map: (item: A) => B): TagTree<B> {
+  const node = (n: TagTreeNode<A>): TagTreeNode<B> => ({
+    ...n,
+    children: n.children.map(node),
+    items: n.items.map(map),
+    all: n.all.map(map),
+  });
+  return { children: tree.children.map(node), items: tree.items.map(map) };
 }
 
 /** How a tag tree branch looks and what can be dropped on it. */
@@ -192,8 +227,9 @@ export function queryView(
   expression: string,
   folders: FolderOverrides = noOverrides,
   tree = false,
+  parents: TagParents = noParents,
 ): QueryView {
-  const shown = queryTree(indexed, expression, folders);
+  const shown = queryTree(indexed, expression, folders, parents);
   return { ...shown, looks: tree ? branchLooks(shown.tree) : new Map() };
 }
 

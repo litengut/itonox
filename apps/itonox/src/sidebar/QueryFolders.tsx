@@ -5,6 +5,7 @@ import {
   ChevronRight,
   FileText,
   PenLine,
+  Plus,
   Search,
 } from "lucide";
 import { For, Show } from "solid-js";
@@ -30,34 +31,51 @@ export function FolderRow(props: {
   onDragOver?: (event: DragEvent) => void;
   onDragLeave?: (event: DragEvent) => void;
   onDrop?: (event: DragEvent) => void;
+  /** A button shown on hover at the row's end, e.g. "New note in …". */
+  action?: { label: string; onClick: () => void };
   children: JSX.Element;
 }) {
   return (
     <div class="folder">
-      <button
-        type="button"
-        class="row folder-row"
-        {...props.attrs}
-        title={props.title ?? props.label}
-        aria-label={props.ariaLabel}
-        aria-expanded={props.open ? "true" : "false"}
-        data-drop-target={props.dropTarget ? "" : undefined}
-        onClick={() => props.onOpenChange(!props.open)}
-        onDragOver={(event) => props.onDragOver?.(event)}
-        onDragLeave={(event) => props.onDragLeave?.(event)}
-        onDrop={(event) => props.onDrop?.(event)}
-      >
-        <Icon
-          icon={ChevronRight}
-          size={13}
-          class={props.open ? "folder-chevron open" : "folder-chevron"}
-        />
-        <Icon icon={props.icon} size={14} class="row-icon" />
-        <span class="row-label">{props.label}</span>
-        <Show when={props.count !== undefined}>
-          <span class="row-meta">{props.count}</span>
+      <div class="folder-head">
+        <button
+          type="button"
+          class="row folder-row"
+          {...props.attrs}
+          title={props.title ?? props.label}
+          aria-label={props.ariaLabel}
+          aria-expanded={props.open ? "true" : "false"}
+          data-drop-target={props.dropTarget ? "" : undefined}
+          onClick={() => props.onOpenChange(!props.open)}
+          onDragOver={(event) => props.onDragOver?.(event)}
+          onDragLeave={(event) => props.onDragLeave?.(event)}
+          onDrop={(event) => props.onDrop?.(event)}
+        >
+          <Icon
+            icon={ChevronRight}
+            size={13}
+            class={props.open ? "folder-chevron open" : "folder-chevron"}
+          />
+          <Icon icon={props.icon} size={14} class="row-icon" />
+          <span class="row-label">{props.label}</span>
+          <Show when={props.count !== undefined}>
+            <span class="row-meta">{props.count}</span>
+          </Show>
+        </button>
+        <Show when={props.action}>
+          {(action) => (
+            <button
+              type="button"
+              class="folder-action"
+              aria-label={action().label}
+              title={action().label}
+              onClick={() => action().onClick()}
+            >
+              <Icon icon={Plus} size={13} />
+            </button>
+          )}
         </Show>
-      </button>
+      </div>
       <Show when={props.open}>
         <div class="folder-body" role="group" aria-label={props.label}>
           {props.children}
@@ -137,6 +155,10 @@ function TagTreeBranch(props: {
       onOpenChange={(open) => state.toggleTree(key(), open)}
       icon={look().icon}
       label={look().label}
+      action={{
+        label: `New note in ${look().label}`,
+        onClick: () => state.newNoteIn(props.expression, props.node),
+      }}
       attrs={{
         "data-sidebar-tree-branch": key(),
         "data-sidebar-tree-query": props.expression,

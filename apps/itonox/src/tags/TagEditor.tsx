@@ -1,10 +1,14 @@
 /** @jsxImportSource @solidjs/web */
 import { Check } from "lucide";
-import { For, Show } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 import { useApp } from "../app/context";
+import { parseTags } from "../notes";
 import { tagIcons, type Category } from "../sidebarModel";
+import { oneNoteParents } from "../tagParents";
+import { normalizeTag } from "../tagQuery";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
+import { fieldInput } from "../ui/styles";
 import { splitDataTag } from "./dataTags";
 import { TagColorPicker } from "./TagMenu";
 
@@ -98,6 +102,51 @@ export function TagEditor(props: { tag: Category }) {
           value={props.tag.folder}
           onPick={(folder) => app.setTagAppearance(props.tag.tag, { folder })}
         />
+      <ParentsRow tag={props.tag} />
     </>
+  );
+}
+
+/**
+ * Parent tags: where this tag nests in OneNote and tree queries. OneNote
+ * sync adds the notebook and section group of synced sections on its own.
+ */
+function ParentsRow(props: { tag: Category }) {
+  const app = useApp();
+  const synced = createMemo(
+    () =>
+      oneNoteParents(app.notes().map((note) => note.oneNote)).get(
+        normalizeTag(props.tag.tag),
+      ) ?? [],
+  );
+  function save(value: string) {
+    const own = normalizeTag(props.tag.tag);
+    const parents = parseTags(value).filter((tag) => tag !== own);
+    app.setTagAppearance(props.tag.tag, {
+      parents: parents.length ? parents : undefined,
+    });
+  }
+  return (
+    <label class="flex flex-col gap-1.5 rounded-sm px-3 py-2.5 inset-ring inset-ring-border">
+      <span class="m-0 text-[13px] font-medium">Parent tags</span>
+      <span class="m-0 text-xs text-surface-muted">
+        Nest this tag under these tags in tree queries, like a section in a
+        notebook. A note sits under the parent it also carries. Separate with
+        commas.
+        <Show when={synced().length}>
+          {" "}From OneNote: {synced().join(", ")}.
+        </Show>
+      </span>
+      <input
+        class={fieldInput}
+        value={(props.tag.parents ?? []).join(", ")}
+        placeholder={synced().length ? synced().join(", ") : "e.g. projects"}
+        spellcheck={false}
+        onChange={(event) => save(event.currentTarget.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") event.currentTarget.blur();
+        }}
+      />
+    </label>
   );
 }

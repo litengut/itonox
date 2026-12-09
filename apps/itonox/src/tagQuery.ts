@@ -107,3 +107,22 @@ export function parseTagQuery(value: string) {
     };
   }
 }
+
+/**
+ * Tags a new note needs to match `expression`: `base` plus the fewest query
+ * terms that make it match. Falls back to `base` when no choice of terms can
+ * (say, a query only of negations already excluded by `base`).
+ */
+export function tagsMatching(expression: string, base: readonly string[]) {
+  const { match, terms } = parseTagQuery(expression);
+  const start = [...new Set(base.map(normalizeTag))];
+  if (!match) return start;
+  const extra = [...terms].filter((term) => !start.includes(term)).slice(0, 10);
+  let best: string[] | null = null;
+  for (let mask = 0; mask < 1 << extra.length; mask++) {
+    const picked = extra.filter((_, index) => mask & (1 << index));
+    if (best && picked.length >= best.length) continue;
+    if (match(new Set([...start, ...picked]))) best = picked;
+  }
+  return [...start, ...(best ?? [])];
+}

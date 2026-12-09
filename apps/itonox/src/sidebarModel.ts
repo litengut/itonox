@@ -90,6 +90,11 @@ export type Category = {
    * automatic: the tree decides from how the tag overlaps with others.
    */
   folder?: boolean;
+  /**
+   * Tags this one nests under in tree queries, most likely first. A note
+   * with the tag sits under whichever of them it also carries.
+   */
+  parents?: string[];
 };
 export const tagPalette: TagColor[] = tagHues.flatMap((hue) =>
   tagShades.map((shade): TagColor => `${hue}-${shade}`),
