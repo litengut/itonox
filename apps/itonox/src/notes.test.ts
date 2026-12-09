@@ -80,3 +80,30 @@ test("keeps explicit filters exact and only searches current AI metadata", () =>
     searchNotes([{ ...indexed, markdown: "Changed" }], "onboadring"),
   ).toHaveLength(0);
 });
+
+import { mergeAITags, needsIndex, newNote } from "./notes";
+
+test("AI tags merge without re-adding removed suggestions", () => {
+  const note = {
+    ...newNote("markdown", "Plan"),
+    markdown: "roadmap",
+    tags: ["work"],
+    ai: { fingerprint: "x", terms: "", tags: ["planning"] },
+  };
+  expect(
+    mergeAITags(note, ["Planning", "Roadmap", "work", "onenote/x"]),
+  ).toEqual(["work", "roadmap"]);
+});
+
+test("AI descriptions are searchable and stale notes need indexing", () => {
+  const base = newNote("canvas", "Sketch");
+  const ai = { terms: "", description: "Kubernetes cluster topology" };
+  const fresh = {
+    ...base,
+    ai: { ...ai, fingerprint: indexInput(base).fingerprint },
+  };
+  expect(needsIndex(fresh)).toBe(false);
+  expect(searchNotes([fresh], "kubernetes")).toHaveLength(1);
+  expect(needsIndex({ ...base, ai: { ...ai, fingerprint: "old" } })).toBe(true);
+  expect(needsIndex(newNote("canvas", "Empty"))).toBe(false);
+});

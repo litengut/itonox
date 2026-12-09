@@ -33,7 +33,7 @@ import {
   tagSearchName,
   type Note,
 } from "./notes";
-import { tagColors, tagIcons, tagPalette, type Category } from "./NoteSidebar";
+import { tagColors, tagIcons, tagPalette, type Category } from "./sidebarModel";
 
 function tagHighlightColor(name: string) {
   let hash = 0;
@@ -50,7 +50,7 @@ const commandGroups = [
   "Canvas",
   "Workspace",
   "Tags",
-  "Codex",
+  "Claude",
   "Settings and sync",
 ] as const;
 
@@ -232,7 +232,6 @@ export function CommandPalette({
             </CommandEmpty>
           )}
           <CommandList>
-            {searching && notesGroup}
             {commandGroups.map((group) => {
               const items = matches.filter(
                 (command) => command.group === group,
@@ -271,6 +270,7 @@ export function CommandPalette({
                 </Fragment>
               );
             })}
+            {searching && notesGroup}
           </CommandList>
         </Command>
         <div className="palette-footer">

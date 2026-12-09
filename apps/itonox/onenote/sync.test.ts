@@ -2,13 +2,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { diffSceneForOneNote } from "@itonox/onenote";
-import { newNote } from "../src/notes";
+import { newNote, type Note } from "../src/notes";
 import {
   groupFallbackElements,
   mergeDownloadedSection,
-  oneNoteTag,
+  migrateLegacyOneNoteTags,
+  oneNoteTags,
   reconcilePulledCanvas,
-  replaceOneNoteTag,
+  replaceOneNoteTags,
   stampSyncedElements,
 } from "./sync";
 import type { DownloadedSection } from "./types";
@@ -40,15 +41,65 @@ function makeSection(
 
 describe("apps/itonox/onenote/sync", () => {
   it("formats built-in nested tags and preserves user-added tags", () => {
-    expect(oneNoteTag("Work Notes", ["Q1"], "My Section")).toBe(
-      "onenote/work-notes/q1/my-section",
-    );
+    expect(oneNoteTags("Work Notes", ["Q1"], "My Section")).toEqual([
+      "onenote",
+      "work-notes",
+      "q1",
+      "my-section",
+    ]);
+    // Legacy path tags are migrated to flat per-level tags
     expect(
-      replaceOneNoteTag(
+      replaceOneNoteTags(
         ["important", "onenote/old/section", "project/alpha"],
-        "onenote/work-notes/roadmap",
+        ["onenote", "work-notes", "roadmap"],
       ),
-    ).toEqual(["important", "project/alpha", "onenote/work-notes/roadmap"]);
+    ).toEqual([
+      "important",
+      "project/alpha",
+      "onenote",
+      "work-notes",
+      "roadmap",
+    ]);
+    // Tags of the previous location are replaced, user tags stay
+    expect(
+      replaceOneNoteTags(
+        ["onenote", "old", "section", "exam"],
+        ["onenote", "new", "section"],
+        { notebookName: "Old", groupPath: [], sectionName: "Section" },
+      ),
+    ).toEqual(["exam", "onenote", "new", "section"]);
+  });
+
+  it("migrates legacy onenote path tags to flat per-level tags", () => {
+    const linked = newNote("canvas", "Linked");
+    linked.tags = ["exam", "onenote/old-path/section"];
+    linked.oneNote = {
+      siteUrl: "",
+      notebookId: "nb",
+      notebookName: "Mathe LK",
+      sectionPath: "/a.one",
+      sectionName: "EVA Aufgaben",
+      groupPath: ["Max M"],
+      pageId: "p",
+      revision: "r",
+      baselineText: {},
+      lastSyncedAt: 0,
+    } as Note["oneNote"];
+    const tagOnly = newNote("markdown", "Tag only");
+    tagOnly.tags = ["onenote/work-notes/q1/roadmap"];
+    const untouched = newNote("markdown", "Plain");
+    untouched.tags = ["personal"];
+
+    const [a, b, c] = migrateLegacyOneNoteTags([linked, tagOnly, untouched]);
+    expect(a!.tags).toEqual([
+      "exam",
+      "onenote",
+      "mathe-lk",
+      "max-m",
+      "eva-aufgaben",
+    ]);
+    expect(b!.tags).toEqual(["onenote", "work-notes", "q1", "roadmap"]);
+    expect(c).toBe(untouched);
   });
 
   it("imports pages as tagged notes, skips unchanged revisions, and handles renames without duplicating", async () => {
@@ -62,7 +113,7 @@ describe("apps/itonox/onenote/sync", () => {
     expect(first.notes.some((n) => n.id === localNote.id)).toBe(true);
 
     const imported = first.notes.find((n) => n.title === "Synthetic section")!;
-    expect(imported.tags).toEqual(["onenote/work-notes/roadmap"]);
+    expect(imported.tags).toEqual(["onenote", "work-notes", "roadmap"]);
     expect(imported.oneNote?.pageId).toBe(
       "{{e8189682-4586-499e-9d18-4880c22bddc4},1}",
     );
@@ -102,7 +153,10 @@ describe("apps/itonox/onenote/sync", () => {
     const updatedNote = renamed.notes.find((n) => n.id === imported.id)!;
     expect(updatedNote.tags).toEqual([
       "exam/physics",
-      "onenote/school-2026/physics/renamed",
+      "onenote",
+      "school-2026",
+      "physics",
+      "renamed",
     ]);
     expect(updatedNote.oneNote?.sectionName).toBe("Renamed");
   });

@@ -19,6 +19,7 @@ protocol.registerSchemesAsPrivileged([
 ]);
 
 app.setName("Itonox");
+const appIcon = path.resolve(import.meta.dirname, "../../assets/icon.png");
 const libraryUserData = app.getPath("userData");
 const devUrl = !app.isPackaged && process.env.ITONOX_DEV_URL;
 const devOrigin =
@@ -63,14 +64,14 @@ ipcMain.handle(
   "agent:run",
   async ({ sender }, request: Parameters<ItonoxBridge["agent"]>[0]) => {
     if (agentRuns.has(sender.id))
-      throw new Error("Codex already has a running request.");
+      throw new Error("Claude already has a running request.");
     const senderId = sender.id;
     const controller = new AbortController();
     const cancel = () => controller.abort();
     agentRuns.set(senderId, controller);
     sender.once("destroyed", cancel);
     try {
-      const { runAssistant } = await import("./agent");
+      const { runAssistant } = await import("./claude");
       return await runAssistant(sender, request, controller.signal);
     } catch (error) {
       if (controller.signal.aborted) return { stopped: true };
@@ -85,9 +86,13 @@ ipcMain.handle(
 ipcMain.on("agent:stop", ({ sender }) => agentRuns.get(sender.id)?.abort());
 ipcMain.handle(
   "agent:index",
-  async (_, notes: Parameters<ItonoxBridge["index"]>[0]) => {
-    const { indexNotes } = await import("./agent");
-    return indexNotes(notes);
+  async (
+    _,
+    notes: Parameters<ItonoxBridge["index"]>[0],
+    vocabulary: Parameters<ItonoxBridge["index"]>[1],
+  ) => {
+    const { indexNotes } = await import("./claude");
+    return indexNotes(notes, Array.isArray(vocabulary) ? vocabulary : []);
   },
 );
 
@@ -98,6 +103,7 @@ function open() {
     minWidth: 850,
     minHeight: 560,
     backgroundColor: "#080808",
+    icon: appIcon,
     ...(process.platform === "darwin" && {
       titleBarStyle: "hidden",
       trafficLightPosition: { x: 12, y: 9 },
@@ -138,6 +144,7 @@ function open() {
 }
 
 app.whenReady().then(() => {
+  if (process.platform === "darwin") app.dock?.setIcon(appIcon);
   const dist = path.resolve(import.meta.dirname, "../renderer");
   protocol.handle("itonox", (request) => {
     const url = new URL(request.url);

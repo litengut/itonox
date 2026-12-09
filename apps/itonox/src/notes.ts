@@ -4,13 +4,35 @@ import type { OneNoteLink } from "../onenote/types";
 
 import { indexSearchText, scoreSearchTerm, searchTerms } from "./fuzzySearch";
 
+export type AgentStep = {
+  id: string;
+  kind: "tool" | "reasoning" | "plan" | "command" | "error";
+  label: string;
+  detail?: string;
+  status: "running" | "done" | "failed";
+  items?: { text: string; completed: boolean }[];
+};
+
 export type ChatMessage = {
   role: "You" | "Codex" | "Status";
   text: string;
   createdAt?: number;
   elapsedMs?: number;
+  /** Legacy step labels from before streamed steps. */
   actions?: string[];
+  steps?: AgentStep[];
+  tokens?: number;
   attachmentNames?: string[];
+};
+
+export type NoteAI = {
+  fingerprint: string;
+  terms: string;
+  summary?: string;
+  description?: string;
+  /** Tags the indexer suggested; removed ones are not re-added. */
+  tags?: string[];
+  indexedAt?: number;
 };
 
 export type Note = {
@@ -24,8 +46,19 @@ export type Note = {
   elements: readonly ExcalidrawElement[];
   files: BinaryFiles;
   conversation?: { threadId?: string; messages: ChatMessage[] };
-  ai?: { fingerprint: string; terms: string; summary?: string };
+  ai?: NoteAI;
   oneNote?: OneNoteLink;
+};
+
+export const activityTabId = "itonox:ai-activity";
+export const activityTab: Note = {
+  id: activityTabId,
+  title: "AI activity",
+  kind: "markdown",
+  updated: 0,
+  markdown: "",
+  elements: [],
+  files: {},
 };
 
 export function newNote(kind: Note["kind"], title: string): Note {
@@ -101,10 +134,51 @@ export function indexInput(note: Note) {
   };
 }
 
+/** True for placeholder titles that AI may replace. */
+export function isUntitled(title: string) {
+  return !title.trim() || /^untitled( (canvas|note))?( \d+)?$/i.test(title.trim());
+}
+
+export function cleanTitle(value: string) {
+  return value
+    .replace(/^["'“”\s#]+|["'“”.\s]+$/g, "")
+    .replace(/\s+/g, " ")
+    .slice(0, 80);
+}
+
 export function noteSummary(note: Note) {
   return note.ai?.fingerprint === indexInput(note).fingerprint
     ? note.ai.summary
     : undefined;
+}
+
+/** AI description; kept while stale so cards do not flicker during edits. */
+export function noteDescription(note: Note) {
+  return note.ai?.description || note.ai?.summary || undefined;
+}
+
+export function needsIndex(note: Note) {
+  const input = indexInput(note);
+  if (!input.body.trim() && !note.ai) return false;
+  return (
+    note.ai?.fingerprint !== input.fingerprint ||
+    note.ai.description === undefined
+  );
+}
+
+/** Merge AI-suggested tags, skipping ones the user already removed. */
+export function mergeAITags(note: Note, suggested: string[]) {
+  const previous = new Set(note.ai?.tags ?? []);
+  const current = note.tags ?? [];
+  const have = new Set(current.map((tag) => tag.toLowerCase()));
+  const added = parseTags(suggested.join(","))
+    .filter(
+      (tag) =>
+        tag !== "onenote" && !tag.startsWith("onenote/") && tag.length <= 40,
+    )
+    .filter((tag) => !previous.has(tag) && !have.has(tag))
+    .slice(0, 4);
+  return added.length ? [...current, ...added] : current;
 }
 
 export function parseTags(value: string) {
@@ -152,7 +226,7 @@ function indexNote(note: Note) {
     tags: indexSearchText((note.tags ?? []).join("\n")),
     ai: indexSearchText(
       ai && ai.fingerprint === fingerprint(note.title, body)
-        ? [ai.terms, ai.summary].filter(Boolean).join("\n")
+        ? [ai.description, ai.terms, ai.summary].filter(Boolean).join("\n")
         : "",
     ),
   };
@@ -207,7 +281,7 @@ export function searchNotes(notes: Note[], query: string) {
                 titleScore ? titleScore * 10 + 4 : 0,
                 scoreSearchTerm(index.tags, term) * 10,
                 scoreSearchTerm(index.body, term) * 10,
-                scoreSearchTerm(index.ai, term) * 10,
+                scoreSearchTerm(index.ai, term) * 8,
               );
         if (!termScore) return [];
         score += termScore;

@@ -27,7 +27,7 @@ test("the prompt exposes its controls and submits agent-edited text with Enter",
   }
 
   render(<Composer />);
-  const prompt = screen.getByRole("textbox", { name: "Prompt Codex" });
+  const prompt = screen.getByRole("textbox", { name: "Prompt Claude" });
   // jsdom 22 reports a missing textarea maxlength as 0.
   Object.defineProperty(prompt, "maxLength", { value: -1 });
   const entries = agent.snapshot().filter((entry) => !entry.offPage);
@@ -36,22 +36,24 @@ test("the prompt exposes its controls and submits agent-edited text with Enter",
   }
   expect(entries.map((entry) => entry.label)).toEqual(
     expect.arrayContaining([
-      "Prompt Codex",
-      "Reasoning effort",
+      "Prompt Claude",
       "Prompt attachments",
-      "Send to Codex",
+      "Send to Claude",
     ]),
   );
   expect(
-    screen.getByRole("button", { name: "Attach text files" }),
+    screen.getByRole("button", { name: "Model and reasoning" }),
+  ).toHaveTextContent("Opus 5.5Medium");
+  expect(
+    screen.getByRole("button", { name: "Attach files" }),
   ).toBeEnabled();
-  expect(screen.getByRole("button", { name: "Send to Codex" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Send to Claude" })).toBeDisabled();
 
   await act(async () => {
     const result = await agent.act({
       steps: [
         {
-          ref: "Prompt Codex",
+          ref: "Prompt Claude",
           action: "setValue",
           args: ["Summarize this note"],
         },
@@ -71,6 +73,7 @@ test("the prompt exposes its controls and submits agent-edited text with Enter",
   expect(onSend).toHaveBeenCalledWith({
     text: "Summarize this note",
     effort: "",
+    model: "claude-opus-5-5",
     attachments: [],
   });
 });

@@ -25,9 +25,9 @@ import type { Note } from "../src/notes";
 import {
   groupFallbackElements,
   mergeDownloadedSection,
-  oneNoteTag,
+  oneNoteTags,
   pushNoteToOneNote,
-  replaceOneNoteTag,
+  replaceOneNoteTags,
   stampSyncedElements,
   svgToHighDpiPng,
 } from "./sync";
@@ -295,7 +295,7 @@ export async function uploadNoteToOneNoteSection(
         y: img.y + offsetY,
       })),
     });
-    const managedTag = oneNoteTag(
+    const managedTags = oneNoteTags(
       section.notebookName,
       section.groupPath,
       section.sectionName,
@@ -321,7 +321,7 @@ export async function uploadNoteToOneNoteSection(
     return {
       ...note,
       elements: stamped.elements,
-      tags: replaceOneNoteTag(note.tags, managedTag),
+      tags: replaceOneNoteTags(note.tags, managedTags, note.oneNote),
       oneNote: {
         ...section,
         pageId: res.pageId,
