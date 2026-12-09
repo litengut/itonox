@@ -32,8 +32,6 @@ export type IndexEntry = {
 };
 
 export interface ItonoxBridge {
-  /** Git branch of the running checkout; unset in packaged builds. */
-  branch?: string;
   load: () => Promise<Note[]>;
   save: (notes: Note[]) => Promise<void>;
   saveChanges: (changes: NoteChanges) => Promise<void>;

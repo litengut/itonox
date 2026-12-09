@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { defineConfig } from "vite";
@@ -24,8 +25,27 @@ const alias = ["common", "element", "excalidraw", "math", "utils"].flatMap(
   },
 );
 
+/** The checked-out branch, or the short commit when HEAD is detached. */
+function gitBranch() {
+  const git = (...args: string[]) =>
+    execFileSync("git", args, {
+      cwd: __dirname,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  try {
+    const branch = git("rev-parse", "--abbrev-ref", "HEAD");
+    return branch === "HEAD" ? git("rev-parse", "--short", "HEAD") : branch;
+  } catch {
+    return "";
+  }
+}
+
 export default defineConfig({
   base: "./",
+  define: {
+    "import.meta.env.VITE_ITONOX_BRANCH": JSON.stringify(gitBranch()),
+  },
   plugins: [
     react(),
     {

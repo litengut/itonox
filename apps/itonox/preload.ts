@@ -2,10 +2,7 @@ import { contextBridge, ipcRenderer } from "electron";
 import type { ItonoxBridge } from "./bridge";
 import type { OneNoteSignInStatus } from "./onenote/types";
 
-const appInfo: { branch?: string } = ipcRenderer.sendSync("app:info") ?? {};
-
 const bridge: ItonoxBridge = {
-  branch: typeof appInfo.branch === "string" ? appInfo.branch : undefined,
   load: () => ipcRenderer.invoke("notes:load"),
   save: (notes) => ipcRenderer.invoke("notes:save", notes),
   saveChanges: (changes) => ipcRenderer.invoke("notes:save-changes", changes),

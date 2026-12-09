@@ -1,5 +1,6 @@
 import { FileInput, createFileInputController } from "@ui-sdk/react/file-input";
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { appBranch } from "./branch";
 import {
   Dialog,
   DialogClose,
@@ -139,7 +140,7 @@ type Form = {
   cancel?: () => void;
 };
 const isMac = navigator.platform.startsWith("Mac");
-const appBranch = window.itonox?.branch;
+const appTitle = appBranch ? `Itonox (${appBranch})` : "Itonox";
 const autoIndexKey = "itonox-auto-index";
 const indexLogKey = "itonox-index-log";
 type IndexLogEntry = {
@@ -448,8 +449,7 @@ export function App() {
   }, [categories]);
   const title = note?.title;
   useEffect(() => {
-    const app = appBranch ? `Itonox — ${appBranch}` : "Itonox";
-    document.title = title ? `${title} — ${app}` : app;
+    document.title = [title, appTitle].filter(Boolean).join(" — ");
   }, [title]);
   const overviewResults = useMemo(
     () => searchNotes(notes, filter),
@@ -1901,7 +1901,6 @@ export function App() {
           sidebar={
             <NoteSidebar
               macTitlebar={isMac}
-              branch={appBranch}
               onCollapse={() => setShowSidebar(false)}
               onReveal={() => setShowSidebar(true)}
               onRenameQuery={(name, rename) =>

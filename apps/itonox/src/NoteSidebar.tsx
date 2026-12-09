@@ -18,6 +18,7 @@ import {
   Folder,
   GitBranch,
   LayoutGrid,
+  NotebookPen,
   Plus,
   PenLine,
   PanelLeftClose,
@@ -25,6 +26,7 @@ import {
   Search,
   X,
 } from "lucide-react";
+import { appBranch } from "./branch";
 import { Button, buttonVariants } from "./components/ui/button";
 import { Kbd } from "./components/ui/kbd";
 import { Input } from "./components/ui/input";
@@ -97,8 +99,6 @@ type Props = {
   onRenameQuery: (name: string, rename: (name: string) => void) => void;
   collapsed: boolean;
   macTitlebar?: boolean;
-  /** Git branch shown in the title bar of development builds. */
-  branch?: string;
   onCollapse: () => void;
   tabs: Note[];
   previewTabId: string | null;
@@ -391,7 +391,6 @@ export function NoteSidebar({
   onRenameQuery,
   collapsed,
   macTitlebar,
-  branch,
   onCollapse,
   tabs,
   previewTabId,
@@ -685,12 +684,23 @@ export function NoteSidebar({
       >
         {macTitlebar && (
           <div className="note-sidebar-titlebar">
-            {branch && !collapsed && (
-              <span className="note-sidebar-branch" title={`Branch ${branch}`}>
-                <GitBranch size={11} aria-hidden="true" />
-                <span>{branch}</span>
+            <div
+              className="app-brand"
+              aria-label={appBranch ? `Itonox, branch ${appBranch}` : "Itonox"}
+            >
+              <span className="app-brand-icon">
+                <NotebookPen aria-hidden="true" />
               </span>
-            )}
+              <span className="app-brand-text">
+                <span className="app-brand-name">Itonox</span>
+                {appBranch && (
+                  <span className="app-brand-branch">
+                    <GitBranch aria-hidden="true" />
+                    <span>{appBranch}</span>
+                  </span>
+                )}
+              </span>
+            </div>
           </div>
         )}
         <div className="note-sidebar-toggle-row">

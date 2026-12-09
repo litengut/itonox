@@ -69,9 +69,6 @@ if (branchProfile !== profileBase && !existsSync(branchProfile)) {
 if (branchProfile !== app.getPath("userData")) {
   app.setPath("userData", branchProfile);
 }
-ipcMain.on("app:info", (event) => {
-  event.returnValue = { branch };
-});
 const library = createLibrary(libraryUserData);
 let operations = Promise.resolve();
 function queue<T>(operation: () => Promise<T>) {
@@ -149,10 +146,10 @@ function open() {
     minHeight: 560,
     backgroundColor: "#080808",
     icon: appIcon,
-    title: branch ? `Itonox — ${branch}` : "Itonox",
+    title: branch ? `Itonox (${branch})` : "Itonox",
     ...(process.platform === "darwin" && {
       titleBarStyle: "hidden",
-      trafficLightPosition: { x: 12, y: 9 },
+      trafficLightPosition: { x: 12, y: 16 },
     }),
     webPreferences: {
       preload: path.join(import.meta.dirname, "preload.cjs"),
