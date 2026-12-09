@@ -147,7 +147,7 @@ export function PromptInput({
       }}
     >
       <InputGroup
-        className="codex-composer"
+        className="claude-composer"
         data-dragging={dragging || undefined}
         onDragOver={(event) => {
           if (running || !event.dataTransfer.types.includes("Files")) return;
@@ -268,7 +268,7 @@ export function PromptInput({
               type="button"
               size="icon-sm"
               variant="secondary"
-              className="codex-composer-action"
+              className="claude-composer-action"
               aria-label="Stop request"
               title="Stop request"
               onClick={onStop}
@@ -280,7 +280,7 @@ export function PromptInput({
             <Button
               type="submit"
               size="icon-sm"
-              className="codex-composer-action"
+              className="claude-composer-action"
               aria-label="Send to Claude"
               title="Send to Claude · Enter"
               disabled={!canSend}

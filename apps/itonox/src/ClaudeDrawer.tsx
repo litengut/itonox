@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { LucideIcon } from "lucide-react";
-import { Button, buttonVariants } from "./components/ui/button";
+import { Button } from "./components/ui/button";
 import { PromptInput } from "./components/ui/prompt-input";
 import type { PromptSubmission } from "./components/ui/prompt-input";
 import { Badge } from "./components/ui/badge";
@@ -270,7 +270,7 @@ function ChatMarkdown({ text }: { text: string }) {
   );
 }
 
-export function CodexDrawer({
+export function ClaudeDrawer({
   note,
   draft,
   onDraft,
@@ -391,15 +391,15 @@ export function CodexDrawer({
               >
                 {!messages.length && (
                   <section
-                    className="codex-starters"
+                    className="claude-starters"
                     aria-label="Suggested prompts"
                   >
                     <h3>
                       What should we do with this{" "}
                       {note.kind === "canvas" ? "canvas" : "note"}?
                     </h3>
-                    <div className="codex-context" title={note.title}>
-                      <span className="codex-context-icon" aria-hidden="true">
+                    <div className="claude-context" title={note.title}>
+                      <span className="claude-context-icon" aria-hidden="true">
                         {note.kind === "canvas" ? (
                           <PenLine size={14} />
                         ) : (
@@ -408,12 +408,12 @@ export function CodexDrawer({
                       </span>
                       <div className="min-w-0 flex-1">
                         <div className="truncate font-medium">{note.title}</div>
-                        <div className="codex-context-description">
+                        <div className="claude-context-description">
                           {description ??
                             "Claude can read, search, and edit your notes."}
                         </div>
                         {!!note.tags?.length && (
-                          <div className="codex-context-tags">
+                          <div className="claude-context-tags">
                             {note.tags.slice(0, 6).map((tag) => (
                               <span key={tag}>#{tag}</span>
                             ))}
@@ -421,11 +421,11 @@ export function CodexDrawer({
                         )}
                       </div>
                     </div>
-                    <div className="codex-suggestions">
+                    <div className="claude-suggestions">
                       {suggestions.map(([Icon, label, prompt]) => (
                         <Button
                           variant="outline"
-                          className="codex-suggestion"
+                          className="claude-suggestion"
                           key={label}
                           disabled={!canSend}
                           title={prompt}
@@ -586,7 +586,7 @@ export function CodexDrawer({
           </MessageScroller>
         </MessageScrollerProvider>
       </SidebarContent>
-      <SidebarFooter className="codex-footer">
+      <SidebarFooter className="claude-footer">
         <span className="sr-only" role="status">
           {running
             ? stopping

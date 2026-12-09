@@ -14,6 +14,7 @@ export type AgentStep = {
 };
 
 export type ChatMessage = {
+  /** "Codex" is the assistant role kept from saved conversations. */
   role: "You" | "Codex" | "Status";
   text: string;
   createdAt?: number;

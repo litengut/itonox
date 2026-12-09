@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
-import { CodexDrawer } from "./CodexDrawer";
+import { ClaudeDrawer } from "./ClaudeDrawer";
 import type { Note } from "./notes";
 
 const note: Note = {
@@ -29,7 +29,7 @@ function drawerProps() {
 
 test("suggestions send a prompt for the active note", () => {
   const props = drawerProps();
-  render(<CodexDrawer {...props} />);
+  render(<ClaudeDrawer {...props} />);
   const sidebar = screen.getByRole("complementary", { name: "Claude sidebar" });
   expect(within(sidebar).getAllByText(note.title).length).toBeGreaterThan(0);
   fireEvent.click(
@@ -45,7 +45,7 @@ test("suggestions send a prompt for the active note", () => {
 test("live steps and streamed text render while Claude works", () => {
   const props = drawerProps();
   render(
-    <CodexDrawer
+    <ClaudeDrawer
       {...props}
       note={{
         ...note,
@@ -79,14 +79,14 @@ test("live steps and streamed text render while Claude works", () => {
 test("new chat clears the conversation and errors offer retry", () => {
   const props = { ...drawerProps(), onNewChat: vi.fn() };
   render(
-    <CodexDrawer
+    <ClaudeDrawer
       {...props}
       note={{
         ...note,
         conversation: {
           messages: [
             { role: "You", text: "Draw a flowchart" },
-            { role: "Status", text: "Codex timed out." },
+            { role: "Status", text: "Claude timed out." },
           ],
         },
       }}

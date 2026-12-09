@@ -106,7 +106,7 @@ import {
   activityTabId,
 } from "./notes";
 import type { AgentStep, ChatMessage, Note } from "./notes";
-import { CodexDrawer } from "./CodexDrawer";
+import { ClaudeDrawer } from "./ClaudeDrawer";
 import { loadModel, promptModels } from "./components/ui/models";
 import type { PromptSubmission } from "./components/ui/prompt-input";
 import { DrawingPreview } from "./DrawingPreview";
@@ -363,8 +363,8 @@ export function App() {
   const [palette, setPalette] = useState(false);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("");
-  const [showCodex, setShowCodex] = useState(false);
-  const codexToggle = useRef<HTMLButtonElement>(null);
+  const [showClaude, setShowClaude] = useState(false);
+  const claudeToggle = useRef<HTMLButtonElement>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [runningNote, setRunningNote] = useState<string | null>(null);
   const [liveTurn, setLiveTurn] = useState<LiveTurn | null>(null);
@@ -514,7 +514,7 @@ export function App() {
             }
           : { ...state, preview: id };
       });
-    else setShowCodex(false);
+    else setShowClaude(false);
     if (currentActive.current !== id) {
       api.current = null;
       setMarkdownPreview(false);
@@ -1625,10 +1625,10 @@ export function App() {
       },
       {
         group: "Claude",
-        label: showCodex ? "Hide Claude" : "Show Claude",
+        label: showClaude ? "Hide Claude" : "Show Claude",
         icon: Sparkles,
         shortcut: "Shift+J",
-        run: () => setShowCodex(!showCodex),
+        run: () => setShowClaude(!showClaude),
       },
       {
         group: "Current note",
@@ -1642,7 +1642,7 @@ export function App() {
         icon: Sparkles,
         run: () => {
           newChat(note.id);
-          setShowCodex(true);
+          setShowClaude(true);
         },
       },
       {
@@ -1878,14 +1878,14 @@ export function App() {
   const agentToggle = (
     <Button
       type="button"
-      variant={showCodex ? "secondary" : "ghost"}
+      variant={showClaude ? "secondary" : "ghost"}
       size="icon-sm"
-      ref={codexToggle}
+      ref={claudeToggle}
       className="agent-panel-toggle"
       aria-label="Toggle Claude"
-      aria-pressed={showCodex}
+      aria-pressed={showClaude}
       title={`Toggle Claude (${shortcutLabel("Shift+J")})`}
-      onClick={() => setShowCodex(!showCodex)}
+      onClick={() => setShowClaude(!showClaude)}
     >
       <Sparkles size={16} />
     </Button>
@@ -2552,8 +2552,8 @@ export function App() {
             )}
           </main>
 
-          {showCodex && note && (
-            <CodexDrawer
+          {showClaude && note && (
+            <ClaudeDrawer
               key={note.id}
               note={note}
               draft={drafts[note.id] ?? ""}
@@ -2562,8 +2562,8 @@ export function App() {
               }
               onSend={(submission) => void send(submission)}
               onClose={() => {
-                setShowCodex(false);
-                codexToggle.current?.focus({ preventScroll: true });
+                setShowClaude(false);
+                claudeToggle.current?.focus({ preventScroll: true });
               }}
               onStop={() => {
                 setStopping(true);
@@ -2641,7 +2641,7 @@ export function App() {
               <DialogTitle>Git sync</DialogTitle>
               <DialogDescription>
                 Use a dedicated Git branch. Sync sends your note files,
-                including embedded files and saved Codex conversations, to this
+                including embedded files and saved Claude conversations, to this
                 remote.
               </DialogDescription>
             </DialogHeader>

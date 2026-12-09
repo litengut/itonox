@@ -11,26 +11,18 @@ import {
 import {
   Sparkles,
   BookOpen,
-  Briefcase,
-  CalendarDays,
   Check,
   Bookmark,
   ChevronRight,
-  CodeXml,
-  Flag,
   FileText,
   Folder,
   GitBranch,
-  Heart,
   LayoutGrid,
-  Lightbulb,
   Plus,
   PenLine,
   PanelLeftClose,
   PanelLeftOpen,
   Search,
-  Star,
-  Tag,
   X,
 } from "lucide-react";
 import { Button, buttonVariants } from "./components/ui/button";
@@ -53,7 +45,6 @@ import { rankSearchItems, searchTerms } from "./fuzzySearch";
 import type { OneNoteSectionTarget } from "../onenote/types";
 import type { Note } from "./notes";
 import {
-  creationDateTag,
   normalizeTag,
   noteTags,
   parseTagQuery,
@@ -62,7 +53,6 @@ import {
 import {
   buildOneNoteTree,
   iconPalette,
-  loadTagIcon,
   tagColors,
   tagIcons,
   tagPalette,

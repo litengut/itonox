@@ -442,8 +442,6 @@
 
 .assistant {
   --sidebar-width: clamp(19rem, 34vw, 30rem);
-  --codex-accent: light-dark(#4338a3, #c0b9ff);
-  --codex-tint: light-dark(#eeecff, #302a4d);
   flex-shrink: 0;
   max-width: 55%;
   min-width: 0;
@@ -452,38 +450,21 @@
   border-left: 1px solid var(--sidebar-border);
 }
 
-.assistant .codex-header {
-  @apply shrink-0 gap-3 border-b border-sidebar-border px-4 pt-3 pb-3.5;
-}
-
-.codex-heading,
-.codex-heading h2 {
-  @apply m-0 flex items-center gap-2.5;
-}
-
-.codex-heading {
-  justify-content: space-between;
-}
-
-.codex-heading h2 {
-  @apply text-sm font-semibold;
-}
-
-.codex-context {
+.claude-context {
   @apply flex min-w-0 items-start gap-2.5 rounded-lg border border-sidebar-border bg-background px-2.5 py-2 text-sm;
 }
 
-.codex-context-icon {
+.claude-context-icon {
   @apply grid size-7 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground;
 }
 
-.codex-context-description {
+.claude-context-description {
   @apply line-clamp-2 text-xs leading-snug text-muted-foreground;
 }
 
-.codex-context-tags {
+.claude-context-tags {
   @apply mt-1 flex flex-wrap gap-x-1.5 text-[11px];
-  color: var(--codex-accent);
+  color: var(--claude-accent);
 }
 
 .index-progress {
@@ -701,7 +682,7 @@
 }
 
 .agent-step[data-status="running"] .agent-step-icon {
-  color: var(--codex-accent);
+  color: var(--claude-accent);
 }
 
 .agent-step[data-status="failed"] {
@@ -753,16 +734,6 @@ button.agent-step-label[aria-expanded="true"] svg {
   @apply grid gap-2 border-t border-sidebar-border pt-3;
 }
 
-.chat-live .codex-run-dot {
-  animation: codex-pulse 1.2s ease-in-out infinite;
-}
-
-@keyframes codex-pulse {
-  50% {
-    opacity: 0.3;
-  }
-}
-
 .chat-footer {
   @apply flex items-center gap-1 px-0 text-xs text-muted-foreground;
 }
@@ -806,28 +777,28 @@ button.agent-step-label[aria-expanded="true"] svg {
   @apply justify-center py-5;
 }
 
-.codex-starters {
+.claude-starters {
   @apply mx-auto w-full max-w-80;
 }
 
-.codex-starters h3 {
+.claude-starters h3 {
   @apply m-0 text-xl leading-tight font-semibold tracking-tight;
 }
 
-.codex-starters p {
+.claude-starters p {
   @apply mt-2 mb-4 text-sm leading-relaxed text-muted-foreground;
 }
 
-.codex-suggestions {
+.claude-suggestions {
   @apply grid grid-cols-2 gap-2;
 }
 
-.codex-suggestions .codex-suggestion {
+.claude-suggestions .claude-suggestion {
   @apply h-auto min-h-10 justify-start gap-2.5 px-3 py-2 text-start whitespace-normal;
 }
 
-.codex-suggestion > svg:first-child {
-  color: var(--codex-accent);
+.claude-suggestion > svg:first-child {
+  color: var(--claude-accent);
 }
 
 
@@ -852,7 +823,7 @@ button.agent-step-label[aria-expanded="true"] svg {
 
 .chat-speaker {
   @apply text-xs font-semibold;
-  color: var(--codex-accent);
+  color: var(--claude-accent);
 }
 
 .chat-message [data-slot="bubble"] {
@@ -860,7 +831,7 @@ button.agent-step-label[aria-expanded="true"] svg {
 }
 
 .chat-message [data-slot="bubble-content"] {
-  background: var(--codex-tint);
+  background: var(--claude-tint);
   border-end-end-radius: 0.25rem;
 }
 
@@ -927,35 +898,26 @@ button.agent-step-label[aria-expanded="true"] svg {
   @apply truncate;
 }
 
-.assistant .codex-footer {
+.assistant .claude-footer {
   @apply shrink-0 gap-2 border-t border-sidebar-border px-4 pt-2.5 pb-3;
-}
-
-.codex-run {
-  @apply rounded-lg border border-sidebar-border bg-background px-2.5 py-2 text-xs;
-}
-
-.codex-run-dot {
-  @apply size-2 shrink-0 rounded-full;
-  background: var(--codex-accent);
 }
 
 .chat-progress time {
   @apply ms-auto text-muted-foreground;
 }
 
-.composer .codex-composer {
+.composer .claude-composer {
   @apply rounded-xl bg-background;
 }
 
-.composer .codex-composer-action {
+.composer .claude-composer-action {
   @apply ms-auto;
-  background: var(--codex-accent);
+  background: var(--claude-accent);
   color: light-dark(#fff, #201a38);
 }
 
-.composer .codex-composer-action:hover {
-  background: color-mix(in oklab, var(--codex-accent) 87%, var(--background));
+.composer .claude-composer-action:hover {
+  background: color-mix(in oklab, var(--claude-accent) 87%, var(--background));
 }
 
 .assistant .effort-trigger {
@@ -1027,8 +989,8 @@ button.agent-step-label[aria-expanded="true"] svg {
   @apply opacity-100;
 }
 
-.codex-composer[data-dragging] {
-  outline: 2px dashed var(--codex-accent);
+.claude-composer[data-dragging] {
+  outline: 2px dashed var(--claude-accent);
   outline-offset: 2px;
 }
 
@@ -1304,8 +1266,8 @@ button.agent-step-label[aria-expanded="true"] svg {
 
 /* Claude sidebar — modeled on the Claude browser extension. */
 .assistant {
-  --codex-accent: #d97757;
-  --codex-tint: light-dark(#f0eee6, #262624);
+  --claude-accent: #d97757;
+  --claude-tint: light-dark(#f0eee6, #262624);
   --claude-bg: light-dark(#faf9f5, #0b0b0b);
   --claude-surface: light-dark(#ffffff, #1f1e1d);
   --claude-line: light-dark(#e8e6dc, #2a2928);
@@ -1326,7 +1288,7 @@ button.agent-step-label[aria-expanded="true"] svg {
 }
 
 .claude-spark {
-  color: var(--codex-accent);
+  color: var(--claude-accent);
   stroke-width: 2.5;
 }
 
@@ -1363,7 +1325,7 @@ button.agent-step-label[aria-expanded="true"] svg {
 
 .assistant .chat-message [data-slot="bubble-content"] {
   @apply rounded-2xl px-4 py-2.5 text-sm leading-relaxed;
-  background: var(--codex-tint);
+  background: var(--claude-tint);
   border-end-end-radius: 1rem;
 }
 
@@ -1398,7 +1360,7 @@ button.agent-step-label[aria-expanded="true"] svg {
 
 .claude-dots i {
   @apply size-[5px] rounded-full;
-  background: var(--codex-accent);
+  background: var(--claude-accent);
   animation: claude-dot 1.2s ease-in-out infinite;
 }
 
@@ -1425,23 +1387,23 @@ button.agent-step-label[aria-expanded="true"] svg {
   @apply border-0 pt-0;
 }
 
-.assistant .codex-footer {
+.assistant .claude-footer {
   @apply gap-1.5 border-0 px-3 pt-1 pb-2;
 }
 
-.assistant .composer .codex-composer {
+.assistant .composer .claude-composer {
   @apply rounded-2xl;
   background: var(--claude-surface);
   border-color: var(--claude-line);
 }
 
-.assistant .composer .codex-composer-action {
+.assistant .composer .claude-composer-action {
   @apply rounded-lg;
   background: light-dark(#e8e6dc, #3a3937);
   color: var(--foreground);
 }
 
-.assistant .composer .codex-composer-action:not(:disabled):hover {
+.assistant .composer .claude-composer-action:not(:disabled):hover {
   background: light-dark(#dcd9cc, #4a4946);
 }
 
@@ -1449,7 +1411,7 @@ button.agent-step-label[aria-expanded="true"] svg {
   @apply ms-auto h-7 gap-1 border-0 bg-transparent px-1 text-sm text-foreground shadow-none;
 }
 
-.assistant .composer .codex-composer-action {
+.assistant .composer .claude-composer-action {
   margin-inline-start: 0;
 }
 
@@ -1463,7 +1425,7 @@ button.agent-step-label[aria-expanded="true"] svg {
   color: var(--claude-muted);
 }
 
-.assistant .codex-starters .codex-context {
+.assistant .claude-starters .claude-context {
   @apply mb-4;
 }
 

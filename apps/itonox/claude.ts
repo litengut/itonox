@@ -183,7 +183,7 @@ export async function runAssistant(
   signal.addEventListener("abort", abort);
   const timeout = setTimeout(abort, 300000);
 
-  // Sessions saved by the old Codex sidebar can't be resumed here.
+  // Sessions saved before the Claude sidebar (no session prefix) start fresh.
   const resume = threadId?.startsWith(sessionPrefix)
     ? threadId.slice(sessionPrefix.length)
     : undefined;
