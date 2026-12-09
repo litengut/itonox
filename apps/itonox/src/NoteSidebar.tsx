@@ -274,13 +274,13 @@ const oneNoteTreeStorageKey = "itonox-onenote-tree-open";
 function loadOneNoteTreeOpen(): Set<string> {
   try {
     const raw = window.localStorage.getItem(oneNoteTreeStorageKey);
-    if (!raw) return new Set<string>();
+    if (!raw) return new Set(["__onenote_root__"]);
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed)
       ? new Set(parsed.filter((v): v is string => typeof v === "string"))
-      : new Set<string>();
+      : new Set(["__onenote_root__"]);
   } catch {
-    return new Set<string>();
+    return new Set(["__onenote_root__"]);
   }
 }
 
@@ -983,35 +983,52 @@ export function NoteSidebar({
                   aria-label="OneNote notebooks"
                   data-sidebar-onenote-tree
                 >
-                  <div className="note-sidebar-heading">
-                    <h2>OneNote</h2>
-                    <span className="text-[11px] text-muted-foreground">
-                      {oneNoteCount}
-                    </span>
-                  </div>
-                  {oneNoteTree.map((node) => (
-                    <OneNoteTreeBranch
-                      key={node.key}
-                      node={node}
-                      expanded={expandedOneNote}
-                      onToggle={toggleOneNoteNode}
-                      activeId={active?.id}
-                      onOpen={onOpen}
-                      onKeepOpen={onKeepOpen}
-                      draggedTab={draggedTab}
-                      dropTarget={dropTarget}
-                      onDragOverSection={(key) =>
-                        setDropTarget(`onenote:${key}`)
-                      }
-                      onDragLeaveSection={leaveDropTarget}
-                      onDropOnSection={(section) => {
-                        if (draggedTab && onUploadToOneNote) {
-                          onUploadToOneNote(draggedTab, section);
-                        }
-                        endDrag();
-                      }}
-                    />
-                  ))}
+                  <Collapsible
+                    open={expandedOneNote.has("__onenote_root__")}
+                    onOpenChange={(value) =>
+                      toggleOneNoteNode("__onenote_root__", value)
+                    }
+                  >
+                    <CollapsibleTrigger
+                      className="note-sidebar-heading note-sidebar-heading-trigger"
+                      title="Synced OneNote notebooks"
+                    >
+                      <ChevronRight
+                        className="note-query-chevron"
+                        size={14}
+                        aria-hidden="true"
+                      />
+                      <h2>OneNote</h2>
+                      <span className="ms-auto text-[11px] text-muted-foreground">
+                        {oneNoteCount}
+                      </span>
+                    </CollapsibleTrigger>
+                    <CollapsibleContent>
+                      {oneNoteTree.map((node) => (
+                        <OneNoteTreeBranch
+                          key={node.key}
+                          node={node}
+                          expanded={expandedOneNote}
+                          onToggle={toggleOneNoteNode}
+                          activeId={active?.id}
+                          onOpen={onOpen}
+                          onKeepOpen={onKeepOpen}
+                          draggedTab={draggedTab}
+                          dropTarget={dropTarget}
+                          onDragOverSection={(key) =>
+                            setDropTarget(`onenote:${key}`)
+                          }
+                          onDragLeaveSection={leaveDropTarget}
+                          onDropOnSection={(section) => {
+                            if (draggedTab && onUploadToOneNote) {
+                              onUploadToOneNote(draggedTab, section);
+                            }
+                            endDrag();
+                          }}
+                        />
+                      ))}
+                    </CollapsibleContent>
+                  </Collapsible>
                 </section>
               )}
               {savedQueries.length > 0 && (
