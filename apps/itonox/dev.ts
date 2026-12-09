@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { createRequire } from "node:module";
+import { createServer as createNetServer } from "node:net";
 import { relative } from "node:path";
 import { createServer } from "vite";
 
@@ -7,11 +8,27 @@ const root = import.meta.dirname;
 const require = createRequire(import.meta.url);
 const executable: string = require("electron");
 const desktop = "dist/dev-desktop";
+const host = "127.0.0.1";
+
+/**
+ * First port from `start` that nothing listens on, so several checkouts can
+ * run side by side. Probed here because Vite's own fallback hangs under Bun.
+ */
+async function freePort(start: number) {
+  for (let port = start; port < start + 50; port++) {
+    const free = await new Promise<boolean>((resolve) => {
+      const probe = createNetServer();
+      probe.once("error", () => resolve(false));
+      probe.listen(port, host, () => probe.close(() => resolve(true)));
+    });
+    if (free) return port;
+  }
+  throw new Error(`No free development port from ${start}.`);
+}
+
 const server = await createServer({
   root,
-  // Not strict: when another checkout already serves 5173, take the next free
-  // port so several branches can run side by side.
-  server: { host: "127.0.0.1", port: 5173, strictPort: false, cors: false },
+  server: { host, port: await freePort(5173), strictPort: true, cors: false },
 });
 
 let electron: ChildProcess | undefined;
