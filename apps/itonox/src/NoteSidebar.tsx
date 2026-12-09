@@ -69,6 +69,7 @@ import {
   type Category,
 } from "./sidebarModel";
 import { TagColorPicker, TagMenuItems, type TagAppearance } from "./TagMenu";
+import { useLastOpened, useToday } from "./timeTags";
 
 const savedQueriesKey = "itonox-sidebar-queries";
 
@@ -588,18 +589,25 @@ export function NoteSidebar({
   }, [savedQueries]);
 
   const { match, error } = useMemo(() => parseTagQuery(query), [query]);
-  const indexedNotes = useMemo(() => {
-    const sorted = [...notes].sort((a, b) => b.updated - a.updated);
-    const structure = structuralTags(sorted);
-    return sorted.map((item, index) => {
-      const order = [...new Set(noteTags(item).map(normalizeTag))];
-      return {
-        item,
-        structure: structure(index, order),
-        tags: new Set(order),
-      };
-    });
-  }, [notes]);
+  const lastOpened = useLastOpened();
+  const today = useToday();
+  const indexedNotes = useMemo(
+    () => {
+      const sorted = [...notes].sort((a, b) => b.updated - a.updated);
+      const structure = structuralTags(sorted);
+      return sorted.map((item, index) => {
+        const order = [...new Set(noteTags(item).map(normalizeTag))];
+        return {
+          item,
+          structure: structure(index, order),
+          tags: new Set(order),
+        };
+      });
+    },
+    // Time tags depend on when notes were opened and on today's date.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [notes, lastOpened, today],
+  );
   const results = useMemo(
     () => (match ? indexedNotes.filter(({ tags }) => match(tags)) : []),
     [indexedNotes, match],

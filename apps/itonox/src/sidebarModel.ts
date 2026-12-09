@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import type { Note } from "./notes";
 import { creationDateTag, normalizeTag, noteTags } from "./tagQuery";
+import { isTimeTag } from "./timeTags";
 
 /** Every Tailwind CSS color, in the order of https://tailwindcss.com/docs/colors. */
 export const tagHues = [
@@ -145,7 +146,12 @@ export function sidebarTags(notes: Note[], saved: Category[]): Category[] {
     saved.map((item) => [normalizeTag(item.tag), item]),
   );
   for (const [key, item] of appearance) {
-    if (key !== "/dates" && key === item.tag.toLowerCase() && !dates.has(key)) {
+    if (
+      key !== "/dates" &&
+      key === item.tag.toLowerCase() &&
+      !dates.has(key) &&
+      !isTimeTag(key)
+    ) {
       tags.set(key, item);
     }
   }
@@ -153,7 +159,7 @@ export function sidebarTags(notes: Note[], saved: Category[]): Category[] {
     for (const tag of noteTags(note)) {
       const key = normalizeTag(tag);
       if (tags.has(key)) continue;
-      const automatic = dates.has(key);
+      const automatic = dates.has(key) || isTimeTag(key);
       tags.set(key, {
         color: automatic ? "slate-500" : defaultTagColor(tag),
         icon: automatic ? "Calendar" : "Tag",

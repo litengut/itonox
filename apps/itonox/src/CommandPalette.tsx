@@ -25,6 +25,7 @@ import {
   DialogTitle,
 } from "./components/ui/dialog";
 import { Kbd } from "./components/ui/kbd";
+import { useLastOpened, useToday } from "./timeTags";
 import { rankSearchItems, searchTerms } from "./fuzzySearch";
 import {
   elementText,
@@ -122,6 +123,8 @@ export function CommandPalette({
     }
   }
   useLayoutEffect(syncHighlights, [open, query]);
+  const lastOpened = useLastOpened();
+  const today = useToday();
   const words = searchTerms(query);
   const searching = words.length > 0;
   let scope: LayoutCommand | undefined;
@@ -136,7 +139,9 @@ export function CommandPalette({
   }
   const noteResults = useMemo(
     () => (open && !scope ? searchNotes(notes, query) : []),
-    [notes, open, query, scope],
+    // Time tags (opened:today, …) depend on these too.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [notes, open, query, scope, lastOpened, today],
   );
   const visibleNotes = searching ? noteResults : noteResults.slice(0, 4);
   const matches = scope

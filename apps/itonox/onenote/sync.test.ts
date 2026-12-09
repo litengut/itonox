@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { diffSceneForOneNote } from "@itonox/onenote";
 import { newNote, type Note } from "../src/notes";
 import {
+  ensureOneNoteTag,
   groupFallbackElements,
   mergeDownloadedSection,
   migrateLegacyOneNoteTags,
@@ -100,6 +101,23 @@ describe("apps/itonox/onenote/sync", () => {
     ]);
     expect(b!.tags).toEqual(["onenote", "work-notes", "q1", "roadmap"]);
     expect(c).toBe(untouched);
+  });
+
+  it("gives every OneNote-linked note its onenote tag back", () => {
+    const linked = newNote("canvas", "Linked");
+    linked.tags = ["mathe"];
+    linked.oneNote = { sectionName: "EVA" } as Note["oneNote"];
+    const tagged = newNote("canvas", "Tagged");
+    tagged.tags = ["OneNote"];
+    tagged.oneNote = linked.oneNote;
+    const local = newNote("markdown", "Local");
+    local.tags = ["mathe"];
+
+    const [a, b, c] = ensureOneNoteTag([linked, tagged, local]);
+    expect(a!.tags).toEqual(["mathe", "onenote"]);
+    expect(a!.updated).toBe(linked.updated);
+    expect(b).toBe(tagged);
+    expect(c).toBe(local);
   });
 
   it("imports pages as tagged notes, skips unchanged revisions, and handles renames without duplicating", async () => {

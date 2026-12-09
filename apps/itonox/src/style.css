@@ -300,6 +300,23 @@
 }
 
 
+.note-card-tag {
+  @apply relative inline-flex;
+}
+
+/* Shown on hover or keyboard focus; sits on the badge's corner, so showing it shifts nothing. */
+.note-card-tag-remove {
+  @apply absolute -top-1.5 -right-1.5 grid size-4 cursor-pointer appearance-none place-items-center rounded-full border border-solid border-border bg-popover p-0 text-muted-foreground opacity-0 shadow-sm outline-none hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring disabled:hidden [&>svg]:size-2.5;
+}
+
+.note-card-tag:hover .note-card-tag-remove {
+  @apply opacity-100;
+}
+
+.note-time-badge {
+  @apply text-muted-foreground;
+}
+
 .note-add-tag {
   @apply cursor-pointer border-dashed px-1.5 text-muted-foreground hover:text-foreground;
 }

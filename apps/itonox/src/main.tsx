@@ -17,7 +17,7 @@ import {
   SyncSettingsPage,
   uploadNoteToOneNoteSection,
 } from "../onenote/OneNotePanel";
-import { migrateLegacyOneNoteTags } from "../onenote/sync";
+import { ensureOneNoteTag, migrateLegacyOneNoteTags } from "../onenote/sync";
 import type { OneNoteSectionTarget } from "../onenote/types";
 import { CommandPalette, type LayoutCommand } from "./CommandPalette";
 import { Badge, BadgeButton } from "./components/ui/badge";
@@ -25,6 +25,8 @@ import { MenuItem, MenuSeparator } from "@ui-sdk/react/menu";
 import { TagContextMenu, type TagAppearance } from "./TagMenu";
 import { AddTagInput } from "./AddTagInput";
 import { isCardBodyClick } from "./cardClick";
+import { TimeBadge } from "./noteTimes";
+import { recordOpened, useLastOpened, useToday } from "./timeTags";
 import { Input } from "./components/ui/input";
 import {
   InputGroup,
@@ -52,6 +54,8 @@ import {
 import {
   ArrowDownToLine,
   Command as CommandIcon,
+  Eye,
+  History,
   FileText,
   Tags,
   GitBranch,
@@ -338,6 +342,11 @@ export function App() {
   const [notes, setNotes] = useState<Note[]>([]);
   const [ready, setReady] = useState(false);
   const [active, setActive] = useState<string | null>(null);
+  const lastOpened = useLastOpened();
+  const today = useToday();
+  useEffect(() => {
+    if (active && active !== activityTabId) recordOpened(active);
+  }, [active]);
   const [{ kept: tabIds, preview: previewTabId }, setTabs] = useState<{
     kept: string[];
     preview: string | null;
@@ -347,7 +356,9 @@ export function App() {
   const [categories, setCategories] = useState(loadCategories);
   const visibleCategories = useMemo(
     () => sidebarTags(notes, categories),
-    [notes, categories],
+    // Time tags (opened:today, …) depend on these too.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [notes, categories, lastOpened, today],
   );
   const categoriesByName = useMemo(
     () =>
@@ -458,7 +469,9 @@ export function App() {
   }, [title]);
   const overviewResults = useMemo(
     () => searchNotes(notes, filter),
-    [notes, filter],
+    // Time filters (opened:today, …) depend on these too.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [notes, filter, lastOpened, today],
   );
 
   function commit(next: Note[]) {
@@ -840,7 +853,7 @@ export function App() {
           currentNotes.current = items;
           setNotes(items);
           setReady(true);
-          const migrated = migrateLegacyOneNoteTags(items);
+          const migrated = ensureOneNoteTag(migrateLegacyOneNoteTags(items));
           if (migrated.some((item, index) => item !== items[index])) {
             commit(migrated);
           }
@@ -2560,11 +2573,20 @@ export function App() {
                               icon: "Tag" as const,
                             };
                             const { color } = category;
+                            const TagIcon = tagIcons[category.icon];
                             const query = `#${tag}`;
                             return (
+                              <span key={tag} className="note-card-tag">
                               <TagContextMenu
-                                key={tag}
-                                label={tag}
+                                label={
+                                  <>
+                                    <TagIcon
+                                      aria-hidden="true"
+                                      data-icon="inline-start"
+                                    />
+                                    {tag}
+                                  </>
+                                }
                                 trigger={
                                   <BadgeButton
                                     variant="secondary"
@@ -2581,7 +2603,6 @@ export function App() {
                                 onCopyTag={setCopiedTag}
                                 onSetAppearance={setTagAppearance}
                                 onEditTag={setEditingTag}
-                                onDeleteTag={deleteTag}
                               >
                                 <MenuItem
                                   value="filter-tag"
@@ -2604,6 +2625,17 @@ export function App() {
                                 </MenuItem>
                                 <MenuSeparator className="note-context-separator" />
                               </TagContextMenu>
+                              <button
+                                type="button"
+                                className="note-card-tag-remove"
+                                aria-label={`Remove tag ${tag} from ${item.title}`}
+                                title="Remove tag from this note"
+                                disabled={!ready}
+                                onClick={() => toggleTag(item.id, tag)}
+                              >
+                                <X aria-hidden="true" />
+                              </button>
+                              </span>
                             );
                           })}
                           <AddTagInput
@@ -2630,6 +2662,18 @@ export function App() {
                               {noteCreationDate(item)}
                             </time>
                           </BadgeButton>
+                          <TimeBadge
+                            label="Modified"
+                            icon={History}
+                            value={item.updated}
+                          />
+                          {lastOpened[item.id] !== undefined && (
+                            <TimeBadge
+                              label="Opened"
+                              icon={Eye}
+                              value={lastOpened[item.id]}
+                            />
+                          )}
                         </div>
                       </CardHeader>
                     </Card>

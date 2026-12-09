@@ -1,4 +1,5 @@
 import { noteCreationDate, type Note } from "./notes";
+import { timeTags } from "./timeTags";
 
 const legacyDateTag = /^\/dates\/(\d{4}-\d{2}-\d{2})$/i;
 
@@ -10,8 +11,9 @@ export function creationDateTag(note: Note) {
   return `date:${noteCreationDate(note)}`;
 }
 
+/** A note's own tags plus its automatic ones: creation date, modified and opened. */
 export function noteTags(note: Note) {
-  return [...(note.tags ?? []), creationDateTag(note)];
+  return [...(note.tags ?? []), creationDateTag(note), ...timeTags(note)];
 }
 
 export function tagQueryTerm(tag: string) {
