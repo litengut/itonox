@@ -11,7 +11,6 @@ import { createEffect, createMemo, createSignal, For, onSettled } from "solid-js
 import { useApp } from "../app/context";
 import type { Note } from "../notes";
 import { cn } from "../ui/cn";
-import { shortcutLabel } from "../ui/Kbd";
 import { fadeLayer } from "../ui/styles";
 import { CanvasIsland } from "./CanvasIsland.react";
 
@@ -38,9 +37,6 @@ function CanvasSlot(props: { id: string; active: boolean }) {
     return h(CanvasIsland, {
       note,
       appearance: app.appearance(),
-      claudeOpen: app.showClaude(),
-      claudeLabel: `Claude (${shortcutLabel("Shift+J")})`,
-      onToggleClaude: () => app.setShowClaude(!app.showClaude()),
       onApi: (instance) => {
         api = instance;
         lastWidth = host.clientWidth;
@@ -59,13 +55,10 @@ function CanvasSlot(props: { id: string; active: boolean }) {
     });
   }
 
-  // Mount once and update React props ONLY when appearance or Claude toggle changes
-  // — never on space/tab activation.
+  // Mount once and update React props ONLY when appearance changes — never on
+  // space/tab activation.
   createEffect(
-    () => ({
-      appearance: app.appearance(),
-      claude: app.showClaude(),
-    }),
+    () => app.appearance(),
     () => {
       const note = app.latestNotes().find((item) => item.id === props.id);
       if (!note || note.kind !== "canvas") return;

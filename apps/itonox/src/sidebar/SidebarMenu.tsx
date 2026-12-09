@@ -12,6 +12,7 @@ import {
   AppWindow,
   ArrowRightLeft,
   ArrowUpRight,
+  BookOpen,
   BookmarkPlus,
   BookmarkX,
   Check,
@@ -46,6 +47,7 @@ import {
   spaceThemeNames,
   spaceThemes,
 } from "../app/spaces";
+import { pageTarget } from "../../onenote/links";
 import { activityTabId } from "../notes";
 import { normalizeTag } from "../tagQuery";
 import { TagMenuItems } from "../tags/TagMenu";
@@ -273,6 +275,19 @@ export function SidebarMenu(props: {
               <MenuIcon icon={AppWindow} />
               Keep note open
             </MenuItem>
+            <Show when={current().oneNote}>
+              {(link) => (
+                <MenuItem
+                  value="open-in-onenote"
+                  onSelect={() =>
+                    void app.openInOneNote(pageTarget(link(), current().title))
+                  }
+                >
+                  <MenuIcon icon={BookOpen} />
+                  Open in OneNote
+                </MenuItem>
+              )}
+            </Show>
             <Show when={realNote()}>
               <MenuItem
                 value="pin-note"
@@ -346,15 +361,31 @@ export function SidebarMenu(props: {
       </Show>
 
       <Show when={branch()}>
-        {(current) => (
-          <MenuItem
-            value="new-branch-note"
-            onSelect={() => state.newNoteIn(ctx().treeQuery!, current())}
-          >
-            <MenuIcon icon={Plus} />
-            New note in {state.branchLook(ctx().treeQuery!, current()).label}
-          </MenuItem>
-        )}
+        {(current) => {
+          const look = () => state.branchLook(ctx().treeQuery!, current());
+          return (
+            <>
+              <MenuItem
+                value="new-branch-note"
+                onSelect={() => state.newNoteIn(ctx().treeQuery!, current())}
+              >
+                <MenuIcon icon={Plus} />
+                New note in {look().label}
+              </MenuItem>
+              <Show when={look().oneNote}>
+                {(target) => (
+                  <MenuItem
+                    value="open-branch-in-onenote"
+                    onSelect={() => void app.openInOneNote(target())}
+                  >
+                    <MenuIcon icon={BookOpen} />
+                    Open in OneNote
+                  </MenuItem>
+                )}
+              </Show>
+            </>
+          );
+        }}
       </Show>
 
       <Show when={tag()}>

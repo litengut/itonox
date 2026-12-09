@@ -31,6 +31,7 @@ const bridge: ItonoxBridge = {
     pushSection: (req) => ipcRenderer.invoke("onenote:push", req),
     createPage: (req) => ipcRenderer.invoke("onenote:create-page", req),
     deletePage: (req) => ipcRenderer.invoke("onenote:delete-page", req),
+    open: (target) => ipcRenderer.invoke("onenote:open", target),
     onDeviceCode: (listener) => {
       const receive = (
         _: Electron.IpcRendererEvent,

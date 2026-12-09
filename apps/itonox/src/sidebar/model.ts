@@ -21,6 +21,7 @@ import {
 import type { IconNode } from "../ui/Icon";
 import type { OneNoteSectionTarget } from "../../onenote/types";
 import { oneNoteLevels } from "../../onenote/tags";
+import { levelTarget, type OneNoteOpenTarget } from "../../onenote/links";
 import type { Note } from "../notes";
 import { isCreatedTag, normalizeTag, parseTagQuery } from "../tagQuery";
 import { isTimeTag } from "../timeTags";
@@ -174,6 +175,8 @@ export type BranchLook = {
   icon: IconNode;
   /** Dropping a note here uploads it to this OneNote section. */
   section?: OneNoteSectionTarget;
+  /** The OneNote notebook, group or section this branch stands for. */
+  oneNote?: OneNoteOpenTarget;
 };
 
 const oneNoteIcons = {
@@ -199,6 +202,7 @@ export function branchLooks(tree: TagTree<Note>) {
       looks.set(node.key, {
         label: level.name,
         icon: oneNoteIcons[level.kind],
+        oneNote: levelTarget(link, node.tag),
         section:
           level.kind === "section"
             ? {

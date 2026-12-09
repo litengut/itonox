@@ -10,7 +10,6 @@ import type {
   ExcalidrawImperativeAPI,
   UIOptions,
 } from "@excalidraw/excalidraw/types";
-import { Sparkles } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 import "@excalidraw/excalidraw/css/styles.scss";
 import { canvasViewport, rememberCanvasViewport } from "../app/session";
@@ -42,17 +41,11 @@ const CANVAS_UI_OPTIONS: UIOptions = {
 export function CanvasIsland({
   note,
   appearance,
-  claudeOpen,
-  claudeLabel,
-  onToggleClaude,
   onApi,
   onChange,
 }: {
   note: CanvasIslandNote;
   appearance: "light" | "dark";
-  claudeOpen: boolean;
-  claudeLabel: string;
-  onToggleClaude: () => void;
   onApi: (api: ExcalidrawImperativeAPI) => void;
   onChange: (
     elements: readonly ExcalidrawElement[],
@@ -77,8 +70,6 @@ export function CanvasIsland({
     };
   });
 
-  const onToggleClaudeRef = useRef(onToggleClaude);
-  onToggleClaudeRef.current = onToggleClaude;
   const onApiRef = useRef(onApi);
   onApiRef.current = onApi;
   const onChangeRef = useRef(onChange);
@@ -106,28 +97,11 @@ export function CanvasIsland({
     [noteId],
   );
 
-  const renderTopRightUI = useCallback(
-    () => (
-      <button
-        type="button"
-        className="inline-flex size-[34px] cursor-pointer items-center justify-center rounded-md bg-(--island-bg-color,transparent) text-(--icon-fill-color,currentColor) shadow-(--shadow-island,none) transition-[background-color,transform] duration-120 hover:bg-(--button-hover-bg,var(--hover)) active:scale-95 aria-pressed:bg-(--color-surface-primary-container,var(--accent-soft)) aria-pressed:text-(--color-on-primary-container,var(--accent))"
-        aria-label="Claude"
-        aria-pressed={claudeOpen}
-        title={claudeLabel}
-        onClick={() => onToggleClaudeRef.current()}
-      >
-        <Sparkles size={16} aria-hidden="true" />
-      </button>
-    ),
-    [claudeOpen, claudeLabel],
-  );
-
   useMathSubtype(api);
 
   return (
     <Excalidraw
       theme={appearance}
-      renderTopRightUI={renderTopRightUI}
       initialData={initialData}
       excalidrawAPI={handleApi}
       onChange={handleChange}

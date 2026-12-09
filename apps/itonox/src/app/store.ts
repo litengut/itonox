@@ -32,6 +32,7 @@ import {
   replaceOneNoteTags,
 } from "../../onenote/sync";
 import { oneNoteTags } from "../../onenote/tags";
+import type { OneNoteOpenTarget } from "../../onenote/links";
 import { uploadNoteToOneNoteSection } from "../../onenote/syncActions";
 import type { OneNoteSectionTarget } from "../../onenote/types";
 import {
@@ -1383,6 +1384,15 @@ export function createAppStore(): AppStore {
     });
   }
 
+  async function openInOneNote(target: OneNoteOpenTarget) {
+    try {
+      const where = await window.itonox.oneNote.open(target);
+      if (where === "web") setMessage("Opened in OneNote on the web.");
+    } catch (error) {
+      setMessage(readableError(error));
+    }
+  }
+
   function createTagged(tags: readonly string[], place: string) {
     if (!ready()) return;
     ask({
@@ -2122,6 +2132,7 @@ export function createAppStore(): AppStore {
     uploadToOneNote,
     createInOneNote,
     createTagged,
+    openInOneNote,
     oneNoteExportOpen,
     setOneNoteExportOpen,
     exportDrawingToOneNote,

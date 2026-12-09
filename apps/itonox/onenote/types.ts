@@ -1,3 +1,4 @@
+import type { OneNoteOpenTarget } from "./links";
 export type OneNoteLink = {
   siteUrl: string;
   notebookId: string;
@@ -166,4 +167,6 @@ export interface OneNoteBridge {
   onDeviceCode: (
     listener: (status: OneNoteSignInStatus) => void,
   ) => () => void;
+  /** Open in the OneNote app, or OneNote on the web when it isn't installed. */
+  open: (target: OneNoteOpenTarget) => Promise<"app" | "web">;
 }
