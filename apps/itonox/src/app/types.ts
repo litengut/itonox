@@ -106,6 +106,18 @@ export type SidebarMode = "expanded" | "compact";
 /** What collapsing the sidebar leaves behind: an icon rail or nothing. */
 export type SidebarCollapsedStyle = "rail" | "hidden";
 
+export type SettingsSection =
+  | "all"
+  | "appearance"
+  | "sidebar"
+  | "claude"
+  | "onenote"
+  | "git"
+  | "tags";
+
+/** Whether the sidebar's leftmost Library drawer is open, and in which layout. */
+export type LibraryMode = "closed" | "compact" | "wide" | "settings";
+
 /**
  * Everything the UI reads and does. Created once by `createAppStore()` and
  * provided through `AppContext`; components call `useApp()`.
@@ -160,7 +172,11 @@ export type AppStore = {
   switchSpace: (id: string) => void;
   /** Switch to the neighbouring space (-1 left, +1 right). False at the ends. */
   switchSpaceBy: (delta: number) => boolean;
-  addSpace: () => void;
+  addSpace: (options?: {
+    name?: string;
+    theme?: Space["theme"];
+    icon?: Space["icon"];
+  }) => void;
   editSpace: (id: string, change: Partial<Omit<Space, "id">>) => void;
   /** Asks first. The last space can't be deleted. */
   deleteSpace: (id: string) => void;
@@ -213,6 +229,8 @@ export type AppStore = {
   toggleCollapsedStyle: () => void;
   sidebarWidth: Accessor<number>;
   setSidebarWidth: (width: number) => void;
+  libraryMode: Accessor<LibraryMode>;
+  setLibraryMode: (mode: LibraryMode) => void;
 
   // --------------------------------------------------------------- tags
   /** Tags shown in the sidebar and suggestions, with their colors and icons. */
@@ -309,9 +327,11 @@ export type AppStore = {
   oneNoteSyncVersion: Accessor<number>;
   bumpOneNoteSync: () => void;
   settingsOpen: Accessor<boolean>;
+  settingsSection: Accessor<SettingsSection>;
+  setSettingsSection: (section: SettingsSection) => void;
   /** True when Settings was opened to start a OneNote sync right away. */
   settingsAutoSync: Accessor<boolean>;
-  openSettings: (autoSync?: boolean) => void;
+  openSettings: (autoSync?: boolean, section?: SettingsSection) => void;
   closeSettings: () => void;
   uploadToOneNote: (noteId: string, section: OneNoteSectionTarget) => Promise<void>;
   createInOneNote: (section: OneNoteSectionTarget) => void;

@@ -17,6 +17,8 @@
   z-index: 0;
   contain: strict;
   transform: translateZ(0);
+  will-change: opacity;
+  transition: opacity 260ms var(--ease-out);
 }
 .canvas-slot[data-active] {
   opacity: 1;

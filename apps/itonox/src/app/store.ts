@@ -106,8 +106,10 @@ import type {
   Appearance,
   Form,
   IndexLogEntry,
+  LibraryMode,
   LiveTurn,
   PromptSubmission,
+  SettingsSection,
   SidebarCollapsedStyle,
   SidebarMode,
   TagAppearance,
@@ -184,7 +186,10 @@ export function createAppStore(): AppStore {
   const [gitForm, setGitForm] = createSignal<GitSettings | null>(null);
   const [oneNoteSyncVersion, setOneNoteSyncVersion] = createSignal(0);
   const [settingsOpen, setSettingsOpen] = createSignal(false);
+  const [settingsSection, setSettingsSection] =
+    createSignal<SettingsSection>("all");
   const [settingsAutoSync, setSettingsAutoSync] = createSignal(false);
+  const [libraryMode, setLibraryMode] = createSignal<LibraryMode>("closed");
   const [oneNoteExportOpen, setOneNoteExportOpen] = createSignal(false);
   const [deleteOneNoteTarget, setDeleteOneNoteTarget] =
     createSignal<Note | null>(null);
@@ -452,18 +457,25 @@ export function createAppStore(): AppStore {
     return true;
   }
 
-  function addSpace() {
+  function addSpace(options?: {
+    name?: string;
+    theme?: Space["theme"];
+    icon?: Space["icon"];
+  }) {
     const state = spacesNow;
     const used = new Set(state.spaces.map((space) => space.theme));
     const usedIcons = new Set(state.spaces.map((space) => space.icon));
     const count = state.spaces.length;
     const theme =
+      options?.theme ??
       spaceThemeNames.find((name) => !used.has(name)) ??
       spaceThemeNames[count % spaceThemeNames.length]!;
     const icon =
+      options?.icon ??
       spaceIcons.find((name) => !usedIcons.has(name)) ??
       spaceIcons[count % spaceIcons.length]!;
-    const space = newSpace(`Space ${count + 1}`, theme, icon);
+    const name = options?.name?.trim() || `Space ${count + 1}`;
+    const space = newSpace(name, theme, icon);
     writeSpaces(
       { ...state, spaces: [...state.spaces, space], activeId: space.id },
       false,
@@ -575,10 +587,15 @@ export function createAppStore(): AppStore {
   };
   const toggleCollapsedStyle = () =>
     setCollapsedStyle(collapsedStyle() === "rail" ? "hidden" : "rail");
+  let sidebarWidthTimer: ReturnType<typeof setTimeout> | undefined;
   const setSidebarWidth = (width: number) => {
     const value = clampSidebarWidth(width);
     setSidebarWidthSignal(value);
-    writeStorage(sidebarWidthKey, String(value));
+    clearTimeout(sidebarWidthTimer);
+    sidebarWidthTimer = setTimeout(() => {
+      sidebarWidthTimer = undefined;
+      writeStorage(sidebarWidthKey, String(value));
+    }, 200);
   };
 
   // ------------------------------------------------------------------- tags
@@ -929,12 +946,14 @@ export function createAppStore(): AppStore {
     });
   }
 
-  function openSettings(autoSync = false) {
+  function openSettings(autoSync = false, section: SettingsSection = "all") {
     setSettingsAutoSync(autoSync);
+    setSettingsSection(section);
     setSettingsOpen(true);
   }
   function closeSettings() {
     setSettingsAutoSync(false);
+    setSettingsSection("all");
     setSettingsOpen(false);
   }
 
@@ -1533,6 +1552,8 @@ export function createAppStore(): AppStore {
     toggleCollapsedStyle,
     sidebarWidth,
     setSidebarWidth,
+    libraryMode,
+    setLibraryMode,
 
     categories,
     categoriesByName,
@@ -1605,6 +1626,8 @@ export function createAppStore(): AppStore {
     oneNoteSyncVersion,
     bumpOneNoteSync: () => setOneNoteSyncVersion((v) => v + 1),
     settingsOpen,
+    settingsSection,
+    setSettingsSection,
     settingsAutoSync,
     openSettings,
     closeSettings,

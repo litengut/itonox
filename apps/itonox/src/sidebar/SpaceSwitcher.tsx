@@ -11,7 +11,7 @@ const spaceMime = "application/x-itonox-space";
  * The spaces as a row of icons, like Zen's workspace dots. Click to switch
  * (the pages slide), right-click for the space menu, drag to reorder.
  */
-export function SpaceSwitcher() {
+export function SpaceSwitcher(props: { onPickSpace?: (id: string) => void }) {
   const app = useApp();
   const state = useSidebar();
   const [dragged, setDragged] = createSignal<string | null>(null);
@@ -49,7 +49,11 @@ export function SpaceSwitcher() {
             aria-label={space().name}
             title={space().name}
             draggable="true"
-            onClick={() => app.switchSpace(space().id)}
+            onClick={() =>
+              props.onPickSpace
+                ? props.onPickSpace(space().id)
+                : app.switchSpace(space().id)
+            }
             onDragStart={(event) => {
               event.dataTransfer?.setData(spaceMime, space().id);
               if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";

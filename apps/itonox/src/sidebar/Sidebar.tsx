@@ -21,7 +21,9 @@ import { useApp } from "../app/context";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { isMac, shortcutLabel } from "../ui/Kbd";
+import { CreateSpacePage } from "./CreateSpacePage";
 import { Essentials } from "./Essentials";
+import { LibraryPage } from "./LibraryPage";
 import { SearchBox } from "./SearchBox";
 import { SidebarMenu } from "./SidebarMenu";
 import { SpacePage } from "./SpacePage";
@@ -32,16 +34,10 @@ import {
   SidebarContext,
 } from "./state";
 import {
-  settleTarget,
-  swipeOffset,
-  swipeProgress,
-  swipeVelocity,
-  type WheelSample,
-} from "./swipe";
-import {
-  setSwipeTintCrossfade,
-  settleSwipeTint,
+  setScrollTint,
+  setSpaceTint,
   themeTint,
+  transitionSpaceTint,
 } from "./tint";
 import "./sidebar.css";
 
@@ -112,8 +108,6 @@ function NavButtons(props: { collapsed?: boolean }) {
   );
 }
 
-type Phase = "idle" | "drag" | "settle" | "handoff";
-
 /** The Zen sidebar: search, essentials, one page per space, space switcher. */
 export function Sidebar() {
   const app = useApp();
@@ -139,7 +133,6 @@ export function Sidebar() {
 
   let aside!: HTMLElement;
   let viewport!: HTMLDivElement;
-  let strip!: HTMLDivElement;
 
   // ----------------------------------------------------- compact peek
   const [peek, setPeek] = createSignal(false);
@@ -252,9 +245,13 @@ export function Sidebar() {
     const left = aside.getBoundingClientRect().left;
     document.documentElement.dataset.resizing = "";
     // Zen's snapping: narrower than ~150px collapses to the rail, dragging the
-    // rail wider than that expands it again.
-    const move = (moveEvent: PointerEvent) => {
-      const width = moveEvent.clientX - left;
+    // rail wider than that expands it again. Batched to rAF so pointermove
+    // never triggers multiple layout passes per frame.
+    let pendingX = 0;
+    let raf = 0;
+    const apply = () => {
+      raf = 0;
+      const width = pendingX - left;
       if (width < snapWidth) {
         if (!app.sidebarCollapsed()) app.setSidebarCollapsed(true);
         return;
@@ -262,7 +259,15 @@ export function Sidebar() {
       if (app.sidebarCollapsed()) app.setSidebarCollapsed(false);
       app.setSidebarWidth(clampWidth(width));
     };
+    const move = (moveEvent: PointerEvent) => {
+      pendingX = moveEvent.clientX;
+      if (!raf) raf = window.requestAnimationFrame(apply);
+    };
     const stop = () => {
+      if (raf) {
+        window.cancelAnimationFrame(raf);
+        apply();
+      }
       delete document.documentElement.dataset.resizing;
       handle.removeEventListener("pointermove", move);
       handle.removeEventListener("pointerup", stop);
@@ -273,144 +278,153 @@ export function Sidebar() {
     handle.addEventListener("pointercancel", stop);
   }
 
-  // ------------------------------------------------- swipe between spaces
-  const [phase, setPhase] = createSignal<Phase>("idle");
-  const [settleKind, setSettleKind] = createSignal<"snap" | "back">("snap");
+  // ----------------------------------- native horizontal scroll-snap spaces
+  // Slot 0 = Library (left end), 1..N = Spaces, N+1 = Create Space (right end).
   const activeIndex = createMemo(() =>
     Math.max(
       0,
       app.spaces().findIndex(({ id }) => id === app.activeSpace().id),
     ),
   );
+  const [currentSlot, setCurrentSlot] = createSignal(activeIndex() + 1);
+  const createSlot = () => app.spaces().length + 1;
 
-  // Keep the strip aligned with the active space when not dragging/settling.
+  let syncedSlot = -1;
+  let programmaticTarget: number | null = null;
+  let scrollEndFallback = 0;
+
+  function scrollToSlot(slot: number, behavior: ScrollBehavior = "smooth") {
+    if (!viewport) return;
+    const width = viewport.clientWidth;
+    syncedSlot = slot;
+    programmaticTarget = behavior === "smooth" ? slot : null;
+    setCurrentSlot(slot);
+    if (width > 0) viewport.scrollTo({ left: slot * width, behavior });
+  }
+
+  function scrollToActiveSpace() {
+    scrollToSlot(activeIndex() + 1);
+    transitionSpaceTint(themeTint(app.activeSpace().theme), 220);
+  }
+
+  function commitScrollPosition() {
+    window.clearTimeout(scrollEndFallback);
+    scrollEndFallback = 0;
+    programmaticTarget = null;
+    const width = viewport.clientWidth;
+    const spaces = app.spaces();
+    if (width <= 0 || !spaces.length) return;
+    const slot = Math.max(
+      0,
+      Math.min(spaces.length + 1, Math.round(viewport.scrollLeft / width)),
+    );
+    syncedSlot = slot;
+    setCurrentSlot(slot);
+    if (slot >= 1 && slot <= spaces.length) {
+      const target = spaces[slot - 1]!;
+      if (target.id !== app.activeSpace().id) {
+        app.switchSpace(target.id);
+      }
+      setSpaceTint(themeTint(target.theme));
+    }
+  }
+
+  function onViewportScroll() {
+    const width = viewport.clientWidth;
+    const spaces = app.spaces();
+    if (width <= 0 || !spaces.length) return;
+    const slotPos = Math.max(
+      0,
+      Math.min(spaces.length + 1, viewport.scrollLeft / width),
+    );
+    const spacePos = Math.max(0, Math.min(spaces.length - 1, slotPos - 1));
+    const lo = Math.floor(spacePos);
+    const hi = Math.min(spaces.length - 1, Math.ceil(spacePos));
+    setScrollTint(
+      themeTint(spaces[lo]!.theme),
+      hi !== lo ? themeTint(spaces[hi]!.theme) : null,
+      spacePos - lo,
+    );
+    // Update the main view as soon as a user swipe crosses halfway into another
+    // space instead of waiting for `scrollend` after momentum/snap finishes.
+    if (programmaticTarget !== null) {
+      if (Math.abs(slotPos - programmaticTarget) < 0.02) {
+        programmaticTarget = null;
+      }
+    } else {
+      const nearestSlot = Math.round(slotPos);
+      if (
+        nearestSlot !== syncedSlot &&
+        nearestSlot >= 1 &&
+        nearestSlot <= spaces.length
+      ) {
+        const target = spaces[nearestSlot - 1]!;
+        syncedSlot = nearestSlot;
+        setCurrentSlot(nearestSlot);
+        if (target.id !== app.activeSpace().id) {
+          app.switchSpace(target.id);
+        }
+      }
+    }
+    window.clearTimeout(scrollEndFallback);
+    scrollEndFallback = window.setTimeout(commitScrollPosition, 160);
+  }
+
+  // Return from the wide Library drawer if dismissed from the peeking content card.
   createEffect(
-    () => activeIndex(),
-    (idx) => {
-      if (strip && phase() === "idle") {
-        strip.style.transform = `translate3d(calc(${-idx} * 100%), 0, 0)`;
+    () => app.libraryMode(),
+    (mode) => {
+      if (mode === "closed" && currentSlot() === 0) {
+        scrollToActiveSpace();
       }
     },
   );
 
-  let gesture = false;
-  let gestureWidth = 0;
-  let gestureIndex = 0;
-  let raw = 0;
-  let peak = 0;
-  let dragOffset = 0;
-  let samples: WheelSample[] = [];
-  let idleTimer = 0;
-  let settleTimer = 0;
-  let lockUntil = 0;
-
-  function applyDragTint(currentOffset: number, width: number, index: number) {
-    const spaces = app.spaces();
-    const neighbor =
-      currentOffset === 0
-        ? undefined
-        : spaces[index + (currentOffset > 0 ? -1 : 1)];
-    setSwipeTintCrossfade(
-      neighbor ? themeTint(neighbor.theme) : null,
-      swipeProgress(currentOffset, width),
-    );
-  }
-
-  function finishGesture() {
-    if (!gesture) return;
-    gesture = false;
-    window.clearTimeout(idleTimer);
-    const spaces = app.spaces();
-    const index = activeIndex();
-    const width = gestureWidth || viewport.clientWidth;
-    const delta = settleTarget(dragOffset, peak, index, spaces.length, width);
-    const now = performance.now();
-    if (delta) {
-      const target = spaces[index + delta]!;
-      const targetIndex = index + delta;
-      // Switch the workspace immediately on release, keep the strip at the
-      // exact pixel position where the fingers left it, then smoothly glide
-      // from that half-dragged position to the full target position.
-      strip.dataset.phase = "handoff";
-      strip.dataset.settle = "snap";
-      setPhase("handoff");
-      setSettleKind("snap");
-      const currentPx = -index * width + dragOffset;
-      strip.style.transform = `translate3d(${currentPx}px, 0, 0)`;
-      settleSwipeTint(themeTint(target.theme), 240);
-      app.switchSpace(target.id);
-      // Commit the handoff position with transition:none before enabling settle.
-      void strip.offsetWidth;
-      strip.dataset.phase = "settle";
-      setPhase("settle");
-      strip.style.transform = `translate3d(${-targetIndex * width}px, 0, 0)`;
-      lockUntil = now + 260;
-      settleTimer = window.setTimeout(() => {
-        strip.dataset.phase = "idle";
-        setPhase("idle");
-        strip.style.transform = `translate3d(calc(${-targetIndex} * 100%), 0, 0)`;
-      }, 250);
-    } else {
-      strip.dataset.settle = "back";
-      strip.dataset.phase = "settle";
-      setSettleKind("back");
-      setPhase("settle");
-      void strip.offsetWidth;
-      strip.style.transform = `translate3d(${-index * width}px, 0, 0)`;
-      settleSwipeTint(themeTint(app.activeSpace().theme), 280);
-      lockUntil = now + 180;
-      settleTimer = window.setTimeout(() => {
-        strip.dataset.phase = "idle";
-        setPhase("idle");
-        strip.style.transform = `translate3d(calc(${-index} * 100%), 0, 0)`;
-      }, 290);
-    }
-  }
-
-  function onWheel(event: WheelEvent) {
-    if (event.ctrlKey) return; // pinch zoom
-    const now = performance.now();
-    const horizontal =
-      Math.abs(event.deltaX) > Math.abs(event.deltaY) && Math.abs(event.deltaX) >= 1;
-
-    if (!gesture) {
-      // A vertical scroll belongs to the lists.
-      if (!horizontal) return;
-      event.preventDefault();
-      if (app.spaces().length < 2 || now < lockUntil || phase() !== "idle") return;
-      window.clearTimeout(settleTimer);
-      gesture = true;
-      gestureWidth = viewport.clientWidth;
-      gestureIndex = activeIndex();
-      raw = 0;
-      peak = 0;
-      dragOffset = 0;
-      samples = [];
-      strip.dataset.phase = "drag";
-      setPhase("drag");
-    } else event.preventDefault();
-
-    const width = gestureWidth;
-    raw = Math.max(-width * 2, Math.min(width * 2, raw - event.deltaX));
-    samples.push({ time: now, dx: event.deltaX });
-    samples = samples.filter((sample) => now - sample.time <= 220);
-    const velocity = swipeVelocity(samples, now);
-    if (Math.abs(velocity) > Math.abs(peak)) peak = velocity;
-
-    dragOffset = swipeOffset(raw, gestureIndex, app.spaces().length, width);
-    // Apply GPU transform + opacity directly in the wheel handler for 0-frame
-    // lag, 1:1 finger tracking without premature snapping.
-    strip.style.transform = `translate3d(${-gestureIndex * width + dragOffset}px, 0, 0)`;
-    applyDragTint(dragOffset, width, gestureIndex);
-
-    // Settle only once the fingers lift and wheel events stop arriving.
-    window.clearTimeout(idleTimer);
-    idleTimer = window.setTimeout(finishGesture, 140);
-  }
+  // Smoothly scroll the viewport when the active space changes via click,
+  // keyboard shortcut, or adding/deleting a space.
+  createEffect(
+    () => activeIndex(),
+    (idx) => {
+      if (!viewport) return;
+      const targetSlot = idx + 1;
+      const width = viewport.clientWidth;
+      if (syncedSlot < 0) {
+        syncedSlot = targetSlot;
+        setCurrentSlot(targetSlot);
+        if (width > 0) viewport.scrollLeft = targetSlot * width;
+        return;
+      }
+      if (targetSlot === syncedSlot) return;
+      syncedSlot = targetSlot;
+      programmaticTarget = targetSlot;
+      setCurrentSlot(targetSlot);
+      if (width > 0) {
+        viewport.scrollTo({ left: targetSlot * width, behavior: "smooth" });
+      }
+    },
+  );
 
   // --------------------------------------------------------- listeners
   onSettled(() => {
-    aside.addEventListener("wheel", onWheel, { passive: false });
+    const initialWidth = viewport.clientWidth;
+    if (initialWidth > 0) {
+      const slot = activeIndex() + 1;
+      syncedSlot = slot;
+      setCurrentSlot(slot);
+      viewport.scrollLeft = slot * initialWidth;
+    }
+    viewport.addEventListener("scroll", onViewportScroll, { passive: true });
+    viewport.addEventListener("scrollend", commitScrollPosition, {
+      passive: true,
+    });
+    const resizeObserver = new ResizeObserver(() => {
+      const width = viewport.clientWidth;
+      if (width > 0) {
+        const slot = railShown() ? activeIndex() + 1 : currentSlot();
+        viewport.scrollLeft = slot * width;
+      }
+    });
+    resizeObserver.observe(viewport);
     document.addEventListener("pointermove", trackPointer);
     const onWindowLeave = () => {
       pointerInside = false;
@@ -426,7 +440,9 @@ export function Sidebar() {
     window.addEventListener("keyup", onKey);
     window.addEventListener("blur", onBlur);
     return () => {
-      aside.removeEventListener("wheel", onWheel);
+      viewport.removeEventListener("scroll", onViewportScroll);
+      viewport.removeEventListener("scrollend", commitScrollPosition);
+      resizeObserver.disconnect();
       document.removeEventListener("pointermove", trackPointer);
       document.documentElement.removeEventListener("pointerleave", onWindowLeave);
       window.removeEventListener("keydown", onKey);
@@ -434,8 +450,7 @@ export function Sidebar() {
       window.removeEventListener("blur", onBlur);
       window.clearTimeout(hideTimer);
       window.clearTimeout(rehoverTimer);
-      window.clearTimeout(idleTimer);
-      window.clearTimeout(settleTimer);
+      window.clearTimeout(scrollEndFallback);
     };
   });
 
@@ -459,7 +474,7 @@ export function Sidebar() {
         data-rail-peek={railed() && peek() ? "" : undefined}
         data-peek={peek() ? "" : undefined}
         data-meta={state.metaHeld() ? "" : undefined}
-        data-phase={phase()}
+        data-library={app.libraryMode() !== "closed" ? app.libraryMode() : undefined}
         onPointerEnter={() => {
           pointerInside = true;
           if (!railed()) return showPeek();
@@ -535,21 +550,19 @@ export function Sidebar() {
             <Essentials />
 
             <div class="viewport" ref={viewport}>
-              <div
-                ref={strip}
-                class="strip"
-                data-phase={phase()}
-                data-settle={settleKind()}
-              >
-                <For each={app.spaces()} keyed={(space) => space.id}>
-                  {(space) => (
-                    <SpacePage
-                      space={space()}
-                      current={space().id === app.activeSpace().id}
-                    />
-                  )}
-                </For>
-              </div>
+              <div class="page library-trigger-page" aria-hidden="true" />
+              <For each={app.spaces()} keyed={(space) => space.id}>
+                {(space, index) => (
+                  <SpacePage
+                    space={space()}
+                    current={currentSlot() === index() + 1}
+                  />
+                )}
+              </For>
+              <CreateSpacePage
+                current={currentSlot() === createSlot()}
+                onCancel={scrollToActiveSpace}
+              />
             </div>
 
             <Show when={!railShown()}>
@@ -568,13 +581,21 @@ export function Sidebar() {
                   <Icon icon={Download} size={16} />
                 </Button>
               </Show>
-              <SpaceSwitcher />
+              <SpaceSwitcher
+                onPickSpace={(id) => {
+                  if (id === app.activeSpace().id) scrollToActiveSpace();
+                  else app.switchSpace(id);
+                }}
+              />
               <Button
                 variant="ghost"
                 size="icon-sm"
                 aria-label="New space"
                 title="New space"
-                onClick={() => app.addSpace()}
+                onClick={() => {
+                  if (railShown()) app.addSpace();
+                  else scrollToSlot(createSlot());
+                }}
               >
                 <Icon icon={Plus} size={16} />
               </Button>
@@ -610,6 +631,15 @@ export function Sidebar() {
           />
         </Show>
       </aside>
+      <LibraryPage
+        current={currentSlot() === 0}
+        onSelectSpace={(id) => {
+          if (id === app.activeSpace().id) scrollToActiveSpace();
+          else app.switchSpace(id);
+        }}
+        onCreateSpace={() => scrollToSlot(createSlot())}
+        onReturnToSpace={scrollToActiveSpace}
+      />
     </SidebarContext>
   );
 }

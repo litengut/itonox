@@ -715,6 +715,9 @@ export function SettingsPage() {
 
   const shown = () => !!busy() || !!summary() || !!error();
 
+  const showSection = (section: string) =>
+    app.settingsSection() === "all" || app.settingsSection() === section;
+
   return (
     <div class="ox-settings scroll-on-move">
       <div class="ox-settings-column">
@@ -737,6 +740,7 @@ export function SettingsPage() {
           <Kbd>{shortcutLabel(".")}</Kbd>
         </header>
 
+        <Show when={showSection("onenote")}>
         <section class="ox-card">
           <div class="ox-row">
             <div class="ox-section-head">
@@ -975,7 +979,9 @@ export function SettingsPage() {
             </div>
           </Show>
         </section>
+        </Show>
 
+        <Show when={showSection("git")}>
         <section class="ox-card ox-row">
           <SectionHead
             icon={GitBranch}
@@ -1000,7 +1006,9 @@ export function SettingsPage() {
             </Button>
           </div>
         </section>
+        </Show>
 
+        <Show when={showSection("appearance")}>
         <section class="ox-card ox-row">
           <SectionHead
             icon={app.appearance() === "dark" ? Moon : Sun}
@@ -1024,7 +1032,9 @@ export function SettingsPage() {
             </SegmentedControlItem>
           </SegmentedControl>
         </section>
+        </Show>
 
+        <Show when={showSection("sidebar")}>
         <section class="ox-card ox-row">
           <SectionHead
             icon={PanelLeft}
@@ -1064,7 +1074,9 @@ export function SettingsPage() {
             <SwitchThumb class="ctl-switch-thumb" />
           </Switch>
         </section>
+        </Show>
 
+        <Show when={showSection("claude")}>
         <section class="ox-card">
           <div class="ox-row">
             <SectionHead
@@ -1109,7 +1121,9 @@ export function SettingsPage() {
             </label>
           </div>
         </section>
+        </Show>
 
+        <Show when={showSection("tags")}>
         <section class="ox-card ox-stack">
           <SectionHead
             icon={EyeOff}
@@ -1160,6 +1174,7 @@ export function SettingsPage() {
             </Button>
           </form>
         </section>
+        </Show>
       </div>
     </div>
   );

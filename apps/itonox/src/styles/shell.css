@@ -7,6 +7,8 @@
   /* One motion for every sidebar change: expand/collapse, the rail, compact
      mode and the hidden sidebar. Zen's ease-out, 280ms. */
   --sidebar-motion: 280ms var(--ease-out);
+  --library-compact-w: max(var(--sidebar-w, 248px), 356px);
+  --library-wide-w: clamp(540px, 56vw, 780px);
   color: var(--fg);
   /* The window is the sidebar column plus the content area. */
 }
@@ -25,6 +27,38 @@
 .shell[data-mode="compact"] .workbench {
   grid-template-columns: 0px minmax(0, 1fr);
 }
+/* Slide the full-size content card smoothly to the right on the GPU (zero
+   grid-template-columns layout thrash or Excalidraw reflow!). */
+.shell[data-library="compact"] .content {
+  transform: translate3d(
+    calc(var(--library-compact-w) - var(--sidebar-w, 248px)),
+    0,
+    0
+  );
+}
+.shell[data-library="wide"] .content {
+  transform: translate3d(
+    calc(var(--library-wide-w) - var(--sidebar-w, 248px)),
+    0,
+    0
+  );
+}
+.shell[data-library="settings"] .content {
+  transform: translate3d(
+    calc(var(--library-compact-w) - var(--sidebar-w, 248px)),
+    0,
+    0
+  );
+  width: calc(100vw - var(--library-compact-w));
+}
+.shell[data-library="compact"] .content-card,
+.shell[data-library="wide"] .content-card {
+  cursor: pointer;
+}
+.shell[data-library="compact"] .content-card > *,
+.shell[data-library="wide"] .content-card > * {
+  pointer-events: none;
+}
 html[data-resizing] .workbench {
   transition: none;
 }
@@ -38,7 +72,10 @@ html[data-resizing] .workbench {
   min-height: 0;
   padding: var(--gap) var(--gap) var(--gap) 0;
   box-sizing: border-box;
-  transition: padding var(--sidebar-motion);
+  will-change: transform;
+  transition:
+    padding var(--sidebar-motion),
+    transform var(--sidebar-motion);
 }
 .shell[data-mode="compact"] .content {
   padding: var(--gap);
@@ -68,6 +105,8 @@ html[data-resizing] .workbench {
   z-index: 0;
   contain: strict;
   transform: translateZ(0);
+  will-change: opacity;
+  transition: opacity 260ms var(--ease-out);
 }
 .overview-host[data-active] {
   opacity: 1;
@@ -87,6 +126,8 @@ html[data-resizing] .workbench {
   z-index: 0;
   contain: strict;
   transform: translateZ(0);
+  will-change: opacity;
+  transition: opacity 260ms var(--ease-out);
 }
 .canvas-view-host[data-active] {
   opacity: 1;
@@ -106,6 +147,8 @@ html[data-resizing] .workbench {
   z-index: 0;
   contain: strict;
   transform: translateZ(0);
+  will-change: opacity;
+  transition: opacity 260ms var(--ease-out);
 }
 .markdown-view-host[data-active] {
   opacity: 1;
@@ -129,11 +172,24 @@ html[data-resizing] .workbench {
   z-index: 0;
   contain: strict;
   transform: translateZ(0);
+  will-change: opacity;
+  transition: opacity 260ms var(--ease-out);
 }
 .markdown-slot[data-active] {
   opacity: 1;
   pointer-events: auto;
   z-index: 1;
+}
+.content-card > .ox-settings,
+.content-card > .ai-page {
+  position: relative;
+  z-index: 3;
+  animation: view-fade-in 260ms var(--ease-out);
+}
+@keyframes view-fade-in {
+  from {
+    opacity: 0;
+  }
 }
 
 /* Claude, as a second floating card (Zen's split view). */

@@ -201,6 +201,7 @@ function Shell() {
       class="zen-window shell"
       data-mode={floating() ? "compact" : "expanded"}
       data-collapsed={app.sidebarCollapsed() ? "" : undefined}
+      data-library={app.libraryMode() !== "closed" ? app.libraryMode() : undefined}
       data-mac={isMac ? "" : undefined}
       style={`--sidebar-w:${railed() ? railWidth : app.sidebarWidth()}px;--sidebar-full-w:${app.sidebarWidth()}px`}
     >
@@ -215,7 +216,17 @@ function Shell() {
           <Sidebar />
         </div>
         <main class="content">
-          <div class="zen-card content-card">
+          <div
+            class="zen-card content-card"
+            onClick={() => {
+              if (
+                app.libraryMode() === "wide" ||
+                app.libraryMode() === "compact"
+              ) {
+                app.setLibraryMode("closed");
+              }
+            }}
+          >
             <Show when={app.ready()}>
               <div
                 class="overview-host"
