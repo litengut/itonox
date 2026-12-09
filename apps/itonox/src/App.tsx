@@ -131,6 +131,12 @@ function StatusPill() {
 
 function Shell() {
   const app = useApp();
+  // Compact mode and a collapsed sidebar with the "hidden" style both take
+  // the sidebar out of the window's columns; it floats in on hover.
+  const floating = () =>
+    app.sidebarMode() === "compact" ||
+    (app.sidebarCollapsed() && app.collapsedStyle() === "hidden");
+  const railed = () => app.sidebarCollapsed() && app.collapsedStyle() === "rail";
   const [claudeWidth, setClaudeWidth] = createSignal(loadClaudeWidth());
   const showingOverview = () =>
     !app.settingsOpen() && !app.showingActivity() && !app.activeNote();
@@ -141,6 +147,18 @@ function Shell() {
   createEffect(showingOverview, (showing) => {
     if (showing) setOverviewMounted(true);
   });
+  // Also build it in the background once the notes are loaded and the app is
+  // idle, so its drawing previews are generated before it's first opened.
+  createEffect(
+    () => app.ready(),
+    (ready) => {
+      if (!ready || overviewMounted()) return;
+      const handle = window.requestIdleCallback(() => setOverviewMounted(true), {
+        timeout: 5000,
+      });
+      return () => window.cancelIdleCallback(handle);
+    },
+  );
 
   createEffect(
     () => app.appearance(),
@@ -193,10 +211,10 @@ function Shell() {
   return (
     <div
       class="zen-window shell"
-      data-mode={app.sidebarMode()}
+      data-mode={floating() ? "compact" : "expanded"}
       data-collapsed={app.sidebarCollapsed() ? "" : undefined}
       data-mac={isMac ? "" : undefined}
-      style={`--sidebar-w:${app.sidebarCollapsed() ? railWidth : app.sidebarWidth()}px`}
+      style={`--sidebar-w:${railed() ? railWidth : app.sidebarWidth()}px;--sidebar-full-w:${app.sidebarWidth()}px`}
     >
       <div class="window-tint live-tint" aria-hidden="true" />
       {/* Before the sidebar on purpose: Electron applies app regions in DOM

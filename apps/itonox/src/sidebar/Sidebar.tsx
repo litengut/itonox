@@ -59,21 +59,21 @@ const defaultWidth = () =>
 /** Sidebar toggle, back and forward: the Zen toolbar buttons. */
 function NavButtons(props: { collapsed?: boolean }) {
   const app = useApp();
-  const compact = () => app.sidebarMode() === "compact";
+  const collapsed = () => app.sidebarCollapsed();
   return (
     <>
       <Button
         variant="ghost"
         size="icon-sm"
         class="nav-toggle"
-        aria-label="Toggle compact mode"
-        aria-pressed={compact() ? "true" : "false"}
+        aria-label={collapsed() ? "Expand sidebar" : "Collapse sidebar"}
+        aria-expanded={collapsed() ? "false" : "true"}
         aria-controls="note-sidebar"
-        aria-keyshortcuts="Meta+Shift+B Control+Shift+B Control+Alt+C"
-        title={`Toggle compact mode (${shortcutLabel("Shift+B")})`}
-        onClick={() => app.toggleSidebar()}
+        aria-keyshortcuts="Meta+Shift+E Control+Shift+E"
+        title={`${collapsed() ? "Expand" : "Collapse"} sidebar (${shortcutLabel("Shift+E")})`}
+        onClick={() => app.toggleSidebarCollapsed()}
       >
-        <Icon icon={compact() ? PanelLeftOpen : PanelLeftClose} size={16} />
+        <Icon icon={collapsed() ? PanelLeftOpen : PanelLeftClose} size={16} />
       </Button>
       <Show when={!props.collapsed}>
         <span class="titlebar-spacer">
@@ -116,8 +116,23 @@ export function Sidebar() {
   const app = useApp();
   const state = createSidebarState();
   const menu = createMenuController();
-  const compact = () => app.sidebarMode() === "compact";
+  /** Out of the columns and floating over the content on hover (Zen's compact mode). */
+  const floating = () =>
+    app.sidebarMode() === "compact" ||
+    (collapsed() && app.collapsedStyle() === "hidden");
+  /** Collapsed to the narrow icon rail. */
+  const railed = () => collapsed() && app.collapsedStyle() === "rail";
   const collapsed = () => app.sidebarCollapsed();
+  /**
+   * Opens on hover: the hidden sidebar from the window edge, and the icon
+   * rail, which widens to the full sidebar over the content (like Zen).
+   */
+  const hoverable = () => floating() || railed();
+  /** Showing the narrow rail layout (not while hovered open). */
+  const railShown = () => railed() && !peek();
+  createEffect(railShown, (shown) => {
+    state.setRailShown(shown);
+  });
 
   let aside!: HTMLElement;
   let viewport!: HTMLDivElement;
@@ -126,6 +141,9 @@ export function Sidebar() {
   const [peek, setPeek] = createSignal(false);
   let pointerInside = false;
   let hideTimer = 0;
+  let openTimer = 0;
+  /** The rail opens after a short hover, so crossing it doesn't expand it. */
+  const railOpenDelay = 160;
 
   const busy = () => {
     const focused = document.activeElement;
@@ -151,8 +169,9 @@ export function Sidebar() {
   }
   function showPeek() {
     window.clearTimeout(hideTimer);
+    window.clearTimeout(openTimer);
     hidePending = false;
-    if (compact()) setPeek(true);
+    if (hoverable()) setPeek(true);
   }
   /**
    * Hides the revealed compact sidebar once the pointer is away from it.
@@ -169,7 +188,7 @@ export function Sidebar() {
   }
   function trackPointer(event: PointerEvent) {
     lastPointer = { x: event.clientX, y: event.clientY };
-    if (!compact() || !peek()) return;
+    if (!hoverable() || !peek()) return;
     const rect = aside.getBoundingClientRect();
     const near =
       event.clientX <= hotZoneWidth ||
@@ -190,29 +209,31 @@ export function Sidebar() {
   createEffect(
     () => [app.active(), app.activeSpace().id] as const,
     () => {
-      if (!compact() || pointerInside) return;
+      if (!floating() || pointerInside) return;
       setPeek(true);
       scheduleHide(flashMs);
     },
     { defer: true },
   );
 
-  // macOS traffic lights: hidden while the compact sidebar is hidden.
+  // macOS traffic lights: hidden while the sidebar is collapsed or hidden in
+  // compact mode, and shown again while a hidden sidebar is peeked open.
   createEffect(
-    () => compact() && !peek(),
+    () => (collapsed() || floating()) && !peek(),
     (hidden) => window.itonox?.setWindowButtonsVisible?.(!hidden),
   );
 
-  createEffect(compact, (isCompact) => {
+  createEffect(hoverable, (isFloating) => {
     window.clearTimeout(hideTimer);
+    window.clearTimeout(openTimer);
     window.clearTimeout(rehoverTimer);
     setPeek(false);
     // Like Zen: turning compact mode on with the pointer still over the
     // sidebar (on the toggle button) lets it slide away, then brings it back
     // because it is hovered. It hides once the pointer leaves.
-    if (isCompact && pointerOverSidebar())
+    if (isFloating && pointerOverSidebar())
       rehoverTimer = window.setTimeout(() => {
-        if (!compact() || !pointerOverSidebar()) return;
+        if (!hoverable() || !pointerOverSidebar()) return;
         pointerInside = true;
         showPeek();
       }, 280);
@@ -359,7 +380,7 @@ export function Sidebar() {
     document.addEventListener("pointermove", trackPointer);
     const onWindowLeave = () => {
       pointerInside = false;
-      if (compact() && peek() && !hidePending) scheduleHide();
+      if (hoverable() && peek() && !hidePending) scheduleHide();
     };
     document.documentElement.addEventListener("pointerleave", onWindowLeave);
     const modifier = isMac ? "Meta" : "Control";
@@ -387,7 +408,7 @@ export function Sidebar() {
 
   return (
     <SidebarContext value={state}>
-      <Show when={compact()}>
+      <Show when={floating()}>
         <div
           class="hot-zone"
           aria-hidden="true"
@@ -400,28 +421,34 @@ export function Sidebar() {
         ref={aside}
         class="sidebar"
         aria-label="Sidebar"
-        data-mode={app.sidebarMode()}
-        data-collapsed={collapsed() ? "" : undefined}
+        data-mode={floating() ? "compact" : "expanded"}
+        data-collapsed={railed() && !peek() ? "" : undefined}
+        data-rail-peek={railed() && peek() ? "" : undefined}
         data-peek={peek() ? "" : undefined}
         data-meta={state.metaHeld() ? "" : undefined}
         data-phase={phase()}
         onPointerEnter={() => {
           pointerInside = true;
-          showPeek();
+          if (!railed()) return showPeek();
+          window.clearTimeout(openTimer);
+          openTimer = window.setTimeout(() => {
+            if (pointerInside) showPeek();
+          }, railOpenDelay);
         }}
         onPointerLeave={() => {
           pointerInside = false;
-          if (compact()) scheduleHide();
+          window.clearTimeout(openTimer);
+          if (hoverable()) scheduleHide();
         }}
         onFocusIn={() => showPeek()}
         onFocusOut={() => {
-          if (compact()) scheduleHide();
+          if (hoverable()) scheduleHide();
         }}
       >
         <Menu
           controller={menu}
           onOpenChange={(open) => {
-            if (!open && compact()) scheduleHide();
+            if (!open && hoverable()) scheduleHide();
           }}
         >
           <MenuContextTrigger
@@ -443,16 +470,13 @@ export function Sidebar() {
             }}
           >
             <Show
-              when={collapsed()}
+              when={railShown()}
               fallback={
                 <div class="titlebar" data-mac={isMac ? "" : undefined}>
                   <NavButtons />
                 </div>
               }
             >
-              <Show when={isMac}>
-                <div class="rail-top" aria-hidden="true" />
-              </Show>
               <div class="rail-nav">
                 <NavButtons collapsed />
               </div>
@@ -472,7 +496,7 @@ export function Sidebar() {
               </div>
             </Show>
 
-            <Show when={!collapsed()}>
+            <Show when={!railShown()}>
               <SearchBox />
             </Show>
             <Essentials />
@@ -495,12 +519,12 @@ export function Sidebar() {
               </div>
             </div>
 
-            <Show when={!collapsed()}>
+            <Show when={!railShown()}>
               <OneNoteSyncFooter />
             </Show>
 
             <footer class="bottom-bar">
-              <Show when={!collapsed()}>
+              <Show when={!railShown()}>
                 <Button
                   variant="ghost"
                   size="icon-sm"
@@ -526,7 +550,7 @@ export function Sidebar() {
           <SidebarMenu controller={menu} />
         </Menu>
 
-        <Show when={!compact()}>
+        <Show when={!floating()}>
           <div
             class="resizer"
             role="separator"
@@ -534,19 +558,19 @@ export function Sidebar() {
             aria-label="Resize sidebar"
             aria-valuemin={minWidth}
             aria-valuemax={maxWidth}
-            aria-valuenow={collapsed() ? railWidth : app.sidebarWidth()}
+            aria-valuenow={railed() ? railWidth : app.sidebarWidth()}
             tabindex={0}
             title="Drag to resize, double-click to reset"
             onPointerDown={startResize}
             onDblClick={() => app.setSidebarWidth(defaultWidth())}
             onKeyDown={(event) => {
               const step = event.shiftKey ? 32 : 12;
-              if (event.key === "ArrowLeft" && !collapsed()) {
+              if (event.key === "ArrowLeft" && !railed()) {
                 event.preventDefault();
                 app.setSidebarWidth(clampWidth(app.sidebarWidth() - step));
               } else if (event.key === "ArrowRight") {
                 event.preventDefault();
-                if (collapsed()) app.setSidebarCollapsed(false);
+                if (railed()) app.setSidebarCollapsed(false);
                 else app.setSidebarWidth(clampWidth(app.sidebarWidth() + step));
               }
             }}

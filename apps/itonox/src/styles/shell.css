@@ -4,9 +4,16 @@
  */
 
 .shell {
-  --rail-top: 40px; /* title-bar area above the collapsed rail (traffic lights) */
+  /* One motion for every sidebar change: expand/collapse, the rail, compact
+     mode and the hidden sidebar. Zen's ease-out, 280ms. */
+  --sidebar-motion: 280ms var(--ease-out);
   color: var(--fg);
   /* The window is the sidebar column plus the content area. */
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell {
+    --sidebar-motion: 0ms;
+  }
 }
 
 /* While a swipe drags the window tint, it must follow the fingers exactly. */
@@ -18,7 +25,7 @@ html[data-swiping] body {
   display: grid;
   grid-template-columns: var(--sidebar-w, 248px) minmax(0, 1fr);
   height: 100%;
-  transition: grid-template-columns 200ms var(--ease-out);
+  transition: grid-template-columns var(--sidebar-motion);
 }
 .shell[data-mode="compact"] .workbench {
   grid-template-columns: 0px minmax(0, 1fr);
@@ -36,14 +43,10 @@ html[data-resizing] .workbench {
   min-height: 0;
   padding: var(--gap) var(--gap) var(--gap) 0;
   box-sizing: border-box;
-  transition: padding 200ms var(--ease-out);
+  transition: padding var(--sidebar-motion);
 }
 .shell[data-mode="compact"] .content {
   padding: var(--gap);
-}
-/* Collapsed on macOS: a title-bar area for the traffic lights. */
-.shell[data-mac][data-collapsed]:not([data-mode="compact"]) .content {
-  padding-top: var(--rail-top);
 }
 
 .content-card {
@@ -114,10 +117,6 @@ html[data-resizing] .split-handle::after {
   height: var(--gap);
   -webkit-app-region: drag;
   pointer-events: none;
-}
-.shell[data-mac][data-collapsed]:not([data-mode="compact"]) .drag-strip {
-  height: var(--rail-top);
-  pointer-events: auto;
 }
 
 /* Floating status pill (message, saving, indexing). */

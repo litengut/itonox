@@ -103,6 +103,9 @@ export type ActiveScene = {
 
 export type SidebarMode = "expanded" | "compact";
 
+/** What collapsing the sidebar leaves behind: an icon rail or nothing. */
+export type SidebarCollapsedStyle = "rail" | "hidden";
+
 /**
  * Everything the UI reads and does. Created once by `createAppStore()` and
  * provided through `AppContext`; components call `useApp()`.
@@ -202,6 +205,10 @@ export type AppStore = {
   sidebarCollapsed: Accessor<boolean>;
   setSidebarCollapsed: (collapsed: boolean) => void;
   toggleSidebarCollapsed: () => void;
+  /** What a collapsed sidebar leaves: the icon rail, or nothing (hover the edge). */
+  collapsedStyle: Accessor<SidebarCollapsedStyle>;
+  setCollapsedStyle: (style: SidebarCollapsedStyle) => void;
+  toggleCollapsedStyle: () => void;
   sidebarWidth: Accessor<number>;
   setSidebarWidth: (width: number) => void;
 

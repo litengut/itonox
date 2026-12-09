@@ -37,7 +37,7 @@ import {
 } from "lucide";
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { useApp } from "../src/app/context";
-import type { Appearance } from "../src/app/types";
+import type { Appearance, SidebarCollapsedStyle } from "../src/app/types";
 import "../src/dialogs/dialogs.css";
 import type { Note } from "../src/notes";
 import { Button } from "../src/ui/Button";
@@ -1013,23 +1013,23 @@ export function SettingsPage() {
         <section class="ox-card ox-row">
           <SectionHead
             icon={PanelLeft}
-            title="Sidebar"
-            detail="Show tab titles, or only icons to leave more room."
+            title="When collapsed"
+            detail="Keep an icon rail, or hide the sidebar completely."
           />
           <SegmentedControl
             class="ox-segmented"
-            aria-label="Sidebar"
-            value={app.sidebarCollapsed() ? "collapsed" : "expanded"}
+            aria-label="When collapsed"
+            value={app.collapsedStyle()}
             onValueChange={(value) =>
-              value && app.setSidebarCollapsed(value === "collapsed")
+              value && app.setCollapsedStyle(value as SidebarCollapsedStyle)
             }
           >
             <SegmentedControlIndicator class="ox-segmented-indicator" />
-            <SegmentedControlItem class="ox-segmented-item" value="expanded">
-              Expanded
+            <SegmentedControlItem class="ox-segmented-item" value="rail">
+              Icon rail
             </SegmentedControlItem>
-            <SegmentedControlItem class="ox-segmented-item" value="collapsed">
-              Collapsed
+            <SegmentedControlItem class="ox-segmented-item" value="hidden">
+              Hidden
             </SegmentedControlItem>
           </SegmentedControl>
         </section>

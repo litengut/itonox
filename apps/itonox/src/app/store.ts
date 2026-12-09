@@ -68,6 +68,7 @@ import {
   readStorage,
   saveFlag,
   sidebarCollapsedKey,
+  sidebarCollapsedStyleKey,
   sidebarModeKey,
   sidebarWidthKey,
   categoryKey,
@@ -101,6 +102,7 @@ import type {
   IndexLogEntry,
   LiveTurn,
   PromptSubmission,
+  SidebarCollapsedStyle,
   SidebarMode,
   TagAppearance,
 } from "./types";
@@ -185,6 +187,9 @@ export function createAppStore(): AppStore {
   );
   const [sidebarCollapsed, setSidebarCollapsedSignal] = createSignal(
     readStorage(sidebarCollapsedKey) === "true",
+  );
+  const [collapsedStyle, setCollapsedStyleSignal] = createSignal<SidebarCollapsedStyle>(
+    readStorage(sidebarCollapsedStyleKey) === "hidden" ? "hidden" : "rail",
   );
   const [sidebarWidth, setSidebarWidthSignal] = createSignal(loadSidebarWidth());
 
@@ -541,6 +546,12 @@ export function createAppStore(): AppStore {
     writeStorage(sidebarCollapsedKey, String(collapsed));
   };
   const toggleSidebarCollapsed = () => setSidebarCollapsed(!sidebarCollapsed());
+  const setCollapsedStyle = (style: SidebarCollapsedStyle) => {
+    setCollapsedStyleSignal(style);
+    writeStorage(sidebarCollapsedStyleKey, style);
+  };
+  const toggleCollapsedStyle = () =>
+    setCollapsedStyle(collapsedStyle() === "rail" ? "hidden" : "rail");
   const setSidebarWidth = (width: number) => {
     const value = clampSidebarWidth(width);
     setSidebarWidthSignal(value);
@@ -1431,6 +1442,9 @@ export function createAppStore(): AppStore {
     sidebarCollapsed,
     setSidebarCollapsed,
     toggleSidebarCollapsed,
+    collapsedStyle,
+    setCollapsedStyle,
+    toggleCollapsedStyle,
     sidebarWidth,
     setSidebarWidth,
 

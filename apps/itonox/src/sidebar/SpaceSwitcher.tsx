@@ -3,6 +3,7 @@ import { createSignal, For } from "solid-js";
 import { useApp } from "../app/context";
 import { Icon } from "../ui/Icon";
 import { spaceIconNodes } from "./model";
+import { useSidebar } from "./state";
 
 const spaceMime = "application/x-itonox-space";
 
@@ -12,6 +13,7 @@ const spaceMime = "application/x-itonox-space";
  */
 export function SpaceSwitcher() {
   const app = useApp();
+  const state = useSidebar();
   const [dragged, setDragged] = createSignal<string | null>(null);
   const [insert, setInsert] = createSignal<string | null>(null);
 
@@ -20,7 +22,7 @@ export function SpaceSwitcher() {
       event.currentTarget as HTMLElement
     ).getBoundingClientRect();
     // The collapsed rail stacks the switcher vertically.
-    return app.sidebarCollapsed()
+    return state.railShown()
       ? event.clientY >= top + height / 2
       : event.clientX >= left + width / 2;
   };

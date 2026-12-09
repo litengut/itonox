@@ -94,7 +94,7 @@ export function SpacePage(props: { space: Space; current: boolean }) {
       <header
         class="page-header"
         data-sidebar-space={props.space.id}
-        title={app.sidebarCollapsed() ? props.space.name : undefined}
+        title={state.railShown() ? props.space.name : undefined}
         onDblClick={() => state.setRenamingSpace(props.space.id)}
       >
         <Icon icon={spaceIconNodes[props.space.icon]} size={15} class="row-icon" />
@@ -169,7 +169,7 @@ export function SpacePage(props: { space: Space; current: boolean }) {
               Drop to pin
             </div>
           </Show>
-          <Show when={!app.sidebarCollapsed()}>
+          <Show when={!state.railShown()}>
             <For each={props.space.queries}>
               {(query) => (
                 <QueryFolder

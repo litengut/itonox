@@ -109,8 +109,17 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
       group: "Workspace",
       label: app.sidebarCollapsed() ? "Expand sidebar" : "Collapse sidebar",
       icon: PanelLeft,
-      shortcutLabel: ctrlAltLabel("Z"),
+      shortcut: "Shift+E",
       run: app.toggleSidebarCollapsed,
+    },
+    {
+      group: "Workspace",
+      label:
+        app.collapsedStyle() === "rail"
+          ? "Hide sidebar when collapsed"
+          : "Collapse to icon rail",
+      icon: PanelLeft,
+      run: app.toggleCollapsedStyle,
     },
     {
       group: "Workspace",
@@ -191,7 +200,7 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
       group: "Settings and sync",
       label: "Settings",
       icon: Settings,
-      shortcut: ".",
+      shortcut: ",",
       run: () => (app.settingsOpen() ? app.closeSettings() : app.openSettings()),
     },
     {

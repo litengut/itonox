@@ -2,26 +2,16 @@
 import { exportToBlob } from "@excalidraw/excalidraw";
 import { getVisibleElements } from "@excalidraw/element";
 import { PenLine } from "lucide";
-import { createEffect, createSignal, onCleanup, Show } from "solid-js";
+import { createEffect, createSignal, Show } from "solid-js";
 import type { Note } from "../notes";
 import { Icon } from "../ui/Icon";
+import { cachedPreview, loadPreview, prioritize, previewHash } from "./previewCache";
 
 /**
  * Longest side of a thumbnail, in device pixels. Cards are at most ~450 CSS
  * pixels wide and previews 150 tall, so this stays sharp on a 2x display.
  */
 const thumbnailSize = 720;
-
-/**
- * Exports run one after another: scrolling through a big library would
- * otherwise start dozens at once and stall the page.
- */
-let exportQueue: Promise<unknown> = Promise.resolve();
-function enqueue<T>(task: () => Promise<T>): Promise<T> {
-  const run = exportQueue.then(task, task);
-  exportQueue = run.catch(() => undefined);
-  return run;
-}
 
 /** What a thumbnail shows: each element's version, the images, the theme. */
 function previewKey(
@@ -34,8 +24,8 @@ function previewKey(
 }
 
 /**
- * A lazily rendered thumbnail of a canvas. Exports once the frame nears the
- * viewport, and again when the drawing or the appearance changes.
+ * A thumbnail of a canvas, from the preview cache (see previewCache.ts):
+ * instant when it was made before, otherwise generated ahead of scrolling.
  *
  * The thumbnail is a small bitmap, not an SVG: an SVG keeps every pasted
  * photo at full resolution, so a grid of them made the GPU re-rasterize
@@ -52,14 +42,7 @@ export function DrawingPreview(props: {
   const [failed, setFailed] = createSignal(false);
   const empty = () => !getVisibleElements(props.elements).length;
 
-  // The export behind the current image. Notes are new objects after many
-  // unrelated changes (a save elsewhere, a space switch), so the effect below
-  // compares what the drawing contains and keeps the image when nothing did.
-  let shownKey: string | undefined;
-  let shownUrl: string | undefined;
-  onCleanup(() => {
-    if (shownUrl) URL.revokeObjectURL(shownUrl);
-  });
+  let shownHash: string | undefined;
 
   createEffect(
     () => ({
@@ -70,35 +53,50 @@ export function DrawingPreview(props: {
     ({ elements, files, dark }) => {
       const visible = getVisibleElements(elements);
       if (!visible.length) return;
-      const key = previewKey(visible, files, dark);
-      if (key === shownKey) return;
+      // Notes are new objects after many unrelated changes (a save elsewhere,
+      // a space switch), so compare what the drawing contains.
+      const hash = previewHash(previewKey(visible, files, dark));
+      if (hash === shownHash) return;
+      const cached = cachedPreview(hash);
+      if (cached) {
+        shownHash = hash;
+        setFailed(false);
+        setImage(cached);
+        return;
+      }
       let disposed = false;
+      const render = () =>
+        exportToBlob({
+          elements: visible,
+          files,
+          maxWidthOrHeight: thumbnailSize,
+          mimeType: "image/webp",
+          quality: 0.85,
+          appState: { exportBackground: false, exportWithDarkMode: dark },
+        });
+      void loadPreview(hash, render, false)
+        .then(async (url) => {
+          // Swap in the new image only once it's decoded, so it appears
+          // whole instead of flashing blank while it loads.
+          const decoded = new Image();
+          decoded.src = url;
+          await decoded.decode().catch(() => {});
+          if (disposed) return;
+          shownHash = hash;
+          setFailed(false);
+          setImage(url);
+        })
+        .catch(() => {
+          if (!disposed) setFailed(true);
+        });
+      // Cards within a screen of the viewport jump the preloading queue.
       const observer = new IntersectionObserver(
         ([entry]) => {
           if (!entry?.isIntersecting) return;
           observer.disconnect();
-          void enqueue(async () => {
-            if (disposed) return;
-            const blob = await exportToBlob({
-              elements: visible,
-              files,
-              maxWidthOrHeight: thumbnailSize,
-              mimeType: "image/webp",
-              quality: 0.85,
-              appState: { exportBackground: false, exportWithDarkMode: dark },
-            });
-            if (disposed) return;
-            const previous = shownUrl;
-            shownKey = key;
-            shownUrl = URL.createObjectURL(blob);
-            setFailed(false);
-            setImage(shownUrl);
-            if (previous) URL.revokeObjectURL(previous);
-          }).catch(() => {
-            if (!disposed) setFailed(true);
-          });
+          prioritize(hash);
         },
-        { rootMargin: "150px" },
+        { rootMargin: "100% 0px" },
       );
       observer.observe(frame);
       return () => {
@@ -113,14 +111,12 @@ export function DrawingPreview(props: {
       <Show
         when={image()}
         fallback={
-          <span>
-            <Icon icon={PenLine} size={16} />
-            {empty()
-              ? "Empty canvas"
-              : failed()
-                ? "Preview unavailable"
-                : "Loading drawing…"}
-          </span>
+          <Show when={empty() || failed()}>
+            <span>
+              <Icon icon={PenLine} size={16} />
+              {empty() ? "Empty canvas" : "Preview unavailable"}
+            </span>
+          </Show>
         }
       >
         {(src) => (
@@ -130,6 +126,7 @@ export function DrawingPreview(props: {
             decoding="async"
             draggable={false}
             onError={() => {
+              shownHash = undefined;
               setImage(undefined);
               setFailed(true);
             }}

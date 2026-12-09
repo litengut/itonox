@@ -71,6 +71,8 @@ export function createSidebarState() {
   const [dropTarget, setDropTarget] = createSignal<string | null>(null);
   const [renamingId, setRenamingId] = createSignal<string | null>(null);
   const [renamingSpace, setRenamingSpace] = createSignal<string | null>(null);
+  /** The narrow icon-rail layout is showing (collapsed, not hovered open). */
+  const [railShown, setRailShown] = createSignal(false);
   const [context, setContext] = createSignal<ContextTarget>({});
   const [metaHeld, setMetaHeld] = createSignal(false);
   let searchInput: HTMLInputElement | undefined;
@@ -227,6 +229,8 @@ export function createSidebarState() {
     setRenamingId,
     renamingSpace,
     setRenamingSpace,
+    railShown,
+    setRailShown,
     context,
     setContext,
     metaHeld,

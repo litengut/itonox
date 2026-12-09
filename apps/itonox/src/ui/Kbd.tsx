@@ -9,7 +9,7 @@ export function shortcutLabel(shortcut: string) {
   return isMac ? `⌘${shortcut.replace("Shift+", "⇧")}` : `Ctrl+${shortcut}`;
 }
 
-/** Zen's sidebar shortcuts: "⌃⌥Z" on macOS, "Ctrl+Alt+Z" elsewhere. */
+/** Zen's sidebar shortcuts: "⌃⌥C" on macOS, "Ctrl+Alt+C" elsewhere. */
 export function ctrlAltLabel(key: string) {
   return isMac ? `⌃⌥${key}` : `Ctrl+Alt+${key}`;
 }

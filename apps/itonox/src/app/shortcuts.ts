@@ -35,21 +35,20 @@ export function installShortcuts(app: AppStore): () => void {
       return;
     }
 
-    // Zen's sidebar shortcuts: Ctrl+Alt+C (compact mode), Ctrl+Alt+Z (collapse).
-    // Alt changes `key` on macOS, so match the physical key.
+    // Zen's compact-mode shortcut, Ctrl+Alt+C. (Collapse is Cmd+Shift+E, a
+    // regular command.) Alt changes `key` on macOS, so match the physical key.
     if (
       event.ctrlKey &&
       event.altKey &&
       !event.shiftKey &&
       !event.metaKey &&
-      (event.code === "KeyC" || event.code === "KeyZ")
+      event.code === "KeyC"
     ) {
       if (blocked()) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       if (event.repeat) return;
-      if (event.code === "KeyC") app.toggleSidebar();
-      else app.toggleSidebarCollapsed();
+      app.toggleSidebar();
       return;
     }
 

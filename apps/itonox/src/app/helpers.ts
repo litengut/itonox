@@ -22,6 +22,7 @@ export const savedQueriesKey = "itonox-sidebar-queries";
 export const sidebarModeKey = "itonox-sidebar-mode";
 export const sidebarWidthKey = "itonox-sidebar-width";
 export const sidebarCollapsedKey = "itonox-sidebar-collapsed";
+export const sidebarCollapsedStyleKey = "itonox-sidebar-collapsed-style";
 
 export const minSidebarWidth = 200;
 export const maxSidebarWidth = 420;

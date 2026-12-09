@@ -428,7 +428,7 @@ export function SidebarMenu(props: {
         >
           <MenuIcon icon={app.sidebarCollapsed() ? PanelLeftOpen : PanelLeftClose} />
           {app.sidebarCollapsed() ? "Expand sidebar" : "Collapse sidebar"}
-          <Kbd class="menu-kbd">{ctrlAltLabel("Z")}</Kbd>
+          <Kbd class="menu-kbd">{shortcutLabel("Shift+E")}</Kbd>
         </MenuItem>
         <MenuItem value="toggle-sidebar" onSelect={() => app.toggleSidebar()}>
           <MenuIcon icon={PanelLeft} />

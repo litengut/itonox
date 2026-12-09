@@ -15,7 +15,12 @@
   width: var(--sidebar-w, 248px);
   box-sizing: border-box;
   color: var(--fg);
-  transition: width 200ms var(--ease-out);
+  /* Width (rail, expanded) and the slide in and out of compact/hidden mode
+     share the shell's motion. */
+  transition:
+    transform var(--sidebar-motion),
+    opacity var(--sidebar-motion),
+    width var(--sidebar-motion);
 }
 html[data-resizing] .sidebar {
   transition: none;
@@ -37,19 +42,20 @@ html[data-resizing] .sidebar {
  * painted behind it (the space's grainy gradient, inset a few pixels from the
  * window edges), and that panel simply disappears on docking.
  */
-.sidebar[data-mode="compact"] {
+.sidebar[data-mode="compact"],
+.sidebar[data-rail-peek] {
   --float-inset: 4px;
   isolation: isolate;
+}
+.sidebar[data-mode="compact"] {
   transform: translateX(calc(-100% - 24px));
   opacity: 0;
   pointer-events: none;
-  transition:
-    transform 260ms var(--ease-spring),
-    opacity 160ms var(--ease-out),
-    width 200ms var(--ease-out);
 }
 .sidebar[data-mode="compact"]::before,
-.sidebar[data-mode="compact"]::after {
+.sidebar[data-mode="compact"]::after,
+.sidebar[data-rail-peek]::before,
+.sidebar[data-rail-peek]::after {
   content: "";
   position: absolute;
   inset: var(--float-inset);
@@ -57,7 +63,8 @@ html[data-resizing] .sidebar {
   border-radius: var(--radius-lg);
   pointer-events: none;
 }
-.sidebar[data-mode="compact"]::before {
+.sidebar[data-mode="compact"]::before,
+.sidebar[data-rail-peek]::before {
   background:
     radial-gradient(120% 90% at 0% 0%, var(--win-3) 0%, transparent 60%),
     radial-gradient(90% 120% at 100% 100%, var(--win-1) 0%, transparent 65%),
@@ -67,12 +74,25 @@ html[data-resizing] .sidebar {
     0 18px 48px -12px rgb(0 0 0 / 0.45),
     0 4px 14px -6px rgb(0 0 0 / 0.3);
 }
-.sidebar[data-mode="compact"]::after {
+.sidebar[data-mode="compact"]::after,
+.sidebar[data-rail-peek]::after {
   opacity: var(--grain-opacity);
   mix-blend-mode: var(--grain-blend);
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.5  0 0 0 0 0.45  0 0 0 0 0.4  0 0 0 0.9 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
   background-size: 220px 220px;
 }
+/*
+ * The icon rail, hovered: it widens to the full sidebar over the content,
+ * on the same floating panel. The rail's column stays, so nothing behind it
+ * moves.
+ */
+.sidebar[data-rail-peek] {
+  width: var(--sidebar-full-w, 248px);
+}
+.sidebar[data-rail-peek] .resizer {
+  display: none;
+}
+
 .sidebar[data-mode="compact"][data-peek] {
   transform: none;
   opacity: 1;
@@ -588,6 +608,9 @@ html[data-resizing] * {
   min-width: 0;
   height: 100%;
   padding: 0 4px 0 10px;
+  transition:
+    padding var(--sidebar-motion),
+    gap var(--sidebar-motion);
   border: 0;
   border-radius: 10px;
   background: transparent;
@@ -786,11 +809,6 @@ html[data-resizing] * {
 
 /* ------------------------------------------------- collapsed icon rail */
 
-.rail-top {
-  flex: none;
-  height: var(--rail-top, 40px);
-  -webkit-app-region: drag;
-}
 .rail-nav,
 .rail-search {
   display: flex;
@@ -826,10 +844,34 @@ html[data-resizing] * {
   justify-content: center;
   padding: 0;
 }
+/*
+ * Labels fade and shrink to nothing rather than popping: the label transition
+ * is the one of the state being entered, so they hide quickly while the rail
+ * narrows and appear once the sidebar has widened again.
+ */
+.page-title,
+.space-name-input,
+.row-label,
+.row-meta {
+  max-width: 100%;
+  overflow: hidden;
+  transition:
+    max-width var(--sidebar-motion),
+    opacity 160ms var(--ease-out) 100ms,
+    visibility 0s;
+}
 .sidebar[data-collapsed] .page-title,
 .sidebar[data-collapsed] .space-name-input,
 .sidebar[data-collapsed] .row-label,
-.sidebar[data-collapsed] .row-meta,
+.sidebar[data-collapsed] .row-meta {
+  max-width: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    max-width var(--sidebar-motion),
+    opacity 100ms var(--ease-out),
+    visibility 0s var(--sidebar-motion);
+}
 .sidebar[data-collapsed] .tab-kbd,
 .sidebar[data-collapsed] .tab-close {
   display: none !important;
@@ -839,11 +881,11 @@ html[data-resizing] * {
   gap: 0;
   padding: 0;
 }
+/* The icon sits at the centre of the rail: padding slides it there. */
 .sidebar[data-collapsed] .tab-main {
-  flex: 1;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 0;
-  padding: 0;
+  padding: 0 0 0 calc(50% - 7.5px);
 }
 .sidebar[data-collapsed] .tab[data-insert="before"]::before,
 .sidebar[data-collapsed] .tab[data-insert="after"]::after {
