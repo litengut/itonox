@@ -37,20 +37,56 @@ export function saveLastOpened(value: LastOpened) {
 // The last-opened store, shared by the UI and by tag queries.
 let lastOpened: LastOpened | undefined;
 const [openedSignal, setOpenedSignal] = createSignal<LastOpened>(getLastOpened());
+/** Bumps only when a note's `opened:` time bucket changes (e.g. first open today). */
+const [openedBucketVersion, setOpenedBucketVersion] = createSignal(0);
+
+let persistTimer: ReturnType<typeof setTimeout> | undefined;
+let persistHooked = false;
+
+function scheduleSaveLastOpened() {
+  if (typeof window === "undefined") {
+    if (lastOpened) saveLastOpened(lastOpened);
+    return;
+  }
+  if (!persistHooked) {
+    persistHooked = true;
+    window.addEventListener("beforeunload", () => {
+      if (persistTimer !== undefined) {
+        clearTimeout(persistTimer);
+        persistTimer = undefined;
+        if (lastOpened) saveLastOpened(lastOpened);
+      }
+    });
+  }
+  clearTimeout(persistTimer);
+  persistTimer = setTimeout(() => {
+    persistTimer = undefined;
+    if (lastOpened) saveLastOpened(lastOpened);
+  }, 500);
+}
 
 export function getLastOpened(): LastOpened {
   return (lastOpened ??= loadLastOpened());
 }
 
 export function recordOpened(id: string, at = Date.now()) {
-  lastOpened = { ...getLastOpened(), [id]: at };
-  saveLastOpened(lastOpened);
+  const current = getLastOpened();
+  const previous = current[id];
+  const bucketChanged = previous === undefined || !isSameDay(previous, at);
+  lastOpened = { ...current, [id]: at };
+  scheduleSaveLastOpened();
   setOpenedSignal(lastOpened);
+  if (bucketChanged) setOpenedBucketVersion((v) => v + 1);
 }
 
 /** The last-opened map as a signal; readers update when a note is opened. */
 export function lastOpenedSignal(): LastOpened {
   return openedSignal();
+}
+
+/** Tracks only changes that affect `opened:` time-tag buckets. */
+export function openedBucketSignal(): number {
+  return openedBucketVersion();
 }
 
 // One shared minute timer for relative times and day changes, started by the

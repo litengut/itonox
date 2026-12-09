@@ -147,6 +147,8 @@ export type AppStore = {
   saveStatus: Accessor<string>;
   /** When each note was last opened, by id. */
   lastOpened: Accessor<Record<string, number>>;
+  /** Bumps only when a note's `opened:` time-tag bucket changes. */
+  openedBucket: Accessor<number>;
   /** Today's date string; changes at midnight (time tags depend on it). */
   today: Accessor<string>;
 
@@ -242,12 +244,14 @@ export type AppStore = {
   /** The open canvas's Excalidraw API, when a canvas is shown. */
   canvasApi: Accessor<ExcalidrawImperativeAPI | null>;
   setCanvasApi: (api: ExcalidrawImperativeAPI | null) => void;
-  /** Canvas onChange: saves the scene into the note. */
+  /** Canvas onChange: saves the scene into the note (debounced). */
   onCanvasChange: (
     noteId: string,
     elements: readonly ExcalidrawElement[],
     files: BinaryFiles,
   ) => void;
+  /** Immediately commit any debounced canvas edits. */
+  flushCanvasChanges: () => void;
   /** Element to focus once the canvas is ready (from search). Consumed by `focusPendingElement`. */
   focusPendingElement: (api: ExcalidrawImperativeAPI) => void;
   getActiveScene: () => ActiveScene;

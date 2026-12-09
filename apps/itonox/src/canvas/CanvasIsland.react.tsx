@@ -7,9 +7,10 @@ import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type {
   BinaryFiles,
   ExcalidrawImperativeAPI,
+  UIOptions,
 } from "@excalidraw/excalidraw/types";
 import { Sparkles } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import "@excalidraw/excalidraw/css/styles.scss";
 
 export type CanvasIslandNote = {
@@ -17,7 +18,22 @@ export type CanvasIslandNote = {
   files: BinaryFiles;
 };
 
-/** Excalidraw for one note. Remount (new root) to switch notes. */
+const CANVAS_UI_OPTIONS: UIOptions = {
+  getFormFactor: () => "desktop",
+  desktopUIMode: "full",
+  canvasActions: {
+    loadScene: false,
+    saveToActiveFile: false,
+    export: false,
+    toggleTheme: false,
+  },
+};
+
+/**
+ * Persistent Excalidraw island. Mounted once and reused across canvas notes so
+ * switching spaces or notes never pays the cost of tearing down and recreating
+ * the React tree and Excalidraw engine.
+ */
 export function CanvasIsland({
   note,
   appearance,
@@ -44,38 +60,52 @@ export function CanvasIsland({
     files: { ...note.files },
     scrollToContent: true,
   }));
+
+  const onToggleClaudeRef = useRef(onToggleClaude);
+  onToggleClaudeRef.current = onToggleClaude;
+  const onApiRef = useRef(onApi);
+  onApiRef.current = onApi;
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+
+  const handleApi = useCallback((instance: ExcalidrawImperativeAPI) => {
+    setApi(instance);
+    onApiRef.current(instance);
+  }, []);
+
+  const handleChange = useCallback(
+    (elements: readonly ExcalidrawElement[], _: unknown, files: BinaryFiles) => {
+      onChangeRef.current(elements, files);
+    },
+    [],
+  );
+
+  const renderTopRightUI = useCallback(
+    () => (
+      <button
+        type="button"
+        className="canvas-claude-toggle"
+        aria-label="Claude"
+        aria-pressed={claudeOpen}
+        title={claudeLabel}
+        onClick={() => onToggleClaudeRef.current()}
+      >
+        <Sparkles size={16} aria-hidden="true" />
+      </button>
+    ),
+    [claudeOpen, claudeLabel],
+  );
+
   useMathSubtype(api);
+
   return (
     <Excalidraw
       theme={appearance}
-      renderTopRightUI={() => (
-        <button
-          type="button"
-          className="canvas-claude-toggle"
-          aria-label="Claude"
-          aria-pressed={claudeOpen}
-          title={claudeLabel}
-          onClick={onToggleClaude}
-        >
-          <Sparkles size={16} aria-hidden="true" />
-        </button>
-      )}
+      renderTopRightUI={renderTopRightUI}
       initialData={initialData}
-      excalidrawAPI={(instance) => {
-        setApi(instance);
-        onApi(instance);
-      }}
-      onChange={(elements, _, files) => onChange(elements, files)}
-      UIOptions={{
-        getFormFactor: () => "desktop",
-        desktopUIMode: "full",
-        canvasActions: {
-          loadScene: false,
-          saveToActiveFile: false,
-          export: false,
-          toggleTheme: false,
-        },
-      }}
+      excalidrawAPI={handleApi}
+      onChange={handleChange}
+      UIOptions={CANVAS_UI_OPTIONS}
     />
   );
 }

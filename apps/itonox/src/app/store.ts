@@ -46,7 +46,12 @@ import {
   type TagIcon,
 } from "../sidebarModel";
 import { normalizeTag } from "../tagQuery";
-import { lastOpenedSignal, recordOpened, today } from "../timeTags";
+import {
+  lastOpenedSignal,
+  openedBucketSignal,
+  recordOpened,
+  today,
+} from "../timeTags";
 import { loadModel, promptModels } from "../ui/models";
 import { createToolHandler } from "./agentTools";
 import { buildCommands } from "./commands";
@@ -145,6 +150,12 @@ export function createAppStore(): AppStore {
   let closedTabs: string[] = [];
   let categoriesNow = loadCategories();
   let indexLogNow = loadIndexLog();
+  let pendingCanvas: {
+    noteId: string;
+    elements: readonly ExcalidrawElement[];
+    files: BinaryFiles;
+  } | null = null;
+  let canvasSaveTimer: ReturnType<typeof setTimeout> | undefined;
 
   // ---------------------------------------------------------------- signals
   const [ready, setReady] = createSignal(false);
@@ -270,6 +281,7 @@ export function createAppStore(): AppStore {
     if (next === prev) return;
     const before = activeSpaceOf(prev).active;
     const after = activeSpaceOf(next).active;
+    if (before !== after) flushCanvasChanges();
     spacesNow = next;
     setSpacesSignal(next);
     schedulePersist();
@@ -295,14 +307,23 @@ export function createAppStore(): AppStore {
 
   // ------------------------------------------------------------------ notes
   function setNotesNow(next: Note[]) {
+    const prev = notesNow;
     notesNow = next;
     setNotesSignal(next);
     if (loaded) {
-      const ids = new Set(next.map((item) => item.id));
-      writeSpaces(
-        pruneSpaces(spacesNow, (id) => id === activityTabId || ids.has(id)),
-        false,
-      );
+      // Only prune spaces when note ids may have been removed (not on edits).
+      const removed =
+        next.length < prev.length ||
+        (prev.length > 0 &&
+          next.length === prev.length &&
+          prev.some((item, i) => next[i]?.id !== item.id));
+      if (removed) {
+        const ids = new Set(next.map((item) => item.id));
+        writeSpaces(
+          pruneSpaces(spacesNow, (id) => id === activityTabId || ids.has(id)),
+          false,
+        );
+      }
     }
   }
 
@@ -560,7 +581,7 @@ export function createAppStore(): AppStore {
 
   // ------------------------------------------------------------------- tags
   const categories = createMemo(() => {
-    lastOpenedSignal();
+    openedBucketSignal();
     today();
     return sidebarTags(notes(), categoriesSignal());
   });
@@ -573,7 +594,7 @@ export function createAppStore(): AppStore {
     writeStorage(categoryKey, JSON.stringify(next));
   }
   const overviewResults = createMemo(() => {
-    lastOpenedSignal();
+    openedBucketSignal();
     today();
     return searchNotes(notes(), filter());
   });
@@ -762,11 +783,64 @@ export function createAppStore(): AppStore {
   }
 
   // ----------------------------------------------------------------- canvas
+  function noteFilesFor(
+    elements: readonly ExcalidrawElement[],
+    files: BinaryFiles,
+  ): BinaryFiles {
+    const used = new Set<string>();
+    for (const element of elements) {
+      if ("fileId" in element && element.fileId) used.add(element.fileId);
+    }
+    if (!used.size) return {};
+    const out: BinaryFiles = {};
+    for (const id of used) {
+      if (files[id]) out[id] = files[id];
+    }
+    return out;
+  }
+
+  function flushCanvasChanges() {
+    clearTimeout(canvasSaveTimer);
+    canvasSaveTimer = undefined;
+    const pending = pendingCanvas;
+    if (!pending) return;
+    pendingCanvas = null;
+    const { noteId, elements, files } = pending;
+    const scopedFiles = noteFilesFor(elements, files);
+    update(noteId, (item) => {
+      const unchanged =
+        item.elements.length === elements.length &&
+        elements.every((element, index) => {
+          const before = item.elements[index]!;
+          return (
+            before.id === element.id &&
+            before.version === element.version &&
+            before.versionNonce === element.versionNonce
+          );
+        });
+      const filesUnchanged =
+        Object.keys(item.files).length === Object.keys(scopedFiles).length &&
+        Object.values(scopedFiles).every(
+          (file) => item.files[file.id]?.dataURL === file.dataURL,
+        );
+      if (unchanged && filesUnchanged) return item;
+      return {
+        ...item,
+        elements: unchanged ? item.elements : structuredClone(elements),
+        files: filesUnchanged ? item.files : scopedFiles,
+        updated: Date.now(),
+      };
+    });
+  }
+
   function getActiveScene(): ActiveScene {
+    flushCanvasChanges();
     const note = notesNow.find((item) => item.id === activeNow());
+    const elements = apiNow?.getSceneElements() ?? note?.elements ?? [];
+    const files = apiNow ? noteFilesFor(elements, apiNow.getFiles()) : note?.files ?? {};
     return {
-      elements: apiNow?.getSceneElements() ?? note?.elements ?? [],
-      files: apiNow?.getFiles() ?? note?.files ?? {},
+      elements,
+      files,
       background: apiNow?.getAppState().viewBackgroundColor ?? "#ffffff",
     };
   }
@@ -782,30 +856,12 @@ export function createAppStore(): AppStore {
     files: BinaryFiles,
   ) {
     if (activeNow() !== noteId) return;
-    update(noteId, (item) => {
-      const unchanged =
-        item.elements.length === elements.length &&
-        elements.every((element, index) => {
-          const before = item.elements[index]!;
-          return (
-            before.id === element.id &&
-            before.version === element.version &&
-            before.versionNonce === element.versionNonce
-          );
-        });
-      const filesUnchanged =
-        Object.keys(item.files).length === Object.keys(files).length &&
-        Object.values(files).every(
-          (file) => item.files[file.id]?.dataURL === file.dataURL,
-        );
-      if (unchanged && filesUnchanged) return item;
-      return {
-        ...item,
-        elements: unchanged ? item.elements : structuredClone(elements),
-        files: filesUnchanged ? item.files : { ...files },
-        updated: Date.now(),
-      };
-    });
+    if (pendingCanvas && pendingCanvas.noteId !== noteId) {
+      flushCanvasChanges();
+    }
+    pendingCanvas = { noteId, elements, files };
+    clearTimeout(canvasSaveTimer);
+    canvasSaveTimer = setTimeout(flushCanvasChanges, 400);
     const instance = apiNow;
     if (instance && focusElement)
       requestAnimationFrame(() => {
@@ -880,6 +936,7 @@ export function createAppStore(): AppStore {
 
   // ----------------------------------------------------------- import/export
   async function exportNote(svg = false) {
+    flushCanvasChanges();
     const note = notesNow.find((item) => item.id === activeNow());
     if (!note) return;
     const name = note.title.replace(/[\\/:*?"<>|]/g, "-");
@@ -906,6 +963,7 @@ export function createAppStore(): AppStore {
 
   async function importFile(file?: File) {
     if (!file || !ready() || importing) return;
+    flushCanvasChanges();
     importing = true;
     const title = file.name.replace(/\.[^.]+$/, "");
     try {
@@ -1074,6 +1132,7 @@ export function createAppStore(): AppStore {
   }
 
   async function send({ text, attachments, effort, model }: PromptSubmission) {
+    flushCanvasChanges();
     const note = notesNow.find((item) => item.id === activeNow());
     const prompt = text.trim();
     if (!note || !prompt || runningNow !== null) return;
@@ -1169,6 +1228,7 @@ export function createAppStore(): AppStore {
   // --------------------------------------------------------------- AI index
   async function buildIndex(noteId?: string, auto = false) {
     if (indexingNow) return;
+    flushCanvasChanges();
     const candidates = notesNow.filter((item) =>
       noteId ? item.id === noteId : needsIndex(item),
     );
@@ -1330,6 +1390,7 @@ export function createAppStore(): AppStore {
       setMessage("Wait for the current operation to finish before syncing.");
       return;
     }
+    flushCanvasChanges();
     syncLock = true;
     setSyncing(true);
     open(null);
@@ -1403,6 +1464,7 @@ export function createAppStore(): AppStore {
     importFile,
     saveStatus,
     lastOpened: lastOpenedSignal,
+    openedBucket: openedBucketSignal,
     today,
 
     spacesState,
@@ -1471,6 +1533,7 @@ export function createAppStore(): AppStore {
     canvasApi,
     setCanvasApi,
     onCanvasChange,
+    flushCanvasChanges,
     focusPendingElement: focus,
     getActiveScene,
 
@@ -1555,17 +1618,18 @@ export function createAppStore(): AppStore {
       }
     });
     const uninstallShortcuts = installShortcuts(store);
-    const flushSpaces = () => {
+    const flushBeforeUnload = () => {
+      flushCanvasChanges();
       clearTimeout(spacesTimer);
       persistSpaces();
     };
-    window.addEventListener("beforeunload", flushSpaces);
+    window.addEventListener("beforeunload", flushBeforeUnload);
     return () => {
       unsubscribeEvents();
       unsubscribeTools();
       uninstallShortcuts();
-      window.removeEventListener("beforeunload", flushSpaces);
-      flushSpaces();
+      window.removeEventListener("beforeunload", flushBeforeUnload);
+      flushBeforeUnload();
     };
   });
 

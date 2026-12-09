@@ -79,8 +79,8 @@ export function createSidebarState() {
 
   // ------------------------------------------------------------- notes
   const indexed = createMemo<IndexedNote[]>(() => {
-    // Time tags depend on when notes were opened and on today's date.
-    app.lastOpened();
+    // Time tags depend on when notes were opened (bucket) and on today's date.
+    app.openedBucket();
     app.today();
     const sorted = [...app.notes()].sort((a, b) => b.updated - a.updated);
     const structure = structuralTags(sorted);

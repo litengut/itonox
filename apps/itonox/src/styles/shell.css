@@ -66,6 +66,17 @@ html[data-resizing] .workbench {
 .overview-host[hidden] {
   display: none;
 }
+.canvas-view-host {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+.canvas-view-host[hidden] {
+  display: none;
+}
 
 /* Claude, as a second floating card (Zen's split view). */
 .split-handle {

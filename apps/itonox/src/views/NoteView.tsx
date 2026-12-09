@@ -14,7 +14,6 @@ import { Sparkles } from "lucide";
 import { Show } from "solid-js";
 import { OneNoteConflictBanner } from "../../onenote/OneNoteUI";
 import { useApp } from "../app/context";
-import { Canvas } from "../canvas/Canvas";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { shortcutLabel } from "../ui/Kbd";
@@ -90,11 +89,11 @@ function MarkdownNote(props: { id: string }) {
   );
 }
 
-/** The open note: the canvas island, or a Markdown editor/preview. */
+/** The open Markdown note: editor or preview. (Canvas notes use the persistent Canvas host in App.tsx.) */
 export function NoteView() {
   const app = useApp();
   return (
-    // Keyed on the note id: switching notes remounts the whole view.
+    // Keyed on the note id: switching notes remounts the Markdown editor cleanly.
     <Show when={app.activeNote()?.id} keyed>
       {(id) => {
         const note = () => app.notesById().get(id);
@@ -103,9 +102,7 @@ export function NoteView() {
             {(current) => (
               <div class="note-view">
                 <OneNoteConflictBanner note={current()} />
-                <Show when={current().kind === "markdown"} fallback={<Canvas />}>
-                  <MarkdownNote id={id} />
-                </Show>
+                <MarkdownNote id={id} />
               </div>
             )}
           </Show>

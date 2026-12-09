@@ -281,34 +281,54 @@ export function Sidebar() {
   );
 
   let gesture = false;
+  let gestureWidth = 0;
+  let gestureIndex = 0;
   let raw = 0;
   let peak = 0;
+  let dragOffset = 0;
+  let dragRaf = 0;
   let samples: WheelSample[] = [];
   let idleTimer = 0;
   let settleTimer = 0;
   let lockUntil = 0;
 
-  function applyDragTint(dragOffset: number, width: number) {
+  function applyDragTint(currentOffset: number, width: number, index: number) {
     const spaces = app.spaces();
-    const index = spaces.findIndex(({ id }) => id === app.activeSpace().id);
-    const neighbor = spaces[index + (dragOffset > 0 ? -1 : 1)];
-    const here = themeTint(app.activeSpace().theme);
+    const current = spaces[index];
+    if (!current) return;
+    const neighbor = spaces[index + (currentOffset > 0 ? -1 : 1)];
+    const here = themeTint(current.theme);
     setWindowTint(
-      neighbor && dragOffset !== 0
-        ? blendTint(here, themeTint(neighbor.theme), swipeProgress(dragOffset, width))
+      neighbor && currentOffset !== 0
+        ? blendTint(
+            here,
+            themeTint(neighbor.theme),
+            swipeProgress(currentOffset, width),
+          )
         : here,
     );
+  }
+
+  function flushDragFrame() {
+    dragRaf = 0;
+    if (!gesture) return;
+    setOffset(dragOffset);
+    applyDragTint(dragOffset, gestureWidth, gestureIndex);
   }
 
   function finishGesture() {
     if (!gesture) return;
     gesture = false;
     window.clearTimeout(idleTimer);
+    if (dragRaf) {
+      window.cancelAnimationFrame(dragRaf);
+      dragRaf = 0;
+    }
     delete document.documentElement.dataset.swiping;
     const spaces = app.spaces();
     const index = activeIndex();
-    const width = viewport.clientWidth;
-    const delta = settleTarget(offset(), peak, index, spaces.length, width);
+    const width = gestureWidth || viewport.clientWidth;
+    const delta = settleTarget(dragOffset, peak, index, spaces.length, width);
     const now = performance.now();
     setPhase("settle");
     if (delta) {
@@ -348,23 +368,25 @@ export function Sidebar() {
       if (app.spaces().length < 2 || now < lockUntil || phase() !== "idle") return;
       window.clearTimeout(settleTimer);
       gesture = true;
+      gestureWidth = viewport.clientWidth;
+      gestureIndex = activeIndex();
       raw = 0;
       peak = 0;
+      dragOffset = 0;
       samples = [];
       document.documentElement.dataset.swiping = "";
       setPhase("drag");
     } else event.preventDefault();
 
-    const width = viewport.clientWidth;
+    const width = gestureWidth;
     raw = Math.max(-width * 2, Math.min(width * 2, raw - event.deltaX));
     samples.push({ time: now, dx: event.deltaX });
     samples = samples.filter((sample) => now - sample.time <= 220);
     const velocity = swipeVelocity(samples, now);
     if (Math.abs(velocity) > Math.abs(peak)) peak = velocity;
 
-    const next = swipeOffset(raw, activeIndex(), app.spaces().length, width);
-    setOffset(next);
-    applyDragTint(next, width);
+    dragOffset = swipeOffset(raw, gestureIndex, app.spaces().length, width);
+    if (!dragRaf) dragRaf = window.requestAnimationFrame(flushDragFrame);
 
     // The gesture ends when the wheel goes quiet or the momentum tail fades.
     window.clearTimeout(idleTimer);
@@ -402,6 +424,7 @@ export function Sidebar() {
       window.clearTimeout(rehoverTimer);
       window.clearTimeout(idleTimer);
       window.clearTimeout(settleTimer);
+      if (dragRaf) window.cancelAnimationFrame(dragRaf);
       delete document.documentElement.dataset.swiping;
     };
   });

@@ -8,14 +8,15 @@ import {
   Show,
   Switch,
 } from "solid-js";
-import { SettingsPage } from "../onenote/OneNoteUI";
+import { OneNoteConflictBanner, SettingsPage } from "../onenote/OneNoteUI";
 import { AppContext, useApp } from "./app/context";
 import { createAppStore } from "./app/store";
+import { Canvas } from "./canvas/Canvas";
 import { ClaudePanel } from "./claude/ClaudePanel";
 import { AppDialogs } from "./dialogs/AppDialogs";
 import { CommandPalette } from "./palette/CommandPalette";
 import { Sidebar } from "./sidebar/Sidebar";
-import { setSpaceTint, themeTint } from "./sidebar/tint";
+import { setSpaceTint, themeTint, transitionSpaceTint } from "./sidebar/tint";
 import { Button } from "./ui/Button";
 import { Icon } from "./ui/Icon";
 import { isMac } from "./ui/Kbd";
@@ -140,12 +141,22 @@ function Shell() {
   const [claudeWidth, setClaudeWidth] = createSignal(loadClaudeWidth());
   const showingOverview = () =>
     !app.settingsOpen() && !app.showingActivity() && !app.activeNote();
+  const showingCanvas = () =>
+    !app.settingsOpen() &&
+    !app.showingActivity() &&
+    app.activeNote()?.kind === "canvas";
   // All notes is built the first time it's shown and then kept, hidden while
   // a note is open. Rebuilding hundreds of cards (and their drawing previews)
   // on every space switch froze the window for a quarter of a second.
   const [overviewMounted, setOverviewMounted] = createSignal(false);
   createEffect(showingOverview, (showing) => {
     if (showing) setOverviewMounted(true);
+  });
+  // Keep Excalidraw mounted once opened so switching spaces or tabs never
+  // pays the cost of unmounting and recreating the canvas engine.
+  const [canvasMounted, setCanvasMounted] = createSignal(false);
+  createEffect(showingCanvas, (showing) => {
+    if (showing) setCanvasMounted(true);
   });
   // Also build it in the background once the notes are loaded and the app is
   // idle, so its drawing previews are generated before it's first opened.
@@ -166,9 +177,18 @@ function Shell() {
       document.documentElement.classList.toggle("dark", appearance === "dark");
     },
   );
+  let tintInitialized = false;
   createEffect(
     () => app.activeSpace().theme,
-    (theme) => setSpaceTint(themeTint(theme)),
+    (theme) => {
+      const tint = themeTint(theme);
+      if (!tintInitialized) {
+        tintInitialized = true;
+        setSpaceTint(tint);
+      } else {
+        transitionSpaceTint(tint);
+      }
+    },
   );
   createEffect(
     () => app.activeNote()?.title,
@@ -232,6 +252,18 @@ function Shell() {
                 <Overview />
               </div>
             </Show>
+            <Show when={canvasMounted()}>
+              <div class="canvas-view-host" hidden={!showingCanvas()}>
+                <Show when={app.activeNote()}>
+                  {(note) =>
+                    note().kind === "canvas" ? (
+                      <OneNoteConflictBanner note={note()} />
+                    ) : null
+                  }
+                </Show>
+                <Canvas active={showingCanvas()} />
+              </div>
+            </Show>
             <Switch>
               <Match when={app.settingsOpen()}>
                 <SettingsPage />
@@ -239,7 +271,7 @@ function Shell() {
               <Match when={app.showingActivity()}>
                 <ActivityPage />
               </Match>
-              <Match when={app.activeNote()}>
+              <Match when={app.activeNote()?.kind === "markdown"}>
                 <NoteView />
               </Match>
             </Switch>

@@ -422,6 +422,7 @@ html[data-resizing] * {
   height: 100%;
   padding: 0 var(--gap);
   box-sizing: border-box;
+  contain: layout style;
   transition: opacity 260ms var(--ease-out);
 }
 .page:not([data-current]) {

@@ -200,6 +200,7 @@ textarea:focus-visible,
   inset: 0;
   z-index: -2;
   pointer-events: none;
+  contain: strict;
   background:
     radial-gradient(120% 90% at 0% 0%, var(--win-3) 0%, transparent 60%),
     radial-gradient(90% 120% at 100% 100%, var(--win-1) 0%, transparent 65%),
