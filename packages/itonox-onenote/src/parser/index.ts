@@ -36,6 +36,23 @@ export interface OneNoteVisual extends OneNotePlacement {
   textIds?: string[];
 }
 
+export interface OneNoteInkStroke {
+  /** Pen positions in page pixels, relative to the ink's origin. */
+  points: [number, number][];
+  /** Pen diameter in pixels. */
+  width: number;
+  color: string;
+  /** 0 (invisible) to 1 (opaque). */
+  opacity: number;
+  /** Rectangular pen tip, as used by the highlighter. */
+  highlighter?: boolean;
+}
+
+export interface OneNoteInk extends Pick<OneNotePlacement, "x" | "y"> {
+  id: string;
+  strokes: OneNoteInkStroke[];
+}
+
 export interface PdfAttachmentInfo extends Pick<OneNotePlacement, "x" | "y"> {
   id: string;
   fileName: string;
@@ -58,6 +75,7 @@ export interface PageSnapshot {
   objects: OneNoteObject[];
   pdfAttachments: PdfAttachmentInfo[];
   visuals?: OneNoteVisual[];
+  inks?: OneNoteInk[];
   attachments?: { id: string; fileName: string; size: number }[];
 }
 

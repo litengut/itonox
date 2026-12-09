@@ -1,19 +1,91 @@
 import { FONT_FAMILY, IMAGE_MIME_TYPES } from "@excalidraw/common";
 import { syncInvalidIndices } from "@excalidraw/element/fractionalIndex";
 import {
+  newFreeDrawElement,
   newImageElement,
   newLinearElement,
   newTextElement,
   refreshTextDimensions,
 } from "@excalidraw/element/newElement";
 import { pointFrom } from "@excalidraw/math";
+import type { LocalPoint } from "@excalidraw/math";
 import "@excalidraw/excalidraw/element/subtypes/markdown";
 import type { ExcalidrawElement, FileId } from "@excalidraw/element/types";
 import type { BinaryFiles, DataURL } from "@excalidraw/excalidraw/types";
 import type { PdfPage } from "@itonox/pdf";
-import type { OneNoteObject, OneNotePlacement, PageSnapshot } from "./parser";
+import type {
+  OneNoteInk,
+  OneNoteObject,
+  OneNotePlacement,
+  PageSnapshot,
+} from "./parser";
 
 type RenderPdfPages = (bytes: ArrayBuffer) => Promise<PdfPage[]>;
+
+/** Excalidraw draws a freedraw stroke `strokeWidth * 4.25` wide. */
+const FREEDRAW_SIZE_PER_STROKE_WIDTH = 4.25;
+
+/** Convert native OneNote ink into constant-width Excalidraw freehand strokes. */
+function inkToFreedraw(
+  ink: OneNoteInk,
+  origin: { x: number; y: number },
+  customData: ExcalidrawElement["customData"],
+) {
+  const groupIds = ink.strokes.length > 1 ? [crypto.randomUUID()] : [];
+  return ink.strokes.flatMap((stroke) => {
+    const [first] = stroke.points;
+    if (!first) return [];
+    const points = stroke.points.map(([x, y]) =>
+      pointFrom<LocalPoint>(x - first[0], y - first[1]),
+    );
+    let [minX, minY, maxX, maxY] = [0, 0, 0, 0];
+    for (const [x, y] of points) {
+      minX = Math.min(minX, x);
+      minY = Math.min(minY, y);
+      maxX = Math.max(maxX, x);
+      maxY = Math.max(maxY, y);
+    }
+    const cap = !stroke.highlighter;
+    return [
+      newFreeDrawElement({
+        type: "freedraw",
+        x: origin.x + first[0],
+        y: origin.y + first[1],
+        width: maxX - minX,
+        height: maxY - minY,
+        points,
+        pressures: points.map(() => 1),
+        simulatePressure: false,
+        strokeColor: stroke.color,
+        backgroundColor: "transparent",
+        strokeWidth: stroke.width / FREEDRAW_SIZE_PER_STROKE_WIDTH,
+        roughness: 0,
+        opacity: Math.round(Math.min(1, Math.max(0, stroke.opacity)) * 100),
+        groupIds,
+        customData: {
+          ...customData,
+          // Replay the pen's centre line at its native width instead of
+          // reshaping it with perfect-freehand. The options remain for tools
+          // that still need a freehand outline, such as the eraser.
+          strokeOptions: {
+            centerline: true,
+            highlighter: !!stroke.highlighter,
+            constantPressure: true,
+            hasOutline: false,
+            options: {
+              thinning: 0,
+              smoothing: 0.5,
+              streamline: 0,
+              easing: "linear",
+              start: { cap, taper: 0 },
+              end: { cap, taper: 0 },
+            },
+          },
+        },
+      }),
+    ];
+  });
+}
 
 function safeLink(link?: string | null) {
   const value = link?.trim();
@@ -145,6 +217,7 @@ export async function pageToCanvas(
 ) {
   const elements: ExcalidrawElement[] = [];
   const printouts: ExcalidrawElement[] = [];
+  const highlights: ExcalidrawElement[] = [];
   const files: BinaryFiles = {};
   const warnings: string[] = [];
   const writableBlocks: Array<{
@@ -318,13 +391,25 @@ export async function pageToCanvas(
     }
   }
 
+  for (const ink of page.inks ?? []) {
+    const origin = place(ink);
+    for (const element of inkToFreedraw(ink, origin, {
+      oneNote: { pageId: page.id, objectId: ink.id },
+    })) {
+      add(
+        element,
+        element.customData?.strokeOptions?.highlighter ? highlights : elements,
+      );
+    }
+  }
+
   for (const attachment of page.attachments ?? []) {
     if (!pdfIds.has(attachment.id)) {
       warnings.push(`File attachment preview only for ${attachment.fileName}`);
     }
   }
 
-  const body = [...printouts, ...elements];
+  const body = [...printouts, ...highlights, ...elements];
   return {
     pageId: page.id,
     writeBack:

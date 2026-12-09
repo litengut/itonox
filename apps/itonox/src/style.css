@@ -264,9 +264,50 @@
 
 .note-sidebar-titlebar {
   position: relative;
-  height: 30px;
+  display: flex;
+  align-items: center;
+  height: 44px;
   flex: none;
   -webkit-app-region: drag;
+  user-select: none;
+}
+
+/* Sits to the right of the macOS window controls. */
+.app-brand {
+  @apply flex min-w-0 items-center gap-2 pr-3;
+  padding-left: 76px;
+}
+
+.app-brand-icon {
+  @apply grid size-6 shrink-0 place-items-center rounded-md bg-indigo-600 text-white;
+}
+
+.app-brand-icon svg {
+  @apply size-3.5;
+}
+
+.app-brand-text {
+  @apply flex min-w-0 flex-col leading-tight;
+}
+
+.app-brand-name {
+  @apply text-[13px] font-semibold;
+}
+
+.app-brand-branch {
+  @apply flex min-w-0 items-center gap-1 font-mono text-[10.5px] text-muted-foreground;
+}
+
+.app-brand-branch svg {
+  @apply size-3 shrink-0;
+}
+
+.app-brand-branch span {
+  @apply truncate;
+}
+
+.note-sidebar-shell[data-collapsed] .app-brand {
+  display: none;
 }
 
 .note-sidebar-resize[data-disabled] {
@@ -279,7 +320,7 @@
   top: 0;
   left: 100%;
   width: 33px;
-  height: 30px;
+  height: 44px;
   border: solid var(--sidebar-border);
   border-width: 0 1px 1px 0;
   border-bottom-right-radius: 12px;

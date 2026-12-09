@@ -100,7 +100,7 @@ function open() {
     backgroundColor: "#080808",
     ...(process.platform === "darwin" && {
       titleBarStyle: "hidden",
-      trafficLightPosition: { x: 12, y: 9 },
+      trafficLightPosition: { x: 12, y: 16 },
     }),
     webPreferences: {
       preload: path.join(import.meta.dirname, "preload.cjs"),

@@ -18,9 +18,11 @@ import {
   Flag,
   FileText,
   Folder,
+  GitBranch,
   Heart,
   LayoutGrid,
   Lightbulb,
+  NotebookPen,
   Plus,
   PenLine,
   Search,
@@ -28,6 +30,7 @@ import {
   Tag,
   X,
 } from "lucide-react";
+import { appBranch } from "./branch";
 import { Button, buttonVariants } from "./components/ui/button";
 import { Kbd } from "./components/ui/kbd";
 import { Input } from "./components/ui/input";
@@ -813,7 +816,27 @@ export function NoteSidebar({
           }
         }}
       >
-        {macTitlebar && <div className="note-sidebar-titlebar" />}
+        {macTitlebar && (
+          <div className="note-sidebar-titlebar">
+            <div
+              className="app-brand"
+              aria-label={appBranch ? `Itonox, branch ${appBranch}` : "Itonox"}
+            >
+              <span className="app-brand-icon">
+                <NotebookPen aria-hidden="true" />
+              </span>
+              <span className="app-brand-text">
+                <span className="app-brand-name">Itonox</span>
+                {appBranch && (
+                  <span className="app-brand-branch">
+                    <GitBranch aria-hidden="true" />
+                    <span>{appBranch}</span>
+                  </span>
+                )}
+              </span>
+            </div>
+          </div>
+        )}
         <div className="note-sidebar-home">
           <Button
             variant="ghost"

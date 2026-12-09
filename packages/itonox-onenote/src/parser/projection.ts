@@ -1,12 +1,20 @@
 import { Cursor, requireValid } from "./binary";
 import type { NativeObject, Revision, Store } from "./binary";
 import type {
+  OneNoteInk,
+  OneNoteInkStroke,
   OneNotePlacement,
   OneNoteVisual,
   PageSnapshot,
   SectionSnapshot,
 } from "./index";
-import { renderAttachment, renderTable, renderText, translate } from "./visual";
+import {
+  renderAttachment,
+  renderInk,
+  renderTable,
+  renderText,
+  translate,
+} from "./visual";
 import type { AttachmentPlacement, Fragment, TextRun } from "./visual";
 
 const CONTENT = 0x24001c1f;
@@ -19,6 +27,23 @@ const OUTLINE_ELEMENT = 0x6000d;
 const EMBEDDED_FILE = 0x60035;
 const IMAGE = 0x60011;
 const TABLE = 0x60022;
+const INK = 0x60014;
+const INK_DATA = 0x20003415;
+const INK_STROKES = 0x24003416;
+const INK_PATH = 0x1c00340b;
+const INK_STROKE_PROPERTIES = 0x20003409;
+const INK_DIMENSIONS = 0x1c00340a;
+const INK_HEIGHT = 0x1400340c;
+const INK_WIDTH = 0x1400340d;
+const INK_COLOR = 0x1400340f;
+const INK_PEN_TIP = 0x0c003412;
+const INK_TRANSPARENCY = 0x0c003414;
+const INK_SCALING_X = 0x14001c46;
+const INK_SCALING_Y = 0x14001c47;
+const INK_X = "598a6a8f-52c0-4ba0-93af-af357411a561";
+const INK_Y = "b53f9f75-04e0-4498-a7ee-c30dbb5a9011";
+/** Ink coordinates and pen sizes are stored in HIMETRIC (0.01 mm). */
+const HIMETRIC_PER_PX = 2540 / 96;
 const utf16 = new TextDecoder("utf-16le", { ignoreBOM: true });
 
 function data(object: NativeObject | undefined, id: number) {
@@ -42,19 +67,43 @@ function string(object: NativeObject | undefined, id: number) {
     : undefined;
 }
 
-function dimension(object: NativeObject | undefined, id: number) {
+function float(object: NativeObject | undefined, id: number) {
   const bytes = data(object, id);
   if (!bytes || bytes.length !== 4) return undefined;
   const value = new DataView(bytes.buffer, bytes.byteOffset, 4).getFloat32(
     0,
     true
   );
-  return Number.isFinite(value) ? value * 48 : undefined;
+  return Number.isFinite(value) ? value : undefined;
+}
+
+function dimension(object: NativeObject | undefined, id: number) {
+  const value = float(object, id);
+  return value === undefined ? undefined : value * 48;
+}
+
+/** Decode a length-prefixed list of signed, 7-bit variable-length integers. */
+function multiByteSigned(bytes: Uint8Array) {
+  const cursor = new Cursor(bytes);
+  const uint = () => {
+    let value = 0;
+    for (let shift = 0; ; shift += 7) {
+      requireValid(shift <= 49);
+      const byte = cursor.u8();
+      value += (byte & 0x7f) * 2 ** shift;
+      if (!(byte & 0x80)) return value;
+    }
+  };
+  return cursor.many(Math.floor(uint() / 2), () => {
+    const value = uint();
+    const magnitude = Math.floor(value / 2);
+    return value % 2 ? -magnitude : magnitude;
+  });
 }
 
 interface Element {
   id: string;
-  type: "outline" | "text" | "pdf" | "image" | "other";
+  type: "outline" | "text" | "pdf" | "image" | "ink" | "other";
   children: Element[];
   position: OneNotePlacement;
   text?: string;
@@ -77,6 +126,7 @@ interface Element {
   editable?: boolean;
   fileName?: string;
   payload?: Uint8Array;
+  ink?: OneNoteInkStroke[];
 }
 
 function color(bytes: Uint8Array | undefined) {
@@ -132,6 +182,7 @@ function unavailable(label: string, width: number, height?: number): Fragment {
 
 function fragmentFor(element: Element, width: number) {
   if (element.visual) return element.visual(width);
+  if (element.ink) return renderInk(element.ink);
   if (element.type === "text") return renderText(element.runs!, width);
   if (element.bitmap) {
     const w = Math.min(width, element.position.width ?? 240);
@@ -429,6 +480,75 @@ function projectPage(
     );
   }
 
+  function inkStroke(id: string, scaleX: number, scaleY: number) {
+    const stroke = space.object(id);
+    const properties = space.object(refs(stroke, INK_STROKE_PROPERTIES)[0] ?? "");
+    const path = data(stroke, INK_PATH);
+    if (!path || !properties) return;
+    const dimensions = data(properties, INK_DIMENSIONS) ?? new Uint8Array();
+    const ids: string[] = [];
+    for (let offset = 0; offset + 32 <= dimensions.length; offset += 32) {
+      ids.push(new Cursor(dimensions.subarray(offset, offset + 16)).guid());
+    }
+    const values = multiByteSigned(path);
+    const count = ids.length ? Math.floor(values.length / ids.length) : 0;
+    const xIndex = ids.indexOf(INK_X);
+    const yIndex = ids.indexOf(INK_Y);
+    if (!count || xIndex < 0 || yIndex < 0) return;
+    // The first sample is absolute. Each following sample is a delta.
+    const points: [number, number][] = [];
+    let x = 0;
+    let y = 0;
+    for (let index = 0; index < count; index++) {
+      x += values[xIndex * count + index]!;
+      y += values[yIndex * count + index]!;
+      points.push([(x * scaleX) / HIMETRIC_PER_PX, (y * scaleY) / HIMETRIC_PER_PX]);
+    }
+    const size = float(properties, INK_HEIGHT) ?? float(properties, INK_WIDTH);
+    const rgb = data(properties, INK_COLOR);
+    const transparency = data(properties, INK_TRANSPARENCY)?.[0] ?? 0;
+    const result: OneNoteInkStroke = {
+      points,
+      width: Math.max(0.25, (size && size > 0 ? size : 53) / HIMETRIC_PER_PX),
+      color:
+        rgb?.length === 4
+          ? "#" +
+            Array.from(rgb.subarray(0, 3), (byte) =>
+              byte.toString(16).padStart(2, "0")
+            ).join("")
+          : "#000000",
+      opacity: (255 - transparency) / 255,
+    };
+    if ((data(properties, INK_PEN_TIP)?.[0] ?? 0) !== 0) result.highlighter = true;
+    return result;
+  }
+
+  /** Strokes in page pixels, relative to the container's own origin. */
+  function inkStrokes(container: NativeObject, depth = 0): OneNoteInkStroke[] {
+    requireValid(depth <= 16);
+    const inkData = space.object(refs(container, INK_DATA)[0] ?? "");
+    if (!inkData) {
+      // An ink group nests containers, each offset from the group.
+      return refs(container, CONTENT).flatMap((id) => {
+        const child = space.object(id);
+        if (child?.jcid !== INK) return [];
+        const dx = dimension(child, 0x14001c14) ?? 0;
+        const dy = dimension(child, 0x14001c15) ?? 0;
+        return inkStrokes(child, depth + 1).map((stroke) => ({
+          ...stroke,
+          points: stroke.points.map(
+            ([x, y]) => [x + dx, y + dy] as [number, number]
+          ),
+        }));
+      });
+    }
+    const scaleX = float(container, INK_SCALING_X) ?? 1;
+    const scaleY = float(container, INK_SCALING_Y) ?? 1;
+    return refs(inkData, INK_STROKES)
+      .map((id) => inkStroke(id, scaleX, scaleY))
+      .filter((stroke) => stroke !== undefined);
+  }
+
   function build(id: string, level: number): Element | undefined {
     const object = space.object(id);
     if (!object) return;
@@ -444,6 +564,22 @@ function projectPage(
         height: dimension(object, 0x14001c1c),
       };
       const result: Element = { id, type: "other", children: [], position };
+      const placeholder = (): Element => {
+        const label =
+          object.jcid === INK
+            ? "OneNote ink could not be read"
+            : `OneNote object 0x${object.jcid.toString(16)} preview unavailable`;
+        return {
+          ...result,
+          warning: label,
+          visual: (width) =>
+            unavailable(
+              label,
+              Math.min(position.width ?? width, 420),
+              position.height
+            ),
+        };
+      };
       switch (object.jcid) {
         case OUTLINE: {
           const previous = listCounters;
@@ -689,24 +825,28 @@ function projectPage(
             },
           };
         }
-        default: {
-          const label =
-            object.jcid === 0x60014
-              ? "OneNote ink preview unavailable"
-              : `OneNote object 0x${object.jcid.toString(
-                  16
-                )} preview unavailable`;
-          return {
-            ...result,
-            warning: label,
-            visual: (width) =>
-              unavailable(
-                label,
-                Math.min(position.width ?? width, 420),
-                position.height
-              ),
-          };
+        case INK: {
+          let strokes: OneNoteInkStroke[] | undefined;
+          try {
+            strokes = inkStrokes(object);
+          } catch {
+            strokes = undefined;
+          }
+          if (!strokes) return placeholder();
+          let right = 0;
+          let bottom = 0;
+          for (const stroke of strokes) {
+            for (const [x, y] of stroke.points) {
+              right = Math.max(right, x + stroke.width / 2);
+              bottom = Math.max(bottom, y + stroke.width / 2);
+            }
+          }
+          position.width = right;
+          position.height = bottom;
+          return { ...result, type: "ink", ink: strokes };
         }
+        default:
+          return placeholder();
       }
     } finally {
       path.delete(id);
@@ -890,8 +1030,18 @@ function projectPage(
   }
   const ids = new Set<string>();
   const payloads = attachmentPayloads;
+  const inks: OneNoteInk[] = [];
   for (const element of elements) {
     if (printoutImages.has(element)) continue;
+    if (element.ink?.length) {
+      const { x, y } = element.position;
+      inks.push({
+        id: element.id,
+        ...(x === undefined ? {} : { x }),
+        ...(y === undefined ? {} : { y }),
+        strokes: element.ink,
+      });
+    }
     if (element.fragment || element.bitmap) {
       const fragment = element.fragment;
       const { x, y, width, height } = element.position;
@@ -968,6 +1118,7 @@ function projectPage(
     }
   }
   if (visuals.length) page.visuals = visuals;
+  if (inks.length) page.inks = inks;
   if (attachmentInfo.length) page.attachments = attachmentInfo;
   return { page, payloads };
 }

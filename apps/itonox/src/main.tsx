@@ -1,5 +1,6 @@
 import { FileInput, createFileInputController } from "@ui-sdk/react/file-input";
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { appBranch } from "./branch";
 import {
   Dialog,
   DialogClose,
@@ -126,6 +127,7 @@ type Form = {
   cancel?: () => void;
 };
 const isMac = navigator.platform.startsWith("Mac");
+const appTitle = appBranch ? `Itonox (${appBranch})` : "Itonox";
 const shortcutLabel = (shortcut: string) =>
   isMac ? `⌘${shortcut.replace("Shift+", "⇧")}` : `Ctrl+${shortcut}`;
 
@@ -344,7 +346,7 @@ export function App() {
   }, [categories]);
   const title = note?.title;
   useEffect(() => {
-    document.title = title ? `${title} — Itonox` : "Itonox";
+    document.title = [title, appTitle].filter(Boolean).join(" — ");
   }, [title]);
   const overviewResults = useMemo(
     () => searchNotes(notes, filter),
