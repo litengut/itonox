@@ -286,6 +286,15 @@
   -webkit-app-region: drag;
 }
 
+.note-sidebar-branch {
+  @apply absolute inset-y-0 right-2 left-20 flex items-center justify-end gap-1 text-[11px] text-muted-foreground;
+  pointer-events: none;
+}
+
+.note-sidebar-branch > span {
+  @apply truncate;
+}
+
 .note-sidebar-resize[data-disabled] {
   visibility: hidden;
 }

@@ -9,7 +9,9 @@ const executable: string = require("electron");
 const desktop = "dist/dev-desktop";
 const server = await createServer({
   root,
-  server: { host: "127.0.0.1", port: 5173, strictPort: true, cors: false },
+  // Not strict: when another checkout already serves 5173, take the next free
+  // port so several branches can run side by side.
+  server: { host: "127.0.0.1", port: 5173, strictPort: false, cors: false },
 });
 
 let electron: ChildProcess | undefined;

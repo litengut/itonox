@@ -137,6 +137,7 @@ type Form = {
   cancel?: () => void;
 };
 const isMac = navigator.platform.startsWith("Mac");
+const appBranch = window.itonox?.branch;
 const autoIndexKey = "itonox-auto-index";
 const indexLogKey = "itonox-index-log";
 type IndexLogEntry = {
@@ -435,7 +436,8 @@ export function App() {
   }, [categories]);
   const title = note?.title;
   useEffect(() => {
-    document.title = title ? `${title} — Itonox` : "Itonox";
+    const app = appBranch ? `Itonox — ${appBranch}` : "Itonox";
+    document.title = title ? `${title} — ${app}` : app;
   }, [title]);
   const overviewResults = useMemo(
     () => searchNotes(notes, filter),
@@ -1887,6 +1889,7 @@ export function App() {
           sidebar={
             <NoteSidebar
               macTitlebar={isMac}
+              branch={appBranch}
               onCollapse={() => setShowSidebar(false)}
               onReveal={() => setShowSidebar(true)}
               onRenameQuery={(name, rename) =>

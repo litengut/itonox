@@ -20,6 +20,7 @@ import {
   Flag,
   FileText,
   Folder,
+  GitBranch,
   Heart,
   LayoutGrid,
   Lightbulb,
@@ -106,6 +107,8 @@ type Props = {
   onRenameQuery: (name: string, rename: (name: string) => void) => void;
   collapsed: boolean;
   macTitlebar?: boolean;
+  /** Git branch shown in the title bar of development builds. */
+  branch?: string;
   onCollapse: () => void;
   tabs: Note[];
   previewTabId: string | null;
@@ -398,6 +401,7 @@ export function NoteSidebar({
   onRenameQuery,
   collapsed,
   macTitlebar,
+  branch,
   onCollapse,
   tabs,
   previewTabId,
@@ -689,7 +693,16 @@ export function NoteSidebar({
           }
         }}
       >
-        {macTitlebar && <div className="note-sidebar-titlebar" />}
+        {macTitlebar && (
+          <div className="note-sidebar-titlebar">
+            {branch && !collapsed && (
+              <span className="note-sidebar-branch" title={`Branch ${branch}`}>
+                <GitBranch size={11} aria-hidden="true" />
+                <span>{branch}</span>
+              </span>
+            )}
+          </div>
+        )}
         <div className="note-sidebar-toggle-row">
           <Button
             variant="ghost"
