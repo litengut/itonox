@@ -9,8 +9,15 @@
   --sidebar-motion: 280ms var(--ease-out);
   --library-compact-w: max(var(--sidebar-w, 248px), 356px);
   --library-wide-w: clamp(540px, 56vw, 780px);
+  --library-target-w: var(--library-wide-w);
   color: var(--fg);
   /* The window is the sidebar column plus the content area. */
+}
+.shell[data-library-size="compact"] {
+  --library-target-w: var(--library-compact-w);
+}
+.shell[data-library-size="wide"] {
+  --library-target-w: var(--library-wide-w);
 }
 @media (prefers-reduced-motion: reduce) {
   .shell {
@@ -49,7 +56,17 @@
     0,
     0
   );
-  width: calc(100vw - var(--library-compact-w));
+  padding-right: calc(
+    var(--library-compact-w) - var(--sidebar-w, 248px) + var(--gap)
+  );
+}
+/* 1:1 trackpad finger tracking between Space 1 and the Library: Sidebar.tsx
+   writes inline transform/opacity on exactly these three layers each frame;
+   here we only switch their easing off so they follow the fingers. */
+.shell[data-library-swiping] .content,
+.shell[data-library-swiping] .sidebar,
+.shell[data-library-swiping] .library-drawer {
+  transition: none;
 }
 .shell[data-library="compact"] .content-card,
 .shell[data-library="wide"] .content-card {
@@ -67,15 +84,20 @@ html[data-resizing] .workbench {
 }
 
 .content {
+  position: relative;
+  z-index: 25;
   display: flex;
+  width: 100%;
   min-width: 0;
   min-height: 0;
   padding: var(--gap) var(--gap) var(--gap) 0;
   box-sizing: border-box;
+  transform: translate3d(0, 0, 0);
   will-change: transform;
+  contain: layout style;
   transition:
     padding var(--sidebar-motion),
-    transform var(--sidebar-motion);
+    transform 320ms var(--ease-out);
 }
 .shell[data-mode="compact"] .content {
   padding: var(--gap);

@@ -19,7 +19,12 @@ import type { Accessor } from "solid-js";
 import type { ToolCall } from "../../agent";
 import type { GitSettings } from "../../bridge";
 import { appBranch } from "../branch";
-import { ensureOneNoteTag, migrateLegacyOneNoteTags } from "../../onenote/sync";
+import {
+  ensureOneNoteTag,
+  migrateLegacyOneNoteTags,
+  replaceOneNoteTags,
+} from "../../onenote/sync";
+import { oneNoteTags } from "../../onenote/tags";
 import { uploadNoteToOneNoteSection } from "../../onenote/syncActions";
 import type { OneNoteSectionTarget } from "../../onenote/types";
 import {
@@ -281,13 +286,22 @@ export function createAppStore(): AppStore {
     else if (id !== activityTabId) recordOpened(id);
   }
 
-  /** Replace the spaces state, handling what a changed shown note needs. */
-  function writeSpaces(next: SpacesState, history = true) {
+  /**
+   * Replace the spaces state, handling what a changed shown note needs. The
+   * change is computed from the current state *after* pending canvas edits
+   * are saved, since saving can itself change the spaces (an edited preview
+   * tab is kept), and a state computed before that would overwrite it.
+   */
+  function writeSpaces(
+    change: (state: SpacesState) => SpacesState,
+    history = true,
+  ) {
+    flushCanvasChanges();
     const prev = spacesNow;
+    const next = change(prev);
     if (next === prev) return;
     const before = activeSpaceOf(prev).active;
     const after = activeSpaceOf(next).active;
-    if (before !== after) flushCanvasChanges();
     spacesNow = next;
     setSpacesSignal(next);
     schedulePersist();
@@ -306,7 +320,7 @@ export function createAppStore(): AppStore {
   }
   const mutateSpace = (change: (space: Space) => Space, history = true) =>
     writeSpaces(
-      updateSpace(spacesNow, activeSpaceOf(spacesNow).id, change),
+      (state) => updateSpace(state, activeSpaceOf(state).id, change),
       history,
     );
   const activeNow = () => activeSpaceOf(spacesNow).active;
@@ -323,14 +337,16 @@ export function createAppStore(): AppStore {
         (prev.length > 0 &&
           next.length === prev.length &&
           prev.some((item, i) => next[i]?.id !== item.id));
-      if (removed) {
-        const ids = new Set(next.map((item) => item.id));
-        writeSpaces(
-          pruneSpaces(spacesNow, (id) => id === activityTabId || ids.has(id)),
-          false,
-        );
-      }
+      if (removed) pruneMissingNotes(next);
     }
+  }
+
+  function pruneMissingNotes(notes: Note[]) {
+    const ids = new Set(notes.map((item) => item.id));
+    writeSpaces(
+      (state) => pruneSpaces(state, (id) => id === activityTabId || ids.has(id)),
+      false,
+    );
   }
 
   function commit(next: Note[]) {
@@ -420,34 +436,32 @@ export function createAppStore(): AppStore {
   }
 
   function toggleEssential(id: string) {
-    const state = spacesNow;
-    if (state.essentials.includes(id)) {
-      const essentialsList = state.essentials.filter((item) => item !== id);
-      writeSpaces({
-        ...updateSpace(state, state.activeId, (space) =>
-          openInSpace(space, id, true),
-        ),
-        essentials: essentialsList,
-      });
-      return;
-    }
-    writeSpaces({
-      ...state,
-      essentials: [...state.essentials, id],
-      spaces: state.spaces.map((space) => ({
-        ...space,
-        tabs: space.tabs.filter((tab) => tab !== id),
-        pinned: space.pinned.filter((tab) => tab !== id),
-        preview: space.preview === id ? null : space.preview,
-      })),
-    });
+    writeSpaces((state) =>
+      state.essentials.includes(id)
+        ? {
+            ...updateSpace(state, state.activeId, (space) =>
+              openInSpace(space, id, true),
+            ),
+            essentials: state.essentials.filter((item) => item !== id),
+          }
+        : {
+            ...state,
+            essentials: [...state.essentials, id],
+            spaces: state.spaces.map((space) => ({
+              ...space,
+              tabs: space.tabs.filter((tab) => tab !== id),
+              pinned: space.pinned.filter((tab) => tab !== id),
+              preview: space.preview === id ? null : space.preview,
+            })),
+          },
+    );
   }
 
   function switchSpace(id: string) {
     if (id === spacesNow.activeId || !spacesNow.spaces.some((s) => s.id === id))
       return;
     pausePreviews(800);
-    writeSpaces({ ...spacesNow, activeId: id }, false);
+    writeSpaces((state) => ({ ...state, activeId: id }), false);
   }
 
   function switchSpaceBy(delta: number) {
@@ -477,14 +491,18 @@ export function createAppStore(): AppStore {
     const name = options?.name?.trim() || `Space ${count + 1}`;
     const space = newSpace(name, theme, icon);
     writeSpaces(
-      { ...state, spaces: [...state.spaces, space], activeId: space.id },
+      (current) => ({
+        ...current,
+        spaces: [...current.spaces, space],
+        activeId: space.id,
+      }),
       false,
     );
   }
 
   function editSpace(id: string, change: Partial<Omit<Space, "id">>) {
     writeSpaces(
-      updateSpace(spacesNow, id, (space) => ({ ...space, ...change })),
+      (state) => updateSpace(state, id, (space) => ({ ...space, ...change })),
       false,
     );
   }
@@ -501,45 +519,48 @@ export function createAppStore(): AppStore {
       confirmLabel: "Delete",
       destructive: true,
       confirm: () => {
-        const current = spacesNow;
-        const index = current.spaces.findIndex((item) => item.id === id);
-        if (index < 0 || current.spaces.length <= 1) return;
-        const rest = current.spaces.filter((item) => item.id !== id);
-        const activeId =
-          current.activeId === id
-            ? rest[Math.max(0, index - 1)]!.id
-            : current.activeId;
-        histories.delete(id);
-        writeSpaces({ ...current, spaces: rest, activeId }, false);
+        writeSpaces((current) => {
+          const index = current.spaces.findIndex((item) => item.id === id);
+          if (index < 0 || current.spaces.length <= 1) return current;
+          const rest = current.spaces.filter((item) => item.id !== id);
+          const activeId =
+            current.activeId === id
+              ? rest[Math.max(0, index - 1)]!.id
+              : current.activeId;
+          histories.delete(id);
+          return { ...current, spaces: rest, activeId };
+        }, false);
       },
     });
   }
 
   function moveSpace(id: string, targetId: string, after: boolean) {
     if (id === targetId) return;
-    const list = spacesNow.spaces;
-    const moving = list.find((space) => space.id === id);
-    if (!moving || !list.some((space) => space.id === targetId)) return;
-    const next = list.filter((space) => space.id !== id);
-    next.splice(next.findIndex((space) => space.id === targetId) + Number(after), 0, moving);
-    if (next.every((space, index) => list[index] === space)) return;
-    writeSpaces({ ...spacesNow, spaces: next }, false);
+    writeSpaces((state) => {
+      const list = state.spaces;
+      const moving = list.find((space) => space.id === id);
+      if (!moving || !list.some((space) => space.id === targetId)) return state;
+      const next = list.filter((space) => space.id !== id);
+      next.splice(next.findIndex((space) => space.id === targetId) + Number(after), 0, moving);
+      if (next.every((space, index) => list[index] === space)) return state;
+      return { ...state, spaces: next };
+    }, false);
   }
 
   function moveTabToSpace(noteId: string, spaceId: string) {
-    const state = spacesNow;
-    if (spaceId === state.activeId || !state.spaces.some((s) => s.id === spaceId))
+    if (spaceId === spacesNow.activeId || !spacesNow.spaces.some((s) => s.id === spaceId))
       return;
-    const source = state.activeId;
-    const next = updateSpace(
-      updateSpace(state, source, (space) => {
-        const closed = closeInSpace(space, noteId);
-        return { ...closed, pinned: closed.pinned.filter((id) => id !== noteId) };
-      }),
-      spaceId,
-      (space) => openInSpace(space, noteId, true),
-    );
-    writeSpaces({ ...next, activeId: spaceId }, false);
+    writeSpaces((state) => {
+      const next = updateSpace(
+        updateSpace(state, state.activeId, (space) => {
+          const closed = closeInSpace(space, noteId);
+          return { ...closed, pinned: closed.pinned.filter((id) => id !== noteId) };
+        }),
+        spaceId,
+        (space) => openInSpace(space, noteId, true),
+      );
+      return { ...next, activeId: spaceId };
+    }, false);
   }
 
   function setSavedQueries(change: (queries: Space["queries"]) => Space["queries"]) {
@@ -912,16 +933,51 @@ export function createAppStore(): AppStore {
 
   // ---------------------------------------------------------------- OneNote
   async function uploadToOneNote(noteId: string, section: OneNoteSectionTarget) {
+    // Read the scene first: it saves pending canvas edits into the note.
+    const scene = activeNow() === noteId && apiNow ? getActiveScene() : undefined;
     const target = notesNow.find((item) => item.id === noteId);
     if (!target) return;
     setMessage(`Uploading “${target.title}” to ${section.sectionName}…`);
     try {
-      const scene = activeNow() === noteId && apiNow ? getActiveScene() : undefined;
       const linked = await uploadNoteToOneNoteSection(target, section, scene);
+      // The note may have been edited during the upload: apply only the link,
+      // the OneNote tags and the stamps of elements that did not change since.
+      const source = new Map(
+        (scene?.elements ?? target.elements).map((el) => [el.id, el]),
+      );
+      const stamped = new Map(linked.elements.map((el) => [el.id, el]));
       commit(
-        notesNow.map((item) =>
-          item.id === noteId ? { ...linked, updated: Date.now() } : item,
-        ),
+        notesNow.map((item) => {
+          if (item.id !== noteId) return item;
+          const elements =
+            item.elements === target.elements
+              ? linked.elements
+              : item.elements.map((el) => {
+                  const before = source.get(el.id);
+                  const after = stamped.get(el.id);
+                  return after &&
+                    before &&
+                    before.version === el.version &&
+                    before.versionNonce === el.versionNonce
+                    ? after
+                    : el;
+                });
+          return {
+            ...item,
+            elements,
+            tags: replaceOneNoteTags(
+              item.tags,
+              oneNoteTags(
+                section.notebookName,
+                section.groupPath,
+                section.sectionName,
+              ),
+              item.oneNote,
+            ),
+            oneNote: linked.oneNote,
+            updated: Date.now(),
+          };
+        }),
       );
       setOneNoteSyncVersion((v) => v + 1);
       setMessage(`Uploaded “${target.title}” to ${section.sectionName}.`);
@@ -955,6 +1011,7 @@ export function createAppStore(): AppStore {
     setSettingsAutoSync(false);
     setSettingsSection("all");
     setSettingsOpen(false);
+    if (libraryMode() === "settings") setLibraryMode("closed");
   }
 
   async function exportDrawingToOneNote(sectionPath: string) {
@@ -1649,6 +1706,8 @@ export function createAppStore(): AppStore {
       .then((items) => {
         loaded = true;
         setNotesNow(items);
+        // Drop ids of notes deleted while the app was closed (e.g. by a pull).
+        pruneMissingNotes(items);
         setReady(true);
         const migrated = ensureOneNoteTag(migrateLegacyOneNoteTags(items));
         if (migrated.some((item, index) => item !== items[index])) commit(migrated);

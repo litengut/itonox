@@ -83,14 +83,30 @@ function formatTokens(n: number) {
  */
 export function LibraryPage(props: {
   current: boolean;
+  peeking: boolean;
   onSelectSpace: (id: string) => void;
   onCreateSpace: () => void;
   onReturnToSpace: () => void;
+  onSwipeWheel: (event: WheelEvent) => void;
 }) {
   const app = useApp();
   const [section, setSection] = createSignal<LibrarySection>("spaces");
   const [query, setQuery] = createSignal("");
   const [activityFilter, setActivityFilter] = createSignal<ActivityFilter>("all");
+  const visible = () => props.current || props.peeking;
+  let drawerEl!: HTMLElement;
+
+  // Keep .shell's target library size in sync so 1:1 finger swipes slide the
+  // content card toward the exact width of the active section.
+  createEffect(
+    () => section(),
+    (sec) => {
+      const shell = drawerEl?.closest<HTMLElement>(".shell");
+      if (!shell) return;
+      shell.dataset.librarySize =
+        sec === "spaces" || sec === "activity" ? "wide" : "compact";
+    },
+  );
 
   // Keep App's libraryMode in sync with whether this drawer is open and
   // whether it is in compact (Recent/Tags), wide (Spaces/Activity), or
@@ -120,7 +136,7 @@ export function LibraryPage(props: {
   const terms = createMemo(() => searchTerms(query()));
 
   const recentGroups = createMemo(() => {
-    if (!props.current || section() !== "recent") return [];
+    if (!visible() || section() !== "recent") return [];
     const opened = app.lastOpened();
     const sorted = [...app.notes()].sort(
       (a, b) =>
@@ -149,7 +165,7 @@ export function LibraryPage(props: {
   });
 
   const filteredTags = createMemo(() => {
-    if (!props.current || section() !== "tags") return [];
+    if (!visible() || section() !== "tags") return [];
     const list = app.categories();
     const counts = new Map<string, number>();
     for (const note of app.notes()) {
@@ -168,7 +184,7 @@ export function LibraryPage(props: {
   });
 
   const activityStats = createMemo(() => {
-    if (!props.current || section() !== "activity") {
+    if (!visible() || section() !== "activity") {
       return { indexed: 0, total: 0, pending: 0, chats: 0, tokens: 0, actions: 0 };
     }
     const notes = app.notes();
@@ -191,7 +207,7 @@ export function LibraryPage(props: {
   });
 
   const filteredActivity = createMemo(() => {
-    if (!props.current || section() !== "activity") return [];
+    if (!visible() || section() !== "activity") return [];
     const f = activityFilter();
     return app.indexLog().filter((entry) => {
       if (f === "all") return true;
@@ -209,17 +225,34 @@ export function LibraryPage(props: {
     props.onReturnToSpace();
   };
 
+  function onDrawerWheel(event: WheelEvent) {
+    // Let the Spaces board scroll sideways first when it overflows.
+    const board = (event.target as Element | null)?.closest<HTMLElement>(
+      ".zen-spaces-board",
+    );
+    if (
+      board &&
+      board.scrollWidth > board.clientWidth + 2 &&
+      board.scrollLeft < board.scrollWidth - board.clientWidth - 2
+    ) {
+      return;
+    }
+    props.onSwipeWheel(event);
+  }
+
   // Render the Library drawer as a fixed GPU-composited layer outside the
   // scroll-snap viewport so opening/closing animates pure `transform` + `opacity`
   // with zero `width` layout thrash or ResizeObserver churn.
   return (
     <section
+      ref={drawerEl}
       class="library-drawer"
       data-open={props.current ? "" : undefined}
       data-library-section={section()}
       aria-label="Library"
       aria-hidden={props.current ? undefined : "true"}
       inert={!props.current}
+      onWheel={onDrawerWheel}
     >
       <div class="library-layout">
         <nav class="library-rail" aria-label="Library sections">
@@ -742,6 +775,9 @@ export function LibraryPage(props: {
                     onInput={(event) => setQuery(event.currentTarget.value)}
                     onKeyDown={(event) => {
                       if (event.key === "Escape") {
+                        // Handled here: don't let the global Escape close
+                        // the Library when it only cleared the filter.
+                        event.preventDefault();
                         if (query()) setQuery("");
                         else props.onReturnToSpace();
                       }
@@ -800,6 +836,9 @@ export function LibraryPage(props: {
                     onInput={(event) => setQuery(event.currentTarget.value)}
                     onKeyDown={(event) => {
                       if (event.key === "Escape") {
+                        // Handled here: don't let the global Escape close
+                        // the Library when it only cleared the filter.
+                        event.preventDefault();
                         if (query()) setQuery("");
                         else props.onReturnToSpace();
                       }

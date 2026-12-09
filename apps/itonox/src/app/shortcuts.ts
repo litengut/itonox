@@ -5,6 +5,11 @@ import type { AppStore } from "./types";
  * Install the app's keyboard shortcuts on the window (capture phase, so they
  * win over Excalidraw and the inputs). Returns the cleanup.
  */
+const canvasKeys = new Set(["[", "]", "Shift+E"]);
+
+const inCanvas = (event: KeyboardEvent) =>
+  event.target instanceof Element && !!event.target.closest(".excalidraw");
+
 export function installShortcuts(app: AppStore): () => void {
   const blocked = () =>
     !!(
@@ -17,7 +22,8 @@ export function installShortcuts(app: AppStore): () => void {
     );
 
   function keydown(event: KeyboardEvent) {
-    if (event.isComposing) return;
+    // AltGr is reported as Ctrl+Alt on Windows and Linux; it types characters.
+    if (event.isComposing || event.getModifierState("AltGraph")) return;
 
     // Space switching uses Alt, so handle it before the Alt bail-out below.
     if (
@@ -52,7 +58,7 @@ export function installShortcuts(app: AppStore): () => void {
       return;
     }
 
-    if (event.altKey || event.getModifierState("AltGraph")) return;
+    if (event.altKey) return;
     const primary = isMac ? event.metaKey : event.ctrlKey;
     const key = event.key.toUpperCase();
     const cycle = event.ctrlKey && !event.metaKey && event.key === "Tab";
@@ -60,6 +66,8 @@ export function installShortcuts(app: AppStore): () => void {
 
     const digit = !event.shiftKey && /^[1-9]$/.test(key) ? Number(key) : 0;
     const shortcut = event.shiftKey ? `Shift+${key}` : key === "N" ? "T" : key;
+    // Leave Excalidraw its own keys (⌘[ / ⌘] reorder, ⌘⇧E exports).
+    if (canvasKeys.has(shortcut) && inCanvas(event)) return;
     const command = app.commands().find((item) => item.shortcut === shortcut);
     if (!command && !digit && !cycle && shortcut !== "K" && shortcut !== "W")
       return;
@@ -75,7 +83,8 @@ export function installShortcuts(app: AppStore): () => void {
     }
 
     if (cycle || digit) {
-      const tabs = [...app.pinnedTabs(), ...app.tabs()];
+      // ⌘1–9 address the open tabs, matching the hints on the tab rows.
+      const tabs = cycle ? [...app.pinnedTabs(), ...app.tabs()] : app.tabs();
       if (!tabs.length) return;
       const active = app.active();
       const index = tabs.findIndex((tab) => tab.id === active);

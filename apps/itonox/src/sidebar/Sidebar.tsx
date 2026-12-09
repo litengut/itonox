@@ -287,30 +287,152 @@ export function Sidebar() {
     ),
   );
   const [currentSlot, setCurrentSlot] = createSignal(activeIndex() + 1);
+  const [libraryPeeking, setLibraryPeeking] = createSignal(false);
   const createSlot = () => app.spaces().length + 1;
 
   let syncedSlot = -1;
   let programmaticTarget: number | null = null;
   let scrollEndFallback = 0;
 
+  // Chromium fires `scrollend` once momentum and snapping have settled; only
+  // fall back to a debounce timer where it is missing.
+  const supportsScrollEnd = "onscrollend" in window;
+  const restoreSnap = () => viewport?.style.removeProperty("scroll-snap-type");
+
+  // While a swipe is between Space 1 (slot 1) and the Library (slot 0), the
+  // sidebar, the content card and the drawer follow the fingers 1:1. Only
+  // these three elements get inline transform/opacity, so nothing inherits a
+  // per-frame change (a custom property on .shell would restyle Excalidraw's
+  // whole subtree every frame).
+  let swipeEls: { content: HTMLElement | null; drawer: HTMLElement | null } | null =
+    null;
+  function setLibrarySwipeProgress(progress: number | null) {
+    const shell = aside?.closest<HTMLElement>(".shell");
+    if (!shell) return;
+    if (progress === null) {
+      if (!swipeEls) return;
+      for (const el of [aside, swipeEls.content, swipeEls.drawer]) {
+        el?.style.removeProperty("transform");
+        el?.style.removeProperty("opacity");
+      }
+      swipeEls = null;
+      // Dropping `transition: none` in the same style pass lets whatever is
+      // left (usually a few px) ease into the settled state instead of popping.
+      delete shell.dataset.librarySwiping;
+      setLibraryPeeking(false);
+      return;
+    }
+    if (!swipeEls) {
+      swipeEls = {
+        content: shell.querySelector<HTMLElement>(".workbench > .content"),
+        drawer: shell.querySelector<HTMLElement>(".library-drawer"),
+      };
+      shell.dataset.librarySwiping = "";
+      setLibraryPeeking(true);
+    }
+    const p = Math.max(0, Math.min(1, progress));
+    aside.style.opacity = (1 - p).toFixed(4);
+    aside.style.transform = `translate3d(${(-28 * p).toFixed(2)}px, 0, 0)`;
+    if (swipeEls.content)
+      swipeEls.content.style.transform = `translate3d(calc(${p.toFixed(4)} * (var(--library-target-w) - var(--sidebar-w, 248px))), 0, 0)`;
+    if (swipeEls.drawer) {
+      swipeEls.drawer.style.opacity = p.toFixed(4);
+      swipeEls.drawer.style.transform = `translate3d(${(-28 * (1 - p)).toFixed(2)}px, 0, 0)`;
+    }
+  }
+
+  // Swiping on the open Library drawer scrolls the (hidden) space viewport
+  // back toward Space 1 by hand, with snapping paused, so closing tracks the
+  // fingers exactly like opening. On release it settles on the nearer end.
+  let libraryDrag = false;
+  let libraryDragTimer = 0;
+  let libraryFlick = 0;
+  let libraryFlickTimer = 0;
+  function endLibraryDrag() {
+    libraryDrag = false;
+    const width = viewport?.clientWidth ?? 0;
+    if (width <= 0) return restoreSnap();
+    const pos = viewport.scrollLeft / width;
+    if (pos >= 0.998 || pos <= 0.002) {
+      viewport.scrollLeft = Math.round(pos) * width;
+      restoreSnap();
+      if (pos <= 0.002) setLibrarySwipeProgress(null);
+      return;
+    }
+    // Snapping comes back in commitScrollPosition once this lands.
+    viewport.scrollTo({ left: pos > 0.3 ? width : 0, behavior: "smooth" });
+  }
+  function onLibraryWheel(event: WheelEvent) {
+    if (!viewport) return;
+    if (!libraryDrag) {
+      if (
+        currentSlot() !== 0 ||
+        event.deltaX <= 0 ||
+        Math.abs(event.deltaX) <= Math.abs(event.deltaY)
+      )
+        return;
+      // Opened from another space: Space 1 isn't what sits behind the drawer,
+      // so close on a deliberate flick instead of dragging Space 1 in.
+      if (activeIndex() !== 0) {
+        libraryFlick += event.deltaX;
+        window.clearTimeout(libraryFlickTimer);
+        libraryFlickTimer = window.setTimeout(() => (libraryFlick = 0), 140);
+        if (libraryFlick >= 48) {
+          libraryFlick = 0;
+          scrollToActiveSpace();
+        }
+        return;
+      }
+      libraryDrag = true;
+      programmaticTarget = null;
+      window.clearTimeout(scrollEndFallback);
+      viewport.style.scrollSnapType = "none";
+    }
+    const width = viewport.clientWidth;
+    viewport.scrollLeft = Math.max(
+      0,
+      Math.min(width, viewport.scrollLeft + event.deltaX),
+    );
+    window.clearTimeout(libraryDragTimer);
+    libraryDragTimer = window.setTimeout(endLibraryDrag, 90);
+  }
+
   function scrollToSlot(slot: number, behavior: ScrollBehavior = "smooth") {
     if (!viewport) return;
+    window.clearTimeout(scrollEndFallback);
+    scrollEndFallback = 0;
+    window.clearTimeout(libraryDragTimer);
+    libraryDrag = false;
+    restoreSnap();
+    setLibrarySwipeProgress(null);
     const width = viewport.clientWidth;
     syncedSlot = slot;
     programmaticTarget = behavior === "smooth" ? slot : null;
     setCurrentSlot(slot);
-    if (width > 0) viewport.scrollTo({ left: slot * width, behavior });
+    if (width > 0) {
+      if (behavior === "instant") viewport.scrollLeft = slot * width;
+      else viewport.scrollTo({ left: slot * width, behavior });
+    }
   }
 
   function scrollToActiveSpace() {
-    scrollToSlot(activeIndex() + 1);
+    // When closing from the fixed Library drawer (slot 0), jump viewport
+    // instantaneously while the sidebar fades back in so scroll-snap can
+    // never pull scrollLeft back to 0.
+    const fromLibrary = currentSlot() === 0;
+    scrollToSlot(activeIndex() + 1, fromLibrary ? "instant" : "smooth");
     transitionSpaceTint(themeTint(app.activeSpace().theme), 220);
   }
 
   function commitScrollPosition() {
     window.clearTimeout(scrollEndFallback);
     scrollEndFallback = 0;
+    // A hand-driven close swipe is still in progress (programmatic scrollLeft
+    // writes fire their own scrollend): leave it alone until release.
+    if (libraryDrag) return;
+    restoreSnap();
     programmaticTarget = null;
+    setLibrarySwipeProgress(null);
     const width = viewport.clientWidth;
     const spaces = app.spaces();
     if (width <= 0 || !spaces.length) return;
@@ -345,29 +467,44 @@ export function Sidebar() {
       hi !== lo ? themeTint(spaces[hi]!.theme) : null,
       spacePos - lo,
     );
+    // Drive the Library drawer, sidebar, and main content card 1:1 with the
+    // user's fingers while swiping between Space 1 (slot 1) and Library (slot 0).
+    if (programmaticTarget === null && slotPos < 0.998 && slotPos > 0.002) {
+      setLibrarySwipeProgress(1 - slotPos);
+    } else if (programmaticTarget === null && slotPos <= 0.002) {
+      setLibrarySwipeProgress(null);
+      if (syncedSlot !== 0) {
+        syncedSlot = 0;
+        setCurrentSlot(0);
+      }
+    } else {
+      setLibrarySwipeProgress(null);
+    }
     // Update the main view as soon as a user swipe crosses halfway into another
     // space instead of waiting for `scrollend` after momentum/snap finishes.
     if (programmaticTarget !== null) {
       if (Math.abs(slotPos - programmaticTarget) < 0.02) {
         programmaticTarget = null;
       }
-    } else {
+    } else if (slotPos >= 0.998) {
       const nearestSlot = Math.round(slotPos);
-      if (
-        nearestSlot !== syncedSlot &&
-        nearestSlot >= 1 &&
-        nearestSlot <= spaces.length
-      ) {
-        const target = spaces[nearestSlot - 1]!;
-        syncedSlot = nearestSlot;
-        setCurrentSlot(nearestSlot);
-        if (target.id !== app.activeSpace().id) {
-          app.switchSpace(target.id);
+      if (nearestSlot !== syncedSlot) {
+        if (nearestSlot >= 1 && nearestSlot <= spaces.length) {
+          const target = spaces[nearestSlot - 1]!;
+          syncedSlot = nearestSlot;
+          setCurrentSlot(nearestSlot);
+          if (target.id !== app.activeSpace().id) {
+            app.switchSpace(target.id);
+          }
         }
       }
     }
-    window.clearTimeout(scrollEndFallback);
-    scrollEndFallback = window.setTimeout(commitScrollPosition, 160);
+    // Never commit mid-gesture: a debounce firing while the fingers rest
+    // halfway would drop the 1:1 progress and pop the layout.
+    if (!supportsScrollEnd && !libraryDrag) {
+      window.clearTimeout(scrollEndFallback);
+      scrollEndFallback = window.setTimeout(commitScrollPosition, 160);
+    }
   }
 
   // Return from the wide Library drawer if dismissed from the peeking content card.
@@ -395,11 +532,13 @@ export function Sidebar() {
         return;
       }
       if (targetSlot === syncedSlot) return;
+      const fromLibrary = syncedSlot === 0;
       syncedSlot = targetSlot;
-      programmaticTarget = targetSlot;
+      programmaticTarget = fromLibrary ? null : targetSlot;
       setCurrentSlot(targetSlot);
       if (width > 0) {
-        viewport.scrollTo({ left: targetSlot * width, behavior: "smooth" });
+        if (fromLibrary) viewport.scrollLeft = targetSlot * width;
+        else viewport.scrollTo({ left: targetSlot * width, behavior: "smooth" });
       }
     },
   );
@@ -436,7 +575,23 @@ export function Sidebar() {
       if (event.key === modifier) state.setMetaHeld(event.type === "keydown");
     };
     const onBlur = () => state.setMetaHeld(false);
+    // Escape always closes the Library, wherever focus is, unless something
+    // above it (a dialog, menu, the palette, an input) handled it first.
+    const onEscape = (event: KeyboardEvent) => {
+      if (
+        event.key !== "Escape" ||
+        event.defaultPrevented ||
+        event.isComposing ||
+        currentSlot() !== 0 ||
+        app.paletteOpen() ||
+        document.querySelector('[role="dialog"][aria-modal="true"], [role="menu"]')
+      )
+        return;
+      event.preventDefault();
+      scrollToActiveSpace();
+    };
     window.addEventListener("keydown", onKey);
+    window.addEventListener("keydown", onEscape);
     window.addEventListener("keyup", onKey);
     window.addEventListener("blur", onBlur);
     return () => {
@@ -446,11 +601,14 @@ export function Sidebar() {
       document.removeEventListener("pointermove", trackPointer);
       document.documentElement.removeEventListener("pointerleave", onWindowLeave);
       window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onEscape);
       window.removeEventListener("keyup", onKey);
       window.removeEventListener("blur", onBlur);
       window.clearTimeout(hideTimer);
       window.clearTimeout(rehoverTimer);
       window.clearTimeout(scrollEndFallback);
+      window.clearTimeout(libraryDragTimer);
+      window.clearTimeout(libraryFlickTimer);
     };
   });
 
@@ -633,12 +791,14 @@ export function Sidebar() {
       </aside>
       <LibraryPage
         current={currentSlot() === 0}
+        peeking={libraryPeeking()}
         onSelectSpace={(id) => {
           if (id === app.activeSpace().id) scrollToActiveSpace();
           else app.switchSpace(id);
         }}
         onCreateSpace={() => scrollToSlot(createSlot())}
         onReturnToSpace={scrollToActiveSpace}
+        onSwipeWheel={onLibraryWheel}
       />
     </SidebarContext>
   );

@@ -266,7 +266,7 @@ export function togglePinInSpace(space: Space, id: string): Space {
     return {
       ...space,
       pinned: space.pinned.filter((tab) => tab !== id),
-      tabs: space.active === id ? [id, ...space.tabs] : space.tabs,
+      tabs: [id, ...space.tabs.filter((tab) => tab !== id)],
     };
   return {
     ...space,

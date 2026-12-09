@@ -25,7 +25,7 @@
    animating its width, so zero layout thrash or ResizeObserver churn). */
 .sidebar[data-library] {
   opacity: 0;
-  transform: translate3d(-18px, 0, 0);
+  transform: translate3d(-28px, 0, 0);
   pointer-events: none;
 }
 html[data-resizing] .sidebar {
@@ -51,6 +51,7 @@ html[data-resizing] .sidebar {
 .sidebar[data-mode="compact"],
 .sidebar[data-rail-peek] {
   --float-inset: 4px;
+  z-index: 30;
   isolation: isolate;
 }
 .sidebar[data-mode="compact"] {
@@ -107,7 +108,7 @@ html[data-resizing] .sidebar {
 
 .hot-zone {
   position: fixed;
-  z-index: 25;
+  z-index: 35;
   top: 0;
   bottom: 0;
   left: 0;
@@ -435,7 +436,7 @@ html[data-resizing] * {
 
 .library-drawer {
   position: fixed;
-  z-index: 30;
+  z-index: 15;
   top: 0;
   bottom: 0;
   left: 0;
@@ -443,32 +444,21 @@ html[data-resizing] * {
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
+  overflow: hidden;
   color: var(--fg);
   opacity: 0;
   transform: translate3d(-28px, 0, 0);
   pointer-events: none;
-  visibility: hidden;
-  will-change: transform, opacity;
-  contain: layout style;
+  will-change: opacity, transform;
+  contain: strict;
   transition:
-    transform var(--sidebar-motion),
-    opacity 220ms var(--ease-out),
-    visibility 0ms linear 280ms;
-}
-.library-drawer[data-library-section="recent"],
-.library-drawer[data-library-section="tags"],
-.library-drawer[data-library-section="settings"] {
-  width: var(--library-compact-w);
+    opacity 240ms var(--ease-out),
+    transform 280ms var(--ease-out);
 }
 .library-drawer[data-open] {
   opacity: 1;
   transform: translate3d(0, 0, 0);
   pointer-events: auto;
-  visibility: visible;
-  transition:
-    transform var(--sidebar-motion),
-    opacity 220ms var(--ease-out),
-    visibility 0ms;
 }
 .library-layout {
   display: flex;
@@ -543,6 +533,7 @@ html[data-resizing] * {
 .library-drawer[data-library-section="settings"] .library-body,
 .library-drawer[data-library-section="recent"] .library-body,
 .library-drawer[data-library-section="tags"] .library-body {
+  max-width: calc(var(--library-compact-w) - 78px);
   padding: var(--titlebar) 12px 12px 12px;
 }
 
@@ -555,7 +546,11 @@ html[data-resizing] * {
   min-height: 0;
   overflow-x: auto;
   overflow-y: hidden;
-  padding: 10px 8px;
+  padding: 10px 16px 10px 8px;
+  scrollbar-width: none;
+}
+.zen-spaces-board::-webkit-scrollbar {
+  display: none;
 }
 .zen-space-card {
   position: relative;

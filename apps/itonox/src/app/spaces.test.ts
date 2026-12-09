@@ -73,6 +73,14 @@ describe("moveInSpace and pinning", () => {
     expect(space.pinned).toEqual([]);
     expect(space.tabs).toEqual(["a", "b"]);
   });
+  it("unpins an inactive note back into the tabs", () => {
+    let space = ["a", "b"].reduce((s, id) => openInSpace(s, id, true), blank());
+    space = togglePinInSpace(space, "a");
+    space = openInSpace(space, "b");
+    space = togglePinInSpace(space, "a");
+    expect(space.pinned).toEqual([]);
+    expect(space.tabs).toEqual(["a", "b"]);
+  });
 });
 
 describe("pruneSpaces", () => {

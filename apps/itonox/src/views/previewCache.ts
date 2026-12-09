@@ -21,7 +21,9 @@ type Job = {
   reject: (error: unknown) => void;
 };
 
+/** Object URLs by hash, least recently used first; capped so edits don't leak. */
 const memory = new Map<string, string>();
+const MEMORY_LIMIT = 200;
 const jobs = new Map<string, Job>();
 const loading = new Map<string, Promise<string>>();
 /** Hashes whose card is near the viewport, even before their job exists. */
@@ -43,7 +45,17 @@ export function previewHash(key: string) {
 
 /** The thumbnail for `hash` if it is already in memory. */
 export function cachedPreview(hash: string) {
-  return memory.get(hash);
+  return touch(hash);
+}
+
+/** Look up `hash` and mark it as most recently used. */
+function touch(hash: string) {
+  const url = memory.get(hash);
+  if (url) {
+    memory.delete(hash);
+    memory.set(hash, url);
+  }
+  return url;
 }
 
 /**
@@ -55,7 +67,7 @@ export function loadPreview(
   render: () => Promise<Blob>,
   urgent: boolean,
 ): Promise<string> {
-  const known = memory.get(hash);
+  const known = touch(hash);
   if (known) return Promise.resolve(known);
   if (urgent) prioritize(hash);
   const running = loading.get(hash);
@@ -92,9 +104,16 @@ export function prioritize(hash: string) {
 }
 
 function remember(hash: string, blob: Blob) {
+  const existing = touch(hash);
+  if (existing) return existing;
   const url = URL.createObjectURL(blob);
   memory.set(hash, url);
   wanted.delete(hash);
+  while (memory.size > MEMORY_LIMIT) {
+    const [oldest, oldUrl] = memory.entries().next().value!;
+    memory.delete(oldest);
+    URL.revokeObjectURL(oldUrl);
+  }
   return url;
 }
 
