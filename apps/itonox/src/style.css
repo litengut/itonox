@@ -60,6 +60,18 @@
   @apply flex h-full flex-col;
 }
 
+.note-sidebar-toggle-row {
+  @apply flex shrink-0 justify-end px-3 pt-2;
+}
+
+.note-sidebar-shell[data-collapsed] .note-sidebar-toggle-row {
+  @apply justify-center px-0;
+}
+
+.note-sidebar-toggle {
+  @apply text-muted-foreground;
+}
+
 .note-sidebar-home {
   @apply shrink-0 px-3 pt-3 pb-2;
 }
@@ -150,6 +162,11 @@
   @apply flex-1;
 }
 
+.note-tab-title-input {
+  @apply min-h-9 min-w-0 flex-1 resize-none overflow-hidden rounded-md border border-sidebar-ring bg-background px-2.5 py-2 text-sm leading-5 outline-none;
+  field-sizing: content;
+}
+
 .note-open-section .note-tab-new {
   @apply mt-0.5 w-full shrink-0 text-muted-foreground;
 }
@@ -202,7 +219,7 @@
 }
 
 .note-query-trigger .note-query-chevron {
-  @apply ms-auto text-muted-foreground;
+  @apply size-3.5 shrink-0 text-muted-foreground transition-transform;
 }
 
 .note-query-trigger[aria-expanded="true"] .note-query-chevron {
@@ -228,6 +245,11 @@
 
 .note-query-section .note-query-result {
   @apply flex h-8 w-full min-w-0 justify-start gap-2 px-2 text-start text-sm font-normal;
+}
+
+/* Leaves have no chevron: indent so their icon lines up with sibling folders. */
+.note-query-branch .note-query-result {
+  @apply ps-[30px];
 }
 
 .note-query-result[aria-current="page"] {
@@ -452,8 +474,6 @@
 
 .assistant {
   --sidebar-width: clamp(19rem, 34vw, 30rem);
-  --codex-accent: light-dark(#4338a3, #c0b9ff);
-  --codex-tint: light-dark(#eeecff, #302a4d);
   flex-shrink: 0;
   max-width: 55%;
   min-width: 0;
@@ -462,35 +482,313 @@
   border-left: 1px solid var(--sidebar-border);
 }
 
-.assistant .codex-header {
-  @apply shrink-0 gap-3 border-b border-sidebar-border px-4 pt-3 pb-3.5;
+.claude-context {
+  @apply flex min-w-0 items-start gap-2.5 rounded-lg border border-sidebar-border bg-background px-2.5 py-2 text-sm;
 }
 
-.codex-heading,
-.codex-heading h2 {
-  @apply m-0 flex items-center gap-2.5;
-}
-
-.codex-heading {
-  justify-content: space-between;
-}
-
-.codex-heading h2 {
-  @apply text-sm font-semibold;
-}
-
-.codex-mark {
-  @apply grid size-8 shrink-0 place-items-center rounded-lg;
-  background: var(--codex-tint);
-  color: var(--codex-accent);
-}
-
-.codex-context {
-  @apply flex min-w-0 items-center gap-2.5 rounded-lg border border-sidebar-border bg-background px-2.5 py-2 text-sm;
-}
-
-.codex-context-icon {
+.claude-context-icon {
   @apply grid size-7 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground;
+}
+
+.claude-context-description {
+  @apply line-clamp-2 text-xs leading-snug text-muted-foreground;
+}
+
+.claude-context-tags {
+  @apply mt-1 flex flex-wrap gap-x-1.5 text-[11px];
+  color: var(--claude-accent);
+}
+
+.index-progress {
+  @apply m-0 mb-2 flex items-center gap-1.5 border-0 bg-transparent p-0 text-xs text-muted-foreground;
+  font: inherit;
+  cursor: pointer;
+}
+
+.index-progress:hover {
+  @apply text-foreground underline;
+}
+
+.ai-page {
+  flex: 1;
+  overflow: auto;
+  padding: 40px max(24px, calc((100% - 820px) / 2)) 64px;
+}
+
+.ai-page-head {
+  @apply flex items-start gap-3.5;
+}
+
+.ai-page-head > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.ai-page-head h1 {
+  @apply m-0 text-2xl font-semibold tracking-tight;
+}
+
+.ai-page-head p {
+  @apply mt-1 mb-0 text-sm text-muted-foreground;
+}
+
+.ai-page-icon {
+  @apply grid size-10 shrink-0 place-items-center rounded-xl;
+  color: #d97757;
+  background: color-mix(in oklab, #d97757 14%, transparent);
+}
+
+.ai-stats {
+  @apply m-0 mt-7 grid gap-2;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+}
+
+.ai-stats > div {
+  @apply rounded-xl border bg-card px-4 py-3;
+}
+
+.ai-stats dt {
+  @apply text-xs text-muted-foreground;
+}
+
+.ai-stats dd {
+  @apply m-0 mt-1 text-xl font-semibold tabular-nums;
+}
+
+.ai-filters {
+  @apply mt-7 flex gap-1 border-b;
+}
+
+.ai-filters button {
+  @apply -mb-px border-0 border-b-2 border-transparent bg-transparent px-3 py-2 text-sm text-muted-foreground;
+  cursor: pointer;
+}
+
+.ai-filters button:hover {
+  @apply text-foreground;
+}
+
+.ai-filters button[aria-selected="true"] {
+  @apply font-medium text-foreground;
+  border-bottom-color: #d97757;
+}
+
+.ai-running {
+  @apply mt-5 flex items-center gap-3 rounded-xl border px-4 py-3 text-sm;
+  border-color: color-mix(in oklab, #d97757 40%, transparent);
+  background: color-mix(in oklab, #d97757 7%, transparent);
+}
+
+.ai-running p {
+  @apply m-0;
+}
+
+.ai-pulse {
+  @apply size-2.5 shrink-0 rounded-full;
+  background: #d97757;
+  animation: ai-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes ai-pulse {
+  50% {
+    opacity: 0.3;
+    transform: scale(0.75);
+  }
+}
+
+.ai-empty {
+  @apply mt-16 grid place-items-center gap-2 text-sm text-muted-foreground;
+}
+
+.ai-jobs {
+  @apply m-0 mt-5 grid list-none gap-0 p-0;
+}
+
+.ai-job {
+  @apply relative flex gap-3.5 pb-6;
+}
+
+.ai-job:not(:last-child)::before {
+  content: "";
+  @apply absolute bg-border;
+  left: 15px;
+  top: 34px;
+  bottom: 4px;
+  width: 1px;
+}
+
+.ai-job-icon {
+  @apply grid size-8 shrink-0 place-items-center rounded-full border bg-card text-muted-foreground;
+}
+
+.ai-job[data-status="error"] .ai-job-icon {
+  color: var(--destructive);
+  border-color: color-mix(in oklab, var(--destructive) 45%, transparent);
+}
+
+.ai-job-body {
+  @apply min-w-0 flex-1 pt-1;
+}
+
+.ai-job-head {
+  @apply flex flex-wrap items-center gap-x-2 gap-y-1 text-sm;
+}
+
+.ai-job-head time {
+  @apply ml-auto text-xs text-muted-foreground tabular-nums;
+}
+
+.ai-chip {
+  @apply rounded-full border px-2 py-px text-[11px] text-muted-foreground;
+}
+
+.ai-chip[data-status="error"] {
+  color: var(--destructive);
+  border-color: color-mix(in oklab, var(--destructive) 45%, transparent);
+}
+
+.ai-job-meta {
+  @apply m-0 mt-0.5 text-xs text-muted-foreground;
+}
+
+.ai-job-prompt {
+  @apply m-0 mt-2.5 rounded-lg bg-muted px-3 py-2 text-sm;
+  overflow-wrap: anywhere;
+}
+
+.ai-job-error {
+  @apply m-0 mt-2.5 rounded-lg px-3 py-2 text-xs;
+  color: var(--destructive);
+  background: color-mix(in oklab, var(--destructive) 9%, transparent);
+  overflow-wrap: anywhere;
+}
+
+.ai-job-notes {
+  @apply m-0 mt-2.5 grid list-none gap-0 overflow-hidden rounded-lg border p-0;
+}
+
+.ai-job-notes > li {
+  @apply px-3 py-2;
+}
+
+.ai-job-notes > li + li {
+  @apply border-t;
+}
+
+.ai-job-note-head {
+  @apply flex flex-wrap items-center gap-1.5;
+}
+
+.ai-job-note {
+  @apply border-0 bg-transparent p-0 text-start text-sm font-medium text-foreground;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.ai-job-note:hover:not(:disabled) {
+  @apply underline;
+}
+
+.ai-tag {
+  @apply rounded px-1.5 text-[11px];
+  color: #d97757;
+  background: color-mix(in oklab, #d97757 12%, transparent);
+  overflow-wrap: anywhere;
+}
+
+.ai-job-muted {
+  @apply m-0 mt-0.5 text-xs text-muted-foreground;
+  overflow-wrap: anywhere;
+}
+
+.agent-steps {
+  @apply m-0 my-1 grid list-none gap-1 p-0 text-xs text-muted-foreground;
+}
+
+.agent-step-row {
+  @apply flex min-w-0 items-center gap-2;
+}
+
+.agent-step-icon {
+  @apply grid size-4 shrink-0 place-items-center;
+}
+
+.agent-step[data-status="running"] .agent-step-icon {
+  color: var(--claude-accent);
+}
+
+.agent-step[data-status="failed"] {
+  color: var(--destructive);
+}
+
+.agent-step-label {
+  @apply flex shrink-0 items-center gap-1 font-medium text-foreground;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  cursor: default;
+}
+
+button.agent-step-label {
+  cursor: pointer;
+}
+
+button.agent-step-label[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+.agent-step-detail {
+  @apply min-w-0 truncate;
+}
+
+.agent-step-thought {
+  @apply my-1 ms-6 border-s border-sidebar-border ps-2.5 text-xs leading-relaxed text-muted-foreground;
+}
+
+.agent-plan {
+  @apply m-0 ms-6 mt-1 grid list-none gap-0.5 p-0;
+}
+
+.agent-plan li {
+  @apply flex items-start gap-1.5;
+}
+
+.agent-plan li svg {
+  @apply mt-0.5 shrink-0;
+}
+
+.agent-plan li[data-done="true"] {
+  @apply line-through opacity-70;
+}
+
+.chat-live {
+  @apply grid gap-2 border-t border-sidebar-border pt-3;
+}
+
+.chat-footer {
+  @apply flex items-center gap-1 px-0 text-xs text-muted-foreground;
+}
+
+.chat-footer :is(time, span) {
+  @apply tabular-nums;
+}
+
+.chat-footer > span::before {
+  content: "· ";
+}
+
+.chat-notice .chat-status {
+  @apply flex items-start gap-2;
+}
+
+.chat-notice .chat-status svg {
+  @apply mt-0.5 shrink-0;
+  color: var(--destructive);
+}
+
+.chat-notice {
+  @apply grid justify-items-start gap-2;
 }
 
 .chat-thread {
@@ -511,33 +809,31 @@
   @apply justify-center py-5;
 }
 
-.codex-starters {
+.claude-starters {
   @apply mx-auto w-full max-w-80;
 }
 
-.codex-starters h3 {
+.claude-starters h3 {
   @apply m-0 text-xl leading-tight font-semibold tracking-tight;
 }
 
-.codex-starters p {
+.claude-starters p {
   @apply mt-2 mb-4 text-sm leading-relaxed text-muted-foreground;
 }
 
-.codex-suggestions {
-  @apply grid gap-2;
+.claude-suggestions {
+  @apply grid grid-cols-2 gap-2;
 }
 
-.codex-suggestions .codex-suggestion {
+.claude-suggestions .claude-suggestion {
   @apply h-auto min-h-10 justify-start gap-2.5 px-3 py-2 text-start whitespace-normal;
 }
 
-.codex-suggestion > svg:first-child {
-  color: var(--codex-accent);
+.claude-suggestion > svg:first-child {
+  color: var(--claude-accent);
 }
 
-.codex-suggestion > svg:last-child {
-  @apply ms-auto text-muted-foreground;
-}
+
 
 .chat-message {
   @apply text-sm leading-relaxed wrap-anywhere;
@@ -547,9 +843,19 @@
   @apply border-t border-sidebar-border pt-3;
 }
 
+.chat-message[data-speaker="Codex"] .chat-footer {
+  opacity: 0;
+  transition: opacity 120ms;
+}
+
+.chat-message[data-speaker="Codex"]:is(:hover, :focus-within) .chat-footer,
+.chat-log > :last-child .chat-footer {
+  opacity: 1;
+}
+
 .chat-speaker {
   @apply text-xs font-semibold;
-  color: var(--codex-accent);
+  color: var(--claude-accent);
 }
 
 .chat-message [data-slot="bubble"] {
@@ -557,7 +863,7 @@
 }
 
 .chat-message [data-slot="bubble-content"] {
-  background: var(--codex-tint);
+  background: var(--claude-tint);
   border-end-end-radius: 0.25rem;
 }
 
@@ -624,35 +930,26 @@
   @apply truncate;
 }
 
-.assistant .codex-footer {
+.assistant .claude-footer {
   @apply shrink-0 gap-2 border-t border-sidebar-border px-4 pt-2.5 pb-3;
-}
-
-.codex-run {
-  @apply rounded-lg border border-sidebar-border bg-background px-2.5 py-2 text-xs;
-}
-
-.codex-run-dot {
-  @apply size-2 shrink-0 rounded-full;
-  background: var(--codex-accent);
 }
 
 .chat-progress time {
   @apply ms-auto text-muted-foreground;
 }
 
-.composer .codex-composer {
+.composer .claude-composer {
   @apply rounded-xl bg-background;
 }
 
-.composer .codex-composer-action {
+.composer .claude-composer-action {
   @apply ms-auto;
-  background: var(--codex-accent);
+  background: var(--claude-accent);
   color: light-dark(#fff, #201a38);
 }
 
-.composer .codex-composer-action:hover {
-  background: color-mix(in oklab, var(--codex-accent) 87%, var(--background));
+.composer .claude-composer-action:hover {
+  background: color-mix(in oklab, var(--claude-accent) 87%, var(--background));
 }
 
 .assistant .effort-trigger {
@@ -676,16 +973,57 @@
 }
 
 .prompt-attachments {
-  @apply m-0 flex w-full list-none flex-wrap gap-1 px-2.5 pt-2;
+  @apply m-0 flex w-full list-none gap-2 overflow-x-auto px-2.5 pt-2.5 pb-1;
   box-sizing: border-box;
 }
 
-.prompt-attachments li {
-  max-width: 100%;
+.prompt-file {
+  @apply relative shrink-0;
 }
 
-.prompt-attachments span[data-slot="badge"] > span {
-  @apply truncate;
+.prompt-file-image,
+.prompt-file-card {
+  @apply block size-16 rounded-lg border bg-muted object-cover;
+  box-sizing: border-box;
+}
+
+.prompt-file-card {
+  @apply flex flex-col justify-end gap-0.5 overflow-hidden p-1.5 text-muted-foreground;
+  width: 7rem;
+}
+
+.prompt-file-card pre {
+  @apply m-0 flex-1 overflow-hidden whitespace-pre-wrap text-muted-foreground;
+  font-size: 6px;
+  line-height: 1.25;
+  mask-image: linear-gradient(to bottom, black 40%, transparent);
+}
+
+.prompt-file-card svg {
+  @apply mx-auto my-auto;
+}
+
+.prompt-file-name {
+  @apply truncate text-[11px] font-medium text-foreground;
+}
+
+.prompt-file-meta {
+  @apply text-[10px];
+}
+
+.prompt-file-remove {
+  @apply absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full border bg-background text-foreground opacity-0 transition-opacity;
+  cursor: pointer;
+}
+
+.prompt-file:hover .prompt-file-remove,
+.prompt-file-remove:focus-visible {
+  @apply opacity-100;
+}
+
+.claude-composer[data-dragging] {
+  outline: 2px dashed var(--claude-accent);
+  outline-offset: 2px;
 }
 
 .markdown {
@@ -956,4 +1294,267 @@
 
 .effort-options [data-slot="select-item"] {
   @apply cursor-default rounded-sm px-2 py-1 text-sm outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground;
+}
+
+/* Claude sidebar — modeled on the Claude browser extension. */
+.assistant {
+  --claude-accent: #d97757;
+  --claude-tint: light-dark(#f0eee6, #262624);
+  --claude-bg: light-dark(#faf9f5, #0b0b0b);
+  --claude-surface: light-dark(#ffffff, #1f1e1d);
+  --claude-line: light-dark(#e8e6dc, #2a2928);
+  --claude-muted: light-dark(#73726c, #9a9893);
+  background: var(--claude-bg);
+}
+
+.assistant .claude-header {
+  @apply shrink-0 gap-0 p-0;
+}
+
+.claude-brand {
+  @apply flex items-center gap-2 px-4 pt-3 pb-2;
+}
+
+.claude-brand h2 {
+  @apply m-0 flex-1 text-base font-semibold;
+}
+
+.claude-spark {
+  color: var(--claude-accent);
+  stroke-width: 2.5;
+}
+
+.claude-titlebar {
+  @apply flex items-center gap-1 border-b px-4 py-2;
+  border-color: var(--claude-line);
+}
+
+.claude-title {
+  @apply min-w-0 flex-1 truncate text-sm;
+}
+
+.assistant .chat-log {
+  @apply gap-5;
+}
+
+.assistant .chat-message[data-speaker="Codex"] {
+  @apply border-0 pt-0;
+}
+
+.assistant .chat-message .markdown-content {
+  font-family: "Tiempos Text", "Iowan Old Style", Charter, Georgia, serif;
+  font-size: 0.975rem;
+  line-height: 1.6;
+}
+
+.assistant .chat-message :is(code, pre) {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.assistant .chat-message [data-slot="bubble"] {
+  max-width: 88%;
+}
+
+.assistant .chat-message [data-slot="bubble-content"] {
+  @apply rounded-2xl px-4 py-2.5 text-sm leading-relaxed;
+  background: var(--claude-tint);
+  border-end-end-radius: 1rem;
+}
+
+.turn-activity-trigger {
+  @apply flex items-center gap-2 border-0 bg-transparent p-0 text-sm;
+  color: var(--claude-muted);
+  font: inherit;
+  cursor: pointer;
+  white-space: pre;
+}
+
+.turn-activity-trigger:disabled {
+  cursor: default;
+}
+
+.turn-activity-trigger:not(:disabled):hover {
+  @apply text-foreground;
+}
+
+.turn-activity-trigger[aria-expanded="true"] > svg {
+  transform: rotate(90deg);
+}
+
+.turn-activity .agent-steps {
+  @apply mt-2 ms-1 border-s ps-3;
+  border-color: var(--claude-line);
+}
+
+.claude-dots {
+  @apply inline-flex gap-[3px];
+}
+
+.claude-dots i {
+  @apply size-[5px] rounded-full;
+  background: var(--claude-accent);
+  animation: claude-dot 1.2s ease-in-out infinite;
+}
+
+.claude-dots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.claude-dots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes claude-dot {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+
+.assistant .chat-live {
+  @apply border-0 pt-0;
+}
+
+.assistant .claude-footer {
+  @apply gap-1.5 border-0 px-3 pt-1 pb-2;
+}
+
+.assistant .composer .claude-composer {
+  @apply rounded-2xl;
+  background: var(--claude-surface);
+  border-color: var(--claude-line);
+}
+
+.assistant .composer .claude-composer-action {
+  @apply rounded-lg;
+  background: light-dark(#e8e6dc, #3a3937);
+  color: var(--foreground);
+}
+
+.assistant .composer .claude-composer-action:not(:disabled):hover {
+  background: light-dark(#dcd9cc, #4a4946);
+}
+
+.assistant .model-trigger {
+  @apply ms-auto h-7 gap-1 border-0 bg-transparent px-1 text-sm text-foreground shadow-none;
+}
+
+.assistant .composer .claude-composer-action {
+  margin-inline-start: 0;
+}
+
+.assistant .effort-trigger {
+  @apply h-7 gap-1 border-0 bg-transparent px-1 text-sm shadow-none;
+  color: var(--claude-muted);
+}
+
+.claude-disclaimer {
+  @apply m-0 text-center text-[11px];
+  color: var(--claude-muted);
+}
+
+.assistant .claude-starters .claude-context {
+  @apply mb-4;
+}
+
+.model-picker {
+  @apply relative ms-auto;
+}
+
+.model-picker-trigger {
+  @apply flex h-7 items-center gap-1.5 rounded-md border-0 bg-transparent px-1.5 text-sm;
+  font: inherit;
+  cursor: pointer;
+}
+
+.model-picker-trigger:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--foreground) 8%, transparent);
+}
+
+.model-picker-effort {
+  color: var(--claude-muted, var(--muted-foreground));
+}
+
+.model-picker-panel {
+  @apply absolute bottom-full right-0 z-50 mb-2 grid overflow-hidden rounded-xl border text-sm shadow-xl;
+  grid-template-columns: minmax(13rem, 1fr) minmax(10rem, 0.75fr);
+  width: min(30rem, calc(100vw - 2rem), calc(var(--sidebar-width, 30rem) - 1.5rem));
+  background: light-dark(#ffffff, #1a1a1a);
+  border-color: light-dark(#e8e6dc, #2f2e2c);
+}
+
+.model-picker-panel ul {
+  @apply m-0 grid list-none gap-0.5 p-2;
+}
+
+.model-picker-panel li > button {
+  @apply flex w-full items-center gap-2.5 rounded-lg border-0 bg-transparent px-2.5 py-2 text-start text-foreground;
+  font: inherit;
+  cursor: pointer;
+}
+
+.model-picker-panel li > button:hover,
+.model-picker-panel li > button[aria-selected="true"] {
+  background: light-dark(#f0eee6, #2a2a2a);
+}
+
+.model-picker-panel li > button > span:first-of-type {
+  flex: 1;
+}
+
+.model-picker-models li > button > span:first-of-type {
+  flex: 0 1 auto;
+}
+
+.model-picker-models kbd {
+  @apply ms-auto rounded-md px-1.5 py-0.5 text-xs;
+  font-family: inherit;
+  background: light-dark(#ebe9e1, #2c2c2c);
+  color: var(--muted-foreground);
+}
+
+.model-picker-spark {
+  color: #d97757;
+  stroke-width: 2.5;
+}
+
+.model-picker-search {
+  @apply mx-2 mt-2 flex items-center gap-2 border-b px-1.5 pb-2;
+  border-color: #3b82f6;
+  color: var(--muted-foreground);
+}
+
+.model-picker-search input {
+  @apply min-w-0 flex-1 border-0 bg-transparent p-0 text-sm text-foreground outline-none;
+  font: inherit;
+}
+
+.model-picker-reasoning {
+  @apply border-s;
+  border-color: light-dark(#e8e6dc, #2f2e2c);
+}
+
+.model-picker-heading {
+  @apply mx-2 mt-2 flex justify-between border-b px-2.5 pt-1 pb-2.5;
+  border-color: light-dark(#e8e6dc, #2f2e2c);
+  color: var(--muted-foreground);
+}
+
+.model-picker-default {
+  @apply text-xs;
+  color: var(--muted-foreground);
+}
+
+.model-picker-empty {
+  @apply px-2.5 py-2;
+  color: var(--muted-foreground);
+}
+
+/* Collapsed rail: stack the sync footer buttons so they fit. */
+.note-sidebar-shell[data-collapsed] .note-sync-footer {
+  @apply flex-col items-center gap-1 px-0;
 }

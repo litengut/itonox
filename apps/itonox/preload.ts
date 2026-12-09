@@ -38,7 +38,18 @@ const bridge: ItonoxBridge = {
   },
   stopAgent: () => ipcRenderer.send("agent:stop"),
   agent: (request) => ipcRenderer.invoke("agent:run", request),
-  index: (notes) => ipcRenderer.invoke("agent:index", notes),
+  index: (notes, vocabulary) =>
+    ipcRenderer.invoke("agent:index", notes, vocabulary),
+  onAgentEvent: (listener) => {
+    const receive = (
+      _: Electron.IpcRendererEvent,
+      event: Parameters<typeof listener>[0],
+    ) => listener(event);
+    ipcRenderer.on("agent:event", receive);
+    return () => {
+      ipcRenderer.removeListener("agent:event", receive);
+    };
+  },
   onTool: (listener) => {
     const receive = (
       _: Electron.IpcRendererEvent,

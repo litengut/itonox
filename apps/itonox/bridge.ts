@@ -1,7 +1,7 @@
 import type { ToolCall } from "./agent";
 import type { OneNoteBridge } from "./onenote/types";
 import type { PromptSubmission } from "./src/components/ui/prompt-input";
-import type { indexInput, Note } from "./src/notes";
+import type { AgentStep, indexInput, Note } from "./src/notes";
 
 export type GitSettings = { remote: string; branch: string };
 export type NoteChanges = { upserts: Note[]; removed: string[] };
@@ -10,8 +10,25 @@ export type AgentRequest = {
   prompt: string;
   attachments?: PromptSubmission["attachments"];
   effort?: PromptSubmission["effort"];
+  model?: PromptSubmission["model"];
   threadId?: string;
   noteId: string;
+};
+
+export type AgentUsage = { input: number; output: number };
+export type AgentEvent = {
+  noteId: string;
+  step?: AgentStep;
+  text?: string;
+  usage?: AgentUsage;
+};
+export type IndexEntry = {
+  id: string;
+  title?: string;
+  terms: string;
+  summary: string;
+  description: string;
+  tags: string[];
 };
 
 export interface ItonoxBridge {
@@ -28,11 +45,16 @@ export interface ItonoxBridge {
   oneNote: OneNoteBridge;
   agent: (
     request: AgentRequest,
-  ) => Promise<{ text: string; threadId: string } | { stopped: true }>;
+  ) => Promise<
+    | { text: string; threadId: string; steps: AgentStep[]; usage?: AgentUsage }
+    | { stopped: true }
+  >;
+  onAgentEvent: (listener: (event: AgentEvent) => void) => () => void;
   stopAgent: () => void;
   index: (
     notes: ReturnType<typeof indexInput>[],
-  ) => Promise<{ id: string; terms: string; summary: string }[]>;
+    vocabulary: string[],
+  ) => Promise<IndexEntry[]>;
   onTool: (listener: (call: ToolCall) => void) => () => void;
   reply: (reply: ToolReply) => void;
 }

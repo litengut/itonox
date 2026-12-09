@@ -1,11 +1,8 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { createAgent } from "@ui-sdk/react/agent";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import {
-  buildOneNoteTree,
-  NoteSidebar,
-  sidebarTags,
-} from "./NoteSidebar";
+import { NoteSidebar } from "./NoteSidebar";
+import { buildOneNoteTree, sidebarTags } from "./sidebarModel";
 import { noteCreationDate, type Note } from "./notes";
 
 const fixtures = [

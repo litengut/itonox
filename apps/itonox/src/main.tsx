@@ -17,6 +17,7 @@ import {
   SyncSettingsPage,
   uploadNoteToOneNoteSection,
 } from "../onenote/OneNotePanel";
+import { migrateLegacyOneNoteTags } from "../onenote/sync";
 import type { OneNoteSectionTarget } from "../onenote/types";
 import { CommandPalette, type LayoutCommand } from "./CommandPalette";
 import { Badge, BadgeButton } from "./components/ui/badge";
@@ -58,7 +59,9 @@ import {
   PenLine,
   Pin,
   Plus,
+  MessageSquare,
   Search,
+  ScrollText,
   Sparkles,
   Upload,
   X,
@@ -89,32 +92,42 @@ import type {
 import {
   elementText,
   indexInput,
+  isUntitled,
+  cleanTitle,
+  mergeAITags,
+  needsIndex,
   newNote,
   noteCreationDate,
+  noteDescription,
   noteSummary,
   parseTags,
   preview,
   searchNotes,
+  activityTab,
+  activityTabId,
 } from "./notes";
-import type { ChatMessage, Note } from "./notes";
-import { CodexDrawer } from "./CodexDrawer";
+import type { AgentStep, ChatMessage, Note } from "./notes";
+import { ClaudeDrawer } from "./ClaudeDrawer";
+import { loadModel, promptModels } from "./components/ui/models";
 import type { PromptSubmission } from "./components/ui/prompt-input";
 import { DrawingPreview } from "./DrawingPreview";
+import { NoteSidebar } from "./NoteSidebar";
 import {
+  loadHiddenOverviewTags,
   loadTagIcon,
-  NoteSidebar,
+  saveHiddenOverviewTags,
   sidebarTags,
   tagColors,
   tagPalette,
-} from "./NoteSidebar";
-import type { Category } from "./NoteSidebar";
+  type Category,
+} from "./sidebarModel";
 import { normalizeTag } from "./tagQuery";
 import { ResizableNoteSidebar } from "./ResizableNoteSidebar";
 import "@excalidraw/excalidraw/css/styles.scss";
 import "./theme.css";
 import "./style.css";
 
-import type { GitSettings } from "../bridge";
+import type { AgentEvent, GitSettings } from "../bridge";
 import type { ToolCall } from "../agent";
 
 type Form = {
@@ -128,6 +141,66 @@ type Form = {
 };
 const isMac = navigator.platform.startsWith("Mac");
 const appTitle = appBranch ? `Itonox (${appBranch})` : "Itonox";
+const autoIndexKey = "itonox-auto-index";
+const indexLogKey = "itonox-index-log";
+type IndexLogEntry = {
+  id: string;
+  at: number;
+  kind?: "index" | "chat";
+  auto: boolean;
+  model: string;
+  durationMs: number;
+  error?: string;
+  prompt?: string;
+  stopped?: boolean;
+  actions?: number;
+  tokens?: number;
+  notes: {
+    id: string;
+    title: string;
+    description?: string;
+    added: string[];
+    skipped?: boolean;
+  }[];
+};
+function loadIndexLog(): IndexLogEntry[] {
+  try {
+    const value = JSON.parse(localStorage.getItem(indexLogKey) ?? "[]");
+    return Array.isArray(value) ? value : [];
+  } catch {
+    return [];
+  }
+}
+const autoTagKey = "itonox-auto-tag";
+function loadFlag(key: string) {
+  try {
+    return localStorage.getItem(key) !== "off";
+  } catch {
+    return true;
+  }
+}
+function saveFlag(key: string, value: boolean) {
+  try {
+    localStorage.setItem(key, value ? "on" : "off");
+  } catch {}
+}
+export type LiveTurn = {
+  noteId: string;
+  steps: AgentStep[];
+  text: string;
+};
+function applyAgentEvent(turn: LiveTurn, event: AgentEvent): LiveTurn {
+  if (event.noteId !== turn.noteId) return turn;
+  if (event.text !== undefined) return { ...turn, text: event.text };
+  const step = event.step;
+  if (!step) return turn;
+  const index = turn.steps.findIndex((item) => item.id === step.id);
+  const steps =
+    index < 0
+      ? [...turn.steps, step]
+      : turn.steps.map((item, i) => (i === index ? step : item));
+  return { ...turn, steps };
+}
 const shortcutLabel = (shortcut: string) =>
   isMac ? `⌘${shortcut.replace("Shift+", "⇧")}` : `Ctrl+${shortcut}`;
 
@@ -277,19 +350,43 @@ export function App() {
       ),
     [visibleCategories],
   );
+  const [hiddenOverviewTags, setHiddenOverviewTags] = useState(
+    loadHiddenOverviewTags,
+  );
+  const hiddenOverviewTagSet = useMemo(
+    () => new Set(hiddenOverviewTags),
+    [hiddenOverviewTags],
+  );
+  useEffect(() => {
+    saveHiddenOverviewTags(hiddenOverviewTags);
+  }, [hiddenOverviewTags]);
   const [editingTag, setEditingTag] = useState<string | null>(null);
   const [palette, setPalette] = useState(false);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("");
-  const [showCodex, setShowCodex] = useState(false);
-  const codexToggle = useRef<HTMLButtonElement>(null);
+  const [showClaude, setShowClaude] = useState(false);
+  const claudeToggle = useRef<HTMLButtonElement>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [runningNote, setRunningNote] = useState<string | null>(null);
-  const turnActions = useRef<string[]>([]);
-  const [activity, setActivity] = useState<string | null>(null);
+  const [liveTurn, setLiveTurn] = useState<LiveTurn | null>(null);
   const [stopping, setStopping] = useState(false);
   const busy = runningNote !== null;
   const [indexing, setIndexing] = useState(false);
+  const indexingRef = useRef(false);
+  const [indexProgress, setIndexProgress] = useState<string | null>(null);
+  const [autoIndex, setAutoIndex] = useState(() => loadFlag(autoIndexKey));
+  const [autoTag, setAutoTag] = useState(() => loadFlag(autoTagKey));
+  const indexBackoff = useRef(0);
+  const [indexLog, setIndexLog] = useState(loadIndexLog);
+  function logIndex(entry: Omit<IndexLogEntry, "id">) {
+    setIndexLog((log) => {
+      const next = [{ id: crypto.randomUUID(), ...entry }, ...log].slice(0, 50);
+      try {
+        localStorage.setItem(indexLogKey, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  }
   const [message, setMessage] = useState("");
   const [status, setStatus] = useState("Saved locally");
   const [gitForm, setGitForm] = useState<GitSettings | null>(null);
@@ -329,13 +426,19 @@ export function App() {
     [notes],
   );
   const tabs = (previewTabId ? [...tabIds, previewTabId] : tabIds).flatMap(
-    (id) => notesById.get(id) ?? [],
+    (id) => (id === activityTabId ? activityTab : notesById.get(id) ?? []),
   );
+  const showIndexLog = active === activityTabId;
+  const [activityFilter, setActivityFilter] = useState<
+    "all" | "index" | "chat" | "error"
+  >("all");
+  const showActivity = () => open(activityTabId, undefined, true);
   useEffect(() => {
     setTabs((state) => {
-      const kept = state.kept.filter((id) => notesById.has(id));
+      const exists = (id: string) => id === activityTabId || notesById.has(id);
+      const kept = state.kept.filter(exists);
       const preview =
-        state.preview && notesById.has(state.preview) ? state.preview : null;
+        state.preview && exists(state.preview) ? state.preview : null;
       return kept.length === state.kept.length && preview === state.preview
         ? state
         : { kept, preview };
@@ -411,7 +514,7 @@ export function App() {
             }
           : { ...state, preview: id };
       });
-    else setShowCodex(false);
+    else setShowClaude(false);
     if (currentActive.current !== id) {
       api.current = null;
       setMarkdownPreview(false);
@@ -683,11 +786,18 @@ export function App() {
           currentNotes.current = items;
           setNotes(items);
           setReady(true);
+          const migrated = migrateLegacyOneNoteTags(items);
+          if (migrated.some((item, index) => item !== items[index])) {
+            commit(migrated);
+          }
         })
         .catch((error) => {
           if (!cancelled) setMessage(`Could not open notes. ${error}`);
         });
     }
+    const unsubscribeEvents = window.itonox.onAgentEvent((event) =>
+      setLiveTurn((turn) => (turn ? applyAgentEvent(turn, event) : turn)),
+    );
     const unsubscribe = window.itonox.onTool((call) => {
       try {
         window.itonox.reply({ id: call.id, result: tool.current(call) });
@@ -698,6 +808,7 @@ export function App() {
     return () => {
       cancelled = true;
       unsubscribe();
+      unsubscribeEvents();
     };
   }, []);
 
@@ -861,18 +972,8 @@ export function App() {
     return { ids: elements.map((element) => element.id) };
   }
 
-  tool.current = ({ name, args, noteId }) => {
-    const labels: Record<string, string> = {
-      read_note: "Reading the note",
-      search_notes: "Searching notes",
-      add_elements: "Adding canvas elements",
-      edit_text: "Editing canvas text",
-      append_markdown: "Updating Markdown",
-    };
-    const action = labels[name] ?? "Working in Itonox";
-    if (turnActions.current.at(-1) !== action) turnActions.current.push(action);
-    setActivity(action);
-
+  tool.current = (call) => {
+    const { name, args, noteId } = call;
     const item = currentNotes.current.find((entry) => entry.id === noteId);
     if (!item) throw new Error("The note was deleted.");
     const instance = currentActive.current === noteId ? api.current : null;
@@ -882,16 +983,34 @@ export function App() {
         .map(({ note }) => ({
           id: note.id,
           title: note.title,
+          kind: note.kind,
+          tags: note.tags ?? [],
+          description: noteDescription(note),
           preview: preview(note).slice(0, 320),
+          isOpenNote: note.id === noteId,
         }));
+    if (name === "read_note" && args.noteId && args.noteId !== noteId) {
+      const other = currentNotes.current.find(
+        (entry) => entry.id === args.noteId,
+      );
+      if (!other) throw new Error("No note has that ID.");
+      return tool.current({
+        ...call,
+        noteId: other.id,
+        args: { offset: args.offset },
+      } as ToolCall);
+    }
     if (name === "read_note") {
       const offset = args.offset ?? 0;
       const elements = (instance?.getSceneElements() ?? item.elements).filter(
         (element) => !element.isDeleted,
       );
       return {
+        id: item.id,
         title: item.title,
         kind: item.kind,
+        tags: item.tags ?? [],
+        description: noteDescription(item),
         markdown:
           item.kind === "markdown"
             ? item.markdown.slice(offset, offset + 16000)
@@ -937,6 +1056,31 @@ export function App() {
     }
     if (currentActive.current !== noteId)
       throw new Error("Open the original note to allow edits.");
+    if (name === "set_title") {
+      const title = cleanTitle(args.title);
+      if (!title) throw new Error("Enter a title.");
+      update(noteId, (value) => ({ ...value, title, updated: Date.now() }));
+      return { title };
+    }
+    if (name === "set_tags") {
+      const tags = parseTags(args.tags.join(","));
+      update(noteId, (value) => ({ ...value, tags, updated: Date.now() }));
+      return { tags };
+    }
+    if (name === "delete_elements" && instance) {
+      const ids = new Set(args.ids);
+      let deleted = 0;
+      instance.updateScene({
+        elements: instance.getSceneElementsIncludingDeleted().map((element) => {
+          if (!ids.has(element.id) || element.isDeleted || element.locked)
+            return element;
+          deleted++;
+          return newElementWith(element, { isDeleted: true });
+        }),
+        captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+      });
+      return { deleted };
+    }
     if (name === "append_markdown" && item.kind === "markdown") {
       update(noteId, (value) => ({
         ...value,
@@ -993,19 +1137,29 @@ export function App() {
     }));
   }
 
-  async function send({ text, attachments, effort }: PromptSubmission) {
+  const liveTurnRef = useRef(liveTurn);
+  liveTurnRef.current = liveTurn;
+
+  function newChat(id: string) {
+    if (runningNote === id) return;
+    update(id, (item) => ({ ...item, conversation: undefined }));
+  }
+
+  async function send({ text, attachments, effort, model }: PromptSubmission) {
     const prompt = text.trim();
-    if (!note || !prompt || busy || indexing) return;
+    if (!note || !prompt || busy) return;
     const id = note.id;
     const started = Date.now();
-    turnActions.current = [];
-    const metadata = () => ({
-      elapsedMs: Date.now() - started,
-      actions: [...turnActions.current],
-    });
+    const metadata = () => {
+      const steps = liveTurnRef.current?.steps ?? [];
+      return {
+        elapsedMs: Date.now() - started,
+        steps: steps.length ? steps : undefined,
+      };
+    };
     setDrafts((old) => ({ ...old, [id]: "" }));
     setRunningNote(id);
-    setActivity(null);
+    setLiveTurn({ noteId: id, steps: [], text: "" });
     appendChat(id, {
       role: "You",
       text: prompt,
@@ -1014,27 +1168,69 @@ export function App() {
         ? attachments.map(({ name }) => name)
         : undefined,
     });
+    const chosen = model ?? loadModel();
+    const logChat = (extra: Partial<IndexLogEntry>) =>
+      logIndex({
+        kind: "chat",
+        at: started,
+        auto: false,
+        model:
+          promptModels.find(({ value }) => value === chosen)?.label ?? chosen,
+        durationMs: Date.now() - started,
+        prompt: prompt.length > 160 ? prompt.slice(0, 157) + "…" : prompt,
+        actions: liveTurnRef.current?.steps.filter((s) => s.kind === "tool")
+          .length,
+        notes: [{ id, title: note.title, added: [] }],
+        ...extra,
+      });
     try {
       const result = await window.itonox.agent({
         prompt,
         attachments,
         effort,
+        model: chosen,
         noteId: id,
         threadId: note.conversation?.threadId,
       });
+      logChat(
+        "stopped" in result
+          ? { stopped: true }
+          : {
+              tokens: result.usage
+                ? result.usage.input + result.usage.output
+                : undefined,
+              actions: result.steps.filter((s) => s.kind === "tool").length,
+            },
+      );
       if ("stopped" in result)
         appendChat(id, {
           role: "Status",
-          text: "Request stopped.",
+          text: liveTurnRef.current?.text
+            ? liveTurnRef.current.text + "\n\n_Stopped._"
+            : "Request stopped.",
           ...metadata(),
         });
       else
         appendChat(
           id,
-          { role: "Codex", text: result.text, ...metadata() },
+          {
+            role: "Codex",
+            text: result.text || "Done.",
+            ...metadata(),
+            steps: result.steps.length ? result.steps : metadata().steps,
+            tokens: result.usage
+              ? result.usage.input + result.usage.output
+              : undefined,
+          },
           result.threadId,
         );
     } catch (error) {
+      logChat({
+        error: String(error).replace(
+          /^Error invoking remote method '[^']+': Error: /,
+          "",
+        ),
+      });
       appendChat(id, {
         role: "Status",
         ...metadata(),
@@ -1045,55 +1241,135 @@ export function App() {
       });
     } finally {
       setRunningNote(null);
-      setActivity(null);
+      setLiveTurn(null);
       setStopping(false);
     }
   }
 
-  async function buildIndex(noteId?: string) {
-    if (indexing || busy) return;
-    const input = currentNotes.current
-      .filter((item) => !noteId || item.id === noteId)
-      .flatMap((note) => {
-        const input = indexInput(note);
-        return noteId ||
-          note.ai?.fingerprint !== input.fingerprint ||
-          note.ai.summary === undefined
-          ? [input]
-          : [];
-      });
+  async function buildIndex(noteId?: string, auto = false) {
+    if (indexingRef.current) return;
+    const candidates = currentNotes.current.filter((item) =>
+      noteId ? item.id === noteId : needsIndex(item),
+    );
+    const input = candidates
+      .slice(0, auto ? 12 : 60)
+      .map(indexInput)
+      .filter((entry) => entry.body.trim() || noteId);
     if (!input.length) {
-      setMessage("The Codex index is up to date.");
+      if (!auto) setMessage("Every note is indexed and summarized.");
       return;
     }
+    indexingRef.current = true;
     setIndexing(true);
+    setIndexProgress(
+      `Indexing ${input.length} note${input.length === 1 ? "" : "s"}…`,
+    );
+    const vocabulary = [
+      ...new Set(currentNotes.current.flatMap((item) => item.tags ?? [])),
+    ].filter((tag) => !tag.toLowerCase().startsWith("onenote/"));
+    const started = Date.now();
+    const logged: IndexLogEntry["notes"] = [];
     try {
-      const generated = await window.itonox.index(input);
+      const generated = await window.itonox.index(input, vocabulary);
+      let tagged = 0;
       commit(
         currentNotes.current.map((item) => {
           const original = input.find((entry) => entry.id === item.id);
           const result = generated.find((entry) => entry.id === item.id);
-          if (!result || original?.fingerprint !== indexInput(item).fingerprint)
+          if (!original) return item;
+          if (
+            !result ||
+            original.fingerprint !== indexInput(item).fingerprint
+          ) {
+            logged.push({
+              id: item.id,
+              title: item.title,
+              added: [],
+              skipped: true,
+            });
             return item;
+          }
+          const suggested = parseTags((result.tags ?? []).join(","));
+          const tags =
+            autoTag || noteId ? mergeAITags(item, suggested) : item.tags;
+          if (tags !== item.tags) tagged++;
+          const suggestedTitle = cleanTitle(result.title ?? "");
+          const title =
+            suggestedTitle && isUntitled(item.title)
+              ? suggestedTitle
+              : item.title;
+          const renamed = { ...item, title };
+          logged.push({
+            id: item.id,
+            title: item.title,
+            description: result.description.trim(),
+            added: (tags ?? []).filter((tag) => !item.tags?.includes(tag)),
+          });
           return {
-            ...item,
+            ...renamed,
+            tags,
             ai: {
-              fingerprint: original.fingerprint,
+              // Title is hashed into the fingerprint; use the renamed note so it isn't re-indexed.
+              fingerprint: indexInput(renamed).fingerprint,
               terms: result.terms,
               summary: result.summary.trim(),
+              description: result.description.trim(),
+              tags: [...new Set([...(item.ai?.tags ?? []), ...suggested])],
+              indexedAt: Date.now(),
             },
           };
         }),
       );
-      setMessage(
-        `Updated AI summaries and search for ${generated.length} notes.`,
-      );
+      indexBackoff.current = 0;
+      logIndex({
+        at: started,
+        auto,
+        model: "Haiku 5.5",
+        durationMs: Date.now() - started,
+        notes: logged,
+      });
+      if (!auto)
+        setMessage(
+          `Indexed ${generated.length} note${
+            generated.length === 1 ? "" : "s"
+          }${tagged ? ` and tagged ${tagged}` : ""}.`,
+        );
     } catch (error) {
-      setMessage(String(error));
+      indexBackoff.current = Date.now() + 5 * 60 * 1000;
+      logIndex({
+        at: started,
+        auto,
+        model: "Haiku 5.5",
+        durationMs: Date.now() - started,
+        error: String(error).replace(
+          /^Error invoking remote method '[^']+': Error: /,
+          "",
+        ),
+        notes: input.map(({ id, title }) => ({ id, title, added: [] })),
+      });
+      setMessage(
+        `${auto ? "Automatic AI indexing paused for 5 minutes. " : ""}${String(
+          error,
+        ).replace(/^Error invoking remote method '[^']+': Error: /, "")}`,
+      );
     } finally {
+      indexingRef.current = false;
       setIndexing(false);
+      setIndexProgress(null);
     }
   }
+
+  // Index changed notes in the background once editing settles.
+  useEffect(() => {
+    if (!ready || !autoIndex || syncing) return;
+    if (!notes.some(needsIndex)) return;
+    const wait = Math.max(12000, indexBackoff.current - Date.now());
+    const timer = window.setTimeout(() => {
+      if (!syncLock.current) void buildIndex(undefined, true);
+    }, wait);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [notes, ready, autoIndex, syncing, indexing]);
 
   async function exportNote(svg = false) {
     if (!note) return;
@@ -1151,7 +1427,7 @@ export function App() {
 
   async function syncNotes() {
     if (!ready || syncLock.current) return;
-    if (busy || indexing || importing.current) {
+    if (busy || indexingRef.current || importing.current) {
       setMessage("Wait for the current operation to finish before syncing.");
       return;
     }
@@ -1297,10 +1573,38 @@ export function App() {
       run: () => fileInput.open(),
     },
     {
-      group: "Codex",
-      label: "Index and summarize notes with Codex",
+      group: "Claude",
+      label: "Index and summarize notes with Claude",
       icon: Search,
       run: () => void buildIndex(),
+    },
+    {
+      group: "Claude",
+      label: "Show AI activity",
+      icon: ScrollText,
+      run: showActivity,
+    },
+    {
+      group: "Claude",
+      label: autoIndex
+        ? "Turn off automatic AI indexing"
+        : "Turn on automatic AI indexing",
+      icon: Sparkles,
+      run: () => {
+        saveFlag(autoIndexKey, !autoIndex);
+        setAutoIndex(!autoIndex);
+      },
+    },
+    {
+      group: "Claude",
+      label: autoTag
+        ? "Turn off automatic AI tagging"
+        : "Turn on automatic AI tagging",
+      icon: Tags,
+      run: () => {
+        saveFlag(autoTagKey, !autoTag);
+        setAutoTag(!autoTag);
+      },
     },
   ];
   if (note)
@@ -1320,17 +1624,26 @@ export function App() {
         run: () => closeTab(note.id),
       },
       {
-        group: "Codex",
-        label: showCodex ? "Hide Codex" : "Show Codex",
+        group: "Claude",
+        label: showClaude ? "Hide Claude" : "Show Claude",
         icon: Sparkles,
         shortcut: "Shift+J",
-        run: () => setShowCodex(!showCodex),
+        run: () => setShowClaude(!showClaude),
       },
       {
         group: "Current note",
-        label: "Generate AI summary",
+        label: "Regenerate AI summary and tags",
         icon: Sparkles,
         run: () => void buildIndex(note.id),
+      },
+      {
+        group: "Claude",
+        label: "New Claude chat",
+        icon: Sparkles,
+        run: () => {
+          newChat(note.id);
+          setShowClaude(true);
+        },
       },
       {
         group: "Current note",
@@ -1565,14 +1878,14 @@ export function App() {
   const agentToggle = (
     <Button
       type="button"
-      variant={showCodex ? "secondary" : "ghost"}
+      variant={showClaude ? "secondary" : "ghost"}
       size="icon-sm"
-      ref={codexToggle}
+      ref={claudeToggle}
       className="agent-panel-toggle"
-      aria-label="Toggle Codex"
-      aria-pressed={showCodex}
-      title={`Toggle Codex (${shortcutLabel("Shift+J")})`}
-      onClick={() => setShowCodex(!showCodex)}
+      aria-label="Toggle Claude"
+      aria-pressed={showClaude}
+      title={`Toggle Claude (${shortcutLabel("Shift+J")})`}
+      onClick={() => setShowClaude(!showClaude)}
     >
       <Sparkles size={16} />
     </Button>
@@ -1608,12 +1921,16 @@ export function App() {
               shortcutLabel={shortcutLabel}
               notes={notes}
               active={note}
+              activeTabId={showIndexLog ? activityTabId : null}
               categories={visibleCategories}
               editingTag={editingTag}
               onEditTag={setEditingTag}
               ready={ready}
               onOpen={open}
               onKeepOpen={(id) => open(id, undefined, true)}
+              onRenameNote={(id, title) =>
+                update(id, (item) => ({ ...item, title, updated: Date.now() }))
+              }
               onClose={closeTab}
               onMoveTab={moveTab}
               onTagNote={tagNote}
@@ -1675,12 +1992,249 @@ export function App() {
           }
         >
           <main className="main">
-            {oneNoteSyncOpen ? (
+            {showIndexLog ? (
+              <section className="ai-page scroll-on-move">
+                <header className="ai-page-head">
+                  <span className="ai-page-icon">
+                    <Sparkles size={18} aria-hidden="true" />
+                  </span>
+                  <div>
+                    <h1>AI activity</h1>
+                    <p>
+                      Background indexing by Haiku 5.5 and Claude sidebar
+                      requests. Keeps the last 50 jobs.
+                    </p>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={!indexLog.length}
+                    onClick={() => {
+                      setIndexLog([]);
+                      try {
+                        localStorage.removeItem(indexLogKey);
+                      } catch {}
+                    }}
+                  >
+                    Clear log
+                  </Button>
+                </header>
+
+                <dl className="ai-stats">
+                  {[
+                    ["Jobs", indexLog.length],
+                    [
+                      "Notes indexed",
+                      indexLog
+                        .filter((e) => e.kind !== "chat")
+                        .reduce(
+                          (n, e) =>
+                            n + e.notes.filter((x) => x.description).length,
+                          0,
+                        ),
+                    ],
+                    [
+                      "Tags added",
+                      indexLog.reduce(
+                        (n, e) =>
+                          n + e.notes.reduce((m, x) => m + x.added.length, 0),
+                        0,
+                      ),
+                    ],
+                    ["Errors", indexLog.filter((e) => e.error).length],
+                  ].map(([label, value]) => (
+                    <div key={label}>
+                      <dt>{label}</dt>
+                      <dd>{Number(value).toLocaleString()}</dd>
+                    </div>
+                  ))}
+                </dl>
+
+                <div
+                  className="ai-filters"
+                  role="tablist"
+                  aria-label="Filter jobs"
+                >
+                  {(
+                    [
+                      ["all", "All"],
+                      ["index", "Indexing"],
+                      ["chat", "Sidebar"],
+                      ["error", "Errors"],
+                    ] as const
+                  ).map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      role="tab"
+                      aria-selected={activityFilter === value}
+                      onClick={() => setActivityFilter(value)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                {(indexProgress || runningNote) && (
+                  <div className="ai-running">
+                    <span className="ai-pulse" aria-hidden="true" />
+                    <div>
+                      {indexProgress && <p>{indexProgress}</p>}
+                      {runningNote && (
+                        <p>
+                          Claude is working on “
+                          {notesById.get(runningNote)?.title || "Untitled"}”…
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {(() => {
+                  const shown = indexLog.filter((entry) =>
+                    activityFilter === "all"
+                      ? true
+                      : activityFilter === "error"
+                      ? !!entry.error
+                      : activityFilter === "chat"
+                      ? entry.kind === "chat"
+                      : entry.kind !== "chat",
+                  );
+                  if (!shown.length)
+                    return (
+                      <div className="ai-empty">
+                        <Sparkles size={22} aria-hidden="true" />
+                        <p>No AI jobs here yet.</p>
+                      </div>
+                    );
+                  return (
+                    <ol className="ai-jobs">
+                      {shown.map((entry) => {
+                        const chat = entry.kind === "chat";
+                        const Icon = chat ? MessageSquare : Search;
+                        const status = entry.error
+                          ? "error"
+                          : entry.stopped
+                          ? "stopped"
+                          : "done";
+                        return (
+                          <li
+                            key={entry.id}
+                            className="ai-job"
+                            data-status={status}
+                          >
+                            <span className="ai-job-icon">
+                              <Icon size={15} aria-hidden="true" />
+                            </span>
+                            <div className="ai-job-body">
+                              <div className="ai-job-head">
+                                <strong>
+                                  {chat
+                                    ? "Sidebar request"
+                                    : entry.auto
+                                    ? "Background indexing"
+                                    : "Manual indexing"}
+                                </strong>
+                                <span className="ai-chip">{entry.model}</span>
+                                {status !== "done" && (
+                                  <span
+                                    className="ai-chip"
+                                    data-status={status}
+                                  >
+                                    {status === "error" ? "Failed" : "Stopped"}
+                                  </span>
+                                )}
+                                <time
+                                  dateTime={new Date(entry.at).toISOString()}
+                                  title={new Date(entry.at).toLocaleString()}
+                                >
+                                  {new Date(entry.at).toLocaleString(
+                                    undefined,
+                                    {
+                                      month: "short",
+                                      day: "numeric",
+                                      hour: "numeric",
+                                      minute: "2-digit",
+                                    },
+                                  )}
+                                </time>
+                              </div>
+                              <p className="ai-job-meta">
+                                {[
+                                  `${(entry.durationMs / 1000).toFixed(1)}s`,
+                                  chat
+                                    ? entry.actions
+                                      ? `${entry.actions} action${
+                                          entry.actions === 1 ? "" : "s"
+                                        }`
+                                      : ""
+                                    : `${entry.notes.length} note${
+                                        entry.notes.length === 1 ? "" : "s"
+                                      }`,
+                                  entry.tokens
+                                    ? `${entry.tokens.toLocaleString()} tokens`
+                                    : "",
+                                ]
+                                  .filter(Boolean)
+                                  .join(" · ")}
+                              </p>
+                              {entry.prompt && (
+                                <blockquote className="ai-job-prompt">
+                                  {entry.prompt}
+                                </blockquote>
+                              )}
+                              {entry.error && (
+                                <p className="ai-job-error">{entry.error}</p>
+                              )}
+                              {entry.notes.length > 0 && (
+                                <ul className="ai-job-notes">
+                                  {entry.notes.map((item) => (
+                                    <li key={item.id}>
+                                      <div className="ai-job-note-head">
+                                        <button
+                                          type="button"
+                                          className="ai-job-note"
+                                          disabled={!notesById.has(item.id)}
+                                          onClick={() => open(item.id)}
+                                        >
+                                          {item.title || "Untitled"}
+                                        </button>
+                                        {item.added.map((tag) => (
+                                          <span key={tag} className="ai-tag">
+                                            +#{tag}
+                                          </span>
+                                        ))}
+                                        {item.skipped && (
+                                          <span className="ai-job-muted">
+                                            changed during the run, will retry
+                                          </span>
+                                        )}
+                                      </div>
+                                      {item.description && (
+                                        <p className="ai-job-muted">
+                                          {item.description}
+                                        </p>
+                                      )}
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  );
+                })()}
+              </section>
+            ) : oneNoteSyncOpen ? (
               <SyncSettingsPage
                 autoSync={oneNoteAutoSync}
                 appearance={appearance}
                 shortcutHint={shortcutLabel(".")}
                 onSetAppearance={setAppearance}
+                hiddenOverviewTags={hiddenOverviewTags}
+                onSetHiddenOverviewTags={setHiddenOverviewTags}
                 onClose={() => {
                   setOneNoteAutoSync(false);
                   setOneNoteSyncOpen(false);
@@ -1849,6 +2403,16 @@ export function App() {
                     </Button>
                   </div>
                 </div>
+                {indexProgress && (
+                  <button
+                    type="button"
+                    className="index-progress"
+                    role="status"
+                    onClick={showActivity}
+                  >
+                    <Sparkles size={13} aria-hidden="true" /> {indexProgress}
+                  </button>
+                )}
                 <InputGroup className="overview-search">
                   <InputGroupAddon>
                     <Search aria-hidden="true" />
@@ -1923,8 +2487,11 @@ export function App() {
                             {item.kind === "canvas" ? "Canvas" : "Markdown"}
                           </Badge>
                         </CardAction>
-                        <CardDescription className="line-clamp-2 wrap-anywhere">
-                          {noteSummary(item) ||
+                        <CardDescription
+                          className="line-clamp-2 wrap-anywhere"
+                          title={noteSummary(item) || undefined}
+                        >
+                          {noteDescription(item) ||
                             preview(item) ||
                             (item.kind === "canvas" &&
                             item.elements.some((element) => !element.isDeleted)
@@ -1932,7 +2499,12 @@ export function App() {
                               : "Empty note")}
                         </CardDescription>
                         <div className="col-span-full flex flex-wrap items-center gap-1.5">
-                          {(item.tags ?? []).map((tag) => {
+                          {(item.tags ?? [])
+                            .filter(
+                              (tag) =>
+                                !hiddenOverviewTagSet.has(normalizeTag(tag)),
+                            )
+                            .map((tag) => {
                             const color =
                               tagColorsByName.get(normalizeTag(tag)) ?? "Slate";
                             const foreground =
@@ -1979,8 +2551,8 @@ export function App() {
             )}
           </main>
 
-          {showCodex && note && (
-            <CodexDrawer
+          {showClaude && note && (
+            <ClaudeDrawer
               key={note.id}
               note={note}
               draft={drafts[note.id] ?? ""}
@@ -1989,8 +2561,8 @@ export function App() {
               }
               onSend={(submission) => void send(submission)}
               onClose={() => {
-                setShowCodex(false);
-                codexToggle.current?.focus({ preventScroll: true });
+                setShowClaude(false);
+                claudeToggle.current?.focus({ preventScroll: true });
               }}
               onStop={() => {
                 setStopping(true);
@@ -1999,13 +2571,14 @@ export function App() {
               running={runningNote === note.id}
               stopping={stopping}
               unavailableReason={
-                indexing
-                  ? "Codex is indexing your notes. You can draft a prompt while it works."
-                  : busy && runningNote !== note.id
-                  ? "Codex is working in another note. You can draft a prompt here."
+                busy && runningNote !== note.id
+                  ? "Claude is working in another note. You can draft a prompt here."
                   : null
               }
-              activity={activity}
+              live={liveTurn?.noteId === note.id ? liveTurn : null}
+              onNewChat={() => newChat(note.id)}
+              onReindex={() => void buildIndex(note.id)}
+              indexing={indexing}
             />
           )}
         </ResizableNoteSidebar>
@@ -2067,7 +2640,7 @@ export function App() {
               <DialogTitle>Git sync</DialogTitle>
               <DialogDescription>
                 Use a dedicated Git branch. Sync sends your note files,
-                including embedded files and saved Codex conversations, to this
+                including embedded files and saved Claude conversations, to this
                 remote.
               </DialogDescription>
             </DialogHeader>
