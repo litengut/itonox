@@ -1,6 +1,6 @@
 /** @jsxImportSource @solidjs/web */
 import { LayoutGrid, Plus, X } from "lucide";
-import { createEffect, For, Show } from "solid-js";
+import { createEffect, For, onCleanup, Show } from "solid-js";
 import { useApp } from "../app/context";
 import { activityTabId, type Note } from "../notes";
 import { noteIcon, tabMime, TitleInput } from "../sidebar/TabRow";
@@ -46,9 +46,36 @@ export function TabStrip() {
     },
   );
 
+  // A two-finger sideways swipe over the strip switches spaces, like the
+  // sidebar. One space per gesture: the gesture ends once wheel events
+  // (including momentum) stop for a moment.
+  let swipe = 0;
+  let swiped = false;
+  let swipeTimer = 0;
+  function onWheel(event: WheelEvent) {
+    if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+      // A vertical mouse wheel scrolls the tabs sideways.
+      scroller.scrollLeft += event.deltaY;
+      return;
+    }
+    event.preventDefault();
+    window.clearTimeout(swipeTimer);
+    swipeTimer = window.setTimeout(() => {
+      swipe = 0;
+      swiped = false;
+    }, 160);
+    if (swiped || app.syncing()) return;
+    swipe += event.deltaX;
+    if (Math.abs(swipe) < 48) return;
+    swiped = true;
+    app.switchSpaceBy(swipe > 0 ? 1 : -1);
+  }
+  onCleanup(() => window.clearTimeout(swipeTimer));
+
   return (
     <div
       class="tab-strip"
+      onWheel={onWheel}
       data-drop-target={
         state.dropTarget() === "strip" && isPinned(state.draggedTab())
           ? ""
@@ -85,12 +112,6 @@ export function TabStrip() {
         ref={scroller}
         role="tablist"
         aria-label="Open notes"
-        onWheel={(event) => {
-          // A vertical mouse wheel scrolls the tabs sideways.
-          if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
-            scroller.scrollLeft += event.deltaY;
-          }
-        }}
       >
         <For each={app.tabs()} keyed={(note) => note.id}>
           {(note, index) => (
