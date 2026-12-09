@@ -1,5 +1,5 @@
 /** @jsxImportSource @solidjs/web */
-import { Loader, X } from "lucide";
+import { Loader, Sparkles, X } from "lucide";
 import {
   createEffect,
   createSignal,
@@ -20,7 +20,7 @@ import { createSidebarState, SidebarContext } from "./sidebar/state";
 import { setSpaceTint, themeTint, transitionSpaceTint } from "./sidebar/tint";
 import { Button } from "./ui/Button";
 import { Icon } from "./ui/Icon";
-import { isMac } from "./ui/Kbd";
+import { isMac, shortcutLabel } from "./ui/Kbd";
 import { ActivityPage } from "./views/ActivityPage";
 import { NoteView } from "./views/NoteView";
 import { readPreference, writePreference } from "./app/preferences";
@@ -130,6 +130,74 @@ function StatusPill() {
         </button>
       </Match>
     </Switch>
+  );
+}
+
+/**
+ * Pull handle on the right edge of the canvas for the Claude panel. Rendered
+ * by the app shell rather than Excalidraw, so it never competes with
+ * Excalidraw's own corner controls. Click to open; or grab it and drag left
+ * to pull the panel out at the width you release it at.
+ */
+function ClaudeHandle(props: { onPull: (clientX: number) => void; onPullEnd: () => void }) {
+  const app = useApp();
+  const dragThreshold = 6;
+
+  function start(event: PointerEvent) {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const startX = event.clientX;
+    let dragging = false;
+    const move = (moveEvent: PointerEvent) => {
+      if (!dragging && startX - moveEvent.clientX < dragThreshold) return;
+      if (!dragging) {
+        dragging = true;
+        document.documentElement.dataset.resizing = "";
+        app.setShowClaude(true);
+      }
+      props.onPull(moveEvent.clientX);
+    };
+    const stop = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", stop);
+      window.removeEventListener("pointercancel", stop);
+      if (dragging) {
+        delete document.documentElement.dataset.resizing;
+        props.onPullEnd();
+      } else {
+        app.setShowClaude(true);
+      }
+    };
+    // Window listeners, not pointer capture: the handle unmounts as soon as
+    // the panel opens mid-drag.
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", stop);
+    window.addEventListener("pointercancel", stop);
+  }
+
+  return (
+    <Show when={!app.showClaude()}>
+      <button
+        type="button"
+        class="group app-no-drag absolute top-1/2 right-0 z-5 flex h-24 w-5 -translate-y-1/2 cursor-grab items-center justify-end pr-1.5 outline-none active:cursor-grabbing"
+        aria-label={`Open Claude (${shortcutLabel("Shift+J")})`}
+        title={`Claude (${shortcutLabel("Shift+J")}) — click or drag to open`}
+        onPointerDown={start}
+        onClick={(event: MouseEvent) => event.stopPropagation()}
+        onKeyDown={(event: KeyboardEvent) => {
+          if (event.key !== "Enter" && event.key !== " ") return;
+          event.preventDefault();
+          app.setShowClaude(true);
+        }}
+      >
+        <span class="flex h-14 w-1.5 items-center justify-center overflow-hidden rounded-full bg-surface-fg/25 shadow-(--card-shadow) transition-[width,background-color] duration-150 ease-out group-hover:w-6 group-hover:bg-surface group-focus-visible:w-6 group-focus-visible:bg-surface">
+          <span class="opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100">
+            <Icon icon={Sparkles} size={14} />
+          </span>
+        </span>
+      </button>
+    </Show>
   );
 }
 
@@ -259,6 +327,12 @@ function Shell() {
                       }
                     </Show>
                     <Canvas active={showingCanvas()} />
+                    <ClaudeHandle
+                      onPull={(clientX) =>
+                        setClaudeWidth(clampClaude(window.innerWidth - gap - clientX))
+                      }
+                      onPullEnd={saveClaudeWidth}
+                    />
                   </div>
                   <div
                     class="markdown-view-host"

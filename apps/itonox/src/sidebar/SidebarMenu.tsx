@@ -12,6 +12,7 @@ import {
   AppWindow,
   ArrowRightLeft,
   ArrowUpRight,
+  BookOpen,
   BookmarkPlus,
   BookmarkX,
   Check,
@@ -47,6 +48,7 @@ import {
   spaceThemeNames,
   spaceThemes,
 } from "../app/spaces";
+import { pageTarget } from "../../onenote/links";
 import { activityTabId } from "../notes";
 import { normalizeTag } from "../tagQuery";
 import { TagMenuItems } from "../tags/TagMenu";
@@ -80,15 +82,15 @@ export function SidebarMenu(props: {
           .find((item) => normalizeTag(item.tag) === normalizeTag(name))
       : undefined;
   };
-  const section = () =>
+  const branch = () =>
     ctx().treeBranch && ctx().treeQuery
-      ? state.branchSection(ctx().treeQuery!, ctx().treeBranch!)
+      ? state.branchNode(ctx().treeQuery!, ctx().treeBranch!)
       : undefined;
   const space = () =>
     ctx().spaceId
       ? app.spaces().find(({ id }) => id === ctx().spaceId)
       : undefined;
-  const hasTarget = () => !!(query() || note() || tag() || section() || space());
+  const hasTarget = () => !!(query() || note() || tag() || branch() || space());
   const realNote = () => (note()?.id === activityTabId ? undefined : note());
   const inTabs = () => app.tabs().some(({ id }) => id === note()?.id);
   const pinned = () => app.pinnedTabs().some(({ id }) => id === note()?.id);
@@ -274,6 +276,19 @@ export function SidebarMenu(props: {
               <MenuIcon icon={AppWindow} />
               Keep note open
             </MenuItem>
+            <Show when={current().oneNote}>
+              {(link) => (
+                <MenuItem
+                  value="open-in-onenote"
+                  onSelect={() =>
+                    void app.openInOneNote(pageTarget(link(), current().title))
+                  }
+                >
+                  <MenuIcon icon={BookOpen} />
+                  Open in OneNote
+                </MenuItem>
+              )}
+            </Show>
             <Show when={realNote()}>
               <MenuItem
                 value="pin-note"
@@ -346,16 +361,32 @@ export function SidebarMenu(props: {
         )}
       </Show>
 
-      <Show when={section()}>
-        {(current) => (
-          <MenuItem
-            value="new-onenote-note"
-            onSelect={() => app.createInOneNote(current())}
-          >
-            <MenuIcon icon={Plus} />
-            New note in {current().sectionName}
-          </MenuItem>
-        )}
+      <Show when={branch()}>
+        {(current) => {
+          const look = () => state.branchLook(ctx().treeQuery!, current());
+          return (
+            <>
+              <MenuItem
+                value="new-branch-note"
+                onSelect={() => state.newNoteIn(ctx().treeQuery!, current())}
+              >
+                <MenuIcon icon={Plus} />
+                New note in {look().label}
+              </MenuItem>
+              <Show when={look().oneNote}>
+                {(target) => (
+                  <MenuItem
+                    value="open-branch-in-onenote"
+                    onSelect={() => void app.openInOneNote(target())}
+                  >
+                    <MenuIcon icon={BookOpen} />
+                    Open in OneNote
+                  </MenuItem>
+                )}
+              </Show>
+            </>
+          );
+        }}
       </Show>
 
       <Show when={tag()}>

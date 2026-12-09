@@ -234,6 +234,75 @@ export function LibraryPage(props: {
     });
   });
 
+  // Zoom the clicked space card into the sidebar's slot so leaving the
+  // Library reads as "entering" that space. A detached clone does the flight
+  // because the drawer itself clips its content and fades out underneath it.
+  const flyCardToSidebar = (card: HTMLElement) => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    // The drawer is portalled outside .shell, so look the sidebar up globally.
+    const sidebar = document.querySelector<HTMLElement>(".shell .sidebar");
+    const from = card.getBoundingClientRect();
+    const toW = sidebar?.offsetWidth ?? 0;
+    const toH = sidebar?.offsetHeight ?? window.innerHeight;
+    if (!toW || !from.width) return;
+
+    const ghost = card.cloneNode(true) as HTMLElement;
+    ghost.removeAttribute("data-dragging");
+    ghost.removeAttribute("data-tab-drop");
+    ghost.removeAttribute("data-space-drop");
+    ghost.setAttribute("aria-hidden", "true");
+    Object.assign(ghost.style, {
+      position: "fixed",
+      zIndex: "40",
+      margin: "0",
+      left: "0",
+      top: "0",
+      width: `${from.width}px`,
+      height: `${from.height}px`,
+      pointerEvents: "none",
+      transformOrigin: "0 0",
+      transition: "none",
+      overflow: "hidden",
+    });
+    document.body.appendChild(ghost);
+    card.style.visibility = "hidden";
+
+    const easing = "cubic-bezier(0.22, 1, 0.36, 1)";
+    const flight = ghost.animate(
+      [
+        {
+          transform: `translate(${from.left}px, ${from.top}px)`,
+          width: `${from.width}px`,
+          height: `${from.height}px`,
+          borderRadius: "16px",
+          opacity: 1,
+        },
+        {
+          transform: "translate(0px, 0px)",
+          width: `${toW}px`,
+          height: `${toH}px`,
+          borderRadius: "0px",
+          opacity: 1,
+          offset: 0.7,
+        },
+        {
+          transform: "translate(0px, 0px)",
+          width: `${toW}px`,
+          height: `${toH}px`,
+          borderRadius: "0px",
+          opacity: 0,
+        },
+      ],
+      { duration: 420, easing, fill: "forwards" },
+    );
+    const cleanup = () => {
+      ghost.remove();
+      card.style.visibility = "";
+    };
+    flight.onfinish = cleanup;
+    flight.oncancel = cleanup;
+  };
+
   const openNoteAndReturn = (spaceId: string | null, noteId: string) => {
     if (spaceId && spaceId !== app.activeSpace().id) {
       app.switchSpace(spaceId);
@@ -485,6 +554,11 @@ export function LibraryPage(props: {
                           onDragEnd={clearDrag}
                           onClick={(event) => {
                             event.stopPropagation();
+                            const card =
+                              event.currentTarget.closest<HTMLElement>(
+                                ".zen-space-card",
+                              );
+                            if (card) flyCardToSidebar(card);
                             openNoteAndReturn(space().id, note().id);
                           }}
                         >
@@ -580,7 +654,10 @@ export function LibraryPage(props: {
                           }
                         }}
                         onDragEnd={clearDrag}
-                        onClick={() => props.onSelectSpace(space().id)}
+                        onClick={(event) => {
+                          flyCardToSidebar(event.currentTarget);
+                          props.onSelectSpace(space().id);
+                        }}
                       >
                         <header class="zen-space-card-head">
                           <div class="zen-space-card-title">

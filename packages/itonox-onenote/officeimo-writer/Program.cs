@@ -150,6 +150,44 @@ internal static class Program {
             "WebPictureContainerObjectId",
             BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
 
+    private static readonly PropertyInfo? InkStrokeObjectIdsProp =
+        typeof(OneNoteInk).GetProperty(
+            "StrokeObjectIds",
+            BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+
+    private static readonly PropertyInfo? InkStrokePropertyObjectIdsProp =
+        typeof(OneNoteInk).GetProperty(
+            "StrokePropertyObjectIds",
+            BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+
+    // OneNote lets many ink strokes share one stroke-property object (e.g. same pen), but
+    // OfficeIMO's writer emits one property object per stroke while reusing the loaded ID,
+    // producing duplicate object IDs ("object identity is empty, duplicated, or cannot be
+    // represented as a CompactID"). Drop any reused or non-compact stroke IDs so the writer
+    // allocates fresh ones.
+    private static void DedupeInkObjectIds(OneNoteSection section) {
+        if (InkStrokeObjectIdsProp == null || InkStrokePropertyObjectIdsProp == null) {
+            throw new InvalidOperationException("OfficeIMO OneNoteInk stroke ID properties were not found.");
+        }
+        foreach (var page in section.Pages) {
+            var seen = new HashSet<(Guid, uint)>();
+            foreach (var ink in EnumerateElements(page).OfType<OneNoteInk>()) {
+                foreach (var prop in new[] { InkStrokeObjectIdsProp, InkStrokePropertyObjectIdsProp }) {
+                    if (prop.GetValue(ink) is not System.Collections.IDictionary ids) continue;
+                    var drop = new List<object>();
+                    foreach (System.Collections.DictionaryEntry entry in ids) {
+                        if (entry.Value is not OneNoteExtendedGuid id ||
+                            id.Identifier == Guid.Empty || id.Value == 0 || id.Value > 255 ||
+                            !seen.Add((id.Identifier, id.Value))) {
+                            drop.Add(entry.Key);
+                        }
+                    }
+                    foreach (var key in drop) ids.Remove(key);
+                }
+            }
+        }
+    }
+
     private static void EnsureReflectionHooks() {
         if (OutlineElementWrapperProp == null) {
             throw new InvalidOperationException("OfficeIMO OneNoteOutline.IsOutlineElementWrapper property was not found.");
@@ -316,6 +354,7 @@ internal static class Program {
                 ValidateRoundTrip = true,
                 MaxOutputBytes = maxBytes,
             };
+            DedupeInkObjectIds(section);
             outputBytes = section.ToBytes(saveOptions);
             FixCachedPageMetadataIds(outputBytes);
             // Re-verify the patched section still loads cleanly with OfficeIMO.

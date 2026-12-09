@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { safeStorage, shell, type IpcMain } from "electron";
+import { app, safeStorage, shell, type IpcMain } from "electron";
+import { oneNoteOpenUrls, type OneNoteOpenTarget } from "./links";
 import {
   normalizeSharePointOrigin,
   SharePointAuth,
@@ -502,6 +503,15 @@ export function createOneNoteService(userData: string) {
 export function registerOneNoteIpc(ipcMain: IpcMain, userData: string) {
   const svc = createOneNoteService(userData);
   ipcMain.handle("onenote:state", () => svc.getState());
+  ipcMain.handle("onenote:open", async (_, target: OneNoteOpenTarget) => {
+    const urls = oneNoteOpenUrls(target);
+    if (app.getApplicationNameForProtocol("onenote:")) {
+      await shell.openExternal(urls.app);
+      return "app";
+    }
+    await shell.openExternal(urls.web);
+    return "web";
+  });
   ipcMain.handle("onenote:save-config", (_, cfg: OneNoteConfig) =>
     svc.saveConfig(cfg),
   );

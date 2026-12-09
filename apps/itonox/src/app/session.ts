@@ -27,7 +27,9 @@ const getters = new Map<string, () => unknown>();
 
 if (typeof window !== "undefined") {
   window.addEventListener("beforeunload", () => {
-    const snapshot: Record<string, unknown> = {};
+    // Start from what was restored, so state whose owner has not registered
+    // yet (a reload that lands while the app is still loading) carries over.
+    const snapshot: Record<string, unknown> = { ...saved };
     for (const [name, get] of getters) {
       try {
         snapshot[name] = get();

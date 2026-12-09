@@ -46,8 +46,8 @@ function SpaceNameInput(props: {
 }
 
 /**
- * One space's sidebar: header, All notes, pinned notes, saved-query folders,
- * OneNote notebooks and open tabs. Pages of other spaces are shown read-only
+ * One space's sidebar: header, All notes, pinned notes, open tabs,
+ * saved-query folders and OneNote notebooks. Pages of other spaces are shown read-only
  * while swiping (`current` is false: they are inert).
  */
 export function SpacePage(props: { space: Space; current: boolean }) {
@@ -177,19 +177,6 @@ export function SpacePage(props: { space: Space; current: boolean }) {
               Drop to pin
             </div>
           </Show>
-          <Show when={!state.railShown()}>
-            <For each={props.space.queries} keyed={(query) => query.expression}>
-              {(query) => (
-                <QueryFolder
-                  name={query().name}
-                  expression={query().expression}
-                  tree={query().tree}
-                  saved
-                  activeId={activeId()}
-                />
-              )}
-            </For>
-          </Show>
         </section>
 
         <div class="separator" role="separator" />
@@ -236,6 +223,23 @@ export function SpacePage(props: { space: Space; current: boolean }) {
             </For>
           </nav>
         </section>
+
+        <Show when={!state.railShown() && props.space.queries.length > 0}>
+          <div class="separator" role="separator" />
+          <section class="tags-area" aria-label="Saved tag queries">
+            <For each={props.space.queries} keyed={(query) => query.expression}>
+              {(query) => (
+                <QueryFolder
+                  name={query().name}
+                  expression={query().expression}
+                  tree={query().tree}
+                  saved
+                  activeId={activeId()}
+                />
+              )}
+            </For>
+          </section>
+        </Show>
       </div>
     </section>
   );

@@ -1,3 +1,4 @@
+import type { OneNoteOpenTarget } from "../../onenote/links";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type {
   BinaryFiles,
@@ -15,7 +16,9 @@ import type { GitSettings } from "../../bridge";
 import type { Space, SpacesState } from "./spaces";
 
 export type Appearance = "light" | "dark";
-export type TagAppearance = Partial<Pick<Category, "color" | "icon" | "folder">>;
+export type TagAppearance = Partial<
+  Pick<Category, "color" | "icon" | "folder" | "parents">
+>;
 
 /** A text prompt dialog (rename, add tag, import PDF, confirmations). */
 export type Form = {
@@ -381,6 +384,10 @@ export type AppStore = {
   closeSettings: () => void;
   uploadToOneNote: (noteId: string, section: OneNoteSectionTarget) => Promise<void>;
   createInOneNote: (section: OneNoteSectionTarget) => void;
+  /** Asks for a title, then creates a canvas carrying `tags`. */
+  createTagged: (tags: readonly string[], place: string) => void;
+  /** Open a notebook, group, section or page in OneNote (app, else web). */
+  openInOneNote: (target: OneNoteOpenTarget) => Promise<void>;
   oneNoteExportOpen: Accessor<boolean>;
   setOneNoteExportOpen: (open: boolean) => void;
   /** Publishes the open canvas as an image to a SharePoint section copy. */

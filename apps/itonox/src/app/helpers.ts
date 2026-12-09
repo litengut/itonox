@@ -6,7 +6,7 @@ import {
   loadTagIcon,
   type Category,
 } from "../sidebarModel";
-import { parseTagQuery } from "../tagQuery";
+import { normalizeTag, parseTagQuery } from "../tagQuery";
 import { readPreference, writePreference } from "./preferences";
 import type { SavedQuery } from "./spaces";
 import type { IndexLogEntry, LiveTurn } from "./types";
@@ -91,6 +91,16 @@ export function parseCategories(categories: unknown): Category[] {
       color: loadTagColor(entry.color) ?? defaultTagColor(entry.tag),
       icon: loadTagIcon(entry.icon),
       ...(typeof entry.folder === "boolean" && { folder: entry.folder }),
+      ...(Array.isArray(entry.parents) && {
+        parents: [
+          ...new Set<string>(
+            entry.parents
+              .filter((item: unknown) => typeof item === "string")
+              .map(normalizeTag)
+              .filter(Boolean),
+          ),
+        ],
+      }),
     };
   });
 }
