@@ -447,10 +447,6 @@ html[data-resizing] * {
   box-sizing: border-box;
   overflow: hidden;
   color: var(--fg);
-  background:
-    radial-gradient(120% 90% at 0% 0%, var(--win-3) 0%, transparent 60%),
-    radial-gradient(90% 120% at 100% 100%, var(--win-1) 0%, transparent 65%),
-    linear-gradient(160deg, var(--win-1), var(--win-2));
   clip-path: inset(0 calc(var(--library-wide-w) - var(--library-target-w)) 0 0);
   opacity: 0;
   transform: translate3d(calc(-1 * var(--library-target-w)), 0, 0);
