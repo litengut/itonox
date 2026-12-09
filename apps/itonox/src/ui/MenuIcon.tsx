@@ -9,7 +9,10 @@ import { Icon, type IconNode } from "./Icon";
  */
 export function MenuIcon(props: { icon?: IconNode; children?: JSX.Element }) {
   return (
-    <span class="menu-icon" aria-hidden="true">
+    <span
+      class="-ms-0.5 inline-grid size-4 flex-none place-items-center opacity-75 group-data-highlighted/item:opacity-100 group-data-open/item:opacity-100"
+      aria-hidden="true"
+    >
       {props.icon ? <Icon icon={props.icon} size={15} /> : props.children}
     </span>
   );

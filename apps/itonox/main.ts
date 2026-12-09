@@ -91,6 +91,26 @@ ipcMain.handle(
   (_, changes: Parameters<ItonoxBridge["saveChanges"]>[0]) =>
     queue(() => library.saveChanges(changes)),
 );
+ipcMain.handle("spaces:load", () => queue(library.loadSpaces));
+ipcMain.handle(
+  "spaces:save",
+  (_, spaces: Parameters<ItonoxBridge["saveSpaces"]>[0]) =>
+    queue(() => library.saveSpaces(spaces)),
+);
+ipcMain.handle("tags:load", () => queue(library.loadTags));
+ipcMain.handle(
+  "tags:save",
+  (_, tags: Parameters<ItonoxBridge["saveTags"]>[0]) =>
+    queue(() => library.saveTags(tags)),
+);
+ipcMain.on("preferences:load-sync", (event) => {
+  event.returnValue = library.loadPreferencesSync();
+});
+ipcMain.handle(
+  "preferences:save",
+  (_, prefs: Parameters<ItonoxBridge["savePreferences"]>[0]) =>
+    queue(() => library.savePreferences(prefs)),
+);
 ipcMain.handle("git:settings", () => queue(library.getSyncSettings));
 ipcMain.handle(
   "git:configure",

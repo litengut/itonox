@@ -17,9 +17,18 @@ import {
   DialogTitle,
 } from "../ui/Dialog";
 import { Icon } from "../ui/Icon";
+import {
+  alert,
+  checkbox,
+  checkboxIndicator,
+  checkRow,
+  dialogForm,
+  field as fieldClass,
+  fieldInput,
+  fieldLabel,
+} from "../ui/styles";
 import { OneNoteExportDialog } from "./OneNoteExportDialog";
 import { TagCustomizeDialog } from "./TagCustomizeDialog";
-import "./dialogs.css";
 
 /** Strips Electron's "Error invoking remote method" wrapper. */
 export function readableError(error: unknown) {
@@ -60,22 +69,22 @@ function FormFields(props: {
   return (
     <>
       <Show when={props.form.label}>
-        <Field class="field">
-          <FieldLabel class="field-label">{props.form.label}</FieldLabel>
+        <Field class={fieldClass}>
+          <FieldLabel class={fieldLabel}>{props.form.label}</FieldLabel>
           <Input
             ref={(el: HTMLInputElement) => (field = el)}
             id="itonox-form-field"
-            class="field-input"
+            class={fieldInput}
             value={props.value}
             onValueChange={props.onValue}
           />
         </Field>
       </Show>
       <Show when={props.form.columns}>
-        <Field class="field">
-          <FieldLabel class="field-label">Columns</FieldLabel>
+        <Field class={fieldClass}>
+          <FieldLabel class={fieldLabel}>Columns</FieldLabel>
           <Input
-            class="field-input"
+            class={fieldInput}
             type="number"
             min={1}
             max={10}
@@ -84,12 +93,12 @@ function FormFields(props: {
             onValueChange={(value) => props.onColumns(Number(value))}
           />
         </Field>
-        <Field class="field">
-          <FieldLabel class="field-label">
+        <Field class={fieldClass}>
+          <FieldLabel class={fieldLabel}>
             Crop to PDF coordinates (optional)
           </FieldLabel>
           <Input
-            class="field-input"
+            class={fieldInput}
             placeholder="left, bottom, right, top"
             value={props.crop}
             onValueChange={props.onCrop}
@@ -137,7 +146,7 @@ function FormDialog() {
               </Show>
             </DialogHeader>
             <form
-              class="dialog-form"
+              class={dialogForm}
               onSubmit={(event) => {
                 event.preventDefault();
                 try {
@@ -160,7 +169,7 @@ function FormDialog() {
                 onCrop={setCrop}
               />
               <Show when={error()}>
-                <div class="alert alert-danger" role="alert">
+                <div class={alert("danger")} role="alert">
                   {error()}
                 </div>
               </Show>
@@ -229,22 +238,22 @@ function GitDialog() {
               embedded files and saved Claude conversations, to this remote.
             </DialogDescription>
           </DialogHeader>
-          <form class="dialog-form" onSubmit={save}>
-            <Field class="field">
-              <FieldLabel class="field-label">Remote repository</FieldLabel>
+          <form class={dialogForm} onSubmit={save}>
+            <Field class={fieldClass}>
+              <FieldLabel class={fieldLabel}>Remote repository</FieldLabel>
               <Input
                 id="itonox-git-remote"
-                class="field-input"
+                class={fieldInput}
                 value={remote()}
                 placeholder="git@host:account/notes.git"
                 disabled={saving()}
                 onValueChange={setRemote}
               />
             </Field>
-            <Field class="field">
-              <FieldLabel class="field-label">Branch</FieldLabel>
+            <Field class={fieldClass}>
+              <FieldLabel class={fieldLabel}>Branch</FieldLabel>
               <Input
-                class="field-input"
+                class={fieldInput}
                 value={branch()}
                 required
                 disabled={saving()}
@@ -252,7 +261,7 @@ function GitDialog() {
               />
             </Field>
             <Show when={error()}>
-              <div class="alert alert-danger" role="alert">
+              <div class={alert("danger")} role="alert">
                 {error()}
               </div>
             </Show>
@@ -317,8 +326,8 @@ function DeleteOneNoteDialog() {
                 {target().oneNote!.sectionName}
               </DialogDescription>
             </DialogHeader>
-            <div class="dialog-form">
-              <div class="alert alert-danger" role="alert">
+            <div class={dialogForm}>
+              <div class={alert("danger")} role="alert">
                 <span>
                   <strong>You should not delete this unless you are sure.</strong>{" "}
                   Deleting a page from OneNote directly rewrites the{" "}
@@ -326,14 +335,14 @@ function DeleteOneNoteDialog() {
                   recycle bin, and is <strong>permanent and irreversible</strong>.
                 </span>
               </div>
-              <label class="ctl-check">
+              <label class={checkRow}>
                 <Checkbox
-                  class="ctl-checkbox"
+                  class={checkbox}
                   checked={ack()}
                   disabled={busy()}
                   onCheckedChange={(checked) => setAck(checked === true)}
                 >
-                  <CheckboxIndicator class="ctl-checkbox-indicator">
+                  <CheckboxIndicator class={checkboxIndicator}>
                     <Icon icon={Check} size={11} strokeWidth={3.5} />
                   </CheckboxIndicator>
                 </Checkbox>
@@ -343,7 +352,7 @@ function DeleteOneNoteDialog() {
                 </span>
               </label>
               <Show when={error()}>
-                <div class="alert alert-danger" role="alert">
+                <div class={alert("danger")} role="alert">
                   {error()}
                 </div>
               </Show>

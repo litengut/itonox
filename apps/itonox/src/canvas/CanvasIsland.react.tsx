@@ -86,7 +86,7 @@ export function CanvasIsland({
     () => (
       <button
         type="button"
-        className="canvas-claude-toggle"
+        className="inline-flex size-[34px] cursor-pointer items-center justify-center rounded-md bg-(--island-bg-color,transparent) text-(--icon-fill-color,currentColor) shadow-(--shadow-island,none) transition-[background-color,transform] duration-120 hover:bg-(--button-hover-bg,var(--hover)) active:scale-95 aria-pressed:bg-(--color-surface-primary-container,var(--accent-soft)) aria-pressed:text-(--color-on-primary-container,var(--accent))"
         aria-label="Claude"
         aria-pressed={claudeOpen}
         title={claudeLabel}

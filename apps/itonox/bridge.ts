@@ -1,10 +1,14 @@
 import type { ToolCall } from "./agent";
 import type { OneNoteBridge } from "./onenote/types";
+import type { SpacesState } from "./src/app/spaces";
 import type { PromptSubmission } from "./src/app/types";
 import type { AgentStep, indexInput, Note } from "./src/notes";
+import type { Category } from "./src/sidebarModel";
 
 export type GitSettings = { remote: string; branch: string };
 export type NoteChanges = { upserts: Note[]; removed: string[] };
+export type TagsConfig = { categories: Category[]; hiddenOverviewTags: string[] };
+export type Preferences = Record<string, unknown>;
 export type ToolReply = { id: string; result?: unknown; error?: string };
 export type AgentRequest = {
   prompt: string;
@@ -35,9 +39,20 @@ export interface ItonoxBridge {
   load: () => Promise<Note[]>;
   save: (notes: Note[]) => Promise<void>;
   saveChanges: (changes: NoteChanges) => Promise<void>;
+  loadSpaces: () => Promise<string | null>;
+  saveSpaces: (spaces: SpacesState) => Promise<void>;
+  loadTags: () => Promise<string | null>;
+  saveTags: (tags: TagsConfig) => Promise<void>;
+  loadPreferencesSync: () => Preferences | null;
+  savePreferences: (prefs: Preferences) => Promise<void>;
   gitSettings: () => Promise<GitSettings>;
   configureGit: (settings: GitSettings) => Promise<GitSettings>;
-  syncGit: () => Promise<{ notes: Note[]; message: string }>;
+  syncGit: () => Promise<{
+    notes: Note[];
+    spaces: string | null;
+    tags: string | null;
+    message: string;
+  }>;
   publishDrawing: (
     sectionPath: string,
     png: ArrayBuffer,

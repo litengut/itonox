@@ -1,6 +1,5 @@
 /** @jsxImportSource @solidjs/web */
 import {
-  createMenuController,
   Menu,
   MenuContent,
   MenuContextTrigger,
@@ -9,13 +8,14 @@ import {
   MenuSub,
   MenuSubContent,
   MenuSubTrigger,
-} from "@ui-sdk/solid/menu";
+} from "../ui/Menu";
 import {
   Check,
   ChevronRight,
   ClipboardPaste,
   Copy,
   SlidersHorizontal,
+  Tags,
   Trash2,
 } from "lucide";
 import { For, onSettled, Show } from "solid-js";
@@ -31,9 +31,11 @@ import {
   type Category,
   type TagColor,
 } from "../sidebarModel";
+import { createMenuController } from "@ui-sdk/solid/menu";
+import { cn } from "../ui/cn";
 import { Icon } from "../ui/Icon";
 import { MenuIcon } from "../ui/MenuIcon";
-import "./tags.css";
+import { tagDot } from "../ui/styles";
 
 const gridKeys = new Set([
   "ArrowLeft",
@@ -50,6 +52,8 @@ const gridKeys = new Set([
  * Every Tailwind color as a hue × shade grid, like tailwindcss.com/docs/colors.
  * Arrow keys move between swatches; Enter, Space or a click picks one.
  */
+const shadeLabel = "text-center text-[9.5px] text-fg-faint";
+
 export function TagColorPicker(props: {
   value: TagColor;
   onPick: (color: TagColor) => void;
@@ -93,7 +97,7 @@ export function TagColorPicker(props: {
   return (
     <div
       ref={grid}
-      class="tag-color-grid"
+      class="grid grid-cols-[auto_repeat(11,18px)] items-center gap-[3px]"
       role="group"
       aria-label="Tag colors"
       onClick={(event) => {
@@ -103,10 +107,10 @@ export function TagColorPicker(props: {
         if (swatch) props.onPick(swatch.dataset.color as TagColor);
       }}
     >
-      <span class="tag-color-shade" aria-hidden="true" />
+      <span class={shadeLabel} aria-hidden="true" />
       <For each={tagShades}>
         {(shade) => (
-          <span class="tag-color-shade" aria-hidden="true">
+          <span class={shadeLabel} aria-hidden="true">
             {shade}
           </span>
         )}
@@ -114,7 +118,7 @@ export function TagColorPicker(props: {
       <For each={tagHues}>
         {(hue) => (
           <>
-            <span class="tag-color-hue" aria-hidden="true">
+            <span class="pe-1.5 text-end text-[9.5px] text-fg-faint capitalize" aria-hidden="true">
               {hue}
             </span>
             <For each={tagShades}>
@@ -124,7 +128,11 @@ export function TagColorPicker(props: {
                   <button
                     type="button"
                     data-color={color}
-                    class={`tag-swatch ${tagColorClass(color)} ${tagForeground(color)}`}
+                    class={cn(
+                      "grid size-[18px] cursor-default place-items-center rounded-[5px] p-0 inset-ring inset-ring-[oklch(0_0_0/10%)] transition-transform duration-120 ease-out hover:z-1 hover:scale-118 focus-visible:z-1 focus-visible:scale-118 aria-pressed:shadow-[0_0_0_2px_var(--popover),0_0_0_3.5px_currentColor]",
+                      tagColorClass(color),
+                      tagForeground(color),
+                    )}
                     aria-label={tagColorName(color)}
                     title={tagColorName(color)}
                     aria-pressed={color === props.value ? "true" : "false"}
@@ -186,12 +194,12 @@ export function TagMenuItems(props: { tag: Category; onDone: () => void }) {
       <MenuSub>
         <MenuSubTrigger>
           <MenuIcon>
-            <span class={`tag-dot ${tagColorClass(props.tag.color)}`} />
+            <span class={cn(tagDot, tagColorClass(props.tag.color))} />
           </MenuIcon>
           Change color
-          <Icon icon={ChevronRight} size={14} class="menu-chevron" />
+          <Icon icon={ChevronRight} size={14} class="ms-auto opacity-70" />
         </MenuSubTrigger>
-        <MenuSubContent class="tag-color-menu">
+        <MenuSubContent class="p-2">
           <TagColorPicker
             value={props.tag.color}
             autoFocus
@@ -208,6 +216,13 @@ export function TagMenuItems(props: { tag: Category; onDone: () => void }) {
       >
         <MenuIcon icon={SlidersHorizontal} />
         Customize tag…
+      </MenuItem>
+      <MenuItem
+        value="tag-settings"
+        onSelect={() => app.openSettings(false, "tags")}
+      >
+        <MenuIcon icon={Tags} />
+        Tag settings…
       </MenuItem>
       <Show when={!props.tag.automatic}>
         <MenuItem

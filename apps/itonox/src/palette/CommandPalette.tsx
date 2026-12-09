@@ -30,8 +30,20 @@ import {
 } from "../sidebarModel";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "../ui/Dialog";
 import { Icon } from "../ui/Icon";
+import { cn } from "../ui/cn";
 import { Kbd, shortcutLabel } from "../ui/Kbd";
-import "./palette.css";
+
+const itemIcon =
+  "grid size-5 flex-none place-items-center text-surface-muted group-data-highlighted/item:text-inherit group-data-highlighted/item:opacity-80";
+const itemDetail =
+  "block truncate text-xs text-surface-muted group-data-highlighted/item:text-inherit group-data-highlighted/item:opacity-80";
+const itemKbd = "bg-transparent text-xs text-inherit opacity-70";
+const commandItem =
+  "group/item flex min-h-9 cursor-default items-center gap-2.5 rounded-md px-2.5 py-1 text-[13.5px] data-highlighted:bg-accent data-highlighted:text-accent-fg";
+const inputText = "m-0 px-0.5 py-1 text-[17px] leading-[1.4] [font-variant-ligatures:none]";
+const keyHint =
+  "inline-flex items-center gap-[5px] rounded-sm bg-transparent px-1 py-0.5 enabled:hover:bg-hover enabled:hover:text-popover-fg disabled:opacity-50";
+
 
 /** The text typed after a scoped command's label, or null outside it. */
 function scopedQuery(query: string, label: string) {
@@ -167,6 +179,7 @@ export function CommandPalette() {
     const hasOptions = () => !!props.command.options && !scope();
     return (
       <CommandItem
+        class={commandItem}
         aria-label={props.command.label}
         value={`command ${props.command.label}`}
         onSelect={() => {
@@ -181,25 +194,30 @@ export function CommandPalette() {
         <span
           class={
             props.command.color
-              ? `palette-item-icon palette-item-tag ${tagColorClass(props.command.color)} ${tagForeground(props.command.color)}`
-              : "palette-item-icon"
+              ? cn(
+                  itemIcon,
+                  "rounded-sm",
+                  tagColorClass(props.command.color),
+                  tagForeground(props.command.color),
+                )
+              : itemIcon
           }
         >
           <Icon icon={props.command.icon} size={props.command.color ? 12 : 16} />
         </span>
-        <span class="palette-item-copy palette-item-title">
+        <span class="block min-w-0 flex-1 basis-0 truncate">
           {props.command.label}
           {hasOptions() ? "…" : ""}
         </span>
         <Show
           when={!hasOptions()}
-          fallback={<Kbd class="palette-hint-kbd">Tab</Kbd>}
+          fallback={<Kbd class={itemKbd}>Tab</Kbd>}
         >
           <Show when={props.command.shortcutLabel}>
-            {(label) => <Kbd>{label()}</Kbd>}
+            {(label) => <Kbd class={itemKbd}>{label()}</Kbd>}
           </Show>
           <Show when={!props.command.shortcutLabel && props.command.shortcut}>
-            {(shortcut) => <Kbd>{shortcutLabel(shortcut())}</Kbd>}
+            {(shortcut) => <Kbd class={itemKbd}>{shortcutLabel(shortcut())}</Kbd>}
           </Show>
         </Show>
       </CommandItem>
@@ -211,12 +229,16 @@ export function CommandPalette() {
       open={app.paletteOpen()}
       onOpenChange={(open) => app.setPaletteOpen(open)}
     >
-      <DialogContent class="palette" initialFocus="#itonox-command-input">
+      <DialogContent
+        class="top-[16vh] max-h-[calc(100vh-16vh-24px)] w-[min(640px,calc(100vw-32px))] translate-y-0 gap-0 overflow-hidden rounded-xl bg-popover p-0 text-popover-fg backdrop-blur-[28px] backdrop-saturate-[1.7] [transition:opacity_140ms_var(--ease-out),scale_220ms_var(--ease-spring)] data-starting-style:scale-97 data-ending-style:scale-97"
+        initialFocus="#itonox-command-input"
+      >
         <DialogTitle class="sr-only">Commands and note search</DialogTitle>
         <DialogDescription class="sr-only">
           Search notes or run a command.
         </DialogDescription>
         <Command
+          class="flex min-h-0 flex-col bg-transparent text-inherit"
           controller={controller}
           autoHighlight
           filter={false}
@@ -224,18 +246,24 @@ export function CommandPalette() {
           query={query()}
           onQueryChange={(next) => app.setPaletteQuery(next)}
         >
-          <div class="palette-search">
+          <div class="flex items-center gap-3 px-5 py-4 text-surface-muted">
             <Icon icon={Search} size={18} />
-            <div class="palette-input-wrap">
+            <div class="relative min-w-0 flex-1 basis-0">
               <div
                 ref={(el) => (highlights = el)}
-                class="palette-input-highlights"
+                class={cn(
+                  inputText,
+                  "pointer-events-none absolute inset-0 overflow-hidden whitespace-pre text-transparent forced-colors:invisible",
+                )}
                 aria-hidden="true"
               >
                 <For each={segments()}>
                   {(segment) => (
                     <Show when={segment.color} fallback={segment.text}>
-                      <mark style={{ "--palette-tag-color": segment.color }}>
+                      <mark
+                        class="relative rounded-[5px] bg-[color-mix(in_oklch,var(--palette-tag-color)_22%,transparent)] text-inherit outline outline-offset-1 outline-[color-mix(in_oklch,var(--palette-tag-color)_65%,transparent)] [&_svg]:absolute [&_svg]:-top-[9px] [&_svg]:end-0 [&_svg]:size-3 [&_svg]:rounded-[4px] [&_svg]:bg-[color-mix(in_oklch,var(--palette-tag-color)_40%,var(--surface))] [&_svg]:p-px [&_svg]:text-popover-fg"
+                        style={{ "--palette-tag-color": segment.color }}
+                      >
                         {segment.text}
                         <Show when={segment.icon}>
                           {(name) => (
@@ -250,7 +278,10 @@ export function CommandPalette() {
               <CommandInput
                 ref={(el: HTMLInputElement) => (input = el)}
                 id="itonox-command-input"
-                class="palette-input"
+                class={cn(
+                  inputText,
+                  "relative box-border block w-full max-w-none bg-transparent text-popover-fg shadow-none outline-none placeholder:text-fg-faint placeholder:opacity-100",
+                )}
                 aria-label="Search notes and commands"
                 placeholder="Search commands and notes…"
                 onInput={() => queueMicrotask(syncHighlights)}
@@ -269,16 +300,16 @@ export function CommandPalette() {
             </div>
           </div>
           <Show when={sections().length === 0}>
-            <CommandEmpty>
+            <CommandEmpty class="hidden gap-1 border-t border-separator px-5 pt-7 pb-8 text-center text-surface-muted data-empty:grid [&_strong]:text-popover-fg">
               <strong>No matches</strong>
               <span>Try a different note title, tag, or command.</span>
             </CommandEmpty>
           </Show>
-          <CommandList>
+          <CommandList class="max-h-[min(400px,calc(100vh-16vh-150px))] overflow-y-auto overscroll-contain border-t border-separator px-2 pt-1 pb-2 [scrollbar-width:thin] empty:hidden">
             <For each={sections()} keyed={(section) => `${section.kind} ${section.label}`}>
               {(section) => (
-                <CommandGroup>
-                  <CommandGroupLabel>{section().label}</CommandGroupLabel>
+                <CommandGroup class="[[data-slot=command-group]+&]:mt-1.5">
+                  <CommandGroupLabel class="px-2.5 pt-2 pb-1 text-[11.5px] font-semibold text-fg-faint">{section().label}</CommandGroupLabel>
                   <Show
                     when={(() => {
                       const value = section();
@@ -288,6 +319,7 @@ export function CommandPalette() {
                       <For each={visibleNotes()} keyed={({ note }) => note.id}>
                         {(result) => (
                           <CommandItem
+                            class={commandItem}
                             aria-label={result().note.title}
                             value={`note ${result().note.id}`}
                             onSelect={() => {
@@ -296,14 +328,14 @@ export function CommandPalette() {
                               app.open(note.id, searching() ? match?.id : undefined);
                             }}
                           >
-                            <span class="palette-item-icon">
+                            <span class={itemIcon}>
                               <Icon
                                 icon={result().note.kind === "canvas" ? PenLine : FileText}
                                 size={16}
                               />
                             </span>
-                            <span class="palette-item-copy">
-                              <span class="palette-item-title">
+                            <span class="min-w-0 flex-1 basis-0">
+                              <span class="block truncate">
                                 {result().note.title}
                               </span>
                               <Show
@@ -314,11 +346,11 @@ export function CommandPalette() {
                                 }
                               >
                                 {(snippet) => (
-                                  <small class="palette-item-detail">{snippet()}</small>
+                                  <small class={itemDetail}>{snippet()}</small>
                                 )}
                               </Show>
                             </span>
-                            <span class="palette-item-kind">
+                            <span class="text-xs text-surface-muted group-data-highlighted/item:text-inherit group-data-highlighted/item:opacity-80 max-[420px]:hidden">
                               {result().note.kind === "canvas" ? "Canvas" : "Markdown"}
                             </span>
                           </CommandItem>
@@ -337,8 +369,8 @@ export function CommandPalette() {
             </For>
           </CommandList>
         </Command>
-        <div class="palette-footer">
-          <span class="palette-key-hint" aria-hidden="true">
+        <div class="flex min-h-[38px] flex-wrap items-center gap-x-4 gap-y-1 border-t border-separator px-4 py-1.5 text-xs text-surface-muted">
+          <span class={keyHint} aria-hidden="true">
             <Kbd>
               <Icon icon={ArrowUp} size={11} />
             </Kbd>
@@ -349,14 +381,14 @@ export function CommandPalette() {
           </span>
           <button
             type="button"
-            class="palette-key-hint"
+            class={keyHint}
             onClick={() => controller.run()}
             disabled={!canSelect()}
           >
             <Kbd>Enter</Kbd>
             Select
           </button>
-          <DialogClose class="palette-key-hint" aria-label="Close command palette">
+          <DialogClose class={keyHint} aria-label="Close command palette">
             <Kbd>Esc</Kbd>
             Close
           </DialogClose>

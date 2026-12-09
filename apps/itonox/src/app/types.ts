@@ -254,6 +254,8 @@ export type AppStore = {
   setTagAppearance: (tag: string, appearance: TagAppearance) => void;
   /** Asks first; removes the tag from every note and the sidebar. */
   deleteTag: (tag: string) => void;
+  /** Asks for a new name; renames the tag on every note and the sidebar. */
+  renameTag: (tag: string, onRenamed?: (tag: string) => void) => void;
   copiedTag: Accessor<Category | null>;
   setCopiedTag: (tag: Category | null) => void;
   /** Tag whose customize dialog is open. */

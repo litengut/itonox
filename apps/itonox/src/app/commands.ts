@@ -205,6 +205,12 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
     },
     {
       group: "Settings and sync",
+      label: "Tag settings",
+      icon: Tags,
+      run: () => app.openSettings(false, "tags"),
+    },
+    {
+      group: "Settings and sync",
       label: "Sync OneNote notebooks",
       icon: RefreshCw,
       run: () => app.openSettings(true),

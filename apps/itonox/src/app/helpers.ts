@@ -7,22 +7,23 @@ import {
   type Category,
 } from "../sidebarModel";
 import { parseTagQuery } from "../tagQuery";
+import { readPreference, writePreference } from "./preferences";
 import type { SavedQuery } from "./spaces";
 import type { IndexLogEntry, LiveTurn } from "./types";
 
 export const isMac =
   typeof navigator !== "undefined" && navigator.platform.startsWith("Mac");
 
-export const autoIndexKey = "itonox-auto-index";
-export const autoTagKey = "itonox-auto-tag";
-export const indexLogKey = "itonox-index-log";
+export const autoIndexKey = "autoIndex";
+export const autoTagKey = "autoTag";
+export const indexLogKey = "indexLog";
 export const categoryKey = "itonox-sidebar-categories";
-export const appearanceKey = "itonox-appearance";
+export const appearanceKey = "appearance";
 export const savedQueriesKey = "itonox-sidebar-queries";
-export const sidebarModeKey = "itonox-sidebar-mode";
-export const sidebarWidthKey = "itonox-sidebar-width";
-export const sidebarCollapsedKey = "itonox-sidebar-collapsed";
-export const sidebarCollapsedStyleKey = "itonox-sidebar-collapsed-style";
+export const sidebarModeKey = "sidebarMode";
+export const sidebarWidthKey = "sidebarWidth";
+export const sidebarCollapsedKey = "sidebarCollapsed";
+export const sidebarCollapsedStyleKey = "sidebarCollapsedStyle";
 
 export const minSidebarWidth = 200;
 export const maxSidebarWidth = 420;
@@ -51,20 +52,18 @@ export function readableError(error: unknown) {
 }
 
 export function loadIndexLog(): IndexLogEntry[] {
-  try {
-    const value = JSON.parse(readStorage(indexLogKey) ?? "[]");
-    return Array.isArray(value) ? value : [];
-  } catch {
-    return [];
-  }
+  const value = readPreference<unknown>(indexLogKey, "itonox-index-log");
+  return Array.isArray(value) ? (value as IndexLogEntry[]) : [];
 }
 
 export function loadFlag(key: string) {
-  return readStorage(key) !== "off";
+  const value = readPreference<boolean | string>(key);
+  if (typeof value === "boolean") return value;
+  return value !== "off";
 }
 
 export function saveFlag(key: string, value: boolean) {
-  writeStorage(key, value ? "on" : "off");
+  writePreference(key, value);
 }
 
 export function applyAgentEvent(turn: LiveTurn, event: AgentEvent): LiveTurn {
@@ -80,21 +79,24 @@ export function applyAgentEvent(turn: LiveTurn, event: AgentEvent): LiveTurn {
   return { ...turn, steps };
 }
 
+export function parseCategories(categories: unknown): Category[] {
+  if (!Array.isArray(categories)) return [];
+  return categories.flatMap((entry) => {
+    if (typeof entry === "string")
+      return { tag: entry, color: defaultTagColor(entry), icon: "Tag" as const };
+    if (typeof entry?.tag !== "string") return [];
+    return {
+      tag: entry.tag,
+      color: loadTagColor(entry.color) ?? defaultTagColor(entry.tag),
+      icon: loadTagIcon(entry.icon),
+      ...(typeof entry.folder === "boolean" && { folder: entry.folder }),
+    };
+  });
+}
+
 export function loadCategories(): Category[] {
   try {
-    const categories: unknown = JSON.parse(readStorage(categoryKey) ?? "[]");
-    if (!Array.isArray(categories)) return [];
-    return categories.flatMap((entry) => {
-      if (typeof entry === "string")
-        return { tag: entry, color: defaultTagColor(entry), icon: "Tag" as const };
-      if (typeof entry?.tag !== "string") return [];
-      return {
-        tag: entry.tag,
-        color: loadTagColor(entry.color) ?? defaultTagColor(entry.tag),
-        icon: loadTagIcon(entry.icon),
-        ...(typeof entry.folder === "boolean" && { folder: entry.folder }),
-      };
-    });
+    return parseCategories(JSON.parse(readStorage(categoryKey) ?? "[]"));
   } catch {
     return [];
   }
@@ -133,7 +135,9 @@ export function clampSidebarWidth(width: number) {
 }
 
 export function loadSidebarWidth() {
-  const saved = Number(readStorage(sidebarWidthKey));
+  const saved = Number(
+    readPreference<number | string>(sidebarWidthKey, "itonox-sidebar-width"),
+  );
   return Number.isFinite(saved) && saved > 0
     ? clampSidebarWidth(saved)
     : Math.max(208, Math.min(296, Math.round(window.innerWidth * 0.23)));

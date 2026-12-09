@@ -180,27 +180,25 @@ export function oneNoteLooks(tree: TagTree<Note>) {
   return looks;
 }
 
-export const treeOpenStorageKey = "itonox-query-tree-open";
+import { readPreference, writePreference } from "../app/preferences";
+
+export const treeOpenStorageKey = "queryTreeOpen";
 /** Open state key of the OneNote heading itself. */
 export const oneNoteRootKey = "onenote";
 
 export function loadTreeOpen(): Set<string> {
-  try {
-    const raw = window.localStorage.getItem(treeOpenStorageKey);
-    if (!raw) return new Set([oneNoteRootKey]);
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed)
-      ? new Set(parsed.filter((v): v is string => typeof v === "string"))
-      : new Set([oneNoteRootKey]);
-  } catch {
-    return new Set([oneNoteRootKey]);
-  }
+  const parsed = readPreference<unknown>(
+    treeOpenStorageKey,
+    "itonox-query-tree-open",
+  );
+  if (parsed === undefined) return new Set([oneNoteRootKey]);
+  return Array.isArray(parsed)
+    ? new Set(parsed.filter((v): v is string => typeof v === "string"))
+    : new Set([oneNoteRootKey]);
 }
 
 export function saveTreeOpen(open: ReadonlySet<string>) {
-  try {
-    window.localStorage.setItem(treeOpenStorageKey, JSON.stringify([...open]));
-  } catch {}
+  writePreference(treeOpenStorageKey, [...open], "itonox-query-tree-open");
 }
 
 /** Whether a note's tags include `tag`, ignoring case. */

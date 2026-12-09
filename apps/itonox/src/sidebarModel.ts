@@ -187,20 +187,23 @@ export function sidebarTags(notes: Note[], saved: Category[]): Category[] {
 export const hiddenOverviewTagsKey = "itonox-hidden-overview-tags";
 export const defaultHiddenOverviewTags = ["onenote"];
 
+export function parseHiddenOverviewTags(value: unknown): string[] {
+  if (!Array.isArray(value)) return [...defaultHiddenOverviewTags];
+  return [
+    ...new Set(
+      value
+        .filter((tag): tag is string => typeof tag === "string")
+        .map((tag) => normalizeTag(tag.trim()))
+        .filter(Boolean),
+    ),
+  ];
+}
+
 export function loadHiddenOverviewTags(): string[] {
   try {
     const raw = localStorage.getItem(hiddenOverviewTagsKey);
     if (raw === null) return [...defaultHiddenOverviewTags];
-    const value: unknown = JSON.parse(raw);
-    if (!Array.isArray(value)) return [...defaultHiddenOverviewTags];
-    return [
-      ...new Set(
-        value
-          .filter((tag): tag is string => typeof tag === "string")
-          .map((tag) => normalizeTag(tag.trim()))
-          .filter(Boolean),
-      ),
-    ];
+    return parseHiddenOverviewTags(JSON.parse(raw));
   } catch {
     return [...defaultHiddenOverviewTags];
   }
