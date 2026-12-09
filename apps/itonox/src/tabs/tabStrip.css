@@ -1,0 +1,193 @@
+/*
+ * Horizontal (browser-style) tabs above the content card. They sit on the
+ * window tint like the sidebar rows. The strip is not a window drag region:
+ * the floating (compact) sidebar can cover it, and Electron would let a later
+ * drag region swallow the sidebar's buttons.
+ */
+
+.content-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.tab-strip {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  min-width: 0;
+  border-radius: 10px;
+  animation: strip-in 200ms var(--ease-out);
+}
+.tab-strip[data-drop-target] {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+@keyframes strip-in {
+  from {
+    opacity: 0;
+    translate: 0 -4px;
+  }
+}
+
+.strip-tabs {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  height: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.strip-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.strip-home,
+.strip-new,
+.strip-tab-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg-muted);
+  font: inherit;
+  transition: background-color 120ms, color 120ms;
+}
+.strip-home,
+.strip-new {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+}
+.strip-home:hover,
+.strip-new:hover,
+.strip-tab-close:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+.strip-home[data-active] {
+  background: var(--active);
+  box-shadow: var(--active-shadow);
+  color: var(--fg);
+}
+.strip-new:disabled {
+  opacity: 0.5;
+}
+
+.strip-tab {
+  position: relative;
+  display: flex;
+  flex: 0 1 200px;
+  align-items: center;
+  min-width: 96px;
+  height: 30px;
+  border-radius: 9px;
+  color: var(--fg);
+  user-select: none;
+  transition: background-color 120ms, box-shadow 120ms;
+}
+.strip-tab:hover {
+  background: var(--hover);
+}
+.strip-tab[data-active] {
+  background: var(--active);
+  box-shadow: var(--active-shadow);
+}
+.strip-tab[data-dragging] {
+  opacity: 0.45;
+}
+.strip-tab[data-insert="before"]::before,
+.strip-tab[data-insert="after"]::after {
+  content: "";
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.strip-tab[data-insert="before"]::before {
+  left: -2px;
+}
+.strip-tab[data-insert="after"]::after {
+  right: -2px;
+}
+/* A faint divider between neighbouring inactive tabs, like a browser. */
+.strip-tab:not([data-active]):not(:hover)
+  + .strip-tab:not([data-active]):not(:hover)::before {
+  content: "";
+  position: absolute;
+  top: 9px;
+  bottom: 9px;
+  left: -1.5px;
+  width: 1px;
+  background: var(--separator);
+}
+
+.strip-tab-main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  height: 100%;
+  padding: 0 4px 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: default;
+}
+.strip-tab-icon {
+  flex: none;
+  color: var(--fg-muted);
+}
+.strip-tab[data-active] .strip-tab-icon {
+  color: var(--fg);
+}
+.strip-tab-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.strip-tab[data-preview] .strip-tab-label {
+  font-style: italic;
+}
+.strip-tab-close {
+  width: 20px;
+  height: 20px;
+  margin-right: 5px;
+  border-radius: 6px;
+  opacity: 0;
+}
+.strip-tab[data-active] .strip-tab-close,
+.strip-tab:hover .strip-tab-close,
+.strip-tab:focus-within .strip-tab-close {
+  opacity: 1;
+}
+.strip-tab .title-input {
+  margin: 0 6px;
+  font-size: 12.5px;
+}
+
+/* Line the Claude card up with the content card below the strip. */
+.shell[data-tabs="horizontal"] .claude-card,
+.shell[data-tabs="horizontal"] .split-handle {
+  margin-top: 38px;
+}

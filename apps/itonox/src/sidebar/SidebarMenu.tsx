@@ -23,6 +23,7 @@ import {
   PanelLeft,
   PanelLeftClose,
   PanelLeftOpen,
+  PanelTop,
   Pencil,
   Pin,
   PinOff,
@@ -426,6 +427,13 @@ export function SidebarMenu(props: {
             ? "Disable compact mode"
             : "Enable compact mode"}
           <Kbd class="menu-kbd">{ctrlAltLabel("C")}</Kbd>
+        </MenuItem>
+        <MenuItem value="toggle-tab-layout" onSelect={() => app.toggleTabLayout()}>
+          <MenuIcon icon={PanelTop} />
+          {app.tabLayout() === "horizontal"
+            ? "Show tabs in sidebar"
+            : "Show tabs on top"}
+          <Kbd class="menu-kbd">{shortcutLabel("Shift+H")}</Kbd>
         </MenuItem>
         <Show when={state.canSave()}>
           <MenuItem value="save-query" onSelect={() => state.saveQuery()}>

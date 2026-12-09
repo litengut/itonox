@@ -16,6 +16,7 @@ import { ClaudePanel } from "./claude/ClaudePanel";
 import { AppDialogs } from "./dialogs/AppDialogs";
 import { CommandPalette } from "./palette/CommandPalette";
 import { Sidebar } from "./sidebar/Sidebar";
+import { createSidebarState, SidebarContext } from "./sidebar/state";
 import { setSpaceTint, themeTint, transitionSpaceTint } from "./sidebar/tint";
 import { Button } from "./ui/Button";
 import { Icon } from "./ui/Icon";
@@ -24,6 +25,7 @@ import { ActivityPage } from "./views/ActivityPage";
 import { NoteView } from "./views/NoteView";
 import { readPreference, writePreference } from "./app/preferences";
 import { Overview } from "./views/Overview";
+import { TabStrip } from "./tabs/TabStrip";
 import "./styles/tailwind.css";
 import "./styles/zen.css";
 import "./styles/shell.css";
@@ -194,6 +196,8 @@ function Shell() {
 
   let workbench!: HTMLDivElement;
   onSettled(() => trackWorkspaceScroll(workbench));
+  // Shared by the sidebar and the horizontal tab strip (drag and drop).
+  const sidebarState = createSidebarState();
 
   return (
     <div
@@ -202,6 +206,7 @@ function Shell() {
       data-collapsed={app.sidebarCollapsed() ? "" : undefined}
       data-library={app.libraryMode() !== "closed" ? app.libraryMode() : undefined}
       data-mac={isMac ? "" : undefined}
+      data-tabs={app.tabLayout()}
       style={`--sidebar-w:${railed() ? railWidth : app.sidebarWidth()}px;--sidebar-full-w:${app.sidebarWidth()}px`}
     >
       <div class="window-tint live-tint" aria-hidden="true" />
@@ -210,95 +215,102 @@ function Shell() {
           order, so a drag region placed later would cover the no-drag
           sidebar buttons in the title bar. */}
       <div class="drag-strip" aria-hidden="true" />
-      <div class="workbench" ref={workbench} inert={app.syncing()}>
-        <div class="sidebar-slot">
-          <Sidebar />
-        </div>
-        <main class="content">
-          <div
-            class="zen-card content-card"
-            onClick={() => {
-              if (
-                app.libraryMode() === "wide" ||
-                app.libraryMode() === "compact"
-              ) {
-                app.setLibraryMode("closed");
-              }
-            }}
-          >
-            <Show when={app.ready()}>
+      <SidebarContext value={sidebarState}>
+        <div class="workbench" ref={workbench} inert={app.syncing()}>
+          <div class="sidebar-slot">
+            <Sidebar state={sidebarState} />
+          </div>
+          <main class="content">
+            <div class="content-main">
+              <Show when={app.tabLayout() === "horizontal"}>
+                <TabStrip />
+              </Show>
               <div
-                class="overview-host"
-                data-active={showingOverview() ? "" : undefined}
-                aria-hidden={showingOverview() ? undefined : "true"}
-                inert={!showingOverview()}
-              >
-                <Overview />
-              </div>
-              <div
-                class="canvas-view-host"
-                data-active={showingCanvas() ? "" : undefined}
-                aria-hidden={showingCanvas() ? undefined : "true"}
-                inert={!showingCanvas()}
-              >
-                <Show when={app.activeNote()}>
-                  {(note) =>
-                    note().kind === "canvas" ? (
-                      <OneNoteConflictBanner note={note()} />
-                    ) : null
+                class="zen-card content-card"
+                onClick={() => {
+                  if (
+                    app.libraryMode() === "wide" ||
+                    app.libraryMode() === "compact"
+                  ) {
+                    app.setLibraryMode("closed");
                   }
-                </Show>
-                <Canvas active={showingCanvas()} />
-              </div>
-              <div
-                class="markdown-view-host"
-                data-active={showingMarkdown() ? "" : undefined}
-                aria-hidden={showingMarkdown() ? undefined : "true"}
-                inert={!showingMarkdown()}
+                }}
               >
-                <NoteView active={showingMarkdown()} />
+                <Show when={app.ready()}>
+                  <div
+                    class="overview-host"
+                    data-active={showingOverview() ? "" : undefined}
+                    aria-hidden={showingOverview() ? undefined : "true"}
+                    inert={!showingOverview()}
+                  >
+                    <Overview />
+                  </div>
+                  <div
+                    class="canvas-view-host"
+                    data-active={showingCanvas() ? "" : undefined}
+                    aria-hidden={showingCanvas() ? undefined : "true"}
+                    inert={!showingCanvas()}
+                  >
+                    <Show when={app.activeNote()}>
+                      {(note) =>
+                        note().kind === "canvas" ? (
+                          <OneNoteConflictBanner note={note()} />
+                        ) : null
+                      }
+                    </Show>
+                    <Canvas active={showingCanvas()} />
+                  </div>
+                  <div
+                    class="markdown-view-host"
+                    data-active={showingMarkdown() ? "" : undefined}
+                    aria-hidden={showingMarkdown() ? undefined : "true"}
+                    inert={!showingMarkdown()}
+                  >
+                    <NoteView active={showingMarkdown()} />
+                  </div>
+                </Show>
+                <Switch>
+                  <Match when={app.settingsOpen()}>
+                    <SettingsPage />
+                  </Match>
+                  <Match when={showingActivity()}>
+                    <ActivityPage />
+                  </Match>
+                </Switch>
+                <StatusPill />
+              </div>
+            </div>
+            <Show when={app.showClaude() && app.activeNote()}>
+              <div
+                class="split-handle"
+                role="separator"
+                aria-orientation="vertical"
+                aria-label="Resize Claude panel"
+                aria-valuemin={minClaude}
+                aria-valuenow={claudeWidth()}
+                tabindex={0}
+                onPointerDown={startClaudeResize}
+                onDblClick={() => {
+                  setClaudeWidth(380);
+                  saveClaudeWidth();
+                }}
+                onKeyDown={(event) => {
+                  const step = event.shiftKey ? 48 : 16;
+                  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+                  event.preventDefault();
+                  setClaudeWidth(
+                    clampClaude(claudeWidth() + (event.key === "ArrowLeft" ? step : -step)),
+                  );
+                  saveClaudeWidth();
+                }}
+              />
+              <div class="zen-card claude-card" style={`width:${claudeWidth()}px`}>
+                <ClaudePanel />
               </div>
             </Show>
-            <Switch>
-              <Match when={app.settingsOpen()}>
-                <SettingsPage />
-              </Match>
-              <Match when={showingActivity()}>
-                <ActivityPage />
-              </Match>
-            </Switch>
-            <StatusPill />
-          </div>
-          <Show when={app.showClaude() && app.activeNote()}>
-            <div
-              class="split-handle"
-              role="separator"
-              aria-orientation="vertical"
-              aria-label="Resize Claude panel"
-              aria-valuemin={minClaude}
-              aria-valuenow={claudeWidth()}
-              tabindex={0}
-              onPointerDown={startClaudeResize}
-              onDblClick={() => {
-                setClaudeWidth(380);
-                saveClaudeWidth();
-              }}
-              onKeyDown={(event) => {
-                const step = event.shiftKey ? 48 : 16;
-                if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-                event.preventDefault();
-                setClaudeWidth(
-                  clampClaude(claudeWidth() + (event.key === "ArrowLeft" ? step : -step)),
-                );
-                saveClaudeWidth();
-              }}
-            />
-            <div class="zen-card claude-card" style={`width:${claudeWidth()}px`}>
-              <ClaudePanel />
-            </div>
-          </Show>
-        </main>
-      </div>
+          </main>
+        </div>
+      </SidebarContext>
       <CommandPalette />
       <AppDialogs />
     </div>

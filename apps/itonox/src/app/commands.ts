@@ -23,6 +23,7 @@ import {
   Mountain,
   Music,
   PanelLeft,
+  PanelTop,
   PenLine,
   PenTool,
   Pin,
@@ -121,6 +122,16 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
           : "Collapse to icon rail",
       icon: PanelLeft,
       run: app.toggleCollapsedStyle,
+    },
+    {
+      group: "Workspace",
+      label:
+        app.tabLayout() === "horizontal"
+          ? "Show tabs in the sidebar"
+          : "Show tabs on top (horizontal tabs)",
+      icon: PanelTop,
+      shortcut: "Shift+H",
+      run: app.toggleTabLayout,
     },
     {
       group: "Workspace",

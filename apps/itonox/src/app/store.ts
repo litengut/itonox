@@ -89,6 +89,7 @@ import {
   sidebarCollapsedKey,
   sidebarCollapsedStyleKey,
   sidebarModeKey,
+  tabLayoutKey,
   sidebarWidthKey,
 } from "./helpers";
 import {
@@ -129,6 +130,7 @@ import type {
   SettingsSection,
   SidebarCollapsedStyle,
   SidebarMode,
+  TabLayout,
   TagAppearance,
 } from "./types";
 
@@ -245,6 +247,9 @@ export function createAppStore(): AppStore {
     ) === "hidden"
       ? "hidden"
       : "rail",
+  );
+  const [tabLayout, setTabLayoutSignal] = createSignal<TabLayout>(
+    readPreference<string>(tabLayoutKey) === "horizontal" ? "horizontal" : "vertical",
   );
   const [sidebarWidth, setSidebarWidthSignal] = createSignal(loadSidebarWidth());
 
@@ -740,6 +745,12 @@ export function createAppStore(): AppStore {
   };
   const toggleCollapsedStyle = () =>
     setCollapsedStyle(collapsedStyle() === "rail" ? "hidden" : "rail");
+  const setTabLayout = (layout: TabLayout) => {
+    setTabLayoutSignal(layout);
+    writePreference(tabLayoutKey, layout);
+  };
+  const toggleTabLayout = () =>
+    setTabLayout(tabLayout() === "horizontal" ? "vertical" : "horizontal");
   let sidebarWidthTimer: ReturnType<typeof setTimeout> | undefined;
   const setSidebarWidth = (width: number) => {
     const value = clampSidebarWidth(width);
@@ -1995,6 +2006,9 @@ export function createAppStore(): AppStore {
     collapsedStyle,
     setCollapsedStyle,
     toggleCollapsedStyle,
+    tabLayout,
+    setTabLayout,
+    toggleTabLayout,
     sidebarWidth,
     setSidebarWidth,
     libraryMode,

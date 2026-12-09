@@ -10,6 +10,7 @@ import { spaceIconNodes } from "./model";
 import { QueryFolder } from "./QueryFolders";
 import { useSidebar } from "./state";
 import { TabRow } from "./TabRow";
+import { TagFolders } from "./TagFolders";
 
 /** Inline space name editor: Enter or blur saves, Escape cancels. */
 function SpaceNameInput(props: {
@@ -127,7 +128,7 @@ export function SpacePage(props: { space: Space; current: boolean }) {
       <div class="page-scroll scroll-on-move" ref={scroller}>
         <button
           type="button"
-          class="row"
+          class="row all-notes-row"
           data-active={activeId() === null ? "" : undefined}
           aria-current={activeId() === null ? "page" : undefined}
           aria-keyshortcuts="Meta+O Control+O"
@@ -236,6 +237,12 @@ export function SpacePage(props: { space: Space; current: boolean }) {
             </For>
           </nav>
         </section>
+
+        {/* Tabs on top: the tabs above stay mounted but are hidden (CSS), and
+            the sidebar browses by tag instead. */}
+        <Show when={app.tabLayout() === "horizontal" && !state.railShown()}>
+          <TagFolders activeId={activeId()} />
+        </Show>
       </div>
     </section>
   );
