@@ -13,32 +13,9 @@ import type {
   OneNotePushRequest,
   OneNotePushResult,
 } from "./types";
+import { oneNoteTags } from "./tags";
 
-function slugSegment(value: string): string {
-  return value
-    .trim()
-    .toLowerCase()
-    .replace(/\//g, "-")
-    .replace(/\s+/g, "-");
-}
-
-/**
- * Build the built-in OneNote tags for a section: one flat tag per level, e.g.
- * `["onenote", "<notebook>", "<group>", "<section>"]`.
- */
-export function oneNoteTags(
-  notebookName: string,
-  groupPath: string[],
-  sectionName: string,
-): string[] {
-  return [
-    ...new Set(
-      ["onenote", notebookName, ...groupPath, sectionName]
-        .map(slugSegment)
-        .filter(Boolean),
-    ),
-  ];
-}
+export { oneNoteTags };
 
 type OneNoteLocation = {
   notebookName: string;

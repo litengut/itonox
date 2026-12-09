@@ -2,7 +2,8 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { createAgent } from "@ui-sdk/react/agent";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { NoteSidebar } from "./NoteSidebar";
-import { buildOneNoteTree, sidebarTags } from "./sidebarModel";
+import { sidebarTags } from "./sidebarModel";
+import { oneNoteTags } from "../onenote/tags";
 import { noteCreationDate, type Note } from "./notes";
 
 const fixtures = [
@@ -251,6 +252,7 @@ test("displays synced OneNote notes in a nested Notebook -> Group -> Section -> 
       ...notes[0],
       id: "on-1",
       title: "Dynamics",
+      tags: oneNoteTags("MUN-AG-Notizbuch", ["Physics"], "Kinematics"),
       oneNote: {
         siteUrl: "https://school.sharepoint.com/sites/MUN",
         notebookId: "nb-1",
@@ -265,15 +267,6 @@ test("displays synced OneNote notes in a nested Notebook -> Group -> Section -> 
     },
     notes[1],
   ];
-
-  const tree = buildOneNoteTree(syncedNotes);
-  expect(tree).toHaveLength(1);
-  expect(tree[0]!.name).toBe("MUN-AG-Notizbuch");
-  expect(tree[0]!.children[0]!.name).toBe("Physics");
-  expect(tree[0]!.children[0]!.children[0]!.name).toBe("Kinematics");
-  expect(tree[0]!.children[0]!.children[0]!.notes.map((n) => n.title)).toEqual([
-    "Dynamics",
-  ]);
 
   render(
     <NoteSidebar

@@ -24,6 +24,7 @@ const operatorPattern = /^[&|!()]$/;
 
 export function parseTagQuery(value: string) {
   const tokens = value.match(tokenPattern) ?? [];
+  const named = new Set<string>();
   let index = 0;
 
   function take(token: string) {
@@ -55,6 +56,7 @@ export function parseTagQuery(value: string) {
       }
     }
     const normalized = normalizeTag(tag);
+    named.add(normalized);
     return (tags) => tags.has(normalized);
   }
 
@@ -73,10 +75,11 @@ export function parseTagQuery(value: string) {
   try {
     const match = tokens.length ? expression() : () => true;
     if (index < tokens.length) throw new Error("Join tags with & or |.");
-    return { match, error: null };
+    return { match, terms: named as ReadonlySet<string>, error: null };
   } catch (error) {
     return {
       match: null,
+      terms: new Set<string>() as ReadonlySet<string>,
       error:
         error instanceof RangeError
           ? "This query has too many nested groups."

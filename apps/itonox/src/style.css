@@ -316,12 +316,9 @@
   padding-left: 76px;
 }
 
-.app-brand-icon {
-  @apply grid size-6 shrink-0 place-items-center rounded-md bg-indigo-600 text-white;
-}
-
-.app-brand-icon svg {
-  @apply size-3.5;
+.note-sidebar-titlebar .note-sidebar-toggle {
+  @apply mr-3 ml-auto shrink-0;
+  -webkit-app-region: no-drag;
 }
 
 .app-brand-text {
