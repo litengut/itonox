@@ -250,13 +250,13 @@ function QueryOverview({
         aria-label={saved ? undefined : `Query results for ${expression}`}
         title={expression}
       >
-        <Icon size={14} aria-hidden="true" />
-        <span>{name}</span>
         <ChevronRight
           className="note-query-chevron"
           size={14}
           aria-hidden="true"
         />
+        <Icon size={14} aria-hidden="true" />
+        <span>{name}</span>
       </CollapsibleTrigger>
       <CollapsibleContent className="note-query-branch">
         <section aria-label={saved ? `Results for ${name}` : "Query results"}>
@@ -284,13 +284,13 @@ const oneNoteTreeStorageKey = "itonox-onenote-tree-open";
 function loadOneNoteTreeOpen(): Set<string> {
   try {
     const raw = window.localStorage.getItem(oneNoteTreeStorageKey);
-    if (!raw) return new Set(["__onenote_root__"]);
+    if (!raw) return new Set<string>();
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed)
       ? new Set(parsed.filter((v): v is string => typeof v === "string"))
-      : new Set(["__onenote_root__"]);
+      : new Set<string>();
   } catch {
-    return new Set(["__onenote_root__"]);
+    return new Set<string>();
   }
 }
 
@@ -354,13 +354,13 @@ function OneNoteTreeBranch({
           onDropOnSection(node.section);
         }}
       >
-        <Icon size={13} aria-hidden="true" />
-        <span>{node.name}</span>
         <ChevronRight
           className="note-query-chevron"
-          size={13}
+          size={14}
           aria-hidden="true"
         />
+        <Icon size={13} aria-hidden="true" />
+        <span>{node.name}</span>
       </CollapsibleTrigger>
       <CollapsibleContent className="note-query-branch">
         <section aria-label={node.name}>
@@ -989,55 +989,29 @@ export function NoteSidebar({
                       {oneNoteCount}
                     </span>
                   </div>
-                  <Collapsible
-                    open={expandedOneNote.has("__onenote_root__")}
-                    onOpenChange={(value) =>
-                      toggleOneNoteNode("__onenote_root__", value)
-                    }
-                  >
-                    <CollapsibleTrigger
-                      className={`note-query-trigger ${buttonVariants({
-                        variant: "ghost",
-                        size: "sm",
-                      })}`}
-                      title="Synced OneNote notebooks"
-                    >
-                      <BookOpen size={14} aria-hidden="true" />
-                      <span>All OneNote pages</span>
-                      <ChevronRight
-                        className="note-query-chevron"
-                        size={14}
-                        aria-hidden="true"
-                      />
-                    </CollapsibleTrigger>
-                    <CollapsibleContent className="note-query-branch">
-                      <section aria-label="OneNote tree">
-                        {oneNoteTree.map((node) => (
-                          <OneNoteTreeBranch
-                            key={node.key}
-                            node={node}
-                            expanded={expandedOneNote}
-                            onToggle={toggleOneNoteNode}
-                            activeId={active?.id}
-                            onOpen={onOpen}
-                            onKeepOpen={onKeepOpen}
-                            draggedTab={draggedTab}
-                            dropTarget={dropTarget}
-                            onDragOverSection={(key) =>
-                              setDropTarget(`onenote:${key}`)
-                            }
-                            onDragLeaveSection={leaveDropTarget}
-                            onDropOnSection={(section) => {
-                              if (draggedTab && onUploadToOneNote) {
-                                onUploadToOneNote(draggedTab, section);
-                              }
-                              endDrag();
-                            }}
-                          />
-                        ))}
-                      </section>
-                    </CollapsibleContent>
-                  </Collapsible>
+                  {oneNoteTree.map((node) => (
+                    <OneNoteTreeBranch
+                      key={node.key}
+                      node={node}
+                      expanded={expandedOneNote}
+                      onToggle={toggleOneNoteNode}
+                      activeId={active?.id}
+                      onOpen={onOpen}
+                      onKeepOpen={onKeepOpen}
+                      draggedTab={draggedTab}
+                      dropTarget={dropTarget}
+                      onDragOverSection={(key) =>
+                        setDropTarget(`onenote:${key}`)
+                      }
+                      onDragLeaveSection={leaveDropTarget}
+                      onDropOnSection={(section) => {
+                        if (draggedTab && onUploadToOneNote) {
+                          onUploadToOneNote(draggedTab, section);
+                        }
+                        endDrag();
+                      }}
+                    />
+                  ))}
                 </section>
               )}
               {savedQueries.length > 0 && (

@@ -112,7 +112,9 @@ import type { PromptSubmission } from "./components/ui/prompt-input";
 import { DrawingPreview } from "./DrawingPreview";
 import { NoteSidebar } from "./NoteSidebar";
 import {
+  loadHiddenOverviewTags,
   loadTagIcon,
+  saveHiddenOverviewTags,
   sidebarTags,
   tagColors,
   tagPalette,
@@ -347,6 +349,16 @@ export function App() {
       ),
     [visibleCategories],
   );
+  const [hiddenOverviewTags, setHiddenOverviewTags] = useState(
+    loadHiddenOverviewTags,
+  );
+  const hiddenOverviewTagSet = useMemo(
+    () => new Set(hiddenOverviewTags),
+    [hiddenOverviewTags],
+  );
+  useEffect(() => {
+    saveHiddenOverviewTags(hiddenOverviewTags);
+  }, [hiddenOverviewTags]);
   const [editingTag, setEditingTag] = useState<string | null>(null);
   const [palette, setPalette] = useState(false);
   const [query, setQuery] = useState("");
@@ -2222,6 +2234,8 @@ export function App() {
                 appearance={appearance}
                 shortcutHint={shortcutLabel(".")}
                 onSetAppearance={setAppearance}
+                hiddenOverviewTags={hiddenOverviewTags}
+                onSetHiddenOverviewTags={setHiddenOverviewTags}
                 onClose={() => {
                   setOneNoteAutoSync(false);
                   setOneNoteSyncOpen(false);
@@ -2486,7 +2500,12 @@ export function App() {
                               : "Empty note")}
                         </CardDescription>
                         <div className="col-span-full flex flex-wrap items-center gap-1.5">
-                          {(item.tags ?? []).map((tag) => {
+                          {(item.tags ?? [])
+                            .filter(
+                              (tag) =>
+                                !hiddenOverviewTagSet.has(normalizeTag(tag)),
+                            )
+                            .map((tag) => {
                             const color =
                               tagColorsByName.get(normalizeTag(tag)) ?? "Slate";
                             const foreground =

@@ -215,3 +215,32 @@ export function buildOneNoteTree(notes: readonly Note[]): OneNoteTreeNode[] {
   sortNodes(rootList);
   return rootList;
 }
+
+/** Tags whose badges are hidden on note cards in the All notes view. */
+export const hiddenOverviewTagsKey = "itonox-hidden-overview-tags";
+export const defaultHiddenOverviewTags = ["onenote"];
+
+export function loadHiddenOverviewTags(): string[] {
+  try {
+    const raw = localStorage.getItem(hiddenOverviewTagsKey);
+    if (raw === null) return [...defaultHiddenOverviewTags];
+    const value: unknown = JSON.parse(raw);
+    if (!Array.isArray(value)) return [...defaultHiddenOverviewTags];
+    return [
+      ...new Set(
+        value
+          .filter((tag): tag is string => typeof tag === "string")
+          .map((tag) => normalizeTag(tag.trim()))
+          .filter(Boolean),
+      ),
+    ];
+  } catch {
+    return [...defaultHiddenOverviewTags];
+  }
+}
+
+export function saveHiddenOverviewTags(tags: readonly string[]) {
+  try {
+    localStorage.setItem(hiddenOverviewTagsKey, JSON.stringify(tags));
+  } catch {}
+}

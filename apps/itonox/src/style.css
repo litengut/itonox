@@ -219,7 +219,7 @@
 }
 
 .note-query-trigger .note-query-chevron {
-  @apply ms-auto text-muted-foreground;
+  @apply size-3.5 shrink-0 text-muted-foreground transition-transform;
 }
 
 .note-query-trigger[aria-expanded="true"] .note-query-chevron {
@@ -245,6 +245,11 @@
 
 .note-query-section .note-query-result {
   @apply flex h-8 w-full min-w-0 justify-start gap-2 px-2 text-start text-sm font-normal;
+}
+
+/* Leaves have no chevron: indent so their icon lines up with sibling folders. */
+.note-query-branch .note-query-result {
+  @apply ps-[30px];
 }
 
 .note-query-result[aria-current="page"] {

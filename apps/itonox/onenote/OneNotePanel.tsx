@@ -11,6 +11,7 @@ import {
   ChevronDown,
   ChevronRight,
   Cloud,
+  EyeOff,
   GitBranch,
   Moon,
   RefreshCw,
@@ -58,6 +59,8 @@ interface SyncSettingsPageProps extends OneNoteSyncContext {
   appearance: "light" | "dark";
   shortcutHint: string;
   onSetAppearance: (appearance: "light" | "dark") => void;
+  hiddenOverviewTags: string[];
+  onSetHiddenOverviewTags: (tags: string[]) => void;
   onClose: () => void;
   onOpenGitSettings: () => void;
   onSyncGit: () => void;
@@ -1104,6 +1107,8 @@ export function SyncSettingsPage({
   appearance,
   shortcutHint,
   onSetAppearance,
+  hiddenOverviewTags,
+  onSetHiddenOverviewTags,
   onClose,
   onOpenGitSettings,
   onSyncGit,
@@ -1121,6 +1126,13 @@ export function SyncSettingsPage({
     sharePointOrigin: "",
   });
   const [showConfig, setShowConfig] = useState(false);
+  const [hiddenTagDraft, setHiddenTagDraft] = useState("");
+  function addHiddenTag() {
+    const tag = hiddenTagDraft.trim().replace(/^#/, "").toLowerCase();
+    setHiddenTagDraft("");
+    if (!tag || hiddenOverviewTags.includes(tag)) return;
+    onSetHiddenOverviewTags([...hiddenOverviewTags, tag]);
+  }
   const [deviceCode, setDeviceCode] = useState<OneNoteSignInStatus | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -1679,6 +1691,75 @@ export function SyncSettingsPage({
               Dark
             </Button>
           </div>
+        </section>
+
+        {/* All notes view Card */}
+        <section className="flex flex-col gap-3 rounded-xl border border-border bg-card/50 px-5 py-4">
+          <div className="flex items-center gap-3">
+            <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
+              <EyeOff size={17} aria-hidden="true" />
+            </div>
+            <div>
+              <h2 className="text-sm font-medium">Hidden tags</h2>
+              <p className="text-xs text-muted-foreground">
+                Tags not shown on note cards in the All notes view.
+              </p>
+            </div>
+          </div>
+          <div
+            className="flex flex-wrap items-center gap-1.5"
+            aria-label="Hidden tags"
+          >
+            {hiddenOverviewTags.length ? (
+              hiddenOverviewTags.map((tag) => (
+                <span
+                  key={tag}
+                  className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/40 py-0.5 pr-1 pl-2 text-xs"
+                >
+                  {tag}
+                  <button
+                    type="button"
+                    className="grid size-4 place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+                    aria-label={`Show tag ${tag} in All notes`}
+                    onClick={() =>
+                      onSetHiddenOverviewTags(
+                        hiddenOverviewTags.filter((item) => item !== tag),
+                      )
+                    }
+                  >
+                    <X size={11} aria-hidden="true" />
+                  </button>
+                </span>
+              ))
+            ) : (
+              <span className="text-xs text-muted-foreground">
+                All tags are shown.
+              </span>
+            )}
+          </div>
+          <form
+            className="flex items-center gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              addHiddenTag();
+            }}
+          >
+            <Input
+              value={hiddenTagDraft}
+              onValueChange={setHiddenTagDraft}
+              placeholder="Tag to hide"
+              aria-label="Tag to hide"
+              className="h-8 max-w-60 text-xs"
+            />
+            <Button
+              type="submit"
+              size="sm"
+              variant="outline"
+              disabled={!hiddenTagDraft.trim()}
+            >
+              Hide
+            </Button>
+          </form>
         </section>
       </div>
     </div>
