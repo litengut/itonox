@@ -22,6 +22,37 @@ export interface TextRun {
   decoration?: string;
 }
 
+export function renderInk(
+  strokes: readonly {
+    points: [number, number][];
+    width: number;
+    color: string;
+    opacity: number;
+    highlighter?: boolean;
+  }[],
+): Fragment {
+  let width = 0;
+  let height = 0;
+  let markup = "";
+  const round = (value: number) => Math.round(value * 100) / 100;
+  for (const stroke of strokes) {
+    if (!stroke.points.length) continue;
+    for (const [x, y] of stroke.points) {
+      width = Math.max(width, x + stroke.width / 2);
+      height = Math.max(height, y + stroke.width / 2);
+    }
+    const [first, ...rest] = stroke.points;
+    const d =
+      `M${round(first![0])} ${round(first![1])}` +
+      (rest.length
+        ? rest.map(([x, y]) => `L${round(x)} ${round(y)}`).join("")
+        : "l0 0");
+    const cap = stroke.highlighter ? "square" : "round";
+    markup += `<path d="${d}" fill="none" stroke="${xml(stroke.color)}" stroke-width="${round(stroke.width)}" stroke-linecap="${cap}" stroke-linejoin="${stroke.highlighter ? "bevel" : "round"}"${stroke.opacity < 1 ? ` opacity="${round(stroke.opacity)}"` : ""}/>`;
+  }
+  return { width: Math.max(1, width), height: Math.max(1, height), markup };
+}
+
 export function xml(text: string) {
   return text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").replace(
     /[&<>"']/g,

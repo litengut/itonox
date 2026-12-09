@@ -81,6 +81,50 @@ export const getSvgPathFromStroke = (points: number[][]): string => {
     .replace(TO_FIXED_PRECISION, "$1");
 };
 
+/**
+ * Replays the pen exactly, the way ink apps draw it: one round-capped
+ * capsule per segment. Every capsule winds the same way, so the default
+ * nonzero fill unions them into a line with round joins and caps.
+ * perfect-freehand would drop the start and end of short strokes and break
+ * up sharp turns, which distorts small handwriting.
+ */ //itonox
+const getCenterlineSvgPath = (element: ExcalidrawFreeDrawElement): string => {
+  const radius = (element.strokeWidth * 4.25) / 2;
+  const n = (value: number) => Math.round(value * 100) / 100;
+  const r = n(radius);
+  const [first] = element.points;
+  if (!first || !(radius > 0)) {
+    return "";
+  }
+  let path = "";
+  for (let index = 1; index < element.points.length; index++) {
+    const [x0, y0] = element.points[index - 1];
+    const [x1, y1] = element.points[index];
+    const length = Math.hypot(x1 - x0, y1 - y0);
+    if (length < 1e-6) {
+      continue;
+    }
+    const nx = (-(y1 - y0) / length) * radius;
+    const ny = ((x1 - x0) / length) * radius;
+    path +=
+      `M${n(x0 + nx)} ${n(y0 + ny)}L${n(x1 + nx)} ${n(y1 + ny)}` +
+      `A${r} ${r} 0 0 0 ${n(x1 - nx)} ${n(y1 - ny)}` +
+      `L${n(x0 - nx)} ${n(y0 - ny)}` +
+      `A${r} ${r} 0 0 0 ${n(x0 + nx)} ${n(y0 + ny)}Z`;
+  }
+  if (path) {
+    return path;
+  }
+  const [x, y] = first;
+  return (
+    `M${n(x + radius)} ${n(y)}A${r} ${r} 0 1 0 ${n(x - radius)} ${n(y)}` +
+    `A${r} ${r} 0 1 0 ${n(x + radius)} ${n(y)}Z`
+  );
+};
+
 export const getFreeDrawSvgPath = (
   element: ExcalidrawFreeDrawElement,
-): string => getSvgPathFromStroke(getFreedrawOutlinePoints(element));
+): string =>
+  element.customData?.strokeOptions?.centerline //itonox
+    ? getCenterlineSvgPath(element)
+    : getSvgPathFromStroke(getFreedrawOutlinePoints(element));
