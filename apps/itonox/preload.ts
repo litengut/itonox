@@ -16,6 +16,7 @@ const bridge: ItonoxBridge = {
   configureGit: (settings) => ipcRenderer.invoke("git:configure", settings),
   syncGit: () => ipcRenderer.invoke("git:sync"),
   publishDrawing: (path, png) => ipcRenderer.invoke("onenote:publish", path, png),
+  exportPdf: (request) => ipcRenderer.invoke("pdf:export", request),
   oneNote: {
     getState: () => ipcRenderer.invoke("onenote:state"),
     saveConfig: (cfg) => ipcRenderer.invoke("onenote:save-config", cfg),

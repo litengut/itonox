@@ -468,6 +468,12 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
       },
       {
         group: "Canvas",
+        label: "Export canvas as PDF",
+        icon: ArrowDownToLine,
+        run: () => app.setPdfExportOpen(true),
+      },
+      {
+        group: "Canvas",
         label: "Export canvas as SVG",
         icon: ArrowDownToLine,
         run: () => void app.exportNote(true),

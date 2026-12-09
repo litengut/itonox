@@ -90,7 +90,7 @@ const shortcutMap: Record<ShortcutName, string[]> = {
   saveScene: [getShortcutKey("CtrlOrCmd+S")],
   loadScene: [getShortcutKey("CtrlOrCmd+O")],
   clearCanvas: [getShortcutKey("CtrlOrCmd+Delete")],
-  imageExport: [getShortcutKey("CtrlOrCmd+Shift+E")],
+  imageExport: [getShortcutKey("CtrlOrCmd+Alt+E")],
   commandPalette: [
     getShortcutKey("CtrlOrCmd+/"),
     getShortcutKey("CtrlOrCmd+Shift+P"),

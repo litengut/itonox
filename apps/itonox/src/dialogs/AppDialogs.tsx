@@ -28,6 +28,7 @@ import {
   fieldLabel,
 } from "../ui/styles";
 import { OneNoteExportDialog } from "./OneNoteExportDialog";
+import { PdfExportDialog } from "./PdfExportDialog";
 import { TagCustomizeDialog } from "./TagCustomizeDialog";
 
 /** Strips Electron's "Error invoking remote method" wrapper. */
@@ -47,6 +48,7 @@ export function AppDialogs() {
       <GitDialog />
       <DeleteOneNoteDialog />
       <OneNoteExportDialog />
+      <PdfExportDialog />
       <TagCustomizeDialog />
     </>
   );

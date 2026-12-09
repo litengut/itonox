@@ -247,7 +247,7 @@ exports[`<Excalidraw/> > Test UIOptions prop > Test canvasActions > should rende
       <div
         class="dropdown-menu-item__shortcut"
       >
-        Ctrl+Shift+E
+        Ctrl+Alt+E
       </div>
     </button>
     <button

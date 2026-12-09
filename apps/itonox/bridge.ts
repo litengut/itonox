@@ -8,6 +8,16 @@ import type { DataTagSetting } from "./src/tags/dataTags";
 import type { TagGroup } from "./src/tags/tagGroups";
 
 export type GitSettings = { remote: string; branch: string };
+export type PdfExportRequest = {
+  html: string;
+  filename: string;
+  pageWidth: number;
+  pageHeight: number;
+  openAfterExport: boolean;
+};
+export type PdfExportResult =
+  | { canceled: true }
+  | { canceled: false; filePath: string };
 export type NoteChanges = { upserts: Note[]; removed: string[] };
 export type TagsConfig = {
   categories: Category[];
@@ -64,6 +74,7 @@ export interface ItonoxBridge {
     sectionPath: string,
     png: ArrayBuffer,
   ) => Promise<{ name: string; href: string }>;
+  exportPdf: (request: PdfExportRequest) => Promise<PdfExportResult>;
   oneNote: OneNoteBridge;
   agent: (
     request: AgentRequest,

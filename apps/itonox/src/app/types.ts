@@ -1,3 +1,4 @@
+import type { PDFExportSettings } from "@itonox/pdf/export";
 import type { OneNoteOpenTarget } from "../../onenote/links";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type {
@@ -397,6 +398,14 @@ export type AppStore = {
   openInOneNote: (target: OneNoteOpenTarget) => Promise<void>;
   oneNoteExportOpen: Accessor<boolean>;
   setOneNoteExportOpen: (open: boolean) => void;
+  pdfExportOpen: Accessor<boolean>;
+  setPdfExportOpen: (open: boolean) => void;
+  exportCanvasToPdf: (
+    options: PDFExportSettings & {
+      theme: "light" | "dark";
+      selectedOnly: boolean;
+    },
+  ) => ReturnType<Window["itonox"]["exportPdf"]>;
   /** Publishes the open canvas as an image to a SharePoint section copy. */
   exportDrawingToOneNote: (
     sectionPath: string,

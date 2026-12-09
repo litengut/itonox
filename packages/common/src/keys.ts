@@ -19,6 +19,7 @@ export const CODES = {
   SLASH: "Slash",
   C: "KeyC",
   D: "KeyD",
+  E: "KeyE",
   H: "KeyH",
   V: "KeyV",
   Z: "KeyZ",

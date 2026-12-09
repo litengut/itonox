@@ -7,6 +7,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { publishDrawing } from "./onenote";
 import { registerOneNoteIpc } from "./onenote/service";
+import { exportHtmlToPdf } from "./pdfExport";
 import { loadWindowState, trackWindowState } from "./windowState";
 
 protocol.registerSchemesAsPrivileged([
@@ -121,6 +122,11 @@ ipcMain.handle("git:sync", () => queue(library.sync));
 ipcMain.handle("onenote:publish", (_, sectionPath, png) =>
   publishDrawing(sectionPath, png),
 );
+ipcMain.handle(
+  "pdf:export",
+  (event, request: Parameters<ItonoxBridge["exportPdf"]>[0]) =>
+    exportHtmlToPdf(BrowserWindow.fromWebContents(event.sender), request),
+);
 registerOneNoteIpc(ipcMain, libraryUserData);
 
 const agentRuns = new Map<number, AbortController>();
@@ -214,7 +220,7 @@ function open() {
       primary &&
         !input.alt &&
         ((!input.shift && input.code === "KeyW") ||
-          (input.shift && input.code === "KeyR")),
+          (input.shift && (input.code === "KeyR" || input.code === "KeyE"))),
     );
   });
   // Block navigation away from the app, but let Vite's dev client reload the

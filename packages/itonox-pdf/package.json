@@ -3,7 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": "./index.ts",
+  "exports": {
+    ".": "./index.ts",
+    "./export": "./export.ts"
+  },
   "dependencies": {
     "pdfjs-dist": "4.10.38"
   }

@@ -173,7 +173,7 @@ export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
     label: "Collapse / expand sidebar",
     category: "Workspace",
     defaultKeys: ["Mod+Shift+E"],
-    when: "Outside Excalidraw",
+    when: "Global",
     rebindable: true,
   },
   {

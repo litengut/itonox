@@ -5591,8 +5591,10 @@ class App extends React.Component<AppProps, AppState> {
         });
         return;
       } else if (
-        event.key.toLowerCase() === KEYS.E &&
-        event.shiftKey &&
+        event.code === CODES.E &&
+        event.altKey &&
+        !event.shiftKey &&
+        !event.getModifierState("AltGraph") &&
         event[KEYS.CTRL_OR_CMD]
       ) {
         event.preventDefault();

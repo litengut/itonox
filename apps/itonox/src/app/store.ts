@@ -1,4 +1,11 @@
 import {
+  buildPdfDocumentHtml,
+  resolvePaperColor,
+  resolvePdfLayout,
+  type PDFExportSettings,
+} from "@itonox/pdf/export";
+import { applyDarkModeFilter } from "@excalidraw/common";
+import {
   CaptureUpdateAction,
 } from "@excalidraw/element";
 import { parseDataTagSettings, type DataTagSetting } from "../tags/dataTags";
@@ -219,6 +226,7 @@ export function createAppStore(): AppStore {
   const [settingsAutoSync, setSettingsAutoSync] = createSignal(false);
   const [libraryMode, setLibraryMode] = createSignal<LibraryMode>("closed");
   const [oneNoteExportOpen, setOneNoteExportOpen] = createSignal(false);
+  const [pdfExportOpen, setPdfExportOpen] = createSignal(false);
   const [deleteOneNoteTarget, setDeleteOneNoteTarget] =
     createSignal<Note | null>(null);
   const [copiedTag, setCopiedTag] = createSignal<Category | null>(null);
@@ -354,6 +362,7 @@ export function createAppStore(): AppStore {
     settingsSection: [settingsSection, setSettingsSection],
     libraryMode: [libraryMode, setLibraryMode],
     oneNoteExportOpen: [oneNoteExportOpen, setOneNoteExportOpen],
+    pdfExportOpen: [pdfExportOpen, setPdfExportOpen],
     editingTag: [editingTag, setEditingTag],
   } as const;
   const restoreSession = () => {
@@ -743,13 +752,26 @@ export function createAppStore(): AppStore {
     setSidebarModeSignal(mode);
     writePreference(sidebarModeKey, mode, "itonox-sidebar-mode");
   };
-  const toggleSidebar = () =>
-    setSidebarMode(sidebarMode() === "compact" ? "expanded" : "compact");
+  const toggleSidebar = () => {
+    if (sidebarMode() === "compact") {
+      setSidebarMode("expanded");
+      if (sidebarCollapsed()) setSidebarCollapsed(false);
+    } else {
+      setSidebarMode("compact");
+    }
+  };
   const setSidebarCollapsed = (collapsed: boolean) => {
     setSidebarCollapsedSignal(collapsed);
     writePreference(sidebarCollapsedKey, collapsed, "itonox-sidebar-collapsed");
   };
-  const toggleSidebarCollapsed = () => setSidebarCollapsed(!sidebarCollapsed());
+  const toggleSidebarCollapsed = () => {
+    if (sidebarMode() === "compact") {
+      setSidebarMode("expanded");
+      setSidebarCollapsed(false);
+      return;
+    }
+    setSidebarCollapsed(!sidebarCollapsed());
+  };
   const setCollapsedStyle = (style: SidebarCollapsedStyle) => {
     setCollapsedStyleSignal(style);
     writePreference(
@@ -1481,6 +1503,76 @@ export function createAppStore(): AppStore {
     return window.itonox.publishDrawing(sectionPath, await png.arrayBuffer());
   }
 
+  async function exportCanvasToPdf(
+    options: PDFExportSettings & {
+      theme: "light" | "dark";
+      selectedOnly: boolean;
+    },
+  ) {
+    flushCanvasChanges();
+    const note = notesNow.find((item) => item.id === activeNow());
+    if (note?.kind !== "canvas") throw new Error("Open a canvas to export.");
+    const allElements = (apiNow?.getSceneElements() ?? note.elements).filter(
+      (element) => !element.isDeleted,
+    );
+    const selectedIds = apiNow?.getAppState().selectedElementIds ?? {};
+    const elements = options.selectedOnly
+      ? allElements.filter((element) => selectedIds[element.id])
+      : allElements;
+    if (!elements.length)
+      throw new Error(
+        options.selectedOnly
+          ? "Select at least one element to export."
+          : "Add something to the canvas before exporting.",
+      );
+    const files = apiNow?.getFiles() ?? note.files;
+    const sceneBackground =
+      apiNow?.getAppState().viewBackgroundColor ?? "#ffffff";
+
+    const svg = await exportToSvg({
+      elements,
+      files,
+      exportPadding: options.padding,
+      appState: {
+        exportBackground: !options.transparent,
+        exportWithDarkMode: options.theme === "dark",
+        viewBackgroundColor: sceneBackground,
+      },
+    });
+
+    const svgWidth = parseFloat(svg.getAttribute("width") || "0");
+    const svgHeight = parseFloat(svg.getAttribute("height") || "0");
+    const layout = resolvePdfLayout(svgWidth, svgHeight, options);
+    const effectiveSceneBackground =
+      options.theme === "dark"
+        ? applyDarkModeFilter(sceneBackground)
+        : sceneBackground;
+    const backgroundColor = resolvePaperColor(
+      options.paperColor,
+      options.customPaperColor,
+      options.theme,
+      effectiveSceneBackground,
+    );
+
+    const { html, pageWidth, pageHeight } = buildPdfDocumentHtml({
+      svg,
+      pageDimensions: layout.pageDimensions,
+      margin: layout.margin,
+      scale: layout.scale,
+      alignment: options.alignment,
+      backgroundColor,
+    });
+
+    const filename = `${note.title.replace(/[\\/:*?"<>|]/g, "-") || "canvas"}.pdf`;
+    return window.itonox.exportPdf({
+      html,
+      filename,
+      pageWidth,
+      pageHeight,
+      openAfterExport: options.openAfterExport,
+    });
+  }
+
   // ----------------------------------------------------------- import/export
   async function exportNote(svg = false) {
     flushCanvasChanges();
@@ -2183,6 +2275,9 @@ export function createAppStore(): AppStore {
     openInOneNote,
     oneNoteExportOpen,
     setOneNoteExportOpen,
+    pdfExportOpen,
+    setPdfExportOpen,
+    exportCanvasToPdf,
     exportDrawingToOneNote,
     deleteOneNoteTarget,
     closeDeleteOneNote: () => setDeleteOneNoteTarget(null),

@@ -10,7 +10,7 @@ import type { AppStore } from "./types";
  * Install the app's keyboard shortcuts on the window (capture phase, so they
  * win over Excalidraw and the inputs). Returns the cleanup.
  */
-const canvasCombos = new Set(["Mod+[", "Mod+]", "Mod+Shift+E"]);
+const canvasCombos = new Set(["Mod+[", "Mod+]"]);
 
 const inCanvas = (event: KeyboardEvent) =>
   event.target instanceof Element && !!event.target.closest(".excalidraw");
@@ -21,6 +21,7 @@ export function installShortcuts(app: AppStore): () => void {
       app.form() ||
       app.gitForm() ||
       app.oneNoteExportOpen() ||
+      app.pdfExportOpen() ||
       app.deleteOneNoteTarget() ||
       app.editingTag() ||
       document.querySelector('[role="dialog"][aria-modal="true"]:not(.palette)')
@@ -34,7 +35,7 @@ export function installShortcuts(app: AppStore): () => void {
 
     const combo = eventToKeyCombo(event);
     if (combo) {
-      // Leave Excalidraw its own keys (⌘[ / ⌘] reorder, ⌘⇧E exports).
+      // Leave Excalidraw its own keys (⌘[ / ⌘] reorder).
       if (canvasCombos.has(combo) && inCanvas(event)) return;
 
       const overrides = app.keybindings();
@@ -78,6 +79,13 @@ export function installShortcuts(app: AppStore): () => void {
           event.stopImmediatePropagation();
           if (event.repeat) return;
           app.toggleSidebar();
+          return;
+        }
+        if (matched.id === "toggle-sidebar") {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          if (event.repeat) return;
+          app.toggleSidebarCollapsed();
           return;
         }
         const cmd = app.commands().find((c) => c.id === matched.id);
