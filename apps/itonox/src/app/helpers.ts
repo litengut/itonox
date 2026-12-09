@@ -24,6 +24,7 @@ export const sidebarModeKey = "sidebarMode";
 export const sidebarWidthKey = "sidebarWidth";
 export const sidebarCollapsedKey = "sidebarCollapsed";
 export const sidebarCollapsedStyleKey = "sidebarCollapsedStyle";
+export const tabLayoutKey = "tabLayout";
 
 export const minSidebarWidth = 200;
 export const maxSidebarWidth = 420;

@@ -111,6 +111,12 @@ export type SidebarMode = "expanded" | "compact";
 /** What collapsing the sidebar leaves behind: an icon rail or nothing. */
 export type SidebarCollapsedStyle = "rail" | "hidden";
 
+/**
+ * Where open tabs live: in the sidebar under the tags ("vertical"), or as a
+ * browser-style strip above the content with only tags in the sidebar.
+ */
+export type TabLayout = "vertical" | "horizontal";
+
 export type SettingsSection =
   | "all"
   | "appearance"
@@ -247,6 +253,9 @@ export type AppStore = {
   collapsedStyle: Accessor<SidebarCollapsedStyle>;
   setCollapsedStyle: (style: SidebarCollapsedStyle) => void;
   toggleCollapsedStyle: () => void;
+  tabLayout: Accessor<TabLayout>;
+  setTabLayout: (layout: TabLayout) => void;
+  toggleTabLayout: () => void;
   sidebarWidth: Accessor<number>;
   setSidebarWidth: (width: number) => void;
   libraryMode: Accessor<LibraryMode>;

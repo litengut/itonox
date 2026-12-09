@@ -127,7 +127,7 @@ export function SpacePage(props: { space: Space; current: boolean }) {
       <div class="page-scroll scroll-on-move" ref={scroller}>
         <button
           type="button"
-          class="row"
+          class="row all-notes-row"
           data-active={activeId() === null ? "" : undefined}
           aria-current={activeId() === null ? "page" : undefined}
           aria-keyshortcuts="Meta+O Control+O"

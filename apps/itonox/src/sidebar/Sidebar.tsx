@@ -28,11 +28,7 @@ import { SearchBox } from "./SearchBox";
 import { SidebarMenu } from "./SidebarMenu";
 import { SpacePage } from "./SpacePage";
 import { SpaceSwitcher } from "./SpaceSwitcher";
-import {
-  contextTargetOf,
-  createSidebarState,
-  SidebarContext,
-} from "./state";
+import { contextTargetOf, type SidebarState } from "./state";
 import {
   setScrollTint,
   setSpaceTint,
@@ -108,10 +104,14 @@ function NavButtons(props: { collapsed?: boolean }) {
   );
 }
 
-/** The Zen sidebar: search, essentials, one page per space, space switcher. */
-export function Sidebar() {
+/**
+ * The Zen sidebar: search, essentials, one page per space, space switcher.
+ * `state` comes from the shell, which provides it as SidebarContext so the
+ * horizontal tab strip shares the sidebar's drag and drop.
+ */
+export function Sidebar(props: { state: SidebarState }) {
   const app = useApp();
-  const state = createSidebarState();
+  const state = props.state;
   const menu = createMenuController();
   /** Out of the columns and floating over the content on hover (Zen's compact mode). */
   const floating = () =>
@@ -661,7 +661,7 @@ export function Sidebar() {
   });
 
   return (
-    <SidebarContext value={state}>
+    <>
       <Show when={floating()}>
         <div
           class="hot-zone"
@@ -848,6 +848,6 @@ export function Sidebar() {
         onReturnToSpace={scrollToActiveSpace}
         onSwipeWheel={onLibraryWheel}
       />
-    </SidebarContext>
+    </>
   );
 }

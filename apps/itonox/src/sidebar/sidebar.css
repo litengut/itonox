@@ -1758,3 +1758,10 @@ html[data-resizing] * {
 .sidebar[data-collapsed] .switcher-item[data-insert="after"]::after {
   bottom: -2px;
 }
+
+/* Tabs on top: the space page keeps its open tabs mounted, just not shown;
+   the strip above the content shows them (and All notes). */
+.shell[data-tabs="horizontal"] .page .tabs-area,
+.shell[data-tabs="horizontal"] .page .all-notes-row {
+  display: none;
+}
