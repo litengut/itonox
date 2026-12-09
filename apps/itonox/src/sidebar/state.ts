@@ -1,3 +1,4 @@
+import { isSameDay } from "date-fns";
 import { createContext, createMemo, createSignal, useContext } from "solid-js";
 import type { OneNoteSectionTarget } from "../../onenote/types";
 import { useApp } from "../app/context";
@@ -16,6 +17,7 @@ import {
   saveTreeOpen,
   structuralTags,
   type BranchLook,
+  type FolderOverrides,
   type IndexedNote,
 } from "./model";
 
@@ -78,15 +80,51 @@ export function createSidebarState() {
   let searchInput: HTMLInputElement | undefined;
 
   // ------------------------------------------------------------- notes
-  const indexed = createMemo<IndexedNote[]>(() => {
+  let lastOpenedBucket = -1;
+  let lastToday = "";
+  const sameTags = (a?: readonly string[], b?: readonly string[]) => {
+    if (a === b) return true;
+    const len = a?.length ?? 0;
+    if (len !== (b?.length ?? 0)) return false;
+    for (let i = 0; i < len; i++) if (a![i] !== b![i]) return false;
+    return true;
+  };
+  const sameSidebarMeta = (a: Note, b: Note) =>
+    a === b ||
+    (a.id === b.id &&
+      a.title === b.title &&
+      a.kind === b.kind &&
+      a.creationDate === b.creationDate &&
+      a.oneNote === b.oneNote &&
+      sameTags(a.tags, b.tags) &&
+      sameTags(a.ai?.tags, b.ai?.tags) &&
+      isSameDay(a.updated, b.updated));
+
+  const indexed = createMemo<IndexedNote[]>((prev) => {
     // Time tags depend on when notes were opened (bucket) and on today's date.
-    app.openedBucket();
-    app.today();
+    const bucket = app.openedBucket();
+    const day = app.today();
     const sorted = [...app.notes()].sort((a, b) => b.updated - a.updated);
+    if (
+      prev &&
+      bucket === lastOpenedBucket &&
+      day === lastToday &&
+      prev.length === sorted.length &&
+      prev.every((entry, i) => sameSidebarMeta(entry.item, sorted[i]!))
+    ) {
+      return prev;
+    }
+    lastOpenedBucket = bucket;
+    lastToday = day;
     const structure = structuralTags(sorted);
     return sorted.map((item, index) => {
       const order = [...new Set(noteTags(item).map(normalizeTag))];
-      return { item, structure: structure(index, order), tags: new Set(order) };
+      return {
+        item,
+        order,
+        structure: structure(index, order),
+        tags: new Set(order),
+      };
     });
   });
 
@@ -173,7 +211,26 @@ export function createSidebarState() {
 
   // OneNote is just the recursive query `onenote`, plus names, icons and
   // upload targets from the synced pages (see oneNoteLooks).
-  const oneNote = createMemo(() => queryTree(indexed(), oneNoteRootKey));
+  const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) => {
+    if (a.size !== b.size) return false;
+    for (const item of a) if (!b.has(item)) return false;
+    return true;
+  };
+  const folders = createMemo<FolderOverrides>((prev) => {
+    const always = new Set<string>();
+    const never = new Set<string>();
+    for (const { tag, folder } of app.categories()) {
+      if (folder === true) always.add(normalizeTag(tag));
+      if (folder === false) never.add(normalizeTag(tag));
+    }
+    if (prev && sameSet(prev.always, always) && sameSet(prev.never, never)) {
+      return prev;
+    }
+    return { always, never };
+  });
+  const oneNote = createMemo(() =>
+    queryTree(indexed(), oneNoteRootKey, folders()),
+  );
   const oneNoteLook = createMemo(() => oneNoteLooks(oneNote().tree));
   const oneNoteSections = createMemo(() => {
     const map = new Map<string, OneNoteSectionTarget>();
@@ -250,6 +307,7 @@ export function createSidebarState() {
     insertTag,
     combineSaved,
     saveQuery,
+    folders,
     oneNote,
     oneNoteSections,
     tagLook,

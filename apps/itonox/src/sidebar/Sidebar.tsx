@@ -36,10 +36,13 @@ import {
   swipeOffset,
   swipeProgress,
   swipeVelocity,
-  blendTint,
   type WheelSample,
 } from "./swipe";
-import { setWindowTint, themeTint } from "./tint";
+import {
+  setSwipeTintCrossfade,
+  settleSwipeTint,
+  themeTint,
+} from "./tint";
 import "./sidebar.css";
 
 const minWidth = 200;
@@ -136,6 +139,7 @@ export function Sidebar() {
 
   let aside!: HTMLElement;
   let viewport!: HTMLDivElement;
+  let strip!: HTMLDivElement;
 
   // ----------------------------------------------------- compact peek
   const [peek, setPeek] = createSignal(false);
@@ -270,7 +274,6 @@ export function Sidebar() {
   }
 
   // ------------------------------------------------- swipe between spaces
-  const [offset, setOffset] = createSignal(0);
   const [phase, setPhase] = createSignal<Phase>("idle");
   const [settleKind, setSettleKind] = createSignal<"snap" | "back">("snap");
   const activeIndex = createMemo(() =>
@@ -280,13 +283,22 @@ export function Sidebar() {
     ),
   );
 
+  // Keep the strip aligned with the active space when not dragging/settling.
+  createEffect(
+    () => activeIndex(),
+    (idx) => {
+      if (strip && phase() === "idle") {
+        strip.style.transform = `translate3d(calc(${-idx} * 100%), 0, 0)`;
+      }
+    },
+  );
+
   let gesture = false;
   let gestureWidth = 0;
   let gestureIndex = 0;
   let raw = 0;
   let peak = 0;
   let dragOffset = 0;
-  let dragRaf = 0;
   let samples: WheelSample[] = [];
   let idleTimer = 0;
   let settleTimer = 0;
@@ -294,64 +306,64 @@ export function Sidebar() {
 
   function applyDragTint(currentOffset: number, width: number, index: number) {
     const spaces = app.spaces();
-    const current = spaces[index];
-    if (!current) return;
-    const neighbor = spaces[index + (currentOffset > 0 ? -1 : 1)];
-    const here = themeTint(current.theme);
-    setWindowTint(
-      neighbor && currentOffset !== 0
-        ? blendTint(
-            here,
-            themeTint(neighbor.theme),
-            swipeProgress(currentOffset, width),
-          )
-        : here,
+    const neighbor =
+      currentOffset === 0
+        ? undefined
+        : spaces[index + (currentOffset > 0 ? -1 : 1)];
+    setSwipeTintCrossfade(
+      neighbor ? themeTint(neighbor.theme) : null,
+      swipeProgress(currentOffset, width),
     );
-  }
-
-  function flushDragFrame() {
-    dragRaf = 0;
-    if (!gesture) return;
-    setOffset(dragOffset);
-    applyDragTint(dragOffset, gestureWidth, gestureIndex);
   }
 
   function finishGesture() {
     if (!gesture) return;
     gesture = false;
     window.clearTimeout(idleTimer);
-    if (dragRaf) {
-      window.cancelAnimationFrame(dragRaf);
-      dragRaf = 0;
-    }
-    delete document.documentElement.dataset.swiping;
     const spaces = app.spaces();
     const index = activeIndex();
     const width = gestureWidth || viewport.clientWidth;
     const delta = settleTarget(dragOffset, peak, index, spaces.length, width);
     const now = performance.now();
-    setPhase("settle");
     if (delta) {
       const target = spaces[index + delta]!;
+      const targetIndex = index + delta;
+      // Switch the workspace immediately on release, keep the strip at the
+      // exact pixel position where the fingers left it, then smoothly glide
+      // from that half-dragged position to the full target position.
+      strip.dataset.phase = "handoff";
+      strip.dataset.settle = "snap";
+      setPhase("handoff");
       setSettleKind("snap");
-      setOffset(-delta * width);
-      setWindowTint(themeTint(target.theme));
-      lockUntil = now + 480;
+      const currentPx = -index * width + dragOffset;
+      strip.style.transform = `translate3d(${currentPx}px, 0, 0)`;
+      settleSwipeTint(themeTint(target.theme), 240);
+      app.switchSpace(target.id);
+      // Commit the handoff position with transition:none before enabling settle.
+      void strip.offsetWidth;
+      strip.dataset.phase = "settle";
+      setPhase("settle");
+      strip.style.transform = `translate3d(${-targetIndex * width}px, 0, 0)`;
+      lockUntil = now + 260;
       settleTimer = window.setTimeout(() => {
-        // Hand the position over to the new active space without a jump.
-        setPhase("handoff");
-        setOffset(0);
-        app.switchSpace(target.id);
-        requestAnimationFrame(() =>
-          requestAnimationFrame(() => setPhase("idle")),
-        );
-      }, 340);
+        strip.dataset.phase = "idle";
+        setPhase("idle");
+        strip.style.transform = `translate3d(calc(${-targetIndex} * 100%), 0, 0)`;
+      }, 250);
     } else {
+      strip.dataset.settle = "back";
+      strip.dataset.phase = "settle";
       setSettleKind("back");
-      setOffset(0);
-      setWindowTint(themeTint(app.activeSpace().theme));
-      lockUntil = now + 220;
-      settleTimer = window.setTimeout(() => setPhase("idle"), 420);
+      setPhase("settle");
+      void strip.offsetWidth;
+      strip.style.transform = `translate3d(${-index * width}px, 0, 0)`;
+      settleSwipeTint(themeTint(app.activeSpace().theme), 280);
+      lockUntil = now + 180;
+      settleTimer = window.setTimeout(() => {
+        strip.dataset.phase = "idle";
+        setPhase("idle");
+        strip.style.transform = `translate3d(calc(${-index} * 100%), 0, 0)`;
+      }, 290);
     }
   }
 
@@ -374,7 +386,7 @@ export function Sidebar() {
       peak = 0;
       dragOffset = 0;
       samples = [];
-      document.documentElement.dataset.swiping = "";
+      strip.dataset.phase = "drag";
       setPhase("drag");
     } else event.preventDefault();
 
@@ -386,14 +398,14 @@ export function Sidebar() {
     if (Math.abs(velocity) > Math.abs(peak)) peak = velocity;
 
     dragOffset = swipeOffset(raw, gestureIndex, app.spaces().length, width);
-    if (!dragRaf) dragRaf = window.requestAnimationFrame(flushDragFrame);
+    // Apply GPU transform + opacity directly in the wheel handler for 0-frame
+    // lag, 1:1 finger tracking without premature snapping.
+    strip.style.transform = `translate3d(${-gestureIndex * width + dragOffset}px, 0, 0)`;
+    applyDragTint(dragOffset, width, gestureIndex);
 
-    // The gesture ends when the wheel goes quiet or the momentum tail fades.
+    // Settle only once the fingers lift and wheel events stop arriving.
     window.clearTimeout(idleTimer);
-    idleTimer = window.setTimeout(
-      finishGesture,
-      Math.abs(event.deltaX) <= 2 && Math.abs(raw) > 0 ? 50 : 120,
-    );
+    idleTimer = window.setTimeout(finishGesture, 140);
   }
 
   // --------------------------------------------------------- listeners
@@ -424,8 +436,6 @@ export function Sidebar() {
       window.clearTimeout(rehoverTimer);
       window.clearTimeout(idleTimer);
       window.clearTimeout(settleTimer);
-      if (dragRaf) window.cancelAnimationFrame(dragRaf);
-      delete document.documentElement.dataset.swiping;
     };
   });
 
@@ -526,10 +536,10 @@ export function Sidebar() {
 
             <div class="viewport" ref={viewport}>
               <div
+                ref={strip}
                 class="strip"
                 data-phase={phase()}
                 data-settle={settleKind()}
-                style={`transform: translate3d(calc(${-activeIndex()} * 100% + ${offset()}px), 0, 0)`}
               >
                 <For each={app.spaces()} keyed={(space) => space.id}>
                   {(space) => (

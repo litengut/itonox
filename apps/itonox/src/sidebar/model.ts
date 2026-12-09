@@ -34,9 +34,21 @@ import type { SpaceIcon } from "../app/spaces";
 
 export type IndexedNote = {
   item: Note;
+  /** Normalized tags in the note's own order. */
+  order: readonly string[];
   /** Tags that may form tree branches, in the note's order (structuralTags). */
   structure: readonly string[];
   tags: ReadonlySet<string>;
+};
+
+/** Tags the user set to always or never be folders (the Folder tag option). */
+export type FolderOverrides = {
+  always: ReadonlySet<string>;
+  never: ReadonlySet<string>;
+};
+export const noOverrides: FolderOverrides = {
+  always: new Set(),
+  never: new Set(),
 };
 
 /** Lucide icons a space can use, by the names in `spaceIcons`. */
@@ -87,8 +99,15 @@ export function structuralTags(notes: readonly Note[]) {
 
 export const emptyTree: TagTree<Note> = { children: [], items: [] };
 
-/** Run a tag query and arrange its results as a tree of its own tags. */
-export function queryTree(indexed: readonly IndexedNote[], expression: string) {
+/**
+ * Run a tag query and arrange its results as a tree of its own tags. Tags set
+ * to "always" or "never" be folders override what the tree would infer.
+ */
+export function queryTree(
+  indexed: readonly IndexedNote[],
+  expression: string,
+  folders: FolderOverrides = noOverrides,
+) {
   const { match, terms } = parseTagQuery(expression);
   if (!match) return { results: [] as IndexedNote[], tree: emptyTree };
   const matched = indexed.map(({ tags }) => match(tags));
@@ -97,9 +116,18 @@ export function queryTree(indexed: readonly IndexedNote[], expression: string) {
   // never become folders in the tree.
   for (const tag of facets)
     if (isCreatedTag(tag) || isTimeTag(tag)) facets.delete(tag);
+  for (const tag of folders.never) facets.delete(tag);
+  for (const tag of folders.always) if (!terms.has(tag)) facets.add(tag);
   const results = indexed.filter((_, index) => matched[index]);
   const tree = buildTagTree(
-    results.map(({ item, structure }) => ({ item, tags: structure })),
+    results.map(({ item, order, structure }) => ({
+      item,
+      tags: folders.always.size
+        ? order.filter(
+            (tag) => structure.includes(tag) || folders.always.has(tag),
+          )
+        : structure,
+    })),
     facets,
   );
   return { results, tree };

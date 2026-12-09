@@ -41,27 +41,27 @@ export function Essentials() {
           state.endDrag();
         }}
       >
-        <For each={app.essentials()}>
+        <For each={app.essentials()} keyed={(note) => note.id}>
           {(note) => (
             <button
               type="button"
               class="tile"
-              data-sidebar-note={note.id}
+              data-sidebar-note={note().id}
               data-essential=""
-              data-active={app.active() === note.id ? "" : undefined}
-              aria-current={app.active() === note.id ? "page" : undefined}
-              aria-label={note.title}
-              title={note.title}
+              data-active={app.active() === note().id ? "" : undefined}
+              aria-current={app.active() === note().id ? "page" : undefined}
+              aria-label={note().title}
+              title={note().title}
               draggable="true"
-              onClick={() => app.open(note.id)}
+              onClick={() => app.open(note().id)}
               onDragStart={(event) => {
-                event.dataTransfer?.setData(tabMime, note.id);
+                event.dataTransfer?.setData(tabMime, note().id);
                 if (event.dataTransfer) event.dataTransfer.effectAllowed = "copy";
-                state.setDraggedTab(note.id);
+                state.setDraggedTab(note().id);
               }}
               onDragEnd={() => state.endDrag()}
             >
-              <Icon icon={noteIcon(note)} size={17} />
+              <Icon icon={noteIcon(note())} size={17} />
             </button>
           )}
         </For>

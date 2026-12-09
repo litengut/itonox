@@ -30,9 +30,11 @@ const CANVAS_UI_OPTIONS: UIOptions = {
 };
 
 /**
- * Persistent Excalidraw island. Mounted once and reused across canvas notes so
- * switching spaces or notes never pays the cost of tearing down and recreating
- * the React tree and Excalidraw engine.
+ * One mounted Excalidraw instance, kept alive in the canvas pool so switching
+ * spaces or tabs is a pure visibility flip with zero React re-renders, zero
+ * toolbar teardown, and zero canvas redraws. Inactive slots are `inert` and
+ * blurred, and Excalidraw's own copy/cut/paste listeners guard on
+ * `document.activeElement` being inside the container.
  */
 export function CanvasIsland({
   note,

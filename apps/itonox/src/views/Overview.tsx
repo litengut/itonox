@@ -20,7 +20,7 @@ import {
   Upload,
   X,
 } from "lucide";
-import { For, Show } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 import { useApp } from "../app/context";
 import { isCardBodyClick } from "../cardClick";
 import {
@@ -63,7 +63,7 @@ function IconTip(props: { label: string; children: (p: Record<string, unknown>) 
 /** All notes: a calm grid of note cards with filter, tags and times. */
 export function Overview() {
   const app = useApp();
-  const hidden = () => new Set(app.hiddenOverviewTags());
+  const hidden = createMemo(() => new Set(app.hiddenOverviewTags()));
   const visibleCategories = () => app.categories();
   const toggleFilter = (query: string) =>
     app.setFilter(app.filter() === query ? "" : query);

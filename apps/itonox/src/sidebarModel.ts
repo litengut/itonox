@@ -85,6 +85,11 @@ export type Category = {
   color: TagColor;
   icon: TagIcon;
   automatic?: boolean;
+  /**
+   * Whether the tag can group notes into a folder in tree queries. Unset means
+   * automatic: the tree decides from how the tag overlaps with others.
+   */
+  folder?: boolean;
 };
 export const tagPalette: TagColor[] = tagHues.flatMap((hue) =>
   tagShades.map((shade): TagColor => `${hue}-${shade}`),

@@ -13,7 +13,7 @@ import type { GitSettings } from "../../bridge";
 import type { Space, SpacesState } from "./spaces";
 
 export type Appearance = "light" | "dark";
-export type TagAppearance = Partial<Pick<Category, "color" | "icon">>;
+export type TagAppearance = Partial<Pick<Category, "color" | "icon" | "folder">>;
 
 /** A text prompt dialog (rename, add tag, import PDF, confirmations). */
 export type Form = {

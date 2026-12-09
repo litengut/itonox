@@ -100,6 +100,25 @@ function remember(hash: string, blob: Blob) {
 
 let running = false;
 let idleHandle = 0;
+let pausedUntil = 0;
+let resumeTimer: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * Pause idle background thumbnail exports briefly while the user is actively
+ * drawing or switching workspaces so main-thread `exportToBlob` never stutters.
+ */
+export function pausePreviews(ms = 1200) {
+  pausedUntil = Math.max(pausedUntil, Date.now() + ms);
+  if (idleHandle) {
+    window.cancelIdleCallback?.(idleHandle);
+    idleHandle = 0;
+  }
+  clearTimeout(resumeTimer);
+  resumeTimer = setTimeout(() => {
+    resumeTimer = undefined;
+    schedule();
+  }, pausedUntil - Date.now());
+}
 
 function schedule() {
   if (running) return;
@@ -111,9 +130,23 @@ function schedule() {
     return;
   }
   if (!jobs.size || idleHandle) return;
+  const remaining = pausedUntil - Date.now();
+  if (remaining > 0) {
+    if (!resumeTimer) {
+      resumeTimer = setTimeout(() => {
+        resumeTimer = undefined;
+        schedule();
+      }, remaining);
+    }
+    return;
+  }
   idleHandle = window.requestIdleCallback(
     () => {
       idleHandle = 0;
+      if (Date.now() < pausedUntil) {
+        schedule();
+        return;
+      }
       const next = jobs.values().next().value;
       if (next && !running) void run(next);
     },

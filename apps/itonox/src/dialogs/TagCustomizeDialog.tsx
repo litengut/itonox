@@ -43,7 +43,7 @@ export function TagCustomizeDialog() {
             <DialogHeader>
               <DialogTitle>Customize tag</DialogTitle>
               <DialogDescription>
-                Choose a color and icon for {tag().tag}.
+                Choose how {tag().tag} looks and behaves.
               </DialogDescription>
             </DialogHeader>
             <TagColorPicker
@@ -67,6 +67,42 @@ export function TagCustomizeDialog() {
                   </Button>
                 )}
               </For>
+            </div>
+            <div class="tag-option">
+              <div>
+                <p class="tag-option-label">Folder</p>
+                <p class="tag-option-hint">
+                  Group notes with this tag into a folder in OneNote and tree queries.
+                </p>
+              </div>
+              <div class="tag-segment" role="group" aria-label="Folder">
+                <For
+                  each={[
+                    ["Auto", undefined],
+                    ["Always", true],
+                    ["Never", false],
+                  ] as const}
+                >
+                  {([label, folder]) => {
+                    const selected = () => tag().folder === folder;
+                    return (
+                      <Button
+                        variant={selected() ? "secondary" : "outline"}
+                        size="sm"
+                        aria-pressed={selected() ? "true" : "false"}
+                        title={
+                          folder === undefined
+                            ? "Become a folder when the tag splits notes cleanly"
+                            : undefined
+                        }
+                        onClick={() => app.setTagAppearance(tag().tag, { folder })}
+                      >
+                        {label}
+                      </Button>
+                    );
+                  }}
+                </For>
+              </div>
             </div>
             <DialogFooter>
               <Show when={!tag().automatic}>

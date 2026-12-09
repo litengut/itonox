@@ -59,8 +59,16 @@ export function SpacePage(props: { space: Space; current: boolean }) {
 
   const exists = (id: string) =>
     id === activityTabId || app.notesById().has(id);
-  const tabIds = createMemo(() => spaceTabIds(props.space).filter(exists));
-  const pinnedIds = createMemo(() => props.space.pinned.filter(exists));
+  const sameIds = (a: readonly string[] | undefined, b: readonly string[]) =>
+    !!a && a.length === b.length && a.every((id, i) => id === b[i]);
+  const tabIds = createMemo<string[]>((prev) => {
+    const next = spaceTabIds(props.space).filter(exists);
+    return sameIds(prev, next) ? prev! : next;
+  });
+  const pinnedIds = createMemo<string[]>((prev) => {
+    const next = props.space.pinned.filter(exists);
+    return sameIds(prev, next) ? prev! : next;
+  });
   const activeId = () => props.space.active;
 
   // Keep the scroll position stable when the open-tabs list grows or shrinks.
@@ -170,12 +178,12 @@ export function SpacePage(props: { space: Space; current: boolean }) {
             </div>
           </Show>
           <Show when={!state.railShown()}>
-            <For each={props.space.queries}>
+            <For each={props.space.queries} keyed={(query) => query.expression}>
               {(query) => (
                 <QueryFolder
-                  name={query.name}
-                  expression={query.expression}
-                  tree={query.tree}
+                  name={query().name}
+                  expression={query().expression}
+                  tree={query().tree}
                   saved
                   activeId={activeId()}
                 />

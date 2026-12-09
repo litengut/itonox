@@ -1,3 +1,28 @@
+.canvas-pool {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  contain: strict;
+}
+.canvas-slot {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 0;
+  contain: strict;
+  transform: translateZ(0);
+}
+.canvas-slot[data-active] {
+  opacity: 1;
+  pointer-events: auto;
+  z-index: 1;
+}
 .canvas-host {
   position: relative;
   flex: 1;
@@ -7,7 +32,7 @@
   border-radius: inherit;
   /* Clip Excalidraw's own layers to the card's rounded corners. */
   isolation: isolate;
-  contain: paint;
+  contain: strict;
 }
 .canvas-host > .excalidraw,
 .canvas-host .excalidraw-container,

@@ -11,7 +11,7 @@ import {
   TooltipTrigger,
 } from "@ui-sdk/solid/tooltip";
 import { Sparkles } from "lucide";
-import { Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { OneNoteConflictBanner } from "../../onenote/OneNoteUI";
 import { useApp } from "../app/context";
 import { Button } from "../ui/Button";
@@ -89,25 +89,72 @@ function MarkdownNote(props: { id: string }) {
   );
 }
 
-/** The open Markdown note: editor or preview. (Canvas notes use the persistent Canvas host in App.tsx.) */
-export function NoteView() {
+/**
+ * Pool of kept-alive Markdown notes: every space's active Markdown note stays
+ * mounted at all times so switching spaces never remounts the editor.
+ */
+export function NoteView(props: { active: boolean }) {
   const app = useApp();
-  return (
-    // Keyed on the note id: switching notes remounts the Markdown editor cleanly.
-    <Show when={app.activeNote()?.id} keyed>
-      {(id) => {
-        const note = () => app.notesById().get(id);
-        return (
-          <Show when={note()}>
-            {(current) => (
-              <div class="note-view">
-                <OneNoteConflictBanner note={current()} />
-                <MarkdownNote id={id} />
-              </div>
-            )}
-          </Show>
+  const [pool, setPool] = createSignal<string[]>([]);
+
+  const activeMarkdownId = createMemo(() => {
+    const note = app.activeNote();
+    return note?.kind === "markdown" ? note.id : undefined;
+  });
+
+  // Mount every space's active Markdown note immediately and keep them alive.
+  createEffect(
+    () => ({
+      ready: app.ready(),
+      spaces: app.spaces(),
+      byId: app.notesById(),
+      activeId: activeMarkdownId(),
+    }),
+    ({ ready, spaces, byId, activeId }) => {
+      if (!ready) return;
+      const needed: string[] = [];
+      for (const space of spaces) {
+        if (space.active && byId.get(space.active)?.kind === "markdown") {
+          needed.push(space.active);
+        }
+      }
+      if (activeId && !needed.includes(activeId)) needed.push(activeId);
+      setPool((current) => {
+        const live = current.filter(
+          (id) => byId.get(id)?.kind === "markdown" && needed.includes(id),
         );
-      }}
-    </Show>
+        const missing = needed.filter((id) => !live.includes(id));
+        if (!missing.length && live.length === current.length) return current;
+        return [...live, ...missing];
+      });
+    },
+  );
+
+  return (
+    <div class="markdown-pool">
+      <For each={pool()}>
+        {(id) => {
+          const note = () => app.notesById().get(id);
+          const isActive = () => props.active && activeMarkdownId() === id;
+          return (
+            <div
+              class="markdown-slot"
+              data-active={isActive() ? "" : undefined}
+              aria-hidden={isActive() ? undefined : "true"}
+              inert={!isActive()}
+            >
+              <Show when={note()}>
+                {(current) => (
+                  <div class="note-view">
+                    <OneNoteConflictBanner note={current()} />
+                    <MarkdownNote id={id} />
+                  </div>
+                )}
+              </Show>
+            </div>
+          );
+        }}
+      </For>
+    </div>
   );
 }

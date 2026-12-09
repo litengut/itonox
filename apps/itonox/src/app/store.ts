@@ -53,6 +53,7 @@ import {
   today,
 } from "../timeTags";
 import { loadModel, promptModels } from "../ui/models";
+import { pausePreviews } from "../views/previewCache";
 import { createToolHandler } from "./agentTools";
 import { buildCommands } from "./commands";
 import {
@@ -440,6 +441,7 @@ export function createAppStore(): AppStore {
   function switchSpace(id: string) {
     if (id === spacesNow.activeId || !spacesNow.spaces.some((s) => s.id === id))
       return;
+    pausePreviews(800);
     writeSpaces({ ...spacesNow, activeId: id }, false);
   }
 
@@ -580,10 +582,24 @@ export function createAppStore(): AppStore {
   };
 
   // ------------------------------------------------------------------- tags
-  const categories = createMemo(() => {
+  const sameCategory = (a: Category, b: Category) =>
+    a.tag === b.tag &&
+    a.color === b.color &&
+    a.icon === b.icon &&
+    a.automatic === b.automatic &&
+    a.folder === b.folder;
+  const categories = createMemo<Category[]>((prev) => {
     openedBucketSignal();
     today();
-    return sidebarTags(notes(), categoriesSignal());
+    const next = sidebarTags(notes(), categoriesSignal());
+    if (
+      prev &&
+      prev.length === next.length &&
+      prev.every((item, i) => sameCategory(item, next[i]!))
+    ) {
+      return prev;
+    }
+    return next;
   });
   const categoriesByName = createMemo(
     () => new Map(categories().map((item) => [normalizeTag(item.tag), item])),
@@ -593,7 +609,14 @@ export function createAppStore(): AppStore {
     setCategoriesSignal(next);
     writeStorage(categoryKey, JSON.stringify(next));
   }
-  const overviewResults = createMemo(() => {
+  const showingOverview = () =>
+    !settingsOpen() && !showingActivity() && !activeNote();
+  const overviewResults = createMemo<
+    { note: Note; match?: ExcalidrawElement }[]
+  >((prev) => {
+    // Pause re-searching and thumbnail exports while Overview is hidden (e.g.
+    // during canvas editing); keep the initial build so idle preloading works.
+    if (!showingOverview() && prev) return prev;
     openedBucketSignal();
     today();
     return searchNotes(notes(), filter());
@@ -856,6 +879,7 @@ export function createAppStore(): AppStore {
     files: BinaryFiles,
   ) {
     if (activeNow() !== noteId) return;
+    pausePreviews(1500);
     if (pendingCanvas && pendingCanvas.noteId !== noteId) {
       flushCanvasChanges();
     }

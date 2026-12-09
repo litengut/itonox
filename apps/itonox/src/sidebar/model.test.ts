@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 import type { Note } from "../notes";
 import { noteTags, normalizeTag } from "../tagQuery";
 import { walkTagTree } from "../tagTree";
-import { queryTree, structuralTags, type IndexedNote } from "./model";
+import {
+  queryTree,
+  structuralTags,
+  type FolderOverrides,
+  type IndexedNote,
+} from "./model";
 
 function note(id: string, tags: string[]): Note {
   return {
@@ -22,12 +27,16 @@ function index(notes: Note[]): IndexedNote[] {
   const structure = structuralTags(notes);
   return notes.map((item, i) => {
     const order = [...new Set(noteTags(item).map(normalizeTag))];
-    return { item, structure: structure(i, order), tags: new Set(order) };
+    return { item, order, structure: structure(i, order), tags: new Set(order) };
   });
 }
 
-function branchTags(notes: Note[], expression: string) {
-  const { tree } = queryTree(index(notes), expression);
+function branchTags(
+  notes: Note[],
+  expression: string,
+  folders?: FolderOverrides,
+) {
+  const { tree } = queryTree(index(notes), expression, folders);
   const tags: string[] = [];
   walkTagTree(tree.children, (node) => tags.push(node.tag));
   return tags;
@@ -46,5 +55,45 @@ describe("queryTree", () => {
     for (const tag of tags) {
       expect(tag).not.toMatch(/^(date|modified|opened):/);
     }
+  });
+
+  it("drops tags set to never be a folder out of the tree", () => {
+    const notes = [
+      note("a", ["onenote", "mun-ag-notizbuch", "physics", "kinematics"]),
+      note("b", ["personal"]),
+    ];
+    expect(branchTags(notes, "onenote")).toEqual([
+      "mun-ag-notizbuch",
+      "physics",
+      "kinematics",
+    ]);
+    expect(
+      branchTags(notes, "onenote", {
+        always: new Set(),
+        never: new Set(["physics"]),
+      }),
+    ).toEqual(["mun-ag-notizbuch", "kinematics"]);
+  });
+
+  it("forces tags set to always be a folder into the tree", () => {
+    const aiNote: Note = {
+      ...note("a", ["onenote", "school", "topic"]),
+      ai: {
+        fingerprint: "f",
+        terms: [],
+        summary: "",
+        description: "",
+        tags: ["topic"],
+        indexedAt: Date.now(),
+      },
+    };
+    const notes = [aiNote, note("b", ["other"])];
+    expect(branchTags(notes, "onenote")).not.toContain("topic");
+    expect(
+      branchTags(notes, "onenote", {
+        always: new Set(["topic"]),
+        never: new Set(),
+      }),
+    ).toContain("topic");
   });
 });

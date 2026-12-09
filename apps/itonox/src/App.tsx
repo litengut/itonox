@@ -145,38 +145,12 @@ function Shell() {
     !app.settingsOpen() &&
     !app.showingActivity() &&
     app.activeNote()?.kind === "canvas";
-  // All notes is built the first time it's shown and then kept, hidden while
-  // a note is open. Rebuilding hundreds of cards (and their drawing previews)
-  // on every space switch froze the window for a quarter of a second.
-  const [overviewMounted, setOverviewMounted] = createSignal(false);
-  createEffect(showingOverview, (showing) => {
-    if (showing) setOverviewMounted(true);
-  });
-  // Keep Excalidraw mounted once opened so switching spaces or tabs never
-  // pays the cost of unmounting and recreating the canvas engine.
-  const [canvasMounted, setCanvasMounted] = createSignal(false);
-  createEffect(showingCanvas, (showing) => {
-    if (showing) setCanvasMounted(true);
-  });
-  // Also build it in the background once the notes are loaded and the app is
-  // idle, so its drawing previews are generated before it's first opened.
-  createEffect(
-    () => app.ready(),
-    (ready) => {
-      if (!ready || overviewMounted()) return;
-      const handle = window.requestIdleCallback(() => setOverviewMounted(true), {
-        timeout: 5000,
-      });
-      return () => window.cancelIdleCallback(handle);
-    },
-  );
+  const showingMarkdown = () =>
+    !app.settingsOpen() &&
+    !app.showingActivity() &&
+    app.activeNote()?.kind === "markdown";
+  const showingActivity = () => !app.settingsOpen() && app.showingActivity();
 
-  createEffect(
-    () => app.appearance(),
-    (appearance) => {
-      document.documentElement.classList.toggle("dark", appearance === "dark");
-    },
-  );
   let tintInitialized = false;
   createEffect(
     () => app.activeSpace().theme,
@@ -188,12 +162,6 @@ function Shell() {
       } else {
         transitionSpaceTint(tint);
       }
-    },
-  );
-  createEffect(
-    () => app.activeNote()?.title,
-    (title) => {
-      document.title = [title, app.appTitle].filter(Boolean).join(" — ");
     },
   );
 
@@ -237,23 +205,32 @@ function Shell() {
       style={`--sidebar-w:${railed() ? railWidth : app.sidebarWidth()}px;--sidebar-full-w:${app.sidebarWidth()}px`}
     >
       <div class="window-tint live-tint" aria-hidden="true" />
+      <div class="window-tint window-tint-next live-tint" aria-hidden="true" />
       {/* Before the sidebar on purpose: Electron applies app regions in DOM
           order, so a drag region placed later would cover the no-drag
           sidebar buttons in the title bar. */}
       <div class="drag-strip" aria-hidden="true" />
       <div class="workbench" ref={workbench} inert={app.syncing()}>
-        <div class="sidebar-slot live-tint">
+        <div class="sidebar-slot">
           <Sidebar />
         </div>
         <main class="content">
           <div class="zen-card content-card">
-            <Show when={overviewMounted()}>
-              <div class="overview-host" hidden={!showingOverview()}>
+            <Show when={app.ready()}>
+              <div
+                class="overview-host"
+                data-active={showingOverview() ? "" : undefined}
+                aria-hidden={showingOverview() ? undefined : "true"}
+                inert={!showingOverview()}
+              >
                 <Overview />
               </div>
-            </Show>
-            <Show when={canvasMounted()}>
-              <div class="canvas-view-host" hidden={!showingCanvas()}>
+              <div
+                class="canvas-view-host"
+                data-active={showingCanvas() ? "" : undefined}
+                aria-hidden={showingCanvas() ? undefined : "true"}
+                inert={!showingCanvas()}
+              >
                 <Show when={app.activeNote()}>
                   {(note) =>
                     note().kind === "canvas" ? (
@@ -263,16 +240,21 @@ function Shell() {
                 </Show>
                 <Canvas active={showingCanvas()} />
               </div>
+              <div
+                class="markdown-view-host"
+                data-active={showingMarkdown() ? "" : undefined}
+                aria-hidden={showingMarkdown() ? undefined : "true"}
+                inert={!showingMarkdown()}
+              >
+                <NoteView active={showingMarkdown()} />
+              </div>
             </Show>
             <Switch>
               <Match when={app.settingsOpen()}>
                 <SettingsPage />
               </Match>
-              <Match when={app.showingActivity()}>
+              <Match when={showingActivity()}>
                 <ActivityPage />
-              </Match>
-              <Match when={app.activeNote()?.kind === "markdown"}>
-                <NoteView />
               </Match>
             </Switch>
             <StatusPill />

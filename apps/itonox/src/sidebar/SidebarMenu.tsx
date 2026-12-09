@@ -306,14 +306,14 @@ export function SidebarMenu(props: {
                     <Icon icon={ChevronRight} size={14} class="menu-chevron" />
                   </MenuSubTrigger>
                   <MenuSubContent>
-                    <For each={otherSpaces()}>
+                    <For each={otherSpaces()} keyed={(target) => target.id}>
                       {(target) => (
                         <MenuItem
-                          value={`move-${target.id}`}
-                          onSelect={() => app.moveTabToSpace(current().id, target.id)}
+                          value={`move-${target().id}`}
+                          onSelect={() => app.moveTabToSpace(current().id, target().id)}
                         >
-                          <MenuIcon icon={spaceIconNodes[target.icon]} />
-                          {target.name}
+                          <MenuIcon icon={spaceIconNodes[target().icon]} />
+                          {target().name}
                         </MenuItem>
                       )}
                     </For>

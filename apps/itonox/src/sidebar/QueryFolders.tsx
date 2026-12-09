@@ -102,19 +102,19 @@ export function TagTreeLevel(props: {
 }) {
   return (
     <>
-      <For each={props.tree.children}>
+      <For each={props.tree.children} keyed={(node) => node.key}>
         {(node) => (
           <TagTreeBranch
-            node={node}
+            node={node()}
             treeId={props.treeId}
             look={props.look}
             activeId={props.activeId}
           />
         )}
       </For>
-      <For each={props.tree.items}>
+      <For each={props.tree.items} keyed={(item) => item.id}>
         {(item) => (
-          <QueryResult item={item} selected={item.id === props.activeId} />
+          <QueryResult item={item()} selected={item().id === props.activeId} />
         )}
       </For>
     </>
@@ -188,7 +188,7 @@ export function QueryFolder(props: {
   const shown = () => {
     if (!open()) return { results: [], tree: emptyTree };
     return props.saved
-      ? queryTree(state.indexed(), props.expression)
+      ? queryTree(state.indexed(), props.expression, state.folders())
       : { results: state.results(), tree: undefined };
   };
   return (
@@ -208,9 +208,12 @@ export function QueryFolder(props: {
       <Show
         when={props.tree && props.saved}
         fallback={
-          <For each={shown().results}>
-            {({ item }) => (
-              <QueryResult item={item} selected={item.id === props.activeId} />
+          <For each={shown().results} keyed={({ item }) => item.id}>
+            {(entry) => (
+              <QueryResult
+                item={entry().item}
+                selected={entry().item.id === props.activeId}
+              />
             )}
           </For>
         }

@@ -57,15 +57,16 @@ export function CommandPalette() {
   let highlights!: HTMLDivElement;
 
   const query = () => app.paletteQuery();
-  const tags = createMemo(
-    () =>
-      new Map(
-        app.categories().map((category) => [tagSearchName(category.tag), category]),
-      ),
-  );
+  const tags = createMemo(() => {
+    if (!app.paletteOpen()) return new Map();
+    return new Map(
+      app.categories().map((category) => [tagSearchName(category.tag), category]),
+    );
+  });
 
   /** The query split into plain text and tag terms, for the highlight overlay. */
   const segments = createMemo<Segment[]>(() => {
+    if (!app.paletteOpen()) return [];
     const text = query();
     const known = tags();
     const result: Segment[] = [];
@@ -97,6 +98,7 @@ export function CommandPalette() {
   const searching = () => words().length > 0;
 
   const scope = createMemo(() => {
+    if (!app.paletteOpen()) return undefined;
     for (const command of app.commands()) {
       const rest = command.options && scopedQuery(query(), command.label);
       if (rest != null) return { command, query: rest };
@@ -107,7 +109,7 @@ export function CommandPalette() {
   const noteResults = createMemo(() => {
     if (!app.paletteOpen() || scope()) return [];
     // Time tags (opened:today, …) depend on these too.
-    app.lastOpened();
+    app.openedBucket();
     app.today();
     return searchNotes(app.notes(), query());
   });
@@ -115,6 +117,7 @@ export function CommandPalette() {
     searching() ? noteResults() : noteResults().slice(0, 4);
 
   const matches = createMemo(() => {
+    if (!app.paletteOpen()) return [];
     const current = scope();
     return current
       ? rankSearchItems(
@@ -126,6 +129,7 @@ export function CommandPalette() {
   });
 
   const sections = createMemo<Section[]>(() => {
+    if (!app.paletteOpen()) return [];
     const current = scope();
     if (current)
       return matches().length

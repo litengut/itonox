@@ -92,6 +92,7 @@ export function loadCategories(): Category[] {
         tag: entry.tag,
         color: loadTagColor(entry.color) ?? defaultTagColor(entry.tag),
         icon: loadTagIcon(entry.icon),
+        ...(typeof entry.folder === "boolean" && { folder: entry.folder }),
       };
     });
   } catch {

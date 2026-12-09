@@ -86,46 +86,46 @@ export function SearchBox() {
         when={state.draft() && (state.partial() || state.expectsOperand())}
       >
         <div class="chips" aria-label="Tag suggestions">
-          <For each={state.suggestions()}>
+          <For each={state.suggestions()} keyed={(category) => category.tag}>
             {(category) => (
                 <button
                   type="button"
                   class="chip"
-                  data-sidebar-tag={category.tag}
+                  data-sidebar-tag={category().tag}
                   data-drop-target={
-                    state.dropTarget() === `tag:${category.tag}` ? "" : undefined
+                    state.dropTarget() === `tag:${category().tag}` ? "" : undefined
                   }
-                  aria-label={`Use tag ${category.tag}`}
-                  title={category.tag}
+                  aria-label={`Use tag ${category().tag}`}
+                  title={category().tag}
                   // Keep the focus (and the caret) in the search field.
                   onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => state.insertTag(category.tag)}
+                  onClick={() => state.insertTag(category().tag)}
                   onDragOver={(event) => {
-                    if (category.automatic || !state.draggedTab() || !app.ready())
+                    if (category().automatic || !state.draggedTab() || !app.ready())
                       return;
                     event.preventDefault();
                     if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
-                    state.setDropTarget(`tag:${category.tag}`);
+                    state.setDropTarget(`tag:${category().tag}`);
                   }}
                   onDragLeave={(event) => state.leaveDropTarget(event)}
                   onDrop={(event) => {
                     const dragged = state.draggedTab();
-                    if (category.automatic || !dragged || !app.ready()) return;
+                    if (category().automatic || !dragged || !app.ready()) return;
                     event.preventDefault();
-                    app.tagNote(dragged, category.tag);
+                    app.tagNote(dragged, category().tag);
                     state.endDrag();
                   }}
                 >
                   <span
                     class={[
                       "tag-icon",
-                      tagColorClass(category.color),
-                      tagForeground(category.color),
+                      tagColorClass(category().color),
+                      tagForeground(category().color),
                     ]}
                   >
-                    <Icon icon={tagIcons[category.icon]} size={11} />
+                    <Icon icon={tagIcons[category().icon]} size={11} />
                   </span>
-                  <span class="chip-label">{category.tag}</span>
+                  <span class="chip-label">{category().tag}</span>
                 </button>
             )}
           </For>

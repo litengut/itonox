@@ -355,17 +355,32 @@ export function OneNoteSyncFooter() {
   }
 
   const activeOneNote = () => app.activeNote()?.oneNote;
+  const diffCountCache = new WeakMap<
+    readonly unknown[],
+    { baseline: unknown; count: number }
+  >();
   const unsyncedCount = createMemo(() => {
     const note = app.activeNote();
     app.oneNoteSyncVersion();
-    now();
     if (!note?.oneNote || note.kind !== "canvas") return 0;
+    const cached = diffCountCache.get(note.elements);
+    if (cached && cached.baseline === note.oneNote.baselineText) {
+      return cached.count;
+    }
     const diff = diffSceneForOneNote(
       note.oneNote.pageId,
-      app.getActiveScene().elements,
+      note.elements,
       note.oneNote.baselineText,
     );
-    return diff.textEdits.length + diff.newTextBoxes.length + diff.fallbackElementIds.length;
+    const count =
+      diff.textEdits.length +
+      diff.newTextBoxes.length +
+      diff.fallbackElementIds.length;
+    diffCountCache.set(note.elements, {
+      baseline: note.oneNote.baselineText,
+      count,
+    });
+    return count;
   });
   const hasUnsynced = () => {
     const link = activeOneNote();

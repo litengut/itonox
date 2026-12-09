@@ -16,11 +16,6 @@
   }
 }
 
-/* While a swipe drags the window tint, it must follow the fingers exactly. */
-html[data-swiping] body {
-  transition: none;
-}
-
 .workbench {
   display: grid;
   grid-template-columns: var(--sidebar-w, 248px) minmax(0, 1fr);
@@ -61,21 +56,84 @@ html[data-resizing] .workbench {
   min-height: 0;
 }
 .overview-host {
-  display: contents;
-}
-.overview-host[hidden] {
-  display: none;
-}
-.canvas-view-host {
+  position: absolute;
+  inset: 0;
   display: flex;
   flex-direction: column;
-  flex: 1;
-  height: 100%;
   min-height: 0;
   min-width: 0;
+  background: var(--surface);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 0;
+  contain: strict;
+  transform: translateZ(0);
 }
-.canvas-view-host[hidden] {
-  display: none;
+.overview-host[data-active] {
+  opacity: 1;
+  pointer-events: auto;
+  z-index: 2;
+}
+.canvas-view-host {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  background: var(--surface);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 0;
+  contain: strict;
+  transform: translateZ(0);
+}
+.canvas-view-host[data-active] {
+  opacity: 1;
+  pointer-events: auto;
+  z-index: 2;
+}
+.markdown-view-host {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  background: var(--surface);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 0;
+  contain: strict;
+  transform: translateZ(0);
+}
+.markdown-view-host[data-active] {
+  opacity: 1;
+  pointer-events: auto;
+  z-index: 2;
+}
+.markdown-pool {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  contain: strict;
+}
+.markdown-slot {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 0;
+  contain: strict;
+  transform: translateZ(0);
+}
+.markdown-slot[data-active] {
+  opacity: 1;
+  pointer-events: auto;
+  z-index: 1;
 }
 
 /* Claude, as a second floating card (Zen's split view). */
