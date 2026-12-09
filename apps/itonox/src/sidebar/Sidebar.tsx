@@ -120,11 +120,15 @@ export function Sidebar(props: { state: SidebarState }) {
   /** Collapsed to the narrow icon rail. */
   const railed = () => collapsed() && app.collapsedStyle() === "rail";
   const collapsed = () => app.sidebarCollapsed();
+  const libraryOpen = () => app.libraryMode() !== "closed";
+  const modeHoverable = () => floating() || railed();
   /**
    * Opens on hover: the hidden sidebar from the window edge, and the icon
    * rail, which widens to the full sidebar over the content (like Zen).
+   * Disabled while the Library drawer is open so hovering its left rail never
+   * pops the floating sidebar over it.
    */
-  const hoverable = () => floating() || railed();
+  const hoverable = () => modeHoverable() && !libraryOpen();
   /** Showing the narrow rail layout (not while hovered open). */
   const railShown = () => railed() && !peek();
   createEffect(railShown, (shown) => {
@@ -220,7 +224,7 @@ export function Sidebar(props: { state: SidebarState }) {
     (hidden) => window.itonox?.setWindowButtonsVisible?.(!hidden),
   );
 
-  createEffect(hoverable, (isFloating) => {
+  createEffect(modeHoverable, (isFloating) => {
     window.clearTimeout(hideTimer);
     window.clearTimeout(openTimer);
     window.clearTimeout(rehoverTimer);
@@ -228,9 +232,9 @@ export function Sidebar(props: { state: SidebarState }) {
     // Like Zen: turning compact mode on with the pointer still over the
     // sidebar (on the toggle button) lets it slide away, then brings it back
     // because it is hovered. It hides once the pointer leaves.
-    if (isFloating && pointerOverSidebar())
+    if (isFloating && !libraryOpen() && pointerOverSidebar())
       rehoverTimer = window.setTimeout(() => {
-        if (!hoverable() || !pointerOverSidebar()) return;
+        if (!modeHoverable() || libraryOpen() || !pointerOverSidebar()) return;
         pointerInside = true;
         showPeek();
       }, 280);
@@ -351,7 +355,7 @@ export function Sidebar(props: { state: SidebarState }) {
       swipeEls.space1.style.transform = `translate3d(${(-p * width).toFixed(2)}px, 0, 0)`;
     }
     if (swipeEls.content) {
-      swipeEls.content.style.transform = `translate3d(calc(${p.toFixed(4)} * (var(--library-target-w) - var(--sidebar-w, 248px))), 0, 0)`;
+      swipeEls.content.style.transform = `translate3d(calc(${p.toFixed(4)} * (var(--library-target-w) - var(--content-base-x, var(--sidebar-w, 248px)))), 0, 0)`;
     }
     if (swipeEls.drawer) {
       swipeEls.drawer.style.opacity = "1";
@@ -565,6 +569,21 @@ export function Sidebar(props: { state: SidebarState }) {
     },
   );
 
+  // Dismiss any open floating peek when entering the Library drawer so it
+  // doesn't stay stuck on top of the drawer just opened from a compact sidebar.
+  createEffect(
+    () => currentSlot() === 0,
+    (inLibrary) => {
+      if (!inLibrary) return;
+      window.clearTimeout(hideTimer);
+      window.clearTimeout(openTimer);
+      window.clearTimeout(rehoverTimer);
+      hidePending = false;
+      pointerInside = false;
+      setPeek(false);
+    },
+  );
+
   // Smoothly scroll the viewport when the active space changes via click,
   // keyboard shortcut, or adding/deleting a space.
   createEffect(
@@ -662,7 +681,7 @@ export function Sidebar(props: { state: SidebarState }) {
 
   return (
     <>
-      <Show when={floating()}>
+      <Show when={floating() && !libraryOpen()}>
         <div
           class="hot-zone"
           aria-hidden="true"

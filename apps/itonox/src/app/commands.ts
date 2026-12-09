@@ -43,9 +43,9 @@ import {
   X,
   type IconNode,
 } from "lucide";
-import { ctrlAltLabel } from "../ui/Kbd";
 import { parseTags } from "../notes";
 import { tagIcons } from "../sidebarModel";
+import { getEffectiveKeys, keyComboToLabel } from "./keybindings";
 import type { SpaceIcon } from "./spaces";
 import { type AppStore, type LayoutCommand } from "./types";
 
@@ -89,29 +89,36 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
   const autoIndex = app.autoIndex();
   const autoTag = app.autoTag();
   const showClaude = app.showClaude();
+  const overrides = app.keybindings();
   const getApi = () => app.canvasApi();
+  const keyLabel = (id: string) => {
+    const first = getEffectiveKeys(id, overrides)[0];
+    return first ? keyComboToLabel(first) : undefined;
+  };
 
   const commands: LayoutCommand[] = [
     {
+      id: "all-notes",
       group: "Quick actions",
       label: "All notes",
       icon: LayoutGrid,
-      shortcut: "O",
+      shortcutLabel: keyLabel("all-notes"),
       run: () => app.open(null),
     },
     {
+      id: "toggle-compact",
       group: "Workspace",
       label: "Toggle compact mode",
       icon: PanelLeft,
-      shortcut: "Shift+B",
-      shortcutLabel: ctrlAltLabel("C"),
+      shortcutLabel: keyLabel("toggle-compact"),
       run: app.toggleSidebar,
     },
     {
+      id: "toggle-sidebar",
       group: "Workspace",
       label: app.sidebarCollapsed() ? "Expand sidebar" : "Collapse sidebar",
       icon: PanelLeft,
-      shortcut: "Shift+E",
+      shortcutLabel: keyLabel("toggle-sidebar"),
       run: app.toggleSidebarCollapsed,
     },
     {
@@ -134,31 +141,35 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
       run: app.toggleTabLayout,
     },
     {
+      id: "add-tag",
       group: "Workspace",
       label: "Add tag",
       icon: Plus,
-      shortcut: "Shift+A",
+      shortcutLabel: keyLabel("add-tag"),
       run: app.addCategory,
     },
     {
+      id: "reopen-tab",
       group: "Workspace",
       label: "Reopen closed tab",
       icon: FileText,
-      shortcut: "Shift+T",
+      shortcutLabel: keyLabel("reopen-tab"),
       run: app.reopenTab,
     },
     {
+      id: "go-back",
       group: "Workspace",
       label: "Go back",
       icon: ArrowLeft,
-      shortcut: "[",
+      shortcutLabel: keyLabel("go-back"),
       run: app.goBack,
     },
     {
+      id: "go-forward",
       group: "Workspace",
       label: "Go forward",
       icon: ArrowRight,
-      shortcut: "]",
+      shortcutLabel: keyLabel("go-forward"),
       run: app.goForward,
     },
     {
@@ -168,15 +179,19 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
       run: app.addSpace,
     },
     {
+      id: "next-space",
       group: "Spaces",
       label: "Next space",
       icon: ArrowRight,
+      shortcutLabel: keyLabel("next-space"),
       run: () => void app.switchSpaceBy(1),
     },
     {
+      id: "prev-space",
       group: "Spaces",
       label: "Previous space",
       icon: ArrowLeft,
+      shortcutLabel: keyLabel("prev-space"),
       run: () => void app.switchSpaceBy(-1),
     },
     {
@@ -196,10 +211,11 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
         }),
     },
     {
+      id: "git-sync",
       group: "Settings and sync",
       label: "Sync notes with Git",
       icon: RefreshCw,
-      shortcut: "Shift+G",
+      shortcutLabel: keyLabel("git-sync"),
       run: () => void app.syncNotes(),
     },
     {
@@ -209,10 +225,11 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
       run: () => void app.showGitSettings(),
     },
     {
+      id: "open-settings",
       group: "Settings and sync",
       label: "Settings",
       icon: Settings,
-      shortcut: ",",
+      shortcutLabel: keyLabel("open-settings"),
       run: () => (app.settingsOpen() ? app.closeSettings() : app.openSettings()),
     },
     {
@@ -235,24 +252,27 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
       run: () => app.setAppearance(appearance === "dark" ? "light" : "dark"),
     },
     {
+      id: "new-canvas",
       group: "Quick actions",
       label: "New canvas",
       icon: PenLine,
-      shortcut: "T",
+      shortcutLabel: keyLabel("new-canvas"),
       run: () => app.create("canvas"),
     },
     {
+      id: "new-markdown",
       group: "Quick actions",
       label: "New Markdown note",
       icon: FileText,
-      shortcut: "Shift+N",
+      shortcutLabel: keyLabel("new-markdown"),
       run: () => app.create("markdown"),
     },
     {
+      id: "import-file",
       group: "Quick actions",
       label: "Import PDF, Markdown, or Excalidraw",
       icon: Upload,
-      shortcut: "Shift+O",
+      shortcutLabel: keyLabel("import-file"),
       run: app.openImport,
     },
     {
@@ -306,17 +326,19 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
     const essential = app.spacesState().essentials.includes(note.id);
     commands.push(
       {
+        id: "keep-note",
         group: "Current note",
         label: "Keep note open",
         icon: Pin,
-        shortcut: "S",
+        shortcutLabel: keyLabel("keep-note"),
         run: () => app.keepTab(note.id),
       },
       {
+        id: "close-tab",
         group: "Current note",
         label: "Close active note tab",
         icon: X,
-        shortcut: "W",
+        shortcutLabel: keyLabel("close-tab"),
         run: () => app.closeTab(note.id),
       },
       {
@@ -332,10 +354,11 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
         run: () => app.toggleEssential(note.id),
       },
       {
+        id: "toggle-claude",
         group: "Claude",
         label: showClaude ? "Hide Claude" : "Show Claude",
         icon: Sparkles,
-        shortcut: "Shift+J",
+        shortcutLabel: keyLabel("toggle-claude"),
         run: () => app.setShowClaude(!showClaude),
       },
       {
@@ -471,10 +494,11 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
   if (note?.kind === "markdown") {
     const previewing = app.markdownPreview();
     commands.push({
+      id: "preview-markdown",
       group: "Current note",
       label: previewing ? "Edit Markdown" : "Preview Markdown",
       icon: FileText,
-      shortcut: "Shift+P",
+      shortcutLabel: keyLabel("preview-markdown"),
       run: () => app.setMarkdownPreview(!previewing),
     });
   }

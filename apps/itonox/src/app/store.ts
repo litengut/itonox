@@ -91,6 +91,7 @@ import {
   sidebarCollapsedStyleKey,
   sidebarModeKey,
   tabLayoutKey,
+  keybindingsKey,
   sidebarWidthKey,
 } from "./helpers";
 import {
@@ -253,6 +254,18 @@ export function createAppStore(): AppStore {
     readPreference<string>(tabLayoutKey) === "horizontal" ? "horizontal" : "vertical",
   );
   const [sidebarWidth, setSidebarWidthSignal] = createSignal(loadSidebarWidth());
+  const readKeybindings = (): Record<string, string> => {
+    const raw = readPreference<unknown>(keybindingsKey);
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+      if (typeof v === "string") out[k] = v;
+    }
+    return out;
+  };
+  const [keybindings, setKeybindingsSignal] = createSignal<Record<string, string>>(
+    readKeybindings(),
+  );
 
   const notesById = createMemo(
     () => new Map(notes().map((item) => [item.id, item])),
@@ -750,6 +763,23 @@ export function createAppStore(): AppStore {
   const setTabLayout = (layout: TabLayout) => {
     setTabLayoutSignal(layout);
     writePreference(tabLayoutKey, layout);
+  };
+  const setKeybinding = (id: string, combo: string) => {
+    const next = { ...keybindings(), [id]: combo };
+    setKeybindingsSignal(next);
+    writePreference(keybindingsKey, next);
+  };
+  const resetKeybinding = (id: string) => {
+    const current = keybindings();
+    if (!Object.prototype.hasOwnProperty.call(current, id)) return;
+    const next = { ...current };
+    delete next[id];
+    setKeybindingsSignal(next);
+    writePreference(keybindingsKey, next);
+  };
+  const resetAllKeybindings = () => {
+    setKeybindingsSignal({});
+    writePreference(keybindingsKey, {});
   };
   const toggleTabLayout = () =>
     setTabLayout(tabLayout() === "horizontal" ? "vertical" : "horizontal");
@@ -2056,6 +2086,10 @@ export function createAppStore(): AppStore {
     setSidebarWidth,
     libraryMode,
     setLibraryMode,
+    keybindings,
+    setKeybinding,
+    resetKeybinding,
+    resetAllKeybindings,
 
     categories,
     categoriesByName,

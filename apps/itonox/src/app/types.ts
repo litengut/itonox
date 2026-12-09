@@ -83,6 +83,8 @@ export const commandGroups = [
 ] as const;
 
 export type LayoutCommand = {
+  /** Optional stable ID for keybinding lookup/overrides. */
+  id?: string;
   group: (typeof commandGroups)[number];
   label: string;
   icon: IconNode;
@@ -260,6 +262,11 @@ export type AppStore = {
   setSidebarWidth: (width: number) => void;
   libraryMode: Accessor<LibraryMode>;
   setLibraryMode: (mode: LibraryMode) => void;
+  /** User-customized keyboard shortcut overrides (`shortcutId -> canonical combo`, `""` = unbound). */
+  keybindings: Accessor<Record<string, string>>;
+  setKeybinding: (id: string, combo: string) => void;
+  resetKeybinding: (id: string) => void;
+  resetAllKeybindings: () => void;
 
   // --------------------------------------------------------------- tags
   /** Tags shown in the sidebar and suggestions, with their colors and icons. */

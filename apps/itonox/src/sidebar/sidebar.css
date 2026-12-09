@@ -110,7 +110,7 @@ html[data-resizing] .sidebar {
   display: none;
 }
 
-.sidebar[data-mode="compact"][data-peek] {
+.sidebar[data-mode="compact"][data-peek]:not([data-library]) {
   transform: translate3d(0, 0, 0) scale(1);
   opacity: 1;
   pointer-events: auto;
@@ -176,7 +176,7 @@ html[data-resizing] * {
   -webkit-app-region: drag;
 }
 .titlebar[data-mac] {
-  padding-left: 78px;
+  padding-left: 84px;
 }
 .titlebar-spacer {
   display: flex;
@@ -445,6 +445,7 @@ html[data-resizing] * {
 /* ----------------------------------------------------- bookend pages */
 
 .library-drawer {
+  --library-rail-w: 85px;
   position: fixed;
   z-index: 20;
   top: 0;
@@ -483,7 +484,7 @@ html[data-resizing] * {
   flex: none;
   flex-direction: column;
   justify-content: space-between;
-  width: 78px;
+  width: var(--library-rail-w);
   padding: var(--titlebar) 8px 12px;
   box-sizing: border-box;
   border-right: 1px solid color-mix(in oklch, var(--fg) 7%, transparent);
@@ -544,7 +545,7 @@ html[data-resizing] * {
 }
 .library-drawer[data-library-section="settings"] .library-body,
 .library-drawer[data-library-section="recent"] .library-body {
-  max-width: calc(var(--library-compact-w) - 78px);
+  max-width: calc(var(--library-compact-w) - var(--library-rail-w));
   padding: var(--titlebar) 12px 12px 12px;
 }
 

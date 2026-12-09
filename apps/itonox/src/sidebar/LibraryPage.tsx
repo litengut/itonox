@@ -169,6 +169,7 @@ export function LibraryPage(props: {
         app.setLibraryMode("settings");
         if (!app.settingsOpen()) app.openSettings(false, app.settingsSection());
       } else {
+        if (app.settingsOpen()) app.closeSettings();
         app.setLibraryMode(
           sec === "spaces" ||
             sec === "activity" ||
@@ -177,7 +178,6 @@ export function LibraryPage(props: {
             ? "wide"
             : "compact",
         );
-        if (app.settingsOpen()) app.closeSettings();
       }
     },
   );

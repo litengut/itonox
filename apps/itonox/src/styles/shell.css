@@ -7,11 +7,15 @@
   /* One motion for every sidebar change: expand/collapse, the rail, compact
      mode and the hidden sidebar. Zen's ease-out, 280ms. */
   --sidebar-motion: 280ms var(--ease-out);
+  --content-base-x: var(--sidebar-w, 248px);
   --library-compact-w: max(var(--sidebar-w, 248px), 356px);
   --library-wide-w: clamp(560px, 54vw, 840px);
   --library-target-w: var(--library-wide-w);
   color: var(--fg);
   /* The window is the sidebar column plus the content area. */
+}
+.shell[data-mode="compact"] {
+  --content-base-x: 0px;
 }
 .shell[data-library-size="compact"] {
   --library-target-w: var(--library-compact-w);
@@ -38,27 +42,27 @@
    grid-template-columns layout thrash or Excalidraw reflow!). */
 .shell[data-library="compact"] .content {
   transform: translate3d(
-    calc(var(--library-compact-w) - var(--sidebar-w, 248px)),
+    calc(var(--library-compact-w) - var(--content-base-x)),
     0,
     0
   );
 }
 .shell[data-library="wide"] .content {
   transform: translate3d(
-    calc(var(--library-wide-w) - var(--sidebar-w, 248px)),
+    calc(var(--library-wide-w) - var(--content-base-x)),
     0,
     0
   );
 }
 .shell[data-library="settings"] .content {
   transform: translate3d(
-    calc(var(--library-compact-w) - var(--sidebar-w, 248px)),
+    calc(var(--library-compact-w) - var(--content-base-x)),
     0,
     0
   );
 }
 .shell[data-library="settings"] .content-card > .ox-settings {
-  padding-right: calc(var(--library-compact-w) - var(--sidebar-w, 248px));
+  padding-right: calc(var(--library-compact-w) - var(--content-base-x));
   box-sizing: border-box;
 }
 /* 1:1 trackpad finger tracking between Space 1 and the Library: Sidebar.tsx
@@ -102,6 +106,9 @@ html[data-resizing] .workbench {
 }
 .shell[data-mode="compact"] .content {
   padding: var(--gap);
+}
+.shell[data-mode="compact"][data-library] .content {
+  padding-left: 0;
 }
 
 .content-card {
