@@ -11,6 +11,13 @@ import { migrateCreatedTerms } from "../tagQuery";
 
 export type SavedQuery = { expression: string; name: string; tree?: boolean };
 
+/** The synced OneNote notebooks: every synced page carries the `onenote` tag. */
+export const oneNoteQuery: SavedQuery = {
+  expression: "onenote",
+  name: "OneNote",
+  tree: true,
+};
+
 /** Space colors. `h` and `c` are the OKLCH hue and chroma of the window tint. */
 export const spaceThemes = {
   sand: { label: "Sand", h: 70, c: 0.06 },
@@ -63,8 +70,6 @@ export type Space = {
   queries: SavedQuery[];
   /** The note (or activity tab) last shown in this space; null is All notes. */
   active: string | null;
-  /** Whether this space lists the synced OneNote notebooks as a folder tree. */
-  showOneNote: boolean;
 };
 
 export type SpacesState = {
@@ -91,13 +96,12 @@ export function newSpace(
     pinned: [],
     queries: [],
     active: null,
-    showOneNote: false,
   };
 }
 
 /** The first run: one space that takes over the old saved queries. */
 export function defaultSpaces(queries: SavedQuery[] = []): SpacesState {
-  const space = { ...newSpace("Notes"), queries, showOneNote: true };
+  const space = { ...newSpace("Notes"), queries: withOneNote(queries) };
   return { spaces: [space], activeId: space.id, essentials: [] };
 }
 
@@ -106,7 +110,13 @@ const strings = (value: unknown) =>
     ? value.filter((item): item is string => typeof item === "string")
     : [];
 
-/** Read saved spaces, repairing anything malformed. */
+/** Add the OneNote query unless the space already has it. */
+function withOneNote(queries: SavedQuery[]) {
+  return queries.some(({ expression }) => expression === oneNoteQuery.expression)
+    ? queries
+    : [...queries, oneNoteQuery];
+}
+
 /** Saved queries written before the creation-date tag became `created:`. */
 function migrateQuery(query: SavedQuery): SavedQuery {
   const expression = migrateCreatedTerms(query.expression);
@@ -117,6 +127,7 @@ function migrateQuery(query: SavedQuery): SavedQuery {
   };
 }
 
+/** Read saved spaces, repairing anything malformed. */
 export function loadSpaces(
   raw: string | null,
   fallbackQueries: () => SavedQuery[] = () => [],
@@ -127,6 +138,15 @@ export function loadSpaces(
       return defaultSpaces(fallbackQueries().map(migrateQuery));
     const spaces: Space[] = value.spaces.flatMap((entry: any): Space[] => {
       if (!entry || typeof entry.id !== "string") return [];
+      const queries: SavedQuery[] = Array.isArray(entry.queries)
+        ? entry.queries
+            .filter(
+              (query: any) =>
+                typeof query?.expression === "string" &&
+                typeof query?.name === "string",
+            )
+            .map((query: SavedQuery) => migrateQuery(query))
+        : [];
       return [
         {
           id: entry.id,
@@ -136,17 +156,9 @@ export function loadSpaces(
           tabs: [...new Set(strings(entry.tabs))],
           preview: typeof entry.preview === "string" ? entry.preview : null,
           pinned: [...new Set(strings(entry.pinned))],
-          queries: Array.isArray(entry.queries)
-            ? entry.queries
-                .filter(
-                  (query: any) =>
-                    typeof query?.expression === "string" &&
-                    typeof query?.name === "string",
-                )
-                .map((query: SavedQuery) => migrateQuery(query))
-            : [],
+          // The OneNote tree used to be a per-space switch; now it's a query.
+          queries: entry.showOneNote === true ? withOneNote(queries) : queries,
           active: typeof entry.active === "string" ? entry.active : null,
-          showOneNote: entry.showOneNote === true,
         },
       ];
     });

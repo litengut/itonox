@@ -157,8 +157,19 @@ export function TagColorPicker(props: {
  * change color, customize and delete. Render inside a `MenuContent`;
  * `onDone` closes the menu after a color is picked from the grid.
  */
-export function TagMenuItems(props: { tag: Category; onDone: () => void }) {
+export function TagMenuItems(props: {
+  tag: Category;
+  onDone: () => void;
+  /** In tag settings: leave out "Tag settings…" and offer deleting the tag's notes. */
+  inSettings?: boolean;
+}) {
   const app = useApp();
+  const noteCount = () =>
+    app
+      .notes()
+      .filter((note) =>
+        note.tags?.some((value) => value.toLowerCase() === props.tag.tag.toLowerCase()),
+      ).length;
   return (
     <>
       <MenuItem
@@ -217,13 +228,18 @@ export function TagMenuItems(props: { tag: Category; onDone: () => void }) {
         <MenuIcon icon={SlidersHorizontal} />
         Customize tag…
       </MenuItem>
-      <MenuItem
-        value="tag-settings"
-        onSelect={() => app.openSettings(false, "tags")}
-      >
-        <MenuIcon icon={Tags} />
-        Tag settings…
-      </MenuItem>
+      <Show when={!props.inSettings}>
+        <MenuItem
+          value="tag-settings"
+          onSelect={() => app.openSettings(false, "tags")}
+        >
+          <MenuIcon icon={Tags} />
+          Tag settings…
+        </MenuItem>
+      </Show>
+      <Show when={!props.tag.automatic || (props.inSettings && noteCount() > 0)}>
+        <MenuSeparator />
+      </Show>
       <Show when={!props.tag.automatic}>
         <MenuItem
           value="delete-tag"
@@ -232,6 +248,16 @@ export function TagMenuItems(props: { tag: Category; onDone: () => void }) {
         >
           <MenuIcon icon={Trash2} />
           Delete tag…
+        </MenuItem>
+      </Show>
+      <Show when={props.inSettings && noteCount() > 0}>
+        <MenuItem
+          value="delete-tag-notes"
+          destructive
+          onSelect={() => app.deleteNotesWithTag(props.tag.tag)}
+        >
+          <MenuIcon icon={Trash2} />
+          Delete {noteCount() === 1 ? "1 note" : `all ${noteCount()} notes`} with tag…
         </MenuItem>
       </Show>
     </>
@@ -249,6 +275,8 @@ export function TagContextMenu(props: {
   tag: Category;
   trigger: (props: Record<string, unknown>) => JSX.Element;
   items?: JSX.Element;
+  /** In tag settings: leave out "Tag settings…" and offer deleting the tag's notes. */
+  inSettings?: boolean;
 }) {
   const menu = createMenuController();
   return (
@@ -256,7 +284,11 @@ export function TagContextMenu(props: {
       <MenuContextTrigger render={(part) => props.trigger(part)} />
       <MenuContent>
         {props.items}
-        <TagMenuItems tag={props.tag} onDone={() => menu.close()} />
+        <TagMenuItems
+          tag={props.tag}
+          inSettings={props.inSettings}
+          onDone={() => menu.close()}
+        />
       </MenuContent>
     </Menu>
   );

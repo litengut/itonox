@@ -37,6 +37,7 @@ import {
   Star,
   Sun,
   Tags,
+  Trash2,
   Upload,
   X,
   type IconNode,
@@ -482,6 +483,30 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
           if (compact) app.setSidebarMode("expanded");
           app.setEditingTag(tag);
         },
+      })),
+    });
+
+  const notes = app.notes();
+  const tagged = categories
+    .map((category) => ({
+      ...category,
+      count: notes.filter((item) =>
+        item.tags?.some((value) => value.toLowerCase() === category.tag.toLowerCase()),
+      ).length,
+    }))
+    .filter(({ count }) => count > 0);
+  if (tagged.length && app.ready())
+    commands.push({
+      group: "Tags",
+      label: "Delete all notes with tag",
+      icon: Trash2,
+      run: () => {},
+      options: tagged.map(({ tag, color, icon, count }) => ({
+        group: "Tags" as const,
+        label: `${tag} (${count} ${count === 1 ? "note" : "notes"})`,
+        icon: tagIcons[icon],
+        color,
+        run: () => app.deleteNotesWithTag(tag),
       })),
     });
 

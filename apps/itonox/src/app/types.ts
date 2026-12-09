@@ -7,6 +7,7 @@ import type { Accessor } from "solid-js";
 import type { AgentStep, Note } from "../notes";
 import type { Category, TagColor, TagIcon } from "../sidebarModel";
 import type { DataTagSetting } from "../tags/dataTags";
+import type { TagGroup } from "../tags/tagGroups";
 import type { OneNoteSectionTarget } from "../../onenote/types";
 import type { PromptEffort, PromptModel } from "../ui/models";
 import type { IconNode } from "../ui/Icon";
@@ -148,6 +149,8 @@ export type AppStore = {
   renameNote: (id: string, title: string) => void;
   /** Asks first; OneNote pages get the OneNote delete dialog. */
   deleteNote: (id: string) => void;
+  /** Asks first; deletes every note carrying the tag from this device. */
+  deleteNotesWithTag: (tag: string) => void;
   /** Add the tag if missing, remove it if present. */
   toggleTag: (id: string, tag: string) => void;
   /** Add a tag (and upload to OneNote for `onenote/…` tags). */
@@ -253,6 +256,16 @@ export type AppStore = {
   /** Display and folder settings of `name:value` tags, one per name. */
   dataTagSettings: Accessor<DataTagSetting[]>;
   dataTagSettingsByKey: Accessor<Map<string, DataTagSetting>>;
+  /** User-made tag groups, in order (the OneNote group is built in). */
+  tagGroups: Accessor<TagGroup[]>;
+  /** Asks for a name; `members` (tag entry ids) move into the new group. */
+  addTagGroup: (members?: string[]) => void;
+  renameTagGroup: (id: string) => void;
+  /** Its tags become ungrouped. */
+  deleteTagGroup: (id: string) => void;
+  /** Moves a tag entry (see `tagEntryId`) into a group, or out with null. */
+  setTagGroup: (entryId: string, groupId: string | null) => void;
+  moveTagGroup: (id: string, offset: number) => void;
   /** Merges into a name's settings; unset fields fall back to the defaults. */
   setDataTagSetting: (
     key: string,

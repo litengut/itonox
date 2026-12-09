@@ -14,7 +14,6 @@ import {
   ArrowUpRight,
   BookmarkPlus,
   BookmarkX,
-  BookOpen,
   Check,
   ChevronRight,
   ClipboardPaste,
@@ -81,7 +80,9 @@ export function SidebarMenu(props: {
       : undefined;
   };
   const section = () =>
-    ctx().treeBranch ? state.oneNoteSections().get(ctx().treeBranch!) : undefined;
+    ctx().treeBranch && ctx().treeQuery
+      ? state.branchSection(ctx().treeQuery!, ctx().treeBranch!)
+      : undefined;
   const space = () =>
     ctx().spaceId
       ? app.spaces().find(({ id }) => id === ctx().spaceId)
@@ -163,17 +164,6 @@ export function SidebarMenu(props: {
                 </For>
               </MenuSubContent>
             </MenuSub>
-            <MenuItem
-              value="toggle-onenote"
-              onSelect={() =>
-                app.editSpace(current().id, { showOneNote: !current().showOneNote })
-              }
-            >
-              <MenuIcon icon={BookOpen} />
-              {current().showOneNote
-                ? "Hide OneNote notebooks"
-                : "Show OneNote notebooks"}
-            </MenuItem>
             <MenuItem
               value="delete-space"
               destructive

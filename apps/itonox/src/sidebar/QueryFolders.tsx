@@ -1,7 +1,6 @@
 /** @jsxImportSource @solidjs/web */
 import type { JSX } from "@solidjs/web";
 import {
-  BookOpen as BookIcon,
   Bookmark,
   ChevronRight,
   FileText,
@@ -13,7 +12,7 @@ import { useApp } from "../app/context";
 import type { Note } from "../notes";
 import type { TagTree, TagTreeNode } from "../tagTree";
 import { Icon, type IconNode } from "../ui/Icon";
-import { emptyTree, oneNoteRootKey, queryTree, type BranchLook } from "./model";
+import { emptyTree, queryOpenKey, type BranchLook } from "./model";
 import { useSidebar } from "./state";
 
 /** A collapsible folder row: chevron, icon, label and its children when open. */
@@ -95,8 +94,8 @@ export function QueryResult(props: { item: Note; selected: boolean }) {
 /** A tag tree level: its branches first, then the notes no branch covers. */
 export function TagTreeLevel(props: {
   tree: TagTree<Note>;
-  /** Prefix that keeps open state apart between trees. */
-  treeId: string;
+  /** The saved query this tree belongs to; keeps open state apart. */
+  expression: string;
   look: (node: TagTreeNode<Note>) => BranchLook;
   activeId: string | null;
 }) {
@@ -106,7 +105,7 @@ export function TagTreeLevel(props: {
         {(node) => (
           <TagTreeBranch
             node={node()}
-            treeId={props.treeId}
+            expression={props.expression}
             look={props.look}
             activeId={props.activeId}
           />
@@ -123,13 +122,13 @@ export function TagTreeLevel(props: {
 
 function TagTreeBranch(props: {
   node: TagTreeNode<Note>;
-  treeId: string;
+  expression: string;
   look: (node: TagTreeNode<Note>) => BranchLook;
   activeId: string | null;
 }) {
   const app = useApp();
   const state = useSidebar();
-  const key = () => `${props.treeId}:${props.node.key}`;
+  const key = () => `${queryOpenKey(props.expression)}:${props.node.key}`;
   const look = () => props.look(props.node);
   const canDrop = () => !!look().section && !!state.draggedTab();
   return (
@@ -140,6 +139,7 @@ function TagTreeBranch(props: {
       label={look().label}
       attrs={{
         "data-sidebar-tree-branch": key(),
+        "data-sidebar-tree-query": props.expression,
         "data-sidebar-tag": props.node.tag,
       }}
       dropTarget={state.dropTarget() === `tree:${key()}`}
@@ -161,7 +161,7 @@ function TagTreeBranch(props: {
     >
       <TagTreeLevel
         tree={props.node}
-        treeId={props.treeId}
+        expression={props.expression}
         look={props.look}
         activeId={props.activeId}
       />
@@ -171,7 +171,8 @@ function TagTreeBranch(props: {
 
 /**
  * A search result folder: the draft query's temporary one, or a saved query.
- * Saved queries run only while open; `tree` arranges them by their own tags.
+ * Saved queries run only while open; `tree` arranges them by their own tags,
+ * with branches named after their source where one is known (OneNote).
  */
 export function QueryFolder(props: {
   name: string;
@@ -182,13 +183,11 @@ export function QueryFolder(props: {
 }) {
   const state = useSidebar();
   const open = () =>
-    props.saved
-      ? state.expandedQueries().has(props.expression)
-      : state.draftOpen();
+    props.saved ? state.queryOpen(props.expression) : state.draftOpen();
   const shown = () => {
     if (!open()) return { results: [], tree: emptyTree };
     return props.saved
-      ? queryTree(state.indexed(), props.expression, state.folders())
+      ? state.savedView(props.expression, props.tree)
       : { results: state.results(), tree: undefined };
   };
   return (
@@ -202,6 +201,7 @@ export function QueryFolder(props: {
       icon={props.saved ? Bookmark : Search}
       label={props.name}
       title={props.expression}
+      count={props.saved && open() ? shown().results.length : undefined}
       ariaLabel={props.saved ? undefined : `Query results for ${props.expression}`}
       attrs={{ "data-sidebar-query": props.saved ? props.expression : undefined }}
     >
@@ -220,8 +220,8 @@ export function QueryFolder(props: {
       >
         <TagTreeLevel
           tree={shown().tree ?? emptyTree}
-          treeId={`query:${props.expression}`}
-          look={state.tagLook}
+          expression={props.expression}
+          look={(node) => state.branchLook(props.expression, node)}
           activeId={props.activeId}
         />
       </Show>
@@ -229,31 +229,5 @@ export function QueryFolder(props: {
         <p class="hint">No matching notes.</p>
       </Show>
     </FolderRow>
-  );
-}
-
-/** The synced OneNote notebooks as a tree of folders. */
-export function OneNoteTree(props: { activeId: string | null }) {
-  const state = useSidebar();
-  return (
-    <Show when={state.oneNote().results.length > 0}>
-      <section aria-label="OneNote notebooks" data-sidebar-onenote-tree>
-        <FolderRow
-          open={state.treeOpen().has(oneNoteRootKey)}
-          onOpenChange={(open) => state.toggleTree(oneNoteRootKey, open)}
-          icon={BookIcon}
-          label="OneNote"
-          title="Synced OneNote notebooks"
-          count={state.oneNote().results.length}
-        >
-          <TagTreeLevel
-            tree={state.oneNote().tree}
-            treeId={oneNoteRootKey}
-            look={state.oneNoteBranchLook}
-            activeId={props.activeId}
-          />
-        </FolderRow>
-      </section>
-    </Show>
   );
 }

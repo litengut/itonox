@@ -5,6 +5,7 @@ import {
 } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type {
+  AppState,
   BinaryFiles,
   ExcalidrawImperativeAPI,
   UIOptions,
@@ -12,8 +13,10 @@ import type {
 import { Sparkles } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 import "@excalidraw/excalidraw/css/styles.scss";
+import { canvasViewport, rememberCanvasViewport } from "../app/session";
 
 export type CanvasIslandNote = {
+  id: string;
   elements: readonly ExcalidrawElement[];
   files: BinaryFiles;
 };
@@ -57,11 +60,22 @@ export function CanvasIsland({
   ) => void;
 }) {
   const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
-  const [initialData] = useState(() => ({
-    elements: structuredClone(note.elements) as ExcalidrawElement[],
-    files: { ...note.files },
-    scrollToContent: true,
-  }));
+  const [initialData] = useState(() => {
+    // After a page reload, reopen at the viewport the canvas was left at.
+    const viewport = canvasViewport(note.id);
+    return {
+      elements: structuredClone(note.elements) as ExcalidrawElement[],
+      files: { ...note.files },
+      scrollToContent: !viewport,
+      ...(viewport && {
+        appState: {
+          scrollX: viewport.scrollX,
+          scrollY: viewport.scrollY,
+          zoom: { value: viewport.zoom as AppState["zoom"]["value"] },
+        },
+      }),
+    };
+  });
 
   const onToggleClaudeRef = useRef(onToggleClaude);
   onToggleClaudeRef.current = onToggleClaude;
@@ -75,11 +89,21 @@ export function CanvasIsland({
     onApiRef.current(instance);
   }, []);
 
+  const noteId = note.id;
   const handleChange = useCallback(
-    (elements: readonly ExcalidrawElement[], _: unknown, files: BinaryFiles) => {
+    (
+      elements: readonly ExcalidrawElement[],
+      appState: AppState,
+      files: BinaryFiles,
+    ) => {
+      rememberCanvasViewport(noteId, {
+        scrollX: appState.scrollX,
+        scrollY: appState.scrollY,
+        zoom: appState.zoom.value,
+      });
       onChangeRef.current(elements, files);
     },
-    [],
+    [noteId],
   );
 
   const renderTopRightUI = useCallback(

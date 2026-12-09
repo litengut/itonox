@@ -180,6 +180,9 @@ function open() {
     minWidth: minimum.width,
     minHeight: minimum.height,
     backgroundColor: "#080808",
+    // Shown on first paint, so launch opens on the space's gradient (painted
+    // by public/boot.js) rather than a flash of the solid background.
+    show: false,
     icon: appIcon,
     title: branch ? `Itonox (${branch})` : "Itonox",
     ...(process.platform === "darwin" && {
@@ -193,8 +196,17 @@ function open() {
       nodeIntegration: false,
     },
   });
-  if (saved?.fullScreen) window.setFullScreen(true);
-  else if (saved?.maximized) window.maximize();
+  let shown = false;
+  const reveal = () => {
+    if (shown || window.isDestroyed()) return;
+    shown = true;
+    // maximize() also shows the window.
+    if (saved?.maximized && !saved.fullScreen) window.maximize();
+    else window.show();
+    if (saved?.fullScreen) window.setFullScreen(true);
+  };
+  window.once("ready-to-show", reveal);
+  setTimeout(reveal, 3000);
   trackWindowState(window);
   window.webContents.on("before-input-event", (_, input) => {
     const primary = process.platform === "darwin" ? input.meta : input.control;
@@ -202,7 +214,13 @@ function open() {
       primary && !input.alt && !input.shift && input.code === "KeyW",
     );
   });
-  window.webContents.on("will-navigate", (event) => event.preventDefault());
+  // Block navigation away from the app, but let Vite's dev client reload the
+  // page (a reload of the same URL arrives here as a navigation too).
+  window.webContents.on("will-navigate", (event) => {
+    if (devOrigin && new URL(event.url).origin === new URL(devOrigin).origin)
+      return;
+    event.preventDefault();
+  });
   window.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
     return { action: "deny" };
