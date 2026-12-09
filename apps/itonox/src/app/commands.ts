@@ -41,6 +41,7 @@ import {
   X,
   type IconNode,
 } from "lucide";
+import { ctrlAltLabel } from "../ui/Kbd";
 import { parseTags } from "../notes";
 import { tagIcons } from "../sidebarModel";
 import type { SpaceIcon } from "./spaces";
@@ -101,14 +102,14 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
       label: "Toggle compact mode",
       icon: PanelLeft,
       shortcut: "Shift+B",
-      shortcutLabel: "Ctrl+Alt+C",
+      shortcutLabel: ctrlAltLabel("C"),
       run: app.toggleSidebar,
     },
     {
       group: "Workspace",
       label: app.sidebarCollapsed() ? "Expand sidebar" : "Collapse sidebar",
       icon: PanelLeft,
-      shortcutLabel: "Ctrl+Alt+Z",
+      shortcutLabel: ctrlAltLabel("Z"),
       run: app.toggleSidebarCollapsed,
     },
     {

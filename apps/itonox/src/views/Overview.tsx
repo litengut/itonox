@@ -9,6 +9,8 @@ import {
 import {
   Eye,
   FileText,
+  Filter,
+  FilterX,
   History,
   LayoutGrid,
   Plus,
@@ -38,6 +40,7 @@ import {
 import { TagContextMenu } from "../tags/TagMenu";
 import { normalizeTag } from "../tagQuery";
 import { Button } from "../ui/Button";
+import { MenuIcon } from "../ui/MenuIcon";
 import { Icon } from "../ui/Icon";
 import { shortcutLabel } from "../ui/Kbd";
 import { AddTagInput } from "./AddTagInput";
@@ -266,6 +269,11 @@ export function Overview() {
                                       value="filter-tag"
                                       onSelect={() => toggleFilter(query)}
                                     >
+                                      <MenuIcon
+                                        icon={
+                                          app.filter() === query ? FilterX : Filter
+                                        }
+                                      />
                                       {app.filter() === query
                                         ? "Clear tag filter"
                                         : "Show notes with this tag"}
@@ -277,6 +285,7 @@ export function Overview() {
                                         app.toggleTag(note().id, tag)
                                       }
                                     >
+                                      <MenuIcon icon={X} />
                                       Remove tag from this note
                                     </MenuItem>
                                     <MenuSeparator />

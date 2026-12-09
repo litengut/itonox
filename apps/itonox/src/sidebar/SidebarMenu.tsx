@@ -7,7 +7,39 @@ import {
   MenuSubContent,
   MenuSubTrigger,
 } from "@ui-sdk/solid/menu";
-import { Check, ChevronRight } from "lucide";
+import {
+  Ampersand,
+  AppWindow,
+  ArrowRightLeft,
+  ArrowUpRight,
+  BookmarkPlus,
+  BookmarkX,
+  BookOpen,
+  Check,
+  ChevronRight,
+  ClipboardPaste,
+  LayoutGrid,
+  List,
+  ListTree,
+  PanelLeft,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Pencil,
+  Pin,
+  PinOff,
+  Plus,
+  Search,
+  Split,
+  SquarePen,
+  SquarePlus,
+  Star,
+  StarOff,
+  Tag,
+  Tags,
+  TextCursorInput,
+  Trash2,
+  X,
+} from "lucide";
 import { For, Show } from "solid-js";
 import { useApp } from "../app/context";
 import {
@@ -19,7 +51,8 @@ import { activityTabId } from "../notes";
 import { normalizeTag } from "../tagQuery";
 import { TagMenuItems } from "../tags/TagMenu";
 import { Icon } from "../ui/Icon";
-import { Kbd, shortcutLabel } from "../ui/Kbd";
+import { ctrlAltLabel, Kbd, shortcutLabel } from "../ui/Kbd";
+import { MenuIcon } from "../ui/MenuIcon";
 import { hasTag, spaceIconNodes } from "./model";
 import { tabNote, useSidebar } from "./state";
 
@@ -71,11 +104,12 @@ export function SidebarMenu(props: {
               value="rename-space"
               onSelect={() => state.setRenamingSpace(current().id)}
             >
+              <MenuIcon icon={Pencil} />
               Rename space
             </MenuItem>
             <MenuSub>
               <MenuSubTrigger>
-                <Icon icon={spaceIconNodes[current().icon]} size={14} />
+                <MenuIcon icon={spaceIconNodes[current().icon]} />
                 Change icon
                 <Icon icon={ChevronRight} size={14} class="menu-chevron" />
               </MenuSubTrigger>
@@ -98,10 +132,12 @@ export function SidebarMenu(props: {
             </MenuSub>
             <MenuSub>
               <MenuSubTrigger>
-                <span
-                  class="theme-swatch"
-                  style={`--sw-h:${spaceThemes[current().theme].h};--sw-c:${spaceThemes[current().theme].c}`}
-                />
+                <MenuIcon>
+                  <span
+                    class="theme-swatch"
+                    style={`--sw-h:${spaceThemes[current().theme].h};--sw-c:${spaceThemes[current().theme].c}`}
+                  />
+                </MenuIcon>
                 Change color
                 <Icon icon={ChevronRight} size={14} class="menu-chevron" />
               </MenuSubTrigger>
@@ -112,10 +148,12 @@ export function SidebarMenu(props: {
                       value={`theme-${name}`}
                       onSelect={() => app.editSpace(current().id, { theme: name })}
                     >
-                      <span
-                        class="theme-swatch"
-                        style={`--sw-h:${spaceThemes[name].h};--sw-c:${spaceThemes[name].c}`}
-                      />
+                      <MenuIcon>
+                        <span
+                          class="theme-swatch"
+                          style={`--sw-h:${spaceThemes[name].h};--sw-c:${spaceThemes[name].c}`}
+                        />
+                      </MenuIcon>
                       {spaceThemes[name].label}
                       <Show when={current().theme === name}>
                         <Icon icon={Check} size={13} class="menu-chevron" />
@@ -131,6 +169,7 @@ export function SidebarMenu(props: {
                 app.editSpace(current().id, { showOneNote: !current().showOneNote })
               }
             >
+              <MenuIcon icon={BookOpen} />
               {current().showOneNote
                 ? "Hide OneNote notebooks"
                 : "Show OneNote notebooks"}
@@ -141,6 +180,7 @@ export function SidebarMenu(props: {
               disabled={app.spaces().length < 2}
               onSelect={() => app.deleteSpace(current().id)}
             >
+              <MenuIcon icon={Trash2} />
               Delete space…
             </MenuItem>
           </>
@@ -170,12 +210,14 @@ export function SidebarMenu(props: {
                 });
               }}
             >
+              <MenuIcon icon={Pencil} />
               Rename query…
             </MenuItem>
             <MenuItem
               value="edit-query"
               onSelect={() => state.updateQuery(current().expression)}
             >
+              <MenuIcon icon={TextCursorInput} />
               Load into search
             </MenuItem>
             <MenuItem
@@ -191,6 +233,7 @@ export function SidebarMenu(props: {
                 );
               }}
             >
+              <MenuIcon icon={current().tree ? List : ListTree} />
               {current().tree ? "Show as list" : "Show as tree"}
             </MenuItem>
             <MenuItem
@@ -198,6 +241,7 @@ export function SidebarMenu(props: {
               disabled={!state.draft() || !state.parsed().match}
               onSelect={() => state.combineSaved(current().expression, "&")}
             >
+              <MenuIcon icon={Ampersand} />
               Combine with AND
             </MenuItem>
             <MenuItem
@@ -205,6 +249,7 @@ export function SidebarMenu(props: {
               disabled={!state.draft() || !state.parsed().match}
               onSelect={() => state.combineSaved(current().expression, "|")}
             >
+              <MenuIcon icon={Split} />
               Combine with OR
             </MenuItem>
             <MenuItem
@@ -217,6 +262,7 @@ export function SidebarMenu(props: {
                 state.expandQuery(expression, false);
               }}
             >
+              <MenuIcon icon={BookmarkX} />
               Remove saved query
             </MenuItem>
           </>
@@ -227,12 +273,14 @@ export function SidebarMenu(props: {
         {(current) => (
           <>
             <MenuItem value="open-note" onSelect={() => app.open(current().id)}>
+              <MenuIcon icon={ArrowUpRight} />
               Open note
             </MenuItem>
             <MenuItem
               value="keep-note"
               onSelect={() => app.open(current().id, undefined, true)}
             >
+              <MenuIcon icon={AppWindow} />
               Keep note open
             </MenuItem>
             <Show when={realNote()}>
@@ -240,17 +288,20 @@ export function SidebarMenu(props: {
                 value="pin-note"
                 onSelect={() => app.togglePin(current().id)}
               >
+                <MenuIcon icon={pinned() ? PinOff : Pin} />
                 {pinned() ? "Unpin from space" : "Pin in space"}
               </MenuItem>
               <MenuItem
                 value="essential-note"
                 onSelect={() => app.toggleEssential(current().id)}
               >
+                <MenuIcon icon={essential() ? StarOff : Star} />
                 {essential() ? "Remove from Essentials" : "Add to Essentials"}
               </MenuItem>
               <Show when={otherSpaces().length > 0 && (inTabs() || pinned())}>
                 <MenuSub>
                   <MenuSubTrigger>
+                    <MenuIcon icon={ArrowRightLeft} />
                     Move to space
                     <Icon icon={ChevronRight} size={14} class="menu-chevron" />
                   </MenuSubTrigger>
@@ -261,7 +312,7 @@ export function SidebarMenu(props: {
                           value={`move-${target.id}`}
                           onSelect={() => app.moveTabToSpace(current().id, target.id)}
                         >
-                          <Icon icon={spaceIconNodes[target.icon]} size={14} />
+                          <MenuIcon icon={spaceIconNodes[target.icon]} />
                           {target.name}
                         </MenuItem>
                       )}
@@ -272,6 +323,7 @@ export function SidebarMenu(props: {
             </Show>
             <Show when={inTabs()}>
               <MenuItem value="close-note" onSelect={() => app.closeTab(current().id)}>
+                <MenuIcon icon={X} />
                 Close tab
               </MenuItem>
             </Show>
@@ -283,6 +335,7 @@ export function SidebarMenu(props: {
                     disabled={!app.ready() || hasTag(current(), copied().tag)}
                     onSelect={() => app.tagNote(current().id, copied().tag)}
                   >
+                    <MenuIcon icon={ClipboardPaste} />
                     Paste tag “{copied().tag}”
                   </MenuItem>
                 </Show>
@@ -294,6 +347,7 @@ export function SidebarMenu(props: {
                 destructive
                 onSelect={() => app.deleteNote(current().id)}
               >
+                <MenuIcon icon={Trash2} />
                 Delete note…
               </MenuItem>
             </Show>
@@ -307,6 +361,7 @@ export function SidebarMenu(props: {
             value="new-onenote-note"
             onSelect={() => app.createInOneNote(current())}
           >
+            <MenuIcon icon={Plus} />
             New note in {current().sectionName}
           </MenuItem>
         )}
@@ -322,6 +377,7 @@ export function SidebarMenu(props: {
               }
               onSelect={() => state.insertTag(current().tag)}
             >
+              <MenuIcon icon={Search} />
               Use tag in query
             </MenuItem>
             <Show when={!current().automatic && activeNote()}>
@@ -331,6 +387,7 @@ export function SidebarMenu(props: {
                   disabled={!app.ready()}
                   onSelect={() => app.toggleTag(open().id, current().tag)}
                 >
+                  <MenuIcon icon={hasTag(open(), current().tag) ? X : Tag} />
                   {hasTag(open(), current().tag)
                     ? "Remove tag from open note"
                     : "Add tag to open note"}
@@ -343,47 +400,58 @@ export function SidebarMenu(props: {
         )}
       </Show>
 
-      <Show when={hasTarget()}>
-        <MenuSeparator />
-      </Show>
-      <MenuItem
-        value="new-note"
-        disabled={!app.ready()}
-        onSelect={() => app.create("canvas")}
-      >
-        New note
-        <Kbd class="menu-kbd">{shortcutLabel("T")}</Kbd>
-      </MenuItem>
-      <MenuItem value="all-notes" onSelect={() => app.open(null)}>
-        All notes
-      </MenuItem>
-      <MenuItem value="search-tags" onSelect={() => state.focusSearch()}>
-        Search
-      </MenuItem>
-      <MenuItem
-        value="collapse-sidebar"
-        onSelect={() => app.toggleSidebarCollapsed()}
-      >
-        {app.sidebarCollapsed() ? "Expand sidebar" : "Collapse sidebar"}
-        <Kbd class="menu-kbd">Ctrl+Alt+Z</Kbd>
-      </MenuItem>
-      <MenuItem value="toggle-sidebar" onSelect={() => app.toggleSidebar()}>
-        {app.sidebarMode() === "compact"
-          ? "Disable compact mode"
-          : "Enable compact mode"}
-        <Kbd class="menu-kbd">Ctrl+Alt+C</Kbd>
-      </MenuItem>
-      <Show when={state.canSave()}>
-        <MenuItem value="save-query" onSelect={() => state.saveQuery()}>
-          Save current query
+      {/* The general actions belong to the sidebar itself: a row's menu only
+          offers what applies to that row. */}
+      <Show when={!hasTarget()}>
+        <MenuItem
+          value="new-note"
+          disabled={!app.ready()}
+          onSelect={() => app.create("canvas")}
+        >
+          <MenuIcon icon={SquarePen} />
+          New note
+          <Kbd class="menu-kbd">{shortcutLabel("T")}</Kbd>
+        </MenuItem>
+        <MenuItem value="all-notes" onSelect={() => app.open(null)}>
+          <MenuIcon icon={LayoutGrid} />
+          All notes
+          <Kbd class="menu-kbd">{shortcutLabel("O")}</Kbd>
+        </MenuItem>
+        <MenuItem value="search-tags" onSelect={() => state.focusSearch()}>
+          <MenuIcon icon={Search} />
+          Search
+          <Kbd class="menu-kbd">{shortcutLabel("K")}</Kbd>
+        </MenuItem>
+        <MenuItem
+          value="collapse-sidebar"
+          onSelect={() => app.toggleSidebarCollapsed()}
+        >
+          <MenuIcon icon={app.sidebarCollapsed() ? PanelLeftOpen : PanelLeftClose} />
+          {app.sidebarCollapsed() ? "Expand sidebar" : "Collapse sidebar"}
+          <Kbd class="menu-kbd">{ctrlAltLabel("Z")}</Kbd>
+        </MenuItem>
+        <MenuItem value="toggle-sidebar" onSelect={() => app.toggleSidebar()}>
+          <MenuIcon icon={PanelLeft} />
+          {app.sidebarMode() === "compact"
+            ? "Disable compact mode"
+            : "Enable compact mode"}
+          <Kbd class="menu-kbd">{ctrlAltLabel("C")}</Kbd>
+        </MenuItem>
+        <Show when={state.canSave()}>
+          <MenuItem value="save-query" onSelect={() => state.saveQuery()}>
+            <MenuIcon icon={BookmarkPlus} />
+            Save current query
+          </MenuItem>
+        </Show>
+        <MenuItem value="add-tag" onSelect={() => app.addCategory()}>
+          <MenuIcon icon={Tags} />
+          Add tag…
+        </MenuItem>
+        <MenuItem value="new-space" onSelect={() => app.addSpace()}>
+          <MenuIcon icon={SquarePlus} />
+          New space
         </MenuItem>
       </Show>
-      <MenuItem value="add-tag" onSelect={() => app.addCategory()}>
-        Add tag…
-      </MenuItem>
-      <MenuItem value="new-space" onSelect={() => app.addSpace()}>
-        New space
-      </MenuItem>
     </MenuContent>
   );
 }

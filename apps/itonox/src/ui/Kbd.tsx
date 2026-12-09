@@ -9,6 +9,11 @@ export function shortcutLabel(shortcut: string) {
   return isMac ? `⌘${shortcut.replace("Shift+", "⇧")}` : `Ctrl+${shortcut}`;
 }
 
+/** Zen's sidebar shortcuts: "⌃⌥Z" on macOS, "Ctrl+Alt+Z" elsewhere. */
+export function ctrlAltLabel(key: string) {
+  return isMac ? `⌃⌥${key}` : `Ctrl+Alt+${key}`;
+}
+
 export function Kbd(props: { children: JSX.Element; class?: string }) {
   return <kbd class={["kbd", props.class]}>{props.children}</kbd>;
 }

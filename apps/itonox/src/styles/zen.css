@@ -9,21 +9,23 @@
  * the tokens and the shared parts (buttons, popups, dialogs, kbd, markdown).
  */
 
-/* Space tint. Registered so switching spaces crossfades the gradient. */
-@property --space-h {
-  syntax: "<number>";
-  inherits: true;
-  initial-value: 70;
-}
-@property --space-c {
-  syntax: "<number>";
-  inherits: true;
-  initial-value: 0.06;
-}
-
+/*
+ * Space tint: every color token derives from --space-h/--space-c.
+ *
+ * The root holds the active space's tint and changes once per switch. While
+ * a trackpad swipe blends toward the next space, only the `.live-tint`
+ * elements (the window background and the sidebar) get an inline tint, so
+ * each frame restyles those instead of the whole window; any change on the
+ * root restyles every element, thousands with All notes open. The tokens are
+ * declared on both so each computes from its own tint. See sidebar/tint.ts.
+ */
 :root {
   --space-h: 70;
   --space-c: 0.06;
+}
+
+:root,
+.live-tint {
 
   --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter",
     "Segoe UI", system-ui, sans-serif;
@@ -83,7 +85,8 @@
   color-scheme: light;
 }
 
-:root.dark {
+:root.dark,
+:root.dark .live-tint {
   /* Dark: dusk over dunes */
   --win-1: oklch(0.3 calc(var(--space-c) * 0.9) var(--space-h));
   --win-2: oklch(0.22 calc(var(--space-c) * 0.8) calc(var(--space-h) + 30));
@@ -139,7 +142,6 @@ body {
   background: var(--win-2);
   -webkit-font-smoothing: antialiased;
   user-select: none;
-  transition: --space-h 520ms var(--ease-out), --space-c 520ms var(--ease-out);
 }
 
 :where(input, textarea, [contenteditable], .selectable, .markdown-content) {
@@ -192,6 +194,17 @@ textarea:focus-visible,
     radial-gradient(90% 120% at 100% 100%, var(--win-1) 0%, transparent 65%),
     linear-gradient(160deg, var(--win-1), var(--win-2));
 }
+/* The same gradient on a layer of its own, so a swipe can retint it alone. */
+.window-tint {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+  background:
+    radial-gradient(120% 90% at 0% 0%, var(--win-3) 0%, transparent 60%),
+    radial-gradient(90% 120% at 100% 100%, var(--win-1) 0%, transparent 65%),
+    linear-gradient(160deg, var(--win-1), var(--win-2));
+}
 .zen-window::before {
   content: "";
   position: absolute;
@@ -213,11 +226,21 @@ textarea:focus-visible,
   overflow: hidden;
 }
 
-/* Scrollbars that only show while scrolling (see `data-scrolling`). */
+/*
+ * Scrollbars that only show while scrolling (see `data-scrolling`).
+ *
+ * `scrollbar-color` is inherited, so it must neither animate nor flow into
+ * the content: either way, every element in a big list (the All notes grid
+ * has thousands) would restyle each time the scrollbar shows or hides, which
+ * made scrolling stutter. Children get their own value, so a change stops at
+ * the scroller.
+ */
 .scroll-on-move {
   scrollbar-width: thin;
   scrollbar-color: transparent transparent;
-  transition: scrollbar-color 200ms;
+}
+:where(.scroll-on-move > *) {
+  scrollbar-color: auto;
 }
 .scroll-on-move[data-scrolling],
 .scroll-on-move:hover {
@@ -413,8 +436,9 @@ textarea.input {
   transform: scale(0.96);
 }
 
+/* A submenu's trigger is a `menu-trigger` part inside the menu content. */
 [data-slot="menu-item"],
-[data-slot="menu-sub-trigger"],
+[data-slot="menu-content"] [data-slot="menu-trigger"],
 [data-slot="menu-checkbox-item"],
 [data-slot="menu-radio-item"],
 [data-slot="autocomplete-item"] {
@@ -430,7 +454,7 @@ textarea.input {
 }
 :is(
     [data-slot="menu-item"],
-    [data-slot="menu-sub-trigger"],
+    [data-slot="menu-content"] [data-slot="menu-trigger"],
     [data-slot="menu-checkbox-item"],
     [data-slot="menu-radio-item"],
     [data-slot="autocomplete-item"]
@@ -438,7 +462,10 @@ textarea.input {
   background: var(--accent);
   color: var(--accent-fg);
 }
-:is([data-slot="menu-item"], [data-slot="menu-sub-trigger"])[data-disabled] {
+:is(
+    [data-slot="menu-item"],
+    [data-slot="menu-content"] [data-slot="menu-trigger"]
+  )[data-disabled] {
   opacity: 0.45;
 }
 [data-slot="menu-item"][data-destructive],
@@ -465,6 +492,19 @@ textarea.input {
   padding-inline-start: 16px;
   font-size: 11.5px;
   opacity: 0.6;
+}
+/* Every row's leading icon, dot or swatch sits in the same slot (see MenuIcon). */
+.menu-icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-inline-start: -2px;
+  opacity: 0.75;
+}
+:is([data-highlighted], [data-open]) > .menu-icon {
+  opacity: 1;
 }
 [data-slot="menu-item-icon"] {
   display: inline-flex;

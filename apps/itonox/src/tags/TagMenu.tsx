@@ -10,7 +10,14 @@ import {
   MenuSubContent,
   MenuSubTrigger,
 } from "@ui-sdk/solid/menu";
-import { Check, ChevronRight } from "lucide";
+import {
+  Check,
+  ChevronRight,
+  ClipboardPaste,
+  Copy,
+  SlidersHorizontal,
+  Trash2,
+} from "lucide";
 import { For, onSettled, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { useApp } from "../app/context";
@@ -25,6 +32,7 @@ import {
   type TagColor,
 } from "../sidebarModel";
 import { Icon } from "../ui/Icon";
+import { MenuIcon } from "../ui/MenuIcon";
 import "./tags.css";
 
 const gridKeys = new Set([
@@ -152,6 +160,7 @@ export function TagMenuItems(props: { tag: Category; onDone: () => void }) {
           void navigator.clipboard?.writeText(props.tag.tag).catch(() => {});
         }}
       >
+        <MenuIcon icon={Copy} />
         Copy tag
       </MenuItem>
       <MenuItem
@@ -170,12 +179,15 @@ export function TagMenuItems(props: { tag: Category; onDone: () => void }) {
           });
         }}
       >
+        <MenuIcon icon={ClipboardPaste} />
         Paste color and icon
       </MenuItem>
       <MenuSeparator />
       <MenuSub>
         <MenuSubTrigger>
-          <span class={`tag-dot ${tagColorClass(props.tag.color)}`} />
+          <MenuIcon>
+            <span class={`tag-dot ${tagColorClass(props.tag.color)}`} />
+          </MenuIcon>
           Change color
           <Icon icon={ChevronRight} size={14} class="menu-chevron" />
         </MenuSubTrigger>
@@ -194,6 +206,7 @@ export function TagMenuItems(props: { tag: Category; onDone: () => void }) {
         value="customize-tag"
         onSelect={() => app.setEditingTag(props.tag.tag)}
       >
+        <MenuIcon icon={SlidersHorizontal} />
         Customize tag…
       </MenuItem>
       <Show when={!props.tag.automatic}>
@@ -202,6 +215,7 @@ export function TagMenuItems(props: { tag: Category; onDone: () => void }) {
           destructive
           onSelect={() => app.deleteTag(props.tag.tag)}
         >
+          <MenuIcon icon={Trash2} />
           Delete tag…
         </MenuItem>
       </Show>

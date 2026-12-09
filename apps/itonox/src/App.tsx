@@ -15,7 +15,7 @@ import { ClaudePanel } from "./claude/ClaudePanel";
 import { AppDialogs } from "./dialogs/AppDialogs";
 import { CommandPalette } from "./palette/CommandPalette";
 import { Sidebar } from "./sidebar/Sidebar";
-import { setWindowTint, themeTint } from "./sidebar/tint";
+import { setSpaceTint, themeTint } from "./sidebar/tint";
 import { Button } from "./ui/Button";
 import { Icon } from "./ui/Icon";
 import { isMac } from "./ui/Kbd";
@@ -132,6 +132,15 @@ function StatusPill() {
 function Shell() {
   const app = useApp();
   const [claudeWidth, setClaudeWidth] = createSignal(loadClaudeWidth());
+  const showingOverview = () =>
+    !app.settingsOpen() && !app.showingActivity() && !app.activeNote();
+  // All notes is built the first time it's shown and then kept, hidden while
+  // a note is open. Rebuilding hundreds of cards (and their drawing previews)
+  // on every space switch froze the window for a quarter of a second.
+  const [overviewMounted, setOverviewMounted] = createSignal(false);
+  createEffect(showingOverview, (showing) => {
+    if (showing) setOverviewMounted(true);
+  });
 
   createEffect(
     () => app.appearance(),
@@ -141,7 +150,7 @@ function Shell() {
   );
   createEffect(
     () => app.activeSpace().theme,
-    (theme) => setWindowTint(themeTint(theme)),
+    (theme) => setSpaceTint(themeTint(theme)),
   );
   createEffect(
     () => app.activeNote()?.title,
@@ -189,17 +198,23 @@ function Shell() {
       data-mac={isMac ? "" : undefined}
       style={`--sidebar-w:${app.sidebarCollapsed() ? railWidth : app.sidebarWidth()}px`}
     >
+      <div class="window-tint live-tint" aria-hidden="true" />
       {/* Before the sidebar on purpose: Electron applies app regions in DOM
           order, so a drag region placed later would cover the no-drag
           sidebar buttons in the title bar. */}
       <div class="drag-strip" aria-hidden="true" />
       <div class="workbench" ref={workbench} inert={app.syncing()}>
-        <div class="sidebar-slot">
+        <div class="sidebar-slot live-tint">
           <Sidebar />
         </div>
         <main class="content">
           <div class="zen-card content-card">
-            <Switch fallback={<Overview />}>
+            <Show when={overviewMounted()}>
+              <div class="overview-host" hidden={!showingOverview()}>
+                <Overview />
+              </div>
+            </Show>
+            <Switch>
               <Match when={app.settingsOpen()}>
                 <SettingsPage />
               </Match>

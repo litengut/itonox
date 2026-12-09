@@ -57,6 +57,12 @@ html[data-resizing] .workbench {
 .content-card > :where(:not(.status-pill)) {
   min-height: 0;
 }
+.overview-host {
+  display: contents;
+}
+.overview-host[hidden] {
+  display: none;
+}
 
 /* Claude, as a second floating card (Zen's split view). */
 .split-handle {
