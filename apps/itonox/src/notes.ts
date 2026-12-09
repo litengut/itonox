@@ -3,6 +3,7 @@ import type { BinaryFiles } from "@excalidraw/excalidraw/types";
 import type { OneNoteLink } from "../onenote/types";
 
 import { indexSearchText, scoreSearchTerm, searchTerms } from "./fuzzySearch";
+import { isTimeTag, timeTags } from "./timeTags";
 
 export type AgentStep = {
   id: string;
@@ -247,16 +248,23 @@ export function searchNotes(notes: Note[], query: string) {
   const dates = filters
     .filter((term) => term.startsWith("date:"))
     .map((term) => term.slice(5));
+  const times = filters.filter(isTimeTag);
   const terms = searchTerms(
     filters
-      .filter((term) => !term.startsWith("#") && !term.startsWith("date:"))
+      .filter(
+        (term) =>
+          !term.startsWith("#") && !term.startsWith("date:") && !isTimeTag(term),
+      )
       .join(" "),
   );
+  const now = Date.now();
 
   return notes
     .flatMap((note) => {
       if (
         !dates.every((date) => noteCreationDate(note) === date) ||
+        (times.length > 0 &&
+          !times.every((time) => timeTags(note, now).includes(time))) ||
         !tags.every((name) =>
           note.tags?.some(
             (tag) => tag.toLowerCase() === name || tagSearchName(tag) === name,

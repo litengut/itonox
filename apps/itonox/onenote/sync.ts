@@ -81,6 +81,20 @@ export function migrateLegacyOneNoteTags(notes: Note[]): Note[] {
   });
 }
 
+/**
+ * Give every note linked to OneNote its `onenote` tag back, e.g. after the tag
+ * was removed or deleted. Unchanged notes keep their identity so callers can
+ * detect which ones need saving.
+ */
+export function ensureOneNoteTag(notes: Note[]): Note[] {
+  return notes.map((note) =>
+    !note.oneNote ||
+    note.tags?.some((tag) => tag.toLowerCase() === "onenote")
+      ? note
+      : { ...note, tags: [...(note.tags ?? []), "onenote"] },
+  );
+}
+
 function hasLocalEdits(note: Note): boolean {
   if (!note.oneNote) return false;
   const plan = diffSceneForOneNote(

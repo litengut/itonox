@@ -17,10 +17,16 @@ import {
   SyncSettingsPage,
   uploadNoteToOneNoteSection,
 } from "../onenote/OneNotePanel";
-import { migrateLegacyOneNoteTags } from "../onenote/sync";
+import { ensureOneNoteTag, migrateLegacyOneNoteTags } from "../onenote/sync";
 import type { OneNoteSectionTarget } from "../onenote/types";
 import { CommandPalette, type LayoutCommand } from "./CommandPalette";
 import { Badge, BadgeButton } from "./components/ui/badge";
+import { MenuItem, MenuSeparator } from "@ui-sdk/react/menu";
+import { TagContextMenu, type TagAppearance } from "./TagMenu";
+import { AddTagInput } from "./AddTagInput";
+import { isCardBodyClick } from "./cardClick";
+import { TimeBadge } from "./noteTimes";
+import { recordOpened, useLastOpened, useToday } from "./timeTags";
 import { Input } from "./components/ui/input";
 import {
   InputGroup,
@@ -48,6 +54,8 @@ import {
 import {
   ArrowDownToLine,
   Command as CommandIcon,
+  Eye,
+  History,
   FileText,
   Tags,
   GitBranch,
@@ -117,8 +125,11 @@ import {
   loadTagIcon,
   saveHiddenOverviewTags,
   sidebarTags,
-  tagColors,
-  tagPalette,
+  defaultTagColor,
+  loadTagColor,
+  tagColorClass,
+  tagIcons,
+  tagForeground,
   type Category,
 } from "./sidebarModel";
 import { normalizeTag } from "./tagQuery";
@@ -213,14 +224,13 @@ function loadCategories(): Category[] {
       localStorage.getItem(categoryKey) ?? "[]",
     );
     if (!Array.isArray(categories)) return [];
-    return categories.flatMap((entry, index) => {
-      const fallback = tagPalette[index % tagPalette.length];
+    return categories.flatMap((entry) => {
       if (typeof entry === "string")
-        return { tag: entry, color: fallback, icon: "Tag" };
+        return { tag: entry, color: defaultTagColor(entry), icon: "Tag" };
       if (typeof entry?.tag !== "string") return [];
       return {
         tag: entry.tag,
-        color: tagPalette.find((color) => color === entry.color) ?? fallback,
+        color: loadTagColor(entry.color) ?? defaultTagColor(entry.tag),
         icon: loadTagIcon(entry.icon),
       };
     });
@@ -332,6 +342,11 @@ export function App() {
   const [notes, setNotes] = useState<Note[]>([]);
   const [ready, setReady] = useState(false);
   const [active, setActive] = useState<string | null>(null);
+  const lastOpened = useLastOpened();
+  const today = useToday();
+  useEffect(() => {
+    if (active && active !== activityTabId) recordOpened(active);
+  }, [active]);
   const [{ kept: tabIds, preview: previewTabId }, setTabs] = useState<{
     kept: string[];
     preview: string | null;
@@ -341,15 +356,16 @@ export function App() {
   const [categories, setCategories] = useState(loadCategories);
   const visibleCategories = useMemo(
     () => sidebarTags(notes, categories),
-    [notes, categories],
+    // Time tags (opened:today, …) depend on these too.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [notes, categories, lastOpened, today],
   );
-  const tagColorsByName = useMemo(
+  const categoriesByName = useMemo(
     () =>
-      new Map(
-        visibleCategories.map(({ tag, color }) => [normalizeTag(tag), color]),
-      ),
+      new Map(visibleCategories.map((item) => [normalizeTag(item.tag), item])),
     [visibleCategories],
   );
+  const [copiedTag, setCopiedTag] = useState<Category | null>(null);
   const [hiddenOverviewTags, setHiddenOverviewTags] = useState(
     loadHiddenOverviewTags,
   );
@@ -453,7 +469,9 @@ export function App() {
   }, [title]);
   const overviewResults = useMemo(
     () => searchNotes(notes, filter),
-    [notes, filter],
+    // Time filters (opened:today, …) depend on these too.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [notes, filter, lastOpened, today],
   );
 
   function commit(next: Note[]) {
@@ -586,10 +604,7 @@ export function App() {
           {
             tag,
             icon: "Tag",
-            color:
-              tagPalette.find(
-                (color) => !items.some((item) => item.color === color),
-              ) ?? tagPalette[items.length % tagPalette.length],
+            color: defaultTagColor(tag),
           },
         ]);
       },
@@ -607,6 +622,58 @@ export function App() {
         tags: remaining.length < tags.length ? remaining : [...tags, tag],
         updated: Date.now(),
       };
+    });
+  }
+
+  function setTagAppearance(tag: string, appearance: TagAppearance) {
+    const category = visibleCategories.find((item) => item.tag === tag);
+    if (!category) return;
+    const { color, icon } = category;
+    setCategories((items) =>
+      items.some((item) => item.tag === tag)
+        ? items.map((item) =>
+            item.tag === tag ? { ...item, ...appearance } : item,
+          )
+        : [...items, { tag, color, icon, ...appearance }],
+    );
+  }
+
+  /** Remove a tag from every note and from the sidebar, after confirming. */
+  function deleteTag(tag: string) {
+    const key = tag.toLowerCase();
+    const hasTag = (item: Note) =>
+      !!item.tags?.some((value) => value.toLowerCase() === key);
+    const count = currentNotes.current.filter(hasTag).length;
+    ask({
+      title: "Delete tag",
+      label: "",
+      value: "",
+      detail: count
+        ? `Remove “${tag}” from ${count} ${count === 1 ? "note" : "notes"} and the sidebar?`
+        : `Remove “${tag}” from the sidebar?`,
+      confirm: () => {
+        if (count) {
+          const updated = Date.now();
+          commit(
+            currentNotes.current.map((item) =>
+              hasTag(item)
+                ? {
+                    ...item,
+                    tags: item.tags!.filter(
+                      (value) => value.toLowerCase() !== key,
+                    ),
+                    updated,
+                  }
+                : item,
+            ),
+          );
+        }
+        setCategories((items) =>
+          items.filter((item) => item.tag.toLowerCase() !== key),
+        );
+        if (editingTag?.toLowerCase() === key) setEditingTag(null);
+        if (filter.toLowerCase() === `#${key}`) setFilter("");
+      },
     });
   }
 
@@ -786,7 +853,7 @@ export function App() {
           currentNotes.current = items;
           setNotes(items);
           setReady(true);
-          const migrated = migrateLegacyOneNoteTags(items);
+          const migrated = ensureOneNoteTag(migrateLegacyOneNoteTags(items));
           if (migrated.some((item, index) => item !== items[index])) {
             commit(migrated);
           }
@@ -1776,16 +1843,24 @@ export function App() {
       shortcut: "Shift+P",
       run: () => setMarkdownPreview(!markdownPreview),
     });
-  for (const { tag, automatic } of visibleCategories) {
+  if (visibleCategories.length)
     commands.push({
       group: "Tags",
-      label: `Customize tag: ${tag}`,
+      label: "Customize tag",
       icon: PenLine,
-      run: () => {
-        setShowSidebar(true);
-        setEditingTag(tag);
-      },
+      run: () => {},
+      options: visibleCategories.map(({ tag, color, icon }) => ({
+        group: "Tags",
+        label: tag,
+        icon: tagIcons[icon],
+        color,
+        run: () => {
+          setShowSidebar(true);
+          setEditingTag(tag);
+        },
+      })),
     });
+  for (const { tag, automatic } of visibleCategories) {
     if (note && ready && !automatic) {
       commands.push({
         group: "Tags",
@@ -1942,20 +2017,10 @@ export function App() {
                   items.filter((item) => item.tag !== tag),
                 )
               }
-              onSetAppearance={(tag, appearance) => {
-                const category = visibleCategories.find(
-                  (item) => item.tag === tag,
-                );
-                if (!category) return;
-                const { color, icon } = category;
-                setCategories((items) =>
-                  items.some((item) => item.tag === tag)
-                    ? items.map((item) =>
-                        item.tag === tag ? { ...item, ...appearance } : item,
-                      )
-                    : [...items, { tag, color, icon, ...appearance }],
-                );
-              }}
+              onSetAppearance={setTagAppearance}
+              onDeleteTag={deleteTag}
+              copiedTag={copiedTag}
+              onCopyTag={setCopiedTag}
               onToggleTag={(tag) => {
                 if (note) toggleTag(note.id, tag);
               }}
@@ -2452,12 +2517,7 @@ export function App() {
                       className="note-card"
                       key={item.id}
                       onClick={(event) => {
-                        if (
-                          event.target instanceof Element &&
-                          event.target.closest("button")
-                        ) {
-                          return;
-                        }
+                        if (!isCardBodyClick(event)) return;
                         open(item.id, filter ? match?.id : undefined);
                       }}
                     >
@@ -2505,25 +2565,85 @@ export function App() {
                                 !hiddenOverviewTagSet.has(normalizeTag(tag)),
                             )
                             .map((tag) => {
-                            const color =
-                              tagColorsByName.get(normalizeTag(tag)) ?? "Slate";
-                            const foreground =
-                              color === "Slate" ? "text-white" : "text-black";
+                            const category = categoriesByName.get(
+                              normalizeTag(tag),
+                            ) ?? {
+                              tag,
+                              color: defaultTagColor(tag),
+                              icon: "Tag" as const,
+                            };
+                            const { color } = category;
+                            const TagIcon = tagIcons[category.icon];
+                            const query = `#${tag}`;
                             return (
-                              <BadgeButton
-                                key={tag}
-                                variant="secondary"
-                                className={`${tagColors[color]} ${foreground} hover:underline`}
-                                type="button"
-                                aria-pressed={filter === `#${tag}`}
-                                onClick={() =>
-                                  setFilter(filter === `#${tag}` ? "" : `#${tag}`)
+                              <span key={tag} className="note-card-tag">
+                              <TagContextMenu
+                                label={
+                                  <>
+                                    <TagIcon
+                                      aria-hidden="true"
+                                      data-icon="inline-start"
+                                    />
+                                    {tag}
+                                  </>
                                 }
+                                trigger={
+                                  <BadgeButton
+                                    variant="secondary"
+                                    className={`${tagColorClass(color)} ${tagForeground(color)} hover:underline`}
+                                    type="button"
+                                    aria-pressed={filter === query}
+                                    onClick={() =>
+                                      setFilter(filter === query ? "" : query)
+                                    }
+                                  />
+                                }
+                                tag={category}
+                                copiedTag={copiedTag}
+                                onCopyTag={setCopiedTag}
+                                onSetAppearance={setTagAppearance}
+                                onEditTag={setEditingTag}
                               >
-                                {tag}
-                              </BadgeButton>
+                                <MenuItem
+                                  value="filter-tag"
+                                  className="note-tag-menu-item"
+                                  onSelect={() =>
+                                    setFilter(filter === query ? "" : query)
+                                  }
+                                >
+                                  {filter === query
+                                    ? "Clear tag filter"
+                                    : "Show notes with this tag"}
+                                </MenuItem>
+                                <MenuItem
+                                  value="remove-tag-from-note"
+                                  className="note-tag-menu-item"
+                                  disabled={!ready}
+                                  onSelect={() => toggleTag(item.id, tag)}
+                                >
+                                  Remove tag from this note
+                                </MenuItem>
+                                <MenuSeparator className="note-context-separator" />
+                              </TagContextMenu>
+                              <button
+                                type="button"
+                                className="note-card-tag-remove"
+                                aria-label={`Remove tag ${tag} from ${item.title}`}
+                                title="Remove tag from this note"
+                                disabled={!ready}
+                                onClick={() => toggleTag(item.id, tag)}
+                              >
+                                <X aria-hidden="true" />
+                              </button>
+                              </span>
                             );
                           })}
+                          <AddTagInput
+                            categories={visibleCategories}
+                            noteTags={item.tags ?? []}
+                            disabled={!ready}
+                            onAdd={(tag) => tagNote(item.id, tag)}
+                          />
                           <BadgeButton
                             variant="outline"
                             type="button"
@@ -2542,6 +2662,18 @@ export function App() {
                               {noteCreationDate(item)}
                             </time>
                           </BadgeButton>
+                          <TimeBadge
+                            label="Modified"
+                            icon={History}
+                            value={item.updated}
+                          />
+                          {lastOpened[item.id] !== undefined && (
+                            <TimeBadge
+                              label="Opened"
+                              icon={Eye}
+                              value={lastOpened[item.id]}
+                            />
+                          )}
                         </div>
                       </CardHeader>
                     </Card>

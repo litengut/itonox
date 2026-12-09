@@ -13,23 +13,54 @@ import {
 } from "lucide-react";
 import type { Note } from "./notes";
 import { creationDateTag, normalizeTag, noteTags } from "./tagQuery";
+import { isTimeTag } from "./timeTags";
 
-export const tagColors = {
-  Sky: "bg-sky-500",
-  Emerald: "bg-emerald-500",
-  Violet: "bg-violet-500",
-  Amber: "bg-amber-500",
-  Rose: "bg-rose-500",
-  Teal: "bg-teal-500",
-  Orange: "bg-orange-500",
-  Blue: "bg-blue-500",
-  Fuchsia: "bg-fuchsia-500",
-  Lime: "bg-lime-500",
-  Red: "bg-red-500",
-  Slate: "bg-slate-500",
-};
+/** Every Tailwind CSS color, in the order of https://tailwindcss.com/docs/colors. */
+export const tagHues = [
+  "red",
+  "orange",
+  "amber",
+  "yellow",
+  "lime",
+  "green",
+  "emerald",
+  "teal",
+  "cyan",
+  "sky",
+  "blue",
+  "indigo",
+  "violet",
+  "purple",
+  "fuchsia",
+  "pink",
+  "rose",
+  "slate",
+  "gray",
+  "zinc",
+  "neutral",
+  "stone",
+  "mauve",
+  "olive",
+  "mist",
+  "taupe",
+] as const;
+/** Every shade of each Tailwind color. theme.css safelists `bg-{hue}-{shade}`. */
+export const tagShades = [
+  50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950,
+] as const;
+export type TagHue = (typeof tagHues)[number];
+export type TagShade = (typeof tagShades)[number];
+export type TagColor = `${TagHue}-${TagShade}`;
 
-export type TagColor = keyof typeof tagColors;
+/** Tailwind background class of a tag color, e.g. `bg-sky-500`. */
+export function tagColorClass(color: TagColor) {
+  return `bg-${color}`;
+}
+
+export function tagColorName(color: TagColor) {
+  const [hue, shade] = color.split("-");
+  return `${hue[0].toUpperCase()}${hue.slice(1)} ${shade}`;
+}
 export const tagIcons = {
   Tag,
   Folder,
@@ -55,7 +86,58 @@ export type Category = {
   icon: TagIcon;
   automatic?: boolean;
 };
-export const tagPalette = Object.keys(tagColors) as TagColor[];
+export const tagPalette: TagColor[] = tagHues.flatMap((hue) =>
+  tagShades.map((shade): TagColor => `${hue}-${shade}`),
+);
+const neutralHues = new Set<string>([
+  "slate",
+  "gray",
+  "zinc",
+  "neutral",
+  "stone",
+  "mauve",
+  "olive",
+  "mist",
+  "taupe",
+]);
+const accentHues = tagHues.filter((hue) => !neutralHues.has(hue));
+
+/**
+ * Read a saved color. Older versions stored a bare hue name ("Sky"), which
+ * maps to its 500 shade.
+ */
+export function loadTagColor(value: unknown): TagColor | undefined {
+  if (typeof value !== "string") return undefined;
+  const color = value.toLowerCase();
+  const legacy = `${color}-500`;
+  return (
+    tagPalette.find((item) => item === color) ??
+    tagPalette.find((item) => item === legacy)
+  );
+}
+
+/** A stable accent color for a tag that has not been given one yet. */
+export function defaultTagColor(tag: string): TagColor {
+  let hash = 0;
+  for (const character of normalizeTag(tag)) {
+    hash = (Math.imul(hash, 31) + character.codePointAt(0)!) >>> 0;
+  }
+  return `${accentHues[hash % accentHues.length]}-500`;
+}
+
+/** Text color that stays readable on a tag color's background. */
+export function tagForeground(color: TagColor) {
+  const [hue, value] = color.split("-");
+  const shade = Number(value);
+  if (shade < 500) return "text-black";
+  if (shade > 500) return "text-white";
+  return neutralHues.has(hue) ? "text-white" : "text-black";
+}
+
+/** CSS color value of a tag color, for inline styles. */
+export function tagColorValue(color: TagColor) {
+  return `var(--color-${color})`;
+}
 
 export function sidebarTags(notes: Note[], saved: Category[]): Category[] {
   const tags = new Map<string, Category>();
@@ -64,7 +146,12 @@ export function sidebarTags(notes: Note[], saved: Category[]): Category[] {
     saved.map((item) => [normalizeTag(item.tag), item]),
   );
   for (const [key, item] of appearance) {
-    if (key !== "/dates" && key === item.tag.toLowerCase() && !dates.has(key)) {
+    if (
+      key !== "/dates" &&
+      key === item.tag.toLowerCase() &&
+      !dates.has(key) &&
+      !isTimeTag(key)
+    ) {
       tags.set(key, item);
     }
   }
@@ -72,9 +159,9 @@ export function sidebarTags(notes: Note[], saved: Category[]): Category[] {
     for (const tag of noteTags(note)) {
       const key = normalizeTag(tag);
       if (tags.has(key)) continue;
-      const automatic = dates.has(key);
+      const automatic = dates.has(key) || isTimeTag(key);
       tags.set(key, {
-        color: "Slate",
+        color: automatic ? "slate-500" : defaultTagColor(tag),
         icon: automatic ? "Calendar" : "Tag",
         ...appearance.get(key),
         tag: automatic ? key : tag,

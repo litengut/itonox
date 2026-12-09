@@ -2,6 +2,7 @@ import { activityTabId } from "./notes";
 import type { DragEvent, ReactNode } from "react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
+  createMenuController,
   Menu,
   MenuContent,
   MenuContextTrigger,
@@ -62,13 +63,14 @@ import {
 } from "./tagTree";
 import {
   iconPalette,
-  tagColors,
+  tagColorClass,
+  tagForeground,
   tagIcons,
-  tagPalette,
   type Category,
 } from "./sidebarModel";
+import { TagColorPicker, TagMenuItems, type TagAppearance } from "./TagMenu";
+import { useLastOpened, useToday } from "./timeTags";
 
-type TagAppearance = Partial<Pick<Category, "color" | "icon">>;
 const savedQueriesKey = "itonox-sidebar-queries";
 
 type SavedQuery = { expression: string; name: string; tree?: boolean };
@@ -179,6 +181,10 @@ type Props = {
   onRemoveCategory: (tag: string) => void;
   onSetAppearance: (tag: string, appearance: TagAppearance) => void;
   onToggleTag: (tag: string) => void;
+  onDeleteTag?: (tag: string) => void;
+  /** The tag last copied from any tag menu; its color and icon can be pasted. */
+  copiedTag: Category | null;
+  onCopyTag: (tag: Category) => void;
   onDeleteNote?: (id: string) => void;
   onCreateInOneNote?: (section: OneNoteSectionTarget) => void;
   onUploadToOneNote?: (noteId: string, section: OneNoteSectionTarget) => void;
@@ -510,6 +516,9 @@ export function NoteSidebar({
   onRemoveCategory,
   onSetAppearance,
   onToggleTag,
+  onDeleteTag,
+  copiedTag,
+  onCopyTag,
   onDeleteNote,
   onCreateInOneNote,
   onUploadToOneNote,
@@ -522,6 +531,7 @@ export function NoteSidebar({
   const editing = categories.find(({ tag }) => tag === editingTag);
   const [query, setQuery] = useState("");
   const [draggedTab, setDraggedTab] = useState<string | null>(null);
+  const [sidebarMenu] = useState(() => createMenuController());
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [savedQueries, setSavedQueries] = useState(loadSavedQueries);
@@ -579,18 +589,25 @@ export function NoteSidebar({
   }, [savedQueries]);
 
   const { match, error } = useMemo(() => parseTagQuery(query), [query]);
-  const indexedNotes = useMemo(() => {
-    const sorted = [...notes].sort((a, b) => b.updated - a.updated);
-    const structure = structuralTags(sorted);
-    return sorted.map((item, index) => {
-      const order = [...new Set(noteTags(item).map(normalizeTag))];
-      return {
-        item,
-        structure: structure(index, order),
-        tags: new Set(order),
-      };
-    });
-  }, [notes]);
+  const lastOpened = useLastOpened();
+  const today = useToday();
+  const indexedNotes = useMemo(
+    () => {
+      const sorted = [...notes].sort((a, b) => b.updated - a.updated);
+      const structure = structuralTags(sorted);
+      return sorted.map((item, index) => {
+        const order = [...new Set(noteTags(item).map(normalizeTag))];
+        return {
+          item,
+          structure: structure(index, order),
+          tags: new Set(order),
+        };
+      });
+    },
+    // Time tags depend on when notes were opened and on today's date.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [notes, lastOpened, today],
+  );
   const results = useMemo(
     () => (match ? indexedNotes.filter(({ tags }) => match(tags)) : []),
     [indexedNotes, match],
@@ -780,7 +797,9 @@ export function NoteSidebar({
         }}
         onClick={() => insertTag(tag)}
       >
-        <span className={`note-tag-icon ${tagColors[color]}`}>
+        <span
+          className={`note-tag-icon ${tagColorClass(color)} ${tagForeground(color)}`}
+        >
           <Icon size={12} aria-hidden="true" />
         </span>
         <span>{tag}</span>
@@ -808,7 +827,7 @@ export function NoteSidebar({
   );
 
   return (
-    <Menu>
+    <Menu controller={sidebarMenu}>
       <MenuContextTrigger
         render={<aside />}
         id="note-sidebar"
@@ -1189,34 +1208,17 @@ export function NoteSidebar({
           }}
         >
           {editing && (
-            <DialogContent>
+            <DialogContent className="note-tag-dialog sm:max-w-xl">
               <DialogHeader>
                 <DialogTitle>Customize tag</DialogTitle>
                 <DialogDescription>
                   Choose a color and icon for {editing.tag}.
                 </DialogDescription>
               </DialogHeader>
-              <div
-                className="note-tag-palette"
-                role="group"
-                aria-label="Tag colors"
-              >
-                {tagPalette.map((color) => (
-                  <Button
-                    key={color}
-                    variant={color === editing.color ? "secondary" : "outline"}
-                    size="sm"
-                    aria-pressed={color === editing.color}
-                    onClick={() => onSetAppearance(editing.tag, { color })}
-                  >
-                    <span className={`note-tag-dot ${tagColors[color]}`} />
-                    {color}
-                    {color === editing.color && (
-                      <Check size={12} aria-hidden="true" />
-                    )}
-                  </Button>
-                ))}
-              </div>
+              <TagColorPicker
+                value={editing.color}
+                onPick={(color) => onSetAppearance(editing.tag, { color })}
+              />
               <div
                 className="note-tag-palette"
                 role="group"
@@ -1364,6 +1366,21 @@ export function NoteSidebar({
                 Close note tab
               </MenuItem>
             )}
+            {copiedTag && !copiedTag.automatic && (
+              <MenuItem
+                value="paste-tag-on-note"
+                className="note-tag-menu-item"
+                disabled={
+                  !ready ||
+                  !!contextNote.tags?.some(
+                    (tag) => tag.toLowerCase() === copiedTag.tag.toLowerCase(),
+                  )
+                }
+                onSelect={() => onTagNote(contextNote.id, copiedTag.tag)}
+              >
+                Paste tag “{copiedTag.tag}”
+              </MenuItem>
+            )}
             {onDeleteNote && (
               <MenuItem
                 value="delete-note"
@@ -1394,13 +1411,6 @@ export function NoteSidebar({
             >
               Use tag in query
             </MenuItem>
-            <MenuItem
-              value="customize-tag"
-              className="note-tag-menu-item"
-              onSelect={() => onEditTag(contextTag.tag)}
-            >
-              Customize tag
-            </MenuItem>
             {!contextTag.automatic && active && (
               <MenuItem
                 value="toggle-tag"
@@ -1415,6 +1425,16 @@ export function NoteSidebar({
                   : "Add tag to open note"}
               </MenuItem>
             )}
+            <MenuSeparator className="note-context-separator" />
+            <TagMenuItems
+              tag={contextTag}
+              copiedTag={copiedTag}
+              onCopyTag={onCopyTag}
+              onSetAppearance={onSetAppearance}
+              onEditTag={onEditTag}
+              onDeleteTag={onDeleteTag}
+              onDone={() => sidebarMenu.close()}
+            />
           </>
         )}
         {(contextQuery ||

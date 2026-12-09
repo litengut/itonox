@@ -6,6 +6,8 @@
 @import "shadcn/tailwind.css";
 @source "./";
 @source "../onenote";
+/* Tag colors: every Tailwind color in every shade (see sidebarModel.ts). */
+@source inline("bg-{red,orange,amber,yellow,lime,green,emerald,teal,cyan,sky,blue,indigo,violet,purple,fuchsia,pink,rose,slate,gray,zinc,neutral,stone,mauve,olive,mist,taupe}-{50,{100..900..100},950}");
 
 @custom-variant dark (&:is(.dark *));
 

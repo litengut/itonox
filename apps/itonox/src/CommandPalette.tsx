@@ -25,6 +25,7 @@ import {
   DialogTitle,
 } from "./components/ui/dialog";
 import { Kbd } from "./components/ui/kbd";
+import { useLastOpened, useToday } from "./timeTags";
 import { rankSearchItems, searchTerms } from "./fuzzySearch";
 import {
   elementText,
@@ -33,16 +34,15 @@ import {
   tagSearchName,
   type Note,
 } from "./notes";
-import { tagColors, tagIcons, tagPalette, type Category } from "./sidebarModel";
-
-function tagHighlightColor(name: string) {
-  let hash = 0;
-  for (const character of name) {
-    hash = (Math.imul(hash, 31) + character.codePointAt(0)!) >>> 0;
-  }
-  const color = tagColors[tagPalette[hash % tagPalette.length]];
-  return `var(--color-${color.slice(3)})`;
-}
+import {
+  defaultTagColor,
+  tagColorClass,
+  tagColorValue,
+  tagForeground,
+  tagIcons,
+  type Category,
+  type TagColor,
+} from "./sidebarModel";
 
 const commandGroups = [
   "Quick actions",
@@ -60,7 +60,23 @@ export type LayoutCommand = {
   icon: ElementType;
   run: () => void;
   shortcut?: string;
+  /** Tinted icon background, for commands that stand for a tag. */
+  color?: TagColor;
+  /**
+   * Choices listed only once the query starts with this command's label.
+   * Selecting the command, or pressing Tab on it, completes the label.
+   */
+  options?: LayoutCommand[];
 };
+
+/** The text typed after a scoped command's label, or null outside it. */
+function scopedQuery(query: string, label: string) {
+  const text = query.trimStart();
+  if (!text.toLowerCase().startsWith(label.toLowerCase())) return null;
+  const rest = text.slice(label.length);
+  if (rest && !/^[\s:]/.test(rest)) return null;
+  return rest.replace(/^[\s:]+/, "");
+}
 
 type Props = {
   open: boolean;
@@ -107,18 +123,78 @@ export function CommandPalette({
     }
   }
   useLayoutEffect(syncHighlights, [open, query]);
+  const lastOpened = useLastOpened();
+  const today = useToday();
   const words = searchTerms(query);
   const searching = words.length > 0;
+  let scope: LayoutCommand | undefined;
+  let scopeQuery = "";
+  for (const command of commands) {
+    const rest = command.options && scopedQuery(query, command.label);
+    if (rest != null) {
+      scope = command;
+      scopeQuery = rest;
+      break;
+    }
+  }
   const noteResults = useMemo(
-    () => (open ? searchNotes(notes, query) : []),
-    [notes, open, query],
+    () => (open && !scope ? searchNotes(notes, query) : []),
+    // Time tags (opened:today, …) depend on these too.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [notes, open, query, scope, lastOpened, today],
   );
   const visibleNotes = searching ? noteResults : noteResults.slice(0, 4);
-  const matches = rankSearchItems(commands, words, ({ label }) => label);
+  const matches = scope
+    ? rankSearchItems(scope.options!, searchTerms(scopeQuery), ({ label }) => label)
+    : rankSearchItems(commands, words, ({ label }) => label);
 
   const canSelect =
     visibleNotes.some(({ note }) => highlighted === `note ${note.id}`) ||
     matches.some(({ label }) => highlighted === `command ${label}`);
+
+  /** Complete a scoped command's label so its options are listed. */
+  function enterScope(command: LayoutCommand) {
+    onQueryChange(`${command.label}: `);
+    inputRef.current?.focus();
+  }
+
+  function renderCommand(command: LayoutCommand) {
+    const Icon = command.icon;
+    return (
+      <CommandItem
+        key={command.label}
+        aria-label={command.label}
+        value={`command ${command.label}`}
+        onSelect={() => {
+          if (command.options && !scope) {
+            enterScope(command);
+            return;
+          }
+          onOpenChange(false);
+          command.run();
+        }}
+      >
+        <span
+          className={
+            command.color
+              ? `palette-item-icon palette-item-tag ${tagColorClass(command.color)} ${tagForeground(command.color)}`
+              : "palette-item-icon"
+          }
+        >
+          <Icon aria-hidden="true" />
+        </span>
+        <span className="palette-item-copy palette-item-title">
+          {command.label}
+          {command.options && !scope && "…"}
+        </span>
+        {command.options && !scope ? (
+          <Kbd aria-hidden="true">Tab</Kbd>
+        ) : (
+          command.shortcut && <Kbd>{shortcutLabel(command.shortcut)}</Kbd>
+        )}
+      </CommandItem>
+    );
+  }
 
   const notesGroup = visibleNotes.length > 0 && (
     <CommandGroup>
@@ -198,7 +274,9 @@ export function CommandPalette({
                       <mark
                         style={
                           {
-                            "--palette-tag-color": tagHighlightColor(name),
+                            "--palette-tag-color": tagColorValue(
+                              category?.color ?? defaultTagColor(name),
+                            ),
                           } as CSSProperties
                         }
                       >
@@ -222,6 +300,16 @@ export function CommandPalette({
                 aria-label="Search notes and commands"
                 placeholder="Search commands and notes…"
                 onScroll={syncHighlights}
+                onKeyDown={(event) => {
+                  if (event.key !== "Tab" || event.shiftKey || scope) return;
+                  const value = controller.getValue();
+                  const command = matches.find(
+                    ({ label }) => value === `command ${label}`,
+                  );
+                  if (!command?.options) return;
+                  event.preventDefault();
+                  enterScope(command);
+                }}
               />
             </div>
           </div>
@@ -232,7 +320,13 @@ export function CommandPalette({
             </CommandEmpty>
           )}
           <CommandList>
-            {commandGroups.map((group) => {
+            {scope && matches.length > 0 && (
+              <CommandGroup>
+                <CommandGroupLabel>{scope.label}</CommandGroupLabel>
+                {matches.map(renderCommand)}
+              </CommandGroup>
+            )}
+            {!scope && commandGroups.map((group) => {
               const items = matches.filter(
                 (command) => command.group === group,
               );
@@ -243,27 +337,7 @@ export function CommandPalette({
                       <CommandGroupLabel>
                         {group === "Quick actions" ? "Actions" : group}
                       </CommandGroupLabel>
-                      {items.map((command) => (
-                        <CommandItem
-                          key={command.label}
-                          aria-label={command.label}
-                          value={`command ${command.label}`}
-                          onSelect={() => {
-                            onOpenChange(false);
-                            command.run();
-                          }}
-                        >
-                          <span className="palette-item-icon">
-                            <command.icon aria-hidden="true" />
-                          </span>
-                          <span className="palette-item-copy palette-item-title">
-                            {command.label}
-                          </span>
-                          {command.shortcut && (
-                            <Kbd>{shortcutLabel(command.shortcut)}</Kbd>
-                          )}
-                        </CommandItem>
-                      ))}
+                      {items.map(renderCommand)}
                     </CommandGroup>
                   )}
                   {!searching && group === "Quick actions" && notesGroup}
