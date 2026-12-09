@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- Itonox: ito (ink) + nox (night) — a drop of ink falling through the night. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0.4" y2="1">
+      <stop offset="0" stop-color="#26306e"/>
+      <stop offset="0.6" stop-color="#121640"/>
+      <stop offset="1" stop-color="#080a1f"/>
+    </linearGradient>
+    <radialGradient id="halo" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0.45" stop-color="#9aa8ff" stop-opacity="0.6"/>
+      <stop offset="1" stop-color="#7d8ce0" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="ink" cx="0.62" cy="0.38" r="0.8">
+      <stop offset="0" stop-color="#151935"/>
+      <stop offset="0.45" stop-color="#05060f"/>
+      <stop offset="1" stop-color="#000000"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#eef1ff" stop-opacity="1"/>
+      <stop offset="0.5" stop-color="#a9b5f8" stop-opacity="0.6"/>
+      <stop offset="1" stop-color="#8b98e6" stop-opacity="0.2"/>
+    </linearGradient>
+    <linearGradient id="moon" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff8e4"/>
+      <stop offset="1" stop-color="#ecd9a8"/>
+    </linearGradient>
+    <mask id="crescent">
+      <circle cx="728" cy="296" r="78" fill="#fff"/>
+      <circle cx="694" cy="268" r="68" fill="#000"/>
+    </mask>
+    <clipPath id="tile">
+      <rect x="100" y="100" width="824" height="824" rx="186"/>
+    </clipPath>
+    <filter id="blur" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="16"/>
+    </filter>
+  </defs>
+
+  <g clip-path="url(#tile)">
+    <!-- night sky -->
+    <rect x="100" y="100" width="824" height="824" fill="url(#sky)"/>
+
+    <!-- stars -->
+    <g fill="#f3ead0">
+      <path d="M262 238 l8 22 l22 8 l-22 8 l-8 22 l-8 -22 l-22 -8 l22 -8 Z"/>
+      <path d="M802 560 l6 16 l16 6 l-16 6 l-6 16 l-6 -16 l-16 -6 l16 -6 Z"/>
+      <circle cx="388" cy="178" r="5"/>
+      <circle cx="180" cy="452" r="4"/>
+      <circle cx="846" cy="412" r="5"/>
+      <circle cx="210" cy="760" r="4"/>
+      <circle cx="790" cy="800" r="4" opacity="0.7"/>
+      <circle cx="604" cy="214" r="4"/>
+      <circle cx="560" cy="150" r="3" opacity="0.7"/>
+    </g>
+
+    <!-- moon -->
+    <circle cx="728" cy="296" r="78" fill="#f4e6bf" opacity="0.5" filter="url(#blur)" mask="url(#crescent)"/>
+    <rect x="640" y="210" width="180" height="180" fill="url(#moon)" mask="url(#crescent)"/>
+
+    <!-- moonlight halo behind the drop -->
+    <circle cx="486" cy="590" r="340" fill="url(#halo)"/>
+
+    <!-- the ink drop -->
+    <path fill="url(#ink)"
+          d="M486 236 C446 324 270 470 270 624 A216 216 0 0 0 702 624 C702 470 526 324 486 236 Z"/>
+    <!-- moonlit rim -->
+    <path fill="none" stroke="url(#rim)" stroke-width="9"
+          d="M486 236 C446 324 270 470 270 624 A216 216 0 0 0 702 624 C702 470 526 324 486 236 Z"/>
+    <!-- moon reflection on the drop -->
+    <path fill="none" stroke="#f0f3ff" stroke-opacity="0.85" stroke-width="16" stroke-linecap="round"
+          d="M560 420 C606 470 642 520 656 578"/>
+    <circle cx="634" cy="640" r="9" fill="#f0f3ff" opacity="0.8"/>
+
+  </g>
+</svg>

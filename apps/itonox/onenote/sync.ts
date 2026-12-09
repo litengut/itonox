@@ -22,30 +22,86 @@ function slugSegment(value: string): string {
     .replace(/\s+/g, "-");
 }
 
-/** Build a built-in nested tag like `onenote/<notebook>/<group>/<section>`. */
-export function oneNoteTag(
+/**
+ * Build the built-in OneNote tags for a section: one flat tag per level, e.g.
+ * `["onenote", "<notebook>", "<group>", "<section>"]`.
+ */
+export function oneNoteTags(
   notebookName: string,
   groupPath: string[],
   sectionName: string,
-): string {
-  return ["onenote", notebookName, ...groupPath, sectionName]
-    .map(slugSegment)
-    .filter(Boolean)
-    .join("/");
+): string[] {
+  return [
+    ...new Set(
+      ["onenote", notebookName, ...groupPath, sectionName]
+        .map(slugSegment)
+        .filter(Boolean),
+    ),
+  ];
 }
 
-/** Replace only managed `onenote/...` tags while preserving user-added tags. */
-export function replaceOneNoteTag(
+type OneNoteLocation = {
+  notebookName: string;
+  groupPath?: string[];
+  sectionName: string;
+};
+
+/**
+ * Replace the managed OneNote tags while preserving user-added tags. Tags from
+ * the note's previous OneNote location and legacy `onenote/...` path tags are
+ * removed before the current location's tags are added.
+ */
+export function replaceOneNoteTags(
   existingTags: string[] | undefined,
-  managedTag: string,
+  managedTags: string[],
+  previous?: OneNoteLocation,
 ): string[] {
-  const kept = (existingTags ?? []).filter(
-    (tag) => !tag.toLowerCase().startsWith("onenote/"),
+  const stale = new Set(
+    previous
+      ? oneNoteTags(
+          previous.notebookName,
+          previous.groupPath ?? [],
+          previous.sectionName,
+        )
+      : ["onenote"],
   );
-  if (!kept.some((tag) => tag.toLowerCase() === managedTag.toLowerCase())) {
-    kept.push(managedTag);
+  const kept = (existingTags ?? []).filter((tag) => {
+    const lower = tag.toLowerCase();
+    return !lower.startsWith("onenote/") && !stale.has(lower);
+  });
+  const have = new Set(kept.map((tag) => tag.toLowerCase()));
+  for (const tag of managedTags) {
+    if (!have.has(tag.toLowerCase())) {
+      kept.push(tag);
+      have.add(tag.toLowerCase());
+    }
   }
   return kept;
+}
+
+/**
+ * Convert legacy `onenote/<notebook>/<group>/<section>` path tags into flat
+ * per-level tags. Unchanged notes keep their identity so callers can detect
+ * which ones need saving.
+ */
+export function migrateLegacyOneNoteTags(notes: Note[]): Note[] {
+  return notes.map((note) => {
+    const legacy = (note.tags ?? []).filter((tag) =>
+      tag.toLowerCase().startsWith("onenote/"),
+    );
+    if (!legacy.length) return note;
+    const managed = note.oneNote
+      ? oneNoteTags(
+          note.oneNote.notebookName,
+          note.oneNote.groupPath ?? [],
+          note.oneNote.sectionName,
+        )
+      : legacy.flatMap((tag) => tag.split("/").filter(Boolean));
+    return {
+      ...note,
+      tags: replaceOneNoteTags(note.tags, managed),
+    };
+  });
 }
 
 function hasLocalEdits(note: Note): boolean {
@@ -290,7 +346,7 @@ export async function mergeDownloadedSection(
     (pageId, revision) => findExisting(pageId)?.oneNote?.revision !== revision,
   );
 
-  const managedTag = oneNoteTag(
+  const managedTags = oneNoteTags(
     section.notebookName,
     section.groupPath,
     section.sectionName,
@@ -319,7 +375,11 @@ export async function mergeDownloadedSection(
     if (!canvas) {
       if (existing?.oneNote) {
         unchanged++;
-        const nextTags = replaceOneNoteTag(existing.tags, managedTag);
+        const nextTags = replaceOneNoteTags(
+          existing.tags,
+          managedTags,
+          existing.oneNote,
+        );
         const renamed =
           existing.oneNote.sectionPath !== section.sectionPath ||
           existing.oneNote.sectionName !== section.sectionName ||
@@ -359,7 +419,7 @@ export async function mergeDownloadedSection(
       updated: Date.now(),
       creationDate,
       markdown: existing?.markdown ?? "",
-      tags: replaceOneNoteTag(existing?.tags, managedTag),
+      tags: replaceOneNoteTags(existing?.tags, managedTags, existing?.oneNote),
       elements: reconciled.elements,
       files: reconciled.files,
       conversation: existing?.conversation,
@@ -390,7 +450,11 @@ export async function mergeDownloadedSection(
         ? `OneNote changed while you had ${parts.join(", ")} locally.`
         : "This page changed in OneNote while you also had unsynced local edits.";
 
-      const nextTags = replaceOneNoteTag(existing.tags, managedTag);
+      const nextTags = replaceOneNoteTags(
+        existing.tags,
+        managedTags,
+        existing.oneNote,
+      );
       replacements.set(existing.id, {
         ...existing,
         tags: nextTags,
@@ -409,12 +473,7 @@ export async function mergeDownloadedSection(
         ...merged,
         id: existingConflict?.id ?? crypto.randomUUID(),
         title: `${merged.title} (OneNote conflict)`,
-        tags: [
-          ...new Set([
-            ...replaceOneNoteTag(undefined, managedTag),
-            "onenote-conflict",
-          ]),
-        ],
+        tags: [...new Set([...managedTags, "onenote-conflict"])],
         conversation: undefined,
         oneNote: {
           ...merged.oneNote!,

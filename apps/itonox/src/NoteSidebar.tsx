@@ -1,3 +1,4 @@
+import { activityTabId } from "./notes";
 import type { DragEvent, ReactNode } from "react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
@@ -8,24 +9,20 @@ import {
   MenuSeparator,
 } from "@ui-sdk/react/menu";
 import {
+  Sparkles,
   BookOpen,
-  Briefcase,
-  CalendarDays,
   Check,
   Bookmark,
   ChevronRight,
-  CodeXml,
-  Flag,
   FileText,
   Folder,
-  Heart,
+  GitBranch,
   LayoutGrid,
-  Lightbulb,
   Plus,
   PenLine,
+  PanelLeftClose,
+  PanelLeftOpen,
   Search,
-  Star,
-  Tag,
   X,
 } from "lucide-react";
 import { Button, buttonVariants } from "./components/ui/button";
@@ -48,56 +45,22 @@ import { rankSearchItems, searchTerms } from "./fuzzySearch";
 import type { OneNoteSectionTarget } from "../onenote/types";
 import type { Note } from "./notes";
 import {
-  creationDateTag,
   normalizeTag,
   noteTags,
   parseTagQuery,
   tagQueryTerm,
 } from "./tagQuery";
+import {
+  buildOneNoteTree,
+  iconPalette,
+  tagColors,
+  tagIcons,
+  tagPalette,
+  type Category,
+  type OneNoteTreeNode,
+} from "./sidebarModel";
 
-export const tagColors = {
-  Sky: "bg-sky-500",
-  Emerald: "bg-emerald-500",
-  Violet: "bg-violet-500",
-  Amber: "bg-amber-500",
-  Rose: "bg-rose-500",
-  Teal: "bg-teal-500",
-  Orange: "bg-orange-500",
-  Blue: "bg-blue-500",
-  Fuchsia: "bg-fuchsia-500",
-  Lime: "bg-lime-500",
-  Red: "bg-red-500",
-  Slate: "bg-slate-500",
-};
-
-export type TagColor = keyof typeof tagColors;
-export const tagIcons = {
-  Tag,
-  Folder,
-  Book: BookOpen,
-  Work: Briefcase,
-  Calendar: CalendarDays,
-  Code: CodeXml,
-  Flag,
-  Heart,
-  Idea: Lightbulb,
-  Search,
-  Star,
-};
-type TagIcon = keyof typeof tagIcons;
-const iconPalette = Object.keys(tagIcons) as TagIcon[];
-export function loadTagIcon(value: unknown): TagIcon {
-  return iconPalette.find((icon) => icon === value) ?? "Tag";
-}
-
-export type Category = {
-  tag: string;
-  color: TagColor;
-  icon: TagIcon;
-  automatic?: boolean;
-};
 type TagAppearance = Partial<Pick<Category, "color" | "icon">>;
-export const tagPalette = Object.keys(tagColors) as TagColor[];
 const savedQueriesKey = "itonox-sidebar-queries";
 
 type SavedQuery = { expression: string; name: string };
@@ -128,57 +91,28 @@ function loadSavedQueries(): SavedQuery[] {
   }
 }
 
-export function sidebarTags(notes: Note[], saved: Category[]): Category[] {
-  const tags = new Map<string, Category>();
-  const dates = new Set(notes.map(creationDateTag));
-  const appearance = new Map(
-    saved.map((item) => [normalizeTag(item.tag), item]),
-  );
-  for (const [key, item] of appearance) {
-    if (key !== "/dates" && key === item.tag.toLowerCase() && !dates.has(key)) {
-      tags.set(key, item);
-    }
-  }
-  for (const note of notes) {
-    for (const tag of noteTags(note)) {
-      const key = normalizeTag(tag);
-      if (tags.has(key)) continue;
-      const automatic = dates.has(key);
-      tags.set(key, {
-        color: "Slate",
-        icon: automatic ? "Calendar" : "Tag",
-        ...appearance.get(key),
-        tag: automatic ? key : tag,
-        automatic,
-      });
-    }
-  }
-  return [...tags.values()].sort((a, b) => {
-    if (!!a.automatic !== !!b.automatic)
-      return Number(!!a.automatic) - Number(!!b.automatic);
-    return a.automatic
-      ? b.tag.localeCompare(a.tag)
-      : a.tag.localeCompare(b.tag);
-  });
-}
 
 type Props = {
   onReveal: () => void;
   onRenameQuery: (name: string, rename: (name: string) => void) => void;
   collapsed: boolean;
   macTitlebar?: boolean;
+  /** Git branch shown in the title bar of development builds. */
+  branch?: string;
   onCollapse: () => void;
   tabs: Note[];
   previewTabId: string | null;
   shortcutLabel: (shortcut: string) => string;
   notes: Note[];
   active?: Note;
+  activeTabId?: string | null;
   categories: Category[];
   editingTag: string | null;
   onEditTag: (tag: string | null) => void;
   ready: boolean;
   onOpen: (id: string) => void;
   onKeepOpen: (id: string) => void;
+  onRenameNote: (id: string, title: string) => void;
   onClose: (id: string) => void;
   onMoveTab: (id: string, targetId: string, after: boolean) => void;
   onTagNote: (id: string, tag: string) => void;
@@ -193,6 +127,54 @@ type Props = {
   onUploadToOneNote?: (noteId: string, section: OneNoteSectionTarget) => void;
   footer?: ReactNode;
 };
+
+/** Inline title editor: Enter or blur saves, Escape cancels. */
+function TitleInput({
+  title,
+  onDone,
+}: {
+  title: string;
+  onDone: (title: string | null) => void;
+}) {
+  const [value, setValue] = useState(title);
+  const done = useRef(false);
+  // Grow to fit the whole title instead of scrolling it sideways.
+  const grow = (element: HTMLTextAreaElement | null) => {
+    if (!element) return;
+    element.style.height = "auto";
+    element.style.height = `${element.scrollHeight}px`;
+  };
+  const finish = (next: string | null) => {
+    if (done.current) return;
+    done.current = true;
+    const trimmed = next?.trim();
+    onDone(trimmed && trimmed !== title ? trimmed : null);
+  };
+  return (
+    <textarea
+      ref={grow}
+      className="note-tab-title-input"
+      aria-label="Note title"
+      rows={1}
+      value={value}
+      autoFocus
+      onFocus={(event) => event.currentTarget.select()}
+      onChange={(event) => {
+        setValue(event.target.value.replace(/\n/g, ""));
+        grow(event.target);
+      }}
+      onBlur={() => finish(value)}
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        if (event.key === "Enter") {
+          event.preventDefault();
+          finish(value);
+        }
+        if (event.key === "Escape") finish(null);
+      }}
+    />
+  );
+}
 
 function QueryResult({
   item,
@@ -258,13 +240,13 @@ function QueryOverview({
         aria-label={saved ? undefined : `Query results for ${expression}`}
         title={expression}
       >
-        <Icon size={14} aria-hidden="true" />
-        <span>{name}</span>
         <ChevronRight
           className="note-query-chevron"
           size={14}
           aria-hidden="true"
         />
+        <Icon size={14} aria-hidden="true" />
+        <span>{name}</span>
       </CollapsibleTrigger>
       <CollapsibleContent className="note-query-branch">
         <section aria-label={saved ? `Results for ${name}` : "Query results"}>
@@ -286,137 +268,22 @@ function QueryOverview({
   );
 }
 
-export type OneNoteTreeNode = {
-  key: string;
-  name: string;
-  kind: "notebook" | "group" | "section";
-  children: OneNoteTreeNode[];
-  notes: Note[];
-  section?: OneNoteSectionTarget;
-};
 
 const oneNoteTreeStorageKey = "itonox-onenote-tree-open";
 
 function loadOneNoteTreeOpen(): Set<string> {
   try {
     const raw = window.localStorage.getItem(oneNoteTreeStorageKey);
-    if (!raw) return new Set(["__onenote_root__"]);
+    if (!raw) return new Set<string>();
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed)
       ? new Set(parsed.filter((v): v is string => typeof v === "string"))
-      : new Set(["__onenote_root__"]);
+      : new Set<string>();
   } catch {
-    return new Set(["__onenote_root__"]);
+    return new Set<string>();
   }
 }
 
-export function buildOneNoteTree(notes: readonly Note[]): OneNoteTreeNode[] {
-  const roots = new Map<string, OneNoteTreeNode>();
-  const slugKey = (value: string) =>
-    value
-      .trim()
-      .toLowerCase()
-      .replace(/[\s/]+/g, "-")
-      .replace(/-+/g, "-");
-
-  function getOrCreate(
-    map: Map<string, OneNoteTreeNode>,
-    parentChildren: OneNoteTreeNode[],
-    key: string,
-    name: string,
-    kind: OneNoteTreeNode["kind"],
-    preferName: boolean,
-  ): OneNoteTreeNode {
-    let node = map.get(key);
-    if (!node) {
-      node = { key, name, kind, children: [], notes: [] };
-      map.set(key, node);
-      parentChildren.push(node);
-    } else if (preferName) {
-      node.name = name;
-    }
-    return node;
-  }
-
-  const rootList: OneNoteTreeNode[] = [];
-  const childMaps = new WeakMap<OneNoteTreeNode, Map<string, OneNoteTreeNode>>();
-  const mapFor = (node: OneNoteTreeNode) => {
-    let m = childMaps.get(node);
-    if (!m) {
-      m = new Map();
-      childMaps.set(node, m);
-    }
-    return m;
-  };
-
-  for (const item of notes) {
-    let notebookName: string | undefined;
-    let groupPath: string[] = [];
-    let sectionName: string | undefined;
-    const fromMeta = !!item.oneNote;
-
-    if (item.oneNote) {
-      notebookName = item.oneNote.notebookName || "OneNote";
-      groupPath = item.oneNote.groupPath ?? [];
-      sectionName = item.oneNote.sectionName || "Section";
-    } else {
-      const tag = item.tags?.find((t) => t.toLowerCase().startsWith("onenote/"));
-      if (!tag) continue;
-      const parts = tag.split("/").slice(1).filter(Boolean);
-      if (!parts.length) continue;
-      notebookName = parts[0]!;
-      sectionName = parts.length > 1 ? parts[parts.length - 1]! : "General";
-      groupPath = parts.slice(1, -1);
-    }
-
-    let current = getOrCreate(
-      roots,
-      rootList,
-      `nb:${slugKey(notebookName)}`,
-      notebookName,
-      "notebook",
-      fromMeta,
-    );
-    for (const group of groupPath) {
-      current = getOrCreate(
-        mapFor(current),
-        current.children,
-        `${current.key}/g:${slugKey(group)}`,
-        group,
-        "group",
-        fromMeta,
-      );
-    }
-    const section = getOrCreate(
-      mapFor(current),
-      current.children,
-      `${current.key}/s:${slugKey(sectionName)}`,
-      sectionName,
-      "section",
-      fromMeta,
-    );
-    if (item.oneNote && !section.section) {
-      section.section = {
-        siteUrl: item.oneNote.siteUrl,
-        notebookId: item.oneNote.notebookId,
-        notebookName: item.oneNote.notebookName,
-        sectionPath: item.oneNote.sectionPath,
-        sectionName: item.oneNote.sectionName,
-        groupPath: item.oneNote.groupPath,
-      };
-    }
-    section.notes.push(item);
-  }
-
-  const sortNodes = (list: OneNoteTreeNode[]) => {
-    list.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
-    for (const node of list) {
-      sortNodes(node.children);
-    }
-  };
-  sortNodes(rootList);
-  return rootList;
-}
 
 function OneNoteTreeBranch({
   node,
@@ -447,8 +314,8 @@ function OneNoteTreeBranch({
     node.kind === "notebook"
       ? BookOpen
       : node.kind === "group"
-        ? Folder
-        : Bookmark;
+      ? Folder
+      : Bookmark;
   const open = expanded.has(node.key);
   const canDrop = node.kind === "section" && !!node.section && !!draggedTab;
   return (
@@ -477,13 +344,13 @@ function OneNoteTreeBranch({
           onDropOnSection(node.section);
         }}
       >
-        <Icon size={13} aria-hidden="true" />
-        <span>{node.name}</span>
         <ChevronRight
           className="note-query-chevron"
-          size={13}
+          size={14}
           aria-hidden="true"
         />
+        <Icon size={13} aria-hidden="true" />
+        <span>{node.name}</span>
       </CollapsibleTrigger>
       <CollapsibleContent className="note-query-branch">
         <section aria-label={node.name}>
@@ -519,16 +386,19 @@ function OneNoteTreeBranch({
 }
 
 export function NoteSidebar({
+  onRenameNote,
   onReveal,
   onRenameQuery,
   collapsed,
   macTitlebar,
+  branch,
   onCollapse,
   tabs,
   previewTabId,
   shortcutLabel,
   notes,
   active,
+  activeTabId,
   categories,
   editingTag,
   onEditTag,
@@ -556,14 +426,14 @@ export function NoteSidebar({
   const editing = categories.find(({ tag }) => tag === editingTag);
   const [query, setQuery] = useState("");
   const [draggedTab, setDraggedTab] = useState<string | null>(null);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [savedQueries, setSavedQueries] = useState(loadSavedQueries);
   const [expandedQueries, setExpandedQueries] = useState<Set<string>>(
     () => new Set(),
   );
-  const [expandedOneNote, setExpandedOneNote] = useState<Set<string>>(
-    loadOneNoteTreeOpen,
-  );
+  const [expandedOneNote, setExpandedOneNote] =
+    useState<Set<string>>(loadOneNoteTreeOpen);
   const oneNoteTree = useMemo(() => buildOneNoteTree(notes), [notes]);
   const oneNoteCount = useMemo(
     () =>
@@ -813,13 +683,40 @@ export function NoteSidebar({
           }
         }}
       >
-        {macTitlebar && <div className="note-sidebar-titlebar" />}
+        {macTitlebar && (
+          <div className="note-sidebar-titlebar">
+            {branch && !collapsed && (
+              <span className="note-sidebar-branch" title={`Branch ${branch}`}>
+                <GitBranch size={11} aria-hidden="true" />
+                <span>{branch}</span>
+              </span>
+            )}
+          </div>
+        )}
+        <div className="note-sidebar-toggle-row">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="note-sidebar-toggle"
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-expanded={!collapsed}
+            aria-controls="note-sidebar"
+            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            onClick={collapsed ? onReveal : onCollapse}
+          >
+            {collapsed ? (
+              <PanelLeftOpen size={16} aria-hidden="true" />
+            ) : (
+              <PanelLeftClose size={16} aria-hidden="true" />
+            )}
+          </Button>
+        </div>
         <div className="note-sidebar-home">
           <Button
             variant="ghost"
             className="note-sidebar-grid"
             aria-label="All notes"
-            aria-current={active ? undefined : "page"}
+            aria-current={active || activeTabId ? undefined : "page"}
             aria-keyshortcuts="Meta+O Control+O"
             title="All notes (⌘O / Ctrl+O)"
             onClick={onGrid}
@@ -841,9 +738,14 @@ export function NoteSidebar({
             </div>
             <nav className="note-tabs" aria-label="Open notes">
               {tabs.map((item, index) => {
-                const selected = item.id === active?.id;
+                const selected = item.id === (activeTabId ?? active?.id);
                 const preview = item.id === previewTabId;
-                const Icon = item.kind === "canvas" ? PenLine : FileText;
+                const Icon =
+                  item.id === activityTabId
+                    ? Sparkles
+                    : item.kind === "canvas"
+                    ? PenLine
+                    : FileText;
                 const shortcut =
                   index < 8 ? index + 1 : index === tabs.length - 1 ? 9 : null;
                 return (
@@ -861,7 +763,7 @@ export function NoteSidebar({
                         ? "after"
                         : undefined
                     }
-                    draggable
+                    draggable={renamingId !== item.id}
                     onDragStart={(event) => {
                       event.dataTransfer.setData(
                         "application/x-itonox-tab",
@@ -896,6 +798,15 @@ export function NoteSidebar({
                       endDrag();
                     }}
                   >
+                    {renamingId === item.id ? (
+                      <TitleInput
+                        title={item.title}
+                        onDone={(title) => {
+                          setRenamingId(null);
+                          if (title !== null) onRenameNote(item.id, title);
+                        }}
+                      />
+                    ) : (
                     <Button
                       type="button"
                       variant="ghost"
@@ -911,7 +822,10 @@ export function NoteSidebar({
                           : `${item.title}${preview ? " · Preview" : ""}`
                       }
                       onClick={() => onOpen(item.id)}
-                      onDoubleClick={() => onKeepOpen(item.id)}
+                      onDoubleClick={() => {
+                        onKeepOpen(item.id);
+                        setRenamingId(item.id);
+                      }}
                       aria-keyshortcuts={
                         preview ? undefined : "Alt+ArrowUp Alt+ArrowDown"
                       }
@@ -948,6 +862,8 @@ export function NoteSidebar({
                         </Kbd>
                       )}
                     </Button>
+                    )}
+                    {renamingId !== item.id && (
                     <Button
                       variant="ghost"
                       size="icon-xs"
@@ -958,6 +874,7 @@ export function NoteSidebar({
                     >
                       <X size={12} />
                     </Button>
+                    )}
                   </div>
                 );
               })}
@@ -1052,62 +969,39 @@ export function NoteSidebar({
                 />
               )}
               {oneNoteTree.length > 0 && (
-                <section aria-label="OneNote notebooks" data-sidebar-onenote-tree>
+                <section
+                  aria-label="OneNote notebooks"
+                  data-sidebar-onenote-tree
+                >
                   <div className="note-sidebar-heading">
                     <h2>OneNote</h2>
                     <span className="text-[11px] text-muted-foreground">
                       {oneNoteCount}
                     </span>
                   </div>
-                  <Collapsible
-                    open={expandedOneNote.has("__onenote_root__")}
-                    onOpenChange={(value) =>
-                      toggleOneNoteNode("__onenote_root__", value)
-                    }
-                  >
-                    <CollapsibleTrigger
-                      className={`note-query-trigger ${buttonVariants({
-                        variant: "ghost",
-                        size: "sm",
-                      })}`}
-                      title="Synced OneNote notebooks"
-                    >
-                      <BookOpen size={14} aria-hidden="true" />
-                      <span>All OneNote pages</span>
-                      <ChevronRight
-                        className="note-query-chevron"
-                        size={14}
-                        aria-hidden="true"
-                      />
-                    </CollapsibleTrigger>
-                    <CollapsibleContent className="note-query-branch">
-                      <section aria-label="OneNote tree">
-                        {oneNoteTree.map((node) => (
-                          <OneNoteTreeBranch
-                            key={node.key}
-                            node={node}
-                            expanded={expandedOneNote}
-                            onToggle={toggleOneNoteNode}
-                            activeId={active?.id}
-                            onOpen={onOpen}
-                            onKeepOpen={onKeepOpen}
-                            draggedTab={draggedTab}
-                            dropTarget={dropTarget}
-                            onDragOverSection={(key) =>
-                              setDropTarget(`onenote:${key}`)
-                            }
-                            onDragLeaveSection={leaveDropTarget}
-                            onDropOnSection={(section) => {
-                              if (draggedTab && onUploadToOneNote) {
-                                onUploadToOneNote(draggedTab, section);
-                              }
-                              endDrag();
-                            }}
-                          />
-                        ))}
-                      </section>
-                    </CollapsibleContent>
-                  </Collapsible>
+                  {oneNoteTree.map((node) => (
+                    <OneNoteTreeBranch
+                      key={node.key}
+                      node={node}
+                      expanded={expandedOneNote}
+                      onToggle={toggleOneNoteNode}
+                      activeId={active?.id}
+                      onOpen={onOpen}
+                      onKeepOpen={onKeepOpen}
+                      draggedTab={draggedTab}
+                      dropTarget={dropTarget}
+                      onDragOverSection={(key) =>
+                        setDropTarget(`onenote:${key}`)
+                      }
+                      onDragLeaveSection={leaveDropTarget}
+                      onDropOnSection={(section) => {
+                        if (draggedTab && onUploadToOneNote) {
+                          onUploadToOneNote(draggedTab, section);
+                        }
+                        endDrag();
+                      }}
+                    />
+                  ))}
                 </section>
               )}
               {savedQueries.length > 0 && (

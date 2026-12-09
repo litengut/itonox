@@ -1,6 +1,8 @@
 import { app, BrowserWindow, ipcMain, shell, protocol, net } from "electron";
 import { createLibrary } from "./library";
 import type { ItonoxBridge } from "./bridge";
+import { execFileSync } from "node:child_process";
+import { cpSync, existsSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { publishDrawing } from "./onenote";
@@ -19,13 +21,57 @@ protocol.registerSchemesAsPrivileged([
 ]);
 
 app.setName("Itonox");
+const appIcon = path.resolve(import.meta.dirname, "../../assets/icon.png");
 const libraryUserData = app.getPath("userData");
 const devUrl = !app.isPackaged && process.env.ITONOX_DEV_URL;
 const devOrigin =
   devUrl && /^http:\/\/127\.0\.0\.1:\d+\/$/.test(devUrl) ? devUrl : undefined;
-if (devOrigin) {
-  app.setPath("userData", path.join(app.getPath("appData"), "Itonox Dev"));
+
+/** Git branch of the checkout this unpackaged build runs from. */
+function checkoutBranch() {
+  if (app.isPackaged) return undefined;
+  const override = process.env.ITONOX_BRANCH?.trim();
+  if (override) return override;
+  try {
+    const branch = execFileSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], {
+      cwd: import.meta.dirname,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: 2000,
+    }).trim();
+    return branch && branch !== "HEAD" ? branch : undefined;
+  } catch {
+    return undefined;
+  }
 }
+const branch = checkoutBranch();
+
+// Each branch gets its own Chromium profile so checkouts of different branches
+// can run side by side without contending for the same localStorage database.
+// The notes library stays shared in `libraryUserData`.
+const profileBase = devOrigin
+  ? path.join(app.getPath("appData"), "Itonox Dev")
+  : app.getPath("userData");
+const branchProfile =
+  branch && branch !== "main"
+    ? `${profileBase} (${branch.replace(/[^\w.-]+/g, "-")})`
+    : profileBase;
+if (branchProfile !== profileBase && !existsSync(branchProfile)) {
+  try {
+    // Start new branch profiles with the base profile's settings.
+    cpSync(
+      path.join(profileBase, "Local Storage"),
+      path.join(branchProfile, "Local Storage"),
+      { recursive: true },
+    );
+  } catch {}
+}
+if (branchProfile !== app.getPath("userData")) {
+  app.setPath("userData", branchProfile);
+}
+ipcMain.on("app:info", (event) => {
+  event.returnValue = { branch };
+});
 const library = createLibrary(libraryUserData);
 let operations = Promise.resolve();
 function queue<T>(operation: () => Promise<T>) {
@@ -63,14 +109,14 @@ ipcMain.handle(
   "agent:run",
   async ({ sender }, request: Parameters<ItonoxBridge["agent"]>[0]) => {
     if (agentRuns.has(sender.id))
-      throw new Error("Codex already has a running request.");
+      throw new Error("Claude already has a running request.");
     const senderId = sender.id;
     const controller = new AbortController();
     const cancel = () => controller.abort();
     agentRuns.set(senderId, controller);
     sender.once("destroyed", cancel);
     try {
-      const { runAssistant } = await import("./agent");
+      const { runAssistant } = await import("./claude");
       return await runAssistant(sender, request, controller.signal);
     } catch (error) {
       if (controller.signal.aborted) return { stopped: true };
@@ -85,9 +131,13 @@ ipcMain.handle(
 ipcMain.on("agent:stop", ({ sender }) => agentRuns.get(sender.id)?.abort());
 ipcMain.handle(
   "agent:index",
-  async (_, notes: Parameters<ItonoxBridge["index"]>[0]) => {
-    const { indexNotes } = await import("./agent");
-    return indexNotes(notes);
+  async (
+    _,
+    notes: Parameters<ItonoxBridge["index"]>[0],
+    vocabulary: Parameters<ItonoxBridge["index"]>[1],
+  ) => {
+    const { indexNotes } = await import("./claude");
+    return indexNotes(notes, Array.isArray(vocabulary) ? vocabulary : []);
   },
 );
 
@@ -98,6 +148,8 @@ function open() {
     minWidth: 850,
     minHeight: 560,
     backgroundColor: "#080808",
+    icon: appIcon,
+    title: branch ? `Itonox — ${branch}` : "Itonox",
     ...(process.platform === "darwin" && {
       titleBarStyle: "hidden",
       trafficLightPosition: { x: 12, y: 9 },
@@ -138,6 +190,7 @@ function open() {
 }
 
 app.whenReady().then(() => {
+  if (process.platform === "darwin") app.dock?.setIcon(appIcon);
   const dist = path.resolve(import.meta.dirname, "../renderer");
   protocol.handle("itonox", (request) => {
     const url = new URL(request.url);

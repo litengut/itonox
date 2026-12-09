@@ -2,7 +2,10 @@ import { contextBridge, ipcRenderer } from "electron";
 import type { ItonoxBridge } from "./bridge";
 import type { OneNoteSignInStatus } from "./onenote/types";
 
+const appInfo: { branch?: string } = ipcRenderer.sendSync("app:info") ?? {};
+
 const bridge: ItonoxBridge = {
+  branch: typeof appInfo.branch === "string" ? appInfo.branch : undefined,
   load: () => ipcRenderer.invoke("notes:load"),
   save: (notes) => ipcRenderer.invoke("notes:save", notes),
   saveChanges: (changes) => ipcRenderer.invoke("notes:save-changes", changes),
@@ -38,7 +41,18 @@ const bridge: ItonoxBridge = {
   },
   stopAgent: () => ipcRenderer.send("agent:stop"),
   agent: (request) => ipcRenderer.invoke("agent:run", request),
-  index: (notes) => ipcRenderer.invoke("agent:index", notes),
+  index: (notes, vocabulary) =>
+    ipcRenderer.invoke("agent:index", notes, vocabulary),
+  onAgentEvent: (listener) => {
+    const receive = (
+      _: Electron.IpcRendererEvent,
+      event: Parameters<typeof listener>[0],
+    ) => listener(event);
+    ipcRenderer.on("agent:event", receive);
+    return () => {
+      ipcRenderer.removeListener("agent:event", receive);
+    };
+  },
   onTool: (listener) => {
     const receive = (
       _: Electron.IpcRendererEvent,
