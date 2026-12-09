@@ -1,8 +1,9 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { createAgent } from "@ui-sdk/react/agent";
+import { useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { NoteSidebar } from "./NoteSidebar";
-import { buildOneNoteTree, sidebarTags } from "./sidebarModel";
+import { buildOneNoteTree, sidebarTags, type Category } from "./sidebarModel";
 import { noteCreationDate, type Note } from "./notes";
 
 const fixtures = [
@@ -49,6 +50,8 @@ function sidebarProps() {
     onRemoveCategory: vi.fn(),
     onSetAppearance: vi.fn(),
     onToggleTag: vi.fn(),
+    copiedTag: null as Category | null,
+    onCopyTag: vi.fn(),
   };
 }
 
@@ -290,4 +293,61 @@ test("displays synced OneNote notes in a nested Notebook -> Group -> Section -> 
   fireEvent.click(within(treeRegion).getByRole("button", { name: "Kinematics" }));
   fireEvent.click(within(treeRegion).getByRole("button", { name: "Dynamics" }));
   expect(onOpen).toHaveBeenCalledWith("on-1");
+});
+
+test("right-clicking a tag can copy, paste, recolor and delete it", () => {
+  const props = { ...sidebarProps(), onDeleteTag: vi.fn() };
+  props.categories = props.categories.map((item) =>
+    item.tag === "personal" ? { ...item, color: "red-700", icon: "Star" } : item,
+  );
+  function Sidebar() {
+    const [copiedTag, setCopiedTag] = useState<Category | null>(null);
+    return (
+      <NoteSidebar {...props} copiedTag={copiedTag} onCopyTag={setCopiedTag} />
+    );
+  }
+  render(<Sidebar />);
+  const tag = (name: string) => {
+    fireEvent.input(screen.getByLabelText("Search"), {
+      target: { value: name.slice(0, 5) },
+    });
+    return screen.getByRole("button", { name: `Use tag ${name}` });
+  };
+
+  fireEvent.contextMenu(tag("personal"));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Copy tag" }));
+
+  fireEvent.contextMenu(tag("archived"));
+  fireEvent.click(
+    screen.getByRole("menuitem", { name: "Paste color and icon" }),
+  );
+  expect(props.onSetAppearance).toHaveBeenCalledWith("archived", {
+    color: "red-700",
+    icon: "Star",
+  });
+
+  fireEvent.contextMenu(tag("archived"));
+  fireEvent.click(screen.getByRole("menuitem", { name: /Change color/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Teal 300" }));
+  expect(props.onSetAppearance).toHaveBeenCalledWith("archived", {
+    color: "teal-300",
+  });
+
+  fireEvent.contextMenu(tag("archived"));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Delete tag…" }));
+  expect(props.onDeleteTag).toHaveBeenCalledWith("archived");
+
+  fireEvent.input(screen.getByLabelText("Search"), {
+    target: { value: "work" },
+  });
+  fireEvent.contextMenu(
+    within(screen.getByRole("navigation", { name: "Open notes" })).getByRole(
+      "button",
+      { name: "Budget sketch" },
+    ),
+  );
+  fireEvent.click(
+    screen.getByRole("menuitem", { name: "Paste tag “personal”" }),
+  );
+  expect(props.onTagNote).toHaveBeenCalledWith(notes[0].id, "personal");
 });

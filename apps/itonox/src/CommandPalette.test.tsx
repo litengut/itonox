@@ -54,7 +54,7 @@ test("searches commands and note content, and activates the highlighted result",
         onOpenChange={onOpenChange}
         commands={commands}
         notes={notes}
-        categories={[{ tag: "work/launch", icon: "Flag", color: "Slate" }]}
+        categories={[{ tag: "work/launch", icon: "Flag", color: "slate-500" }]}
         onOpenNote={openNote}
         shortcutLabel={(shortcut) => shortcut}
       />
@@ -113,4 +113,71 @@ test("searches commands and note content, and activates the highlighted result",
     false,
     expect.objectContaining({ reason: "close-press" }),
   );
+});
+
+test("tag choices appear only after completing Customize tag", async () => {
+  Element.prototype.checkVisibility ??= () => true;
+  Element.prototype.getAnimations ??= () => [];
+  Element.prototype.scrollIntoView ??= () => {};
+  vi.stubGlobal("CSS", { ...globalThis.CSS, supports: () => false });
+  const customize = vi.fn();
+  const onOpenChange = vi.fn();
+  const commands: LayoutCommand[] = [
+    {
+      group: "Tags",
+      label: "Customize tag",
+      icon: PenLine,
+      run: vi.fn(),
+      options: ["work", "personal"].map((tag) => ({
+        group: "Tags" as const,
+        label: tag,
+        icon: FileText,
+        color: "sky-500" as const,
+        run: () => customize(tag),
+      })),
+    },
+  ];
+
+  function Palette() {
+    const [query, setQuery] = useState("");
+    return (
+      <CommandPalette
+        open
+        query={query}
+        onQueryChange={setQuery}
+        onOpenChange={onOpenChange}
+        commands={commands}
+        notes={[]}
+        categories={[]}
+        onOpenNote={vi.fn()}
+        shortcutLabel={(shortcut) => shortcut}
+      />
+    );
+  }
+
+  render(<Palette />);
+  const input = screen.getByRole("combobox", {
+    name: "Search notes and commands",
+  });
+  await waitFor(() => expect(input).toHaveFocus());
+
+  fireEvent.input(input, { target: { value: "custo" } });
+  expect(screen.getByRole("option", { name: "Customize tag" })).toBeVisible();
+  expect(screen.queryByRole("option", { name: "work" })).toBeNull();
+
+  fireEvent.keyDown(input, { key: "Tab" });
+  expect(input).toHaveValue("Customize tag: ");
+  expect(screen.getByRole("option", { name: "work" })).toBeVisible();
+  expect(screen.getByRole("option", { name: "personal" })).toBeVisible();
+  expect(onOpenChange).not.toHaveBeenCalled();
+
+  fireEvent.input(input, { target: { value: "customize tag pers" } });
+  expect(screen.queryByRole("option", { name: "work" })).toBeNull();
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(customize).toHaveBeenCalledWith("personal");
+  expect(onOpenChange).toHaveBeenCalledWith(false);
+
+  fireEvent.input(input, { target: { value: "Customize" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(input).toHaveValue("Customize tag: ");
 });

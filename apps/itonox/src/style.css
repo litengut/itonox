@@ -260,8 +260,52 @@
   @apply block size-2.5 shrink-0 rounded-full;
 }
 
+.note-tag-color-menu {
+  @apply w-max p-2;
+}
+
+.note-tag-color-grid {
+  @apply grid max-h-72 items-center gap-1 overflow-y-auto p-0.5 pe-1.5;
+  grid-template-columns: auto repeat(11, 1.5rem);
+}
+
+/* The Customize tag dialog is wider, so its swatches grow to fill it. */
+.note-tag-dialog .note-tag-color-grid {
+  @apply max-h-[min(28rem,50vh)];
+  grid-template-columns: auto repeat(11, minmax(0, 1fr));
+}
+
+.note-tag-color-shade {
+  @apply sticky top-0 z-10 bg-popover pb-1 text-center text-[10px] text-muted-foreground tabular-nums;
+}
+
+.note-tag-color-hue {
+  @apply pe-2 text-xs text-muted-foreground capitalize;
+}
+
+
+.note-add-tag {
+  @apply cursor-pointer border-dashed px-1.5 text-muted-foreground hover:text-foreground;
+}
+
+.note-add-tag-input {
+  @apply h-5 min-w-12 rounded-4xl border border-dashed border-ring bg-transparent px-2 text-xs font-medium text-foreground outline-none placeholder:text-muted-foreground;
+}
+
+.note-add-tag-popup {
+  @apply z-50 max-h-64 min-w-40 overflow-y-auto rounded-md border border-solid border-border bg-popover p-1 text-popover-foreground shadow-md outline-none;
+}
+
+.note-add-tag-option {
+  @apply flex cursor-default items-center gap-2 rounded-sm px-2 py-1 text-sm outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground;
+}
+
 .note-tag-icon {
-  @apply grid size-4 shrink-0 place-items-center rounded-sm text-black;
+  @apply grid size-4 shrink-0 place-items-center rounded-sm;
+}
+
+.note-tag-swatch {
+  @apply grid aspect-square w-full cursor-pointer appearance-none place-items-center rounded-md border-0 p-0 ring-offset-1 ring-offset-popover outline-none hover:ring-2 hover:ring-ring/60 focus-visible:ring-2 focus-visible:ring-ring aria-pressed:ring-2 aria-pressed:ring-foreground [&>svg]:size-3.5;
 }
 
 .note-tag-palette {
@@ -1197,6 +1241,11 @@ button.agent-step-label[aria-expanded="true"] svg {
 }
 
 .palette-item-detail,
+.palette-item-icon.palette-item-tag {
+  @apply rounded-sm [&>svg]:size-3;
+  color: inherit;
+}
+
 .palette-item-kind {
   @apply text-sm;
   color: var(--palette-muted);
