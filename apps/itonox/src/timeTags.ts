@@ -1,5 +1,6 @@
 import { isSameDay, isSameMonth, isSameWeek, subDays } from "date-fns";
 import { createSignal } from "solid-js";
+import { readPreference, writePreference } from "./app/preferences";
 import type { Note } from "./notes";
 
 /**
@@ -9,29 +10,21 @@ import type { Note } from "./notes";
  */
 export type LastOpened = Record<string, number>;
 
-const lastOpenedKey = "itonox-last-opened";
+const lastOpenedKey = "lastOpened";
 
 export function loadLastOpened(): LastOpened {
-  try {
-    const value: unknown = JSON.parse(
-      localStorage.getItem(lastOpenedKey) ?? "{}",
-    );
-    if (!value || typeof value !== "object" || Array.isArray(value)) return {};
-    return Object.fromEntries(
-      Object.entries(value).filter(
-        (entry): entry is [string, number] =>
-          typeof entry[1] === "number" && Number.isFinite(entry[1]),
-      ),
-    );
-  } catch {
-    return {};
-  }
+  const value = readPreference<unknown>(lastOpenedKey, "itonox-last-opened");
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  return Object.fromEntries(
+    Object.entries(value).filter(
+      (entry): entry is [string, number] =>
+        typeof entry[1] === "number" && Number.isFinite(entry[1]),
+    ),
+  );
 }
 
 export function saveLastOpened(value: LastOpened) {
-  try {
-    localStorage.setItem(lastOpenedKey, JSON.stringify(value));
-  } catch {}
+  writePreference(lastOpenedKey, value, "itonox-last-opened");
 }
 
 // The last-opened store, shared by the UI and by tag queries.

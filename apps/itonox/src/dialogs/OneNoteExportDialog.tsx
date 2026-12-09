@@ -4,6 +4,7 @@ import { Input } from "@ui-sdk/solid/input";
 import { createSignal, Show } from "solid-js";
 import { useApp } from "../app/context";
 import { Button, buttonClass } from "../ui/Button";
+import { alert, dialogForm, field as fieldClass, fieldInput, fieldLabel } from "../ui/styles";
 import {
   Dialog,
   DialogClose,
@@ -72,12 +73,12 @@ export function OneNoteExportDialog() {
         <Show
           when={result()}
           fallback={
-            <form class="dialog-form" onSubmit={submit}>
-              <Field class="field">
-                <FieldLabel class="field-label">SharePoint section path</FieldLabel>
+            <form class={dialogForm} onSubmit={submit}>
+              <Field class={fieldClass}>
+                <FieldLabel class={fieldLabel}>SharePoint section path</FieldLabel>
                 <Input
                   id="itonox-onenote-path"
-                  class="field-input"
+                  class={fieldInput}
                   required
                   value={path()}
                   placeholder="/sites/Team/SiteAssets/Notebook/Section.one"
@@ -86,7 +87,7 @@ export function OneNoteExportDialog() {
                 />
               </Field>
               <Show when={error()}>
-                <div class="alert alert-danger" role="alert">
+                <div class={alert("danger")} role="alert">
                   {error()}
                 </div>
               </Show>
@@ -103,7 +104,7 @@ export function OneNoteExportDialog() {
         >
           {(done) => (
             <>
-              <p class="dialog-result">{done().name}</p>
+              <p class="m-0 rounded-sm bg-field px-[11px] py-[9px] wrap-anywhere">{done().name}</p>
               <DialogFooter>
                 <DialogClose class={buttonClass("secondary")}>Done</DialogClose>
                 <a

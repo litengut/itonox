@@ -1,4 +1,5 @@
 /** @jsxImportSource @solidjs/web */
+import { TagText } from "../tags/TagText";
 import { Input } from "@ui-sdk/solid/input";
 import { MenuItem, MenuSeparator } from "@ui-sdk/solid/menu";
 import {
@@ -260,7 +261,7 @@ export function Overview() {
                                       icon={tagIcons[category().icon]}
                                       size={11}
                                     />
-                                    {tag}
+                                    <TagText tag={tag} />
                                   </button>
                                 )}
                                 items={

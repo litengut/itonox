@@ -1,6 +1,7 @@
 /** @jsxImportSource @solidjs/web */
 import { createElement, type IconNode } from "lucide";
 import { createMemo } from "solid-js";
+import { cn } from "./cn";
 
 export type { IconNode };
 
@@ -25,7 +26,7 @@ export function Icon(props: {
   const size = createMemo(() => props.size ?? 16);
   const strokeWidth = createMemo(() => props.strokeWidth ?? 2);
   const className = createMemo(() =>
-    ["icon", props.class].filter(Boolean).join(" "),
+    cn("block flex-none", props.class),
   );
   const label = createMemo(() => props.label);
 

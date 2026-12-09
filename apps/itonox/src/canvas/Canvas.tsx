@@ -10,9 +10,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { createEffect, createMemo, createSignal, For, onSettled } from "solid-js";
 import { useApp } from "../app/context";
 import type { Note } from "../notes";
+import { cn } from "../ui/cn";
 import { shortcutLabel } from "../ui/Kbd";
+import { fadeLayer } from "../ui/styles";
 import { CanvasIsland } from "./CanvasIsland.react";
-import "./canvas.css";
 
 /** Minimum number of recently viewed canvases to keep warm in memory. */
 const minPoolSize = 12;
@@ -150,12 +151,15 @@ function CanvasSlot(props: { id: string; active: boolean }) {
 
   return (
     <div
-      class="canvas-slot"
+      class={cn(fadeLayer, "data-active:z-1")}
       data-active={props.active ? "" : undefined}
       aria-hidden={props.active ? undefined : "true"}
       inert={!props.active}
     >
-      <div class="canvas-host" ref={host} />
+      <div
+        class="relative isolate min-h-0 min-w-0 flex-1 overflow-hidden rounded-[inherit] [contain:strict] [&_.excalidraw]:size-full [&_.excalidraw]:[--ui-font:var(--font-ui)] [&_.excalidraw-container]:size-full"
+        ref={host}
+      />
     </div>
   );
 }
@@ -301,7 +305,7 @@ export function Canvas(props: { active: boolean }) {
   );
 
   return (
-    <div class="canvas-pool">
+    <div class="relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-[inherit] [contain:strict]">
       <For each={pool()}>
         {(id) => (
           <CanvasSlot

@@ -1,6 +1,7 @@
 @import "@ui-sdk/core/layer.css";
 @layer theme, base, components, utilities;
 @import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/preflight.css" layer(base);
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 @source "../";
 @source "../../onenote";
@@ -9,3 +10,403 @@
 @source inline("text-{black,white}");
 
 @custom-variant dark (&:is(.dark *));
+
+/*
+ * Zen design language for Itonox.
+ *
+ * The window is a grainy ("sandy") gradient tinted by the active space. The
+ * sidebar floats directly on it without a panel of its own, and the content
+ * sits on a rounded, softly shadowed card inset from the window edges.
+ *
+ * Components are styled with Tailwind utilities. The color tokens below are
+ * plain CSS variables (they depend on the space tint), exposed to Tailwind
+ * through `@theme inline` as `bg-surface`, `text-fg-muted`, `shadow-card`, …
+ */
+
+/* Semantic colors and shadows, resolved per element (see .live-tint). */
+@theme inline {
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-faint: var(--fg-faint);
+  --color-hover: var(--hover);
+  --color-active: var(--active);
+  --color-separator: var(--separator);
+  --color-field: var(--field);
+  --color-field-hover: var(--field-hover);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-fg: var(--accent-fg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-fg: var(--surface-fg);
+  --color-surface-muted: var(--surface-muted);
+  --color-border: var(--border);
+  --color-popover: var(--popover);
+  --color-popover-fg: var(--popover-fg);
+  --color-popover-border: var(--popover-border);
+  --color-backdrop: var(--backdrop);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-warning: var(--warning);
+  --color-success: var(--success);
+  --color-win-1: var(--win-1);
+  --color-win-2: var(--win-2);
+  --color-win-3: var(--win-3);
+
+  --shadow-active: var(--active-shadow);
+  --shadow-card: var(--card-shadow);
+  --shadow-popover: var(--popover-shadow);
+}
+
+@theme {
+  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter",
+    "Segoe UI", system-ui, sans-serif;
+  --font-sans: var(--font-ui);
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, monospace;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+
+  /* Inset of the content card from the window edges. */
+  --spacing-gap: 8px;
+  /* Height of the sidebar's top row (traffic lights). */
+  --spacing-titlebar: 44px;
+  /* Sidebar tab row height. */
+  --spacing-row: 34px;
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
+
+  --animate-fade-in: fade-in 260ms var(--ease-out);
+  --animate-fade-in-fast: fade-in 240ms var(--ease-out);
+  --animate-card-in: card-in 240ms var(--ease-out);
+  --animate-pill-in: pill-in 220ms var(--ease-spring);
+  --animate-folder-in: folder-in 160ms var(--ease-out);
+  --animate-spin-fast: spin 900ms linear infinite;
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes card-in {
+    from {
+      opacity: 0;
+      translate: 16px 0;
+    }
+  }
+  @keyframes pill-in {
+    from {
+      opacity: 0;
+      translate: 0 8px;
+      scale: 0.96;
+    }
+  }
+  @keyframes folder-in {
+    from {
+      opacity: 0;
+      translate: 0 -4px;
+    }
+  }
+}
+
+/* ------------------------------------------------------------- tokens */
+
+@layer base {
+  /*
+   * Space tint: every color token derives from --space-h/--space-c.
+   *
+   * The root holds the active space's tint and changes once per switch.
+   * While a trackpad swipe blends toward the next space, only the
+   * `.live-tint` elements (the window background and the sidebar) get an
+   * inline tint, so each frame restyles those instead of the whole window;
+   * any change on the root restyles every element, thousands with All notes
+   * open. The tokens are declared on both so each computes from its own
+   * tint. See sidebar/tint.ts.
+   */
+  :root {
+    --space-h: 70;
+    --space-c: 0.06;
+  }
+
+  :root,
+  .live-tint {
+    /* Light: a pale, sun-bleached sand */
+    --win-1: oklch(0.9 calc(var(--space-c) * 1.1) var(--space-h));
+    --win-2: oklch(0.85 calc(var(--space-c) * 1.4) calc(var(--space-h) + 28));
+    --win-3: oklch(0.93 calc(var(--space-c) * 0.6) calc(var(--space-h) - 30));
+    --grain-opacity: 0.22;
+    --grain-blend: multiply;
+
+    --fg: oklch(0.24 0.01 var(--space-h));
+    --fg-muted: oklch(0.45 0.015 var(--space-h));
+    --fg-faint: oklch(0.58 0.012 var(--space-h));
+    --hover: oklch(0 0 0 / 6%);
+    --active: oklch(1 0 0 / 62%);
+    --active-shadow: 0 1px 2px oklch(0 0 0 / 10%),
+      0 0 0 0.5px oklch(0 0 0 / 6%);
+    --separator: oklch(0 0 0 / 9%);
+    --field: oklch(0 0 0 / 5%);
+    --field-hover: oklch(0 0 0 / 8%);
+    --accent: oklch(0.58 0.14 var(--space-h));
+    --accent-soft: oklch(0.58 0.14 var(--space-h) / 16%);
+    --accent-fg: oklch(0.99 0 0);
+
+    --surface: oklch(0.995 0.002 var(--space-h));
+    --surface-2: oklch(0.97 0.004 var(--space-h));
+    --surface-fg: oklch(0.22 0.01 var(--space-h));
+    --surface-muted: oklch(0.5 0.01 var(--space-h));
+    --border: oklch(0 0 0 / 9%);
+    --card-shadow: 0 0 0 0.5px oklch(0 0 0 / 10%),
+      0 2px 6px oklch(0 0 0 / 6%), 0 12px 32px -12px oklch(0 0 0 / 18%);
+
+    --popover: oklch(0.99 0.004 var(--space-h) / 86%);
+    --popover-fg: var(--surface-fg);
+    --popover-border: oklch(0 0 0 / 10%);
+    --popover-shadow: 0 0 0 0.5px oklch(0 0 0 / 12%),
+      0 10px 30px -6px oklch(0 0 0 / 22%), 0 2px 8px oklch(0 0 0 / 8%);
+    --backdrop: oklch(0.2 0.02 var(--space-h) / 18%);
+
+    --danger: oklch(0.58 0.2 25);
+    --danger-soft: oklch(0.58 0.2 25 / 12%);
+    --warning: oklch(0.72 0.15 75);
+    --success: oklch(0.65 0.15 155);
+
+    color-scheme: light;
+  }
+
+  :root.dark,
+  :root.dark .live-tint {
+    /* Dark: dusk over dunes */
+    --win-1: oklch(0.3 calc(var(--space-c) * 0.9) var(--space-h));
+    --win-2: oklch(0.22 calc(var(--space-c) * 0.8) calc(var(--space-h) + 30));
+    --win-3: oklch(0.36 calc(var(--space-c) * 0.7) calc(var(--space-h) - 24));
+    --grain-opacity: 0.3;
+    --grain-blend: overlay;
+
+    --fg: oklch(0.96 0.006 var(--space-h));
+    --fg-muted: oklch(0.8 0.012 var(--space-h));
+    --fg-faint: oklch(0.66 0.012 var(--space-h));
+    --hover: oklch(1 0 0 / 7%);
+    --active: oklch(1 0 0 / 14%);
+    --active-shadow: 0 1px 2px oklch(0 0 0 / 22%),
+      0 0 0 0.5px oklch(1 0 0 / 5%);
+    --separator: oklch(1 0 0 / 11%);
+    --field: oklch(1 0 0 / 7%);
+    --field-hover: oklch(1 0 0 / 11%);
+    --accent: oklch(0.78 0.12 var(--space-h));
+    --accent-soft: oklch(0.78 0.12 var(--space-h) / 18%);
+    --accent-fg: oklch(0.18 0.02 var(--space-h));
+
+    --surface: oklch(0.205 0.006 var(--space-h));
+    --surface-2: oklch(0.24 0.008 var(--space-h));
+    --surface-fg: oklch(0.95 0.005 var(--space-h));
+    --surface-muted: oklch(0.7 0.01 var(--space-h));
+    --border: oklch(1 0 0 / 9%);
+    --card-shadow: 0 0 0 0.5px oklch(0 0 0 / 55%),
+      0 2px 8px oklch(0 0 0 / 30%), 0 16px 40px -14px oklch(0 0 0 / 55%);
+
+    --popover: oklch(0.24 0.01 var(--space-h) / 88%);
+    --popover-border: oklch(1 0 0 / 10%);
+    --popover-shadow: 0 0 0 0.5px oklch(0 0 0 / 60%),
+      0 14px 36px -8px oklch(0 0 0 / 60%), 0 2px 8px oklch(0 0 0 / 30%);
+    --backdrop: oklch(0.08 0.01 var(--space-h) / 38%);
+
+    color-scheme: dark;
+  }
+
+  /* -------------------------------------------------------------- base */
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    overflow: hidden;
+  }
+
+  body {
+    font-family: var(--font-ui);
+    font-size: 13px;
+    line-height: 1.4;
+    color: var(--fg);
+    background: var(--win-2);
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+
+  :where(input, textarea, [contenteditable], .selectable, .markdown-content) {
+    user-select: text;
+  }
+
+  /*
+   * Keyboard focus ring for controls. Text fields are left out: each one
+   * shows focus on its own field (a soft accent glow), not as a box around
+   * the text.
+   */
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  input:not([type="checkbox"], [type="radio"], [type="range"]):focus-visible,
+  textarea:focus-visible,
+  [contenteditable]:focus-visible {
+    outline: none;
+  }
+
+  /* While a split or the sidebar is being resized (see the resizers). */
+  html[data-resizing] {
+    cursor: col-resize;
+  }
+  html[data-resizing] * {
+    user-select: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition-duration: 1ms !important;
+      animation-duration: 1ms !important;
+    }
+  }
+}
+
+/* ---------------------------------------------------------- utilities */
+
+/* The window's grainy gradient (the window, floating sidebars). */
+@utility bg-window-tint {
+  background:
+    radial-gradient(120% 90% at 0% 0%, var(--win-3) 0%, transparent 60%),
+    radial-gradient(90% 120% at 100% 100%, var(--win-1) 0%, transparent 65%),
+    linear-gradient(160deg, var(--win-1), var(--win-2));
+}
+
+/* Film grain over the gradient; put it on a pseudo-element or overlay. */
+@utility bg-grain {
+  opacity: var(--grain-opacity);
+  mix-blend-mode: var(--grain-blend);
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.5  0 0 0 0 0.45  0 0 0 0 0.4  0 0 0 0.9 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  background-size: 220px 220px;
+}
+
+/*
+ * Scrollbars that only show while scrolling (see `data-scrolling`).
+ *
+ * `scrollbar-color` is inherited, so it must neither animate nor flow into
+ * the content: either way, every element in a big list (the All notes grid
+ * has thousands) would restyle each time the scrollbar shows or hides, which
+ * made scrolling stutter. Children get their own value, so a change stops at
+ * the scroller.
+ */
+@utility scroll-on-move {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  & > * {
+    scrollbar-color: auto;
+  }
+  &:is([data-scrolling], :hover) {
+    scrollbar-color: color-mix(in oklch, currentColor 28%, transparent)
+      transparent;
+  }
+}
+
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@utility app-drag {
+  -webkit-app-region: drag;
+}
+@utility app-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+/* ---------------------------------------------------------- markdown */
+
+/* Rendered Markdown (see ui/Markdown.tsx): HTML we don't write the tags of. */
+@layer components {
+  .markdown-content {
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+
+    & > :first-child {
+      margin-top: 0;
+    }
+    & > :last-child {
+      margin-bottom: 0;
+    }
+    & :is(h1, h2, h3, h4) {
+      font-weight: 600;
+      line-height: 1.25;
+      letter-spacing: -0.01em;
+      margin: 1.2em 0 0.5em;
+    }
+    & h1 {
+      font-size: 1.6em;
+    }
+    & h2 {
+      font-size: 1.3em;
+    }
+    & h3 {
+      font-size: 1.1em;
+    }
+    & :is(p, ul, ol, blockquote, pre, table) {
+      margin: 0.6em 0;
+    }
+    & :is(ul, ol) {
+      padding-left: 1.4em;
+    }
+    & ul {
+      list-style: disc;
+    }
+    & ol {
+      list-style: decimal;
+    }
+    & a {
+      color: var(--accent);
+      text-decoration: underline;
+    }
+    & :is(strong, b) {
+      font-weight: 600;
+    }
+    & code {
+      font-family: var(--font-mono);
+      font-size: 0.9em;
+      padding: 0.1em 0.35em;
+      border-radius: 4px;
+      background: color-mix(in oklch, currentColor 9%, transparent);
+    }
+    & pre {
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      background: color-mix(in oklch, currentColor 7%, transparent);
+      overflow-x: auto;
+    }
+    & pre code {
+      padding: 0;
+      background: none;
+    }
+    & blockquote {
+      padding-left: 12px;
+      border-left: 3px solid var(--separator);
+      color: var(--surface-muted);
+    }
+    & table {
+      border-collapse: collapse;
+    }
+    & :is(th, td) {
+      padding: 4px 10px;
+      border: 1px solid var(--border);
+    }
+    & hr {
+      border: 0;
+      height: 1px;
+      background: var(--border);
+    }
+  }
+}

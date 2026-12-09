@@ -3,7 +3,7 @@ import {
   ArrowLeft,
   Clock,
   Cloud,
-  EyeOff,
+  Tags,
   FileText,
   Folder,
   GitBranch,
@@ -57,7 +57,7 @@ const settingsEntries: {
   { id: "claude", label: "Claude & AI", hint: "Indexing & tagging", icon: MessageSquare },
   { id: "onenote", label: "OneNote sync", hint: "Notebooks & account", icon: Cloud },
   { id: "git", label: "Git sync", hint: "Remote backup", icon: GitBranch },
-  { id: "tags", label: "Hidden tags", hint: "All notes cards", icon: EyeOff },
+  { id: "tags", label: "Tags", hint: "Colors, icons & names", icon: Tags },
 ];
 
 function formatDuration(ms: number) {

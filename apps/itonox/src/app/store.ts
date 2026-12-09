@@ -1,6 +1,7 @@
 import {
   CaptureUpdateAction,
 } from "@excalidraw/element";
+import { parseDataTagSettings, type DataTagSetting } from "../tags/dataTags";
 import {
   convertToExcalidrawElements,
   exportToBlob,
@@ -44,7 +45,7 @@ import {
 import {
   defaultTagColor,
   loadHiddenOverviewTags,
-  saveHiddenOverviewTags,
+  parseHiddenOverviewTags,
   sidebarTags,
   tagIcons,
   type Category,
@@ -75,6 +76,7 @@ import {
   loadIndexLog,
   loadSavedQueries,
   loadSidebarWidth,
+  parseCategories,
   readableError,
   readStorage,
   saveFlag,
@@ -82,9 +84,12 @@ import {
   sidebarCollapsedStyleKey,
   sidebarModeKey,
   sidebarWidthKey,
-  categoryKey,
-  writeStorage,
 } from "./helpers";
+import {
+  flushPreferences,
+  readPreference,
+  writePreference,
+} from "./preferences";
 import { installShortcuts } from "./shortcuts";
 import {
   activeSpace as activeSpaceOf,
@@ -127,11 +132,13 @@ export function createAppStore(): AppStore {
 
   // ------------------------------------------------------------- appearance
   const [appearance, setAppearanceSignal] = createSignal<Appearance>(
-    readStorage(appearanceKey) === "light" ? "light" : "dark",
+    readPreference<string>(appearanceKey, "itonox-appearance") === "light"
+      ? "light"
+      : "dark",
   );
   const applyAppearance = (value: Appearance) => {
     document.documentElement.classList.toggle("dark", value === "dark");
-    writeStorage(appearanceKey, value);
+    writePreference(appearanceKey, value, "itonox-appearance");
   };
   applyAppearance(appearance());
   const setAppearance = (value: Appearance) => {
@@ -157,6 +164,10 @@ export function createAppStore(): AppStore {
   let saveFailed = false;
   let closedTabs: string[] = [];
   let categoriesNow = loadCategories();
+  let hiddenOverviewTagsNow = loadHiddenOverviewTags();
+  let dataTagsNow: DataTagSetting[] = [];
+  let tagsLoaded = false;
+  let latestTagsSave: Promise<void> = Promise.resolve();
   let indexLogNow = loadIndexLog();
   let pendingCanvas: {
     noteId: string;
@@ -202,16 +213,30 @@ export function createAppStore(): AppStore {
   const [editingTag, setEditingTag] = createSignal<string | null>(null);
   const [categoriesSignal, setCategoriesSignal] = createSignal(categoriesNow);
   const [hiddenOverviewTags, setHiddenOverviewTagsSignal] = createSignal(
-    loadHiddenOverviewTags(),
+    hiddenOverviewTagsNow,
   );
   const [sidebarMode, setSidebarModeSignal] = createSignal<SidebarMode>(
-    readStorage(sidebarModeKey) === "compact" ? "compact" : "expanded",
+    readPreference<string>(sidebarModeKey, "itonox-sidebar-mode") === "compact"
+      ? "compact"
+      : "expanded",
   );
   const [sidebarCollapsed, setSidebarCollapsedSignal] = createSignal(
-    readStorage(sidebarCollapsedKey) === "true",
+    readPreference<boolean | string>(
+      sidebarCollapsedKey,
+      "itonox-sidebar-collapsed",
+    ) === true ||
+      readPreference<boolean | string>(
+        sidebarCollapsedKey,
+        "itonox-sidebar-collapsed",
+      ) === "true",
   );
   const [collapsedStyle, setCollapsedStyleSignal] = createSignal<SidebarCollapsedStyle>(
-    readStorage(sidebarCollapsedStyleKey) === "hidden" ? "hidden" : "rail",
+    readPreference<string>(
+      sidebarCollapsedStyleKey,
+      "itonox-sidebar-collapsed-style",
+    ) === "hidden"
+      ? "hidden"
+      : "rail",
   );
   const [sidebarWidth, setSidebarWidthSignal] = createSignal(loadSidebarWidth());
 
@@ -224,6 +249,7 @@ export function createAppStore(): AppStore {
     readStorage(spacesKey),
     loadSavedQueries,
   );
+  let spacesLoaded = false;
   const [spacesState, setSpacesSignal] = createSignal(spacesNow);
   const spaces = createMemo(() => spacesState().spaces);
   const activeSpace = createMemo(() => activeSpaceOf(spacesState()));
@@ -249,12 +275,24 @@ export function createAppStore(): AppStore {
   const savedQueries = createMemo(() => activeSpace().queries);
 
   let spacesTimer: ReturnType<typeof setTimeout> | undefined;
+  let latestSpacesSave: Promise<void> = Promise.resolve();
   const persistSpaces = () => {
-    writeStorage(spacesKey, JSON.stringify(spacesNow));
+    if (!spacesLoaded) return latestSpacesSave;
+    const snapshot = spacesNow;
+    latestSpacesSave = latestSpacesSave
+      .then(() => window.itonox.saveSpaces(snapshot))
+      .catch((error) => {
+        console.error("Failed to save spaces:", error);
+      });
+    return latestSpacesSave;
   };
   const schedulePersist = () => {
+    if (!spacesLoaded) return;
     clearTimeout(spacesTimer);
-    spacesTimer = setTimeout(persistSpaces, 300);
+    spacesTimer = setTimeout(() => {
+      spacesTimer = undefined;
+      void persistSpaces();
+    }, 300);
   };
 
   // Per-space back/forward history, in memory.
@@ -636,18 +674,22 @@ export function createAppStore(): AppStore {
   // ---------------------------------------------------------------- sidebar
   const setSidebarMode = (mode: SidebarMode) => {
     setSidebarModeSignal(mode);
-    writeStorage(sidebarModeKey, mode);
+    writePreference(sidebarModeKey, mode, "itonox-sidebar-mode");
   };
   const toggleSidebar = () =>
     setSidebarMode(sidebarMode() === "compact" ? "expanded" : "compact");
   const setSidebarCollapsed = (collapsed: boolean) => {
     setSidebarCollapsedSignal(collapsed);
-    writeStorage(sidebarCollapsedKey, String(collapsed));
+    writePreference(sidebarCollapsedKey, collapsed, "itonox-sidebar-collapsed");
   };
   const toggleSidebarCollapsed = () => setSidebarCollapsed(!sidebarCollapsed());
   const setCollapsedStyle = (style: SidebarCollapsedStyle) => {
     setCollapsedStyleSignal(style);
-    writeStorage(sidebarCollapsedStyleKey, style);
+    writePreference(
+      sidebarCollapsedStyleKey,
+      style,
+      "itonox-sidebar-collapsed-style",
+    );
   };
   const toggleCollapsedStyle = () =>
     setCollapsedStyle(collapsedStyle() === "rail" ? "hidden" : "rail");
@@ -658,7 +700,7 @@ export function createAppStore(): AppStore {
     clearTimeout(sidebarWidthTimer);
     sidebarWidthTimer = setTimeout(() => {
       sidebarWidthTimer = undefined;
-      writeStorage(sidebarWidthKey, String(value));
+      writePreference(sidebarWidthKey, value, "itonox-sidebar-width");
     }, 200);
   };
 
@@ -685,10 +727,67 @@ export function createAppStore(): AppStore {
   const categoriesByName = createMemo(
     () => new Map(categories().map((item) => [normalizeTag(item.tag), item])),
   );
+  const persistTags = () => {
+    if (!tagsLoaded) return latestTagsSave;
+    const snapshot = {
+      categories: categoriesNow,
+      hiddenOverviewTags: hiddenOverviewTagsNow,
+      dataTags: dataTagsNow,
+    };
+    latestTagsSave = latestTagsSave
+      .then(() => window.itonox.saveTags(snapshot))
+      .catch((error) => {
+        console.error("Failed to save tags:", error);
+      });
+    return latestTagsSave;
+  };
+  function applyLoadedTags(raw: string) {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return;
+      const value = parsed as {
+        categories?: unknown;
+        hiddenOverviewTags?: unknown;
+        dataTags?: unknown;
+      };
+      if (value.categories !== undefined) {
+        categoriesNow = parseCategories(value.categories);
+        setCategoriesSignal(categoriesNow);
+      }
+      if (value.hiddenOverviewTags !== undefined) {
+        hiddenOverviewTagsNow = parseHiddenOverviewTags(value.hiddenOverviewTags);
+        setHiddenOverviewTagsSignal(hiddenOverviewTagsNow);
+      }
+      if (value.dataTags !== undefined) {
+        dataTagsNow = parseDataTagSettings(value.dataTags);
+        setDataTagsSignal(dataTagsNow);
+      }
+    } catch {}
+  }
+  const [dataTagSettings, setDataTagsSignal] = createSignal(dataTagsNow);
+  const dataTagSettingsByKey = createMemo(
+    () => new Map(dataTagSettings().map((item) => [item.key, item])),
+  );
+  function setDataTagSetting(
+    key: string,
+    change: Partial<Omit<DataTagSetting, "key">>,
+  ) {
+    const name = key.toLowerCase();
+    const current = dataTagsNow.find((item) => item.key === name) ?? { key: name };
+    const next: DataTagSetting = { ...current, ...change };
+    for (const field of ["display", "folder"] as const)
+      if (next[field] === undefined) delete next[field];
+    dataTagsNow = [
+      ...dataTagsNow.filter((item) => item.key !== name),
+      ...(next.display || next.folder !== undefined ? [next] : []),
+    ];
+    setDataTagsSignal(dataTagsNow);
+    void persistTags();
+  }
   function writeCategories(next: Category[]) {
     categoriesNow = next;
     setCategoriesSignal(next);
-    writeStorage(categoryKey, JSON.stringify(next));
+    void persistTags();
   }
   const showingOverview = () =>
     !settingsOpen() && !showingActivity() && !activeNote();
@@ -703,8 +802,9 @@ export function createAppStore(): AppStore {
     return searchNotes(notes(), filter());
   });
   function setHiddenOverviewTags(tags: string[]) {
+    hiddenOverviewTagsNow = tags;
     setHiddenOverviewTagsSignal(tags);
-    saveHiddenOverviewTags(tags);
+    void persistTags();
   }
 
   function ask(value: Form) {
@@ -780,6 +880,58 @@ export function createAppStore(): AppStore {
         );
         if (editingTag()?.toLowerCase() === key) setEditingTag(null);
         if (filter().toLowerCase() === `#${key}`) setFilter("");
+      },
+    });
+  }
+
+  /** Asks for a new name; renames the tag on every note and keeps its look. */
+  function renameTag(tag: string, onRenamed?: (tag: string) => void) {
+    const category = categories().find((item) => item.tag === tag);
+    if (!category || category.automatic) return;
+    ask({
+      title: "Rename tag",
+      label: "Tag name",
+      value: tag,
+      confirmLabel: "Rename",
+      confirm: (value) => {
+        const [next] = parseTags(value);
+        if (!next) throw new Error("Enter a tag name.");
+        if (value.includes(",")) throw new Error("Enter one tag name.");
+        const key = tag.toLowerCase();
+        const nextKey = next.toLowerCase();
+        if (nextKey === key) return;
+        if (categories().some((item) => item.tag.toLowerCase() === nextKey))
+          throw new Error(`A tag named “${next}” already exists.`);
+        if (notesNow.some((item) => hasTag(item, tag))) {
+          const updated = Date.now();
+          commit(
+            notesNow.map((item) =>
+              hasTag(item, tag)
+                ? {
+                    ...item,
+                    tags: item.tags!.map((value) =>
+                      value.toLowerCase() === key ? next : value,
+                    ),
+                    updated,
+                  }
+                : item,
+            ),
+          );
+        }
+        // Save the look under the new name, so a default color stays put.
+        const { color, icon, folder } = category;
+        writeCategories([
+          ...categoriesNow.filter((item) => item.tag.toLowerCase() !== key),
+          { tag: next, color, icon, ...(folder !== undefined && { folder }) },
+        ]);
+        const hidden = hiddenOverviewTags();
+        if (hidden.includes(normalizeTag(tag)))
+          setHiddenOverviewTags(
+            hidden.map((item) => (item === normalizeTag(tag) ? normalizeTag(next) : item)),
+          );
+        if (editingTag()?.toLowerCase() === key) setEditingTag(next);
+        if (filter().toLowerCase() === `#${key}`) setFilter(`#${next}`);
+        onRenamed?.(next);
       },
     });
   }
@@ -1266,12 +1418,12 @@ export function createAppStore(): AppStore {
   function logIndex(entry: Omit<IndexLogEntry, "id">) {
     indexLogNow = [{ id: crypto.randomUUID(), ...entry }, ...indexLogNow].slice(0, 50);
     setIndexLogSignal(indexLogNow);
-    writeStorage(indexLogKey, JSON.stringify(indexLogNow));
+    writePreference(indexLogKey, indexLogNow, "itonox-index-log");
   }
   function clearIndexLog() {
     indexLogNow = [];
     setIndexLogSignal([]);
-    writeStorage(indexLogKey, null);
+    writePreference(indexLogKey, undefined, "itonox-index-log");
   }
 
   async function send({ text, attachments, effort, model }: PromptSubmission) {
@@ -1547,13 +1699,24 @@ export function createAppStore(): AppStore {
       }
       // The desktop queue runs incremental writes in order. Repair partial
       // writes with the full snapshot only when an incremental save failed.
-      await latestSave;
+      if (spacesTimer !== undefined) {
+        clearTimeout(spacesTimer);
+        spacesTimer = undefined;
+        void persistSpaces();
+      }
+      await Promise.all([latestSave, latestSpacesSave, latestTagsSave]);
       if (saveFailed) {
         await window.itonox.save(notesNow);
         saveFailed = false;
       }
       saved = true;
       const result = await window.itonox.syncGit();
+      if (result.spaces !== null) {
+        const nextSpaces = loadSpaces(result.spaces, loadSavedQueries);
+        spacesNow = nextSpaces;
+        setSpacesSignal(nextSpaces);
+      }
+      if (result.tags !== null) applyLoadedTags(result.tags);
       setNotesNow(result.notes);
       setSaveStatus("Saved locally");
       setMessage(result.message);
@@ -1561,7 +1724,19 @@ export function createAppStore(): AppStore {
       // A pull can succeed even if pushing fails. Reload the files before allowing edits.
       if (saved) {
         try {
-          setNotesNow(await window.itonox.load());
+          const [reloadedNotes, reloadedSpaces, reloadedTags] =
+            await Promise.all([
+              window.itonox.load(),
+              window.itonox.loadSpaces(),
+              window.itonox.loadTags(),
+            ]);
+          if (reloadedSpaces !== null) {
+            const nextSpaces = loadSpaces(reloadedSpaces, loadSavedQueries);
+            spacesNow = nextSpaces;
+            setSpacesSignal(nextSpaces);
+          }
+          if (reloadedTags !== null) applyLoadedTags(reloadedTags);
+          setNotesNow(reloadedNotes);
         } catch (reloadError) {
           setReady(false);
           setMessage(`Git sync failed and notes could not be reloaded. ${reloadError}`);
@@ -1658,10 +1833,14 @@ export function createAppStore(): AppStore {
 
     categories,
     categoriesByName,
+    dataTagSettings,
+    dataTagSettingsByKey,
+    setDataTagSetting,
     addCategory,
     removeCategory,
     setTagAppearance,
     deleteTag,
+    renameTag,
     copiedTag,
     setCopiedTag,
     editingTag,
@@ -1745,13 +1924,33 @@ export function createAppStore(): AppStore {
   commandsMemo = createMemo(() => buildCommands(store));
 
   onSettled(() => {
-    window.itonox
-      .load()
-      .then((items) => {
+    Promise.all([
+      window.itonox.load(),
+      window.itonox.loadSpaces(),
+      window.itonox.loadTags(),
+    ])
+      .then(([items, savedSpaces, savedTags]) => {
+        if (savedSpaces !== null) {
+          const nextSpaces = loadSpaces(savedSpaces, loadSavedQueries);
+          spacesNow = nextSpaces;
+          setSpacesSignal(nextSpaces);
+        }
+        if (savedTags !== null) applyLoadedTags(savedTags);
+        spacesLoaded = true;
+        tagsLoaded = true;
         loaded = true;
         setNotesNow(items);
         // Drop ids of notes deleted while the app was closed (e.g. by a pull).
         pruneMissingNotes(items);
+        // Migrate existing localStorage (or default) spaces/tags into notes/*.json.
+        if (savedSpaces === null) {
+          clearTimeout(spacesTimer);
+          spacesTimer = undefined;
+          void persistSpaces();
+        }
+        if (savedTags === null) {
+          void persistTags();
+        }
         setReady(true);
         const migrated = ensureOneNoteTag(migrateLegacyOneNoteTags(items));
         if (migrated.some((item, index) => item !== items[index])) commit(migrated);
@@ -1770,8 +1969,12 @@ export function createAppStore(): AppStore {
     const uninstallShortcuts = installShortcuts(store);
     const flushBeforeUnload = () => {
       flushCanvasChanges();
-      clearTimeout(spacesTimer);
-      persistSpaces();
+      if (spacesTimer !== undefined) {
+        clearTimeout(spacesTimer);
+        spacesTimer = undefined;
+        void persistSpaces();
+      }
+      flushPreferences();
     };
     window.addEventListener("beforeunload", flushBeforeUnload);
     return () => {

@@ -2,6 +2,7 @@
 import { Button as ButtonPrimitive } from "@ui-sdk/solid/button";
 import type { ComponentProps } from "@solidjs/web";
 import { omit } from "solid-js";
+import { cn } from "./cn";
 
 export type ButtonVariant =
   | "primary"
@@ -12,18 +13,41 @@ export type ButtonVariant =
   | "link";
 export type ButtonSize = "xs" | "sm" | "md" | "lg" | "icon-xs" | "icon-sm" | "icon";
 
+const base =
+  "inline-flex flex-none cursor-default items-center justify-center gap-1.5 rounded-sm bg-transparent font-medium whitespace-nowrap text-inherit app-no-drag transition-[background-color,color,box-shadow,opacity,transform,filter] duration-120 ease-out enabled:active:scale-97 disabled:pointer-events-none disabled:opacity-45 aria-disabled:pointer-events-none aria-disabled:opacity-45";
+
+const variants: Record<ButtonVariant, string> = {
+  ghost:
+    "hover:bg-hover aria-expanded:bg-hover data-open:bg-hover aria-pressed:bg-active aria-pressed:shadow-active",
+  primary:
+    "bg-accent text-accent-fg shadow-[0_1px_2px_oklch(0_0_0/18%)] hover:brightness-106",
+  secondary: "bg-field hover:bg-field-hover",
+  outline: "inset-ring inset-ring-border hover:bg-hover",
+  destructive:
+    "bg-danger-soft text-danger hover:bg-[color-mix(in_oklch,var(--danger)_20%,transparent)]",
+  link: "h-auto! p-0! text-accent hover:underline",
+};
+
+const sizes: Record<ButtonSize, string> = {
+  xs: "h-[22px] gap-1 px-[7px] text-[11.5px]",
+  sm: "h-[26px] px-[9px] text-[12.5px]",
+  md: "h-[30px] px-3",
+  lg: "h-9 rounded-md px-4 text-sm",
+  "icon-xs": "size-[22px] p-0",
+  "icon-sm": "size-[26px] p-0",
+  icon: "size-[30px] p-0",
+};
+
 /** Class list for elements that should look like a button but aren't one. */
 export function buttonClass(
   variant: ButtonVariant = "ghost",
   size: ButtonSize = "md",
+  className?: string,
 ) {
-  return `btn btn-${variant} btn-${size}`;
+  return cn(base, sizes[size], variants[variant], className);
 }
 
-/**
- * The shared button. Styling lives in styles/zen.css (`.btn`, `.btn-ghost`,
- * `.btn-sm`, …). Defaults to a ghost button, the Zen sidebar look.
- */
+/** The shared button. Defaults to a ghost button, the Zen sidebar look. */
 export function Button(
   props: Omit<ComponentProps<typeof ButtonPrimitive>, "class"> & {
     variant?: ButtonVariant;
@@ -35,9 +59,7 @@ export function Button(
   return (
     <ButtonPrimitive
       {...rest}
-      class={`${buttonClass(props.variant, props.size)}${
-        props.class ? ` ${props.class}` : ""
-      }`}
+      class={buttonClass(props.variant, props.size, props.class)}
     />
   );
 }

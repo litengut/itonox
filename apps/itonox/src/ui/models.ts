@@ -1,3 +1,5 @@
+import { readPreference, writePreference } from "../app/preferences";
+
 export const promptModels = [
   { value: "claude-opus-5-5", label: "Opus 5.5", defaultEffort: "medium" },
   { value: "claude-sonnet-5-5", label: "Sonnet 5.5", defaultEffort: "high" },
@@ -17,20 +19,15 @@ export type EffortLevel = typeof effortLevels[number]["value"];
 /** "" means the model's own default. */
 export type PromptEffort = "" | EffortLevel;
 
-export const modelKey = "itonox-claude-model";
-export const effortKey = "itonox-claude-effort";
+export const modelKey = "claudeModel";
+export const effortKey = "claudeEffort";
 
 export function readSetting(key: string) {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
+  const value = readPreference<string>(key);
+  return typeof value === "string" ? value : null;
 }
 export function writeSetting(key: string, value: string) {
-  try {
-    localStorage.setItem(key, value);
-  } catch {}
+  writePreference(key, value);
 }
 
 export function loadModel(): PromptModel {

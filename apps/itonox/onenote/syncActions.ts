@@ -47,18 +47,19 @@ export type SyncLogEntry = {
   message: string;
 };
 
-const SYNC_LOG_KEY = "itonox-onenote-sync-log";
+import { readPreference, writePreference } from "../src/app/preferences";
+
+const SYNC_LOG_KEY = "oneNoteSyncLog";
 const MAX_SYNC_LOGS = 40;
 
 function loadSyncLog(): SyncLogEntry[] {
-  try {
-    const raw = window.localStorage.getItem(SYNC_LOG_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.slice(0, MAX_SYNC_LOGS) : [];
-  } catch {
-    return [];
-  }
+  const parsed = readPreference<unknown>(
+    SYNC_LOG_KEY,
+    "itonox-onenote-sync-log",
+  );
+  return Array.isArray(parsed)
+    ? (parsed.slice(0, MAX_SYNC_LOGS) as SyncLogEntry[])
+    : [];
 }
 
 const [syncLog, setSyncLog] = createSignal<SyncLogEntry[]>(
@@ -78,16 +79,12 @@ export function appendSyncLog(level: SyncLogEntry["level"], message: string) {
   };
   const next = [entry, ...syncLog()].slice(0, MAX_SYNC_LOGS);
   setSyncLog(next);
-  try {
-    window.localStorage.setItem(SYNC_LOG_KEY, JSON.stringify(next));
-  } catch {}
+  writePreference(SYNC_LOG_KEY, next, "itonox-onenote-sync-log");
 }
 
 export function clearSyncLog() {
   setSyncLog([]);
-  try {
-    window.localStorage.removeItem(SYNC_LOG_KEY);
-  } catch {}
+  writePreference(SYNC_LOG_KEY, undefined, "itonox-onenote-sync-log");
 }
 
 export function formatLogTime(ts: number): string {

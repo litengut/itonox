@@ -22,21 +22,22 @@ import { Icon } from "./ui/Icon";
 import { isMac } from "./ui/Kbd";
 import { ActivityPage } from "./views/ActivityPage";
 import { NoteView } from "./views/NoteView";
+import { readPreference, writePreference } from "./app/preferences";
 import { Overview } from "./views/Overview";
 import "./styles/tailwind.css";
 import "./styles/zen.css";
 import "./styles/shell.css";
 
-const claudeWidthKey = "itonox-claude-width";
+const claudeWidthKey = "claudeWidth";
 const minClaude = 300;
 const gap = 8;
 const railWidth = 56;
 
 function loadClaudeWidth() {
-  try {
-    const saved = Number(localStorage.getItem(claudeWidthKey));
-    if (Number.isFinite(saved) && saved >= minClaude) return saved;
-  } catch {}
+  const saved = Number(
+    readPreference<number | string>(claudeWidthKey, "itonox-claude-width"),
+  );
+  if (Number.isFinite(saved) && saved >= minClaude) return saved;
   return 380;
 }
 
@@ -169,9 +170,7 @@ function Shell() {
   const clampClaude = (width: number) =>
     Math.round(Math.max(minClaude, Math.min(maxClaude(), width)));
   const saveClaudeWidth = () => {
-    try {
-      localStorage.setItem(claudeWidthKey, String(claudeWidth()));
-    } catch {}
+    writePreference(claudeWidthKey, claudeWidth(), "itonox-claude-width");
   };
   function startClaudeResize(event: PointerEvent) {
     if (event.button !== 0) return;
