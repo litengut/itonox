@@ -245,15 +245,17 @@ export function searchNotes(notes: Note[], query: string) {
   const tags = filters
     .filter((term) => term.startsWith("#"))
     .map((term) => term.slice(1));
+  // `date:` is the older name of the `created:` filter.
+  const createdPrefix = /^(?:created|date):/;
   const dates = filters
-    .filter((term) => term.startsWith("date:"))
-    .map((term) => term.slice(5));
+    .filter((term) => createdPrefix.test(term))
+    .map((term) => term.replace(createdPrefix, ""));
   const times = filters.filter(isTimeTag);
   const terms = searchTerms(
     filters
       .filter(
         (term) =>
-          !term.startsWith("#") && !term.startsWith("date:") && !isTimeTag(term),
+          !term.startsWith("#") && !createdPrefix.test(term) && !isTimeTag(term),
       )
       .join(" "),
   );

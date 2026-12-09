@@ -1,0 +1,305 @@
+/**
+ * Spaces, after Zen's workspaces. Each space is its own sidebar: its own open
+ * tabs, pinned notes, saved-query folders and color. Essentials (pinned
+ * tiles at the very top) are shared by every space. Switching spaces with a
+ * two-finger swipe or the space dots restores that space's last open note.
+ *
+ * Pure data and transitions, so the store and tests share them.
+ */
+
+import { migrateCreatedTerms } from "../tagQuery";
+
+export type SavedQuery = { expression: string; name: string; tree?: boolean };
+
+/** Space colors. `h` and `c` are the OKLCH hue and chroma of the window tint. */
+export const spaceThemes = {
+  sand: { label: "Sand", h: 70, c: 0.06 },
+  dune: { label: "Dune", h: 45, c: 0.08 },
+  rose: { label: "Rose", h: 10, c: 0.07 },
+  plum: { label: "Plum", h: 330, c: 0.06 },
+  lavender: { label: "Lavender", h: 290, c: 0.06 },
+  ocean: { label: "Ocean", h: 240, c: 0.06 },
+  lagoon: { label: "Lagoon", h: 200, c: 0.06 },
+  sage: { label: "Sage", h: 150, c: 0.05 },
+  moss: { label: "Moss", h: 120, c: 0.06 },
+  ash: { label: "Ash", h: 260, c: 0.012 },
+} as const;
+export type SpaceTheme = keyof typeof spaceThemes;
+export const spaceThemeNames = Object.keys(spaceThemes) as SpaceTheme[];
+
+/** Icon names a space can use; the sidebar maps them to Lucide icons. */
+export const spaceIcons = [
+  "Sparkles",
+  "Briefcase",
+  "BookOpen",
+  "GraduationCap",
+  "FlaskConical",
+  "Code",
+  "PenTool",
+  "Lightbulb",
+  "Heart",
+  "Home",
+  "Globe",
+  "Music",
+  "Camera",
+  "Leaf",
+  "Mountain",
+  "Rocket",
+] as const;
+export type SpaceIcon = (typeof spaceIcons)[number];
+
+export type Space = {
+  id: string;
+  name: string;
+  icon: SpaceIcon;
+  theme: SpaceTheme;
+  /** Open tabs kept in this space, in sidebar order (note ids or the activity tab id). */
+  tabs: string[];
+  /** The preview tab: replaced by the next note opened with a single click. */
+  preview: string | null;
+  /** Pinned notes, shown above the separator. They stay when closed. */
+  pinned: string[];
+  /** Saved tag queries, shown as folders in the pinned area. */
+  queries: SavedQuery[];
+  /** The note (or activity tab) last shown in this space; null is All notes. */
+  active: string | null;
+  /** Whether this space lists the synced OneNote notebooks as a folder tree. */
+  showOneNote: boolean;
+};
+
+export type SpacesState = {
+  spaces: Space[];
+  activeId: string;
+  /** Pinned tiles at the top of every space. */
+  essentials: string[];
+};
+
+export const spacesKey = "itonox-spaces";
+
+export function newSpace(
+  name: string,
+  theme: SpaceTheme = "sand",
+  icon: SpaceIcon = "Sparkles",
+): Space {
+  return {
+    id: crypto.randomUUID(),
+    name,
+    icon,
+    theme,
+    tabs: [],
+    preview: null,
+    pinned: [],
+    queries: [],
+    active: null,
+    showOneNote: false,
+  };
+}
+
+/** The first run: one space that takes over the old saved queries. */
+export function defaultSpaces(queries: SavedQuery[] = []): SpacesState {
+  const space = { ...newSpace("Notes"), queries, showOneNote: true };
+  return { spaces: [space], activeId: space.id, essentials: [] };
+}
+
+const strings = (value: unknown) =>
+  Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string")
+    : [];
+
+/** Read saved spaces, repairing anything malformed. */
+/** Saved queries written before the creation-date tag became `created:`. */
+function migrateQuery(query: SavedQuery): SavedQuery {
+  const expression = migrateCreatedTerms(query.expression);
+  return {
+    ...query,
+    expression,
+    name: query.name === query.expression ? expression : query.name,
+  };
+}
+
+export function loadSpaces(
+  raw: string | null,
+  fallbackQueries: () => SavedQuery[] = () => [],
+): SpacesState {
+  try {
+    const value = raw ? JSON.parse(raw) : null;
+    if (!value || !Array.isArray(value.spaces) || !value.spaces.length)
+      return defaultSpaces(fallbackQueries().map(migrateQuery));
+    const spaces: Space[] = value.spaces.flatMap((entry: any): Space[] => {
+      if (!entry || typeof entry.id !== "string") return [];
+      return [
+        {
+          id: entry.id,
+          name: typeof entry.name === "string" && entry.name.trim() ? entry.name : "Space",
+          icon: spaceIcons.includes(entry.icon) ? entry.icon : "Sparkles",
+          theme: entry.theme in spaceThemes ? entry.theme : "sand",
+          tabs: [...new Set(strings(entry.tabs))],
+          preview: typeof entry.preview === "string" ? entry.preview : null,
+          pinned: [...new Set(strings(entry.pinned))],
+          queries: Array.isArray(entry.queries)
+            ? entry.queries
+                .filter(
+                  (query: any) =>
+                    typeof query?.expression === "string" &&
+                    typeof query?.name === "string",
+                )
+                .map((query: SavedQuery) => migrateQuery(query))
+            : [],
+          active: typeof entry.active === "string" ? entry.active : null,
+          showOneNote: entry.showOneNote === true,
+        },
+      ];
+    });
+    if (!spaces.length) return defaultSpaces(fallbackQueries().map(migrateQuery));
+    const activeId = spaces.some((space) => space.id === value.activeId)
+      ? value.activeId
+      : spaces[0]!.id;
+    return { spaces, activeId, essentials: [...new Set(strings(value.essentials))] };
+  } catch {
+    return defaultSpaces(fallbackQueries().map(migrateQuery));
+  }
+}
+
+export function activeSpace(state: SpacesState): Space {
+  return state.spaces.find((space) => space.id === state.activeId) ?? state.spaces[0]!;
+}
+
+export function updateSpace(
+  state: SpacesState,
+  id: string,
+  change: (space: Space) => Space,
+): SpacesState {
+  let changed = false;
+  const spaces = state.spaces.map((space) => {
+    if (space.id !== id) return space;
+    const next = change(space);
+    if (next !== space) changed = true;
+    return next;
+  });
+  return changed ? { ...state, spaces } : state;
+}
+
+/** The space `delta` steps from the active one, clamped (no wrap, like Zen). */
+export function neighborSpace(state: SpacesState, delta: number) {
+  const index = state.spaces.findIndex((space) => space.id === state.activeId);
+  const next = Math.max(0, Math.min(state.spaces.length - 1, index + delta));
+  return next === index ? null : state.spaces[next]!;
+}
+
+/** The open tabs of a space, preview last. */
+export function spaceTabIds(space: Space) {
+  return space.preview && !space.tabs.includes(space.preview)
+    ? [...space.tabs, space.preview]
+    : space.tabs;
+}
+
+/**
+ * Show a note in a space. A single click opens it as the preview tab (which
+ * the next single click replaces); `keep` keeps it open. Pinned notes and
+ * kept tabs are never duplicated.
+ */
+export function openInSpace(space: Space, id: string | null, keep = false): Space {
+  if (!id) return space.active === null ? space : { ...space, active: null };
+  if (space.pinned.includes(id) || space.tabs.includes(id))
+    return space.active === id ? space : { ...space, active: id };
+  if (keep)
+    return {
+      ...space,
+      tabs: [...space.tabs, id],
+      preview: space.preview === id ? null : space.preview,
+      active: id,
+    };
+  return { ...space, preview: id, active: id };
+}
+
+/** Turn the preview tab into a kept tab. */
+export function keepInSpace(space: Space, id: string): Space {
+  if (space.preview !== id) return space;
+  return { ...space, tabs: [...space.tabs, id], preview: null };
+}
+
+/**
+ * Close a tab. A pinned note stays pinned (Zen unloads it instead). Returns
+ * the space and the tab to show next when the closed one was active.
+ */
+export function closeInSpace(space: Space, id: string): Space {
+  const order = [...space.pinned, ...spaceTabIds(space)];
+  const index = order.indexOf(id);
+  const tabs = space.tabs.filter((tab) => tab !== id);
+  const preview = space.preview === id ? null : space.preview;
+  let active = space.active;
+  if (active === id) {
+    const rest = order.filter((tab) => tab !== id && !space.pinned.includes(tab));
+    const after = order.slice(index + 1).find((tab) => rest.includes(tab));
+    const before = order
+      .slice(0, Math.max(0, index))
+      .reverse()
+      .find((tab) => rest.includes(tab));
+    active = after ?? before ?? null;
+  }
+  return { ...space, tabs, preview, active };
+}
+
+/** Move a kept tab before or after another. */
+export function moveInSpace(
+  space: Space,
+  id: string,
+  targetId: string,
+  after: boolean,
+): Space {
+  if (id === targetId) return space;
+  for (const key of ["tabs", "pinned"] as const) {
+    const list = space[key];
+    if (!list.includes(id) || !list.includes(targetId)) continue;
+    const next = list.filter((tab) => tab !== id);
+    next.splice(next.indexOf(targetId) + Number(after), 0, id);
+    return next.every((tab, index) => list[index] === tab)
+      ? space
+      : { ...space, [key]: next };
+  }
+  return space;
+}
+
+/** Pin a note in a space (moving it out of the regular tabs), or unpin it. */
+export function togglePinInSpace(space: Space, id: string): Space {
+  if (space.pinned.includes(id))
+    return {
+      ...space,
+      pinned: space.pinned.filter((tab) => tab !== id),
+      tabs: space.active === id ? [id, ...space.tabs] : space.tabs,
+    };
+  return {
+    ...space,
+    pinned: [...space.pinned, id],
+    tabs: space.tabs.filter((tab) => tab !== id),
+    preview: space.preview === id ? null : space.preview,
+  };
+}
+
+/** Drop ids that no longer exist from every space and the essentials. */
+export function pruneSpaces(
+  state: SpacesState,
+  exists: (id: string) => boolean,
+): SpacesState {
+  let changed = false;
+  const keep = (list: string[]) => {
+    const next = list.filter(exists);
+    if (next.length !== list.length) changed = true;
+    return next.length === list.length ? list : next;
+  };
+  const spaces = state.spaces.map((space) => {
+    const tabs = keep(space.tabs);
+    const pinned = keep(space.pinned);
+    const preview = space.preview && !exists(space.preview) ? null : space.preview;
+    const active = space.active && !exists(space.active) ? null : space.active;
+    if (preview !== space.preview || active !== space.active) changed = true;
+    return tabs === space.tabs &&
+      pinned === space.pinned &&
+      preview === space.preview &&
+      active === space.active
+      ? space
+      : { ...space, tabs, pinned, preview, active };
+  });
+  const essentials = keep(state.essentials);
+  return changed ? { ...state, spaces, essentials } : state;
+}

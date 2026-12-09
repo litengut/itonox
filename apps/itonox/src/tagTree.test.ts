@@ -64,12 +64,12 @@ describe("buildTagTree", () => {
 describe("ownedTags", () => {
   it("keeps tags that are mostly on query results", () => {
     const all = [
-      { tags: ["onenote", "mathe", "willkommen", "date:2026-12-09"] },
-      { tags: ["onenote", "mathe", "date:2026-12-09"] },
+      { tags: ["onenote", "mathe", "willkommen", "created:2026-12-09"] },
+      { tags: ["onenote", "mathe", "created:2026-12-09"] },
       { tags: ["mathe"] },
-      { tags: ["personal", "date:2026-12-09"] },
-      { tags: ["date:2026-12-09"] },
-      { tags: ["date:2026-12-09"] },
+      { tags: ["personal", "created:2026-12-09"] },
+      { tags: ["created:2026-12-09"] },
+      { tags: ["created:2026-12-09"] },
     ];
     // "mathe" is on one note outside (2 of 3 inside); the date is mostly
     // outside; the query's own tag is excluded.

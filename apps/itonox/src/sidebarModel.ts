@@ -10,7 +10,7 @@ import {
   Search,
   Star,
   Tag,
-} from "lucide-react";
+} from "lucide";
 import type { Note } from "./notes";
 import { creationDateTag, normalizeTag, noteTags } from "./tagQuery";
 import { isTimeTag } from "./timeTags";

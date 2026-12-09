@@ -61,6 +61,7 @@ const bridge: ItonoxBridge = {
     };
   },
   reply: (reply) => ipcRenderer.send("agent:reply", reply),
+  setWindowButtonsVisible: (visible) => ipcRenderer.send("window:buttons", visible),
 };
 
 contextBridge.exposeInMainWorld("itonox", bridge);

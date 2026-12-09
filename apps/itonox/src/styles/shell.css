@@ -1,0 +1,163 @@
+/*
+ * The app shell: the window grid, the floating content cards, the status pill
+ * and the drag regions. The sidebar itself lives in sidebar/sidebar.css.
+ */
+
+.shell {
+  --rail-top: 40px; /* title-bar area above the collapsed rail (traffic lights) */
+  color: var(--fg);
+  /* The window is the sidebar column plus the content area. */
+}
+
+/* While a swipe drags the window tint, it must follow the fingers exactly. */
+html[data-swiping] body {
+  transition: none;
+}
+
+.workbench {
+  display: grid;
+  grid-template-columns: var(--sidebar-w, 248px) minmax(0, 1fr);
+  height: 100%;
+  transition: grid-template-columns 200ms var(--ease-out);
+}
+.shell[data-mode="compact"] .workbench {
+  grid-template-columns: 0px minmax(0, 1fr);
+}
+html[data-resizing] .workbench {
+  transition: none;
+}
+.sidebar-slot {
+  min-width: 0;
+}
+
+.content {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--gap) var(--gap) var(--gap) 0;
+  box-sizing: border-box;
+  transition: padding 200ms var(--ease-out);
+}
+.shell[data-mode="compact"] .content {
+  padding: var(--gap);
+}
+/* Collapsed on macOS: a title-bar area for the traffic lights. */
+.shell[data-mac][data-collapsed]:not([data-mode="compact"]) .content {
+  padding-top: var(--rail-top);
+}
+
+.content-card {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.content-card > :where(:not(.status-pill)) {
+  min-height: 0;
+}
+
+/* Claude, as a second floating card (Zen's split view). */
+.split-handle {
+  position: relative;
+  flex: none;
+  width: var(--gap);
+  cursor: col-resize;
+  outline: none;
+}
+.split-handle::after {
+  content: "";
+  position: absolute;
+  top: 24px;
+  bottom: 24px;
+  left: 50%;
+  width: 3px;
+  margin-left: -1.5px;
+  border-radius: 3px;
+  background: var(--accent);
+  opacity: 0;
+  transition: opacity 140ms;
+}
+.split-handle:hover::after,
+.split-handle:focus-visible::after,
+html[data-resizing] .split-handle::after {
+  opacity: 0.5;
+}
+.claude-card {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-height: 0;
+  animation: card-in 240ms var(--ease-out);
+}
+@keyframes card-in {
+  from {
+    opacity: 0;
+    translate: 16px 0;
+  }
+}
+
+/* Window drag region over the gap above the cards. */
+.drag-strip {
+  position: fixed;
+  z-index: 1;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: var(--gap);
+  -webkit-app-region: drag;
+  pointer-events: none;
+}
+.shell[data-mac][data-collapsed]:not([data-mode="compact"]) .drag-strip {
+  height: var(--rail-top);
+  pointer-events: auto;
+}
+
+/* Floating status pill (message, saving, indexing). */
+.status-pill {
+  position: absolute;
+  z-index: 5;
+  bottom: 12px;
+  left: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(420px, calc(100% - 24px));
+  height: 30px;
+  padding: 0 6px 0 12px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 999px;
+  background: var(--popover);
+  color: var(--popover-fg);
+  box-shadow: var(--popover-shadow);
+  backdrop-filter: blur(20px) saturate(1.5);
+  -webkit-backdrop-filter: blur(20px) saturate(1.5);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  animation: pill-in 220ms var(--ease-spring);
+}
+button.status-pill {
+  padding-right: 12px;
+  cursor: default;
+}
+button.status-pill:hover {
+  filter: brightness(0.97);
+}
+.status-pill-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.status-pill[data-tone="error"] {
+  color: var(--danger);
+}
+@keyframes pill-in {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+    scale: 0.96;
+  }
+}

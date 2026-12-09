@@ -1,0 +1,652 @@
+/*
+ * Zen design language for Itonox.
+ *
+ * The window is a grainy ("sandy") gradient tinted by the active space. The
+ * sidebar floats directly on it without a panel of its own, and the content
+ * sits on a rounded, softly shadowed card inset from the window edges.
+ *
+ * Every area adds its own stylesheet next to its component; this file holds
+ * the tokens and the shared parts (buttons, popups, dialogs, kbd, markdown).
+ */
+
+/* Space tint. Registered so switching spaces crossfades the gradient. */
+@property --space-h {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 70;
+}
+@property --space-c {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0.06;
+}
+
+:root {
+  --space-h: 70;
+  --space-c: 0.06;
+
+  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter",
+    "Segoe UI", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, monospace;
+
+  --radius-sm: 6px;
+  --radius: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+
+  --gap: 8px; /* inset of the content card from the window edges */
+  --titlebar: 44px; /* height of the sidebar's top row (traffic lights) */
+  --row: 34px; /* sidebar tab row height */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
+
+  /* Light: a pale, sun-bleached sand */
+  --win-1: oklch(0.9 calc(var(--space-c) * 1.1) var(--space-h));
+  --win-2: oklch(0.85 calc(var(--space-c) * 1.4) calc(var(--space-h) + 28));
+  --win-3: oklch(0.93 calc(var(--space-c) * 0.6) calc(var(--space-h) - 30));
+  --grain-opacity: 0.22;
+  --grain-blend: multiply;
+
+  --fg: oklch(0.24 0.01 var(--space-h));
+  --fg-muted: oklch(0.45 0.015 var(--space-h));
+  --fg-faint: oklch(0.58 0.012 var(--space-h));
+  --hover: oklch(0 0 0 / 6%);
+  --active: oklch(1 0 0 / 62%);
+  --active-shadow: 0 1px 2px oklch(0 0 0 / 10%), 0 0 0 0.5px oklch(0 0 0 / 6%);
+  --separator: oklch(0 0 0 / 9%);
+  --field: oklch(0 0 0 / 5%);
+  --field-hover: oklch(0 0 0 / 8%);
+  --accent: oklch(0.58 0.14 var(--space-h));
+  --accent-soft: oklch(0.58 0.14 var(--space-h) / 16%);
+  --accent-fg: oklch(0.99 0 0);
+
+  --surface: oklch(0.995 0.002 var(--space-h));
+  --surface-2: oklch(0.97 0.004 var(--space-h));
+  --surface-fg: oklch(0.22 0.01 var(--space-h));
+  --surface-muted: oklch(0.5 0.01 var(--space-h));
+  --border: oklch(0 0 0 / 9%);
+  --card-shadow: 0 0 0 0.5px oklch(0 0 0 / 10%), 0 2px 6px oklch(0 0 0 / 6%),
+    0 12px 32px -12px oklch(0 0 0 / 18%);
+
+  --popover: oklch(0.99 0.004 var(--space-h) / 86%);
+  --popover-fg: var(--surface-fg);
+  --popover-border: oklch(0 0 0 / 10%);
+  --popover-shadow: 0 0 0 0.5px oklch(0 0 0 / 12%),
+    0 10px 30px -6px oklch(0 0 0 / 22%), 0 2px 8px oklch(0 0 0 / 8%);
+  --backdrop: oklch(0.2 0.02 var(--space-h) / 18%);
+
+  --danger: oklch(0.58 0.2 25);
+  --danger-soft: oklch(0.58 0.2 25 / 12%);
+  --warning: oklch(0.72 0.15 75);
+  --success: oklch(0.65 0.15 155);
+
+  color-scheme: light;
+}
+
+:root.dark {
+  /* Dark: dusk over dunes */
+  --win-1: oklch(0.3 calc(var(--space-c) * 0.9) var(--space-h));
+  --win-2: oklch(0.22 calc(var(--space-c) * 0.8) calc(var(--space-h) + 30));
+  --win-3: oklch(0.36 calc(var(--space-c) * 0.7) calc(var(--space-h) - 24));
+  --grain-opacity: 0.3;
+  --grain-blend: overlay;
+
+  --fg: oklch(0.96 0.006 var(--space-h));
+  --fg-muted: oklch(0.8 0.012 var(--space-h));
+  --fg-faint: oklch(0.66 0.012 var(--space-h));
+  --hover: oklch(1 0 0 / 7%);
+  --active: oklch(1 0 0 / 14%);
+  --active-shadow: 0 1px 2px oklch(0 0 0 / 22%), 0 0 0 0.5px oklch(1 0 0 / 5%);
+  --separator: oklch(1 0 0 / 11%);
+  --field: oklch(1 0 0 / 7%);
+  --field-hover: oklch(1 0 0 / 11%);
+  --accent: oklch(0.78 0.12 var(--space-h));
+  --accent-soft: oklch(0.78 0.12 var(--space-h) / 18%);
+  --accent-fg: oklch(0.18 0.02 var(--space-h));
+
+  --surface: oklch(0.205 0.006 var(--space-h));
+  --surface-2: oklch(0.24 0.008 var(--space-h));
+  --surface-fg: oklch(0.95 0.005 var(--space-h));
+  --surface-muted: oklch(0.7 0.01 var(--space-h));
+  --border: oklch(1 0 0 / 9%);
+  --card-shadow: 0 0 0 0.5px oklch(0 0 0 / 55%), 0 2px 8px oklch(0 0 0 / 30%),
+    0 16px 40px -14px oklch(0 0 0 / 55%);
+
+  --popover: oklch(0.24 0.01 var(--space-h) / 88%);
+  --popover-border: oklch(1 0 0 / 10%);
+  --popover-shadow: 0 0 0 0.5px oklch(0 0 0 / 60%),
+    0 14px 36px -8px oklch(0 0 0 / 60%), 0 2px 8px oklch(0 0 0 / 30%);
+  --backdrop: oklch(0.08 0.01 var(--space-h) / 38%);
+
+  color-scheme: dark;
+}
+
+/* ---------------------------------------------------------------- base */
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+body {
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--fg);
+  background: var(--win-2);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  transition: --space-h 520ms var(--ease-out), --space-c 520ms var(--ease-out);
+}
+
+:where(input, textarea, [contenteditable], .selectable, .markdown-content) {
+  user-select: text;
+}
+
+:where(button) {
+  font: inherit;
+  color: inherit;
+}
+
+/*
+ * Keyboard focus ring for controls. Text fields are left out: each one shows
+ * focus on its own field (a soft accent glow), not as a box around the text.
+ */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+input:not([type="checkbox"], [type="radio"], [type="range"]):focus-visible,
+textarea:focus-visible,
+[contenteditable]:focus-visible {
+  outline: none;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.icon {
+  flex: none;
+  display: block;
+}
+
+/* Grainy gradient window. Put `.zen-window` on the app root. */
+.zen-window {
+  position: relative;
+  isolation: isolate;
+  height: 100%;
+  background:
+    radial-gradient(120% 90% at 0% 0%, var(--win-3) 0%, transparent 60%),
+    radial-gradient(90% 120% at 100% 100%, var(--win-1) 0%, transparent 65%),
+    linear-gradient(160deg, var(--win-1), var(--win-2));
+}
+.zen-window::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: var(--grain-opacity);
+  mix-blend-mode: var(--grain-blend);
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.5  0 0 0 0 0.45  0 0 0 0 0.4  0 0 0 0.9 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  background-size: 220px 220px;
+}
+
+/* The floating content card. */
+.zen-card {
+  background: var(--surface);
+  color: var(--surface-fg);
+  border-radius: var(--radius);
+  box-shadow: var(--card-shadow);
+  overflow: hidden;
+}
+
+/* Scrollbars that only show while scrolling (see `data-scrolling`). */
+.scroll-on-move {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  transition: scrollbar-color 200ms;
+}
+.scroll-on-move[data-scrolling],
+.scroll-on-move:hover {
+  scrollbar-color: color-mix(in oklch, currentColor 28%, transparent)
+    transparent;
+}
+
+/* ------------------------------------------------------------- buttons */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: default;
+  transition:
+    background-color 120ms,
+    color 120ms,
+    box-shadow 120ms,
+    opacity 120ms,
+    transform 120ms var(--ease-out);
+  -webkit-app-region: no-drag;
+}
+.btn:active:not(:disabled, [aria-disabled="true"]) {
+  transform: scale(0.97);
+}
+.btn:disabled,
+.btn[aria-disabled="true"] {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.btn-xs { height: 22px; padding: 0 7px; font-size: 11.5px; gap: 4px; }
+.btn-sm { height: 26px; padding: 0 9px; font-size: 12.5px; }
+.btn-md { height: 30px; padding: 0 12px; }
+.btn-lg { height: 36px; padding: 0 16px; font-size: 14px; border-radius: var(--radius); }
+.btn-icon-xs { width: 22px; height: 22px; padding: 0; }
+.btn-icon-sm { width: 26px; height: 26px; padding: 0; }
+.btn-icon { width: 30px; height: 30px; padding: 0; border-radius: var(--radius-sm); }
+
+.btn-ghost:hover,
+.btn-ghost[aria-expanded="true"],
+.btn-ghost[data-open] {
+  background: var(--hover);
+}
+.btn-ghost[aria-pressed="true"] {
+  background: var(--active);
+  box-shadow: var(--active-shadow);
+}
+.btn-primary {
+  background: var(--accent);
+  color: var(--accent-fg);
+  box-shadow: 0 1px 2px oklch(0 0 0 / 18%);
+}
+.btn-primary:hover {
+  filter: brightness(1.06);
+}
+.btn-secondary {
+  background: var(--field);
+}
+.btn-secondary:hover {
+  background: var(--field-hover);
+}
+.btn-outline {
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.btn-outline:hover {
+  background: var(--hover);
+}
+.btn-destructive {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.btn-destructive:hover {
+  background: color-mix(in oklch, var(--danger) 20%, transparent);
+}
+.btn-link {
+  padding: 0;
+  height: auto;
+  color: var(--accent);
+}
+.btn-link:hover {
+  text-decoration: underline;
+}
+
+/* ------------------------------------------------------------- fields */
+
+.field-input,
+input.input,
+textarea.input {
+  width: 100%;
+  box-sizing: border-box;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--field);
+  color: inherit;
+  font: inherit;
+  outline: none;
+  box-shadow: inset 0 0 0 1px transparent;
+  transition: background-color 120ms, box-shadow 120ms;
+}
+textarea.input {
+  height: auto;
+  padding: 8px 10px;
+  resize: vertical;
+}
+.field-input:hover,
+.input:hover {
+  background: var(--field-hover);
+}
+.field-input:focus,
+.input:focus {
+  box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 3px var(--accent-soft);
+}
+.field-input::placeholder,
+.input::placeholder {
+  color: var(--fg-faint);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.field-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--surface-muted);
+}
+
+/* ---------------------------------------------------------------- kbd */
+
+.kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: 5px;
+  background: color-mix(in oklch, currentColor 10%, transparent);
+  color: color-mix(in oklch, currentColor 70%, transparent);
+  font: 500 10.5px/1 var(--font-ui);
+  letter-spacing: 0.02em;
+}
+
+/* -------------------------------------------------------------- popups */
+
+[data-slot="menu-content"],
+[data-slot="autocomplete-content"],
+[data-slot="popover-content"],
+[data-slot="combobox-content"],
+[data-slot="select-content"] {
+  box-sizing: border-box;
+  min-width: 200px;
+  max-height: var(--available-height);
+  margin: 0;
+  padding: 5px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--popover);
+  color: var(--popover-fg);
+  box-shadow: var(--popover-shadow);
+  backdrop-filter: blur(24px) saturate(1.6);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  font-size: 13px;
+  outline: none;
+  transform-origin: var(--transform-origin);
+  transition:
+    opacity 140ms var(--ease-out),
+    transform 160ms var(--ease-out);
+}
+:is(
+    [data-slot="menu-content"],
+    [data-slot="autocomplete-content"],
+    [data-slot="popover-content"]
+  ):is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+  transform: scale(0.96);
+}
+
+[data-slot="menu-item"],
+[data-slot="menu-sub-trigger"],
+[data-slot="menu-checkbox-item"],
+[data-slot="menu-radio-item"],
+[data-slot="autocomplete-item"] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 0 9px;
+  border-radius: var(--radius-sm);
+  cursor: default;
+  outline: none;
+  white-space: nowrap;
+}
+:is(
+    [data-slot="menu-item"],
+    [data-slot="menu-sub-trigger"],
+    [data-slot="menu-checkbox-item"],
+    [data-slot="menu-radio-item"],
+    [data-slot="autocomplete-item"]
+  ):is([data-highlighted], [data-open]) {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+:is([data-slot="menu-item"], [data-slot="menu-sub-trigger"])[data-disabled] {
+  opacity: 0.45;
+}
+[data-slot="menu-item"][data-destructive],
+[data-slot="menu-item"].destructive {
+  color: var(--danger);
+}
+[data-slot="menu-item"]:is([data-destructive], .destructive)[data-highlighted] {
+  background: var(--danger);
+  color: white;
+}
+[data-slot="menu-separator"] {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--separator);
+}
+[data-slot="menu-group-label"] {
+  padding: 6px 9px 3px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--fg-faint);
+}
+[data-slot="menu-shortcut"] {
+  margin-inline-start: auto;
+  padding-inline-start: 16px;
+  font-size: 11.5px;
+  opacity: 0.6;
+}
+[data-slot="menu-item-icon"] {
+  display: inline-flex;
+  opacity: 0.85;
+}
+
+[data-slot="tooltip-content"] {
+  margin: 0;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: oklch(0.2 0.01 var(--space-h) / 92%);
+  color: oklch(0.97 0 0);
+  font-size: 11.5px;
+  box-shadow: 0 4px 14px oklch(0 0 0 / 25%);
+  backdrop-filter: blur(12px);
+  transition: opacity 120ms;
+}
+[data-slot="tooltip-content"]:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+}
+
+/* ------------------------------------------------------------- dialogs */
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--backdrop);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  transition: opacity 180ms var(--ease-out);
+}
+.dialog-backdrop:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+}
+
+.dialog {
+  position: fixed;
+  inset: auto;
+  top: 50%;
+  left: 50%;
+  box-sizing: border-box;
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100vh - 64px);
+  margin: 0;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow: auto;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--surface-fg);
+  box-shadow: var(--popover-shadow);
+  translate: -50% -50%;
+  transition:
+    opacity 180ms var(--ease-out),
+    scale 220ms var(--ease-spring);
+}
+.dialog:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+  scale: 0.96;
+}
+.dialog::backdrop {
+  background: transparent;
+}
+.dialog-header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+[data-slot="dialog-title"] {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+[data-slot="dialog-description"] {
+  margin: 0;
+  color: var(--surface-muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 4px;
+}
+.dialog-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.alert {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  background: var(--field);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.alert-danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.alert-warning {
+  background: color-mix(in oklch, var(--warning) 14%, transparent);
+}
+
+/* ------------------------------------------------------------ markdown */
+
+.markdown-content {
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.markdown-content > :first-child { margin-top: 0; }
+.markdown-content > :last-child { margin-bottom: 0; }
+.markdown-content :is(h1, h2, h3, h4) {
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  margin: 1.2em 0 0.5em;
+}
+.markdown-content h1 { font-size: 1.6em; }
+.markdown-content h2 { font-size: 1.3em; }
+.markdown-content h3 { font-size: 1.1em; }
+.markdown-content p,
+.markdown-content ul,
+.markdown-content ol,
+.markdown-content blockquote,
+.markdown-content pre,
+.markdown-content table {
+  margin: 0.6em 0;
+}
+.markdown-content :is(ul, ol) { padding-left: 1.4em; }
+.markdown-content a { color: var(--accent); }
+.markdown-content code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  background: color-mix(in oklch, currentColor 9%, transparent);
+}
+.markdown-content pre {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in oklch, currentColor 7%, transparent);
+  overflow-x: auto;
+}
+.markdown-content pre code { padding: 0; background: none; }
+.markdown-content blockquote {
+  padding-left: 12px;
+  border-left: 3px solid var(--separator);
+  color: var(--surface-muted);
+}
+.markdown-content table { border-collapse: collapse; }
+.markdown-content :is(th, td) {
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+}
+.markdown-content hr {
+  border: 0;
+  height: 1px;
+  background: var(--border);
+}
+
+@keyframes spin {
+  to { rotate: 360deg; }
+}
+.spin {
+  animation: spin 900ms linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 1ms !important;
+    animation-duration: 1ms !important;
+  }
+}

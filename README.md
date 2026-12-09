@@ -11,9 +11,17 @@ bun install
 bun run dev
 ```
 
-`bun run dev` opens Electron with Vite Fast Refresh. Renderer edits update in place where Fast Refresh can preserve state. Changes to the main process or preload rebuild and restart Electron. Development uses the regular Itonox notebook library and a separate Electron profile for browser data.
+`bun run dev` opens Electron with the Vite dev server. Renderer edits reload the window. Changes to the main process or preload rebuild and restart Electron. Development uses the regular Itonox notebook library and a separate Electron profile for browser data.
 
 Use `bun run build` to build without launching, `bun run start` to launch an existing build, and `bun run typecheck` to check the desktop app.
+
+The renderer is written in [Solid 2](https://github.com/solidjs/solid) with `@ui-sdk/solid` components and lucide icons. Excalidraw stays a React component, mounted as an island from `src/canvas/`. `vite-solid.ts` compiles the app's `.tsx` files with Solid's Babel compiler; files named `*.react.tsx` go through the React plugin instead.
+
+The interface follows the Zen browser's design: a floating sidebar and content card on a grainy, sandy gradient, in light or dark.
+
+- **Spaces** are separate sidebars, each with its own tabs, pinned notes, saved tag queries, icon and tint color. Swipe horizontally with two fingers on the sidebar to move between spaces, use the space icons at the bottom of the sidebar, or press **⌘⌥←/→** (**Ctrl+Alt+←/→** elsewhere). **Essentials** are notes pinned above every space.
+- **Tabs** open as a preview when you single-click a note, and stay when you edit them or double-click. Drag tabs to reorder them, pin them, or move them to another space from their context menu. **⌘[** and **⌘]** go back and forward.
+- **Compact sidebar** (Settings or the toggle at the top left) hides the sidebar until you move the pointer to the window's left edge.
 
 Itonox opens to **All notes**, a flat grid with drawing previews for canvases and text previews for Markdown notes. Open a note to use the full window. Open the command palette with **⌘K** on macOS or **Ctrl+K** on Windows and Linux to return to **All notes**, rename the current note, find notes, jump to matching canvas elements, or switch canvas tools. Itonox saves notes in Electron’s local user-data directory.
 

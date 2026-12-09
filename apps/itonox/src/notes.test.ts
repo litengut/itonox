@@ -71,11 +71,13 @@ test("keeps explicit filters exact and only searches current AI metadata", () =>
     },
   };
   expect(
-    searchNotes([indexed], "onboadring #launch date:2026-12-05"),
+    searchNotes([indexed], "onboadring #launch created:2026-12-05"),
   ).toHaveLength(1);
+  // `date:` is the older name of `created:` and still works.
+  expect(searchNotes([indexed], "date:2026-12-05")).toHaveLength(1);
   expect(searchNotes([indexed], "trainig #work/launch")).toHaveLength(1);
   expect(searchNotes([indexed], "trainig #luanch")).toHaveLength(0);
-  expect(searchNotes([indexed], "date:2026-12-06")).toHaveLength(0);
+  expect(searchNotes([indexed], "created:2026-12-06")).toHaveLength(0);
   expect(
     searchNotes([{ ...indexed, markdown: "Changed" }], "onboadring"),
   ).toHaveLength(0);

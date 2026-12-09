@@ -22,6 +22,8 @@ protocol.registerSchemesAsPrivileged([
 ]);
 
 app.setName("Itonox");
+/** Where the macOS traffic lights sit: inside the sidebar's title bar. */
+const trafficLightPosition = { x: 12, y: 16 };
 const appIcon = path.resolve(import.meta.dirname, "../../assets/icon.png");
 const libraryUserData = app.getPath("userData");
 const devUrl = !app.isPackaged && process.env.ITONOX_DEV_URL;
@@ -126,6 +128,15 @@ ipcMain.handle(
   },
 );
 
+ipcMain.on("window:buttons", (event, visible) => {
+  if (process.platform !== "darwin") return;
+  const window = BrowserWindow.fromWebContents(event.sender);
+  if (!window) return;
+  window.setWindowButtonVisibility(!!visible);
+  // Showing the buttons again resets them to the default macOS position, so
+  // put them back where the sidebar's title bar expects them.
+  if (visible) window.setWindowButtonPosition(trafficLightPosition);
+});
 ipcMain.on("agent:stop", ({ sender }) => agentRuns.get(sender.id)?.abort());
 ipcMain.handle(
   "agent:index",
@@ -153,7 +164,7 @@ function open() {
     title: branch ? `Itonox (${branch})` : "Itonox",
     ...(process.platform === "darwin" && {
       titleBarStyle: "hidden",
-      trafficLightPosition: { x: 12, y: 16 },
+      trafficLightPosition,
     }),
     webPreferences: {
       preload: path.join(import.meta.dirname, "preload.cjs"),

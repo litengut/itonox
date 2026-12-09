@@ -1,4 +1,5 @@
-import { createRoot } from "react-dom/client";
-import { App } from "./main";
+/** @jsxImportSource @solidjs/web */
+import { render } from "@solidjs/web";
+import { App } from "./App";
 
-createRoot(document.getElementById("root")!).render(<App />);
+render(() => <App />, document.getElementById("root")!);
