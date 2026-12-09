@@ -1,0 +1,362 @@
+import type { ExcalidrawElement } from "@excalidraw/element/types";
+import type {
+  BinaryFiles,
+  ExcalidrawImperativeAPI,
+} from "@excalidraw/excalidraw/types";
+import type { Accessor } from "solid-js";
+import type { AgentStep, Note } from "../notes";
+import type { Category, TagColor, TagIcon } from "../sidebarModel";
+import type { OneNoteSectionTarget } from "../../onenote/types";
+import type { PromptEffort, PromptModel } from "../ui/models";
+import type { IconNode } from "../ui/Icon";
+import type { GitSettings } from "../../bridge";
+import type { Space, SpacesState } from "./spaces";
+
+export type Appearance = "light" | "dark";
+export type TagAppearance = Partial<Pick<Category, "color" | "icon" | "folder">>;
+
+/** A text prompt dialog (rename, add tag, import PDF, confirmations). */
+export type Form = {
+  title: string;
+  /** Field label; an empty label shows a confirmation without a field. */
+  label: string;
+  value: string;
+  detail?: string;
+  /** Adds the PDF import fields: columns and crop. */
+  columns?: boolean;
+  /** Label of the confirm button; defaults to the title's first word. */
+  confirmLabel?: string;
+  destructive?: boolean;
+  /** Throw an Error to show its message and keep the dialog open. */
+  confirm: (value: string, columns: number, crop: string) => void;
+  cancel?: () => void;
+};
+
+export type PromptAttachment =
+  | { name: string; text: string }
+  | { name: string; mediaType: string; data: string };
+
+export type PromptSubmission = {
+  text: string;
+  attachments: PromptAttachment[];
+  effort: PromptEffort;
+  model?: PromptModel;
+};
+
+export type LiveTurn = { noteId: string; steps: AgentStep[]; text: string };
+
+export type IndexLogEntry = {
+  id: string;
+  at: number;
+  kind?: "index" | "chat";
+  auto: boolean;
+  model: string;
+  durationMs: number;
+  error?: string;
+  prompt?: string;
+  stopped?: boolean;
+  actions?: number;
+  tokens?: number;
+  notes: {
+    id: string;
+    title: string;
+    description?: string;
+    added: string[];
+    skipped?: boolean;
+  }[];
+};
+
+export const commandGroups = [
+  "Quick actions",
+  "Current note",
+  "Canvas",
+  "Spaces",
+  "Workspace",
+  "Tags",
+  "Claude",
+  "Settings and sync",
+] as const;
+
+export type LayoutCommand = {
+  group: (typeof commandGroups)[number];
+  label: string;
+  icon: IconNode;
+  run: () => void;
+  /** Shortcut like "Shift+J" (shown as ⌘⇧J); handled by the app's key handler. */
+  shortcut?: string;
+  /** Shown instead of the label derived from `shortcut` (e.g. "Ctrl+Alt+C"). */
+  shortcutLabel?: string;
+  /** Tinted icon background, for commands that stand for a tag. */
+  color?: TagColor;
+  /**
+   * Choices listed only once the query starts with this command's label.
+   * Selecting the command, or pressing Tab on it, completes the label.
+   */
+  options?: LayoutCommand[];
+};
+
+export type ActiveScene = {
+  elements: readonly ExcalidrawElement[];
+  files: BinaryFiles;
+  background: string;
+};
+
+export type SidebarMode = "expanded" | "compact";
+
+/** What collapsing the sidebar leaves behind: an icon rail or nothing. */
+export type SidebarCollapsedStyle = "rail" | "hidden";
+
+export type SettingsSection =
+  | "all"
+  | "appearance"
+  | "sidebar"
+  | "claude"
+  | "onenote"
+  | "git"
+  | "tags";
+
+/** Whether the sidebar's leftmost Library drawer is open, and in which layout. */
+export type LibraryMode = "closed" | "compact" | "wide" | "settings";
+
+/**
+ * Everything the UI reads and does. Created once by `createAppStore()` and
+ * provided through `AppContext`; components call `useApp()`.
+ *
+ * Accessors are Solid signals or memos: call them (`app.notes()`). Actions
+ * are plain functions, safe to call from event handlers.
+ */
+export type AppStore = {
+  // ---------------------------------------------------------------- app
+  appearance: Accessor<Appearance>;
+  setAppearance: (appearance: Appearance) => void;
+  /** Title of the window, with the branch in dev builds. */
+  appTitle: string;
+  /** Branch name in dev builds, "" otherwise. */
+  branch: string;
+
+  // -------------------------------------------------------------- notes
+  ready: Accessor<boolean>;
+  notes: Accessor<Note[]>;
+  notesById: Accessor<Map<string, Note>>;
+  /** Latest notes without tracking, for event handlers and async code. */
+  latestNotes: () => Note[];
+  /** Replace the whole library (saves the diff). */
+  commit: (next: Note[]) => void;
+  update: (id: string, change: (note: Note) => Note) => void;
+  create: (kind: Note["kind"]) => void;
+  renameNote: (id: string, title: string) => void;
+  /** Asks first; OneNote pages get the OneNote delete dialog. */
+  deleteNote: (id: string) => void;
+  /** Add the tag if missing, remove it if present. */
+  toggleTag: (id: string, tag: string) => void;
+  /** Add a tag (and upload to OneNote for `onenote/…` tags). */
+  tagNote: (id: string, tag: string) => void;
+  exportNote: (svg?: boolean) => Promise<void>;
+  /** Opens the file picker for PDF, Markdown, or Excalidraw imports. */
+  openImport: () => void;
+  importFile: (file?: File) => Promise<void>;
+  /** "Saved locally", "Saving…", "Save failed". */
+  saveStatus: Accessor<string>;
+  /** When each note was last opened, by id. */
+  lastOpened: Accessor<Record<string, number>>;
+  /** Bumps only when a note's `opened:` time-tag bucket changes. */
+  openedBucket: Accessor<number>;
+  /** Today's date string; changes at midnight (time tags depend on it). */
+  today: Accessor<string>;
+
+  // ------------------------------------------------------ spaces + tabs
+  spacesState: Accessor<SpacesState>;
+  spaces: Accessor<Space[]>;
+  activeSpace: Accessor<Space>;
+  /** Switch to a space by id; restores the note it last showed. */
+  switchSpace: (id: string) => void;
+  /** Switch to the neighbouring space (-1 left, +1 right). False at the ends. */
+  switchSpaceBy: (delta: number) => boolean;
+  addSpace: (options?: {
+    name?: string;
+    theme?: Space["theme"];
+    icon?: Space["icon"];
+  }) => void;
+  editSpace: (id: string, change: Partial<Omit<Space, "id">>) => void;
+  /** Asks first. The last space can't be deleted. */
+  deleteSpace: (id: string) => void;
+  moveSpace: (id: string, targetId: string, after: boolean) => void;
+  /** Moves a note's tab from the active space to another space and switches there. */
+  moveTabToSpace: (noteId: string, spaceId: string) => void;
+  /** Moves a note's tab between any two spaces (optionally before/after a target tab) without switching active space. */
+  moveTabBetweenSpaces: (
+    noteId: string,
+    fromSpaceId: string,
+    toSpaceId: string,
+    targetId?: string,
+    after?: boolean,
+  ) => void;
+  essentials: Accessor<Note[]>;
+  toggleEssential: (id: string) => void;
+  /** Pinned notes of the active space. */
+  pinnedTabs: Accessor<Note[]>;
+  togglePin: (id: string) => void;
+  /** Open tabs of the active space (kept, then preview). The activity tab is a Note-shaped stub. */
+  tabs: Accessor<Note[]>;
+  previewTabId: Accessor<string | null>;
+  /** The active space's shown tab id: a note id, the activity tab id, or null for All notes. */
+  active: Accessor<string | null>;
+  activeNote: Accessor<Note | undefined>;
+  /** True while the AI activity page is shown. */
+  showingActivity: Accessor<boolean>;
+  /**
+   * Show a note. `element` scrolls the canvas to and selects that element.
+   * `keep` keeps the tab instead of using the preview tab. null shows All notes.
+   */
+  open: (id: string | null, element?: string, keep?: boolean) => void;
+  keepTab: (id: string) => void;
+  closeTab: (id: string) => void;
+  moveTab: (
+    id: string,
+    targetId: string,
+    after: boolean,
+    spaceId?: string,
+  ) => void;
+  reopenTab: () => void;
+  /** Back/forward through the notes shown in this space. */
+  canGoBack: Accessor<boolean>;
+  canGoForward: Accessor<boolean>;
+  goBack: () => void;
+  goForward: () => void;
+  /** Saved tag queries (folders) of the active space. */
+  savedQueries: Accessor<Space["queries"]>;
+  setSavedQueries: (change: (queries: Space["queries"]) => Space["queries"]) => void;
+
+  // ------------------------------------------------------------ sidebar
+  sidebarMode: Accessor<SidebarMode>;
+  setSidebarMode: (mode: SidebarMode) => void;
+  /** Toggles compact mode: the sidebar hides until the left edge is hovered. */
+  toggleSidebar: () => void;
+  /** Collapsed: the sidebar is a narrow icon rail. */
+  sidebarCollapsed: Accessor<boolean>;
+  setSidebarCollapsed: (collapsed: boolean) => void;
+  toggleSidebarCollapsed: () => void;
+  /** What a collapsed sidebar leaves: the icon rail, or nothing (hover the edge). */
+  collapsedStyle: Accessor<SidebarCollapsedStyle>;
+  setCollapsedStyle: (style: SidebarCollapsedStyle) => void;
+  toggleCollapsedStyle: () => void;
+  sidebarWidth: Accessor<number>;
+  setSidebarWidth: (width: number) => void;
+  libraryMode: Accessor<LibraryMode>;
+  setLibraryMode: (mode: LibraryMode) => void;
+
+  // --------------------------------------------------------------- tags
+  /** Tags shown in the sidebar and suggestions, with their colors and icons. */
+  categories: Accessor<Category[]>;
+  categoriesByName: Accessor<Map<string, Category>>;
+  addCategory: () => void;
+  removeCategory: (tag: string) => void;
+  setTagAppearance: (tag: string, appearance: TagAppearance) => void;
+  /** Asks first; removes the tag from every note and the sidebar. */
+  deleteTag: (tag: string) => void;
+  copiedTag: Accessor<Category | null>;
+  setCopiedTag: (tag: Category | null) => void;
+  /** Tag whose customize dialog is open. */
+  editingTag: Accessor<string | null>;
+  setEditingTag: (tag: string | null) => void;
+  /** Normalized tags hidden on All notes cards. */
+  hiddenOverviewTags: Accessor<string[]>;
+  setHiddenOverviewTags: (tags: string[]) => void;
+  tagIconNames: readonly TagIcon[];
+
+  // ---------------------------------------------------------- All notes
+  filter: Accessor<string>;
+  setFilter: (filter: string) => void;
+  overviewResults: Accessor<{ note: Note; match?: ExcalidrawElement }[]>;
+
+  // -------------------------------------------------------------- views
+  markdownPreview: Accessor<boolean>;
+  setMarkdownPreview: (preview: boolean) => void;
+  /** The open canvas's Excalidraw API, when a canvas is shown. */
+  canvasApi: Accessor<ExcalidrawImperativeAPI | null>;
+  setCanvasApi: (api: ExcalidrawImperativeAPI | null) => void;
+  /** Canvas onChange: saves the scene into the note (debounced). */
+  onCanvasChange: (
+    noteId: string,
+    elements: readonly ExcalidrawElement[],
+    files: BinaryFiles,
+  ) => void;
+  /** Immediately commit any debounced canvas edits. */
+  flushCanvasChanges: () => void;
+  /** Element to focus once the canvas is ready (from search). Consumed by `focusPendingElement`. */
+  focusPendingElement: (api: ExcalidrawImperativeAPI) => void;
+  getActiveScene: () => ActiveScene;
+
+  // ------------------------------------------------------------ palette
+  paletteOpen: Accessor<boolean>;
+  setPaletteOpen: (open: boolean) => void;
+  paletteQuery: Accessor<string>;
+  setPaletteQuery: (query: string) => void;
+  commands: Accessor<LayoutCommand[]>;
+
+  // ------------------------------------------------------------- Claude
+  showClaude: Accessor<boolean>;
+  setShowClaude: (show: boolean) => void;
+  drafts: Accessor<Record<string, string>>;
+  setDraft: (noteId: string, text: string) => void;
+  runningNote: Accessor<string | null>;
+  liveTurn: Accessor<LiveTurn | null>;
+  stopping: Accessor<boolean>;
+  send: (submission: PromptSubmission) => Promise<void>;
+  stop: () => void;
+  newChat: (noteId: string) => void;
+
+  // ---------------------------------------------------------- AI index
+  indexing: Accessor<boolean>;
+  indexProgress: Accessor<string | null>;
+  buildIndex: (noteId?: string, auto?: boolean) => Promise<void>;
+  autoIndex: Accessor<boolean>;
+  setAutoIndex: (on: boolean) => void;
+  autoTag: Accessor<boolean>;
+  setAutoTag: (on: boolean) => void;
+  indexLog: Accessor<IndexLogEntry[]>;
+  clearIndexLog: () => void;
+  /** Opens the AI activity page as a kept tab. */
+  showActivity: () => void;
+
+  // ----------------------------------------------- messages and dialogs
+  /** Transient status shown in the floating status pill. */
+  message: Accessor<string>;
+  setMessage: (message: string) => void;
+  form: Accessor<Form | null>;
+  ask: (form: Form) => void;
+  closeForm: () => void;
+
+  // ---------------------------------------------------------------- Git
+  syncing: Accessor<boolean>;
+  syncNotes: () => Promise<void>;
+  gitForm: Accessor<GitSettings | null>;
+  showGitSettings: () => Promise<void>;
+  closeGitSettings: () => void;
+  saveGitSettings: (settings: GitSettings) => Promise<void>;
+
+  // ------------------------------------------------------------ OneNote
+  /** Bumped after every OneNote sync so status readers refresh. */
+  oneNoteSyncVersion: Accessor<number>;
+  bumpOneNoteSync: () => void;
+  settingsOpen: Accessor<boolean>;
+  settingsSection: Accessor<SettingsSection>;
+  setSettingsSection: (section: SettingsSection) => void;
+  /** True when Settings was opened to start a OneNote sync right away. */
+  settingsAutoSync: Accessor<boolean>;
+  openSettings: (autoSync?: boolean, section?: SettingsSection) => void;
+  closeSettings: () => void;
+  uploadToOneNote: (noteId: string, section: OneNoteSectionTarget) => Promise<void>;
+  createInOneNote: (section: OneNoteSectionTarget) => void;
+  oneNoteExportOpen: Accessor<boolean>;
+  setOneNoteExportOpen: (open: boolean) => void;
+  /** Publishes the open canvas as an image to a SharePoint section copy. */
+  exportDrawingToOneNote: (
+    sectionPath: string,
+  ) => ReturnType<Window["itonox"]["publishDrawing"]>;
+  /** Note whose OneNote delete dialog is open. */
+  deleteOneNoteTarget: Accessor<Note | null>;
+  closeDeleteOneNote: () => void;
+  /** Deletes the local copy, or (remote) the OneNote page too. Throws with a readable message. */
+  confirmDeleteOneNote: (remote: boolean) => Promise<void>;
+};

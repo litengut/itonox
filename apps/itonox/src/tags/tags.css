@@ -1,0 +1,55 @@
+.tag-dot {
+  display: inline-block;
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px oklch(0 0 0 / 12%);
+}
+
+.menu-chevron {
+  margin-inline-start: auto;
+  opacity: 0.7;
+}
+
+.tag-color-menu {
+  padding: 8px;
+}
+
+.tag-color-grid {
+  display: grid;
+  grid-template-columns: auto repeat(11, 18px);
+  gap: 3px;
+  align-items: center;
+}
+.tag-color-shade,
+.tag-color-hue {
+  font-size: 9.5px;
+  color: var(--fg-faint);
+  text-align: center;
+}
+.tag-color-hue {
+  padding-inline-end: 6px;
+  text-align: end;
+  text-transform: capitalize;
+}
+.tag-swatch {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  cursor: default;
+  box-shadow: inset 0 0 0 1px oklch(0 0 0 / 10%);
+  transition: transform 120ms var(--ease-out);
+}
+.tag-swatch:hover,
+.tag-swatch:focus-visible {
+  transform: scale(1.18);
+  z-index: 1;
+}
+.tag-swatch[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--popover), 0 0 0 3.5px currentColor;
+}

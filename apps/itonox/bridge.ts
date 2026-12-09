@@ -1,6 +1,6 @@
 import type { ToolCall } from "./agent";
 import type { OneNoteBridge } from "./onenote/types";
-import type { PromptSubmission } from "./src/components/ui/prompt-input";
+import type { PromptSubmission } from "./src/app/types";
 import type { AgentStep, indexInput, Note } from "./src/notes";
 
 export type GitSettings = { remote: string; branch: string };
@@ -57,6 +57,8 @@ export interface ItonoxBridge {
   ) => Promise<IndexEntry[]>;
   onTool: (listener: (call: ToolCall) => void) => () => void;
   reply: (reply: ToolReply) => void;
+  /** macOS: show or hide the traffic lights. */
+  setWindowButtonsVisible: (visible: boolean) => void;
 }
 
 declare global {

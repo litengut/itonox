@@ -1,0 +1,138 @@
+/** @jsxImportSource @solidjs/web */
+import { exportToBlob } from "@excalidraw/excalidraw";
+import { getVisibleElements } from "@excalidraw/element";
+import { PenLine } from "lucide";
+import { createEffect, createSignal, Show } from "solid-js";
+import type { Note } from "../notes";
+import { Icon } from "../ui/Icon";
+import { cachedPreview, loadPreview, prioritize, previewHash } from "./previewCache";
+
+/**
+ * Longest side of a thumbnail, in device pixels. Cards are at most ~450 CSS
+ * pixels wide and previews 150 tall, so this stays sharp on a 2x display.
+ */
+const thumbnailSize = 720;
+
+/** What a thumbnail shows: each element's version, the images, the theme. */
+function previewKey(
+  elements: readonly { id: string; version: number }[],
+  files: Note["files"],
+  dark: boolean,
+) {
+  const parts = elements.map(({ id, version }) => `${id}:${version}`);
+  return `${dark}|${Object.keys(files ?? {}).join(",")}|${parts.join(",")}`;
+}
+
+/**
+ * A thumbnail of a canvas, from the preview cache (see previewCache.ts):
+ * instant when it was made before, otherwise generated ahead of scrolling.
+ *
+ * The thumbnail is a small bitmap, not an SVG: an SVG keeps every pasted
+ * photo at full resolution, so a grid of them made the GPU re-rasterize
+ * megabytes of images while scrolling, which stuttered and left stale tiles
+ * painted over neighbouring cards.
+ */
+export function DrawingPreview(props: {
+  elements: Note["elements"];
+  files: Note["files"];
+  dark: boolean;
+}) {
+  let frame!: HTMLDivElement;
+  const [image, setImage] = createSignal<string>();
+  const [failed, setFailed] = createSignal(false);
+  const empty = () => !getVisibleElements(props.elements).length;
+
+  let shownHash: string | undefined;
+
+  createEffect(
+    () => ({
+      elements: props.elements,
+      files: props.files,
+      dark: props.dark,
+    }),
+    ({ elements, files, dark }) => {
+      const visible = getVisibleElements(elements);
+      if (!visible.length) return;
+      // Notes are new objects after many unrelated changes (a save elsewhere,
+      // a space switch), so compare what the drawing contains.
+      const hash = previewHash(previewKey(visible, files, dark));
+      if (hash === shownHash) return;
+      const cached = cachedPreview(hash);
+      if (cached) {
+        shownHash = hash;
+        setFailed(false);
+        setImage(cached);
+        return;
+      }
+      let disposed = false;
+      const render = () =>
+        exportToBlob({
+          elements: visible,
+          files,
+          maxWidthOrHeight: thumbnailSize,
+          mimeType: "image/webp",
+          quality: 0.85,
+          appState: { exportBackground: false, exportWithDarkMode: dark },
+        });
+      void loadPreview(hash, render, false)
+        .then(async (url) => {
+          // Swap in the new image only once it's decoded, so it appears
+          // whole instead of flashing blank while it loads.
+          const decoded = new Image();
+          decoded.src = url;
+          await decoded.decode().catch(() => {});
+          if (disposed) return;
+          shownHash = hash;
+          setFailed(false);
+          setImage(url);
+        })
+        .catch(() => {
+          if (!disposed) setFailed(true);
+        });
+      // Cards within a screen of the viewport jump the preloading queue.
+      const observer = new IntersectionObserver(
+        ([entry]) => {
+          if (!entry?.isIntersecting) return;
+          observer.disconnect();
+          prioritize(hash);
+        },
+        { rootMargin: "100% 0px" },
+      );
+      observer.observe(frame);
+      return () => {
+        disposed = true;
+        observer.disconnect();
+      };
+    },
+  );
+
+  return (
+    <div ref={frame} class="drawing-preview">
+      <Show
+        when={image()}
+        fallback={
+          <Show when={empty() || failed()}>
+            <span>
+              <Icon icon={PenLine} size={16} />
+              {empty() ? "Empty canvas" : "Preview unavailable"}
+            </span>
+          </Show>
+        }
+      >
+        {(src) => (
+          <img
+            src={src()}
+            alt=""
+            decoding="async"
+            draggable={false}
+            onError={() => {
+              shownHash = undefined;
+              setImage(undefined);
+              setFailed(true);
+            }}
+          />
+        )}
+      </Show>
+    </div>
+  );
+}

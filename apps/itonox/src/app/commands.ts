@@ -1,0 +1,505 @@
+import {
+  ArrowDownToLine,
+  ArrowLeft,
+  ArrowRight,
+  BookOpen,
+  Briefcase,
+  Camera,
+  Code,
+  Command as CommandIcon,
+  FileText,
+  FlaskConical,
+  FolderInput,
+  GitBranch,
+  Globe,
+  GraduationCap,
+  Heart,
+  Home,
+  Layers,
+  LayoutGrid,
+  Leaf,
+  Lightbulb,
+  Moon,
+  Mountain,
+  Music,
+  PanelLeft,
+  PenLine,
+  PenTool,
+  Pin,
+  PinOff,
+  Plus,
+  RefreshCw,
+  Rocket,
+  ScrollText,
+  Search,
+  Settings,
+  Sparkles,
+  Star,
+  Sun,
+  Tags,
+  Upload,
+  X,
+  type IconNode,
+} from "lucide";
+import { ctrlAltLabel } from "../ui/Kbd";
+import { parseTags } from "../notes";
+import { tagIcons } from "../sidebarModel";
+import type { SpaceIcon } from "./spaces";
+import { type AppStore, type LayoutCommand } from "./types";
+
+/** The Lucide icon for each icon a space can use. */
+export const spaceIconNodes: Record<SpaceIcon, IconNode> = {
+  Sparkles,
+  Briefcase,
+  BookOpen,
+  GraduationCap,
+  FlaskConical,
+  Code,
+  PenTool,
+  Lightbulb,
+  Heart,
+  Home,
+  Globe,
+  Music,
+  Camera,
+  Leaf,
+  Mountain,
+  Rocket,
+};
+
+const canvasTools = [
+  { label: "Selection tool", type: "selection" },
+  { label: "Text tool", type: "text" },
+  { label: "Rectangle tool", type: "rectangle" },
+  { label: "Arrow tool", type: "arrow" },
+  { label: "Freehand tool", type: "freedraw" },
+  { label: "Eraser tool", type: "eraser" },
+] as const;
+
+/** Every command the palette and the keyboard handler know. Reads the store reactively. */
+export function buildCommands(app: AppStore): LayoutCommand[] {
+  const note = app.activeNote();
+  const appearance = app.appearance();
+  const spaces = app.spaces();
+  const space = app.activeSpace();
+  const categories = app.categories();
+  const compact = app.sidebarMode() === "compact";
+  const autoIndex = app.autoIndex();
+  const autoTag = app.autoTag();
+  const showClaude = app.showClaude();
+  const getApi = () => app.canvasApi();
+
+  const commands: LayoutCommand[] = [
+    {
+      group: "Quick actions",
+      label: "All notes",
+      icon: LayoutGrid,
+      shortcut: "O",
+      run: () => app.open(null),
+    },
+    {
+      group: "Workspace",
+      label: "Toggle compact mode",
+      icon: PanelLeft,
+      shortcut: "Shift+B",
+      shortcutLabel: ctrlAltLabel("C"),
+      run: app.toggleSidebar,
+    },
+    {
+      group: "Workspace",
+      label: app.sidebarCollapsed() ? "Expand sidebar" : "Collapse sidebar",
+      icon: PanelLeft,
+      shortcut: "Shift+E",
+      run: app.toggleSidebarCollapsed,
+    },
+    {
+      group: "Workspace",
+      label:
+        app.collapsedStyle() === "rail"
+          ? "Hide sidebar when collapsed"
+          : "Collapse to icon rail",
+      icon: PanelLeft,
+      run: app.toggleCollapsedStyle,
+    },
+    {
+      group: "Workspace",
+      label: "Add tag",
+      icon: Plus,
+      shortcut: "Shift+A",
+      run: app.addCategory,
+    },
+    {
+      group: "Workspace",
+      label: "Reopen closed tab",
+      icon: FileText,
+      shortcut: "Shift+T",
+      run: app.reopenTab,
+    },
+    {
+      group: "Workspace",
+      label: "Go back",
+      icon: ArrowLeft,
+      shortcut: "[",
+      run: app.goBack,
+    },
+    {
+      group: "Workspace",
+      label: "Go forward",
+      icon: ArrowRight,
+      shortcut: "]",
+      run: app.goForward,
+    },
+    {
+      group: "Spaces",
+      label: "New space",
+      icon: Layers,
+      run: app.addSpace,
+    },
+    {
+      group: "Spaces",
+      label: "Next space",
+      icon: ArrowRight,
+      run: () => void app.switchSpaceBy(1),
+    },
+    {
+      group: "Spaces",
+      label: "Previous space",
+      icon: ArrowLeft,
+      run: () => void app.switchSpaceBy(-1),
+    },
+    {
+      group: "Spaces",
+      label: "Rename space",
+      icon: PenLine,
+      run: () =>
+        app.ask({
+          title: "Rename space",
+          label: "Space name",
+          value: space.name,
+          confirm: (value) => {
+            const name = value.trim();
+            if (!name) throw new Error("Enter a space name.");
+            app.editSpace(space.id, { name });
+          },
+        }),
+    },
+    {
+      group: "Settings and sync",
+      label: "Sync notes with Git",
+      icon: RefreshCw,
+      shortcut: "Shift+G",
+      run: () => void app.syncNotes(),
+    },
+    {
+      group: "Settings and sync",
+      label: "Git sync settings",
+      icon: GitBranch,
+      run: () => void app.showGitSettings(),
+    },
+    {
+      group: "Settings and sync",
+      label: "Settings",
+      icon: Settings,
+      shortcut: ",",
+      run: () => (app.settingsOpen() ? app.closeSettings() : app.openSettings()),
+    },
+    {
+      group: "Settings and sync",
+      label: "Sync OneNote notebooks",
+      icon: RefreshCw,
+      run: () => app.openSettings(true),
+    },
+    {
+      group: "Settings and sync",
+      label:
+        appearance === "dark" ? "Switch to light mode" : "Switch to dark mode",
+      icon: appearance === "dark" ? Sun : Moon,
+      run: () => app.setAppearance(appearance === "dark" ? "light" : "dark"),
+    },
+    {
+      group: "Quick actions",
+      label: "New canvas",
+      icon: PenLine,
+      shortcut: "T",
+      run: () => app.create("canvas"),
+    },
+    {
+      group: "Quick actions",
+      label: "New Markdown note",
+      icon: FileText,
+      shortcut: "Shift+N",
+      run: () => app.create("markdown"),
+    },
+    {
+      group: "Quick actions",
+      label: "Import PDF, Markdown, or Excalidraw",
+      icon: Upload,
+      shortcut: "Shift+O",
+      run: app.openImport,
+    },
+    {
+      group: "Claude",
+      label: "Index and summarize notes with Claude",
+      icon: Search,
+      run: () => void app.buildIndex(),
+    },
+    {
+      group: "Claude",
+      label: "Show AI activity",
+      icon: ScrollText,
+      run: app.showActivity,
+    },
+    {
+      group: "Claude",
+      label: autoIndex
+        ? "Turn off automatic AI indexing"
+        : "Turn on automatic AI indexing",
+      icon: Sparkles,
+      run: () => app.setAutoIndex(!autoIndex),
+    },
+    {
+      group: "Claude",
+      label: autoTag
+        ? "Turn off automatic AI tagging"
+        : "Turn on automatic AI tagging",
+      icon: Tags,
+      run: () => app.setAutoTag(!autoTag),
+    },
+  ];
+
+  if (spaces.length > 1)
+    commands.push({
+      group: "Spaces",
+      label: "Switch to space",
+      icon: Layers,
+      run: () => {},
+      options: spaces
+        .filter((item) => item.id !== space.id)
+        .map((item) => ({
+          group: "Spaces" as const,
+          label: item.name,
+          icon: spaceIconNodes[item.icon] ?? Layers,
+          run: () => app.switchSpace(item.id),
+        })),
+    });
+
+  if (note) {
+    const pinned = space.pinned.includes(note.id);
+    const essential = app.spacesState().essentials.includes(note.id);
+    commands.push(
+      {
+        group: "Current note",
+        label: "Keep note open",
+        icon: Pin,
+        shortcut: "S",
+        run: () => app.keepTab(note.id),
+      },
+      {
+        group: "Current note",
+        label: "Close active note tab",
+        icon: X,
+        shortcut: "W",
+        run: () => app.closeTab(note.id),
+      },
+      {
+        group: "Spaces",
+        label: pinned ? "Unpin note" : "Pin note in space",
+        icon: pinned ? PinOff : Pin,
+        run: () => app.togglePin(note.id),
+      },
+      {
+        group: "Spaces",
+        label: essential ? "Remove from Essentials" : "Add to Essentials",
+        icon: Star,
+        run: () => app.toggleEssential(note.id),
+      },
+      {
+        group: "Claude",
+        label: showClaude ? "Hide Claude" : "Show Claude",
+        icon: Sparkles,
+        shortcut: "Shift+J",
+        run: () => app.setShowClaude(!showClaude),
+      },
+      {
+        group: "Current note",
+        label: "Regenerate AI summary and tags",
+        icon: Sparkles,
+        run: () => void app.buildIndex(note.id),
+      },
+      {
+        group: "Claude",
+        label: "New Claude chat",
+        icon: Sparkles,
+        run: () => {
+          app.newChat(note.id);
+          app.setShowClaude(true);
+        },
+      },
+      {
+        group: "Current note",
+        label: "Edit note tags",
+        icon: Tags,
+        run: () =>
+          app.ask({
+            title: "Edit tags",
+            label: "Tags",
+            detail: "Separate tags with commas.",
+            value: (note.tags ?? []).join(", "),
+            confirm: (value) =>
+              app.update(note.id, (item) => ({ ...item, tags: parseTags(value) })),
+          }),
+      },
+      {
+        group: "Current note",
+        label: "Rename note",
+        icon: PenLine,
+        run: () =>
+          app.ask({
+            title: "Rename note",
+            label: "Title",
+            value: note.title,
+            confirm: (title) => {
+              if (!title.trim()) throw new Error("Enter a title.");
+              app.renameNote(note.id, title.trim());
+            },
+          }),
+      },
+      {
+        group: "Current note",
+        label: "Export note",
+        icon: ArrowDownToLine,
+        run: () => void app.exportNote(),
+      },
+      {
+        group: "Current note",
+        label: "Delete note",
+        icon: X,
+        run: () => app.deleteNote(note.id),
+      },
+    );
+    if (spaces.length > 1)
+      commands.push({
+        group: "Spaces",
+        label: "Move note to space",
+        icon: FolderInput,
+        run: () => {},
+        options: spaces
+          .filter((item) => item.id !== space.id)
+          .map((item) => ({
+            group: "Spaces" as const,
+            label: item.name,
+            icon: spaceIconNodes[item.icon] ?? Layers,
+            run: () => app.moveTabToSpace(note.id, item.id),
+          })),
+      });
+  }
+
+  if (note?.kind === "canvas") {
+    commands.push(
+      ...canvasTools.map(({ label, type }) => ({
+        group: "Canvas" as const,
+        label,
+        icon: PenLine,
+        run: () => getApi()?.setActiveTool({ type }),
+      })),
+      {
+        group: "Canvas",
+        label: "Excalidraw commands",
+        icon: CommandIcon,
+        run: () =>
+          requestAnimationFrame(() =>
+            getApi()?.updateScene({
+              appState: { openDialog: { name: "commandPalette" } },
+            }),
+          ),
+      },
+      {
+        group: "Canvas",
+        label: "Undo canvas edit",
+        icon: PenLine,
+        run: () => getApi()?.history.undo(),
+      },
+      {
+        group: "Canvas",
+        label: "Redo canvas edit",
+        icon: PenLine,
+        run: () => getApi()?.history.redo(),
+      },
+      {
+        group: "Canvas",
+        label: "Export canvas as SVG",
+        icon: ArrowDownToLine,
+        run: () => void app.exportNote(true),
+      },
+      {
+        group: "Canvas",
+        label: "Export canvas to OneNote",
+        icon: Upload,
+        run: () => app.setOneNoteExportOpen(true),
+      },
+      {
+        group: "Canvas",
+        label: "Fit canvas to content",
+        icon: LayoutGrid,
+        run: () =>
+          getApi()?.scrollToContent(undefined, {
+            fitToViewport: true,
+            animate: true,
+          }),
+      },
+    );
+  }
+
+  if (note?.kind === "markdown") {
+    const previewing = app.markdownPreview();
+    commands.push({
+      group: "Current note",
+      label: previewing ? "Edit Markdown" : "Preview Markdown",
+      icon: FileText,
+      shortcut: "Shift+P",
+      run: () => app.setMarkdownPreview(!previewing),
+    });
+  }
+
+  if (categories.length)
+    commands.push({
+      group: "Tags",
+      label: "Customize tag",
+      icon: PenLine,
+      run: () => {},
+      options: categories.map(({ tag, color, icon }) => ({
+        group: "Tags" as const,
+        label: tag,
+        icon: tagIcons[icon],
+        color,
+        run: () => {
+          if (compact) app.setSidebarMode("expanded");
+          app.setEditingTag(tag);
+        },
+      })),
+    });
+
+  if (note && app.ready())
+    for (const { tag, automatic } of categories) {
+      if (automatic) continue;
+      const has = note.tags?.some(
+        (value) => value.toLowerCase() === tag.toLowerCase(),
+      );
+      commands.push({
+        group: "Tags",
+        label: has ? `Remove tag from note: ${tag}` : `Add tag to note: ${tag}`,
+        icon: Plus,
+        run: () => app.toggleTag(note.id, tag),
+      });
+    }
+
+  if (app.message())
+    commands.push({
+      group: "Workspace",
+      label: "Dismiss message",
+      icon: X,
+      run: () => app.setMessage(""),
+    });
+
+  return commands;
+}

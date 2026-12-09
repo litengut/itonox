@@ -1,0 +1,315 @@
+/** @jsxImportSource @solidjs/web */
+import { CaptureUpdateAction } from "@excalidraw/element";
+import type { ExcalidrawElement } from "@excalidraw/element/types";
+import type {
+  BinaryFiles,
+  ExcalidrawImperativeAPI,
+} from "@excalidraw/excalidraw/types";
+import { createElement as h } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { createEffect, createMemo, createSignal, For, onSettled } from "solid-js";
+import { useApp } from "../app/context";
+import type { Note } from "../notes";
+import { shortcutLabel } from "../ui/Kbd";
+import { CanvasIsland } from "./CanvasIsland.react";
+import "./canvas.css";
+
+/** Minimum number of recently viewed canvases to keep warm in memory. */
+const minPoolSize = 12;
+
+/**
+ * One kept-alive canvas slot for a single note id. Renders at full layout size
+ * (hidden via `visibility: hidden` + `inert` when inactive) so switching
+ * workspaces is a pure CSS visibility flip with zero React or Excalidraw work.
+ */
+function CanvasSlot(props: { id: string; active: boolean }) {
+  const app = useApp();
+  let host!: HTMLDivElement;
+  let root: Root | undefined;
+  let api: ExcalidrawImperativeAPI | null = null;
+  let lastElements: Note["elements"] | undefined;
+  let lastFiles: Note["files"] | undefined;
+  let lastWidth = 0;
+  let lastHeight = 0;
+  let switching = false;
+
+  function renderIsland(note: Note) {
+    return h(CanvasIsland, {
+      note,
+      appearance: app.appearance(),
+      claudeOpen: app.showClaude(),
+      claudeLabel: `Claude (${shortcutLabel("Shift+J")})`,
+      onToggleClaude: () => app.setShowClaude(!app.showClaude()),
+      onApi: (instance) => {
+        api = instance;
+        lastWidth = host.clientWidth;
+        lastHeight = host.clientHeight;
+        if (props.active) {
+          app.setCanvasApi(instance);
+          requestAnimationFrame(() => {
+            if (props.active) app.focusPendingElement(instance);
+          });
+        }
+      },
+      onChange: (elements: readonly ExcalidrawElement[], files: BinaryFiles) => {
+        if (!props.active || switching) return;
+        app.onCanvasChange(props.id, elements, files);
+      },
+    });
+  }
+
+  // Mount once and update React props ONLY when appearance or Claude toggle changes
+  // — never on space/tab activation.
+  createEffect(
+    () => ({
+      appearance: app.appearance(),
+      claude: app.showClaude(),
+    }),
+    () => {
+      const note = app.latestNotes().find((item) => item.id === props.id);
+      if (!note || note.kind !== "canvas") return;
+      if (!root) {
+        lastElements = note.elements;
+        lastFiles = note.files;
+        root = createRoot(host);
+      }
+      root.render(renderIsland(note));
+    },
+  );
+
+  // Activation effect: zero React re-renders on space switch.
+  createEffect(
+    () => props.active,
+    (active) => {
+      if (!active) {
+        if (
+          document.activeElement instanceof HTMLElement &&
+          host.contains(document.activeElement)
+        ) {
+          document.activeElement.blur();
+        }
+        lastWidth = host.clientWidth;
+        lastHeight = host.clientHeight;
+        app.flushCanvasChanges();
+        const latest = app.latestNotes().find((item) => item.id === props.id);
+        lastElements = latest?.elements;
+        lastFiles = latest?.files;
+        return;
+      }
+
+      if (!api) return;
+
+      const note = app.latestNotes().find((item) => item.id === props.id);
+      if (
+        note &&
+        note.kind === "canvas" &&
+        (lastElements !== note.elements || lastFiles !== note.files)
+      ) {
+        // Sync only if the note changed externally (e.g. Git or OneNote sync) while hidden.
+        switching = true;
+        try {
+          const currentFiles = api.getFiles();
+          const nextFiles = note.files ?? {};
+          for (const key of Object.keys(currentFiles)) {
+            if (!(key in nextFiles)) delete currentFiles[key];
+          }
+          const fileList = Object.values(nextFiles);
+          if (fileList.length) api.addFiles(fileList);
+          api.updateScene({
+            elements: structuredClone(note.elements) as ExcalidrawElement[],
+            captureUpdate: CaptureUpdateAction.NEVER,
+          });
+          lastElements = note.elements;
+          lastFiles = note.files;
+        } finally {
+          switching = false;
+        }
+      }
+
+      app.setCanvasApi(api);
+      const instance = api;
+      // Only refresh Excalidraw's bounds if the window/sidebar resized while hidden.
+      const resized =
+        host.clientWidth !== lastWidth || host.clientHeight !== lastHeight;
+      if (resized) {
+        lastWidth = host.clientWidth;
+        lastHeight = host.clientHeight;
+        instance.refresh();
+      }
+      app.focusPendingElement(instance);
+    },
+  );
+
+  onSettled(() => () => {
+    if (props.active) app.flushCanvasChanges();
+    root?.unmount();
+    root = undefined;
+    if (api && app.canvasApi() === api) app.setCanvasApi(null);
+    api = null;
+  });
+
+  return (
+    <div
+      class="canvas-slot"
+      data-active={props.active ? "" : undefined}
+      aria-hidden={props.active ? undefined : "true"}
+      inert={!props.active}
+    >
+      <div class="canvas-host" ref={host} />
+    </div>
+  );
+}
+
+/**
+ * Pool of kept-alive Excalidraw canvases: mounts the active canvas immediately,
+ * pre-warms other spaces' active canvases in the background on idle, and keeps
+ * recent canvases warm so switching workspaces is instantaneous.
+ */
+export function Canvas(props: { active: boolean }) {
+  const app = useApp();
+  const [pool, setPool] = createSignal<string[]>([]);
+  const lastUsed = new Map<string, number>();
+  let useTick = 0;
+
+  const activeCanvasId = createMemo(() => {
+    const note = app.activeNote();
+    return note?.kind === "canvas" ? note.id : undefined;
+  });
+
+  // All canvas notes pinned to workspaces: active in any space, essentials,
+  // pinned tabs, and open tabs. Ordered by priority so other spaces' active
+  // canvases preload first, followed by essentials, pinned, and open tabs.
+  const preloadCanvasIds = createMemo(() => {
+    const byId = app.notesById();
+    const seen = new Set<string>();
+    const ordered: string[] = [];
+    const add = (id: string | null | undefined) => {
+      if (!id || seen.has(id)) return;
+      if (byId.get(id)?.kind !== "canvas") return;
+      seen.add(id);
+      ordered.push(id);
+    };
+    const state = app.spacesState();
+    // 1. Every space's active canvas first (instant workspace switches).
+    for (const space of state.spaces) add(space.active);
+    // 2. Essentials and pinned tabs across all spaces.
+    for (const id of state.essentials) add(id);
+    for (const space of state.spaces) {
+      for (const id of space.pinned) add(id);
+    }
+    // 3. Open tabs across all spaces.
+    for (const space of state.spaces) {
+      for (const id of space.tabs) add(id);
+      add(space.preview);
+    }
+    return { ordered, set: seen };
+  });
+
+  function touchPool(id: string) {
+    lastUsed.set(id, ++useTick);
+    setPool((current) => {
+      // Keep existing slots in stable DOM order so mounted React roots never move.
+      if (current.includes(id)) return current;
+      const byId = app.notesById();
+      const pinned = preloadCanvasIds().set;
+      const maxSize = Math.max(minPoolSize, pinned.size + 4);
+      const live = current.filter((item) => byId.get(item)?.kind === "canvas");
+      live.push(id);
+      // Evict least-recently-used non-open canvases past the cap.
+      while (live.length > maxSize) {
+        let victim = -1;
+        let oldest = Infinity;
+        for (let i = 0; i < live.length; i++) {
+          const item = live[i]!;
+          if (item === id || pinned.has(item)) continue;
+          const used = lastUsed.get(item) ?? 0;
+          if (used < oldest) {
+            oldest = used;
+            victim = i;
+          }
+        }
+        if (victim < 0) break;
+        live.splice(victim, 1);
+      }
+      return live;
+    });
+  }
+
+  // Mount the active canvas immediately whenever it changes.
+  createEffect(
+    () => ({ active: props.active, id: activeCanvasId() }),
+    ({ active, id }) => {
+      if (active && id) touchPool(id);
+    },
+  );
+
+  // Drop deleted notes from the pool.
+  createEffect(
+    () => app.notesById(),
+    (byId) => {
+      setPool((current) => {
+        const next = current.filter((id) => byId.get(id)?.kind === "canvas");
+        return next.length === current.length ? current : next;
+      });
+    },
+  );
+
+  // Mount EVERY space's active canvas immediately when ready (no idle delay,
+  // no stagger) so every workspace is loaded at all times.
+  createEffect(
+    () => ({
+      ready: app.ready(),
+      spaces: app.spaces(),
+      byId: app.notesById(),
+    }),
+    ({ ready, spaces, byId }) => {
+      if (!ready) return;
+      const spaceActive: string[] = [];
+      for (const space of spaces) {
+        if (space.active && byId.get(space.active)?.kind === "canvas") {
+          spaceActive.push(space.active);
+        }
+      }
+      if (!spaceActive.length) return;
+      for (const id of spaceActive) lastUsed.set(id, ++useTick);
+      setPool((current) => {
+        const missing = spaceActive.filter((id) => !current.includes(id));
+        if (!missing.length) return current;
+        return [...current, ...missing];
+      });
+    },
+  );
+
+  // Pre-warm secondary canvases (essentials, pinned tabs, open tabs) on idle
+  // so tab switches within any space are also instant.
+  createEffect(
+    () => ({
+      ready: app.ready(),
+      targets: preloadCanvasIds().ordered,
+      mounted: pool(),
+    }),
+    ({ ready, targets, mounted }) => {
+      if (!ready) return;
+      const next = targets.find((id) => !mounted.includes(id));
+      if (!next) return;
+      const handle = window.requestIdleCallback(
+        () => touchPool(next),
+        { timeout: 600 },
+      );
+      return () => window.cancelIdleCallback(handle);
+    },
+  );
+
+  return (
+    <div class="canvas-pool">
+      <For each={pool()}>
+        {(id) => (
+          <CanvasSlot
+            id={id}
+            active={props.active && activeCanvasId() === id}
+          />
+        )}
+      </For>
+    </div>
+  );
+}

@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { defineConfig } from "vite";
 import tailwindcss from "@tailwindcss/postcss";
 import react from "@vitejs/plugin-react";
+import { solid } from "./vite-solid";
 
 const packages = resolve(__dirname, "../../packages");
 const alias = ["common", "element", "excalidraw", "math", "utils"].flatMap(
@@ -47,7 +48,11 @@ export default defineConfig({
     "import.meta.env.VITE_ITONOX_BRANCH": JSON.stringify(gitBranch()),
   },
   plugins: [
-    react(),
+    // The shell is Solid 2. Excalidraw stays React and is mounted as an
+    // island from `*.react.tsx` files, so React only sees those and the
+    // workspace packages.
+    solid({ include: /\/apps\/itonox\/(src|onenote)\// }),
+    react({ include: /(\/packages\/.*\.[jt]sx?|\.react\.tsx)$/ }),
     {
       name: "itonox-dev-csp",
       apply: "serve",
@@ -89,8 +94,9 @@ export default defineConfig({
       },
       ...alias,
     ],
-    dedupe: ["react", "react-dom"],
+    dedupe: ["react", "react-dom", "solid-js", "@solidjs/web"],
   },
+  optimizeDeps: { exclude: ["@ui-sdk/core", "@ui-sdk/solid"] },
   css: { postcss: { plugins: [tailwindcss()] } },
   build: { target: "chrome130", outDir: "dist/renderer" },
 });

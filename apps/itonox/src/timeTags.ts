@@ -1,5 +1,5 @@
 import { isSameDay, isSameMonth, isSameWeek, subDays } from "date-fns";
-import { useSyncExternalStore } from "react";
+import { createSignal } from "solid-js";
 import type { Note } from "./notes";
 
 /**
@@ -36,58 +36,83 @@ export function saveLastOpened(value: LastOpened) {
 
 // The last-opened store, shared by the UI and by tag queries.
 let lastOpened: LastOpened | undefined;
-const openedListeners = new Set<() => void>();
+const [openedSignal, setOpenedSignal] = createSignal<LastOpened>(getLastOpened());
+/** Bumps only when a note's `opened:` time bucket changes (e.g. first open today). */
+const [openedBucketVersion, setOpenedBucketVersion] = createSignal(0);
+
+let persistTimer: ReturnType<typeof setTimeout> | undefined;
+let persistHooked = false;
+
+function scheduleSaveLastOpened() {
+  if (typeof window === "undefined") {
+    if (lastOpened) saveLastOpened(lastOpened);
+    return;
+  }
+  if (!persistHooked) {
+    persistHooked = true;
+    window.addEventListener("beforeunload", () => {
+      if (persistTimer !== undefined) {
+        clearTimeout(persistTimer);
+        persistTimer = undefined;
+        if (lastOpened) saveLastOpened(lastOpened);
+      }
+    });
+  }
+  clearTimeout(persistTimer);
+  persistTimer = setTimeout(() => {
+    persistTimer = undefined;
+    if (lastOpened) saveLastOpened(lastOpened);
+  }, 500);
+}
 
 export function getLastOpened(): LastOpened {
   return (lastOpened ??= loadLastOpened());
 }
 
 export function recordOpened(id: string, at = Date.now()) {
-  lastOpened = { ...getLastOpened(), [id]: at };
-  saveLastOpened(lastOpened);
-  for (const notify of openedListeners) notify();
+  const current = getLastOpened();
+  const previous = current[id];
+  const bucketChanged = previous === undefined || !isSameDay(previous, at);
+  lastOpened = { ...current, [id]: at };
+  scheduleSaveLastOpened();
+  setOpenedSignal(lastOpened);
+  if (bucketChanged) setOpenedBucketVersion((v) => v + 1);
 }
 
-/** The last-opened map; components re-render when a note is opened. */
-export function useLastOpened() {
-  return useSyncExternalStore((listener) => {
-    openedListeners.add(listener);
-    return () => openedListeners.delete(listener);
-  }, getLastOpened);
+/** The last-opened map as a signal; readers update when a note is opened. */
+export function lastOpenedSignal(): LastOpened {
+  return openedSignal();
 }
 
-// One shared minute timer for relative times and day changes.
-const minuteListeners = new Set<() => void>();
+/** Tracks only changes that affect `opened:` time-tag buckets. */
+export function openedBucketSignal(): number {
+  return openedBucketVersion();
+}
+
+// One shared minute timer for relative times and day changes, started by the
+// first reader.
+const [minuteSignal, setMinuteSignal] = createSignal(Date.now());
+const [todaySignal, setTodaySignal] = createSignal(new Date().toDateString());
 let timer: ReturnType<typeof setInterval> | undefined;
-let minute = Date.now();
-function subscribeMinute(listener: () => void) {
-  minuteListeners.add(listener);
-  if (!timer) {
-    minute = Date.now();
-    timer = setInterval(() => {
-      minute = Date.now();
-      for (const notify of minuteListeners) notify();
-    }, 60_000);
-  }
-  return () => {
-    minuteListeners.delete(listener);
-    if (!minuteListeners.size && timer) {
-      clearInterval(timer);
-      timer = undefined;
-    }
-  };
+function ensureTimer() {
+  if (timer || typeof setInterval === "undefined") return;
+  timer = setInterval(() => {
+    const now = Date.now();
+    setMinuteSignal(now);
+    setTodaySignal(new Date(now).toDateString());
+  }, 60_000);
 }
 
 /** The current time, updated each minute. */
-export function useMinute() {
-  return useSyncExternalStore(subscribeMinute, () => minute);
+export function minute(): number {
+  ensureTimer();
+  return minuteSignal();
 }
 
-/** Today's date; components re-render only when the day changes. */
-export function useToday() {
-  return useSyncExternalStore(subscribeMinute, () =>
-    new Date(minute).toDateString(),
-  );
+/** Today's date; readers update only when the day changes. */
+export function today(): string {
+  ensureTimer();
+  return todaySignal();
 }
 
 /** The relative periods a time-tag can name, most specific first. */
