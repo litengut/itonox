@@ -1,3 +1,4 @@
+import { writePreference } from "../app/preferences";
 import { spaceThemes, type SpaceTheme } from "../app/spaces";
 
 export type Tint = { h: number; c: number };
@@ -23,6 +24,15 @@ function layers() {
 function applyTint(style: CSSStyleDeclaration, tint: Tint) {
   style.setProperty("--space-h", String(Math.round(tint.h * 100) / 100));
   style.setProperty("--space-c", String(Math.round(tint.c * 10000) / 10000));
+}
+
+/**
+ * Set the root tint and remember it, so public/boot.js can paint this
+ * gradient on the next launch before the app's scripts load.
+ */
+function applyRootTint(tint: Tint) {
+  applyTint(document.documentElement.style, tint);
+  writePreference("windowTint", { h: tint.h, c: tint.c });
 }
 
 function tintKey(tint: Tint) {
@@ -65,7 +75,7 @@ export function setScrollTint(from: Tint, to: Tint | null, progress: number) {
 export function setSpaceTint(tint: Tint) {
   clearTimeout(settleTimer);
   const { base, next } = layers();
-  applyTint(document.documentElement.style, tint);
+  applyRootTint(tint);
   if (base) {
     const key = tintKey(tint);
     if (key !== baseLayerKey) {
@@ -108,7 +118,7 @@ export function transitionSpaceTint(tint: Tint, durationMs = 240) {
     }
     next.style.transition = "none";
     next.style.opacity = "0";
-    applyTint(document.documentElement.style, tint);
+    applyRootTint(tint);
   }, durationMs + 30);
 }
 

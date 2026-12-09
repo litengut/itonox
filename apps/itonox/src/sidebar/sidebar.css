@@ -534,8 +534,7 @@ html[data-resizing] * {
   }
 }
 .library-drawer[data-library-section="settings"] .library-body,
-.library-drawer[data-library-section="recent"] .library-body,
-.library-drawer[data-library-section="tags"] .library-body {
+.library-drawer[data-library-section="recent"] .library-body {
   max-width: calc(var(--library-compact-w) - 78px);
   padding: var(--titlebar) 12px 12px 12px;
 }
@@ -1076,47 +1075,6 @@ html[data-resizing] * {
   margin: 4px 10px;
   font-size: 11px;
   font-weight: 600;
-  color: var(--fg-faint);
-}
-.zen-tags-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
-  gap: 8px;
-  align-content: start;
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding-bottom: 12px;
-}
-.zen-tag-card {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 9px 11px;
-  border: 0;
-  border-radius: 11px;
-  background: var(--field);
-  color: var(--fg);
-  font: inherit;
-  font-size: 12.5px;
-  font-weight: 500;
-  text-align: left;
-  cursor: default;
-  transition: background-color 120ms, transform 120ms;
-}
-.zen-tag-card:hover {
-  background: var(--active);
-  transform: translateY(-1px);
-}
-.zen-tag-card-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.zen-tag-card-count {
-  font-size: 11px;
   color: var(--fg-faint);
 }
 .library-search {

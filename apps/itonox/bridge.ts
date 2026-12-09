@@ -5,6 +5,7 @@ import type { PromptSubmission } from "./src/app/types";
 import type { AgentStep, indexInput, Note } from "./src/notes";
 import type { Category } from "./src/sidebarModel";
 import type { DataTagSetting } from "./src/tags/dataTags";
+import type { TagGroup } from "./src/tags/tagGroups";
 
 export type GitSettings = { remote: string; branch: string };
 export type NoteChanges = { upserts: Note[]; removed: string[] };
@@ -12,6 +13,7 @@ export type TagsConfig = {
   categories: Category[];
   hiddenOverviewTags: string[];
   dataTags?: DataTagSetting[];
+  groups?: TagGroup[];
 };
 export type Preferences = Record<string, unknown>;
 export type ToolReply = { id: string; result?: unknown; error?: string };

@@ -1,6 +1,5 @@
 import { isSameDay } from "date-fns";
 import { createContext, createMemo, createSignal, useContext } from "solid-js";
-import type { OneNoteSectionTarget } from "../../onenote/types";
 import { useApp } from "../app/context";
 import { rankSearchItems, searchTerms } from "../fuzzySearch";
 import { activityTab, activityTabId, type Note } from "../notes";
@@ -12,14 +11,14 @@ import { dataTagText, splitDataTag } from "../tags/dataTags";
 import type { TagTreeNode } from "../tagTree";
 import {
   loadTreeOpen,
-  oneNoteLooks,
-  oneNoteRootKey,
-  queryTree,
+  queryOpenKey,
+  queryView,
   saveTreeOpen,
   structuralTags,
   type BranchLook,
   type FolderOverrides,
   type IndexedNote,
+  type QueryView,
 } from "./model";
 
 /** What the pointer was over when a context menu opened. */
@@ -28,6 +27,8 @@ export type ContextTarget = {
   tag?: string;
   noteId?: string;
   treeBranch?: string;
+  /** The saved query whose tree `treeBranch` is in. */
+  treeQuery?: string;
   spaceId?: string;
 };
 
@@ -44,6 +45,7 @@ export function contextTargetOf(target: EventTarget | null): ContextTarget {
     noteId: row?.dataset.sidebarNote,
     tag: row?.dataset.sidebarTag,
     treeBranch: row?.dataset.sidebarTreeBranch,
+    treeQuery: row?.dataset.sidebarTreeQuery,
     spaceId: row?.dataset.sidebarSpace,
   };
 }
@@ -66,9 +68,6 @@ export function createSidebarState() {
 
   const [query, setQuery] = createSignal("");
   const [draftOpen, setDraftOpen] = createSignal(true);
-  const [expandedQueries, setExpandedQueries] = createSignal<Set<string>>(
-    new Set(),
-  );
   const [treeOpen, setTreeOpen] = createSignal<Set<string>>(loadTreeOpen());
   const [draggedTab, setDraggedTab] = createSignal<string | null>(null);
   const [dropTarget, setDropTarget] = createSignal<string | null>(null);
@@ -152,13 +151,12 @@ export function createSidebarState() {
     rankSearchItems(app.categories(), searchTerms(partial()), ({ tag }) => tag),
   );
 
+  // Saved queries keep their open state with the tree branches, so a query
+  // like OneNote stays open across launches. They only run while open.
+  const queryOpen = (expression: string) =>
+    treeOpen().has(queryOpenKey(expression));
   function expandQuery(expression: string, open: boolean) {
-    setExpandedQueries((items) => {
-      const next = new Set(items);
-      if (open) next.add(expression);
-      else next.delete(expression);
-      return next;
-    });
+    if (queryOpen(expression) !== open) toggleTree(queryOpenKey(expression), open);
   }
 
   function updateQuery(value: string) {
@@ -210,8 +208,6 @@ export function createSidebarState() {
     });
   }
 
-  // OneNote is just the recursive query `onenote`, plus names, icons and
-  // upload targets from the synced pages (see oneNoteLooks).
   const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) => {
     if (a.size !== b.size) return false;
     for (const item of a) if (!b.has(item)) return false;
@@ -241,16 +237,31 @@ export function createSidebarState() {
     }
     return { always, never };
   });
-  const oneNote = createMemo(() =>
-    queryTree(indexed(), oneNoteRootKey, folders()),
-  );
-  const oneNoteLook = createMemo(() => oneNoteLooks(oneNote().tree));
-  const oneNoteSections = createMemo(() => {
-    const map = new Map<string, OneNoteSectionTarget>();
-    for (const [key, { section }] of oneNoteLook())
-      if (section) map.set(`${oneNoteRootKey}:${key}`, section);
-    return map;
+  let lastIndexed: readonly IndexedNote[] | undefined;
+  let lastFolders: FolderOverrides | undefined;
+  /**
+   * What each open saved query shows. A view is reused until the notes or
+   * folder settings change, so opening one query doesn't rerun the others.
+   */
+  const queryViews = createMemo<Map<string, QueryView>>((prev) => {
+    const notes = indexed();
+    const overrides = folders();
+    const reuse = notes === lastIndexed && overrides === lastFolders;
+    lastIndexed = notes;
+    lastFolders = overrides;
+    const next = new Map<string, QueryView>();
+    for (const { expression, tree } of app.savedQueries()) {
+      if (!queryOpen(expression)) continue;
+      const key = `${tree ? "tree" : "list"}:${expression}`;
+      const old = reuse ? prev?.get(key) : undefined;
+      next.set(key, old ?? queryView(notes, expression, overrides, tree));
+    }
+    return next;
   });
+  const emptyView = queryView([], "");
+  function savedView(expression: string, tree = false) {
+    return queryViews().get(`${tree ? "tree" : "list"}:${expression}`) ?? emptyView;
+  }
   const categoryByTag = createMemo(
     () => new Map(app.categories().map((item) => [normalizeTag(item.tag), item])),
   );
@@ -261,8 +272,15 @@ export function createSidebarState() {
       icon: category ? tagIcons[category.icon] : Folder,
     };
   }
-  function oneNoteBranchLook(node: TagTreeNode<Note>): BranchLook {
-    return { ...tagLook(node), ...oneNoteLook().get(node.key) };
+  /** A branch of a saved query's tree: its tag's look, then its source's. */
+  function branchLook(expression: string, node: TagTreeNode<Note>): BranchLook {
+    return { ...tagLook(node), ...savedView(expression, true).looks.get(node.key) };
+  }
+  /** The OneNote section a tree branch uploads to, if any. */
+  function branchSection(expression: string, branch: string) {
+    const prefix = `${queryOpenKey(expression)}:`;
+    if (!branch.startsWith(prefix)) return undefined;
+    return savedView(expression, true).looks.get(branch.slice(prefix.length))?.section;
   }
 
   // -------------------------------------------------------- drag & drop
@@ -287,7 +305,7 @@ export function createSidebarState() {
     updateQuery,
     draftOpen,
     setDraftOpen,
-    expandedQueries,
+    queryOpen,
     expandQuery,
     treeOpen,
     toggleTree,
@@ -321,10 +339,10 @@ export function createSidebarState() {
     combineSaved,
     saveQuery,
     folders,
-    oneNote,
-    oneNoteSections,
+    savedView,
     tagLook,
-    oneNoteBranchLook,
+    branchLook,
+    branchSection,
     categoryByTag,
     endDrag,
     leaveDropTarget,

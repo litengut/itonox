@@ -9,6 +9,26 @@
     />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <title>Itonox</title>
+    <!-- First paint: the last space's gradient (see public/boot.js), until
+         the app's styles load. Mirrors .window-tint in src/styles/zen.css. -->
+    <style>
+      html {
+        --space-h: 70;
+        --space-c: 0.06;
+        background:
+          radial-gradient(120% 90% at 0% 0%, oklch(0.93 calc(var(--space-c) * 0.6) calc(var(--space-h) - 30)) 0%, transparent 60%),
+          radial-gradient(90% 120% at 100% 100%, oklch(0.9 calc(var(--space-c) * 1.1) var(--space-h)) 0%, transparent 65%),
+          linear-gradient(160deg, oklch(0.9 calc(var(--space-c) * 1.1) var(--space-h)), oklch(0.85 calc(var(--space-c) * 1.4) calc(var(--space-h) + 28)));
+        min-height: 100%;
+      }
+      html.dark {
+        background:
+          radial-gradient(120% 90% at 0% 0%, oklch(0.36 calc(var(--space-c) * 0.7) calc(var(--space-h) - 24)) 0%, transparent 60%),
+          radial-gradient(90% 120% at 100% 100%, oklch(0.3 calc(var(--space-c) * 0.9) var(--space-h)) 0%, transparent 65%),
+          linear-gradient(160deg, oklch(0.3 calc(var(--space-c) * 0.9) var(--space-h)), oklch(0.22 calc(var(--space-c) * 0.8) calc(var(--space-h) + 30)));
+      }
+    </style>
+    <script src="./boot.js"></script>
   </head>
   <body>
     <div id="root"></div>

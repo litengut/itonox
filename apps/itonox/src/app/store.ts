@@ -3,6 +3,12 @@ import {
 } from "@excalidraw/element";
 import { parseDataTagSettings, type DataTagSetting } from "../tags/dataTags";
 import {
+  oneNoteGroupName,
+  parseTagGroups,
+  tagEntryId,
+  type TagGroup,
+} from "../tags/tagGroups";
+import {
   convertToExcalidrawElements,
   exportToBlob,
   exportToSvg,
@@ -90,6 +96,7 @@ import {
   readPreference,
   writePreference,
 } from "./preferences";
+import { persistInSession, restoredFromSession } from "./session";
 import { installShortcuts } from "./shortcuts";
 import {
   activeSpace as activeSpaceOf,
@@ -166,6 +173,7 @@ export function createAppStore(): AppStore {
   let categoriesNow = loadCategories();
   let hiddenOverviewTagsNow = loadHiddenOverviewTags();
   let dataTagsNow: DataTagSetting[] = [];
+  let tagGroupsNow: TagGroup[] = [];
   let tagsLoaded = false;
   let latestTagsSave: Promise<void> = Promise.resolve();
   let indexLogNow = loadIndexLog();
@@ -311,6 +319,45 @@ export function createAppStore(): AppStore {
     return histories.get(activeSpace().id);
   };
   const canGoBack = createMemo(() => (historyEntry()?.index ?? 0) > 0);
+
+  // ---------------------------------------------------- reload persistence
+  // UI state that is not on disk survives a page reload through the session.
+  // Restored once the notes and spaces have loaded, so loading the active
+  // note does not reset it.
+  const sessionSignals = {
+    markdownPreview: [markdownPreview, setMarkdownPreview],
+    paletteOpen: [paletteOpen, setPaletteOpen],
+    paletteQuery: [paletteQuery, setPaletteQuery],
+    filter: [filter, setFilter],
+    showClaude: [showClaude, setShowClaude],
+    drafts: [drafts, setDrafts],
+    settingsOpen: [settingsOpen, setSettingsOpen],
+    settingsSection: [settingsSection, setSettingsSection],
+    libraryMode: [libraryMode, setLibraryMode],
+    oneNoteExportOpen: [oneNoteExportOpen, setOneNoteExportOpen],
+    editingTag: [editingTag, setEditingTag],
+  } as const;
+  for (const [name, [get]] of Object.entries(sessionSignals)) {
+    persistInSession(name, get);
+  }
+  persistInSession("histories", () => Object.fromEntries(histories));
+  const restoreSession = () => {
+    for (const [name, [, set]] of Object.entries(sessionSignals)) {
+      const value = restoredFromSession(name);
+      if (value !== undefined) (set as (value: unknown) => void)(() => value);
+    }
+    const savedHistories =
+      restoredFromSession<Record<string, { stack: (string | null)[]; index: number }>>(
+        "histories",
+      );
+    if (savedHistories) {
+      for (const [spaceId, entry] of Object.entries(savedHistories)) {
+        if (Array.isArray(entry?.stack) && typeof entry.index === "number")
+          histories.set(spaceId, entry);
+      }
+      setHistoryTick((tick) => tick + 1);
+    }
+  };
   const canGoForward = createMemo(() => {
     const entry = historyEntry();
     return !!entry && entry.index < entry.stack.length - 1;
@@ -733,6 +780,7 @@ export function createAppStore(): AppStore {
       categories: categoriesNow,
       hiddenOverviewTags: hiddenOverviewTagsNow,
       dataTags: dataTagsNow,
+      groups: tagGroupsNow,
     };
     latestTagsSave = latestTagsSave
       .then(() => window.itonox.saveTags(snapshot))
@@ -749,6 +797,7 @@ export function createAppStore(): AppStore {
         categories?: unknown;
         hiddenOverviewTags?: unknown;
         dataTags?: unknown;
+        groups?: unknown;
       };
       if (value.categories !== undefined) {
         categoriesNow = parseCategories(value.categories);
@@ -761,6 +810,10 @@ export function createAppStore(): AppStore {
       if (value.dataTags !== undefined) {
         dataTagsNow = parseDataTagSettings(value.dataTags);
         setDataTagsSignal(dataTagsNow);
+      }
+      if (value.groups !== undefined) {
+        tagGroupsNow = parseTagGroups(value.groups);
+        setTagGroupsSignal(tagGroupsNow);
       }
     } catch {}
   }
@@ -783,6 +836,79 @@ export function createAppStore(): AppStore {
     ];
     setDataTagsSignal(dataTagsNow);
     void persistTags();
+  }
+  const [tagGroups, setTagGroupsSignal] = createSignal(tagGroupsNow);
+  function writeTagGroups(next: TagGroup[]) {
+    tagGroupsNow = next;
+    setTagGroupsSignal(next);
+    void persistTags();
+  }
+  function checkGroupName(name: string, except?: string) {
+    const trimmed = name.trim();
+    if (!trimmed) throw new Error("Enter a group name.");
+    const lower = trimmed.toLowerCase();
+    if (
+      lower === oneNoteGroupName.toLowerCase() ||
+      tagGroupsNow.some((item) => item.id !== except && item.name.toLowerCase() === lower)
+    )
+      throw new Error(`A group named “${trimmed}” already exists.`);
+    return trimmed;
+  }
+  function addTagGroup(members: string[] = []) {
+    ask({
+      title: "New tag group",
+      label: "Group name",
+      value: "",
+      confirmLabel: "Create",
+      confirm: (value) => {
+        const name = checkGroupName(value);
+        writeTagGroups([
+          ...tagGroupsNow.map((item) => ({
+            ...item,
+            members: item.members.filter((id) => !members.includes(id)),
+          })),
+          { id: crypto.randomUUID(), name, members },
+        ]);
+      },
+    });
+  }
+  function renameTagGroup(id: string) {
+    const group = tagGroupsNow.find((item) => item.id === id);
+    if (!group) return;
+    ask({
+      title: "Rename group",
+      label: "Group name",
+      value: group.name,
+      confirmLabel: "Rename",
+      confirm: (value) => {
+        const name = checkGroupName(value, id);
+        writeTagGroups(
+          tagGroupsNow.map((item) => (item.id === id ? { ...item, name } : item)),
+        );
+      },
+    });
+  }
+  const deleteTagGroup = (id: string) =>
+    writeTagGroups(tagGroupsNow.filter((item) => item.id !== id));
+  function setTagGroup(entryId: string, groupId: string | null) {
+    writeTagGroups(
+      tagGroupsNow.map((item) => {
+        const members = item.members.filter((id) => id !== entryId);
+        if (item.id === groupId) members.push(entryId);
+        return members.length === item.members.length &&
+          members.every((id, i) => id === item.members[i])
+          ? item
+          : { ...item, members };
+      }),
+    );
+  }
+  function moveTagGroup(id: string, offset: number) {
+    const index = tagGroupsNow.findIndex((item) => item.id === id);
+    const target = index + offset;
+    if (index < 0 || target < 0 || target >= tagGroupsNow.length) return;
+    const next = [...tagGroupsNow];
+    [next[index], next[target]] = [next[target]!, next[index]!];
+    writeTagGroups(next);
   }
   function writeCategories(next: Category[]) {
     categoriesNow = next;
@@ -856,7 +982,7 @@ export function createAppStore(): AppStore {
       label: "",
       value: "",
       detail: count
-        ? `Remove “${tag}” from ${count} ${count === 1 ? "note" : "notes"} and the sidebar?`
+        ? `Remove “${tag}” from ${count} ${count === 1 ? "note" : "notes"} and the sidebar? The ${count === 1 ? "note is" : "notes are"} kept.`
         : `Remove “${tag}” from the sidebar?`,
       confirmLabel: "Delete",
       destructive: true,
@@ -929,6 +1055,21 @@ export function createAppStore(): AppStore {
           setHiddenOverviewTags(
             hidden.map((item) => (item === normalizeTag(tag) ? normalizeTag(next) : item)),
           );
+        const from = tagEntryId(tag);
+        const to = tagEntryId(next);
+        if (from !== to && !from.startsWith("data:"))
+          writeTagGroups(
+            tagGroupsNow.map((item) =>
+              item.members.includes(from)
+                ? {
+                    ...item,
+                    members: [
+                      ...new Set(item.members.map((id) => (id === from ? to : id))),
+                    ],
+                  }
+                : item,
+            ),
+          );
         if (editingTag()?.toLowerCase() === key) setEditingTag(next);
         if (filter().toLowerCase() === `#${key}`) setFilter(`#${next}`);
         onRenamed?.(next);
@@ -989,6 +1130,33 @@ export function createAppStore(): AppStore {
     if (activeNow() === target.id || activeSpaceOf(spacesNow).tabs.includes(target.id))
       closeTab(target.id);
     commit(notesNow.filter((item) => item.id !== target.id));
+  }
+
+  /** Asks first; deletes every note carrying `tag` from this device. */
+  function deleteNotesWithTag(tag: string) {
+    const targets = notesNow.filter((item) => hasTag(item, tag));
+    if (!targets.length) return;
+    const count = targets.length;
+    const oneNote = targets.filter((item) => item.oneNote).length;
+    ask({
+      title: "Delete notes with tag",
+      label: "",
+      value: "",
+      detail:
+        `Delete ${count} ${count === 1 ? "note" : "notes"} tagged “${tag}” from this device?` +
+        (oneNote
+          ? ` ${oneNote} synced OneNote ${oneNote === 1 ? "page returns" : "pages return"} on the next sync unless deleted in OneNote.`
+          : ""),
+      confirmLabel: count === 1 ? "Delete note" : `Delete ${count} notes`,
+      destructive: true,
+      confirm: () => {
+        const ids = new Set(targets.map((item) => item.id));
+        const tabs = activeSpaceOf(spacesNow).tabs;
+        for (const id of ids)
+          if (activeNow() === id || tabs.includes(id)) closeTab(id);
+        commit(notesNow.filter((item) => !ids.has(item.id)));
+      },
+    });
   }
 
   function deleteNote(id: string) {
@@ -1775,6 +1943,7 @@ export function createAppStore(): AppStore {
     create,
     renameNote,
     deleteNote,
+    deleteNotesWithTag,
     toggleTag,
     tagNote,
     exportNote,
@@ -1836,6 +2005,12 @@ export function createAppStore(): AppStore {
     dataTagSettings,
     dataTagSettingsByKey,
     setDataTagSetting,
+    tagGroups,
+    addTagGroup,
+    renameTagGroup,
+    deleteTagGroup,
+    setTagGroup,
+    moveTagGroup,
     addCategory,
     removeCategory,
     setTagAppearance,
@@ -1952,6 +2127,7 @@ export function createAppStore(): AppStore {
           void persistTags();
         }
         setReady(true);
+        restoreSession();
         const migrated = ensureOneNoteTag(migrateLegacyOneNoteTags(items));
         if (migrated.some((item, index) => item !== items[index])) commit(migrated);
       })

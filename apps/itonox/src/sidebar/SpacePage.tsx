@@ -7,7 +7,7 @@ import { activityTabId } from "../notes";
 import { Icon } from "../ui/Icon";
 import { shortcutLabel } from "../ui/Kbd";
 import { spaceIconNodes } from "./model";
-import { OneNoteTree, QueryFolder } from "./QueryFolders";
+import { QueryFolder } from "./QueryFolders";
 import { useSidebar } from "./state";
 import { TabRow } from "./TabRow";
 
@@ -189,9 +189,6 @@ export function SpacePage(props: { space: Space; current: boolean }) {
                 />
               )}
             </For>
-            <Show when={props.space.showOneNote}>
-              <OneNoteTree activeId={activeId()} />
-            </Show>
           </Show>
         </section>
 

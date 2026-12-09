@@ -148,11 +148,13 @@ const oneNoteIcons = {
 } satisfies Record<string, IconNode>;
 
 /**
- * The OneNote query's special code: name, icon and upload target of a branch
- * come from the synced pages in it. The tree itself is plain tags.
+ * How branches of a query tree look beyond their tag: a branch whose tag is a
+ * level of a synced source (a OneNote notebook, section group or section)
+ * takes that level's name and icon, and a section accepts uploads. Any query
+ * shown as a tree gets this; the tree itself is plain tags.
  */
-export function oneNoteLooks(tree: TagTree<Note>) {
-  const looks = new Map<string, BranchLook>();
+export function branchLooks(tree: TagTree<Note>) {
+  const looks = new Map<string, Partial<BranchLook>>();
   walkTagTree(tree.children, (node) => {
     for (const item of node.all) {
       if (!item.oneNote) continue;
@@ -180,21 +182,49 @@ export function oneNoteLooks(tree: TagTree<Note>) {
   return looks;
 }
 
+/** A saved query and everything shown for it while open. */
+export type QueryView = ReturnType<typeof queryTree> & {
+  looks: Map<string, Partial<BranchLook>>;
+};
+
+export function queryView(
+  indexed: readonly IndexedNote[],
+  expression: string,
+  folders: FolderOverrides = noOverrides,
+  tree = false,
+): QueryView {
+  const shown = queryTree(indexed, expression, folders);
+  return { ...shown, looks: tree ? branchLooks(shown.tree) : new Map() };
+}
+
 import { readPreference, writePreference } from "../app/preferences";
 
 export const treeOpenStorageKey = "queryTreeOpen";
-/** Open state key of the OneNote heading itself. */
-export const oneNoteRootKey = "onenote";
+
+/** Open state key of a saved query; its branches add `:<branch key>`. */
+export const queryOpenKey = (expression: string) => `query:${expression}`;
+
+/** Keys of the old built-in OneNote tree, now the saved query `onenote`. */
+export function migrateTreeOpenKey(key: string) {
+  return key === "onenote" || key.startsWith("onenote:")
+    ? `query:${key}`
+    : key;
+}
 
 export function loadTreeOpen(): Set<string> {
   const parsed = readPreference<unknown>(
     treeOpenStorageKey,
     "itonox-query-tree-open",
   );
-  if (parsed === undefined) return new Set([oneNoteRootKey]);
+  const fallback = new Set([queryOpenKey("onenote")]);
+  if (parsed === undefined) return fallback;
   return Array.isArray(parsed)
-    ? new Set(parsed.filter((v): v is string => typeof v === "string"))
-    : new Set([oneNoteRootKey]);
+    ? new Set(
+        parsed
+          .filter((v): v is string => typeof v === "string")
+          .map(migrateTreeOpenKey),
+      )
+    : fallback;
 }
 
 export function saveTreeOpen(open: ReadonlySet<string>) {

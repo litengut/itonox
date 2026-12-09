@@ -3,7 +3,9 @@ import type { Note } from "../notes";
 import { noteTags, normalizeTag } from "../tagQuery";
 import { walkTagTree } from "../tagTree";
 import {
+  migrateTreeOpenKey,
   queryTree,
+  queryView,
   structuralTags,
   type FolderOverrides,
   type IndexedNote,
@@ -95,5 +97,44 @@ describe("queryTree", () => {
         never: new Set(),
       }),
     ).toContain("topic");
+  });
+});
+
+describe("queryView", () => {
+  const synced = (id: string, notebookName: string, sectionName: string): Note => ({
+    ...note(id, ["onenote", notebookName.toLowerCase(), sectionName.toLowerCase()]),
+    oneNote: {
+      siteUrl: "s",
+      notebookId: "n",
+      notebookName,
+      sectionPath: "p",
+      sectionName,
+      pageId: id,
+    } as Note["oneNote"],
+  });
+
+  it("names tree branches after the synced OneNote levels in any query", () => {
+    const notes = index([synced("a", "Mathe", "Integrale"), synced("b", "Mathe", "Ableitung")]);
+    const view = queryView(notes, "mathe", undefined, true);
+    const keys = new Map<string, string>();
+    walkTagTree(view.tree.children, (node) => {
+      keys.set(node.tag, node.key);
+    });
+    const section = view.looks.get(keys.get("integrale")!);
+    expect(section?.label).toBe("Integrale");
+    expect(section?.section?.sectionName).toBe("Integrale");
+  });
+
+  it("skips looks for list queries", () => {
+    const notes = index([synced("a", "Mathe", "Integrale")]);
+    expect(queryView(notes, "mathe").looks.size).toBe(0);
+  });
+});
+
+describe("migrateTreeOpenKey", () => {
+  it("moves the old OneNote tree keys under its saved query", () => {
+    expect(migrateTreeOpenKey("onenote")).toBe("query:onenote");
+    expect(migrateTreeOpenKey("onenote:mathe")).toBe("query:onenote:mathe");
+    expect(migrateTreeOpenKey("query:a:b")).toBe("query:a:b");
   });
 });

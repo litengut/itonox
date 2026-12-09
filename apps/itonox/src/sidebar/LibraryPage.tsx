@@ -36,10 +36,10 @@ import { spaceTabIds, spaceThemes } from "../app/spaces";
 import type { SettingsSection } from "../app/types";
 import { rankSearchItems, searchTerms } from "../fuzzySearch";
 import { activityTabId, needsIndex, type Note } from "../notes";
-import { tagColorClass, tagForeground, tagIcons } from "../sidebarModel";
 import { Button } from "../ui/Button";
 import { Icon, type IconNode } from "../ui/Icon";
 import { relativeTime } from "../views/time";
+import { TagSettings } from "../tags/TagSettings";
 import { spaceIconNodes } from "./model";
 
 export type LibrarySection = "spaces" | "recent" | "tags" | "activity" | "settings";
@@ -75,7 +75,7 @@ function formatTokens(n: number) {
 /**
  * Zen-inspired leftmost Library drawer:
  * - Left icon rail (`Spaces`, `Recent`, `Tags`, `Activity`, `Settings`)
- * - In `Spaces`, `Recent`, `Tags`, and `Activity`, expands wide over the
+ * - In `Spaces`, `Tags`, and `Activity` (and narrower in `Recent`), expands over the
  *   window (with the content card peeking on the right edge, like Zen Browser)
  * - In `Settings`, stays docked with a Settings categories sidebar next to the
  *   rail while opening each selected section in the main big view.
@@ -135,12 +135,12 @@ export function LibraryPage(props: {
       const shell = drawerEl?.closest<HTMLElement>(".shell");
       if (!shell) return;
       shell.dataset.librarySize =
-        sec === "spaces" || sec === "activity" ? "wide" : "compact";
+        sec === "spaces" || sec === "activity" || sec === "tags" ? "wide" : "compact";
     },
   );
 
   // Keep App's libraryMode in sync with whether this drawer is open and
-  // whether it is in compact (Recent/Tags), wide (Spaces/Activity), or
+  // whether it is in compact (Recent), wide (Spaces/Tags/Activity), or
   // docked Settings-sidebar mode.
   createEffect(
     () => ({ open: props.current, sec: section() }),
@@ -157,7 +157,7 @@ export function LibraryPage(props: {
         if (!app.settingsOpen()) app.openSettings(false, app.settingsSection());
       } else {
         app.setLibraryMode(
-          sec === "spaces" || sec === "activity" ? "wide" : "compact",
+          sec === "spaces" || sec === "activity" || sec === "tags" ? "wide" : "compact",
         );
         if (app.settingsOpen()) app.closeSettings();
       }
@@ -198,25 +198,6 @@ export function LibraryPage(props: {
       { label: "Yesterday", items: yesterdayItems },
       { label: "Earlier", items: earlierItems },
     ].filter((g) => g.items.length > 0);
-  });
-
-  const filteredTags = createMemo(() => {
-    if (!visible() || section() !== "tags") return [];
-    const list = app.categories();
-    const counts = new Map<string, number>();
-    for (const note of app.notes()) {
-      for (const tag of note.tags ?? []) {
-        const key = tag.toLowerCase();
-        counts.set(key, (counts.get(key) ?? 0) + 1);
-      }
-    }
-    const matched = terms().length
-      ? rankSearchItems(list, terms(), (cat) => cat.tag)
-      : list;
-    return matched.map((cat) => ({
-      cat,
-      count: counts.get(cat.tag.toLowerCase()) ?? 0,
-    }));
   });
 
   const activityStats = createMemo(() => {
@@ -1025,35 +1006,16 @@ export function LibraryPage(props: {
                     }}
                   />
                 </div>
-                <div class="zen-tags-grid scroll-on-move">
-                  <For each={filteredTags()} keyed={(t) => t.cat.tag}>
-                    {(entry) => (
-                      <button
-                        type="button"
-                        class="zen-tag-card"
-                        onClick={() => {
-                          app.setFilter(`#${entry().cat.tag}`);
-                          app.open(null);
-                          props.onReturnToSpace();
-                        }}
-                      >
-                        <span
-                          class={[
-                            "tag-icon",
-                            tagColorClass(entry().cat.color),
-                            tagForeground(entry().cat.color),
-                          ]}
-                        >
-                          <Icon icon={tagIcons[entry().cat.icon]} size={12} />
-                        </span>
-                        <span class="zen-tag-card-name">{entry().cat.tag}</span>
-                        <span class="zen-tag-card-count">{entry().count}</span>
-                      </button>
-                    )}
-                  </For>
-                  <Show when={!filteredTags().length}>
-                    <p class="hint">No matching tags.</p>
-                  </Show>
+                <div class="min-h-0 flex-1 overflow-y-auto pb-3 scroll-on-move">
+                  <TagSettings
+                    embedded
+                    query={query()}
+                    onShowNotes={(tag) => {
+                      app.setFilter(`#${tag}`);
+                      app.open(null);
+                      props.onReturnToSpace();
+                    }}
+                  />
                 </div>
               </div>
             </Match>
