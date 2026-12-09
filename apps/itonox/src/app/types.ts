@@ -6,6 +6,7 @@ import type {
 import type { Accessor } from "solid-js";
 import type { AgentStep, Note } from "../notes";
 import type { Category, TagColor, TagIcon } from "../sidebarModel";
+import type { DataTagSetting } from "../tags/dataTags";
 import type { OneNoteSectionTarget } from "../../onenote/types";
 import type { PromptEffort, PromptModel } from "../ui/models";
 import type { IconNode } from "../ui/Icon";
@@ -249,6 +250,14 @@ export type AppStore = {
   /** Tags shown in the sidebar and suggestions, with their colors and icons. */
   categories: Accessor<Category[]>;
   categoriesByName: Accessor<Map<string, Category>>;
+  /** Display and folder settings of `name:value` tags, one per name. */
+  dataTagSettings: Accessor<DataTagSetting[]>;
+  dataTagSettingsByKey: Accessor<Map<string, DataTagSetting>>;
+  /** Merges into a name's settings; unset fields fall back to the defaults. */
+  setDataTagSetting: (
+    key: string,
+    change: Partial<Omit<DataTagSetting, "key">>,
+  ) => void;
   addCategory: () => void;
   removeCategory: (tag: string) => void;
   setTagAppearance: (tag: string, appearance: TagAppearance) => void;

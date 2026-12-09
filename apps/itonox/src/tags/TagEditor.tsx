@@ -5,20 +5,64 @@ import { useApp } from "../app/context";
 import { tagIcons, type Category } from "../sidebarModel";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
+import { splitDataTag } from "./dataTags";
 import { TagColorPicker } from "./TagMenu";
 
-const folderChoices = [
-  ["Auto", undefined],
-  ["Always", true],
-  ["Never", false],
+/** Show as: Auto (the tree decides), Folder (always) or Tag (never a folder). */
+export const showAsChoices = [
+  {
+    label: "Auto",
+    value: undefined,
+    title: "Become a folder when the tag splits notes cleanly",
+  },
+  { label: "Folder", value: true, title: "Always group its notes into a folder" },
+  { label: "Tag", value: false, title: "Never become a folder; stay a plain tag" },
 ] as const;
 
+/** A labeled row of mutually exclusive buttons, such as Show as. */
+export function ChoiceRow<T>(props: {
+  label: string;
+  hint: string;
+  choices: readonly { label: string; value: T; title?: string }[];
+  value: T;
+  onPick: (value: T) => void;
+}) {
+  return (
+    <div class="flex items-center justify-between gap-3 rounded-sm px-3 py-2.5 inset-ring inset-ring-border">
+      <div>
+        <p class="m-0 text-[13px] font-medium">{props.label}</p>
+        <p class="mt-0.5 mb-0 text-xs text-surface-muted">{props.hint}</p>
+      </div>
+      <div class="flex flex-none gap-1" role="group" aria-label={props.label}>
+        <For each={props.choices}>
+          {(choice) => {
+            const selected = () => props.value === choice.value;
+            return (
+              <Button
+                variant={selected() ? "secondary" : "outline"}
+                size="sm"
+                aria-pressed={selected() ? "true" : "false"}
+                title={choice.title}
+                onClick={() => props.onPick(choice.value)}
+              >
+                {choice.label}
+              </Button>
+            );
+          }}
+        </For>
+      </div>
+    </div>
+  );
+}
+
 /**
- * A tag's color, icon and folder setting. Shared by the Customize tag dialog
+ * A tag's color, icon and Show as setting. Shared by the Customize tag dialog
  * and the Tags section of Settings; changes apply right away.
  */
 export function TagEditor(props: { tag: Category }) {
   const app = useApp();
+  const keySetting = () =>
+    app.dataTagSettingsByKey().get(splitDataTag(props.tag.tag)?.key ?? "");
   return (
     <>
       <TagColorPicker
@@ -43,36 +87,17 @@ export function TagEditor(props: { tag: Category }) {
           )}
         </For>
       </div>
-      <div class="flex items-center justify-between gap-3 rounded-sm px-3 py-2.5 inset-ring inset-ring-border">
-        <div>
-          <p class="m-0 text-[13px] font-medium">Folder</p>
-          <p class="mt-0.5 mb-0 text-xs text-surface-muted">
-            Group notes with this tag into a folder in OneNote and tree queries.
-          </p>
-        </div>
-        <div class="flex flex-none gap-1" role="group" aria-label="Folder">
-          <For each={folderChoices}>
-            {([label, folder]) => {
-              const selected = () => props.tag.folder === folder;
-              return (
-                <Button
-                  variant={selected() ? "secondary" : "outline"}
-                  size="sm"
-                  aria-pressed={selected() ? "true" : "false"}
-                  title={
-                    folder === undefined
-                      ? "Become a folder when the tag splits notes cleanly"
-                      : undefined
-                  }
-                  onClick={() => app.setTagAppearance(props.tag.tag, { folder })}
-                >
-                  {label}
-                </Button>
-              );
-            }}
-          </For>
-        </div>
-      </div>
+      <ChoiceRow
+          label="Show as"
+          hint={
+            keySetting()?.folder !== undefined && props.tag.folder === undefined
+              ? `Group notes with this tag into a folder in OneNote and tree queries. Auto follows the ${keySetting()!.key} setting (${keySetting()!.folder ? "Folder" : "Tag"}).`
+              : "Group notes with this tag into a folder in OneNote and tree queries."
+          }
+          choices={showAsChoices}
+          value={props.tag.folder}
+          onPick={(folder) => app.setTagAppearance(props.tag.tag, { folder })}
+        />
     </>
   );
 }

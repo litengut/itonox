@@ -1,6 +1,7 @@
 import {
   CaptureUpdateAction,
 } from "@excalidraw/element";
+import { parseDataTagSettings, type DataTagSetting } from "../tags/dataTags";
 import {
   convertToExcalidrawElements,
   exportToBlob,
@@ -164,6 +165,7 @@ export function createAppStore(): AppStore {
   let closedTabs: string[] = [];
   let categoriesNow = loadCategories();
   let hiddenOverviewTagsNow = loadHiddenOverviewTags();
+  let dataTagsNow: DataTagSetting[] = [];
   let tagsLoaded = false;
   let latestTagsSave: Promise<void> = Promise.resolve();
   let indexLogNow = loadIndexLog();
@@ -730,6 +732,7 @@ export function createAppStore(): AppStore {
     const snapshot = {
       categories: categoriesNow,
       hiddenOverviewTags: hiddenOverviewTagsNow,
+      dataTags: dataTagsNow,
     };
     latestTagsSave = latestTagsSave
       .then(() => window.itonox.saveTags(snapshot))
@@ -745,6 +748,7 @@ export function createAppStore(): AppStore {
       const value = parsed as {
         categories?: unknown;
         hiddenOverviewTags?: unknown;
+        dataTags?: unknown;
       };
       if (value.categories !== undefined) {
         categoriesNow = parseCategories(value.categories);
@@ -754,7 +758,31 @@ export function createAppStore(): AppStore {
         hiddenOverviewTagsNow = parseHiddenOverviewTags(value.hiddenOverviewTags);
         setHiddenOverviewTagsSignal(hiddenOverviewTagsNow);
       }
+      if (value.dataTags !== undefined) {
+        dataTagsNow = parseDataTagSettings(value.dataTags);
+        setDataTagsSignal(dataTagsNow);
+      }
     } catch {}
+  }
+  const [dataTagSettings, setDataTagsSignal] = createSignal(dataTagsNow);
+  const dataTagSettingsByKey = createMemo(
+    () => new Map(dataTagSettings().map((item) => [item.key, item])),
+  );
+  function setDataTagSetting(
+    key: string,
+    change: Partial<Omit<DataTagSetting, "key">>,
+  ) {
+    const name = key.toLowerCase();
+    const current = dataTagsNow.find((item) => item.key === name) ?? { key: name };
+    const next: DataTagSetting = { ...current, ...change };
+    for (const field of ["display", "folder"] as const)
+      if (next[field] === undefined) delete next[field];
+    dataTagsNow = [
+      ...dataTagsNow.filter((item) => item.key !== name),
+      ...(next.display || next.folder !== undefined ? [next] : []),
+    ];
+    setDataTagsSignal(dataTagsNow);
+    void persistTags();
   }
   function writeCategories(next: Category[]) {
     categoriesNow = next;
@@ -1805,6 +1833,9 @@ export function createAppStore(): AppStore {
 
     categories,
     categoriesByName,
+    dataTagSettings,
+    dataTagSettingsByKey,
+    setDataTagSetting,
     addCategory,
     removeCategory,
     setTagAppearance,

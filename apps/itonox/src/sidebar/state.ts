@@ -8,6 +8,7 @@ import { normalizeTag, noteTags, parseTagQuery, tagQueryTerm } from "../tagQuery
 import type { Category } from "../sidebarModel";
 import { tagIcons } from "../sidebarModel";
 import { Folder } from "lucide";
+import { dataTagText, splitDataTag } from "../tags/dataTags";
 import type { TagTreeNode } from "../tagTree";
 import {
   loadTreeOpen,
@@ -219,10 +220,22 @@ export function createSidebarState() {
   const folders = createMemo<FolderOverrides>((prev) => {
     const always = new Set<string>();
     const never = new Set<string>();
+    const own = new Set<string>();
     for (const { tag, folder } of app.categories()) {
-      if (folder === true) always.add(normalizeTag(tag));
-      if (folder === false) never.add(normalizeTag(tag));
+      if (folder === undefined) continue;
+      own.add(normalizeTag(tag));
+      (folder ? always : never).add(normalizeTag(tag));
     }
+    // A data tag name's setting covers each of its values, unless a value
+    // has its own.
+    const byKey = app.dataTagSettingsByKey();
+    if ([...byKey.values()].some(({ folder }) => folder !== undefined))
+      for (const { tags } of indexed())
+        for (const tag of tags) {
+          if (own.has(tag)) continue;
+          const folder = byKey.get(splitDataTag(tag)?.key ?? "")?.folder;
+          if (folder !== undefined) (folder ? always : never).add(tag);
+        }
     if (prev && sameSet(prev.always, always) && sameSet(prev.never, never)) {
       return prev;
     }
@@ -244,7 +257,7 @@ export function createSidebarState() {
   function tagLook(node: TagTreeNode<Note>): BranchLook {
     const category: Category | undefined = categoryByTag().get(node.tag);
     return {
-      label: category?.tag ?? node.tag,
+      label: dataTagText(category?.tag ?? node.tag, app.dataTagSettingsByKey()),
       icon: category ? tagIcons[category.icon] : Folder,
     };
   }
