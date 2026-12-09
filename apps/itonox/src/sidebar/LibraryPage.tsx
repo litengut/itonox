@@ -1,5 +1,4 @@
 /** @jsxImportSource @solidjs/web */
-import { isSameDay, subDays } from "date-fns";
 import {
   ArrowLeft,
   Clock,
@@ -93,6 +92,38 @@ export function LibraryPage(props: {
   const [section, setSection] = createSignal<LibrarySection>("spaces");
   const [query, setQuery] = createSignal("");
   const [activityFilter, setActivityFilter] = createSignal<ActivityFilter>("all");
+  const [draggedTab, setDraggedTab] = createSignal<{
+    spaceId: string;
+    noteId: string;
+    pinned: boolean;
+  } | null>(null);
+  const [tabDrop, setTabDrop] = createSignal<{
+    spaceId: string;
+    noteId: string;
+    after: boolean;
+  } | null>(null);
+  const [cardTabDrop, setCardTabDrop] = createSignal<string | null>(null);
+  const [draggedSpaceId, setDraggedSpaceId] = createSignal<string | null>(null);
+  const [spaceDrop, setSpaceDrop] = createSignal<{
+    spaceId: string;
+    after: boolean;
+  } | null>(null);
+
+  const clearDrag = () => {
+    setDraggedTab(null);
+    setTabDrop(null);
+    setCardTabDrop(null);
+    setDraggedSpaceId(null);
+    setSpaceDrop(null);
+  };
+  const afterMidY = (event: DragEvent) => {
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    return event.clientY > rect.top + rect.height / 2;
+  };
+  const afterMidX = (event: DragEvent) => {
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    return event.clientX > rect.left + rect.width / 2;
+  };
   const visible = () => props.current || props.peeking;
   let drawerEl!: HTMLElement;
 
@@ -125,10 +156,10 @@ export function LibraryPage(props: {
         app.setLibraryMode("settings");
         if (!app.settingsOpen()) app.openSettings(false, app.settingsSection());
       } else {
-        if (app.settingsOpen()) app.closeSettings();
         app.setLibraryMode(
           sec === "spaces" || sec === "activity" ? "wide" : "compact",
         );
+        if (app.settingsOpen()) app.closeSettings();
       }
     },
   );
@@ -146,15 +177,20 @@ export function LibraryPage(props: {
     const list = terms().length
       ? rankSearchItems(sorted, terms(), (note) => note.title)
       : sorted;
-    const now = Date.now();
-    const yesterday = subDays(now, 1);
+    const now = new Date();
+    const todayStart = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate(),
+    ).getTime();
+    const yesterdayStart = todayStart - 86_400_000;
     const todayItems: Note[] = [];
     const yesterdayItems: Note[] = [];
     const earlierItems: Note[] = [];
     for (const note of list.slice(0, 80)) {
       const ts = Math.max(opened[note.id] ?? 0, note.updated);
-      if (isSameDay(ts, now)) todayItems.push(note);
-      else if (isSameDay(ts, yesterday)) yesterdayItems.push(note);
+      if (ts >= todayStart) todayItems.push(note);
+      else if (ts >= yesterdayStart) yesterdayItems.push(note);
       else earlierItems.push(note);
     }
     return [
@@ -370,11 +406,199 @@ export function LibraryPage(props: {
                         .filter((n): n is Note => !!n);
                     const isCurrentSpace = () =>
                       space().id === app.activeSpace().id;
+                    const renderTabRow = (
+                      note: () => Note,
+                      pinned: boolean,
+                    ) => {
+                      const isDragging = () =>
+                        draggedTab()?.spaceId === space().id &&
+                        draggedTab()?.noteId === note().id;
+                      const dropSide = () => {
+                        const d = tabDrop();
+                        if (
+                          !d ||
+                          d.spaceId !== space().id ||
+                          d.noteId !== note().id
+                        )
+                          return undefined;
+                        return d.after ? "after" : "before";
+                      };
+                      const canDropHere = () => {
+                        const drag = draggedTab();
+                        if (!drag) return false;
+                        if (drag.spaceId === space().id) {
+                          return drag.pinned === pinned && drag.noteId !== note().id;
+                        }
+                        return !pinned;
+                      };
+                      return (
+                        <button
+                          type="button"
+                          class="zen-space-card-row"
+                          draggable="true"
+                          data-active={
+                            space().active === note().id ? "" : undefined
+                          }
+                          data-dragging={isDragging() ? "" : undefined}
+                          data-drop={dropSide()}
+                          onDragStart={(event) => {
+                            event.stopPropagation();
+                            setDraggedSpaceId(null);
+                            setSpaceDrop(null);
+                            setDraggedTab({
+                              spaceId: space().id,
+                              noteId: note().id,
+                              pinned,
+                            });
+                            if (event.dataTransfer) {
+                              event.dataTransfer.effectAllowed = "move";
+                              event.dataTransfer.setData("text/plain", note().id);
+                            }
+                          }}
+                          onDragOver={(event) => {
+                            if (!canDropHere()) return;
+                            event.preventDefault();
+                            event.stopPropagation();
+                            if (event.dataTransfer)
+                              event.dataTransfer.dropEffect = "move";
+                            setCardTabDrop(null);
+                            setTabDrop({
+                              spaceId: space().id,
+                              noteId: note().id,
+                              after: afterMidY(event),
+                            });
+                          }}
+                          onDragLeave={() => {
+                            const d = tabDrop();
+                            if (
+                              d?.spaceId === space().id &&
+                              d?.noteId === note().id
+                            ) {
+                              setTabDrop(null);
+                            }
+                          }}
+                          onDrop={(event) => {
+                            const drag = draggedTab();
+                            if (!drag || !canDropHere()) return;
+                            event.preventDefault();
+                            event.stopPropagation();
+                            const after = afterMidY(event);
+                            if (drag.spaceId === space().id) {
+                              app.moveTab(
+                                drag.noteId,
+                                note().id,
+                                after,
+                                space().id,
+                              );
+                            } else {
+                              app.moveTabBetweenSpaces(
+                                drag.noteId,
+                                drag.spaceId,
+                                space().id,
+                                note().id,
+                                after,
+                              );
+                            }
+                            clearDrag();
+                          }}
+                          onDragEnd={clearDrag}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            openNoteAndReturn(space().id, note().id);
+                          }}
+                        >
+                          <Icon
+                            icon={
+                              note().kind === "canvas" ? PenLine : FileText
+                            }
+                            size={14}
+                          />
+                          <span>{note().title || "Untitled"}</span>
+                        </button>
+                      );
+                    };
                     return (
                       <article
                         class="zen-space-card"
+                        draggable={app.spaces().length > 1 ? "true" : "false"}
                         data-active={isCurrentSpace() ? "" : undefined}
+                        data-dragging={
+                          draggedSpaceId() === space().id ? "" : undefined
+                        }
+                        data-tab-drop={
+                          cardTabDrop() === space().id ? "" : undefined
+                        }
+                        data-space-drop={
+                          spaceDrop()?.spaceId === space().id
+                            ? spaceDrop()!.after
+                              ? "after"
+                              : "before"
+                            : undefined
+                        }
                         style={`--card-h:${theme().h};--card-c:${theme().c}`}
+                        onDragStart={(event) => {
+                          if (draggedTab()) return;
+                          setDraggedSpaceId(space().id);
+                          if (event.dataTransfer) {
+                            event.dataTransfer.effectAllowed = "move";
+                            event.dataTransfer.setData("text/plain", space().id);
+                          }
+                        }}
+                        onDragOver={(event) => {
+                          const tab = draggedTab();
+                          if (tab && tab.spaceId !== space().id) {
+                            event.preventDefault();
+                            if (event.dataTransfer)
+                              event.dataTransfer.dropEffect = "move";
+                            setCardTabDrop(space().id);
+                            return;
+                          }
+                          const movingSpace = draggedSpaceId();
+                          if (movingSpace && movingSpace !== space().id) {
+                            event.preventDefault();
+                            if (event.dataTransfer)
+                              event.dataTransfer.dropEffect = "move";
+                            setSpaceDrop({
+                              spaceId: space().id,
+                              after: afterMidX(event),
+                            });
+                          }
+                        }}
+                        onDragLeave={(event) => {
+                          if (
+                            event.currentTarget.contains(
+                              event.relatedTarget as Node | null,
+                            )
+                          )
+                            return;
+                          if (cardTabDrop() === space().id) setCardTabDrop(null);
+                          if (spaceDrop()?.spaceId === space().id)
+                            setSpaceDrop(null);
+                        }}
+                        onDrop={(event) => {
+                          const tab = draggedTab();
+                          if (tab && tab.spaceId !== space().id) {
+                            event.preventDefault();
+                            app.moveTabBetweenSpaces(
+                              tab.noteId,
+                              tab.spaceId,
+                              space().id,
+                            );
+                            clearDrag();
+                            return;
+                          }
+                          const movingSpace = draggedSpaceId();
+                          if (movingSpace && movingSpace !== space().id) {
+                            event.preventDefault();
+                            app.moveSpace(
+                              movingSpace,
+                              space().id,
+                              afterMidX(event),
+                            );
+                            clearDrag();
+                          }
+                        }}
+                        onDragEnd={clearDrag}
                         onClick={() => props.onSelectSpace(space().id)}
                       >
                         <header class="zen-space-card-head">
@@ -404,29 +628,7 @@ export function LibraryPage(props: {
                           </For>
 
                           <For each={pinnedNotes()} keyed={(n) => n.id}>
-                            {(note) => (
-                              <button
-                                type="button"
-                                class="zen-space-card-row"
-                                data-active={
-                                  space().active === note().id ? "" : undefined
-                                }
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  openNoteAndReturn(space().id, note().id);
-                                }}
-                              >
-                                <Icon
-                                  icon={
-                                    note().kind === "canvas"
-                                      ? PenLine
-                                      : FileText
-                                  }
-                                  size={14}
-                                />
-                                <span>{note().title || "Untitled"}</span>
-                              </button>
-                            )}
+                            {(note) => renderTabRow(note, true)}
                           </For>
 
                           <Show
@@ -440,29 +642,7 @@ export function LibraryPage(props: {
                           </Show>
 
                           <For each={openNotes()} keyed={(n) => n.id}>
-                            {(note) => (
-                              <button
-                                type="button"
-                                class="zen-space-card-row"
-                                data-active={
-                                  space().active === note().id ? "" : undefined
-                                }
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  openNoteAndReturn(space().id, note().id);
-                                }}
-                              >
-                                <Icon
-                                  icon={
-                                    note().kind === "canvas"
-                                      ? PenLine
-                                      : FileText
-                                  }
-                                  size={14}
-                                />
-                                <span>{note().title || "Untitled"}</span>
-                              </button>
-                            )}
+                            {(note) => renderTabRow(note, false)}
                           </For>
 
                           <Show

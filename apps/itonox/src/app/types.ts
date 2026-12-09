@@ -183,6 +183,14 @@ export type AppStore = {
   moveSpace: (id: string, targetId: string, after: boolean) => void;
   /** Moves a note's tab from the active space to another space and switches there. */
   moveTabToSpace: (noteId: string, spaceId: string) => void;
+  /** Moves a note's tab between any two spaces (optionally before/after a target tab) without switching active space. */
+  moveTabBetweenSpaces: (
+    noteId: string,
+    fromSpaceId: string,
+    toSpaceId: string,
+    targetId?: string,
+    after?: boolean,
+  ) => void;
   essentials: Accessor<Note[]>;
   toggleEssential: (id: string) => void;
   /** Pinned notes of the active space. */
@@ -203,7 +211,12 @@ export type AppStore = {
   open: (id: string | null, element?: string, keep?: boolean) => void;
   keepTab: (id: string) => void;
   closeTab: (id: string) => void;
-  moveTab: (id: string, targetId: string, after: boolean) => void;
+  moveTab: (
+    id: string,
+    targetId: string,
+    after: boolean,
+    spaceId?: string,
+  ) => void;
   reopenTab: () => void;
   /** Back/forward through the notes shown in this space. */
   canGoBack: Accessor<boolean>;

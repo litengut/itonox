@@ -8,24 +8,25 @@
 
 .sidebar {
   position: fixed;
-  z-index: 20;
+  z-index: 15;
   top: 0;
   bottom: 0;
   left: 0;
   width: var(--sidebar-w, 248px);
   box-sizing: border-box;
   color: var(--fg);
+  transform-origin: center 45%;
   will-change: transform, opacity;
   transition:
-    transform var(--sidebar-motion),
-    opacity 200ms var(--ease-out),
+    transform 300ms var(--ease-out),
+    opacity 220ms var(--ease-out),
     width var(--sidebar-motion);
 }
-/* Fade + nudge the normal sidebar out on the GPU when Library opens (never
-   animating its width, so zero layout thrash or ResizeObserver churn). */
+/* Recede the Space sidebar into the background (scale down + fade) while the
+   Library drawer slides in over it from the left edge, just like Zen Browser. */
 .sidebar[data-library] {
   opacity: 0;
-  transform: translate3d(-28px, 0, 0);
+  transform: scale(0.92);
   pointer-events: none;
 }
 html[data-resizing] .sidebar {
@@ -436,7 +437,7 @@ html[data-resizing] * {
 
 .library-drawer {
   position: fixed;
-  z-index: 15;
+  z-index: 20;
   top: 0;
   bottom: 0;
   left: 0;
@@ -446,14 +447,20 @@ html[data-resizing] * {
   box-sizing: border-box;
   overflow: hidden;
   color: var(--fg);
+  background:
+    radial-gradient(120% 90% at 0% 0%, var(--win-3) 0%, transparent 60%),
+    radial-gradient(90% 120% at 100% 100%, var(--win-1) 0%, transparent 65%),
+    linear-gradient(160deg, var(--win-1), var(--win-2));
+  clip-path: inset(0 calc(var(--library-wide-w) - var(--library-target-w)) 0 0);
   opacity: 0;
-  transform: translate3d(-28px, 0, 0);
+  transform: translate3d(calc(-1 * var(--library-target-w)), 0, 0);
   pointer-events: none;
-  will-change: opacity, transform;
+  will-change: opacity, transform, clip-path;
   contain: strict;
   transition:
-    opacity 240ms var(--ease-out),
-    transform 280ms var(--ease-out);
+    transform 360ms var(--ease-out),
+    clip-path 360ms var(--ease-out),
+    opacity 200ms var(--ease-out);
 }
 .library-drawer[data-open] {
   opacity: 1;
@@ -555,7 +562,7 @@ html[data-resizing] * {
 .zen-space-card {
   position: relative;
   display: flex;
-  flex: 0 0 248px;
+  flex: 0 0 224px;
   flex-direction: column;
   height: min(100%, 640px);
   padding: 16px 14px 12px;
@@ -581,6 +588,32 @@ html[data-resizing] * {
   box-shadow:
     inset 0 0 0 1.5px color-mix(in oklch, var(--accent) 65%, transparent),
     0 18px 40px -14px oklch(0 0 0 / 50%);
+}
+.zen-space-card[data-dragging] {
+  opacity: 0.45;
+}
+.zen-space-card[data-tab-drop] {
+  box-shadow:
+    inset 0 0 0 2px var(--accent),
+    0 0 0 3px var(--accent-soft),
+    0 18px 40px -14px oklch(0 0 0 / 50%);
+}
+.zen-space-card[data-space-drop="before"]::before,
+.zen-space-card[data-space-drop="after"]::after {
+  content: "";
+  position: absolute;
+  top: 12px;
+  bottom: 12px;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.zen-space-card[data-space-drop="before"]::before {
+  left: -10px;
+}
+.zen-space-card[data-space-drop="after"]::after {
+  right: -10px;
 }
 .zen-space-card-head {
   display: flex;
@@ -626,6 +659,7 @@ html[data-resizing] * {
   font-weight: 600;
 }
 .zen-space-card-row {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 9px;
@@ -638,8 +672,31 @@ html[data-resizing] * {
   font: inherit;
   font-size: 12.5px;
   text-align: left;
-  cursor: default;
-  transition: background-color 120ms, color 120ms;
+  cursor: grab;
+  transition: background-color 120ms, color 120ms, opacity 120ms;
+}
+.zen-space-card-row:active {
+  cursor: grabbing;
+}
+.zen-space-card-row[data-dragging] {
+  opacity: 0.35;
+}
+.zen-space-card-row[data-drop="before"]::before,
+.zen-space-card-row[data-drop="after"]::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.zen-space-card-row[data-drop="before"]::before {
+  top: -1px;
+}
+.zen-space-card-row[data-drop="after"]::after {
+  bottom: -1px;
 }
 .zen-space-card-row:hover {
   background: var(--hover);

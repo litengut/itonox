@@ -416,8 +416,23 @@ export function createAppStore(): AppStore {
     mutateSpace((value) => closeInSpace(value, id));
   }
 
-  function moveTab(id: string, targetId: string, after: boolean) {
-    mutateSpace((space) => moveInSpace(space, id, targetId, after));
+  function moveTab(
+    id: string,
+    targetId: string,
+    after: boolean,
+    spaceId?: string,
+  ) {
+    if (!spaceId || spaceId === spacesNow.activeId) {
+      mutateSpace((space) => moveInSpace(space, id, targetId, after));
+      return;
+    }
+    writeSpaces(
+      (state) =>
+        updateSpace(state, spaceId, (space) =>
+          moveInSpace(space, id, targetId, after),
+        ),
+      false,
+    );
   }
 
   function reopenTab() {
@@ -560,6 +575,34 @@ export function createAppStore(): AppStore {
         (space) => openInSpace(space, noteId, true),
       );
       return { ...next, activeId: spaceId };
+    }, false);
+  }
+
+  function moveTabBetweenSpaces(
+    noteId: string,
+    fromSpaceId: string,
+    toSpaceId: string,
+    targetId?: string,
+    after = false,
+  ) {
+    if (
+      fromSpaceId === toSpaceId ||
+      !spacesNow.spaces.some((s) => s.id === fromSpaceId) ||
+      !spacesNow.spaces.some((s) => s.id === toSpaceId)
+    )
+      return;
+    writeSpaces((state) => {
+      const removed = updateSpace(state, fromSpaceId, (space) => {
+        const closed = closeInSpace(space, noteId);
+        return {
+          ...closed,
+          pinned: closed.pinned.filter((id) => id !== noteId),
+        };
+      });
+      return updateSpace(removed, toSpaceId, (space) => {
+        const opened = openInSpace(space, noteId, true);
+        return targetId ? moveInSpace(opened, noteId, targetId, after) : opened;
+      });
     }, false);
   }
 
@@ -1577,6 +1620,7 @@ export function createAppStore(): AppStore {
     deleteSpace,
     moveSpace,
     moveTabToSpace,
+    moveTabBetweenSpaces,
     essentials,
     toggleEssential,
     pinnedTabs,

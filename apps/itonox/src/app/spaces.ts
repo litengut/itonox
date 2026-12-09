@@ -248,14 +248,25 @@ export function moveInSpace(
   after: boolean,
 ): Space {
   if (id === targetId) return space;
+  const normalized =
+    space.preview && (space.preview === id || space.preview === targetId)
+      ? {
+          ...space,
+          tabs: space.tabs.includes(space.preview)
+            ? space.tabs
+            : [...space.tabs, space.preview],
+          preview: null,
+        }
+      : space;
   for (const key of ["tabs", "pinned"] as const) {
-    const list = space[key];
+    const list = normalized[key];
     if (!list.includes(id) || !list.includes(targetId)) continue;
     const next = list.filter((tab) => tab !== id);
     next.splice(next.indexOf(targetId) + Number(after), 0, id);
-    return next.every((tab, index) => list[index] === tab)
+    return next.every((tab, index) => list[index] === tab) &&
+      normalized === space
       ? space
-      : { ...space, [key]: next };
+      : { ...normalized, [key]: next };
   }
   return space;
 }

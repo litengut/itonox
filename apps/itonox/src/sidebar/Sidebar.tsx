@@ -304,14 +304,24 @@ export function Sidebar() {
   // these three elements get inline transform/opacity, so nothing inherits a
   // per-frame change (a custom property on .shell would restyle Excalidraw's
   // whole subtree every frame).
-  let swipeEls: { content: HTMLElement | null; drawer: HTMLElement | null } | null =
-    null;
+  let swipeEls: {
+    content: HTMLElement | null;
+    drawer: HTMLElement | null;
+    space1: HTMLElement | null;
+  } | null = null;
+  let pendingSwipeClear: "open" | "close" | null = null;
   function setLibrarySwipeProgress(progress: number | null) {
     const shell = aside?.closest<HTMLElement>(".shell");
     if (!shell) return;
     if (progress === null) {
+      pendingSwipeClear = null;
       if (!swipeEls) return;
-      for (const el of [aside, swipeEls.content, swipeEls.drawer]) {
+      for (const el of [
+        aside,
+        swipeEls.content,
+        swipeEls.drawer,
+        swipeEls.space1,
+      ]) {
         el?.style.removeProperty("transform");
         el?.style.removeProperty("opacity");
       }
@@ -326,19 +336,42 @@ export function Sidebar() {
       swipeEls = {
         content: shell.querySelector<HTMLElement>(".workbench > .content"),
         drawer: shell.querySelector<HTMLElement>(".library-drawer"),
+        space1: (viewport?.children[1] as HTMLElement | undefined) ?? null,
       };
       shell.dataset.librarySwiping = "";
       setLibraryPeeking(true);
     }
     const p = Math.max(0, Math.min(1, progress));
-    aside.style.opacity = (1 - p).toFixed(4);
-    aside.style.transform = `translate3d(${(-28 * p).toFixed(2)}px, 0, 0)`;
-    if (swipeEls.content)
-      swipeEls.content.style.transform = `translate3d(calc(${p.toFixed(4)} * (var(--library-target-w) - var(--sidebar-w, 248px))), 0, 0)`;
-    if (swipeEls.drawer) {
-      swipeEls.drawer.style.opacity = p.toFixed(4);
-      swipeEls.drawer.style.transform = `translate3d(${(-28 * (1 - p)).toFixed(2)}px, 0, 0)`;
+    const width = viewport?.clientWidth ?? 0;
+    // Zen motion: Space sidebar stays in place and recedes into the background
+    // (scale down + fade) while the Library slides cleanly over it from the left edge.
+    aside.style.opacity = Math.max(0, 1 - p * 1.8).toFixed(4);
+    aside.style.transform = `scale(${(1 - 0.08 * p).toFixed(4)})`;
+    if (swipeEls.space1 && width > 0) {
+      swipeEls.space1.style.transform = `translate3d(${(-p * width).toFixed(2)}px, 0, 0)`;
     }
+    if (swipeEls.content) {
+      swipeEls.content.style.transform = `translate3d(calc(${p.toFixed(4)} * (var(--library-target-w) - var(--sidebar-w, 248px))), 0, 0)`;
+    }
+    if (swipeEls.drawer) {
+      swipeEls.drawer.style.opacity = "1";
+      swipeEls.drawer.style.transform = `translate3d(calc(${(-(1 - p)).toFixed(4)} * var(--library-target-w)), 0, 0)`;
+    }
+  }
+  function finishLibrarySwipe(targetSlot: number) {
+    if (!swipeEls) return;
+    const wantOpen = targetSlot === 0;
+    const modeMatches = wantOpen
+      ? app.libraryMode() !== "closed"
+      : app.libraryMode() === "closed";
+    if (modeMatches) {
+      setLibrarySwipeProgress(null);
+      return;
+    }
+    // Keep the three layers pinned at the exact endpoint until SolidJS flushes
+    // data-library / data-open onto the DOM, preventing a 1-frame snap-back.
+    setLibrarySwipeProgress(wantOpen ? 1 : 0);
+    pendingSwipeClear = wantOpen ? "open" : "close";
   }
 
   // Swiping on the open Library drawer scrolls the (hidden) space viewport
@@ -354,9 +387,10 @@ export function Sidebar() {
     if (width <= 0) return restoreSnap();
     const pos = viewport.scrollLeft / width;
     if (pos >= 0.998 || pos <= 0.002) {
-      viewport.scrollLeft = Math.round(pos) * width;
+      const targetSlot = Math.round(pos);
+      viewport.scrollLeft = targetSlot * width;
       restoreSnap();
-      if (pos <= 0.002) setLibrarySwipeProgress(null);
+      finishLibrarySwipe(targetSlot);
       return;
     }
     // Snapping comes back in commitScrollPosition once this lands.
@@ -432,16 +466,19 @@ export function Sidebar() {
     if (libraryDrag) return;
     restoreSnap();
     programmaticTarget = null;
-    setLibrarySwipeProgress(null);
     const width = viewport.clientWidth;
     const spaces = app.spaces();
-    if (width <= 0 || !spaces.length) return;
+    if (width <= 0 || !spaces.length) {
+      setLibrarySwipeProgress(null);
+      return;
+    }
     const slot = Math.max(
       0,
       Math.min(spaces.length + 1, Math.round(viewport.scrollLeft / width)),
     );
     syncedSlot = slot;
     setCurrentSlot(slot);
+    finishLibrarySwipe(slot);
     if (slot >= 1 && slot <= spaces.length) {
       const target = spaces[slot - 1]!;
       if (target.id !== app.activeSpace().id) {
@@ -470,15 +507,16 @@ export function Sidebar() {
     // Drive the Library drawer, sidebar, and main content card 1:1 with the
     // user's fingers while swiping between Space 1 (slot 1) and Library (slot 0).
     if (programmaticTarget === null && slotPos < 0.998 && slotPos > 0.002) {
+      pendingSwipeClear = null;
       setLibrarySwipeProgress(1 - slotPos);
     } else if (programmaticTarget === null && slotPos <= 0.002) {
-      setLibrarySwipeProgress(null);
       if (syncedSlot !== 0) {
         syncedSlot = 0;
         setCurrentSlot(0);
       }
+      finishLibrarySwipe(0);
     } else {
-      setLibrarySwipeProgress(null);
+      finishLibrarySwipe(Math.round(slotPos));
     }
     // Update the main view as soon as a user swipe crosses halfway into another
     // space instead of waiting for `scrollend` after momentum/snap finishes.
@@ -507,10 +545,20 @@ export function Sidebar() {
     }
   }
 
-  // Return from the wide Library drawer if dismissed from the peeking content card.
+  // Return from the wide Library drawer if dismissed from the peeking content card,
+  // and release pinned 1:1 swipe styles once data-library has flushed to the DOM.
   createEffect(
     () => app.libraryMode(),
     (mode) => {
+      if (
+        (pendingSwipeClear === "open" && mode !== "closed") ||
+        (pendingSwipeClear === "close" && mode === "closed")
+      ) {
+        pendingSwipeClear = null;
+        queueMicrotask(() => {
+          if (pendingSwipeClear === null) setLibrarySwipeProgress(null);
+        });
+      }
       if (mode === "closed" && currentSlot() === 0) {
         scrollToActiveSpace();
       }

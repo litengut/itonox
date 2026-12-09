@@ -8,7 +8,7 @@
      mode and the hidden sidebar. Zen's ease-out, 280ms. */
   --sidebar-motion: 280ms var(--ease-out);
   --library-compact-w: max(var(--sidebar-w, 248px), 356px);
-  --library-wide-w: clamp(540px, 56vw, 780px);
+  --library-wide-w: clamp(560px, 54vw, 840px);
   --library-target-w: var(--library-wide-w);
   color: var(--fg);
   /* The window is the sidebar column plus the content area. */
@@ -56,9 +56,10 @@
     0,
     0
   );
-  padding-right: calc(
-    var(--library-compact-w) - var(--sidebar-w, 248px) + var(--gap)
-  );
+}
+.shell[data-library="settings"] .content-card > .ox-settings {
+  padding-right: calc(var(--library-compact-w) - var(--sidebar-w, 248px));
+  box-sizing: border-box;
 }
 /* 1:1 trackpad finger tracking between Space 1 and the Library: Sidebar.tsx
    writes inline transform/opacity on exactly these three layers each frame;
@@ -97,7 +98,7 @@ html[data-resizing] .workbench {
   contain: layout style;
   transition:
     padding var(--sidebar-motion),
-    transform 320ms var(--ease-out);
+    transform 360ms var(--ease-out);
 }
 .shell[data-mode="compact"] .content {
   padding: var(--gap);
