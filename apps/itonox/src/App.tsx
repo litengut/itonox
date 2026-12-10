@@ -22,6 +22,7 @@ import { Button } from "./ui/Button";
 import { Icon } from "./ui/Icon";
 import { isMac, shortcutLabel } from "./ui/Kbd";
 import { ActivityPage } from "./views/ActivityPage";
+import { InteractiveView } from "./views/InteractiveView";
 import { NoteView } from "./views/NoteView";
 import { readPreference, writePreference } from "./app/preferences";
 import { Overview } from "./views/Overview";
@@ -351,6 +352,10 @@ function Shell() {
     !app.settingsOpen() &&
     !app.showingActivity() &&
     app.activeNote()?.kind === "markdown";
+  const showingInteractive = () =>
+    !app.settingsOpen() &&
+    !app.showingActivity() &&
+    app.activeNote()?.kind === "interactive";
   const showingActivity = () => !app.settingsOpen() && app.showingActivity();
 
   let tintInitialized = false;
@@ -507,6 +512,14 @@ function Shell() {
                   >
                     <NoteView active={showingMarkdown()} />
                   </div>
+                  <div
+                    class="interactive-view-host"
+                    data-active={showingInteractive() ? "" : undefined}
+                    aria-hidden={showingInteractive() ? undefined : "true"}
+                    inert={!showingInteractive()}
+                  >
+                    <InteractiveView active={showingInteractive()} />
+                  </div>
                 </Show>
                 <Switch>
                   <Match when={app.settingsOpen()}>
@@ -516,14 +529,11 @@ function Shell() {
                     <ActivityPage />
                   </Match>
                 </Switch>
-                {/* Markdown notes open Claude from their toolbar button. */}
-                <Show when={!showingMarkdown()}>
-                  <ClaudeHandle
-                    onPullStart={handlePullStart}
-                    onPull={handlePull}
-                    onPullEnd={handlePullEnd}
-                  />
-                </Show>
+                <ClaudeHandle
+                  onPullStart={handlePullStart}
+                  onPull={handlePull}
+                  onPullEnd={handlePullEnd}
+                />
                 <StatusPill />
               </div>
             </div>

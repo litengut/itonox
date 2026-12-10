@@ -1,0 +1,318 @@
+import { createSignal, onCleanup, type Component } from "solid-js";
+import { itonox } from "../app/bridge";
+import type { AppStore } from "../app/types";
+import themeCss from "../styles/theme.css?raw";
+import { createNodeSdk } from "./sdk";
+
+/**
+ * Runs interactive notes in the app window. A note's `index.jsx` is compiled
+ * in the main process into a factory module (interactive/compile.ts), loaded
+ * from a blob URL, and called with the globals: the shared ones from
+ * globals.ts plus per-note ones (the `itonox` SDK, a recording console, and
+ * timers that stop when the note unmounts).
+ */
+
+type Globals = typeof import("./globals");
+type Factory = (
+  globals: Record<string, unknown>,
+  web: Record<string, unknown>,
+  guard: () => void,
+) => Component;
+
+export type LogEntry = {
+  level: "log" | "info" | "warn" | "error";
+  text: string;
+  at: number;
+};
+
+export type Diagnostics = {
+  compileError?: { message: string; line?: number; column?: number };
+  runtimeError?: string;
+  logs: LogEntry[];
+  /** When the component last mounted without a render error. */
+  mountedAt?: number;
+};
+
+export type Build =
+  | { component: Component; css: string; noteId: string }
+  | { error: string; line?: number; column?: number };
+
+const maxLogs = 50;
+const loopBudgetMs = 3000;
+
+// ---------------------------------------------------------------- globals
+
+let globalsPromise: Promise<Globals> | undefined;
+export function loadGlobals() {
+  return (globalsPromise ??= import("./globals"));
+}
+
+// ------------------------------------------------------------ diagnostics
+
+const diagnostics = new Map<string, Diagnostics>();
+const [diagnosticsVersion, setDiagnosticsVersion] = createSignal(0);
+
+function diagnosticsOf(noteId: string) {
+  let entry = diagnostics.get(noteId);
+  if (!entry) diagnostics.set(noteId, (entry = { logs: [] }));
+  return entry;
+}
+
+function changeDiagnostics(noteId: string, change: (entry: Diagnostics) => void) {
+  change(diagnosticsOf(noteId));
+  setDiagnosticsVersion((version) => version + 1);
+}
+
+/** The latest compile error, render error and console output of a note. */
+export function readDiagnostics(noteId: string): Diagnostics {
+  diagnosticsVersion();
+  const entry = diagnosticsOf(noteId);
+  return { ...entry, logs: [...entry.logs] };
+}
+
+export function reportRuntimeError(noteId: string, error: unknown) {
+  const text = describeError(error);
+  changeDiagnostics(noteId, (entry) => {
+    entry.runtimeError = text;
+    entry.logs = [...entry.logs, { level: "error" as const, text, at: Date.now() }].slice(-maxLogs);
+  });
+}
+
+export function clearRuntimeError(noteId: string) {
+  changeDiagnostics(noteId, (entry) => {
+    delete entry.runtimeError;
+    entry.mountedAt = Date.now();
+  });
+}
+
+export function describeError(error: unknown) {
+  if (error instanceof Error) {
+    const frames = (error.stack ?? "")
+      .split("\n")
+      .slice(1)
+      .filter((line) => line.includes("blob:"))
+      .slice(0, 4)
+      .map((line) => line.trim().replace(/blob:[^)\s]+/g, "index.js"));
+    return [`${error.name}: ${error.message}`, ...frames].join("\n");
+  }
+  return String(error);
+}
+
+function formatLogArgs(args: unknown[]) {
+  return args
+    .map((value) => {
+      if (typeof value === "string") return value;
+      if (value instanceof Error) return describeError(value);
+      try {
+        return JSON.stringify(value);
+      } catch {
+        return String(value);
+      }
+    })
+    .join(" ")
+    .slice(0, 2000);
+}
+
+// --------------------------------------------------------------- loading
+
+/** Blob URL of each loaded module → note, to attribute uncaught errors. */
+const moduleNotes = new Map<string, string>();
+const modules = new Map<string, Promise<Factory>>();
+
+function loadModule(noteId: string, code: string) {
+  const key = noteId + "\0" + code;
+  let loaded = modules.get(key);
+  if (!loaded) {
+    const url = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+    moduleNotes.set(url, noteId);
+    loaded = import(/* @vite-ignore */ url).then(
+      (module: { default: Factory }) => module.default,
+    );
+    modules.set(key, loaded);
+  }
+  return loaded;
+}
+
+/** Errors thrown later (event handlers, timers) carry the module's URL. */
+function noteOfError(error: unknown) {
+  const stack = error instanceof Error ? error.stack ?? "" : "";
+  for (const [url, noteId] of moduleNotes) if (stack.includes(url)) return noteId;
+  return undefined;
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("error", (event) => {
+    const noteId = noteOfError(event.error);
+    if (noteId) reportRuntimeError(noteId, event.error);
+  });
+  window.addEventListener("unhandledrejection", (event) => {
+    const noteId = noteOfError(event.reason);
+    if (noteId) reportRuntimeError(noteId, event.reason);
+  });
+}
+
+/** Compiles a note's source; reports compile errors to its diagnostics. */
+export async function compileSource(noteId: string, source: string) {
+  const { globalNames } = await loadGlobals();
+  const result = await itonox.interactive.compile({
+    source,
+    globals: globalNames,
+    theme: themeCss,
+  });
+  changeDiagnostics(noteId, (entry) => {
+    if ("error" in result)
+      entry.compileError = {
+        message: result.error,
+        ...(result.line !== undefined && { line: result.line }),
+        ...(result.column !== undefined && { column: result.column }),
+      };
+    else delete entry.compileError;
+  });
+  return result;
+}
+
+// ------------------------------------------------------- per-note globals
+
+/** Throws from a loop that has run too long in one task. */
+function createLoopGuard() {
+  let count = 0;
+  let start = 0;
+  return () => {
+    if ((++count & 1023) !== 0) return;
+    const now = performance.now();
+    if (!start) {
+      start = now;
+      // Microtasks run once the current task yields: the budget is per task.
+      queueMicrotask(() => {
+        start = 0;
+      });
+      return;
+    }
+    if (now - start > loopBudgetMs) {
+      start = 0;
+      throw new Error(
+        `A loop ran for more than ${loopBudgetMs / 1000} seconds without yielding, so Itonox stopped it.`,
+      );
+    }
+  };
+}
+
+/**
+ * Timers that stop when the owner (the mounted note) is cleaned up. Errors in
+ * their callbacks go to the note's error panel instead of the console.
+ */
+function createScopedTimers(noteId: string) {
+  const guarded =
+    <A extends unknown[]>(callback: (...args: A) => void) =>
+    (...args: A) => {
+      try {
+        callback(...args);
+      } catch (error) {
+        reportRuntimeError(noteId, error);
+      }
+    };
+  const timeouts = new Set<ReturnType<typeof setTimeout>>();
+  const intervals = new Set<ReturnType<typeof setInterval>>();
+  const frames = new Set<number>();
+  onCleanup(() => {
+    for (const id of timeouts) clearTimeout(id);
+    for (const id of intervals) clearInterval(id);
+    for (const id of frames) cancelAnimationFrame(id);
+  });
+  return {
+    setTimeout: (handler: (...args: unknown[]) => void, delay?: number, ...args: unknown[]) => {
+      const run = guarded(handler);
+      const id = setTimeout(() => {
+        timeouts.delete(id);
+        run(...args);
+      }, delay);
+      timeouts.add(id);
+      return id;
+    },
+    clearTimeout: (id: ReturnType<typeof setTimeout>) => {
+      timeouts.delete(id);
+      clearTimeout(id);
+    },
+    setInterval: (handler: (...args: unknown[]) => void, delay?: number, ...args: unknown[]) => {
+      const id = setInterval(guarded(handler), delay, ...args);
+      intervals.add(id);
+      return id;
+    },
+    clearInterval: (id: ReturnType<typeof setInterval>) => {
+      intervals.delete(id);
+      clearInterval(id);
+    },
+    requestAnimationFrame: (callback: FrameRequestCallback) => {
+      const run = guarded(callback);
+      const id = requestAnimationFrame((time) => {
+        frames.delete(id);
+        run(time);
+      });
+      frames.add(id);
+      return id;
+    },
+    cancelAnimationFrame: (id: number) => {
+      frames.delete(id);
+      cancelAnimationFrame(id);
+    },
+  };
+}
+
+function createConsole(noteId: string) {
+  const record =
+    (level: LogEntry["level"]) =>
+    (...args: unknown[]) => {
+      console[level](`[${noteId.slice(0, 8)}]`, ...args);
+      changeDiagnostics(noteId, (entry) => {
+        entry.logs = [
+          ...entry.logs,
+          { level, text: formatLogArgs(args), at: Date.now() },
+        ].slice(-maxLogs);
+      });
+    };
+  return Object.freeze({
+    ...console,
+    log: record("log"),
+    info: record("info"),
+    warn: record("warn"),
+    error: record("error"),
+    debug: record("log"),
+  });
+}
+
+/**
+ * Builds a note's component: compile, load, and call the factory with its
+ * globals. Call inside the reactive owner the component will live in, so the
+ * SDK's memos and the timers are cleaned up with it.
+ */
+export async function buildNote(
+  app: AppStore,
+  noteId: string,
+  source: string,
+): Promise<Build> {
+  const result = await compileSource(noteId, source);
+  if ("error" in result) return result;
+  const [{ shared, web }, factory] = await Promise.all([
+    loadGlobals(),
+    loadModule(noteId, result.code),
+  ]);
+  return {
+    noteId,
+    css: result.css,
+    component: (props: Record<string, unknown>) => {
+      const component = factory(
+        {
+          ...shared,
+          ...createScopedTimers(noteId),
+          itonox: createNodeSdk(app, noteId),
+          console: createConsole(noteId),
+        },
+        web,
+        createLoopGuard(),
+      );
+      if (typeof component !== "function")
+        throw new Error("index.jsx's default export must be a component function.");
+      return component(props);
+    },
+  };
+}

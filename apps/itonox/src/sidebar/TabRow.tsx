@@ -1,5 +1,5 @@
 /** @jsxImportSource @solidjs/web */
-import { FileText, PenLine, Sparkles, X } from "lucide";
+import { Blocks, FileText, PenLine, Sparkles, X } from "lucide";
 import { createSignal, onSettled, Show } from "solid-js";
 import { useApp } from "../app/context";
 import { activityTabId, type Note } from "../notes";
@@ -14,7 +14,9 @@ export function noteIcon(note: Note) {
     ? Sparkles
     : note.kind === "canvas"
       ? PenLine
-      : FileText;
+      : note.kind === "interactive"
+        ? Blocks
+        : FileText;
 }
 
 /** Inline title editor: Enter or blur saves, Escape cancels. */

@@ -1,6 +1,7 @@
 /** @jsxImportSource @solidjs/web */
 import type { JSX } from "@solidjs/web";
 import {
+  Blocks,
   Bookmark,
   ChevronRight,
   FileText,
@@ -15,6 +16,7 @@ import type { TagTree, TagTreeNode } from "../tagTree";
 import { Icon, type IconNode } from "../ui/Icon";
 import { emptyTree, queryOpenKey, type BranchLook } from "./model";
 import { useSidebar } from "./state";
+import { tabMime } from "./TabRow";
 
 /** A collapsible folder row: chevron, icon, label and its children when open. */
 export function FolderRow(props: {
@@ -96,11 +98,23 @@ export function QueryResult(props: { item: Note; selected: boolean }) {
       data-active={props.selected ? "" : undefined}
       aria-current={props.selected ? "page" : undefined}
       title={props.item.title}
+      draggable={props.item.id ? "true" : "false"}
+      onDragStart={(event) => {
+        if (!event.dataTransfer) return;
+        event.dataTransfer.setData(tabMime, props.item.id);
+        event.dataTransfer.effectAllowed = "copyMove";
+      }}
       onClick={() => app.open(props.item.id)}
       onDblClick={() => app.open(props.item.id, undefined, true)}
     >
       <Icon
-        icon={props.item.kind === "canvas" ? PenLine : FileText}
+        icon={
+          props.item.kind === "canvas"
+            ? PenLine
+            : props.item.kind === "interactive"
+              ? Blocks
+              : FileText
+        }
         size={13}
         class="row-icon"
       />

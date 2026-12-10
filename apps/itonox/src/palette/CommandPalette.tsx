@@ -9,13 +9,14 @@ import {
   CommandList,
   createCommandController,
 } from "@ui-sdk/solid/command";
-import { ArrowDown, ArrowUp, FileText, PenLine, Search } from "lucide";
+import { ArrowDown, ArrowUp, Blocks, FileText, PenLine, Search } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { useApp } from "../app/context";
 import { commandGroups, type LayoutCommand } from "../app/types";
 import { rankSearchItems, searchTerms } from "../fuzzySearch";
 import {
   elementText,
+  noteKindLabels,
   preview,
   searchNotes,
   tagSearchName,
@@ -330,7 +331,13 @@ export function CommandPalette() {
                           >
                             <span class={itemIcon}>
                               <Icon
-                                icon={result().note.kind === "canvas" ? PenLine : FileText}
+                                icon={
+                                  result().note.kind === "canvas"
+                                    ? PenLine
+                                    : result().note.kind === "interactive"
+                                      ? Blocks
+                                      : FileText
+                                }
                                 size={16}
                               />
                             </span>
@@ -351,7 +358,7 @@ export function CommandPalette() {
                               </Show>
                             </span>
                             <span class="text-xs text-surface-muted group-data-highlighted/item:text-inherit group-data-highlighted/item:opacity-80 max-[420px]:hidden">
-                              {result().note.kind === "canvas" ? "Canvas" : "Markdown"}
+                              {noteKindLabels[result().note.kind]}
                             </span>
                           </CommandItem>
                         )}

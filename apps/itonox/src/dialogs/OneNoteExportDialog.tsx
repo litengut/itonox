@@ -1,4 +1,5 @@
 /** @jsxImportSource @solidjs/web */
+import type { ItonoxBridge } from "../../bridge";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { Input } from "@ui-sdk/solid/input";
 import { createSignal, Show } from "solid-js";
@@ -15,7 +16,7 @@ import {
   DialogTitle,
 } from "../ui/Dialog";
 
-type Result = Awaited<ReturnType<Window["itonox"]["publishDrawing"]>>;
+type Result = Awaited<ReturnType<ItonoxBridge["publishDrawing"]>>;
 
 /** Publishes the open canvas as an image into a SharePoint section copy. */
 export function OneNoteExportDialog() {

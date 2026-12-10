@@ -1,5 +1,9 @@
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import type { ToolArgs, ToolCall, ToolName } from "../../agent";
+import { itonox } from "./bridge";
+import { insertInteractiveEmbed } from "../interactive/embed";
+import { compileSource, readDiagnostics } from "../interactive/runtime";
+import { trustSource } from "../interactive/trust";
 import {
   activityTabId,
   cleanTitle,
@@ -86,7 +90,17 @@ export function createToolHandler(deps: ToolDeps) {
   function markdownNote(id?: string) {
     const note = noteOf(id);
     if (note.kind !== "markdown")
-      throw new Error("That note is a canvas. Use the canvas tools.");
+      throw new Error(
+        note.kind === "canvas"
+          ? "That note is a canvas. Use the canvas tools."
+          : "That note is an interactive note. Use the interactive note tools.",
+      );
+    return note;
+  }
+  function interactiveNote(id?: string) {
+    const note = noteOf(id);
+    if (note.kind !== "interactive" || !note.interactive)
+      throw new Error(`That note is a ${note.kind} note, not an interactive note.`);
     return note;
   }
   const setMarkdown = (id: string, change: (text: string) => string) =>
@@ -225,6 +239,18 @@ export function createToolHandler(deps: ToolDeps) {
           item.kind === "markdown"
             ? item.markdown.slice(offset, offset + 16000)
             : undefined,
+        source:
+          item.kind === "interactive"
+            ? (item.interactive?.source ?? "").slice(offset, offset + 16000)
+            : undefined,
+        permissions:
+          item.kind === "interactive"
+            ? item.interactive?.meta.permissions ?? []
+            : undefined,
+        assets:
+          item.kind === "interactive"
+            ? item.interactive?.assets ?? []
+            : undefined,
         selected: instance?.getAppState().selectedElementIds,
         elements:
           item.kind === "canvas"
@@ -260,9 +286,13 @@ export function createToolHandler(deps: ToolDeps) {
             ? item.markdown.length > offset + 16000
               ? offset + 16000
               : null
-            : elements.length > offset + 100
-              ? offset + 100
-              : null,
+            : item.kind === "interactive"
+              ? (item.interactive?.source.length ?? 0) > offset + 16000
+                ? offset + 16000
+                : null
+              : elements.length > offset + 100
+                ? offset + 100
+                : null,
       };
     },
 
@@ -407,8 +437,51 @@ export function createToolHandler(deps: ToolDeps) {
       return canvasTools.chart(await canvas(args.noteId), args);
     },
 
-    take_screenshot: async ({ noteId, ids, maxSize }) =>
-      canvasTools.screenshot(await canvas(noteId), ids, maxSize),
+    take_screenshot: async ({ noteId, ids, maxSize }) => {
+      const note = noteOf(noteId);
+      if (note.kind === "interactive") {
+        if (deps.activeId() !== note.id) app.open(note.id, undefined, true);
+        const started = Date.now();
+        let root: HTMLElement | null = null;
+        while (Date.now() - started < 3000) {
+          root = document.querySelector<HTMLElement>(
+            `[data-interactive-root="${CSS.escape(note.id)}"]`,
+          );
+          const diag = readDiagnostics(note.id);
+          if (
+            root &&
+            root.offsetWidth > 0 &&
+            root.offsetHeight > 0 &&
+            (diag.mountedAt || diag.compileError || diag.runtimeError)
+          ) {
+            break;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 60));
+        }
+        await new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve)),
+        );
+        if (!root || root.offsetWidth <= 0 || root.offsetHeight <= 0) {
+          throw new Error("The interactive note is not visible on screen.");
+        }
+        const rect = root.getBoundingClientRect();
+        const data = await itonox.interactive.capture({
+          x: rect.x,
+          y: rect.y,
+          width: rect.width,
+          height: rect.height,
+        });
+        const diag = readDiagnostics(note.id);
+        return {
+          __image: { data, mimeType: "image/png" },
+          width: Math.round(rect.width),
+          height: Math.round(rect.height),
+          ...(diag.compileError && { compileError: diag.compileError }),
+          ...(diag.runtimeError && { runtimeError: diag.runtimeError }),
+        };
+      }
+      return canvasTools.screenshot(await canvas(note.id), ids, maxSize);
+    },
 
     describe_canvas: async ({ noteId, offset }) =>
       canvasTools.describe(await canvas(noteId), offset),
@@ -672,6 +745,187 @@ export function createToolHandler(deps: ToolDeps) {
       }
       command.run();
       return { ran: command.label };
+    },
+
+    interactive_docs: ({ topic }) => itonox.interactive.docs(topic),
+
+    create_interactive_note: async ({
+      title,
+      source,
+      tags,
+      permissions,
+      description,
+      open = true,
+    }) => {
+      const created = newNote(
+        "interactive",
+        cleanTitle(title) || "Untitled interactive note",
+      );
+      const compiled = await compileSource(created.id, source);
+      if ("error" in compiled) {
+        return {
+          created: false,
+          error: compiled.error,
+          line: compiled.line,
+          column: compiled.column,
+        };
+      }
+      created.interactive = {
+        source,
+        meta: {
+          ...(permissions?.length && { permissions }),
+          ...(description?.trim() && { description: description.trim() }),
+        },
+      };
+      if (tags?.length) created.tags = parseTags(tags.join(","));
+      trustSource(created.id, source);
+      app.commit([created, ...notes()]);
+      if (open) app.open(created.id, undefined, true);
+      return { id: created.id, title: created.title, opened: open };
+    },
+
+    edit_interactive_note: async ({
+      noteId,
+      find,
+      replace,
+      all,
+      source,
+      permissions,
+      description,
+    }) => {
+      const note = interactiveNote(noteId);
+      const current = note.interactive!.source;
+      let nextSource = current;
+      if (source !== undefined) {
+        nextSource = source;
+      } else if (find !== undefined) {
+        if (replace === undefined)
+          throw new Error("Pass replace when using find.");
+        const parts = current.split(find);
+        if (parts.length === 1)
+          throw new Error("The text in find was not found in index.jsx.");
+        if (parts.length > 2 && !all)
+          throw new Error(
+            "The text in find matched more than once. Include more context or pass all: true.",
+          );
+        nextSource = all ? parts.join(replace) : current.replace(find, replace);
+      }
+      if (nextSource !== current) {
+        const compiled = await compileSource(note.id, nextSource);
+        if ("error" in compiled) {
+          return {
+            updated: false,
+            error: compiled.error,
+            line: compiled.line,
+            column: compiled.column,
+          };
+        }
+        trustSource(note.id, nextSource);
+      }
+      app.update(note.id, (item) => {
+        const prev = item.interactive!;
+        const meta = { ...prev.meta };
+        if (permissions !== undefined) {
+          if (permissions.length) meta.permissions = permissions;
+          else delete meta.permissions;
+        }
+        if (description !== undefined) {
+          const trimmed = description.trim();
+          if (trimmed) meta.description = trimmed;
+          else delete meta.description;
+        }
+        return {
+          ...item,
+          updated: Date.now(),
+          interactive: { ...prev, source: nextSource, meta },
+        };
+      });
+      return { updated: true, id: note.id, title: note.title };
+    },
+
+    read_interactive_note: ({ noteId }) => {
+      const note = interactiveNote(noteId);
+      const diag = readDiagnostics(note.id);
+      return {
+        id: note.id,
+        title: note.title,
+        tags: note.tags ?? [],
+        source: note.interactive!.source,
+        meta: note.interactive!.meta,
+        assets: note.interactive!.assets ?? [],
+        state: note.interactive!.state ?? {},
+        diagnostics: diag,
+      };
+    },
+
+    write_interactive_asset: async ({
+      noteId,
+      name,
+      content,
+      encoding = "utf8",
+    }) => {
+      const note = interactiveNote(noteId);
+      let data: Uint8Array;
+      if (encoding === "base64") {
+        const binary = atob(content);
+        data = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) data[i] = binary.charCodeAt(i);
+      } else {
+        data = new TextEncoder().encode(content);
+      }
+      const assets = await itonox.interactive.writeAsset(note.id, name, data);
+      app.update(note.id, (item) =>
+        item.interactive
+          ? {
+              ...item,
+              updated: Date.now(),
+              interactive: { ...item.interactive, assets },
+            }
+          : item,
+      );
+      return { written: name, assets };
+    },
+
+    remove_interactive_asset: async ({ noteId, name }) => {
+      const note = interactiveNote(noteId);
+      const assets = await itonox.interactive.removeAsset(note.id, name);
+      app.update(note.id, (item) =>
+        item.interactive
+          ? {
+              ...item,
+              updated: Date.now(),
+              interactive: { ...item.interactive, assets },
+            }
+          : item,
+      );
+      return { removed: name, assets };
+    },
+
+    embed_interactive_note: async ({
+      interactiveNoteId,
+      canvasNoteId,
+      x,
+      y,
+      width,
+      height,
+    }) => {
+      const interactive = interactiveNote(interactiveNoteId);
+      const targetCanvas = noteOf(canvasNoteId);
+      if (targetCanvas.kind !== "canvas")
+        throw new Error("The target note is not a canvas.");
+      const api = await deps.waitForCanvas(targetCanvas.id);
+      const element = insertInteractiveEmbed(api, interactive.id, {
+        x,
+        y,
+        width,
+        height,
+      });
+      return {
+        elementId: element.id,
+        canvasNoteId: targetCanvas.id,
+        interactiveNoteId: interactive.id,
+        title: interactive.title,
+      };
     },
   };
 

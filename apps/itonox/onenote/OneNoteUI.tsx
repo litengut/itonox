@@ -1,4 +1,5 @@
 /** @jsxImportSource @solidjs/web */
+import { itonox } from "../src/app/bridge";
 import { diffSceneForOneNote } from "@itonox/onenote";
 import { Checkbox, CheckboxIndicator } from "@ui-sdk/solid/checkbox";
 import {
@@ -201,7 +202,7 @@ export function OneNoteConflictBanner(props: { note: Note }) {
         scene.elements,
         scene.files,
         (els, files) => renderFallbackElementPng(els, files, scene.background),
-        (req) => window.itonox.oneNote.pushSection(req),
+        (req) => itonox.oneNote.pushSection(req),
       );
       app.commit(
         app
@@ -322,7 +323,7 @@ export function OneNoteSyncFooter() {
   createEffect(
     () => app.oneNoteSyncVersion(),
     () => {
-      void window.itonox.oneNote
+      void itonox.oneNote
         .getState()
         .then((loaded) => setState(loaded))
         .catch(() => {});
@@ -341,7 +342,7 @@ export function OneNoteSyncFooter() {
 
   async function runSyncAll() {
     if (busyLabel()) return;
-    const latest = await window.itonox.oneNote.getState().catch(() => state());
+    const latest = await itonox.oneNote.getState().catch(() => state());
     if (!latest?.signedInRead || !latest.selectedNotebookIds.length) {
       openSettings();
       return;
@@ -617,7 +618,7 @@ export function SettingsPage() {
   }
 
   onSettled(() => {
-    const off = window.itonox.oneNote.onDeviceCode((status) => setDeviceCode(status));
+    const off = itonox.oneNote.onDeviceCode((status) => setDeviceCode(status));
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !busy() && !event.defaultPrevented) {
         if (document.querySelector('[data-slot="dialog-content"], [data-slot="popover-content"]'))
@@ -627,7 +628,7 @@ export function SettingsPage() {
       }
     };
     window.addEventListener("keydown", onKeyDown);
-    void window.itonox.oneNote
+    void itonox.oneNote
       .getState()
       .then((loaded) => {
         setState(loaded);
@@ -651,11 +652,11 @@ export function SettingsPage() {
         ? "Waiting for Microsoft sign-in (Read)…"
         : "Waiting for Microsoft sign-in (Write)…",
       async () => {
-        const next = await window.itonox.oneNote.signIn(resource);
+        const next = await itonox.oneNote.signIn(resource);
         setState(next);
         app.bumpOneNoteSync();
         if (resource === "read" && !next.notebooks.length) {
-          const discovered = await window.itonox.oneNote.discoverNotebooks();
+          const discovered = await itonox.oneNote.discoverNotebooks();
           setState(discovered.state);
           if (discovered.errors.length) setError(discovered.errors[0]!);
         }
@@ -665,7 +666,7 @@ export function SettingsPage() {
 
   async function discover() {
     await runAction("Discovering SharePoint notebooks…", async () => {
-      const discovered = await window.itonox.oneNote.discoverNotebooks();
+      const discovered = await itonox.oneNote.discoverNotebooks();
       setState(discovered.state);
       if (discovered.errors.length) setError(discovered.errors[0]!);
     });
@@ -677,13 +678,13 @@ export function SettingsPage() {
     const selected = current.selectedNotebookIds.includes(id)
       ? current.selectedNotebookIds.filter((item) => item !== id)
       : [...current.selectedNotebookIds, id];
-    setState(await window.itonox.oneNote.selectNotebooks(selected));
+    setState(await itonox.oneNote.selectNotebooks(selected));
   }
 
   async function saveConfig(event: SubmitEvent) {
     event.preventDefault();
     await runAction("Saving connection…", async () => {
-      const next = await window.itonox.oneNote.saveConfig(config());
+      const next = await itonox.oneNote.saveConfig(config());
       setState(next);
       setConfig(next.config);
       setShowConfig(false);
@@ -720,10 +721,10 @@ export function SettingsPage() {
         scene.elements,
         scene.files,
         (els, files) => renderFallbackElementPng(els, files, scene.background),
-        (req) => window.itonox.oneNote.pushSection(req),
+        (req) => itonox.oneNote.pushSection(req),
       );
       setPushResult(result);
-      setState(await window.itonox.oneNote.getState());
+      setState(await itonox.oneNote.getState());
       appendSyncLog("success", `Synced page to OneNote: ${result.name}`);
       app.setMessage(`Synced to OneNote: ${result.name}`);
       app.bumpOneNoteSync();
@@ -833,7 +834,7 @@ export function SettingsPage() {
                   disabled={!!busy()}
                   onClick={() =>
                     void runAction("Signing out…", async () => {
-                      setState(await window.itonox.oneNote.signOut());
+                      setState(await itonox.oneNote.signOut());
                       app.bumpOneNoteSync();
                     })
                   }
@@ -860,7 +861,7 @@ export function SettingsPage() {
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => window.itonox.oneNote.cancelSignIn()}
+                  onClick={() => itonox.oneNote.cancelSignIn()}
                 >
                   Cancel
                 </Button>
