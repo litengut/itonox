@@ -36,6 +36,11 @@ export interface OneNoteSyncContext {
     background: string;
   };
   onCommitNotes: (notes: Note[]) => void;
+  /**
+   * Shows a note changed by sync in the open canvas, so its next save does
+   * not overwrite the change; `linksOnly` copies just element customData.
+   */
+  onReloadCanvas?: (noteId: string, linksOnly?: boolean) => void;
   onStatusMessage: (message: string) => void;
   onSynced?: () => void;
 }
@@ -102,7 +107,10 @@ export function errorMessage(error: unknown): string {
   );
 }
 
-export function formatLastSync(lastSyncedAt?: number, now = Date.now()): string {
+export function formatLastSync(
+  lastSyncedAt?: number,
+  now = Date.now(),
+): string {
   if (!lastSyncedAt) return "Not synced yet";
   const seconds = Math.max(0, Math.floor((now - lastSyncedAt) / 1000));
   if (seconds < 45) return "Synced just now";
@@ -183,7 +191,9 @@ export async function uploadNoteToOneNoteSection(
     newTextBoxes.push(...plan.newTextBoxes);
     if (plan.fallbackElementIds.length) {
       const idSet = new Set(plan.fallbackElementIds);
-      const fallback = elements.filter((el) => !el.isDeleted && idSet.has(el.id));
+      const fallback = elements.filter(
+        (el) => !el.isDeleted && idSet.has(el.id),
+      );
       for (const unit of groupFallbackElements(fallback)) {
         const unitKey = `el-${unit.elements[0]!.id}`;
         const rendered = await renderFallbackElementPng(
@@ -322,11 +332,13 @@ export async function syncSingleNote(
   if (!changeCount) {
     const now = Date.now();
     ctx.onCommitNotes(
-      ctx.getLatestNotes().map((n) =>
-        n.id === note.id && n.oneNote
-          ? { ...n, oneNote: { ...n.oneNote, lastSyncedAt: now } }
-          : n,
-      ),
+      ctx
+        .getLatestNotes()
+        .map((n) =>
+          n.id === note.id && n.oneNote
+            ? { ...n, oneNote: { ...n.oneNote, lastSyncedAt: now } }
+            : n,
+        ),
     );
     const summary = `"${note.title}" is already up to date.`;
     appendSyncLog("info", summary);
@@ -360,6 +372,7 @@ export async function syncSingleNote(
         : n,
     ),
   );
+  ctx.onReloadCanvas?.(note.id, true);
   const nextState = await window.itonox.oneNote.getState();
   const summary = `Synced "${note.title}" (${diff.textEdits.length} edits, ${diff.newTextBoxes.length} boxes, ${diff.fallbackElementIds.length} drawings).`;
   appendSyncLog("success", summary);
@@ -418,6 +431,7 @@ export async function runFullOneNoteSync(
             : n,
         ),
       );
+      ctx.onReloadCanvas?.(ctx.activeNote.id, true);
       appendSyncLog(
         "success",
         `Uploaded ${pushedRes.name} (${diff.textEdits.length} edits, ${diff.newTextBoxes.length} boxes, ${diff.fallbackElementIds.length} drawings)`,
@@ -439,25 +453,37 @@ export async function runFullOneNoteSync(
 
   for (let i = 0; i < listed.sections.length; i++) {
     const meta = listed.sections[i]!;
-    onProgress(`Syncing ${i + 1}/${listed.sections.length}: ${meta.sectionName}…`);
+    onProgress(
+      `Syncing ${i + 1}/${listed.sections.length}: ${meta.sectionName}…`,
+    );
     try {
       const downloaded = await window.itonox.oneNote.downloadSection(meta);
       if (downloaded.status === "unchanged") {
         skipped++;
         continue;
       }
-      const merged = await mergeDownloadedSection(
-        ctx.getLatestNotes(),
-        downloaded.section,
-      );
+      const before = ctx.getLatestNotes();
+      const merged = await mergeDownloadedSection(before, downloaded.section);
       ctx.onCommitNotes(merged.notes);
+      const activeId = ctx.activeNote?.id;
+      if (
+        activeId &&
+        merged.notes.find((n) => n.id === activeId) !==
+          before.find((n) => n.id === activeId)
+      ) {
+        ctx.onReloadCanvas?.(activeId);
+      }
       imported += merged.imported;
       updated += merged.updated;
       conflicts += merged.conflicts;
       if (merged.imported || merged.updated || merged.conflicts) {
         appendSyncLog(
           "info",
-          `${meta.notebookName} / ${meta.sectionName}: ${merged.imported} new, ${merged.updated} updated${merged.conflicts ? `, ${merged.conflicts} conflicts` : ""}`,
+          `${meta.notebookName} / ${meta.sectionName}: ${
+            merged.imported
+          } new, ${merged.updated} updated${
+            merged.conflicts ? `, ${merged.conflicts} conflicts` : ""
+          }`,
         );
       }
       if (downloaded.section.eTag) {

@@ -32,6 +32,11 @@ export interface OneNoteVisual extends OneNotePlacement {
   mimeType: string;
   dataURL: string;
   link?: string | null;
+  /**
+   * Key of the Excalidraw drawing this image was rendered from, when Itonox
+   * uploaded it (the image's source path is `itonox:<key>`).
+   */
+  itonoxKey?: string;
   /** Paragraphs formerly imported as separate text elements. */
   textIds?: string[];
 }

@@ -63,8 +63,7 @@ export function replaceOneNoteTags(
  */
 export function ensureOneNoteTag(notes: Note[]): Note[] {
   return notes.map((note) =>
-    !note.oneNote ||
-    note.tags?.some((tag) => tag.toLowerCase() === "onenote")
+    !note.oneNote || note.tags?.some((tag) => tag.toLowerCase() === "onenote")
       ? note
       : { ...note, tags: [...(note.tags ?? []), "onenote"] },
   );
@@ -120,37 +119,58 @@ export function reconcilePulledCanvas(
     }
   }
 
-  if (!localByImageId.size) {
+  const localByKey = localDrawingsByKey(existingElements);
+  if (!localByImageId.size && !localByKey.size) {
     return { elements: [...pulledElements], files: { ...pulledFiles } };
   }
 
   const nextElements: ExcalidrawElement[] = [];
   const nextFiles: BinaryFiles = { ...pulledFiles };
   const replacedIds = new Set<string>();
+  const usedLocalIds = new Set<string>();
 
   for (const pulled of pulledElements) {
     const pulledMeta = (
-      pulled.customData as { oneNote?: { objectId?: string } } | undefined
+      pulled.customData as
+        | {
+            oneNote?: {
+              objectId?: string;
+              pageId?: string;
+              itonoxKey?: string;
+            };
+          }
+        | undefined
     )?.oneNote;
-    const imgObjId =
-      pulled.type === "image" ? pulledMeta?.objectId : undefined;
-    const locals = imgObjId ? localByImageId.get(imgObjId) : undefined;
+    const imgObjId = pulled.type === "image" ? pulledMeta?.objectId : undefined;
+    const key = pulled.type === "image" ? pulledMeta?.itonoxKey : undefined;
+    // Stamped elements first; otherwise the drawing named by the image's
+    // `itonox:<key>` source path, for drawings that lost their stamps.
+    const locals = (
+      (imgObjId && localByImageId.get(imgObjId)) ||
+      (key && localByKey.get(key)) ||
+      undefined
+    )?.filter((el) => !usedLocalIds.has(el.id));
 
-    if (locals && imgObjId && !replacedIds.has(imgObjId)) {
+    if (locals?.length && imgObjId && !replacedIds.has(imgObjId)) {
       replacedIds.add(imgObjId);
       if ("fileId" in pulled && pulled.fileId) {
         delete nextFiles[pulled.fileId];
       }
       for (const local of locals) {
-        const lm = (
-          local.customData as {
-            oneNote?: {
-              syncedImageX?: number;
-              syncedImageY?: number;
-              [k: string]: unknown;
-            };
-          }
-        ).oneNote!;
+        usedLocalIds.add(local.id);
+        const lm =
+          (
+            local.customData as
+              | {
+                  oneNote?: {
+                    syncedImageX?: number;
+                    syncedImageY?: number;
+                    unitKey?: string;
+                    [k: string]: unknown;
+                  };
+                }
+              | undefined
+          )?.oneNote ?? {};
         const dx =
           typeof lm.syncedImageX === "number"
             ? Math.round(pulled.x - lm.syncedImageX)
@@ -161,7 +181,11 @@ export function reconcilePulledCanvas(
             : 0;
         const moved = Math.abs(dx) > 1 || Math.abs(dy) > 1;
         const shifted = moved
-          ? ({ ...local, x: local.x + dx, y: local.y + dy } as ExcalidrawElement)
+          ? ({
+              ...local,
+              x: local.x + dx,
+              y: local.y + dy,
+            } as ExcalidrawElement)
           : local;
         const updated = {
           ...shifted,
@@ -169,6 +193,9 @@ export function reconcilePulledCanvas(
             ...shifted.customData,
             oneNote: {
               ...lm,
+              ...(pulledMeta?.pageId ? { pageId: pulledMeta.pageId } : {}),
+              objectId: imgObjId,
+              unitKey: lm.unitKey ?? key,
               syncedImageX: Math.round(pulled.x),
               syncedImageY: Math.round(pulled.y),
               syncedSig: elementSyncSignature(shifted),
@@ -176,11 +203,7 @@ export function reconcilePulledCanvas(
           },
         } as ExcalidrawElement;
         nextElements.push(updated);
-        if (
-          "fileId" in local &&
-          local.fileId &&
-          existingFiles[local.fileId]
-        ) {
+        if ("fileId" in local && local.fileId && existingFiles[local.fileId]) {
           nextFiles[local.fileId] = existingFiles[local.fileId]!;
         }
       }
@@ -191,6 +214,34 @@ export function reconcilePulledCanvas(
   }
 
   return { elements: nextElements, files: nextFiles };
+}
+
+/**
+ * Local drawings by the keys Itonox gives the images it uploads: `el-<first
+ * element id>` for a new page, `el-<hash of the element ids>` (or the stamped
+ * `unitKey`) for later pushes. Text and images that came from OneNote are left
+ * out, since they were never uploaded as drawings.
+ */
+function localDrawingsByKey(elements: readonly ExcalidrawElement[]) {
+  const drawings = elements.filter((el) => {
+    if (el.isDeleted) return false;
+    const meta = (
+      el.customData as { oneNote?: { unitKey?: string } } | undefined
+    )?.oneNote;
+    return !meta || !!meta.unitKey;
+  });
+  const byKey = new Map<string, ExcalidrawElement[]>();
+  for (const unit of groupFallbackElements(drawings)) {
+    byKey.set(`el-${hashIds(unit.elements.map((el) => el.id))}`, unit.elements);
+    for (const el of unit.elements) {
+      byKey.set(`el-${el.id}`, unit.elements);
+      const unitKey = (
+        el.customData as { oneNote?: { unitKey?: string } } | undefined
+      )?.oneNote?.unitKey;
+      if (unitKey) byKey.set(unitKey, unit.elements);
+    }
+  }
+  return byKey;
 }
 
 /**
@@ -557,7 +608,7 @@ export async function svgToHighDpiPng(
   }
 }
 
-function hashIds(ids: string[]): string {
+export function hashIds(ids: string[]): string {
   let h = 2166136261;
   for (const ch of ids.join(",")) {
     h = Math.imul(h ^ ch.codePointAt(0)!, 16777619);

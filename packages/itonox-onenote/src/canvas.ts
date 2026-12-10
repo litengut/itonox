@@ -295,7 +295,13 @@ export async function pageToCanvas(
       continue;
     if (visual.warning) warnings.push(visual.warning);
     if (
-      addImage(visual, { oneNote: { pageId: page.id, objectId: visual.id } })
+      addImage(visual, {
+        oneNote: {
+          pageId: page.id,
+          objectId: visual.id,
+          ...(visual.itonoxKey ? { itonoxKey: visual.itonoxKey } : {}),
+        },
+      })
     ) {
       for (const textId of visual.textIds ?? []) representedText.add(textId);
     }

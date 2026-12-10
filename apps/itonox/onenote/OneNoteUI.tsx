@@ -8,11 +8,7 @@ import {
 } from "@ui-sdk/solid/collapsible";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { Input } from "@ui-sdk/solid/input";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "../src/ui/Popover";
+import { Popover, PopoverContent, PopoverTrigger } from "../src/ui/Popover";
 import {
   SegmentedControl,
   SegmentedControlIndicator,
@@ -36,7 +32,14 @@ import {
   TriangleAlert,
   X,
 } from "lucide";
-import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  onSettled,
+  Show,
+} from "solid-js";
 import { useApp } from "../src/app/context";
 import type { Appearance, SidebarCollapsedStyle } from "../src/app/types";
 import type { Note } from "../src/notes";
@@ -94,6 +97,7 @@ function useSyncContext() {
     activeNote: app.activeNote(),
     getActiveScene: app.getActiveScene,
     onCommitNotes: app.commit,
+    onReloadCanvas: app.reloadCanvas,
     onStatusMessage: app.setMessage,
     onSynced: app.bumpOneNoteSync,
   });
@@ -114,14 +118,16 @@ export function OneNoteConflictBanner(props: { note: Note }) {
             n.id !== note.id &&
             !n.tags?.includes("onenote-conflict") &&
             (n.id === note.oneNote?.conflictOf ||
-              (note.oneNote?.pageId && n.oneNote?.pageId === note.oneNote.pageId)),
+              (note.oneNote?.pageId &&
+                n.oneNote?.pageId === note.oneNote.pageId)),
         )
       : notes.find(
           (n) =>
             n.id !== note.id &&
             n.tags?.includes("onenote-conflict") &&
             (n.oneNote?.conflictOf === note.id ||
-              (note.oneNote?.pageId && n.oneNote?.pageId === note.oneNote.pageId)),
+              (note.oneNote?.pageId &&
+                n.oneNote?.pageId === note.oneNote.pageId)),
         );
     if (!isConflictCopy && !counterpart) return undefined;
     const localNote = isConflictCopy ? counterpart : note;
@@ -144,8 +150,13 @@ export function OneNoteConflictBanner(props: { note: Note }) {
     const remoteNote = v?.remoteNote;
     if (!v || !remoteNote) return;
     const notes = app.latestNotes();
-    const cleanTitle = remoteNote.title.replace(/\s*\(OneNote conflict\)$/i, "");
-    const cleanTags = (remoteNote.tags ?? []).filter((t) => t !== "onenote-conflict");
+    const cleanTitle = remoteNote.title.replace(
+      /\s*\(OneNote conflict\)$/i,
+      "",
+    );
+    const cleanTags = (remoteNote.tags ?? []).filter(
+      (t) => t !== "onenote-conflict",
+    );
     const cleanLink = remoteNote.oneNote
       ? {
           ...remoteNote.oneNote,
@@ -183,8 +194,13 @@ export function OneNoteConflictBanner(props: { note: Note }) {
         ),
       );
     }
-    appendSyncLog("success", `Resolved conflict for "${cleanTitle}" (kept OneNote version).`);
-    app.setMessage(`Resolved conflict: using OneNote version of "${cleanTitle}".`);
+    appendSyncLog(
+      "success",
+      `Resolved conflict for "${cleanTitle}" (kept OneNote version).`,
+    );
+    app.setMessage(
+      `Resolved conflict: using OneNote version of "${cleanTitle}".`,
+    );
     app.bumpOneNoteSync();
   }
 
@@ -197,7 +213,11 @@ export function OneNoteConflictBanner(props: { note: Note }) {
       const scene =
         props.note.id === localNote.id
           ? app.getActiveScene()
-          : { elements: localNote.elements, files: localNote.files, background: "#ffffff" };
+          : {
+              elements: localNote.elements,
+              files: localNote.files,
+              background: "#ffffff",
+            };
       const pushed = await pushNoteToOneNote(
         localNote,
         scene.elements,
@@ -229,7 +249,9 @@ export function OneNoteConflictBanner(props: { note: Note }) {
         "success",
         `Resolved conflict for "${localNote.title}" (kept local version & overwrote OneNote).`,
       );
-      app.setMessage(`Resolved conflict: kept local "${localNote.title}" and updated OneNote.`);
+      app.setMessage(
+        `Resolved conflict: kept local "${localNote.title}" and updated OneNote.`,
+      );
       app.bumpOneNoteSync();
     } catch (err) {
       const msg = errorMessage(err);
@@ -256,7 +278,10 @@ export function OneNoteConflictBanner(props: { note: Note }) {
           : n,
       ),
     );
-    appendSyncLog("info", `Kept both versions of "${v.localNote?.title ?? remoteNote.title}".`);
+    appendSyncLog(
+      "info",
+      `Kept both versions of "${v.localNote?.title ?? remoteNote.title}".`,
+    );
     app.setMessage("Kept both notes as separate copies.");
     app.bumpOneNoteSync();
   }
@@ -282,8 +307,14 @@ export function OneNoteConflictBanner(props: { note: Note }) {
           <div class="flex flex-wrap gap-1.5">
             <Show when={v().counterpart}>
               {(other) => (
-                <Button size="xs" disabled={busy()} onClick={() => open(other().id)}>
-                  {v().isConflictCopy ? "View local version" : "View OneNote version"}
+                <Button
+                  size="xs"
+                  disabled={busy()}
+                  onClick={() => open(other().id)}
+                >
+                  {v().isConflictCopy
+                    ? "View local version"
+                    : "View OneNote version"}
                 </Button>
               )}
             </Show>
@@ -298,7 +329,12 @@ export function OneNoteConflictBanner(props: { note: Note }) {
               </Button>
             </Show>
             <Show when={v().remoteNote}>
-              <Button size="xs" variant="outline" disabled={busy()} onClick={useRemoteVersion}>
+              <Button
+                size="xs"
+                variant="outline"
+                disabled={busy()}
+                onClick={useRemoteVersion}
+              >
                 Use OneNote version
               </Button>
               <Button size="xs" disabled={busy()} onClick={keepBoth}>
@@ -350,7 +386,9 @@ export function OneNoteSyncFooter() {
     }
     setBusyLabel("Syncing all…");
     try {
-      const res = await runFullOneNoteSync(context(), (label) => setBusyLabel(label));
+      const res = await runFullOneNoteSync(context(), (label) =>
+        setBusyLabel(label),
+      );
       if (res.state) setState(res.state);
       setNow(Date.now());
       if (res.firstError) app.setMessage(res.firstError);
@@ -368,7 +406,9 @@ export function OneNoteSyncFooter() {
     if (busyLabel() || !note?.oneNote) return;
     setBusyLabel(`Syncing "${note.title}"…`);
     try {
-      const res = await syncSingleNote(context(), (label) => setBusyLabel(label));
+      const res = await syncSingleNote(context(), (label) =>
+        setBusyLabel(label),
+      );
       if (res.state) setState(res.state);
       setNow(Date.now());
     } catch (err) {
@@ -426,20 +466,25 @@ export function OneNoteSyncFooter() {
   const mode = (): "onenote" | "git" => {
     const note = app.activeNote();
     if (note) return note.oneNote ? "onenote" : "git";
-    return state()?.signedInRead || !app.gitStatus()?.remote ? "onenote" : "git";
+    return state()?.signedInRead || !app.gitStatus()?.remote
+      ? "onenote"
+      : "git";
   };
   const git = () => app.gitStatus();
-  const gitLastSync = () => formatLastSync(git()?.lastSyncedAt ?? undefined, now());
+  const gitLastSync = () =>
+    formatLastSync(git()?.lastSyncedAt ?? undefined, now());
   const gitNoteUnsynced = () => {
     const note = app.activeNote();
     return !!note && !!git()?.remote && !!git()?.pendingIds.includes(note.id);
   };
   const gitUnsynced = () =>
-    !!git()?.remote && (app.activeNote() ? gitNoteUnsynced() : !!git()?.pending);
+    !!git()?.remote &&
+    (app.activeNote() ? gitNoteUnsynced() : !!git()?.pending);
   const gitLabel = () => {
     if (app.syncing()) return "Syncing with Git…";
     const status = git();
-    if (!status?.remote) return app.activeNote() ? "Local note" : "Git not set up";
+    if (!status?.remote)
+      return app.activeNote() ? "Local note" : "Git not set up";
     if (status.lastError) return "Git sync failed";
     if (app.activeNote())
       return gitNoteUnsynced() ? `Unsynced · ${gitLastSync()}` : gitLastSync();
@@ -453,7 +498,9 @@ export function OneNoteSyncFooter() {
     if (status.lastError) return `Git sync failed: ${status.lastError}`;
     const note = app.activeNote();
     const subject = note ? `"${note.title || "Untitled"}"` : "Notes";
-    return `${gitUnsynced() ? "Unsynced changes · " : ""}${subject} · Git ${status.branch} · ${gitLastSync()}`;
+    return `${gitUnsynced() ? "Unsynced changes · " : ""}${subject} · Git ${
+      status.branch
+    } · ${gitLastSync()}`;
   };
   const busy = () => (mode() === "git" ? app.syncing() : !!busyLabel());
   const unsynced = () => (mode() === "git" ? gitUnsynced() : hasUnsynced());
@@ -471,7 +518,10 @@ export function OneNoteSyncFooter() {
   };
 
   return (
-    <div class="flex flex-none items-center gap-1 px-2 py-1.5 text-fg" aria-label="Sync status">
+    <div
+      class="flex flex-none items-center gap-1 px-2 py-1.5 text-fg"
+      aria-label="Sync status"
+    >
       <Popover open={logOpen()} onOpenChange={(open) => setLogOpen(open)}>
         <PopoverTrigger
           class="flex h-7 min-w-0 flex-1 basis-0 cursor-default items-center gap-2 rounded-sm bg-transparent px-2 text-left text-xs text-fg-muted hover:bg-hover hover:text-fg data-open:bg-hover data-open:text-fg"
@@ -479,12 +529,20 @@ export function OneNoteSyncFooter() {
             mode() === "git"
               ? gitTitle()
               : activeOneNote()
-                ? `${hasUnsynced() ? "Unsynced changes in " : ""}"${app.activeNote()!.title}" · OneNote · ${formatLastSync(activeOneNote()!.lastSyncedAt, now())}`
-                : "OneNote · Show sync log"
+              ? `${hasUnsynced() ? "Unsynced changes in " : ""}"${
+                  app.activeNote()!.title
+                }" · OneNote · ${formatLastSync(
+                  activeOneNote()!.lastSyncedAt,
+                  now(),
+                )}`
+              : "OneNote · Show sync log"
           }
         >
           <Show
-            when={(unsynced() || (mode() === "git" && !!git()?.lastError)) && !busy()}
+            when={
+              (unsynced() || (mode() === "git" && !!git()?.lastError)) &&
+              !busy()
+            }
             fallback={
               <Icon
                 icon={busy() ? RefreshCw : mode() === "git" ? GitBranch : Cloud}
@@ -496,14 +554,21 @@ export function OneNoteSyncFooter() {
             <span
               class={cn(
                 "size-2 flex-none rounded-full",
-                mode() === "git" && git()?.lastError ? "bg-danger" : "bg-warning",
+                mode() === "git" && git()?.lastError
+                  ? "bg-danger"
+                  : "bg-warning",
               )}
               aria-hidden="true"
             />
           </Show>
           <span class="min-w-0 truncate">{label()}</span>
         </PopoverTrigger>
-        <PopoverContent class="flex w-[300px] flex-col overflow-hidden p-0" side="top" align="start" sideOffset={8}>
+        <PopoverContent
+          class="flex w-[300px] flex-col overflow-hidden p-0"
+          side="top"
+          align="start"
+          sideOffset={8}
+        >
           <div class="flex items-center justify-between pt-2 pr-2.5 pb-1 pl-3 text-xs font-semibold">
             <span>Sync</span>
             <Show when={syncLog().length > 0}>
@@ -517,9 +582,15 @@ export function OneNoteSyncFooter() {
               <div class="flex items-center justify-between gap-2 rounded-sm bg-field px-2 py-1.5">
                 <div class="min-w-0">
                   <div class="flex min-w-0 items-center gap-1.5 font-medium">
-                    <Icon icon={GitBranch} size={11} class="flex-none opacity-75" />
+                    <Icon
+                      icon={GitBranch}
+                      size={11}
+                      class="flex-none opacity-75"
+                    />
                     <span class="truncate">
-                      {app.activeNote() ? app.activeNote()!.title || "Untitled" : "Git sync"}
+                      {app.activeNote()
+                        ? app.activeNote()!.title || "Untitled"
+                        : "Git sync"}
                     </span>
                   </div>
                   <div class="m-0 text-[11px] text-fg-muted">
@@ -569,19 +640,27 @@ export function OneNoteSyncFooter() {
                       void app.syncNotes();
                     }}
                   >
-                    <Icon icon={RefreshCw} size={11} class={app.syncing() ? spin : ""} />
+                    <Icon
+                      icon={RefreshCw}
+                      size={11}
+                      class={app.syncing() ? spin : ""}
+                    />
                     Sync Git
                   </Button>
                 </Show>
               </div>
               <Show when={git()?.lastError}>
-                <p class="m-0 px-1 text-[11px] break-words text-danger">{git()!.lastError}</p>
+                <p class="m-0 px-1 text-[11px] break-words text-danger">
+                  {git()!.lastError}
+                </p>
               </Show>
             </Show>
             <Show when={app.activeNote()?.oneNote}>
               <div class="flex items-center justify-between gap-2 rounded-sm bg-field px-2 py-1.5">
                 <div class="min-w-0">
-                  <div class="min-w-0 truncate font-medium">{app.activeNote()!.title}</div>
+                  <div class="min-w-0 truncate font-medium">
+                    {app.activeNote()!.title}
+                  </div>
                   <div class="m-0 text-[11px] text-fg-muted">
                     <Show when={hasUnsynced()}>
                       <span class="text-warning">Unsynced changes · </span>
@@ -595,7 +674,11 @@ export function OneNoteSyncFooter() {
                   disabled={!!busyLabel() || !state()?.signedInWrite}
                   onClick={() => void runSyncCurrentNote()}
                 >
-                  <Icon icon={RefreshCw} size={11} class={busyLabel() ? spin : ""} />
+                  <Icon
+                    icon={RefreshCw}
+                    size={11}
+                    class={busyLabel() ? spin : ""}
+                  />
                   Sync this note
                 </Button>
               </div>
@@ -607,10 +690,16 @@ export function OneNoteSyncFooter() {
               onClick={() => void runSyncAll()}
             >
               <span class="inline-flex items-center gap-2">
-                <Icon icon={RefreshCw} size={11} class={busyLabel() ? spin : ""} />
+                <Icon
+                  icon={RefreshCw}
+                  size={11}
+                  class={busyLabel() ? spin : ""}
+                />
                 {mode() === "git" ? "Sync OneNote" : "Sync everything"}
               </span>
-              <span class="m-0 text-[11px] text-fg-muted">{formatLastSync(state()?.lastSyncedAt, now())}</span>
+              <span class="m-0 text-[11px] text-fg-muted">
+                {formatLastSync(state()?.lastSyncedAt, now())}
+              </span>
             </Button>
           </div>
           <div class="max-h-[220px] overflow-y-auto p-1.5">
@@ -629,7 +718,11 @@ export function OneNoteSyncFooter() {
                     fallback={
                       <>
                         <p>OneNote sync isn’t connected yet.</p>
-                        <Button size="xs" variant="outline" onClick={openSettings}>
+                        <Button
+                          size="xs"
+                          variant="outline"
+                          onClick={openSettings}
+                        >
                           Open settings
                         </Button>
                       </>
@@ -644,10 +737,18 @@ export function OneNoteSyncFooter() {
                 <For each={syncLog()} keyed={(entry) => entry.id}>
                   {(entry) => (
                     <li class="flex gap-2 rounded-sm px-1.5 py-[5px] text-[11.5px] leading-[1.35] hover:bg-hover">
-                      <span class={cn("mt-[5px] size-1.5 flex-none rounded-full", dotColor[entry().level])} aria-hidden="true" />
+                      <span
+                        class={cn(
+                          "mt-[5px] size-1.5 flex-none rounded-full",
+                          dotColor[entry().level],
+                        )}
+                        aria-hidden="true"
+                      />
                       <div>
                         <p class="wrap-anywhere">{entry().message}</p>
-                        <span class="m-0 text-[11px] text-fg-muted">{formatLogTime(entry().at)}</span>
+                        <span class="m-0 text-[11px] text-fg-muted">
+                          {formatLogTime(entry().at)}
+                        </span>
                       </div>
                     </li>
                   )}
@@ -706,11 +807,15 @@ export function SettingsPage() {
   });
   const [showConfig, setShowConfig] = createSignal(false);
   const [hiddenDraft, setHiddenDraft] = createSignal("");
-  const [deviceCode, setDeviceCode] = createSignal<OneNoteSignInStatus | null>(null);
+  const [deviceCode, setDeviceCode] = createSignal<OneNoteSignInStatus | null>(
+    null,
+  );
   const [busy, setBusy] = createSignal<string | null>(null);
   const [error, setError] = createSignal("");
   const [summary, setSummary] = createSignal("");
-  const [pushResult, setPushResult] = createSignal<OneNotePushResult | null>(null);
+  const [pushResult, setPushResult] = createSignal<OneNotePushResult | null>(
+    null,
+  );
 
   async function runAction(label: string, fn: () => Promise<void>) {
     if (busy()) return;
@@ -728,7 +833,9 @@ export function SettingsPage() {
 
   async function syncNow() {
     await runAction("Syncing with OneNote…", async () => {
-      const res = await runFullOneNoteSync(context(), (label) => setBusy(label));
+      const res = await runFullOneNoteSync(context(), (label) =>
+        setBusy(label),
+      );
       if (res.state) setState(res.state);
       setSummary(res.summary);
       if (res.firstError) setError(res.firstError);
@@ -736,10 +843,16 @@ export function SettingsPage() {
   }
 
   onSettled(() => {
-    const off = window.itonox.oneNote.onDeviceCode((status) => setDeviceCode(status));
+    const off = window.itonox.oneNote.onDeviceCode((status) =>
+      setDeviceCode(status),
+    );
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !busy() && !event.defaultPrevented) {
-        if (document.querySelector('[data-slot="dialog-content"], [data-slot="popover-content"]'))
+        if (
+          document.querySelector(
+            '[data-slot="dialog-content"], [data-slot="popover-content"]',
+          )
+        )
           return;
         event.preventDefault();
         app.closeSettings();
@@ -752,9 +865,15 @@ export function SettingsPage() {
         setState(loaded);
         setConfig(loaded.config);
         setShowConfig(
-          !loaded.config.sharePointOrigin || !loaded.config.clientId || !loaded.config.tenant,
+          !loaded.config.sharePointOrigin ||
+            !loaded.config.clientId ||
+            !loaded.config.tenant,
         );
-        if (app.settingsAutoSync() && loaded.signedInRead && loaded.selectedNotebookIds.length)
+        if (
+          app.settingsAutoSync() &&
+          loaded.signedInRead &&
+          loaded.selectedNotebookIds.length
+        )
           void syncNow();
       })
       .catch((err) => setError(errorMessage(err)));
@@ -900,7 +1019,9 @@ export function SettingsPage() {
         : "Not synced yet",
     ];
     if (status.pending)
-      parts.push(`${status.pending} unsynced ${status.pending === 1 ? "note" : "notes"}`);
+      parts.push(
+        `${status.pending} unsynced ${status.pending === 1 ? "note" : "notes"}`,
+      );
     return parts.join(" · ");
   };
 
@@ -920,512 +1041,622 @@ export function SettingsPage() {
             </Button>
             <div>
               <h1 class="text-lg font-semibold tracking-[-0.01em]">Settings</h1>
-              <p class="m-0 text-xs text-surface-muted">Sync notebooks with OneNote or Git and customize the workspace.</p>
+              <p class="m-0 text-xs text-surface-muted">
+                Sync notebooks with OneNote or Git and customize the workspace.
+              </p>
             </div>
           </div>
           <Kbd>{shortcutLabel(".")}</Kbd>
         </header>
 
         <Show when={showSection("onenote")}>
-        <section class="overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border">
-          <div class="flex flex-wrap items-center justify-between gap-3 px-[18px] py-3.5">
-            <div class="flex items-center gap-3">
-              <div class="grid size-[34px] flex-none place-items-center rounded-md bg-accent-soft text-accent">
-                <Icon icon={Cloud} size={18} />
-              </div>
-              <div>
-                <div class="inline-flex items-center gap-2">
-                  <h2 class="text-[13.5px] font-semibold">OneNote sync</h2>
-                  <span class="inline-flex items-center gap-1.5 rounded-full bg-field-hover px-2 py-px text-[11px] text-surface-muted">
-                    <span
-                      class={cn("size-1.5 flex-none rounded-full", state()?.signedInRead ? "bg-success" : "bg-fg-faint")}
-                    />
-                    {state()?.signedInRead
-                      ? state()!.signedInWrite
-                        ? "Read & write"
-                        : "Read only"
-                      : "Signed out"}
-                  </span>
+          <section class="overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border">
+            <div class="flex flex-wrap items-center justify-between gap-3 px-[18px] py-3.5">
+              <div class="flex items-center gap-3">
+                <div class="grid size-[34px] flex-none place-items-center rounded-md bg-accent-soft text-accent">
+                  <Icon icon={Cloud} size={18} />
                 </div>
-                <p class="m-0 text-xs text-surface-muted">
-                  {formatLastSync(state()?.lastSyncedAt)} · Overwrites sections in place
-                </p>
-                <Show when={state()?.storageEncrypted === false}>
-                  <p class="text-[11px] text-warning">
-                    OS credential encryption is unavailable; sign-in lasts for this session only.
+                <div>
+                  <div class="inline-flex items-center gap-2">
+                    <h2 class="text-[13.5px] font-semibold">OneNote sync</h2>
+                    <span class="inline-flex items-center gap-1.5 rounded-full bg-field-hover px-2 py-px text-[11px] text-surface-muted">
+                      <span
+                        class={cn(
+                          "size-1.5 flex-none rounded-full",
+                          state()?.signedInRead ? "bg-success" : "bg-fg-faint",
+                        )}
+                      />
+                      {state()?.signedInRead
+                        ? state()!.signedInWrite
+                          ? "Read & write"
+                          : "Read only"
+                        : "Signed out"}
+                    </span>
+                  </div>
+                  <p class="m-0 text-xs text-surface-muted">
+                    {formatLastSync(state()?.lastSyncedAt)} · Overwrites
+                    sections in place
                   </p>
-                </Show>
+                  <Show when={state()?.storageEncrypted === false}>
+                    <p class="text-[11px] text-warning">
+                      OS credential encryption is unavailable; sign-in lasts for
+                      this session only.
+                    </p>
+                  </Show>
+                </div>
               </div>
-            </div>
-            <div class="inline-flex items-center gap-2">
-              <Show
-                when={state()?.signedInRead}
-                fallback={
+              <div class="inline-flex items-center gap-2">
+                <Show
+                  when={state()?.signedInRead}
+                  fallback={
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      disabled={!!busy() || !state()?.config.sharePointOrigin}
+                      onClick={() => void signIn("read")}
+                    >
+                      Sign in
+                    </Button>
+                  }
+                >
+                  <Show when={!state()?.signedInWrite}>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={!!busy()}
+                      onClick={() => void signIn("write")}
+                    >
+                      Enable write
+                    </Button>
+                  </Show>
                   <Button
                     variant="primary"
                     size="sm"
-                    disabled={!!busy() || !state()?.config.sharePointOrigin}
-                    onClick={() => void signIn("read")}
+                    disabled={!!busy() || !state()?.selectedNotebookIds.length}
+                    onClick={() => void syncNow()}
                   >
-                    Sign in
+                    <Icon
+                      icon={RefreshCw}
+                      size={13}
+                      class={busy() ? spin : ""}
+                    />
+                    Sync now
                   </Button>
-                }
-              >
-                <Show when={!state()?.signedInWrite}>
+                  <Button
+                    size="sm"
+                    disabled={!!busy()}
+                    onClick={() =>
+                      void runAction("Signing out…", async () => {
+                        setState(await window.itonox.oneNote.signOut());
+                        app.bumpOneNoteSync();
+                      })
+                    }
+                  >
+                    Sign out
+                  </Button>
+                </Show>
+              </div>
+            </div>
+
+            <Show when={deviceCode()}>
+              {(code) => (
+                <div class="border-t border-separator px-[18px] py-3 flex flex-wrap items-center justify-between gap-3 bg-field">
+                  <div>
+                    <p class="m-0 text-xs text-surface-muted">
+                      Open{" "}
+                      <a
+                        href={code().verificationUri}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {code().verificationUri}
+                      </a>{" "}
+                      and enter this code:
+                    </p>
+                    <p class="mt-1 font-mono text-xl leading-[1.2] font-semibold tracking-[0.16em] select-text">
+                      {code().code}
+                    </p>
+                  </div>
                   <Button
                     variant="outline"
                     size="sm"
-                    disabled={!!busy()}
-                    onClick={() => void signIn("write")}
+                    onClick={() => window.itonox.oneNote.cancelSignIn()}
                   >
-                    Enable write
-                  </Button>
-                </Show>
-                <Button
-                  variant="primary"
-                  size="sm"
-                  disabled={!!busy() || !state()?.selectedNotebookIds.length}
-                  onClick={() => void syncNow()}
-                >
-                  <Icon icon={RefreshCw} size={13} class={busy() ? spin : ""} />
-                  Sync now
-                </Button>
-                <Button
-                  size="sm"
-                  disabled={!!busy()}
-                  onClick={() =>
-                    void runAction("Signing out…", async () => {
-                      setState(await window.itonox.oneNote.signOut());
-                      app.bumpOneNoteSync();
-                    })
-                  }
-                >
-                  Sign out
-                </Button>
-              </Show>
-            </div>
-          </div>
-
-          <Show when={deviceCode()}>
-            {(code) => (
-              <div class="border-t border-separator px-[18px] py-3 flex flex-wrap items-center justify-between gap-3 bg-field">
-                <div>
-                  <p class="m-0 text-xs text-surface-muted">
-                    Open{" "}
-                    <a href={code().verificationUri} target="_blank" rel="noreferrer">
-                      {code().verificationUri}
-                    </a>{" "}
-                    and enter this code:
-                  </p>
-                  <p class="mt-1 font-mono text-xl leading-[1.2] font-semibold tracking-[0.16em] select-text">{code().code}</p>
-                </div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => window.itonox.oneNote.cancelSignIn()}
-                >
-                  Cancel
-                </Button>
-              </div>
-            )}
-          </Show>
-
-          <Collapsible open={showConfig()} onOpenChange={(open) => setShowConfig(open)}>
-            <CollapsibleTrigger class="group/collapse box-border flex w-full cursor-default items-center justify-between border-t border-separator bg-transparent px-[18px] py-[11px] text-xs font-medium text-surface-muted hover:bg-hover hover:text-surface-fg">
-              <span>SharePoint connection</span>
-              <span class="inline-flex items-center gap-2 text-xs text-surface-muted">
-                <Show when={state()?.config.sharePointOrigin && !showConfig()}>
-                  <span>{state()!.config.sharePointOrigin.replace(/^https?:\/\//, "")}</span>
-                </Show>
-                <Icon icon={ChevronRight} size={14} class="transition-[rotate] duration-160 ease-out group-data-open/collapse:rotate-90" />
-              </span>
-            </CollapsibleTrigger>
-            <CollapsiblePanel class="h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-200 ease-out data-starting-style:h-0 data-ending-style:h-0">
-              <form class="flex flex-col gap-3 border-t border-separator bg-field px-[18px] py-3.5" onSubmit={(event) => void saveConfig(event)}>
-                <Field class={fieldClass}>
-                  <FieldLabel class={fieldLabel}>SharePoint tenant URL</FieldLabel>
-                  <Input
-                    class={fieldInput}
-                    placeholder="https://contoso.sharepoint.com"
-                    value={config().sharePointOrigin}
-                    onValueChange={(sharePointOrigin) =>
-                      setConfig({ ...config(), sharePointOrigin })
-                    }
-                  />
-                </Field>
-                <div class="grid grid-cols-2 gap-3 max-[560px]:grid-cols-1">
-                  <Field class={fieldClass}>
-                    <FieldLabel class={fieldLabel}>Entra Client ID</FieldLabel>
-                    <Input
-                      class={fieldInput}
-                      placeholder="Application (client) ID"
-                      value={config().clientId}
-                      onValueChange={(clientId) => setConfig({ ...config(), clientId })}
-                    />
-                  </Field>
-                  <Field class={fieldClass}>
-                    <FieldLabel class={fieldLabel}>Entra Tenant ID</FieldLabel>
-                    <Input
-                      class={fieldInput}
-                      placeholder="organizations"
-                      value={config().tenant}
-                      onValueChange={(tenant) => setConfig({ ...config(), tenant })}
-                    />
-                  </Field>
-                </div>
-                <div class="flex justify-end">
-                  <Button type="submit" variant="primary" size="sm" disabled={!!busy()}>
-                    Save connection
+                    Cancel
                   </Button>
                 </div>
-              </form>
-            </CollapsiblePanel>
-          </Collapsible>
+              )}
+            </Show>
 
-          <Show when={state()?.signedInRead ? state() : undefined}>
-            {(current) => (
-              <div class="border-t border-separator px-[18px] py-3">
-                <div class="flex flex-wrap items-center justify-between gap-3 pb-2">
-                  <span class="text-xs font-medium text-surface-muted">Notebooks</span>
-                  <Button size="xs" disabled={!!busy()} onClick={() => void discover()}>
-                    Refresh list
-                  </Button>
-                </div>
-                <Show
-                  when={current().notebooks.length > 0}
-                  fallback={
-                    <p class="m-0 text-xs text-surface-muted">Click Refresh list to discover your SharePoint notebooks.</p>
-                  }
-                >
-                  <div class="flex max-h-[190px] flex-col gap-0.5 overflow-y-auto">
-                    <For each={current().notebooks} keyed={(nb) => nb.id}>
-                      {(nb) => (
-                        <label class="flex cursor-default items-center justify-between gap-2.5 rounded-sm px-2.5 py-[7px] text-[13px] hover:bg-field">
-                          <span class="min-w-0 truncate">{nb().name}</span>
-                          <Checkbox
-                            class={cn(checkbox, "m-0")}
-                            checked={current().selectedNotebookIds.includes(nb().id)}
-                            disabled={!!busy()}
-                            onCheckedChange={() => void toggleNotebook(nb().id)}
-                          >
-                            <CheckboxIndicator class={checkboxIndicator}>
-                              <Icon icon={Check} size={11} strokeWidth={3.5} />
-                            </CheckboxIndicator>
-                          </Checkbox>
-                        </label>
+            <Collapsible
+              open={showConfig()}
+              onOpenChange={(open) => setShowConfig(open)}
+            >
+              <CollapsibleTrigger class="group/collapse box-border flex w-full cursor-default items-center justify-between border-t border-separator bg-transparent px-[18px] py-[11px] text-xs font-medium text-surface-muted hover:bg-hover hover:text-surface-fg">
+                <span>SharePoint connection</span>
+                <span class="inline-flex items-center gap-2 text-xs text-surface-muted">
+                  <Show
+                    when={state()?.config.sharePointOrigin && !showConfig()}
+                  >
+                    <span>
+                      {state()!.config.sharePointOrigin.replace(
+                        /^https?:\/\//,
+                        "",
                       )}
-                    </For>
+                    </span>
+                  </Show>
+                  <Icon
+                    icon={ChevronRight}
+                    size={14}
+                    class="transition-[rotate] duration-160 ease-out group-data-open/collapse:rotate-90"
+                  />
+                </span>
+              </CollapsibleTrigger>
+              <CollapsiblePanel class="h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-200 ease-out data-starting-style:h-0 data-ending-style:h-0">
+                <form
+                  class="flex flex-col gap-3 border-t border-separator bg-field px-[18px] py-3.5"
+                  onSubmit={(event) => void saveConfig(event)}
+                >
+                  <Field class={fieldClass}>
+                    <FieldLabel class={fieldLabel}>
+                      SharePoint tenant URL
+                    </FieldLabel>
+                    <Input
+                      class={fieldInput}
+                      placeholder="https://contoso.sharepoint.com"
+                      value={config().sharePointOrigin}
+                      onValueChange={(sharePointOrigin) =>
+                        setConfig({ ...config(), sharePointOrigin })
+                      }
+                    />
+                  </Field>
+                  <div class="grid grid-cols-2 gap-3 max-[560px]:grid-cols-1">
+                    <Field class={fieldClass}>
+                      <FieldLabel class={fieldLabel}>
+                        Entra Client ID
+                      </FieldLabel>
+                      <Input
+                        class={fieldInput}
+                        placeholder="Application (client) ID"
+                        value={config().clientId}
+                        onValueChange={(clientId) =>
+                          setConfig({ ...config(), clientId })
+                        }
+                      />
+                    </Field>
+                    <Field class={fieldClass}>
+                      <FieldLabel class={fieldLabel}>
+                        Entra Tenant ID
+                      </FieldLabel>
+                      <Input
+                        class={fieldInput}
+                        placeholder="organizations"
+                        value={config().tenant}
+                        onValueChange={(tenant) =>
+                          setConfig({ ...config(), tenant })
+                        }
+                      />
+                    </Field>
                   </div>
-                </Show>
-              </div>
-            )}
-          </Show>
+                  <div class="flex justify-end">
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      size="sm"
+                      disabled={!!busy()}
+                    >
+                      Save connection
+                    </Button>
+                  </div>
+                </form>
+              </CollapsiblePanel>
+            </Collapsible>
 
-          <Show when={app.activeNote()?.oneNote && activeDiff() ? activeDiff() : undefined}>
-            {(diff) => (
-              <div class="border-t border-separator px-[18px] py-3 flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <div class="font-medium">
-                    Open page: {app.activeNote()!.oneNote!.sectionName}
+            <Show when={state()?.signedInRead ? state() : undefined}>
+              {(current) => (
+                <div class="border-t border-separator px-[18px] py-3">
+                  <div class="flex flex-wrap items-center justify-between gap-3 pb-2">
+                    <span class="text-xs font-medium text-surface-muted">
+                      Notebooks
+                    </span>
+                    <Button
+                      size="xs"
+                      disabled={!!busy()}
+                      onClick={() => void discover()}
+                    >
+                      Refresh list
+                    </Button>
                   </div>
-                  <div class="m-0 text-xs text-surface-muted">
-                    {diff().textEdits.length} text edits · {diff().newTextBoxes.length} new boxes ·{" "}
-                    {diff().fallbackElementIds.length} drawing elements
-                    {diff().unsupportedCount > 0 ? ` · ${diff().unsupportedCount} unsupported` : ""}
-                  </div>
-                  <Show when={pushResult()}>
-                    {(result) => <div class="mt-1 text-success">Synced to OneNote: {result().name}</div>}
+                  <Show
+                    when={current().notebooks.length > 0}
+                    fallback={
+                      <p class="m-0 text-xs text-surface-muted">
+                        Click Refresh list to discover your SharePoint
+                        notebooks.
+                      </p>
+                    }
+                  >
+                    <div class="flex max-h-[190px] flex-col gap-0.5 overflow-y-auto">
+                      <For each={current().notebooks} keyed={(nb) => nb.id}>
+                        {(nb) => (
+                          <label class="flex cursor-default items-center justify-between gap-2.5 rounded-sm px-2.5 py-[7px] text-[13px] hover:bg-field">
+                            <span class="min-w-0 truncate">{nb().name}</span>
+                            <Checkbox
+                              class={cn(checkbox, "m-0")}
+                              checked={current().selectedNotebookIds.includes(
+                                nb().id,
+                              )}
+                              disabled={!!busy()}
+                              onCheckedChange={() =>
+                                void toggleNotebook(nb().id)
+                              }
+                            >
+                              <CheckboxIndicator class={checkboxIndicator}>
+                                <Icon
+                                  icon={Check}
+                                  size={11}
+                                  strokeWidth={3.5}
+                                />
+                              </CheckboxIndicator>
+                            </Checkbox>
+                          </label>
+                        )}
+                      </For>
+                    </div>
                   </Show>
                 </div>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={!!busy() || !state()?.signedInWrite || !hasActiveEdits()}
-                  onClick={() => void pushActiveNote()}
-                >
-                  Sync page now
-                </Button>
-              </div>
-            )}
-          </Show>
+              )}
+            </Show>
 
-          <Show when={shown()}>
-            <div class="border-t border-separator px-[18px] py-3">
-              <Show when={busy()}>
-                <p class="m-0 text-xs text-surface-muted">{busy()}</p>
-              </Show>
-              <Show when={summary() && !busy()}>
-                <p class="m-0 text-xs text-surface-muted">{summary()}</p>
-              </Show>
-              <Show when={error()}>
-                <div class={alert("danger")} role="alert">
-                  {error()}
+            <Show
+              when={
+                app.activeNote()?.oneNote && activeDiff()
+                  ? activeDiff()
+                  : undefined
+              }
+            >
+              {(diff) => (
+                <div class="border-t border-separator px-[18px] py-3 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div class="font-medium">
+                      Open page: {app.activeNote()!.oneNote!.sectionName}
+                    </div>
+                    <div class="m-0 text-xs text-surface-muted">
+                      {diff().textEdits.length} text edits ·{" "}
+                      {diff().newTextBoxes.length} new boxes ·{" "}
+                      {diff().fallbackElementIds.length} drawing elements
+                      {diff().unsupportedCount > 0
+                        ? ` · ${diff().unsupportedCount} unsupported`
+                        : ""}
+                    </div>
+                    <Show when={pushResult()}>
+                      {(result) => (
+                        <div class="mt-1 text-success">
+                          Synced to OneNote: {result().name}
+                        </div>
+                      )}
+                    </Show>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={
+                      !!busy() || !state()?.signedInWrite || !hasActiveEdits()
+                    }
+                    onClick={() => void pushActiveNote()}
+                  >
+                    Sync page now
+                  </Button>
                 </div>
-              </Show>
-            </div>
-          </Show>
-        </section>
+              )}
+            </Show>
+
+            <Show when={shown()}>
+              <div class="border-t border-separator px-[18px] py-3">
+                <Show when={busy()}>
+                  <p class="m-0 text-xs text-surface-muted">{busy()}</p>
+                </Show>
+                <Show when={summary() && !busy()}>
+                  <p class="m-0 text-xs text-surface-muted">{summary()}</p>
+                </Show>
+                <Show when={error()}>
+                  <div class={alert("danger")} role="alert">
+                    {error()}
+                  </div>
+                </Show>
+              </div>
+            </Show>
+          </section>
         </Show>
 
         <Show when={showSection("git")}>
-        <section class="overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border">
-          <div class="flex flex-wrap items-center justify-between gap-3 px-[18px] py-3.5">
+          <section class="overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border">
+            <div class="flex flex-wrap items-center justify-between gap-3 px-[18px] py-3.5">
+              <div class="min-w-0 flex-1">
+                <SectionHead
+                  icon={GitBranch}
+                  title="Git sync"
+                  detail={gitDetail()}
+                />
+              </div>
+              <div class="inline-flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!!busy() || app.syncing()}
+                  onClick={() => void app.showGitSettings()}
+                >
+                  {app.gitStatus()?.remote ? "Configure" : "Set up…"}
+                </Button>
+                <Show when={app.gitStatus()?.remote}>
+                  <Button
+                    size="sm"
+                    disabled={!!busy() || app.syncing()}
+                    onClick={() => void app.syncNotes()}
+                  >
+                    {app.syncing() ? "Syncing…" : "Sync now"}
+                  </Button>
+                </Show>
+              </div>
+            </div>
+            <Show when={gitSummary() || app.gitStatus()?.lastError}>
+              <div class="flex flex-col gap-2 border-t border-separator px-[18px] py-3">
+                <Show when={gitSummary()}>
+                  <p
+                    class="m-0 text-xs text-surface-muted"
+                    title={
+                      app.gitStatus()?.lastSyncedAt
+                        ? fullTime(app.gitStatus()!.lastSyncedAt!)
+                        : undefined
+                    }
+                  >
+                    {gitSummary()}
+                  </p>
+                </Show>
+                <Show when={app.gitStatus()?.lastError}>
+                  <div class={alert("danger")} role="alert">
+                    Last sync failed: {app.gitStatus()?.lastError}
+                  </div>
+                </Show>
+              </div>
+            </Show>
+          </section>
+        </Show>
+
+        <Show when={showSection("storage")}>
+          <section class="overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border flex flex-wrap items-center justify-between gap-3 px-[18px] py-3.5">
             <div class="min-w-0 flex-1">
-              <SectionHead icon={GitBranch} title="Git sync" detail={gitDetail()} />
+              <SectionHead
+                icon={Folder}
+                title="Notes folder"
+                detail="Where your note files are saved. Changing it moves them."
+              />
+              <Show when={libraryFolder()}>
+                <p
+                  class="m-0 mt-2 truncate pl-[46px] font-mono text-[11.5px] text-surface-muted"
+                  title={libraryFolder()}
+                >
+                  {libraryFolder()}
+                </p>
+              </Show>
+              <Show when={libraryError()}>
+                <p class="m-0 mt-1.5 pl-[46px] text-xs text-danger">
+                  {libraryError()}
+                </p>
+              </Show>
             </div>
             <div class="inline-flex items-center gap-2">
               <Button
                 size="sm"
                 variant="outline"
-                disabled={!!busy() || app.syncing()}
-                onClick={() => void app.showGitSettings()}
+                disabled={!!busy() || !libraryFolder()}
+                onClick={() => void window.itonox.revealLibraryFolder()}
               >
-                {app.gitStatus()?.remote ? "Configure" : "Set up…"}
+                Show in Finder
               </Button>
-              <Show when={app.gitStatus()?.remote}>
-                <Button
-                  size="sm"
-                  disabled={!!busy() || app.syncing()}
-                  onClick={() => void app.syncNotes()}
-                >
-                  {app.syncing() ? "Syncing…" : "Sync now"}
-                </Button>
-              </Show>
-            </div>
-          </div>
-          <Show when={gitSummary() || app.gitStatus()?.lastError}>
-            <div class="flex flex-col gap-2 border-t border-separator px-[18px] py-3">
-              <Show when={gitSummary()}>
-                <p
-                  class="m-0 text-xs text-surface-muted"
-                  title={
-                    app.gitStatus()?.lastSyncedAt
-                      ? fullTime(app.gitStatus()!.lastSyncedAt!)
-                      : undefined
-                  }
-                >
-                  {gitSummary()}
-                </p>
-              </Show>
-              <Show when={app.gitStatus()?.lastError}>
-                <div class={alert("danger")} role="alert">
-                  Last sync failed: {app.gitStatus()?.lastError}
-                </div>
-              </Show>
-            </div>
-          </Show>
-        </section>
-        </Show>
-
-        <Show when={showSection("storage")}>
-        <section class="overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border flex flex-wrap items-center justify-between gap-3 px-[18px] py-3.5">
-          <div class="min-w-0 flex-1">
-            <SectionHead
-              icon={Folder}
-              title="Notes folder"
-              detail="Where your note files are saved. Changing it moves them."
-            />
-            <Show when={libraryFolder()}>
-              <p
-                class="m-0 mt-2 truncate pl-[46px] font-mono text-[11.5px] text-surface-muted"
-                title={libraryFolder()}
+              <Button
+                size="sm"
+                disabled={!!busy() || app.syncing() || movingLibrary()}
+                onClick={() => void changeLibraryFolder()}
               >
-                {libraryFolder()}
-              </p>
-            </Show>
-            <Show when={libraryError()}>
-              <p class="m-0 mt-1.5 pl-[46px] text-xs text-danger">{libraryError()}</p>
-            </Show>
-          </div>
-          <div class="inline-flex items-center gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={!!busy() || !libraryFolder()}
-              onClick={() => void window.itonox.revealLibraryFolder()}
-            >
-              Show in Finder
-            </Button>
-            <Button
-              size="sm"
-              disabled={!!busy() || app.syncing() || movingLibrary()}
-              onClick={() => void changeLibraryFolder()}
-            >
-              {movingLibrary() ? "Moving…" : "Change…"}
-            </Button>
-          </div>
-        </section>
+                {movingLibrary() ? "Moving…" : "Change…"}
+              </Button>
+            </div>
+          </section>
         </Show>
 
         <Show when={showSection("appearance")}>
-        <section class="overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border flex flex-wrap items-center justify-between gap-3 px-[18px] py-3.5">
-          <SectionHead
-            icon={app.appearance() === "dark" ? Moon : Sun}
-            title="Appearance"
-            detail="Choose between light and dark workspace themes."
-          />
-          <SegmentedControl
-            class={segmented}
-            aria-label="Appearance"
-            value={app.appearance()}
-            onValueChange={(value) => value && app.setAppearance(value as Appearance)}
-          >
-            <SegmentedControlIndicator class={segmentedIndicator} />
-            <SegmentedControlItem class={segmentedItem} value="light">
-              <Icon icon={Sun} size={12} />
-              Light
-            </SegmentedControlItem>
-            <SegmentedControlItem class={segmentedItem} value="dark">
-              <Icon icon={Moon} size={12} />
-              Dark
-            </SegmentedControlItem>
-          </SegmentedControl>
-        </section>
+          <section class="overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border flex flex-wrap items-center justify-between gap-3 px-[18px] py-3.5">
+            <SectionHead
+              icon={app.appearance() === "dark" ? Moon : Sun}
+              title="Appearance"
+              detail="Choose between light and dark workspace themes."
+            />
+            <SegmentedControl
+              class={segmented}
+              aria-label="Appearance"
+              value={app.appearance()}
+              onValueChange={(value) =>
+                value && app.setAppearance(value as Appearance)
+              }
+            >
+              <SegmentedControlIndicator class={segmentedIndicator} />
+              <SegmentedControlItem class={segmentedItem} value="light">
+                <Icon icon={Sun} size={12} />
+                Light
+              </SegmentedControlItem>
+              <SegmentedControlItem class={segmentedItem} value="dark">
+                <Icon icon={Moon} size={12} />
+                Dark
+              </SegmentedControlItem>
+            </SegmentedControl>
+          </section>
         </Show>
 
         <Show when={showSection("sidebar")}>
-        <section class="overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border flex flex-wrap items-center justify-between gap-3 px-[18px] py-3.5">
-          <SectionHead
-            icon={PanelLeft}
-            title="When collapsed"
-            detail="Keep an icon rail, or hide the sidebar completely."
-          />
-          <SegmentedControl
-            class={segmented}
-            aria-label="When collapsed"
-            value={app.collapsedStyle()}
-            onValueChange={(value) =>
-              value && app.setCollapsedStyle(value as SidebarCollapsedStyle)
-            }
-          >
-            <SegmentedControlIndicator class={segmentedIndicator} />
-            <SegmentedControlItem class={segmentedItem} value="rail">
-              Icon rail
-            </SegmentedControlItem>
-            <SegmentedControlItem class={segmentedItem} value="hidden">
-              Hidden
-            </SegmentedControlItem>
-          </SegmentedControl>
-        </section>
+          <section class="overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border flex flex-wrap items-center justify-between gap-3 px-[18px] py-3.5">
+            <SectionHead
+              icon={PanelLeft}
+              title="When collapsed"
+              detail="Keep an icon rail, or hide the sidebar completely."
+            />
+            <SegmentedControl
+              class={segmented}
+              aria-label="When collapsed"
+              value={app.collapsedStyle()}
+              onValueChange={(value) =>
+                value && app.setCollapsedStyle(value as SidebarCollapsedStyle)
+              }
+            >
+              <SegmentedControlIndicator class={segmentedIndicator} />
+              <SegmentedControlItem class={segmentedItem} value="rail">
+                Icon rail
+              </SegmentedControlItem>
+              <SegmentedControlItem class={segmentedItem} value="hidden">
+                Hidden
+              </SegmentedControlItem>
+            </SegmentedControl>
+          </section>
 
-        <section class="overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border flex flex-wrap items-center justify-between gap-3 px-[18px] py-3.5">
-          <SectionHead
-            icon={PanelLeft}
-            title="Compact mode"
-            detail="Hide the sidebar until you move the pointer to the left edge."
-          />
-          <Switch
-            class={switchRoot}
-            aria-label="Compact mode"
-            checked={app.sidebarMode() === "compact"}
-            onCheckedChange={(on) => app.setSidebarMode(on ? "compact" : "expanded")}
-          >
-            <SwitchThumb class={switchThumb} />
-          </Switch>
-        </section>
+          <section class="overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border flex flex-wrap items-center justify-between gap-3 px-[18px] py-3.5">
+            <SectionHead
+              icon={PanelLeft}
+              title="Compact mode"
+              detail="Hide the sidebar until you move the pointer to the left edge."
+            />
+            <Switch
+              class={switchRoot}
+              aria-label="Compact mode"
+              checked={app.sidebarMode() === "compact"}
+              onCheckedChange={(on) =>
+                app.setSidebarMode(on ? "compact" : "expanded")
+              }
+            >
+              <SwitchThumb class={switchThumb} />
+            </Switch>
+          </section>
         </Show>
 
         <Show when={showSection("claude")}>
-        <section class="overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border">
-          <div class="flex flex-wrap items-center justify-between gap-3 px-[18px] py-3.5">
-            <SectionHead
-              icon={MessageSquare}
-              title="Claude"
-              detail="Let Claude describe and tag your notes in the background."
-            />
-            <Button size="sm" variant="outline" onClick={() => app.showActivity()}>
-              Show AI activity
-            </Button>
-          </div>
-          <div class="border-t border-separator px-[18px] py-3 flex flex-col gap-3">
-            <label class="flex cursor-default items-center justify-between gap-4">
-              <span>
-                <span class="font-medium">Automatic AI indexing</span>
-                <span class="m-0 block text-[11px] text-surface-muted">
-                  Summarize changed notes so search can find them by meaning.
-                </span>
-              </span>
-              <Switch
-                class={switchRoot}
-                checked={app.autoIndex()}
-                onCheckedChange={(on) => app.setAutoIndex(on)}
+          <section class="overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border">
+            <div class="flex flex-wrap items-center justify-between gap-3 px-[18px] py-3.5">
+              <SectionHead
+                icon={MessageSquare}
+                title="Claude"
+                detail="Let Claude describe and tag your notes in the background."
+              />
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => app.showActivity()}
               >
-                <SwitchThumb class={switchThumb} />
-              </Switch>
-            </label>
-            <label class="flex cursor-default items-center justify-between gap-4">
-              <span>
-                <span class="font-medium">Automatic AI tagging</span>
-                <span class="m-0 block text-[11px] text-surface-muted">
-                  Add suggested tags to notes when they are indexed.
+                Show AI activity
+              </Button>
+            </div>
+            <div class="border-t border-separator px-[18px] py-3 flex flex-col gap-3">
+              <label class="flex cursor-default items-center justify-between gap-4">
+                <span>
+                  <span class="font-medium">Automatic AI indexing</span>
+                  <span class="m-0 block text-[11px] text-surface-muted">
+                    Summarize changed notes so search can find them by meaning.
+                  </span>
                 </span>
-              </span>
-              <Switch
-                class={switchRoot}
-                checked={app.autoTag()}
-                onCheckedChange={(on) => app.setAutoTag(on)}
-              >
-                <SwitchThumb class={switchThumb} />
-              </Switch>
-            </label>
-          </div>
-        </section>
+                <Switch
+                  class={switchRoot}
+                  checked={app.autoIndex()}
+                  onCheckedChange={(on) => app.setAutoIndex(on)}
+                >
+                  <SwitchThumb class={switchThumb} />
+                </Switch>
+              </label>
+              <label class="flex cursor-default items-center justify-between gap-4">
+                <span>
+                  <span class="font-medium">Automatic AI tagging</span>
+                  <span class="m-0 block text-[11px] text-surface-muted">
+                    Add suggested tags to notes when they are indexed.
+                  </span>
+                </span>
+                <Switch
+                  class={switchRoot}
+                  checked={app.autoTag()}
+                  onCheckedChange={(on) => app.setAutoTag(on)}
+                >
+                  <SwitchThumb class={switchThumb} />
+                </Switch>
+              </label>
+            </div>
+          </section>
         </Show>
 
         <Show when={showSection("tags")}>
-        <TagSettings />
+          <TagSettings />
 
-        <section class="overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border flex flex-col gap-3 px-[18px] py-3.5">
-          <SectionHead
-            icon={EyeOff}
-            title="Hidden tags"
-            detail="Tags not shown on note cards in the All notes view."
-          />
-          <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Hidden tags">
-            <Show
-              when={app.hiddenOverviewTags().length > 0}
-              fallback={<span class="m-0 text-xs text-surface-muted">All tags are shown.</span>}
-            >
-              <For each={app.hiddenOverviewTags()}>
-                {(tag) => (
-                  <span class="inline-flex items-center gap-1 rounded-full bg-field-hover py-0.5 pr-1 pl-[9px] text-xs">
-                    {tag}
-                    <button
-                      type="button"
-                      class="grid size-4 place-items-center rounded-full bg-transparent p-0 text-surface-muted hover:bg-field-hover hover:text-surface-fg"
-                      aria-label={`Show tag ${tag} in All notes`}
-                      onClick={() =>
-                        app.setHiddenOverviewTags(
-                          app.hiddenOverviewTags().filter((item) => item !== tag),
-                        )
-                      }
-                    >
-                      <Icon icon={X} size={11} />
-                    </button>
-                  </span>
-                )}
-              </For>
-            </Show>
-          </div>
-          <form
-            class="inline-flex items-center gap-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              addHiddenTag();
-            }}
-          >
-            <Input
-              class={cn(fieldInput, "h-[30px] max-w-[240px]")}
-              value={hiddenDraft()}
-              onValueChange={setHiddenDraft}
-              placeholder="Tag to hide"
-              aria-label="Tag to hide"
+          <section class="overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border flex flex-col gap-3 px-[18px] py-3.5">
+            <SectionHead
+              icon={EyeOff}
+              title="Hidden tags"
+              detail="Tags not shown on note cards in the All notes view."
             />
-            <Button type="submit" size="sm" variant="outline" disabled={!hiddenDraft().trim()}>
-              Hide
-            </Button>
-          </form>
-        </section>
+            <div
+              class="flex flex-wrap items-center gap-1.5"
+              role="group"
+              aria-label="Hidden tags"
+            >
+              <Show
+                when={app.hiddenOverviewTags().length > 0}
+                fallback={
+                  <span class="m-0 text-xs text-surface-muted">
+                    All tags are shown.
+                  </span>
+                }
+              >
+                <For each={app.hiddenOverviewTags()}>
+                  {(tag) => (
+                    <span class="inline-flex items-center gap-1 rounded-full bg-field-hover py-0.5 pr-1 pl-[9px] text-xs">
+                      {tag}
+                      <button
+                        type="button"
+                        class="grid size-4 place-items-center rounded-full bg-transparent p-0 text-surface-muted hover:bg-field-hover hover:text-surface-fg"
+                        aria-label={`Show tag ${tag} in All notes`}
+                        onClick={() =>
+                          app.setHiddenOverviewTags(
+                            app
+                              .hiddenOverviewTags()
+                              .filter((item) => item !== tag),
+                          )
+                        }
+                      >
+                        <Icon icon={X} size={11} />
+                      </button>
+                    </span>
+                  )}
+                </For>
+              </Show>
+            </div>
+            <form
+              class="inline-flex items-center gap-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                addHiddenTag();
+              }}
+            >
+              <Input
+                class={cn(fieldInput, "h-[30px] max-w-[240px]")}
+                value={hiddenDraft()}
+                onValueChange={setHiddenDraft}
+                placeholder="Tag to hide"
+                aria-label="Tag to hide"
+              />
+              <Button
+                type="submit"
+                size="sm"
+                variant="outline"
+                disabled={!hiddenDraft().trim()}
+              >
+                Hide
+              </Button>
+            </form>
+          </section>
         </Show>
       </div>
     </div>

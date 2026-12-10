@@ -120,6 +120,8 @@ interface Element {
   visual?: (width: number) => Fragment;
   textIds?: string[];
   bitmap?: { mimeType: string; dataURL: string };
+  /** Itonox drawing key from the image's `itonox:<key>` source path. */
+  itonoxKey?: string;
   fragment?: Fragment;
   warning?: string;
   fontSize?: number;
@@ -727,10 +729,16 @@ function projectPage(
             );
           position.width ??= dimension(object, 0x140034cd);
           position.height ??= dimension(object, 0x140034ce);
+          // Itonox writes `itonox:<drawing key>` as the picture's source path.
+          const source = string(object, 0x1c001d9d);
+          const itonoxKey = source?.startsWith("itonox:")
+            ? source.slice("itonox:".length)
+            : undefined;
           return {
             ...result,
             type: "image",
             bitmap: image,
+            ...(itonoxKey ? { itonoxKey } : {}),
             warning: image ? undefined : "OneNote image preview unavailable",
             visual: image
               ? undefined
@@ -1058,6 +1066,7 @@ function projectPage(
         warning: element.warning,
         ...(element.link ? { link: element.link } : {}),
         ...(element.fileName && !element.payload ? { link: null } : {}),
+        ...(element.itonoxKey ? { itonoxKey: element.itonoxKey } : {}),
       });
       for (const attachment of fragment?.attachments ?? []) {
         const file = attachmentsById.get(attachment.id);

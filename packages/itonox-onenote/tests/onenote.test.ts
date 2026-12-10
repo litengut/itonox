@@ -124,6 +124,8 @@ describe("@itonox/onenote codec and writer", () => {
     ]);
     const reopened = readSectionForWriting(withImage);
     const page = reopened.pages.find((p) => p.id === pageId)!;
+    // The parser reads back which Itonox drawing an image came from.
+    expect(page.visuals?.some((v) => v.itonoxKey === "drawings-abc")).toBe(true);
     const addedBox = page.objects.find((o) => o.text === "Added in Itonox");
     expect(addedBox).toBeDefined();
     expect(addedBox?.fontSize).toBe(28);

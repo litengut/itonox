@@ -8,6 +8,7 @@ import {
   groupFallbackElements,
   mergeDownloadedSection,
   oneNoteTags,
+  hashIds,
   reconcilePulledCanvas,
   replaceOneNoteTags,
   stampSyncedElements,
@@ -248,7 +249,13 @@ describe("apps/itonox/onenote/sync", () => {
       stamped.elements,
       {},
       [pulledPng],
-      { "file-png-1": { id: "file-png-1", dataURL: "data:image/png;base64,AA==", mimeType: "image/png" } as any },
+      {
+        "file-png-1": {
+          id: "file-png-1",
+          dataURL: "data:image/png;base64,AA==",
+          mimeType: "image/png",
+        } as any,
+      },
     );
 
     // Real Excalidraw arrow is kept (not the flat PNG), shifted by (+40, +25), and PNG file dropped
@@ -260,6 +267,76 @@ describe("apps/itonox/onenote/sync", () => {
     expect(reconciled.files["file-png-1"]).toBeUndefined();
 
     // Still 0 unsynced changes after reconciling the move from OneNote
-    expect(diffSceneForOneNote(pageId, reconciled.elements, {}).fallbackElementIds).toEqual([]);
+    expect(
+      diffSceneForOneNote(pageId, reconciled.elements, {}).fallbackElementIds,
+    ).toEqual([]);
+  });
+
+  it("maps PNGs back to drawings that lost their stamps using the image's itonox key", () => {
+    const pageId = "page-1";
+    const line = (id: string, x: number): any => ({
+      id,
+      type: "line",
+      isDeleted: false,
+      x,
+      y: 50,
+      width: 40,
+      height: 10,
+      angle: 0,
+      groupIds: [],
+      points: [
+        [0, 0],
+        [40, 10],
+      ],
+    });
+    // No OneNote stamps: e.g. the canvas saved over them before the fix.
+    const local = [line("a", 10), line("b", 200)];
+    const png = (id: string, key: string, x: number): any => ({
+      id: `img-${id}`,
+      type: "image",
+      fileId: `file-${id}`,
+      isDeleted: false,
+      x,
+      y: 46,
+      width: 48,
+      height: 18,
+      customData: {
+        oneNote: { pageId, objectId: `obj-${id}`, itonoxKey: key },
+      },
+    });
+    const file = (id: string): any => ({
+      id: `file-${id}`,
+      dataURL: "data:image/png;base64,AA==",
+      mimeType: "image/png",
+    });
+    const reconciled = reconcilePulledCanvas(
+      local,
+      {},
+      [
+        // First upload names a drawing after its first element...
+        png("a", "el-a", 6),
+        // ...later pushes after a hash of its element ids.
+        png("b", `el-${hashIds(["b"])}`, 196),
+        // A PNG not uploaded by Itonox stays an image.
+        {
+          ...png("c", "", 400),
+          customData: { oneNote: { pageId, objectId: "obj-c" } },
+        },
+      ],
+      { "file-a": file("a"), "file-b": file("b"), "file-c": file("c") },
+    );
+
+    expect(reconciled.elements.map((el) => el.id)).toEqual(["a", "b", "img-c"]);
+    expect(Object.keys(reconciled.files)).toEqual(["file-c"]);
+    expect((reconciled.elements[0]!.customData as any).oneNote).toMatchObject({
+      pageId,
+      objectId: "obj-a",
+      unitKey: "el-a",
+    });
+    // Stamped again: nothing left to upload, and the next pull matches by objectId.
+    expect(
+      diffSceneForOneNote(pageId, reconciled.elements.slice(0, 2), {})
+        .fallbackElementIds,
+    ).toEqual([]);
   });
 });

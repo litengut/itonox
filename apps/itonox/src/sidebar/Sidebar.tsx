@@ -497,8 +497,158 @@ export function Sidebar(props: { state: SidebarState }) {
     libraryDragTimer = window.setTimeout(endLibraryDrag, 90);
   }
 
+  // Trackpad swipes between spaces: native mandatory snapping settles at a
+  // fixed speed no matter how hard you flick. Instead the viewport follows the
+  // fingers 1:1 with snapping paused, and on release glides to the next slot
+  // starting at the finger's velocity, so fast flicks land fast and slow
+  // drags settle gently.
+  let swipe: {
+    startSlot: number;
+    samples: { t: number; dx: number }[];
+    released: boolean;
+    lastAbs: number;
+    decaying: number;
+  } | null = null;
+  let swipeAxis: "x" | "y" | null = null;
+  let swipeAxisTimer = 0;
+  let swipeIdleTimer = 0;
+  let swipeAnimFrame = 0;
+  let swipeAnimating = false;
+  function cancelSwipeAnim() {
+    if (swipeAnimFrame) cancelAnimationFrame(swipeAnimFrame);
+    swipeAnimFrame = 0;
+    swipeAnimating = false;
+  }
+  function swipeVelocity(now: number): number {
+    // px/ms over the last ~80ms of finger movement.
+    const recent = swipe?.samples.filter(({ t }) => now - t <= 80) ?? [];
+    if (recent.length < 2) return 0;
+    const span = Math.max(16, now - recent[0]!.t);
+    return recent.reduce((sum, { dx }) => sum + dx, 0) / span;
+  }
+  function releaseSwipe() {
+    if (!swipe || swipe.released || !viewport) return;
+    swipe.released = true;
+    const width = viewport.clientWidth;
+    if (width <= 0) {
+      swipe = null;
+      restoreSnap();
+      return;
+    }
+    const now = performance.now();
+    const velocity = swipeVelocity(now);
+    const from = viewport.scrollLeft;
+    const pos = from / width;
+    const lastSlot = createSlot();
+    const minSlot = Math.max(0, swipe.startSlot - 1);
+    const maxSlot = Math.min(lastSlot, swipe.startSlot + 1);
+    // Project where the flick would coast to; a quick flick always commits.
+    let target = Math.round(pos + (velocity * 180) / width);
+    if (Math.abs(velocity) > 0.35) {
+      target = velocity > 0 ? Math.ceil(pos - 0.02) : Math.floor(pos + 0.02);
+    }
+    target = Math.max(minSlot, Math.min(maxSlot, target));
+    const to = target * width;
+    const distance = to - from;
+    if (Math.abs(distance) < 0.5) {
+      viewport.scrollLeft = to;
+      finishSwipe();
+      return;
+    }
+    // easeOutCubic starts at 3× its average speed: pick the duration so the
+    // glide begins exactly at the finger's speed (when heading the same way).
+    const towards = Math.sign(velocity) === Math.sign(distance);
+    const speed = towards ? Math.abs(velocity) : 0;
+    const duration =
+      speed > 0.05
+        ? Math.max(110, Math.min(420, (3 * Math.abs(distance)) / speed))
+        : Math.max(180, Math.min(380, Math.abs(distance) * 1.2));
+    const start = now;
+    swipeAnimating = true;
+    const step = (t: number) => {
+      const progress = Math.min(1, (t - start) / duration);
+      const eased = 1 - (1 - progress) ** 3;
+      viewport.scrollLeft = from + distance * eased;
+      if (progress < 1) {
+        swipeAnimFrame = requestAnimationFrame(step);
+      } else {
+        swipeAnimFrame = 0;
+        swipeAnimating = false;
+        viewport.scrollLeft = to;
+        finishSwipe();
+      }
+    };
+    swipeAnimFrame = requestAnimationFrame(step);
+  }
+  function finishSwipe() {
+    swipe = null;
+    swipeAnimating = false;
+    commitScrollPosition();
+  }
+  function onViewportWheel(event: WheelEvent) {
+    if (!viewport || event.ctrlKey || event.deltaMode !== 0) return;
+    if (aside?.hasAttribute("data-collapsed")) return;
+    const now = performance.now();
+    // Lock each gesture to one axis so vertical list scrolling is untouched.
+    if (!swipeAxis) {
+      if (event.deltaX === 0 && event.deltaY === 0) return;
+      swipeAxis = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? "x" : "y";
+    }
+    window.clearTimeout(swipeAxisTimer);
+    swipeAxisTimer = window.setTimeout(() => (swipeAxis = null), 120);
+    if (swipeAxis !== "x") return;
+    event.preventDefault();
+    const width = viewport.clientWidth;
+    if (width <= 0) return;
+    const abs = Math.abs(event.deltaX);
+    if (swipe?.released) {
+      // Swallow the OS momentum tail of a released swipe; a sharp increase
+      // means new fingers on the pad, which starts a fresh swipe.
+      if (abs <= swipe.lastAbs * 1.4 + 2) {
+        swipe.lastAbs = abs;
+        return;
+      }
+      swipe = null;
+    }
+    if (!swipe) {
+      cancelSwipeAnim();
+      window.clearTimeout(scrollEndFallback);
+      window.clearTimeout(libraryDragTimer);
+      libraryDrag = false;
+      programmaticTarget = null;
+      programmaticTint = null;
+      viewport.style.scrollSnapType = "none";
+      swipe = {
+        startSlot: Math.round(viewport.scrollLeft / width),
+        samples: [],
+        released: false,
+        lastAbs: abs,
+        decaying: 0,
+      };
+    }
+    swipe.samples.push({ t: now, dx: event.deltaX });
+    if (swipe.samples.length > 12) swipe.samples.shift();
+    // Fingers lifted: macOS hands over to a smoothly decaying momentum stream.
+    swipe.decaying = abs < swipe.lastAbs && abs > 0 ? swipe.decaying + 1 : 0;
+    swipe.lastAbs = abs;
+    const lo = Math.max(0, swipe.startSlot - 1) * width;
+    const hi = Math.min(createSlot(), swipe.startSlot + 1) * width;
+    viewport.scrollLeft = Math.max(
+      lo,
+      Math.min(hi, viewport.scrollLeft + event.deltaX),
+    );
+    window.clearTimeout(swipeIdleTimer);
+    if (swipe.decaying >= 3) {
+      releaseSwipe();
+    } else {
+      swipeIdleTimer = window.setTimeout(releaseSwipe, 60);
+    }
+  }
+
   function scrollToSlot(slot: number, behavior: ScrollBehavior = "smooth") {
     if (!viewport) return;
+    cancelSwipeAnim();
+    swipe = null;
     window.clearTimeout(scrollEndFallback);
     scrollEndFallback = 0;
     window.clearTimeout(libraryDragTimer);
