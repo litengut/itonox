@@ -1,12 +1,11 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { createRequire } from "node:module";
 import { createServer as createNetServer } from "node:net";
 import { relative } from "node:path";
 import { createServer } from "vite";
+import { ensureElectron } from "./ensureElectron";
 
 const root = import.meta.dirname;
-const require = createRequire(import.meta.url);
-const executable: string = require("electron");
+const executable = ensureElectron();
 const desktop = "dist/dev-desktop";
 const host = "127.0.0.1";
 

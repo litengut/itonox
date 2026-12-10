@@ -47,10 +47,15 @@ export type Note = {
   tags?: string[];
   elements: readonly ExcalidrawElement[];
   files: BinaryFiles;
-  conversation?: { threadId?: string; messages: ChatMessage[] };
+  conversation?: Conversation;
   ai?: NoteAI;
   oneNote?: OneNoteLink;
 };
+
+export type Conversation = { threadId?: string; messages: ChatMessage[] };
+
+/** The Claude chat shown when no note is open; it works across the library. */
+export const libraryChatId = "itonox:library-chat";
 
 export const activityTabId = "itonox:ai-activity";
 export const activityTab: Note = {

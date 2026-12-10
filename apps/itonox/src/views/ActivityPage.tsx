@@ -126,16 +126,17 @@ export function ActivityPage() {
           </For>
         </SegmentedControl>
 
-        <Show when={app.indexProgress() || app.runningNote()}>
+        <Show when={app.indexProgress() || app.runningChat()}>
           <div class="ai-running" role="status">
             <span class="ai-pulse" aria-hidden="true" />
             <div>
               <Show when={app.indexProgress()}>{(text) => <p>{text()}</p>}</Show>
-              <Show when={app.runningNote()}>
+              <Show when={app.runningChat()}>
                 {(id) => (
                   <p>
-                    Claude is working on “
-                    {app.notesById().get(id())?.title || "Untitled"}”…
+                    {app.notesById().has(id())
+                      ? `Claude is working on “${app.notesById().get(id())?.title || "Untitled"}”…`
+                      : "Claude is working across your library…"}
                   </p>
                 )}
               </Show>

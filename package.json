@@ -49,7 +49,7 @@
   "homepage": ".",
   "prettier": "@excalidraw/prettier-config",
   "scripts": {
-    "postinstall": "bun run --cwd apps/itonox install:electron",
+    "postinstall": "bun apps/itonox/ensureElectron.ts",
     "build-node": "node ./scripts/build-node.js",
     "build:common": "bun run --cwd ./packages/common build:esm",
     "build:element": "bun run --cwd ./packages/element build:esm",

@@ -199,7 +199,7 @@ export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
     label: "Show / hide Claude",
     category: "Claude & sync",
     defaultKeys: ["Mod+Shift+J", "Mod+Shift+R"],
-    when: "Active note",
+    when: "Global",
     rebindable: true,
   },
   {

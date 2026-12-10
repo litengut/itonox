@@ -297,6 +297,17 @@
 .chat-status-note {
   margin: 0;
 }
+.chat-status-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
 .chat-retry {
   margin-left: 2px;
 }

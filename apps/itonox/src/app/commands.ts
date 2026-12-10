@@ -294,6 +294,29 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
       run: app.openImport,
     },
     {
+      id: "toggle-claude",
+      group: "Claude",
+      label: showClaude ? "Hide Claude" : "Show Claude",
+      icon: Sparkles,
+      shortcutLabel: keyLabel("toggle-claude"),
+      run: () => app.setShowClaude(!showClaude),
+    },
+    {
+      group: "Claude",
+      label: "New Claude chat",
+      icon: Sparkles,
+      run: () => {
+        app.newChat(app.chatId());
+        app.setShowClaude(true);
+      },
+    },
+    {
+      group: "Claude",
+      label: "Library chat with Claude",
+      icon: Sparkles,
+      run: app.openLibraryChat,
+    },
+    {
       group: "Claude",
       label: "Index and summarize notes with Claude",
       icon: Search,
@@ -372,27 +395,10 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
         run: () => app.toggleEssential(note.id),
       },
       {
-        id: "toggle-claude",
-        group: "Claude",
-        label: showClaude ? "Hide Claude" : "Show Claude",
-        icon: Sparkles,
-        shortcutLabel: keyLabel("toggle-claude"),
-        run: () => app.setShowClaude(!showClaude),
-      },
-      {
         group: "Current note",
         label: "Regenerate AI summary and tags",
         icon: Sparkles,
         run: () => void app.buildIndex(note.id),
-      },
-      {
-        group: "Claude",
-        label: "New Claude chat",
-        icon: Sparkles,
-        run: () => {
-          app.newChat(note.id);
-          app.setShowClaude(true);
-        },
       },
       {
         group: "Current note",
