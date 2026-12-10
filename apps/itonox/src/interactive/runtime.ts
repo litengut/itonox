@@ -177,14 +177,48 @@ if (typeof window !== "undefined") {
   });
 }
 
+type CompileOutput = Awaited<ReturnType<typeof itonox.interactive.compile>>;
+
+/**
+ * Compiled output keyed by source, most recently used last. Compiling is pure
+ * (same source, globals and theme give the same module), so a note that was
+ * preloaded or opened before shows without another round trip to esbuild.
+ */
+const compileCache = new Map<string, Promise<CompileOutput>>();
+const maxCompiled = 48;
+
+function compileCached(source: string) {
+  const hit = compileCache.get(source);
+  if (hit) {
+    compileCache.delete(source);
+    compileCache.set(source, hit);
+    return hit;
+  }
+  const pending = loadGlobals().then(({ globalNames }) =>
+    itonox.interactive.compile({ source, globals: globalNames, theme: themeCss }),
+  );
+  compileCache.set(source, pending);
+  pending.catch(() => {
+    if (compileCache.get(source) === pending) compileCache.delete(source);
+  });
+  while (compileCache.size > maxCompiled) {
+    compileCache.delete(compileCache.keys().next().value!);
+  }
+  return pending;
+}
+
+/** Compiles a note's source ahead of time so opening it is instant. */
+export function preloadSource(source: string) {
+  if (!source.trim()) return Promise.resolve();
+  return compileCached(source).then(
+    () => undefined,
+    () => undefined,
+  );
+}
+
 /** Compiles a note's source; reports compile errors to its diagnostics. */
 export async function compileSource(noteId: string, source: string) {
-  const { globalNames } = await loadGlobals();
-  const result = await itonox.interactive.compile({
-    source,
-    globals: globalNames,
-    theme: themeCss,
-  });
+  const result = await compileCached(source);
   changeDiagnostics(noteId, (entry) => {
     if ("error" in result)
       entry.compileError = {

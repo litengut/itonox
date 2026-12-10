@@ -231,16 +231,45 @@ function InteractivePane(props: { id: string }) {
   );
 }
 
-/** The open interactive note, mounted while it is the active note. */
+/** How many recently opened interactive notes stay mounted in the background. */
+const keepAlive = 4;
+
+/**
+ * The open interactive note. The last few opened interactive notes stay
+ * mounted (hidden) so switching back to one shows it at once, with its
+ * state intact, instead of reloading the sandbox.
+ */
 export function InteractiveView(props: { active: boolean }) {
   const app = useApp();
   const activeId = createMemo(() => {
     const note = app.activeNote();
     return props.active && note?.kind === "interactive" ? note.id : undefined;
   });
+  const [kept, setKept] = createSignal<string[]>([]);
+  createEffect(
+    () => ({ id: activeId(), ids: app.notesById() }),
+    ({ id, ids }) => {
+      setKept((previous) => {
+        const alive = previous.filter(
+          (item) => item !== id && ids.get(item)?.kind === "interactive",
+        );
+        const next = id ? [id, ...alive] : alive;
+        return next.slice(0, keepAlive);
+      });
+    },
+  );
   return (
-    <For each={activeId() ? [activeId()!] : []}>
-      {(id) => <InteractivePane id={id} />}
+    <For each={kept()}>
+      {(id) => (
+        <div
+          class="interactive-keep"
+          data-active={activeId() === id ? "" : undefined}
+          aria-hidden={activeId() === id ? undefined : "true"}
+          inert={activeId() !== id}
+        >
+          <InteractivePane id={id} />
+        </div>
+      )}
     </For>
   );
 }

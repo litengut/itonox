@@ -21,7 +21,7 @@ import {
   saveInteractiveLocalState,
 } from "./state";
 
-const sandboxSrc = new URL("sandbox.html", window.location.href).href;
+export const sandboxSrc = new URL("sandbox.html", window.location.href).href;
 
 /**
  * Strips heavy binary/canvas payloads (`files`, freedraw strokes, chat
