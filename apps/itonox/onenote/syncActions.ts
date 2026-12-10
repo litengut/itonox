@@ -8,10 +8,13 @@ import { exportToSvg } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type { BinaryFiles } from "@excalidraw/excalidraw/types";
 import { diffSceneForOneNote } from "@itonox/onenote";
+import type { ActiveScene } from "../src/app/types";
 import type { Note } from "../src/notes";
 import {
+  bytesToBase64,
   groupFallbackElements,
   mergeDownloadedSection,
+  oneNotePageOffset,
   oneNoteTags,
   pushNoteToOneNote,
   replaceOneNoteTags,
@@ -19,22 +22,16 @@ import {
   svgToHighDpiPng,
 } from "./sync";
 import type {
-  OneNoteConfig,
   OneNotePushImage,
-  OneNotePushResult,
+  OneNotePushRequest,
   OneNoteSectionTarget,
-  OneNoteSignInStatus,
   OneNoteState,
 } from "./types";
 
 export interface OneNoteSyncContext {
   getLatestNotes: () => Note[];
   activeNote?: Note;
-  getActiveScene: () => {
-    elements: readonly ExcalidrawElement[];
-    files: BinaryFiles;
-    background: string;
-  };
+  getActiveScene: () => ActiveScene;
   onCommitNotes: (notes: Note[]) => void;
   onStatusMessage: (message: string) => void;
   onSynced?: () => void;
@@ -114,7 +111,7 @@ export function formatLastSync(lastSyncedAt?: number, now = Date.now()): string 
   return `Synced ${days}d ago`;
 }
 
-export async function renderFallbackElementPng(
+async function renderFallbackElementPng(
   fallbackElements: readonly ExcalidrawElement[],
   files: BinaryFiles,
   background: string,
@@ -133,13 +130,33 @@ export async function renderFallbackElementPng(
   return svgToHighDpiPng(svg, exportPadding, 4096);
 }
 
-function bytesToBase64(bytes: Uint8Array): string {
-  let binary = "";
-  const chunk = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunk) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
-  }
-  return btoa(binary);
+export function pushOneNoteScene(note: Note, scene: ActiveScene) {
+  return pushNoteToOneNote(
+    note,
+    scene.elements,
+    scene.files,
+    (elements, files) =>
+      renderFallbackElementPng(elements, files, scene.background),
+    (request) => window.itonox.oneNote.pushSection(request),
+  );
+}
+
+export function applyOneNotePush(
+  note: Note,
+  result: Awaited<ReturnType<typeof pushOneNoteScene>>,
+  lastSyncedAt: number,
+): Note {
+  if (!note.oneNote) return note;
+  return {
+    ...note,
+    elements: result.stampedElements,
+    oneNote: {
+      ...note.oneNote,
+      revision: result.revision ?? note.oneNote.revision,
+      baselineText: result.nextBaselineText,
+      lastSyncedAt,
+    },
+  };
 }
 
 /**
@@ -156,15 +173,7 @@ export async function uploadNoteToOneNoteSection(
     background: string;
   },
 ): Promise<Note> {
-  const newTextBoxes: Array<{
-    id: string;
-    text: string;
-    x: number;
-    y: number;
-    width: number;
-    fontSize?: number;
-    markdown?: boolean;
-  }> = [];
+  const newTextBoxes: OneNotePushRequest["newTextBoxes"] = [];
   const images: OneNotePushImage[] = [];
   const imageUnits: Array<{
     unitKey: string;
@@ -222,20 +231,7 @@ export async function uploadNoteToOneNoteSection(
     });
   }
 
-  let offsetX = 0;
-  let offsetY = 0;
-  let minX = Infinity;
-  let minY = Infinity;
-  for (const box of newTextBoxes) {
-    minX = Math.min(minX, box.x);
-    minY = Math.min(minY, box.y);
-  }
-  for (const img of images) {
-    minX = Math.min(minX, img.x);
-    minY = Math.min(minY, img.y);
-  }
-  if (Number.isFinite(minX) && minX < 48) offsetX = 48 - minX;
-  if (Number.isFinite(minY) && minY < 120) offsetY = 120 - minY;
+  const { offsetX, offsetY } = oneNotePageOffset(newTextBoxes, images);
 
   try {
     const res = await window.itonox.oneNote.createPage({
@@ -336,28 +332,11 @@ export async function syncSingleNote(
   }
 
   onProgress(`Syncing "${note.title}"…`);
-  const pushedRes = await pushNoteToOneNote(
-    note,
-    scene.elements,
-    scene.files,
-    (els, files) => renderFallbackElementPng(els, files, scene.background),
-    (req) => window.itonox.oneNote.pushSection(req),
-  );
+  const pushedRes = await pushOneNoteScene(note, scene);
   const now = Date.now();
   ctx.onCommitNotes(
     ctx.getLatestNotes().map((n) =>
-      n.id === note.id && n.oneNote
-        ? {
-            ...n,
-            elements: pushedRes.stampedElements,
-            oneNote: {
-              ...n.oneNote,
-              revision: pushedRes.revision ?? n.oneNote.revision,
-              baselineText: pushedRes.nextBaselineText,
-              lastSyncedAt: now,
-            },
-          }
-        : n,
+      n.id === note.id ? applyOneNotePush(n, pushedRes, now) : n,
     ),
   );
   const nextState = await window.itonox.oneNote.getState();
@@ -393,28 +372,13 @@ export async function runFullOneNoteSync(
       diff.fallbackElementIds.length
     ) {
       onProgress(`Uploading ${ctx.activeNote.oneNote.sectionName}…`);
-      const pushedRes = await pushNoteToOneNote(
-        ctx.activeNote,
-        scene.elements,
-        scene.files,
-        (els, files) => renderFallbackElementPng(els, files, scene.background),
-        (req) => window.itonox.oneNote.pushSection(req),
-      );
+      const pushedRes = await pushOneNoteScene(ctx.activeNote, scene);
       pushed = true;
       const pushedAt = Date.now();
       ctx.onCommitNotes(
         ctx.getLatestNotes().map((n) =>
-          n.id === ctx.activeNote!.id && n.oneNote
-            ? {
-                ...n,
-                elements: pushedRes.stampedElements,
-                oneNote: {
-                  ...n.oneNote,
-                  revision: pushedRes.revision ?? n.oneNote.revision,
-                  baselineText: pushedRes.nextBaselineText,
-                  lastSyncedAt: pushedAt,
-                },
-              }
+          n.id === ctx.activeNote!.id
+            ? applyOneNotePush(n, pushedRes, pushedAt)
             : n,
         ),
       );

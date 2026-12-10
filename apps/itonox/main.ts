@@ -83,42 +83,27 @@ function queue<T>(operation: () => Promise<T>) {
   );
   return pending;
 }
-ipcMain.handle("notes:load", () => queue(library.load));
-ipcMain.handle("notes:save", (_, notes: Parameters<ItonoxBridge["save"]>[0]) =>
-  queue(() => library.save(notes)),
-);
-ipcMain.handle(
-  "notes:save-changes",
-  (_, changes: Parameters<ItonoxBridge["saveChanges"]>[0]) =>
-    queue(() => library.saveChanges(changes)),
-);
-ipcMain.handle("spaces:load", () => queue(library.loadSpaces));
-ipcMain.handle(
-  "spaces:save",
-  (_, spaces: Parameters<ItonoxBridge["saveSpaces"]>[0]) =>
-    queue(() => library.saveSpaces(spaces)),
-);
-ipcMain.handle("tags:load", () => queue(library.loadTags));
-ipcMain.handle(
-  "tags:save",
-  (_, tags: Parameters<ItonoxBridge["saveTags"]>[0]) =>
-    queue(() => library.saveTags(tags)),
-);
+function handleLibrary<T, R>(
+  channel: string,
+  operation: (data: T) => Promise<R>,
+) {
+  ipcMain.handle(channel, (_, data: T) => queue(() => operation(data)));
+}
+
+handleLibrary("notes:load", library.load);
+handleLibrary("notes:save", library.save);
+handleLibrary("notes:save-changes", library.saveChanges);
+handleLibrary("spaces:load", library.loadSpaces);
+handleLibrary("spaces:save", library.saveSpaces);
+handleLibrary("tags:load", library.loadTags);
+handleLibrary("tags:save", library.saveTags);
 ipcMain.on("preferences:load-sync", (event) => {
   event.returnValue = library.loadPreferencesSync();
 });
-ipcMain.handle(
-  "preferences:save",
-  (_, prefs: Parameters<ItonoxBridge["savePreferences"]>[0]) =>
-    queue(() => library.savePreferences(prefs)),
-);
-ipcMain.handle("git:settings", () => queue(library.getSyncSettings));
-ipcMain.handle(
-  "git:configure",
-  (_, settings: Parameters<ItonoxBridge["configureGit"]>[0]) =>
-    queue(() => library.configure(settings)),
-);
-ipcMain.handle("git:sync", () => queue(library.sync));
+handleLibrary("preferences:save", library.savePreferences);
+handleLibrary("git:settings", library.getSyncSettings);
+handleLibrary("git:configure", library.configure);
+handleLibrary("git:sync", library.sync);
 ipcMain.handle("onenote:publish", (_, sectionPath, png) =>
   publishDrawing(sectionPath, png),
 );

@@ -1,5 +1,4 @@
-import { pageFingerprint, readSection } from "./read-section";
-import type { SectionContent } from "./read-section";
+import { readSection, sectionPageFingerprints, type SectionContent } from "./read-section";
 
 export type SectionResponse =
   | { content: SectionContent; fingerprints: Map<string, string> }
@@ -17,15 +16,9 @@ self.onmessage = async ({
     const transfers = [...content.pdfs.values()].flatMap((pdfs) => [
       ...pdfs.values(),
     ]);
-    const fingerprints = new Map<string, string>();
-    if (data.sync) {
-      for (const page of content.pages) {
-        fingerprints.set(
-          page.id,
-          await pageFingerprint(page, content.pdfs.get(page.id)),
-        );
-      }
-    }
+    const fingerprints = data.sync
+      ? await sectionPageFingerprints(content)
+      : new Map<string, string>();
     const response: SectionResponse = { content, fingerprints };
     self.postMessage(response, { transfer: transfers });
   } catch (error) {

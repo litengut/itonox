@@ -3,9 +3,8 @@ import { randomUUID } from "node:crypto";
 import { unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { PDF_DPI } from "../../packages/itonox-pdf/export";
 import type { PdfExportRequest, PdfExportResult } from "./bridge";
-
-const PDF_DPI = 96;
 
 /**
  * Renders a self-contained print HTML document to a vector PDF via Electron's
