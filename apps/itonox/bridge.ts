@@ -33,12 +33,15 @@ export type AgentRequest = {
   effort?: PromptSubmission["effort"];
   model?: PromptSubmission["model"];
   threadId?: string;
-  noteId: string;
+  /** The conversation: a note ID, or the library-wide chat ID. */
+  chatId: string;
+  /** What the user is looking at, prepended to the prompt for Claude. */
+  context?: string;
 };
 
 export type AgentUsage = { input: number; output: number };
 export type AgentEvent = {
-  noteId: string;
+  chatId: string;
   step?: AgentStep;
   text?: string;
   usage?: AgentUsage;

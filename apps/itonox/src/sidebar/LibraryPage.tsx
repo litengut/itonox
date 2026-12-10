@@ -405,7 +405,7 @@ export function LibraryPage(props: {
               }}
             >
               <Show
-                when={app.indexing() || app.runningNote()}
+                when={app.indexing() || app.runningChat()}
                 fallback={<RailIcon name="activity" />}
               >
                 <Icon icon={Loader} size={22} class="rail-icon spin" />
@@ -839,18 +839,18 @@ export function LibraryPage(props: {
                     <span
                       class="zen-activity-orb"
                       data-busy={
-                        app.indexing() || app.runningNote() ? "" : undefined
+                        app.indexing() || app.runningChat() ? "" : undefined
                       }
                     >
                       <Icon
                         icon={
-                          app.indexing() || app.runningNote()
+                          app.indexing() || app.runningChat()
                             ? Loader
                             : Sparkles
                         }
                         size={18}
                         class={
-                          app.indexing() || app.runningNote()
+                          app.indexing() || app.runningChat()
                             ? "spin"
                             : undefined
                         }
@@ -860,8 +860,8 @@ export function LibraryPage(props: {
                       <h2>AI Activity</h2>
                       <p>
                         {app.indexProgress() ??
-                          (app.runningNote()
-                            ? "Claude is working on a note…"
+                          (app.runningChat()
+                            ? "Claude is working…"
                             : activityStats().pending > 0
                               ? `${activityStats().pending} notes ready to index`
                               : "All notes indexed and up to date")}

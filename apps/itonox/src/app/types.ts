@@ -6,7 +6,7 @@ import type {
   ExcalidrawImperativeAPI,
 } from "@excalidraw/excalidraw/types";
 import type { Accessor } from "solid-js";
-import type { AgentStep, Note } from "../notes";
+import type { AgentStep, Conversation, Note } from "../notes";
 import type { Category, TagColor, TagIcon } from "../sidebarModel";
 import type { DataTagSetting } from "../tags/dataTags";
 import type { TagGroup } from "../tags/tagGroups";
@@ -58,7 +58,7 @@ export type PromptSubmission = {
   model?: PromptModel;
 };
 
-export type LiveTurn = { noteId: string; steps: AgentStep[]; text: string };
+export type LiveTurn = { chatId: string; steps: AgentStep[]; text: string };
 
 export type IndexLogEntry = {
   id: string;
@@ -319,6 +319,10 @@ export type AppStore = {
   deleteTag: (tag: string) => void;
   /** Asks for a new name; renames the tag on every note and the sidebar. */
   renameTag: (tag: string, onRenamed?: (tag: string) => void) => void;
+  /** Renames a tag without asking. Throws a readable Error. Returns the new name. */
+  renameTagTo: (tag: string, value: string) => string;
+  /** Adds a tag to the sidebar without asking. Throws if it is already there. */
+  addTag: (tag: string, appearance?: TagAppearance) => void;
   copiedTag: Accessor<Category | null>;
   setCopiedTag: (tag: Category | null) => void;
   /** Tag whose customize dialog is open. */
@@ -362,14 +366,27 @@ export type AppStore = {
   // ------------------------------------------------------------- Claude
   showClaude: Accessor<boolean>;
   setShowClaude: (show: boolean) => void;
+  /**
+   * The conversation the Claude panel shows: the open note's, or the library
+   * chat (`libraryChatId`) when no note is open. It stays on a running chat,
+   * and on a finished one until the user navigates, so Claude opening notes
+   * does not switch the panel away from the reply.
+   */
+  chatId: Accessor<string>;
+  /** The note `chatId` belongs to; undefined for the library chat. */
+  chatNote: Accessor<Note | undefined>;
+  chatConversation: Accessor<Conversation | undefined>;
+  /** Show the library chat in the panel until the user navigates. */
+  openLibraryChat: () => void;
   drafts: Accessor<Record<string, string>>;
-  setDraft: (noteId: string, text: string) => void;
-  runningNote: Accessor<string | null>;
+  setDraft: (chatId: string, text: string) => void;
+  /** The chat Claude is answering in, if any. */
+  runningChat: Accessor<string | null>;
   liveTurn: Accessor<LiveTurn | null>;
   stopping: Accessor<boolean>;
   send: (submission: PromptSubmission) => Promise<void>;
   stop: () => void;
-  newChat: (noteId: string) => void;
+  newChat: (chatId: string) => void;
 
   // ---------------------------------------------------------- AI index
   indexing: Accessor<boolean>;

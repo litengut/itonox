@@ -69,7 +69,7 @@ export function saveFlag(key: string, value: boolean) {
 }
 
 export function applyAgentEvent(turn: LiveTurn, event: AgentEvent): LiveTurn {
-  if (event.noteId !== turn.noteId) return turn;
+  if (event.chatId !== turn.chatId) return turn;
   if (event.text !== undefined) return { ...turn, text: event.text };
   const step = event.step;
   if (!step) return turn;

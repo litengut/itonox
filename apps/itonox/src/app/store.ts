@@ -48,12 +48,14 @@ import {
   cleanTitle,
   indexInput,
   isUntitled,
+  libraryChatId,
   mergeAITags,
   needsIndex,
   newNote,
   parseTags,
   searchNotes,
   type ChatMessage,
+  type Conversation,
   type Note,
 } from "../notes";
 import {
@@ -146,6 +148,7 @@ import type {
 } from "./types";
 
 const historyLimit = 50;
+const libraryChatKey = "claudeLibraryChat";
 
 export function createAppStore(): AppStore {
   const appTitle = appBranch ? `Itonox (${appBranch})` : "Itonox";
@@ -188,6 +191,9 @@ export function createAppStore(): AppStore {
   let indexBackoff = 0;
   let runningNow: string | null = null;
   let liveTurnNow: LiveTurn | null = null;
+  let libraryChatNow = readPreference<Conversation>(libraryChatKey);
+  /** Work a tool asked for that must wait until Claude's turn ends. */
+  let afterTurn: (() => void)[] = [];
   let apiNow: ExcalidrawImperativeAPI | null = null;
   let focusElement: string | null = null;
   let saveVersion = 0;
@@ -223,7 +229,11 @@ export function createAppStore(): AppStore {
   const [filter, setFilter] = createSignal("");
   const [showClaude, setShowClaude] = createSignal(false);
   const [drafts, setDrafts] = createSignal<Record<string, string>>({});
-  const [runningNote, setRunningNote] = createSignal<string | null>(null);
+  const [runningChat, setRunningChat] = createSignal<string | null>(null);
+  const [libraryChat, setLibraryChatSignal] = createSignal<Conversation | undefined>(
+    libraryChatNow,
+  );
+  const [pinnedChat, setPinnedChat] = createSignal<string | null>(null);
   const [liveTurn, setLiveTurnSignal] = createSignal<LiveTurn | null>(null);
   const [stopping, setStopping] = createSignal(false);
   const [indexing, setIndexing] = createSignal(false);
@@ -442,8 +452,7 @@ export function createAppStore(): AppStore {
     apiNow = null;
     setCanvasApiSignal(null);
     setMarkdownPreview(false);
-    if (id === null) setShowClaude(false);
-    else if (id !== activityTabId) recordOpened(id);
+    if (id !== null && id !== activityTabId) recordOpened(id);
   }
 
   /**
@@ -560,7 +569,6 @@ export function createAppStore(): AppStore {
   function open(id: string | null, element?: string, keep = false) {
     setSettingsOpen(false);
     setSettingsAutoSync(false);
-    if (!id) setShowClaude(false);
     focusElement = element ?? null;
     mutateSpace((space) => {
       if (id && spacesNow.essentials.includes(id))
@@ -1063,17 +1071,25 @@ export function createAppStore(): AppStore {
       detail: "Use name:value for a tag with data, such as project:alpha.",
       value: "",
       confirm: (value) => {
-        const [tag] = parseTags(value);
-        if (!tag) throw new Error("Enter a tag name.");
         if (value.includes(",")) throw new Error("Enter one tag name.");
-        if (categories().some((item) => item.tag.toLowerCase() === tag.toLowerCase()))
-          throw new Error("This tag is already in the sidebar.");
-        writeCategories([
-          ...categoriesNow,
-          { tag, icon: "Tag", color: defaultTagColor(tag) },
-        ]);
+        addTag(value);
       },
     });
+  }
+
+  function addTag(value: string, look?: TagAppearance) {
+    const [tag] = parseTags(value);
+    if (!tag) throw new Error("Enter a tag name.");
+    if (
+      [...categoriesNow, ...categories()].some(
+        (item) => item.tag.toLowerCase() === tag.toLowerCase(),
+      )
+    )
+      throw new Error("This tag is already in the sidebar.");
+    writeCategories([
+      ...categoriesNow,
+      { tag, icon: "Tag", color: defaultTagColor(tag), ...look },
+    ]);
   }
 
   const removeCategory = (tag: string) =>
@@ -1128,6 +1144,85 @@ export function createAppStore(): AppStore {
     });
   }
 
+  /** Renames a tag on every note and the sidebar, keeping its look. Returns the new name. */
+  function renameTagTo(tag: string, value: string) {
+    const category = categoriesNow.find(
+      (item) => item.tag.toLowerCase() === tag.toLowerCase(),
+    ) ??
+      categories().find((item) => item.tag.toLowerCase() === tag.toLowerCase());
+    if (!category) throw new Error(`No tag named “${tag}”.`);
+    if (category.automatic) throw new Error(`“${tag}” is an automatic tag.`);
+    tag = category.tag;
+    const [next] = parseTags(value);
+    if (!next) throw new Error("Enter a tag name.");
+    if (value.includes(",")) throw new Error("Enter one tag name.");
+    const key = tag.toLowerCase();
+    const nextKey = next.toLowerCase();
+    if (nextKey === key) return tag;
+    if (categories().some((item) => item.tag.toLowerCase() === nextKey))
+      throw new Error(`A tag named “${next}” already exists.`);
+    if (notesNow.some((item) => hasTag(item, tag))) {
+      const updated = Date.now();
+      commit(
+        notesNow.map((item) =>
+          hasTag(item, tag)
+            ? {
+                ...item,
+                tags: item.tags!.map((value) =>
+                  value.toLowerCase() === key ? next : value,
+                ),
+                updated,
+              }
+            : item,
+        ),
+      );
+    }
+    // Save the look under the new name, so a default color stays put.
+    const { color, icon, folder, parents } = category;
+    const oldTag = normalizeTag(tag);
+    const newTag = normalizeTag(next);
+    writeCategories([
+      ...categoriesNow
+        .filter((item) => item.tag.toLowerCase() !== key)
+        .map((item) =>
+          item.parents?.includes(oldTag)
+            ? {
+                ...item,
+                parents: item.parents.map((p) => (p === oldTag ? newTag : p)),
+              }
+            : item,
+        ),
+      {
+        tag: next,
+        color,
+        icon,
+        ...(folder !== undefined && { folder }),
+        ...(parents?.length && { parents }),
+      },
+    ]);
+    const hidden = hiddenOverviewTagsNow;
+    if (hidden.includes(oldTag))
+      setHiddenOverviewTags(hidden.map((item) => (item === oldTag ? newTag : item)));
+    const from = tagEntryId(tag);
+    const to = tagEntryId(next);
+    if (from !== to && !from.startsWith("data:"))
+      writeTagGroups(
+        tagGroupsNow.map((item) =>
+          item.members.includes(from)
+            ? {
+                ...item,
+                members: [
+                  ...new Set(item.members.map((id) => (id === from ? to : id))),
+                ],
+              }
+            : item,
+        ),
+      );
+    if (editingTag()?.toLowerCase() === key) setEditingTag(next);
+    if (filter().toLowerCase() === `#${key}`) setFilter(`#${next}`);
+    return next;
+  }
+
   /** Asks for a new name; renames the tag on every note and keeps its look. */
   function renameTag(tag: string, onRenamed?: (tag: string) => void) {
     const category = categories().find((item) => item.tag === tag);
@@ -1138,76 +1233,8 @@ export function createAppStore(): AppStore {
       value: tag,
       confirmLabel: "Rename",
       confirm: (value) => {
-        const [next] = parseTags(value);
-        if (!next) throw new Error("Enter a tag name.");
-        if (value.includes(",")) throw new Error("Enter one tag name.");
-        const key = tag.toLowerCase();
-        const nextKey = next.toLowerCase();
-        if (nextKey === key) return;
-        if (categories().some((item) => item.tag.toLowerCase() === nextKey))
-          throw new Error(`A tag named “${next}” already exists.`);
-        if (notesNow.some((item) => hasTag(item, tag))) {
-          const updated = Date.now();
-          commit(
-            notesNow.map((item) =>
-              hasTag(item, tag)
-                ? {
-                    ...item,
-                    tags: item.tags!.map((value) =>
-                      value.toLowerCase() === key ? next : value,
-                    ),
-                    updated,
-                  }
-                : item,
-            ),
-          );
-        }
-        // Save the look under the new name, so a default color stays put.
-        const { color, icon, folder, parents } = category;
-        const oldTag = normalizeTag(tag);
-        const newTag = normalizeTag(next);
-        writeCategories([
-          ...categoriesNow
-            .filter((item) => item.tag.toLowerCase() !== key)
-            .map((item) =>
-              item.parents?.includes(oldTag)
-                ? {
-                    ...item,
-                    parents: item.parents.map((p) => (p === oldTag ? newTag : p)),
-                  }
-                : item,
-            ),
-          {
-            tag: next,
-            color,
-            icon,
-            ...(folder !== undefined && { folder }),
-            ...(parents?.length && { parents }),
-          },
-        ]);
-        const hidden = hiddenOverviewTags();
-        if (hidden.includes(normalizeTag(tag)))
-          setHiddenOverviewTags(
-            hidden.map((item) => (item === normalizeTag(tag) ? normalizeTag(next) : item)),
-          );
-        const from = tagEntryId(tag);
-        const to = tagEntryId(next);
-        if (from !== to && !from.startsWith("data:"))
-          writeTagGroups(
-            tagGroupsNow.map((item) =>
-              item.members.includes(from)
-                ? {
-                    ...item,
-                    members: [
-                      ...new Set(item.members.map((id) => (id === from ? to : id))),
-                    ],
-                  }
-                : item,
-            ),
-          );
-        if (editingTag()?.toLowerCase() === key) setEditingTag(next);
-        if (filter().toLowerCase() === `#${key}`) setFilter(`#${next}`);
-        onRenamed?.(next);
+        const next = renameTagTo(tag, value);
+        if (next !== tag) onRenamed?.(next);
       },
     });
   }
@@ -1801,27 +1828,114 @@ export function createAppStore(): AppStore {
   }
   function writeRunning(id: string | null) {
     runningNow = id;
-    setRunningNote(id);
+    setRunningChat(id);
   }
-  const setDraft = (noteId: string, text: string) =>
-    setDrafts((old) => ({ ...old, [noteId]: text }));
+  const setDraft = (chatId: string, text: string) =>
+    setDrafts((old) => ({ ...old, [chatId]: text }));
+
+  /** The chat that follows what is shown: the open note's, else the library's. */
+  const shownChatId = (id: string | null) =>
+    id && id !== activityTabId && notesNow.some((item) => item.id === id)
+      ? id
+      : libraryChatId;
+  const chatId = createMemo(() => {
+    const running = runningChat();
+    if (running) return running;
+    const pinned = pinnedChat();
+    if (pinned && (pinned === libraryChatId || notesById().has(pinned)))
+      return pinned;
+    return activeNote()?.id ?? libraryChatId;
+  });
+  const chatNote = createMemo(() => notesById().get(chatId()));
+  const chatConversation = createMemo(() => {
+    const id = chatId();
+    return id === libraryChatId ? libraryChat() : notesById().get(id)?.conversation;
+  });
+  // Navigating by hand lets the panel follow the shown note again. Claude's
+  // own navigation happens mid-turn, so it keeps the panel on its chat.
+  createEffect(
+    () => active(),
+    () => {
+      if (runningNow === null) setPinnedChat(null);
+    },
+    { defer: true },
+  );
+  const conversationNow = (id: string) =>
+    id === libraryChatId
+      ? libraryChatNow
+      : notesNow.find((item) => item.id === id)?.conversation;
+
+  function writeConversation(
+    id: string,
+    change: (conversation: Conversation | undefined) => Conversation | undefined,
+  ) {
+    if (id === libraryChatId) {
+      const next = change(libraryChatNow);
+      libraryChatNow = next && {
+        ...next,
+        // Preferences hold the library chat; keep the file small.
+        messages: next.messages.slice(-200),
+      };
+      setLibraryChatSignal(libraryChatNow);
+      writePreference(libraryChatKey, libraryChatNow);
+      return;
+    }
+    if (syncLock) return;
+    const next = notesNow.map((item) =>
+      item.id === id ? { ...item, conversation: change(item.conversation) } : item,
+    );
+    if (next.some((item, index) => item !== notesNow[index])) {
+      commit(next);
+      keepTab(id);
+    }
+  }
 
   function appendChat(id: string, entry: ChatMessage, threadId?: string) {
-    update(id, (item) => ({
-      ...item,
-      conversation: {
-        threadId: threadId ?? item.conversation?.threadId,
-        messages: [
-          ...(item.conversation?.messages ?? []),
-          { createdAt: Date.now(), ...entry },
-        ],
-      },
+    writeConversation(id, (conversation) => ({
+      threadId: threadId ?? conversation?.threadId,
+      messages: [
+        ...(conversation?.messages ?? []),
+        { createdAt: Date.now(), ...entry },
+      ],
     }));
   }
 
   function newChat(id: string) {
     if (runningNow === id) return;
-    update(id, (item) => ({ ...item, conversation: undefined }));
+    writeConversation(id, () => undefined);
+  }
+
+  /** What the user is looking at, for Claude's prompt. */
+  function describeContext(id: string) {
+    const space = activeSpaceOf(spacesNow);
+    const shown = activeNow();
+    const note = notesNow.find((item) => item.id === shown);
+    const describe = (item: Note) =>
+      `“${item.title}” (id ${item.id}, ${item.kind}${
+        item.tags?.length ? `, tags: ${item.tags.join(", ")}` : ""
+      })`;
+    const view = settingsOpen()
+      ? `Settings (${settingsSection()})`
+      : shown === activityTabId
+        ? "AI activity page"
+        : note
+          ? `${note.kind === "canvas" ? "Canvas" : "Markdown"} note ${describe(note)}`
+          : `All notes${filter() ? ` filtered by “${filter()}”` : ""}`;
+    const chatNoteNow = notesNow.find((item) => item.id === id);
+    return [
+      `Current view: ${view}`,
+      note && settingsOpen() ? `Open note behind Settings: ${describe(note)}` : "",
+      note ? "" : "Open note: none",
+      chatNoteNow && chatNoteNow.id !== note?.id
+        ? `This chat belongs to note ${describe(chatNoteNow)}, which is not the open note.`
+        : "",
+      `Active space: “${space.name}” (id ${space.id}) with ${
+        spaceTabIds(space).length
+      } open tabs`,
+      `Library: ${notesNow.length} notes`,
+    ]
+      .filter(Boolean)
+      .join("\n");
   }
 
   function logIndex(entry: Omit<IndexLogEntry, "id">) {
@@ -1837,10 +1951,11 @@ export function createAppStore(): AppStore {
 
   async function send({ text, attachments, effort, model }: PromptSubmission) {
     flushCanvasChanges();
-    const note = notesNow.find((item) => item.id === activeNow());
     const prompt = text.trim();
-    if (!note || !prompt || runningNow !== null) return;
-    const id = note.id;
+    if (!prompt || runningNow !== null) return;
+    const id = chatId();
+    const note = notesNow.find((item) => item.id === id);
+    if (id !== libraryChatId && !note) return;
     const started = Date.now();
     const metadata = () => {
       const steps = liveTurnNow?.steps ?? [];
@@ -1850,8 +1965,11 @@ export function createAppStore(): AppStore {
       };
     };
     setDraft(id, "");
+    // Keep the panel on this chat while Claude navigates.
+    setPinnedChat(id);
     writeRunning(id);
-    writeLiveTurn({ noteId: id, steps: [], text: "" });
+    writeLiveTurn({ chatId: id, steps: [], text: "" });
+    const threadId = conversationNow(id)?.threadId;
     appendChat(id, {
       role: "You",
       text: prompt,
@@ -1870,7 +1988,7 @@ export function createAppStore(): AppStore {
         durationMs: Date.now() - started,
         prompt: prompt.length > 160 ? prompt.slice(0, 157) + "…" : prompt,
         actions: liveTurnNow?.steps.filter((s) => s.kind === "tool").length,
-        notes: [{ id, title: note.title, added: [] }],
+        notes: note ? [{ id, title: note.title, added: [] }] : [],
         ...extra,
       });
     try {
@@ -1879,8 +1997,9 @@ export function createAppStore(): AppStore {
         attachments,
         effort,
         model: chosen,
-        noteId: id,
-        threadId: note.conversation?.threadId,
+        chatId: id,
+        context: describeContext(id),
+        threadId,
       });
       logChat(
         "stopped" in result
@@ -1918,9 +2037,14 @@ export function createAppStore(): AppStore {
         text: readableError(error),
       });
     } finally {
+      // Stay on this chat only if Claude moved the user elsewhere.
+      setPinnedChat(shownChatId(activeNow()) === id ? null : id);
       writeRunning(null);
       writeLiveTurn(null);
       setStopping(false);
+      const tasks = afterTurn;
+      afterTurn = [];
+      for (const task of tasks) task();
     }
   }
 
@@ -2160,12 +2284,19 @@ export function createAppStore(): AppStore {
   }
 
   // ------------------------------------------------------- store assembly
-  const handleTool = createToolHandler({
-    notes: () => notesNow,
-    activeId: activeNow,
-    api: () => apiNow,
-    update,
-  });
+  /** Opens a canvas if needed and waits for its live Excalidraw API. */
+  async function waitForCanvas(id: string) {
+    const target = notesNow.find((item) => item.id === id);
+    if (!target) throw new Error("No note has that ID.");
+    if (target.kind !== "canvas") throw new Error("That note is not a canvas.");
+    if (activeNow() !== id || settingsOpen()) open(id, undefined, true);
+    const deadline = Date.now() + 10000;
+    while (!(apiNow && activeNow() === id)) {
+      if (Date.now() > deadline) throw new Error("The canvas did not open in time.");
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    return apiNow;
+  }
 
   let commandsMemo!: Accessor<ReturnType<typeof buildCommands>>;
 
@@ -2273,6 +2404,8 @@ export function createAppStore(): AppStore {
     setTagAppearance,
     deleteTag,
     renameTag,
+    renameTagTo,
+    addTag,
     copiedTag,
     setCopiedTag,
     editingTag,
@@ -2302,9 +2435,16 @@ export function createAppStore(): AppStore {
 
     showClaude,
     setShowClaude,
+    chatId,
+    chatNote,
+    chatConversation,
+    openLibraryChat: () => {
+      if (runningNow === null) setPinnedChat(libraryChatId);
+      setShowClaude(true);
+    },
     drafts,
     setDraft,
-    runningNote,
+    runningChat,
     liveTurn,
     stopping,
     send,
@@ -2362,6 +2502,18 @@ export function createAppStore(): AppStore {
 
   commandsMemo = createMemo(() => buildCommands(store));
 
+  const handleTool = createToolHandler({
+    app: store,
+    activeId: activeNow,
+    spaces: () => spacesNow,
+    api: () => apiNow,
+    waitForCanvas,
+    afterTurn: (task) => afterTurn.push(task),
+    settingsOpen: () => settingsOpen(),
+    categories: () => categoriesNow,
+    hiddenTags: () => hiddenOverviewTagsNow,
+  });
+
   onSettled(() => {
     Promise.all([
       window.itonox.load(),
@@ -2400,11 +2552,12 @@ export function createAppStore(): AppStore {
       if (liveTurnNow) writeLiveTurn(applyAgentEvent(liveTurnNow, event));
     });
     const unsubscribeTools = window.itonox.onTool((call: ToolCall) => {
-      try {
-        window.itonox.reply({ id: call.id, result: handleTool(call) });
-      } catch (error) {
-        window.itonox.reply({ id: call.id, error: (error as Error).message });
-      }
+      Promise.resolve()
+        .then(() => handleTool(call))
+        .then(
+          (result) => window.itonox.reply({ id: call.id, result: result ?? { ok: true } }),
+          (error) => window.itonox.reply({ id: call.id, error: readableError(error) }),
+        );
     });
     const uninstallShortcuts = installShortcuts(store);
     const flushBeforeUnload = () => {

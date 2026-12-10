@@ -6,7 +6,7 @@
   "type": "module",
   "main": "dist/desktop/main.js",
   "scripts": {
-    "install:electron": "bun -e 'await import(require.resolve(\"electron/install.js\"))'",
+    "install:electron": "bun ensureElectron.ts --strict",
     "dev": "bun dev.ts",
     "build": "bun run --cwd ../../packages/itonox-onenote build:writer && vite build && bun build main.ts --target=node --packages=external --outfile=dist/desktop/main.js && bun build preload.ts --target=node --packages=external --format=cjs --outfile=dist/desktop/preload.cjs",
     "start": "bun start.ts",

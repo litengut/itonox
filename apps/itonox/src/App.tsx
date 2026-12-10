@@ -305,13 +305,6 @@ function Shell() {
         suppressClaudeTransition = false;
         return;
       }
-      if (!app.activeNote()) {
-        cancelClaudeAnimation();
-        setPullWidth(null);
-        setRenderedClaudeOpen(open);
-        setClaudeAnimating(false);
-        return;
-      }
       const current = pullWidth() ?? (renderedClaudeOpen() ? claudeWidth() : 0);
       const target = open ? claudeWidth() : 0;
       animateClaudeTo(current, target, open);
@@ -322,7 +315,7 @@ function Shell() {
     cancelClaudeAnimation();
   });
 
-  const claudeOpen = () => renderedClaudeOpen() && Boolean(app.activeNote());
+  const claudeOpen = () => renderedClaudeOpen();
   const claudeMounted = () =>
     claudeOpen() || pullWidth() !== null || claudeAnimating();
   const claudeSlotWidth = () => {
@@ -505,11 +498,6 @@ function Shell() {
                       }
                     </Show>
                     <Canvas active={showingCanvas()} />
-                    <ClaudeHandle
-                      onPullStart={handlePullStart}
-                      onPull={handlePull}
-                      onPullEnd={handlePullEnd}
-                    />
                   </div>
                   <div
                     class="markdown-view-host"
@@ -528,11 +516,18 @@ function Shell() {
                     <ActivityPage />
                   </Match>
                 </Switch>
+                {/* Markdown notes open Claude from their toolbar button. */}
+                <Show when={!showingMarkdown()}>
+                  <ClaudeHandle
+                    onPullStart={handlePullStart}
+                    onPull={handlePull}
+                    onPullEnd={handlePullEnd}
+                  />
+                </Show>
                 <StatusPill />
               </div>
             </div>
-            <Show when={app.activeNote()}>
-              <div
+            <div
                 class="claude-slot"
                 data-open={claudeOpen() ? "" : undefined}
                 data-pulling={pullWidth() !== null ? "" : undefined}
@@ -569,7 +564,6 @@ function Shell() {
                   </Show>
                 </div>
               </div>
-            </Show>
           </main>
         </div>
       </SidebarContext>
