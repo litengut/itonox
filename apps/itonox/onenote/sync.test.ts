@@ -249,13 +249,7 @@ describe("apps/itonox/onenote/sync", () => {
       stamped.elements,
       {},
       [pulledPng],
-      {
-        "file-png-1": {
-          id: "file-png-1",
-          dataURL: "data:image/png;base64,AA==",
-          mimeType: "image/png",
-        } as any,
-      },
+      { "file-png-1": { id: "file-png-1", dataURL: "data:image/png;base64,AA==", mimeType: "image/png" } as any },
     );
 
     // Real Excalidraw arrow is kept (not the flat PNG), shifted by (+40, +25), and PNG file dropped
@@ -267,9 +261,7 @@ describe("apps/itonox/onenote/sync", () => {
     expect(reconciled.files["file-png-1"]).toBeUndefined();
 
     // Still 0 unsynced changes after reconciling the move from OneNote
-    expect(
-      diffSceneForOneNote(pageId, reconciled.elements, {}).fallbackElementIds,
-    ).toEqual([]);
+    expect(diffSceneForOneNote(pageId, reconciled.elements, {}).fallbackElementIds).toEqual([]);
   });
 
   it("maps PNGs back to drawings that lost their stamps using the image's itonox key", () => {

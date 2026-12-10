@@ -13,12 +13,7 @@ import type { TagGroup } from "../tags/tagGroups";
 import type { OneNoteSectionTarget } from "../../onenote/types";
 import type { PromptEffort, PromptModel } from "../ui/models";
 import type { IconNode } from "../ui/Icon";
-import type {
-  GitRemote,
-  GitSettings,
-  GitStatus,
-  GitTestResult,
-} from "../../bridge";
+import type { GitRemote, GitSettings, GitStatus, GitTestResult } from "../../bridge";
 import type { Space, SpacesState } from "./spaces";
 
 export type Appearance = "light" | "dark";
@@ -100,7 +95,7 @@ export const commandGroups = [
 export type LayoutCommand = {
   /** Optional stable ID for keybinding lookup/overrides. */
   id?: string;
-  group: typeof commandGroups[number];
+  group: (typeof commandGroups)[number];
   label: string;
   icon: IconNode;
   run: () => void;
@@ -268,9 +263,7 @@ export type AppStore = {
   goForward: () => void;
   /** Saved tag queries (folders) of the active space. */
   savedQueries: Accessor<Space["queries"]>;
-  setSavedQueries: (
-    change: (queries: Space["queries"]) => Space["queries"],
-  ) => void;
+  setSavedQueries: (change: (queries: Space["queries"]) => Space["queries"]) => void;
 
   // ------------------------------------------------------------ sidebar
   sidebarMode: Accessor<SidebarMode>;
@@ -444,10 +437,7 @@ export type AppStore = {
   settingsAutoSync: Accessor<boolean>;
   openSettings: (autoSync?: boolean, section?: SettingsSection) => void;
   closeSettings: () => void;
-  uploadToOneNote: (
-    noteId: string,
-    section: OneNoteSectionTarget,
-  ) => Promise<void>;
+  uploadToOneNote: (noteId: string, section: OneNoteSectionTarget) => Promise<void>;
   createInOneNote: (section: OneNoteSectionTarget) => void;
   /** Asks for a title, then creates a canvas carrying `tags`. */
   createTagged: (tags: readonly string[], place: string) => void;

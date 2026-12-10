@@ -361,14 +361,11 @@ export function createOneNoteService(userData: string) {
       { siteUrl: req.siteUrl, folder, name },
       staged,
     );
+    // The section's eTag is deliberately not recorded: the upload may include
+    // changes made in OneNote since the last pull, so the next pull must still
+    // download it. Pages whose revision matches are skipped there anyway.
     const current = await loadCache();
-    await saveCache({
-      ...current,
-      sectionETags: result.eTag
-        ? { ...current.sectionETags, [req.sectionPath]: result.eTag }
-        : current.sectionETags,
-      lastSyncedAt: Date.now(),
-    });
+    await saveCache({ ...current, lastSyncedAt: Date.now() });
     const parsedAfter = readSection(
       staged.buffer.slice(
         staged.byteOffset,

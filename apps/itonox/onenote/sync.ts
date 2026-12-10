@@ -63,7 +63,8 @@ export function replaceOneNoteTags(
  */
 export function ensureOneNoteTag(notes: Note[]): Note[] {
   return notes.map((note) =>
-    !note.oneNote || note.tags?.some((tag) => tag.toLowerCase() === "onenote")
+    !note.oneNote ||
+    note.tags?.some((tag) => tag.toLowerCase() === "onenote")
       ? note
       : { ...note, tags: [...(note.tags ?? []), "onenote"] },
   );
@@ -181,11 +182,7 @@ export function reconcilePulledCanvas(
             : 0;
         const moved = Math.abs(dx) > 1 || Math.abs(dy) > 1;
         const shifted = moved
-          ? ({
-              ...local,
-              x: local.x + dx,
-              y: local.y + dy,
-            } as ExcalidrawElement)
+          ? ({ ...local, x: local.x + dx, y: local.y + dy } as ExcalidrawElement)
           : local;
         const updated = {
           ...shifted,
@@ -203,7 +200,11 @@ export function reconcilePulledCanvas(
           },
         } as ExcalidrawElement;
         nextElements.push(updated);
-        if ("fileId" in local && local.fileId && existingFiles[local.fileId]) {
+        if (
+          "fileId" in local &&
+          local.fileId &&
+          existingFiles[local.fileId]
+        ) {
           nextFiles[local.fileId] = existingFiles[local.fileId]!;
         }
       }

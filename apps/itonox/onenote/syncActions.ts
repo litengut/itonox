@@ -107,10 +107,7 @@ export function errorMessage(error: unknown): string {
   );
 }
 
-export function formatLastSync(
-  lastSyncedAt?: number,
-  now = Date.now(),
-): string {
+export function formatLastSync(lastSyncedAt?: number, now = Date.now()): string {
   if (!lastSyncedAt) return "Not synced yet";
   const seconds = Math.max(0, Math.floor((now - lastSyncedAt) / 1000));
   if (seconds < 45) return "Synced just now";
@@ -191,9 +188,7 @@ export async function uploadNoteToOneNoteSection(
     newTextBoxes.push(...plan.newTextBoxes);
     if (plan.fallbackElementIds.length) {
       const idSet = new Set(plan.fallbackElementIds);
-      const fallback = elements.filter(
-        (el) => !el.isDeleted && idSet.has(el.id),
-      );
+      const fallback = elements.filter((el) => !el.isDeleted && idSet.has(el.id));
       for (const unit of groupFallbackElements(fallback)) {
         const unitKey = `el-${unit.elements[0]!.id}`;
         const rendered = await renderFallbackElementPng(
@@ -332,13 +327,11 @@ export async function syncSingleNote(
   if (!changeCount) {
     const now = Date.now();
     ctx.onCommitNotes(
-      ctx
-        .getLatestNotes()
-        .map((n) =>
-          n.id === note.id && n.oneNote
-            ? { ...n, oneNote: { ...n.oneNote, lastSyncedAt: now } }
-            : n,
-        ),
+      ctx.getLatestNotes().map((n) =>
+        n.id === note.id && n.oneNote
+          ? { ...n, oneNote: { ...n.oneNote, lastSyncedAt: now } }
+          : n,
+      ),
     );
     const summary = `"${note.title}" is already up to date.`;
     appendSyncLog("info", summary);
@@ -381,61 +374,94 @@ export async function syncSingleNote(
   return { state: nextState, summary };
 }
 
+/**
+ * Uploads a linked canvas's unsynced edits to its OneNote page and records
+ * the result on the note. The open note uses the live scene. Returns whether
+ * anything was uploaded.
+ */
+async function pushLocalEdits(
+  ctx: OneNoteSyncContext,
+  note: Note,
+  onProgress: (label: string) => void,
+) {
+  const link = note.oneNote!;
+  const active = note.id === ctx.activeNote?.id;
+  const scene = active
+    ? ctx.getActiveScene()
+    : { elements: note.elements, files: note.files, background: "#ffffff" };
+  const diff = diffSceneForOneNote(link.pageId, scene.elements, link.baselineText);
+  if (
+    !diff.textEdits.length &&
+    !diff.newTextBoxes.length &&
+    !diff.fallbackElementIds.length
+  ) {
+    return false;
+  }
+  onProgress(`Uploading "${note.title || "Untitled"}"…`);
+  const pushedRes = await pushNoteToOneNote(
+    note,
+    scene.elements,
+    scene.files,
+    (els, files) => renderFallbackElementPng(els, files, scene.background),
+    (req) => window.itonox.oneNote.pushSection(req),
+  );
+  const pushedAt = Date.now();
+  ctx.onCommitNotes(
+    ctx.getLatestNotes().map((n) =>
+      n.id === note.id && n.oneNote
+        ? {
+            ...n,
+            elements: pushedRes.stampedElements,
+            oneNote: {
+              ...n.oneNote,
+              revision: pushedRes.revision ?? n.oneNote.revision,
+              baselineText: pushedRes.nextBaselineText,
+              lastSyncedAt: pushedAt,
+            },
+          }
+        : n,
+    ),
+  );
+  if (active) ctx.onReloadCanvas?.(note.id, true);
+  appendSyncLog(
+    "success",
+    `Uploaded "${note.title}" to ${pushedRes.name} (${diff.textEdits.length} edits, ${diff.newTextBoxes.length} boxes, ${diff.fallbackElementIds.length} drawings)`,
+  );
+  return true;
+}
+
 export async function runFullOneNoteSync(
   ctx: OneNoteSyncContext,
   onProgress: (label: string) => void,
 ): Promise<{ state?: OneNoteState; summary: string; firstError?: string }> {
-  let pushed = false;
   const currentState = await window.itonox.oneNote.getState();
+  const errors: string[] = [];
 
-  // Push local edits on the active OneNote note first (overwriting in place).
-  if (
-    currentState.signedInWrite &&
-    ctx.activeNote?.oneNote &&
-    ctx.activeNote.kind === "canvas"
-  ) {
-    const scene = ctx.getActiveScene();
-    const diff = diffSceneForOneNote(
-      ctx.activeNote.oneNote.pageId,
-      scene.elements,
-      ctx.activeNote.oneNote.baselineText,
+  // Upload local edits of every linked canvas before pulling. Each upload
+  // applies the edits onto the latest OneNote section, so OneNote ends up with
+  // both sides' changes and the pull below brings them back without a
+  // conflict. Only an edit that can't be applied (the same text changed on
+  // both sides) still ends up as a conflict copy.
+  let pushedCount = 0;
+  if (currentState.signedInWrite) {
+    const linked = ctx
+      .getLatestNotes()
+      .filter((n) => n.kind === "canvas" && n.oneNote && !n.oneNote.conflictOf);
+    const hasConflictCopy = new Set(
+      ctx
+        .getLatestNotes()
+        .flatMap((n) => (n.oneNote?.conflictOf ? [n.oneNote.conflictOf] : [])),
     );
-    if (
-      diff.textEdits.length ||
-      diff.newTextBoxes.length ||
-      diff.fallbackElementIds.length
-    ) {
-      onProgress(`Uploading ${ctx.activeNote.oneNote.sectionName}…`);
-      const pushedRes = await pushNoteToOneNote(
-        ctx.activeNote,
-        scene.elements,
-        scene.files,
-        (els, files) => renderFallbackElementPng(els, files, scene.background),
-        (req) => window.itonox.oneNote.pushSection(req),
-      );
-      pushed = true;
-      const pushedAt = Date.now();
-      ctx.onCommitNotes(
-        ctx.getLatestNotes().map((n) =>
-          n.id === ctx.activeNote!.id && n.oneNote
-            ? {
-                ...n,
-                elements: pushedRes.stampedElements,
-                oneNote: {
-                  ...n.oneNote,
-                  revision: pushedRes.revision ?? n.oneNote.revision,
-                  baselineText: pushedRes.nextBaselineText,
-                  lastSyncedAt: pushedAt,
-                },
-              }
-            : n,
-        ),
-      );
-      ctx.onReloadCanvas?.(ctx.activeNote.id, true);
-      appendSyncLog(
-        "success",
-        `Uploaded ${pushedRes.name} (${diff.textEdits.length} edits, ${diff.newTextBoxes.length} boxes, ${diff.fallbackElementIds.length} drawings)`,
-      );
+    for (const candidate of linked) {
+      // A conflict the user is still resolving: leave both copies alone.
+      if (hasConflictCopy.has(candidate.id)) continue;
+      try {
+        if (await pushLocalEdits(ctx, candidate, onProgress)) pushedCount++;
+      } catch (err) {
+        const msg = `${candidate.title || "Untitled"}: ${errorMessage(err)}`;
+        errors.push(msg);
+        appendSyncLog("error", msg);
+      }
     }
   }
 
@@ -448,14 +474,12 @@ export async function runFullOneNoteSync(
   let updated = 0;
   let skipped = 0;
   let conflicts = 0;
-  const errors = [...listed.errors];
+  errors.push(...listed.errors);
   let latestState: OneNoteState | undefined;
 
   for (let i = 0; i < listed.sections.length; i++) {
     const meta = listed.sections[i]!;
-    onProgress(
-      `Syncing ${i + 1}/${listed.sections.length}: ${meta.sectionName}…`,
-    );
+    onProgress(`Syncing ${i + 1}/${listed.sections.length}: ${meta.sectionName}…`);
     try {
       const downloaded = await window.itonox.oneNote.downloadSection(meta);
       if (downloaded.status === "unchanged") {
@@ -479,11 +503,7 @@ export async function runFullOneNoteSync(
       if (merged.imported || merged.updated || merged.conflicts) {
         appendSyncLog(
           "info",
-          `${meta.notebookName} / ${meta.sectionName}: ${
-            merged.imported
-          } new, ${merged.updated} updated${
-            merged.conflicts ? `, ${merged.conflicts} conflicts` : ""
-          }`,
+          `${meta.notebookName} / ${meta.sectionName}: ${merged.imported} new, ${merged.updated} updated${merged.conflicts ? `, ${merged.conflicts} conflicts` : ""}`,
         );
       }
       if (downloaded.section.eTag) {
@@ -502,7 +522,9 @@ export async function runFullOneNoteSync(
     latestState = await window.itonox.oneNote.ackSections({});
   }
 
-  const pushedPart = pushed ? "uploaded changes, " : "";
+  const pushedPart = pushedCount
+    ? `uploaded ${pushedCount} ${pushedCount === 1 ? "note" : "notes"}, `
+    : "";
   const conflictPart = conflicts ? `, ${conflicts} conflicts` : "";
   const summary = `OneNote synced: ${pushedPart}${imported} new, ${updated} updated${conflictPart} (${skipped} unchanged).`;
   appendSyncLog(errors.length ? "error" : "success", summary);

@@ -498,10 +498,11 @@ export function Sidebar(props: { state: SidebarState }) {
   }
 
   // Trackpad swipes between spaces: native mandatory snapping settles at a
-  // fixed speed no matter how hard you flick. Instead the viewport follows the
-  // fingers 1:1 with snapping paused, and on release glides to the next slot
-  // starting at the finger's velocity, so fast flicks land fast and slow
-  // drags settle gently.
+  // fixed speed no matter how hard you flick. While the fingers are down the
+  // browser scrolls natively (compositor-smooth, passive listener) with
+  // snapping paused; once they lift, the OS momentum tail is cut off and the
+  // viewport glides to the next slot starting at the finger's velocity, so
+  // fast flicks land fast and slow drags settle gently.
   let swipe: {
     startSlot: number;
     samples: { t: number; dx: number }[];
@@ -514,10 +515,21 @@ export function Sidebar(props: { state: SidebarState }) {
   let swipeIdleTimer = 0;
   let swipeAnimFrame = 0;
   let swipeAnimating = false;
+  // The glide defers the space switch to its end so the main content doesn't
+  // re-render halfway through and stutter the animation.
+  let deferSpaceSwitch = false;
+  function lockUserScroll(locked: boolean) {
+    // overflow hidden stops wheel/momentum scrolling but still allows
+    // programmatic scrollLeft writes.
+    if (locked) viewport.style.overflowX = "hidden";
+    else viewport?.style.removeProperty("overflow-x");
+  }
   function cancelSwipeAnim() {
     if (swipeAnimFrame) cancelAnimationFrame(swipeAnimFrame);
     swipeAnimFrame = 0;
     swipeAnimating = false;
+    deferSpaceSwitch = false;
+    lockUserScroll(false);
   }
   function swipeVelocity(now: number): number {
     // px/ms over the last ~80ms of finger movement.
@@ -535,13 +547,16 @@ export function Sidebar(props: { state: SidebarState }) {
       restoreSnap();
       return;
     }
+    lockUserScroll(true);
     const now = performance.now();
     const velocity = swipeVelocity(now);
     const from = viewport.scrollLeft;
     const pos = from / width;
-    const lastSlot = createSlot();
-    const minSlot = Math.max(0, swipe.startSlot - 1);
-    const maxSlot = Math.min(lastSlot, swipe.startSlot + 1);
+    const minSlot = Math.max(0, Math.min(swipe.startSlot - 1, Math.floor(pos)));
+    const maxSlot = Math.min(
+      createSlot(),
+      Math.max(swipe.startSlot + 1, Math.ceil(pos)),
+    );
     // Project where the flick would coast to; a quick flick always commits.
     let target = Math.round(pos + (velocity * 180) / width);
     if (Math.abs(velocity) > 0.35) {
@@ -565,15 +580,15 @@ export function Sidebar(props: { state: SidebarState }) {
         : Math.max(180, Math.min(380, Math.abs(distance) * 1.2));
     const start = now;
     swipeAnimating = true;
+    deferSpaceSwitch = true;
     const step = (t: number) => {
-      const progress = Math.min(1, (t - start) / duration);
+      const progress = Math.min(1, Math.max(0, (t - start) / duration));
       const eased = 1 - (1 - progress) ** 3;
       viewport.scrollLeft = from + distance * eased;
       if (progress < 1) {
         swipeAnimFrame = requestAnimationFrame(step);
       } else {
         swipeAnimFrame = 0;
-        swipeAnimating = false;
         viewport.scrollLeft = to;
         finishSwipe();
       }
@@ -581,9 +596,18 @@ export function Sidebar(props: { state: SidebarState }) {
     swipeAnimFrame = requestAnimationFrame(step);
   }
   function finishSwipe() {
-    swipe = null;
+    // Keep the released swipe around (with user scrolling locked) so its
+    // momentum tail can't move the viewport; the axis timer releases it.
     swipeAnimating = false;
+    deferSpaceSwitch = false;
     commitScrollPosition();
+  }
+  function endSwipeGesture() {
+    swipeAxis = null;
+    if (swipe?.released && !swipeAnimating) {
+      swipe = null;
+      lockUserScroll(false);
+    }
   }
   function onViewportWheel(event: WheelEvent) {
     if (!viewport || event.ctrlKey || event.deltaMode !== 0) return;
@@ -595,23 +619,22 @@ export function Sidebar(props: { state: SidebarState }) {
       swipeAxis = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? "x" : "y";
     }
     window.clearTimeout(swipeAxisTimer);
-    swipeAxisTimer = window.setTimeout(() => (swipeAxis = null), 120);
+    swipeAxisTimer = window.setTimeout(endSwipeGesture, 120);
     if (swipeAxis !== "x") return;
-    event.preventDefault();
     const width = viewport.clientWidth;
     if (width <= 0) return;
     const abs = Math.abs(event.deltaX);
     if (swipe?.released) {
-      // Swallow the OS momentum tail of a released swipe; a sharp increase
+      // Ignore the OS momentum tail of a released swipe; a sharp increase
       // means new fingers on the pad, which starts a fresh swipe.
       if (abs <= swipe.lastAbs * 1.4 + 2) {
         swipe.lastAbs = abs;
         return;
       }
+      cancelSwipeAnim();
       swipe = null;
     }
     if (!swipe) {
-      cancelSwipeAnim();
       window.clearTimeout(scrollEndFallback);
       window.clearTimeout(libraryDragTimer);
       libraryDrag = false;
@@ -631,12 +654,6 @@ export function Sidebar(props: { state: SidebarState }) {
     // Fingers lifted: macOS hands over to a smoothly decaying momentum stream.
     swipe.decaying = abs < swipe.lastAbs && abs > 0 ? swipe.decaying + 1 : 0;
     swipe.lastAbs = abs;
-    const lo = Math.max(0, swipe.startSlot - 1) * width;
-    const hi = Math.min(createSlot(), swipe.startSlot + 1) * width;
-    viewport.scrollLeft = Math.max(
-      lo,
-      Math.min(hi, viewport.scrollLeft + event.deltaX),
-    );
     window.clearTimeout(swipeIdleTimer);
     if (swipe.decaying >= 3) {
       releaseSwipe();
@@ -649,6 +666,7 @@ export function Sidebar(props: { state: SidebarState }) {
     if (!viewport) return;
     cancelSwipeAnim();
     swipe = null;
+    swipeAxis = null;
     window.clearTimeout(scrollEndFallback);
     scrollEndFallback = 0;
     window.clearTimeout(libraryDragTimer);
@@ -681,7 +699,7 @@ export function Sidebar(props: { state: SidebarState }) {
     scrollEndFallback = 0;
     // A hand-driven close swipe is still in progress (programmatic scrollLeft
     // writes fire their own scrollend): leave it alone until release.
-    if (libraryDrag) return;
+    if (libraryDrag || swipeAnimating || (swipe && !swipe.released)) return;
     restoreSnap();
     programmaticTarget = null;
     programmaticTint = null;
@@ -761,7 +779,11 @@ export function Sidebar(props: { state: SidebarState }) {
     } else if (slotPos >= 0.998) {
       const nearestSlot = Math.round(slotPos);
       if (nearestSlot !== syncedSlot) {
-        if (nearestSlot >= 1 && nearestSlot <= spaces.length) {
+        if (
+          !deferSpaceSwitch &&
+          nearestSlot >= 1 &&
+          nearestSlot <= spaces.length
+        ) {
           const target = spaces[nearestSlot - 1]!;
           syncedSlot = nearestSlot;
           setCurrentSlot(nearestSlot);
@@ -773,7 +795,7 @@ export function Sidebar(props: { state: SidebarState }) {
     }
     // Never commit mid-gesture: a debounce firing while the fingers rest
     // halfway would drop the 1:1 progress and pop the layout.
-    if (!supportsScrollEnd && !libraryDrag) {
+    if (!supportsScrollEnd && !libraryDrag && !swipeAnimating && !swipe) {
       window.clearTimeout(scrollEndFallback);
       scrollEndFallback = window.setTimeout(commitScrollPosition, 160);
     }
@@ -829,6 +851,9 @@ export function Sidebar(props: { state: SidebarState }) {
         return;
       }
       if (targetSlot === syncedSlot) return;
+      cancelSwipeAnim();
+      swipe = null;
+      restoreSnap();
       const fromLibrary = syncedSlot === 0;
       syncedSlot = targetSlot;
       programmaticTarget = fromLibrary ? null : targetSlot;
@@ -852,6 +877,7 @@ export function Sidebar(props: { state: SidebarState }) {
       viewport.scrollLeft = slot * initialWidth;
     }
     viewport.addEventListener("scroll", onViewportScroll, { passive: true });
+    viewport.addEventListener("wheel", onViewportWheel, { passive: true });
     viewport.addEventListener("scrollend", commitScrollPosition, {
       passive: true,
     });
@@ -895,6 +921,10 @@ export function Sidebar(props: { state: SidebarState }) {
     window.addEventListener("blur", onBlur);
     return () => {
       viewport.removeEventListener("scroll", onViewportScroll);
+      viewport.removeEventListener("wheel", onViewportWheel);
+      cancelSwipeAnim();
+      window.clearTimeout(swipeAxisTimer);
+      window.clearTimeout(swipeIdleTimer);
       viewport.removeEventListener("scrollend", commitScrollPosition);
       resizeObserver.disconnect();
       document.removeEventListener("pointermove", trackPointer);

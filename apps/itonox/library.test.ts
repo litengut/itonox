@@ -255,7 +255,10 @@ describe("automatic commits", () => {
     expect(await library.autoCommit()).toBe(1);
     // Committed but not pushed: both notes still wait for sync.
     expect((await library.syncStatus()).pending).toBe(2);
-    expect((await library.syncStatus()).pendingIds.sort()).toEqual(["one", "two"]);
+    expect((await library.syncStatus()).pendingIds.sort()).toEqual([
+      "one",
+      "two",
+    ]);
 
     const result = await library.sync();
     expect(result.message).toBe("Synced with main: 2 notes sent.");
