@@ -54,6 +54,27 @@ export default defineConfig({
     solid({ include: /\/apps\/itonox\/(src|onenote)\// }),
     react({ include: /(\/packages\/.*\.[jt]sx?|\.react\.tsx)$/ }),
     {
+      name: "itonox-sandbox-cors",
+      apply: "serve",
+      configureServer(server) {
+        server.middlewares.use((req, res, next) => {
+          // Key Chromium's immutable dep cache by Origin so same-origin
+          // requests from index.html don't poison Origin: null fetches from
+          // the sandboxed iframe.
+          res.setHeader("Vary", "Origin");
+          if (req.headers.origin === "null") {
+            res.setHeader("Access-Control-Allow-Origin", "*");
+            if (req.method === "OPTIONS") {
+              res.statusCode = 204;
+              res.end();
+              return;
+            }
+          }
+          next();
+        });
+      },
+    },
+    {
       name: "itonox-dev-csp",
       apply: "serve",
       transformIndexHtml: {
@@ -70,13 +91,25 @@ export default defineConfig({
             )
             .join(" ");
           const address = server?.httpServer?.address();
+          const origin =
+            address && typeof address === "object"
+              ? `http://127.0.0.1:${address.port}`
+              : "";
           const socket =
             address && typeof address === "object"
               ? ` ws://127.0.0.1:${address.port}`
               : "";
           return html
-            .replace("script-src 'self'", `script-src 'self' ${hashes}`)
-            .replace("connect-src 'self'", `connect-src 'self'${socket}`);
+            .replaceAll("itonox://app", origin || "itonox://app")
+            .replace(
+              /script-src ([^;]+)/,
+              (_, current) => `script-src ${current}${hashes ? ` ${hashes}` : ""}`,
+            )
+            .replace("connect-src 'self'", `connect-src 'self'${socket}`)
+            .replace(
+              "connect-src 'none'",
+              origin ? `connect-src ${origin}${socket}` : "connect-src 'none'",
+            );
         },
       },
     },
@@ -98,5 +131,14 @@ export default defineConfig({
   },
   optimizeDeps: { exclude: ["@ui-sdk/core", "@ui-sdk/solid"] },
   css: { postcss: { plugins: [tailwindcss()] } },
-  build: { target: "chrome130", outDir: "dist/renderer" },
+  build: {
+    target: "chrome130",
+    outDir: "dist/renderer",
+    rollupOptions: {
+      input: {
+        main: resolve(__dirname, "index.html"),
+        sandbox: resolve(__dirname, "sandbox.html"),
+      },
+    },
+  },
 });

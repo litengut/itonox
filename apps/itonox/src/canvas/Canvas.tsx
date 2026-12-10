@@ -8,11 +8,18 @@ import type {
 } from "@excalidraw/excalidraw/types";
 import { createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { createEffect, createMemo, createSignal, For, onSettled } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { useApp } from "../app/context";
+import {
+  insertInteractiveEmbed,
+  mountInteractiveEmbed,
+} from "../interactive/embed";
 import type { Note } from "../notes";
+import { tabMime } from "../sidebar/TabRow";
 import { cn } from "../ui/cn";
+import { Popover, PopoverContent, PopoverTrigger } from "../ui/Popover";
 import { fadeLayer } from "../ui/styles";
+import { NoteTags } from "../views/NoteTags";
 import { CanvasIsland } from "./CanvasIsland.react";
 
 /** Minimum number of recently viewed canvases to keep warm in memory. */
@@ -53,6 +60,8 @@ function CanvasSlot(props: { id: string; active: boolean }) {
         if (!props.active || switching) return;
         app.onCanvasChange(props.id, elements, files);
       },
+      mountInteractiveEmbed: (container: HTMLElement, noteId: string) =>
+        mountInteractiveEmbed(container, app, noteId),
     });
   }
 
@@ -140,9 +149,29 @@ function CanvasSlot(props: { id: string; active: boolean }) {
   // the capture phase and hand it to the PDF importer instead.
   const isPdf = (file: File) =>
     file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+  const onDragOver = (event: DragEvent) => {
+    if (!props.active || !event.dataTransfer?.types.includes(tabMime)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+  };
   const onDrop = (event: DragEvent) => {
+    if (!props.active) return;
+    const draggedTabId = event.dataTransfer?.getData(tabMime);
+    if (draggedTabId && api) {
+      const dragged = app.notesById().get(draggedTabId);
+      if (dragged?.kind === "interactive") {
+        event.preventDefault();
+        event.stopPropagation();
+        const at = viewportCoordsToSceneCoords(event, api.getAppState());
+        insertInteractiveEmbed(api, dragged.id, {
+          x: Math.round(at.x - 240),
+          y: Math.round(at.y - 180),
+        });
+        return;
+      }
+    }
     const pdf = Array.from(event.dataTransfer?.files ?? []).find(isPdf);
-    if (!pdf || !props.active) return;
+    if (!pdf) return;
     event.preventDefault();
     event.stopPropagation();
     // Place the first page's top-left corner where the file was dropped.
@@ -153,8 +182,10 @@ function CanvasSlot(props: { id: string; active: boolean }) {
   };
 
   onSettled(() => {
+    host.addEventListener("dragover", onDragOver, true);
     host.addEventListener("drop", onDrop, true);
     return () => {
+      host.removeEventListener("dragover", onDragOver, true);
       host.removeEventListener("drop", onDrop, true);
       if (props.active) app.flushCanvasChanges();
       root?.unmount();
@@ -175,6 +206,57 @@ function CanvasSlot(props: { id: string; active: boolean }) {
         class="relative isolate min-h-0 min-w-0 flex-1 overflow-hidden rounded-[inherit] [contain:strict] [&_.excalidraw]:size-full [&_.excalidraw]:[--ui-font:var(--font-ui)] [&_.excalidraw-container]:size-full"
         ref={host}
       />
+    </div>
+  );
+}
+
+const maxInlineCanvasTags = 3;
+
+/**
+ * Floating bottom-center tag island for Excalidraw notes, aligned with
+ * Excalidraw's own bottom controls. Stays a single compact row (up to 3 tags)
+ * and opens a popover upward when a note carries more.
+ */
+function CanvasTags(props: { note: Note }) {
+  const allTags = () => props.note.tags ?? [];
+  const inlineTags = () => allTags().slice(0, maxInlineCanvasTags);
+  const overflowCount = () => Math.max(0, allTags().length - maxInlineCanvasTags);
+
+  return (
+    <div
+      class="canvas-tags-bar"
+      data-empty={allTags().length === 0 ? "" : undefined}
+      onKeyDown={(event) => event.stopPropagation()}
+      onWheel={(event) => event.stopPropagation()}
+    >
+      <NoteTags note={props.note} tags={inlineTags()} class="canvas-tags-row">
+        <Show when={overflowCount() > 0}>
+          <Popover>
+            <PopoverTrigger
+              render={(part) => (
+                <button
+                  {...part}
+                  type="button"
+                  class="note-badge canvas-tags-more"
+                  aria-label={`Show all ${allTags().length} tags`}
+                  title={`Show all ${allTags().length} tags`}
+                >
+                  +{overflowCount()}
+                </button>
+              )}
+            />
+            <PopoverContent
+              side="top"
+              sideOffset={8}
+              class="canvas-tags-popover"
+              onKeyDown={(event: KeyboardEvent) => event.stopPropagation()}
+              onWheel={(event: WheelEvent) => event.stopPropagation()}
+            >
+              <NoteTags note={props.note} class="note-card-tags" />
+            </PopoverContent>
+          </Popover>
+        </Show>
+      </NoteTags>
     </div>
   );
 }
@@ -319,6 +401,11 @@ export function Canvas(props: { active: boolean }) {
     },
   );
 
+  const activeCanvasNote = createMemo(() => {
+    const note = app.activeNote();
+    return note?.kind === "canvas" ? note : undefined;
+  });
+
   return (
     <div class="relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-[inherit] [contain:strict]">
       <For each={pool()}>
@@ -329,6 +416,9 @@ export function Canvas(props: { active: boolean }) {
           />
         )}
       </For>
+      <Show when={props.active ? activeCanvasNote() : undefined}>
+        {(note) => <CanvasTags note={note()} />}
+      </Show>
     </div>
   );
 }

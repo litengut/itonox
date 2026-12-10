@@ -1,5 +1,5 @@
 import { app, BrowserWindow, ipcMain, shell, protocol, net } from "electron";
-import { createLibrary } from "./library";
+import { assertAssetName, assertNoteId, createLibrary } from "./library";
 import type { ItonoxBridge } from "./bridge";
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync } from "node:fs";
@@ -9,6 +9,7 @@ import { publishDrawing } from "./onenote";
 import { registerOneNoteIpc } from "./onenote/service";
 import { exportHtmlToPdf } from "./pdfExport";
 import { loadWindowState, trackWindowState } from "./windowState";
+import { z } from "zod";
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -114,20 +115,75 @@ ipcMain.handle(
 );
 registerOneNoteIpc(ipcMain, libraryUserData);
 
+const capturePart = z.object({
+  x: z.number().finite(),
+  y: z.number().finite(),
+  width: z.number().positive().max(10000),
+  height: z.number().positive().max(10000),
+});
+ipcMain.handle(
+  "interactive:compile",
+  async (_, request: Parameters<ItonoxBridge["interactive"]["compile"]>[0]) => {
+    const { compileInteractive } = await import("./interactive/compile");
+    return compileInteractive({
+      source: z.string().max(2_000_000).parse(request?.source),
+      globals: z.array(z.string().max(80)).max(4000).parse(request?.globals),
+      theme: z.string().max(200_000).parse(request?.theme),
+    });
+  },
+);
+ipcMain.handle(
+  "interactive:write-asset",
+  (_, noteId: unknown, name: unknown, data: unknown) => {
+    if (!(data instanceof Uint8Array)) throw new Error("Asset data must be bytes.");
+    if (data.byteLength > 20 * 1024 * 1024)
+      throw new Error("Assets can be at most 20 MB.");
+    return queue(() =>
+      library.writeAsset(
+        assertNoteId(z.string().min(1).parse(noteId)),
+        assertAssetName(z.string().parse(name)),
+        data,
+      ),
+    );
+  },
+);
+ipcMain.handle("interactive:remove-asset", (_, noteId: unknown, name: unknown) =>
+  queue(() =>
+    library.removeAsset(
+      assertNoteId(z.string().min(1).parse(noteId)),
+      assertAssetName(z.string().parse(name)),
+    ),
+  ),
+);
+ipcMain.handle("interactive:docs", async (_, topic: unknown) => {
+  const { readUiDocs } = await import("./interactive/docs");
+  return readUiDocs(z.string().max(80).optional().parse(topic ?? undefined));
+});
+ipcMain.handle("interactive:capture", async ({ sender }, rect: unknown) => {
+  const { x, y, width, height } = capturePart.parse(rect);
+  const image = await sender.capturePage({
+    x: Math.max(0, Math.round(x)),
+    y: Math.max(0, Math.round(y)),
+    width: Math.round(width),
+    height: Math.round(height),
+  });
+  return image.toPNG().toString("base64");
+});
+
 const agentRuns = new Map<number, AbortController>();
 
 ipcMain.handle(
   "agent:run",
   async ({ sender }, request: Parameters<ItonoxBridge["agent"]>[0]) => {
     if (agentRuns.has(sender.id))
-      throw new Error("Claude already has a running request.");
+      throw new Error("An agent already has a running request.");
     const senderId = sender.id;
     const controller = new AbortController();
     const cancel = () => controller.abort();
     agentRuns.set(senderId, controller);
     sender.once("destroyed", cancel);
     try {
-      const { runAssistant } = await import("./claude");
+      const { runAssistant } = await import("./agentRunner");
       return await runAssistant(sender, request, controller.signal);
     } catch (error) {
       if (controller.signal.aborted) return { stopped: true };
@@ -231,20 +287,47 @@ function open() {
   window.webContents.on("did-finish-load", () =>
     console.log("Itonox desktop window loaded."),
   );
-  void window
-    .loadURL(devOrigin ?? "itonox://app/index.html")
+  const startUrl = devOrigin ?? "itonox://app/index.html";
+  void (devOrigin ? window.webContents.session.clearCache() : Promise.resolve())
+    .then(() => window.loadURL(startUrl))
     .catch(console.error);
 }
 
 app.whenReady().then(() => {
   if (process.platform === "darwin") app.dock?.setIcon(appIcon);
   const dist = path.resolve(import.meta.dirname, "../renderer");
-  protocol.handle("itonox", (request) => {
+  const serveLocalFile = async (filePath: string) => {
+    const response = await net.fetch(pathToFileURL(filePath).href);
+    const headers = new Headers(response.headers);
+    // Allow the opaque-origin sandboxed iframe (`Origin: null`) to load
+    // `itonox://app/*` ES modules/styles and `itonox://node/*` assets.
+    headers.set("Access-Control-Allow-Origin", "*");
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
+  };
+  protocol.handle("itonox", async (request) => {
     const url = new URL(request.url);
+    // itonox://node/<note id>/assets/<name>: an interactive note's asset.
+    if (url.hostname === "node") {
+      const [id, folder, name, ...rest] = url.pathname
+        .split("/")
+        .filter(Boolean)
+        .map(decodeURIComponent);
+      if (!id || folder !== "assets" || !name || rest.length)
+        return new Response(null, { status: 404 });
+      try {
+        return await serveLocalFile(library.assetPath(id, name));
+      } catch {
+        return new Response(null, { status: 404 });
+      }
+    }
     const file = path.resolve(dist, "." + decodeURIComponent(url.pathname));
     if (url.hostname !== "app" || !file.startsWith(dist + path.sep))
       return new Response(null, { status: 404 });
-    return net.fetch(pathToFileURL(file).href);
+    return serveLocalFile(file);
   });
   open();
 });

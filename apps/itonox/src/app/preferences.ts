@@ -1,3 +1,4 @@
+import { itonox } from "./bridge";
 import type { Preferences } from "../../bridge";
 
 const legacyPreferenceKeys = [
@@ -27,9 +28,8 @@ let unloadHooked = false;
 
 function hasBridge() {
   return (
-    typeof window !== "undefined" &&
-    typeof window.itonox?.loadPreferencesSync === "function" &&
-    typeof window.itonox?.savePreferences === "function"
+    typeof itonox?.loadPreferencesSync === "function" &&
+    typeof itonox?.savePreferences === "function"
   );
 }
 
@@ -67,7 +67,7 @@ function migrateFromLocalStorage(): Preferences {
 function persistNow() {
   if (!cache || !hasBridge()) return;
   const snapshot = { ...cache };
-  void window.itonox.savePreferences(snapshot).catch((error) => {
+  void itonox.savePreferences(snapshot).catch((error) => {
     console.error("Failed to save preferences:", error);
   });
 }
@@ -95,7 +95,7 @@ export function flushPreferences() {
 
 function ensureCache(): Preferences {
   if (cache !== null) return cache;
-  const saved = window.itonox.loadPreferencesSync();
+  const saved = itonox.loadPreferencesSync();
   if (saved !== null) {
     cache = { ...saved };
     return cache;

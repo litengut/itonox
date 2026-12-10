@@ -15,6 +15,7 @@ import {
 import {
   ArrowDown,
   Asterisk,
+  Blocks,
   FolderTree,
   Library,
   Brain,
@@ -128,6 +129,18 @@ const kindSuggestions: Record<Note["kind"], Suggestion[]> = {
       ListChecks,
       "Extract action items",
       "Read the note and append a checklist of the action items it contains.",
+    ],
+  ],
+  interactive: [
+    [
+      Blocks,
+      "Build a live view",
+      "Read this interactive note and turn it into a clean, interactive view using my notes.",
+    ],
+    [
+      WandSparkles,
+      "Improve the layout",
+      "Inspect this interactive note with read_interactive_note and take_screenshot, then polish its layout and styling.",
     ],
   ],
 };
@@ -282,7 +295,7 @@ function TurnActivity(props: { entry: ChatMessage }) {
   );
 }
 
-function Chat(props: { chatId: string; note?: Note }) {
+function Chat(props: { chatId: string }) {
   const app = useApp();
   let viewport!: HTMLDivElement;
   let log!: HTMLDivElement;
@@ -295,12 +308,13 @@ function Chat(props: { chatId: string; note?: Note }) {
   const [copied, setCopied] = createSignal<number | null>(null);
   const [copyError, setCopyError] = createSignal(false);
 
+  const openNote = () => app.activeNote();
   const messages = () => app.chatConversation()?.messages ?? [];
   const running = () => app.runningChat() === props.chatId;
   const unavailable = () => {
     const other = app.runningChat();
     return other !== null && other !== props.chatId
-      ? "Claude is working in another chat. You can draft a prompt here."
+      ? "The assistant is working in another chat. You can draft a prompt here."
       : null;
   };
   const canSend = () => !running() && unavailable() === null;
@@ -313,22 +327,17 @@ function Chat(props: { chatId: string; note?: Note }) {
     return last?.role === "You" ? last.createdAt : undefined;
   };
   const lastPrompt = () => messages().findLast((m) => m.role === "You");
-  const suggestions = () =>
-    props.note
-      ? [...kindSuggestions[props.note.kind], ...commonSuggestions]
+  const suggestions = () => {
+    const note = openNote();
+    return note
+      ? [...kindSuggestions[note.kind], ...commonSuggestions]
       : librarySuggestions;
+  };
   const chatTitle = () => {
     const first = messages().find((m) => m.role === "You")?.text;
-    return first
-      ? first.replace(/\s+/g, " ").slice(0, 80)
-      : (props.note?.title ?? "Library chat");
+    return first ? first.replace(/\s+/g, " ").slice(0, 80) : "Assistant";
   };
   const draft = () => app.drafts()[props.chatId] ?? "";
-  /** The open note, when this chat belongs to a different note. */
-  const elsewhere = () => {
-    const open = app.activeNote();
-    return props.note && open?.id !== props.note.id ? props.note : undefined;
-  };
 
   const sendPrompt = (text: string) => {
     // Prompts ending in a colon or ellipsis wait for the user to finish them.
@@ -439,13 +448,13 @@ function Chat(props: { chatId: string; note?: Note }) {
           variant="ghost"
           size="icon-sm"
           title={
-            props.note ? "Refresh AI summary and tags" : "Index changed notes"
+            openNote() ? "Refresh AI summary and tags" : "Index changed notes"
           }
           aria-label={
-            props.note ? "Refresh AI summary and tags" : "Index changed notes"
+            openNote() ? "Refresh AI summary and tags" : "Index changed notes"
           }
           disabled={app.indexing()}
-          onClick={() => void app.buildIndex(props.note?.id)}
+          onClick={() => void app.buildIndex(openNote()?.id)}
         >
           <Icon
             icon={RefreshCw}
@@ -453,17 +462,6 @@ function Chat(props: { chatId: string; note?: Note }) {
             class={app.indexing() ? "spin" : undefined}
           />
         </Button>
-        <Show when={props.note}>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            title="Library chat"
-            aria-label="Library chat"
-            onClick={() => app.openLibraryChat()}
-          >
-            <Icon icon={Library} size={14} />
-          </Button>
-        </Show>
         <Button
           variant="ghost"
           size="icon-sm"
@@ -505,12 +503,21 @@ function Chat(props: { chatId: string; note?: Note }) {
             <Show when={!messages().length}>
               <section class="claude-starters" aria-label="Suggested prompts">
                 <h3>
-                  {props.note
-                    ? `What should we do with this ${props.note.kind === "canvas" ? "canvas" : "note"}?`
-                    : "What should we do in your library?"}
+                  {(() => {
+                    const note = openNote();
+                    return note
+                      ? `What should we do with this ${
+                          note.kind === "canvas"
+                            ? "canvas"
+                            : note.kind === "interactive"
+                              ? "interactive note"
+                              : "note"
+                        }?`
+                      : "What should we do in your library?";
+                  })()}
                 </h3>
                 <Show
-                  when={props.note}
+                  when={openNote()}
                   fallback={
                     <div class="claude-context">
                       <span class="claude-context-icon" aria-hidden="true">
@@ -522,8 +529,9 @@ function Chat(props: { chatId: string; note?: Note }) {
                           {app.spaces().length === 1 ? "space" : "spaces"}
                         </div>
                         <div class="claude-context-description">
-                          Claude can find, create, open, tag, and organize your
-                          notes, spaces, and settings.
+                          Find, create, open, tag, and organize your notes,
+                          spaces, and settings with Claude, Antigravity, or
+                          Codex.
                         </div>
                       </div>
                     </div>
@@ -533,7 +541,13 @@ function Chat(props: { chatId: string; note?: Note }) {
                     <div class="claude-context" title={note().title}>
                       <span class="claude-context-icon" aria-hidden="true">
                         <Icon
-                          icon={note().kind === "canvas" ? PenLine : FileText}
+                          icon={
+                            note().kind === "canvas"
+                              ? PenLine
+                              : note().kind === "interactive"
+                                ? Blocks
+                                : FileText
+                          }
                           size={14}
                         />
                       </span>
@@ -541,7 +555,7 @@ function Chat(props: { chatId: string; note?: Note }) {
                         <div class="claude-context-name">{note().title}</div>
                         <div class="claude-context-description">
                           {noteDescription(note()) ??
-                            "Claude can read, search, and edit your notes."}
+                            "Ask the assistant to read, search, or edit your notes."}
                         </div>
                         <Show when={note().tags?.length}>
                           <div class="claude-context-tags">
@@ -720,20 +734,6 @@ function Chat(props: { chatId: string; note?: Note }) {
             {unavailable()}
           </p>
         </Show>
-        <Show when={!running() && elsewhere()}>
-          {(note) => (
-            <p class="chat-status chat-status-note">
-              Chatting about “{note().title}”.{" "}
-              <button
-                type="button"
-                class="chat-status-link"
-                onClick={() => app.open(note().id)}
-              >
-                Show note
-              </button>
-            </p>
-          )}
-        </Show>
         <Show when={copyError()}>
           <p class="chat-status chat-status-note" aria-hidden="true">
             Could not copy the response.
@@ -750,7 +750,7 @@ function Chat(props: { chatId: string; note?: Note }) {
           blocked={unavailable() !== null}
         />
         <p class="claude-disclaimer">
-          Claude is AI and can make mistakes. Please double-check responses.
+          AI can make mistakes. Please double-check responses.
         </p>
       </footer>
     </section>
@@ -758,21 +758,8 @@ function Chat(props: { chatId: string; note?: Note }) {
 }
 
 /**
- * The Claude chat the app is showing (the open note's, or the library chat),
- * filling the card it is placed in.
+ * The Claude sidebar chat, independent from whichever note is currently open.
  */
 export function ClaudePanel() {
-  const app = useApp();
-  const ids = createMemo(() => [app.chatId()]);
-  // Keyed by chat id so switching chats starts with fresh composer state.
-  return (
-    <For each={ids()}>
-      {(id) => (
-        <Chat
-          chatId={id}
-          note={id === libraryChatId ? undefined : app.chatNote()}
-        />
-      )}
-    </For>
-  );
+  return <Chat chatId={libraryChatId} />;
 }

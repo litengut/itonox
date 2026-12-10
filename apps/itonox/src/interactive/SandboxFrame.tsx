@@ -1,0 +1,271 @@
+/** @jsxImportSource @solidjs/web */
+import { createEffect, onCleanup, untrack } from "solid-js";
+import type { AppStore } from "../app/types";
+import { newNote, parseTags, untitledTitles, type Note } from "../notes";
+import {
+  sandboxConnectType,
+  type HostToSandbox,
+  type NodeAction,
+  type SandboxToHost,
+} from "./protocol";
+import {
+  clearRuntimeError,
+  recordDiagnosticLog,
+  reportRuntimeError,
+} from "./runtime";
+import { applyNoteChange } from "./sdk";
+import {
+  flushInteractiveState,
+  queueInteractiveState,
+  readInteractiveLocalState,
+  saveInteractiveLocalState,
+} from "./state";
+
+export const sandboxSrc = new URL("sandbox.html", window.location.href).href;
+
+/**
+ * Strips heavy binary/canvas payloads (`files`, freedraw strokes, chat
+ * history, interactive source) before sending notes over `MessagePort`.
+ * Large libraries can hold hundreds of MB of base64 images/PDFs in canvas
+ * notes, which exceeds Chromium's `postMessage` IPC limit.
+ */
+const strippedNotes = new WeakMap<Note, Note>();
+
+function stripNoteForSandbox(note: Note): Note {
+  const cached = strippedNotes.get(note);
+  if (cached) return cached;
+  const textElements =
+    note.kind === "canvas"
+      ? note.elements
+          .filter(
+            (element) =>
+              !element.isDeleted &&
+              (element.type === "text" ||
+                element.subtype === "math" ||
+                typeof element.customData?.text === "string"),
+          )
+          .slice(0, 200)
+          .map((element) => ({
+            id: element.id,
+            type: element.type,
+            subtype: element.subtype,
+            isDeleted: false,
+            ...("text" in element && typeof element.text === "string"
+              ? { text: element.text }
+              : {}),
+            ...("originalText" in element &&
+            typeof element.originalText === "string"
+              ? { originalText: element.originalText }
+              : {}),
+            ...(element.customData
+              ? {
+                  customData: {
+                    ...(typeof element.customData.text === "string"
+                      ? { text: element.customData.text }
+                      : {}),
+                    ...(typeof element.customData.latex === "string"
+                      ? { latex: element.customData.latex }
+                      : {}),
+                  },
+                }
+              : {}),
+          }))
+      : [];
+
+  const stripped: Note = {
+    id: note.id,
+    title: note.title,
+    kind: note.kind,
+    updated: note.updated,
+    ...(note.creationDate && { creationDate: note.creationDate }),
+    markdown: note.kind === "markdown" ? note.markdown : "",
+    elements: textElements as unknown as Note["elements"],
+    files: {},
+    ...(note.tags && { tags: note.tags }),
+    ...(note.ai && { ai: note.ai }),
+    ...(note.interactive && {
+      interactive: {
+        source: "",
+        meta: note.interactive.meta,
+        ...(note.interactive.assets && { assets: note.interactive.assets }),
+        ...(note.interactive.state && { state: note.interactive.state }),
+      },
+    }),
+  };
+  strippedNotes.set(note, stripped);
+  return stripped;
+}
+
+function toSandboxNotes(notes: Note[]): Note[] {
+  return notes.map(stripNoteForSandbox);
+}
+
+function executeAction(app: AppStore, noteId: string, action: NodeAction) {
+  const self = app.latestNotes().find((item) => item.id === noteId);
+  const canWrite = !!self?.interactive?.meta.permissions?.includes("notes:write");
+
+  switch (action.type) {
+    case "update": {
+      if (!canWrite) {
+        reportRuntimeError(
+          noteId,
+          new Error('This interactive note needs the "notes:write" permission.'),
+        );
+        return;
+      }
+      const target = app.latestNotes().find((item) => item.id === action.id);
+      if (!target) return;
+      const next = applyNoteChange(target, action.change ?? {});
+      if (next !== target) app.update(action.id, () => next);
+      return;
+    }
+    case "create": {
+      if (!canWrite) {
+        reportRuntimeError(
+          noteId,
+          new Error('This interactive note needs the "notes:write" permission.'),
+        );
+        return;
+      }
+      const kind = action.kind === "canvas" ? "canvas" : "markdown";
+      if (action.markdown !== undefined && kind !== "markdown") return;
+      const base = newNote(
+        kind,
+        String(action.title ?? "").trim().slice(0, 80) || untitledTitles[kind],
+      );
+      const created: Note = {
+        ...base,
+        id:
+          typeof action.id === "string" &&
+          action.id.length > 0 &&
+          action.id.length <= 120 &&
+          !app.latestNotes().some((item) => item.id === action.id)
+            ? action.id
+            : base.id,
+        ...(action.tags?.length && {
+          tags: parseTags(action.tags.join(",")),
+        }),
+        ...(action.markdown !== undefined && {
+          markdown: String(action.markdown),
+        }),
+      };
+      app.commit([created, ...app.latestNotes()]);
+      return;
+    }
+    case "open": {
+      if (app.latestNotes().some((item) => item.id === action.id)) {
+        app.open(action.id, undefined, true);
+      }
+      return;
+    }
+    case "state": {
+      try {
+        queueInteractiveState(app, noteId, action.key, JSON.parse(action.json));
+      } catch (error) {
+        reportRuntimeError(noteId, error);
+      }
+      return;
+    }
+    case "local": {
+      saveInteractiveLocalState(noteId, action.key, action.json);
+      return;
+    }
+  }
+}
+
+/**
+ * Hosts a compiled interactive note inside an opaque-origin sandboxed iframe
+ * (`sandbox="allow-scripts"`) communicating over a dedicated MessageChannel.
+ */
+export function SandboxFrame(props: {
+  app: AppStore;
+  noteId: string;
+  code: string;
+  css: string;
+  title?: string;
+}) {
+  let iframe: HTMLIFrameElement | undefined;
+  let port: MessagePort | null = null;
+  let ready = false;
+
+  const snapshot = () => ({
+    notes: toSandboxNotes(props.app.notes()),
+    tags: props.app
+      .categories()
+      .map(({ tag, color, icon }) => ({ tag, color, icon })),
+    appearance: props.app.appearance(),
+  });
+
+  const post = (message: HostToSandbox) => {
+    if (ready && port) port.postMessage(message);
+  };
+
+  const sendRender = () => {
+    post({
+      type: "render",
+      noteId: props.noteId,
+      code: props.code,
+      css: props.css,
+      snapshot: {
+        ...untrack(snapshot),
+        localState: readInteractiveLocalState(props.noteId),
+      },
+    });
+  };
+
+  const connect = () => {
+    const win = iframe?.contentWindow;
+    if (!win) return;
+    if (port) port.close();
+    ready = false;
+    const channel = new MessageChannel();
+    port = channel.port1;
+    port.onmessage = (event: MessageEvent<SandboxToHost>) => {
+      const msg = event.data;
+      if (!msg || typeof msg !== "object") return;
+      if (msg.type === "ready") {
+        ready = true;
+        sendRender();
+      } else if (msg.type === "mounted") {
+        clearRuntimeError(props.noteId);
+      } else if (msg.type === "error") {
+        reportRuntimeError(props.noteId, msg.message);
+      } else if (msg.type === "log") {
+        recordDiagnosticLog(props.noteId, msg.level, msg.text);
+      } else if (msg.type === "action") {
+        executeAction(props.app, props.noteId, msg.action);
+      }
+    };
+    port.start();
+    win.postMessage({ type: sandboxConnectType }, "*", [channel.port2]);
+  };
+
+  createEffect(
+    () => ({ noteId: props.noteId, code: props.code, css: props.css }),
+    () => {
+      if (ready) sendRender();
+    },
+  );
+
+  createEffect(snapshot, (next) => {
+    post({ type: "snapshot", snapshot: next });
+  });
+
+  onCleanup(() => {
+    flushInteractiveState(props.app, props.noteId);
+    ready = false;
+    port?.close();
+    port = null;
+  });
+
+  return (
+    <iframe
+      ref={iframe}
+      src={sandboxSrc}
+      sandbox="allow-scripts"
+      title={props.title || "Interactive note"}
+      class="interactive-sandbox-frame"
+      onLoad={connect}
+    />
+  );
+}
