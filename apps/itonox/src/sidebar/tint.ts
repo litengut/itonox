@@ -1,7 +1,12 @@
 import { writePreference } from "../app/preferences";
-import { spaceThemes, type SpaceTheme } from "../app/spaces";
+import {
+  spaceThemes,
+  type Space,
+  type SpaceCustomTheme,
+  type SpaceTheme,
+} from "../app/spaces";
 
-export type Tint = { h: number; c: number };
+export type Tint = SpaceCustomTheme;
 
 let baseLayer: HTMLElement | null = null;
 let nextLayer: HTMLElement | null = null;
@@ -24,6 +29,27 @@ function layers() {
 function applyTint(style: CSSStyleDeclaration, tint: Tint) {
   style.setProperty("--space-h", String(Math.round(tint.h * 100) / 100));
   style.setProperty("--space-c", String(Math.round(tint.c * 10000) / 10000));
+  if (tint.h2 !== undefined)
+    style.setProperty("--space-h2", String(Math.round(tint.h2 * 100) / 100));
+  else style.removeProperty("--space-h2");
+  if (tint.c2 !== undefined)
+    style.setProperty("--space-c2", String(Math.round(tint.c2 * 10000) / 10000));
+  else style.removeProperty("--space-c2");
+  if (tint.h3 !== undefined)
+    style.setProperty("--space-h3", String(Math.round(tint.h3 * 100) / 100));
+  else style.removeProperty("--space-h3");
+  if (tint.c3 !== undefined)
+    style.setProperty("--space-c3", String(Math.round(tint.c3 * 10000) / 10000));
+  else style.removeProperty("--space-c3");
+  if (tint.l !== undefined)
+    style.setProperty("--space-l", String(Math.round(tint.l * 1000) / 1000));
+  else style.removeProperty("--space-l");
+  if (tint.angle !== undefined)
+    style.setProperty("--win-angle", `${Math.round(tint.angle)}deg`);
+  else style.removeProperty("--win-angle");
+  if (tint.grain !== undefined)
+    style.setProperty("--grain-amount", String(Math.round(tint.grain * 1000) / 1000));
+  else style.removeProperty("--grain-amount");
 }
 
 /**
@@ -32,11 +58,21 @@ function applyTint(style: CSSStyleDeclaration, tint: Tint) {
  */
 function applyRootTint(tint: Tint) {
   applyTint(document.documentElement.style, tint);
-  writePreference("windowTint", { h: tint.h, c: tint.c });
+  writePreference("windowTint", tint);
 }
 
 function tintKey(tint: Tint) {
-  return `${tint.h}:${tint.c}`;
+  return [
+    tint.h,
+    tint.c,
+    tint.h2 ?? "",
+    tint.c2 ?? "",
+    tint.h3 ?? "",
+    tint.c3 ?? "",
+    tint.l ?? "",
+    tint.angle ?? "",
+    tint.grain ?? "",
+  ].join(":");
 }
 
 /**
@@ -122,6 +158,11 @@ export function transitionSpaceTint(tint: Tint, durationMs = 240) {
   }, durationMs + 30);
 }
 
-export function themeTint(theme: SpaceTheme) {
-  return spaceThemes[theme];
+export function themeTint(theme: SpaceTheme): Tint {
+  const { h, c } = spaceThemes[theme];
+  return { h, c };
+}
+
+export function spaceTint(space: Pick<Space, "theme" | "customTheme">): Tint {
+  return space.customTheme ?? themeTint(space.theme);
 }

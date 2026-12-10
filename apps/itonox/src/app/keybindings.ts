@@ -177,6 +177,14 @@ export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
     rebindable: true,
   },
   {
+    id: "toggle-canvas-theme",
+    label: "Toggle canvas theme",
+    category: "Workspace",
+    defaultKeys: ["Alt+Shift+D"],
+    when: "Canvas note",
+    rebindable: true,
+  },
+  {
     id: "add-tag",
     label: "Add tag",
     category: "Workspace",

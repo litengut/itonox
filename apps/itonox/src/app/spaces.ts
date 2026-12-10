@@ -34,6 +34,40 @@ export const spaceThemes = {
 export type SpaceTheme = keyof typeof spaceThemes;
 export const spaceThemeNames = Object.keys(spaceThemes) as SpaceTheme[];
 
+/** Per-space custom gradient & grain settings (Zen-style theme editor). */
+export type SpaceCustomTheme = {
+  /** Primary OKLCH hue (0–360). */
+  h: number;
+  /** Primary OKLCH chroma (0–0.18). */
+  c: number;
+  /** Optional second gradient stop (hue 0–360, chroma 0–0.18). */
+  h2?: number;
+  c2?: number;
+  /** Optional third radial highlight stop (hue 0–360, chroma 0–0.18). */
+  h3?: number;
+  c3?: number;
+  /** Linear gradient angle in degrees (0–360). Defaults to 160. */
+  angle?: number;
+  /** Lightness shift (-0.12 to +0.12). Defaults to 0. */
+  l?: number;
+  /** Grain intensity (0–1). Defaults to 0.625 (Zen's 10/16). */
+  grain?: number;
+};
+
+export const defaultGrain = 10 / 16;
+
+/** Generate a fresh, harmonious 2-stop Zen-style random gradient theme. */
+export function randomSpaceTheme(): SpaceCustomTheme {
+  const h = Math.round(Math.random() * 360);
+  const c = Math.round((0.055 + Math.random() * 0.075) * 1000) / 1000;
+  // Analogous or split-complementary offset so the gradient stays cohesive.
+  const dir = Math.random() < 0.5 ? 1 : -1;
+  const offset = 35 + Math.random() * 85;
+  const h2 = Math.round((((h + dir * offset) % 360) + 360) % 360);
+  const c2 = Math.round((0.055 + Math.random() * 0.075) * 1000) / 1000;
+  return { h, c, h2, c2, grain: defaultGrain };
+}
+
 /** Icon names a space can use; the sidebar maps them to Lucide icons. */
 export const spaceIcons = [
   "Sparkles",
@@ -55,11 +89,17 @@ export const spaceIcons = [
 ] as const;
 export type SpaceIcon = (typeof spaceIcons)[number];
 
+export type SpaceAppearance = "auto" | "light" | "dark";
+
 export type Space = {
   id: string;
   name: string;
   icon: SpaceIcon;
   theme: SpaceTheme;
+  /** Per-space appearance override: follow system/default ("auto"), or force "light"/"dark". */
+  appearance?: SpaceAppearance;
+  /** Optional custom gradient/grain overrides on top of `theme`. */
+  customTheme?: SpaceCustomTheme;
   /** Open tabs kept in this space, in sidebar order (note ids or the activity tab id). */
   tabs: string[];
   /** The preview tab: replaced by the next note opened with a single click. */
@@ -85,12 +125,14 @@ export function newSpace(
   name: string,
   theme: SpaceTheme = "sand",
   icon: SpaceIcon = "Sparkles",
+  customTheme?: SpaceCustomTheme,
 ): Space {
   return {
     id: crypto.randomUUID(),
     name,
     icon,
     theme,
+    ...(customTheme ? { customTheme } : {}),
     tabs: [],
     preview: null,
     pinned: [],
@@ -115,6 +157,40 @@ function withOneNote(queries: SavedQuery[]) {
   return queries.some(({ expression }) => expression === oneNoteQuery.expression)
     ? queries
     : [...queries, oneNoteQuery];
+}
+
+const clamp = (value: number, min: number, max: number) =>
+  Math.max(min, Math.min(max, value));
+
+const wrapHue = (value: number) => ((value % 360) + 360) % 360;
+
+/** Sanitize a saved customTheme object, returning undefined if invalid. */
+export function parseCustomTheme(raw: unknown): SpaceCustomTheme | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const obj = raw as Record<string, unknown>;
+  if (typeof obj.h !== "number" || !Number.isFinite(obj.h)) return undefined;
+  if (typeof obj.c !== "number" || !Number.isFinite(obj.c)) return undefined;
+  const out: SpaceCustomTheme = {
+    h: Math.round(wrapHue(obj.h) * 100) / 100,
+    c: Math.round(clamp(obj.c, 0, 0.18) * 10000) / 10000,
+  };
+  if (typeof obj.h2 === "number" && Number.isFinite(obj.h2)) {
+    out.h2 = Math.round(wrapHue(obj.h2) * 100) / 100;
+    if (typeof obj.c2 === "number" && Number.isFinite(obj.c2))
+      out.c2 = Math.round(clamp(obj.c2, 0, 0.18) * 10000) / 10000;
+  }
+  if (typeof obj.h3 === "number" && Number.isFinite(obj.h3)) {
+    out.h3 = Math.round(wrapHue(obj.h3) * 100) / 100;
+    if (typeof obj.c3 === "number" && Number.isFinite(obj.c3))
+      out.c3 = Math.round(clamp(obj.c3, 0, 0.18) * 10000) / 10000;
+  }
+  if (typeof obj.angle === "number" && Number.isFinite(obj.angle))
+    out.angle = Math.round(wrapHue(obj.angle));
+  if (typeof obj.l === "number" && Number.isFinite(obj.l))
+    out.l = Math.round(clamp(obj.l, -0.12, 0.12) * 1000) / 1000;
+  if (typeof obj.grain === "number" && Number.isFinite(obj.grain))
+    out.grain = Math.round(clamp(obj.grain, 0, 1) * 1000) / 1000;
+  return out;
 }
 
 /** Saved queries written before the creation-date tag became `created:`. */
@@ -147,12 +223,21 @@ export function loadSpaces(
             )
             .map((query: SavedQuery) => migrateQuery(query))
         : [];
+      const customTheme = parseCustomTheme(entry.customTheme);
+      const appearance: SpaceAppearance | undefined =
+        entry.appearance === "auto" ||
+        entry.appearance === "light" ||
+        entry.appearance === "dark"
+          ? entry.appearance
+          : undefined;
       return [
         {
           id: entry.id,
           name: typeof entry.name === "string" && entry.name.trim() ? entry.name : "Space",
           icon: spaceIcons.includes(entry.icon) ? entry.icon : "Sparkles",
           theme: entry.theme in spaceThemes ? entry.theme : "sand",
+          ...(appearance ? { appearance } : {}),
+          ...(customTheme ? { customTheme } : {}),
           tabs: [...new Set(strings(entry.tabs))],
           preview: typeof entry.preview === "string" ? entry.preview : null,
           pinned: [...new Set(strings(entry.pinned))],

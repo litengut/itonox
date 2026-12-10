@@ -1,4 +1,5 @@
 /** @jsxImportSource @solidjs/web */
+import { viewportCoordsToSceneCoords } from "@excalidraw/common";
 import { CaptureUpdateAction } from "@excalidraw/element";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type {
@@ -36,7 +37,7 @@ function CanvasSlot(props: { id: string; active: boolean }) {
   function renderIsland(note: Note) {
     return h(CanvasIsland, {
       note,
-      appearance: app.appearance(),
+      appearance: app.canvasAppearance(),
       onApi: (instance) => {
         api = instance;
         lastWidth = host.clientWidth;
@@ -58,7 +59,7 @@ function CanvasSlot(props: { id: string; active: boolean }) {
   // Mount once and update React props ONLY when appearance changes — never on
   // space/tab activation.
   createEffect(
-    () => app.appearance(),
+    () => app.canvasAppearance(),
     () => {
       const note = app.latestNotes().find((item) => item.id === props.id);
       if (!note || note.kind !== "canvas") return;
@@ -134,12 +135,33 @@ function CanvasSlot(props: { id: string; active: boolean }) {
     },
   );
 
-  onSettled(() => () => {
-    if (props.active) app.flushCanvasChanges();
-    root?.unmount();
-    root = undefined;
-    if (api && app.canvasApi() === api) app.setCanvasApi(null);
-    api = null;
+  // Excalidraw's own drop handler only understands images and scenes, so a
+  // dropped PDF would fail with "Couldn't load invalid file". Intercept it in
+  // the capture phase and hand it to the PDF importer instead.
+  const isPdf = (file: File) =>
+    file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+  const onDrop = (event: DragEvent) => {
+    const pdf = Array.from(event.dataTransfer?.files ?? []).find(isPdf);
+    if (!pdf || !props.active) return;
+    event.preventDefault();
+    event.stopPropagation();
+    // Place the first page's top-left corner where the file was dropped.
+    const at = api
+      ? viewportCoordsToSceneCoords(event, api.getAppState())
+      : undefined;
+    void app.importFile(pdf, at);
+  };
+
+  onSettled(() => {
+    host.addEventListener("drop", onDrop, true);
+    return () => {
+      host.removeEventListener("drop", onDrop, true);
+      if (props.active) app.flushCanvasChanges();
+      root?.unmount();
+      root = undefined;
+      if (api && app.canvasApi() === api) app.setCanvasApi(null);
+      api = null;
+    };
   });
 
   return (

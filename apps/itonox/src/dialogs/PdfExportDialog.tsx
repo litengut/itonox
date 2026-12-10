@@ -130,7 +130,7 @@ export function PdfExportDialog() {
       const api = app.canvasApi();
       const currentTheme =
         api?.getAppState().theme ??
-        (app.appearance() === "dark" ? "dark" : "light");
+        (app.canvasAppearance() === "dark" ? "dark" : "light");
       setTheme(currentTheme === "dark" ? "dark" : "light");
 
       const selectedIds = api?.getAppState().selectedElementIds ?? {};

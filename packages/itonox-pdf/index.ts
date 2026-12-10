@@ -16,22 +16,6 @@ export interface PdfPage {
   rotation: number;
 }
 
-export function parsePages(selection: string, count: number) {
-  if (!selection.trim())
-    return Array.from({ length: count }, (_, index) => index + 1);
-  const pages = new Set<number>();
-  for (const token of selection.split(",")) {
-    const range = token.trim().match(/^(\d+)(?:\s*-\s*(\d+))?$/);
-    if (!range) throw new Error("Enter pages such as 1, 3–5 using a hyphen.");
-    const start = Number(range[1]);
-    const end = Number(range[2] ?? start);
-    if (start < 1 || start > end || end > count)
-      throw new Error(`Choose pages between 1 and ${count}.`);
-    for (let page = start; page <= end; page++) pages.add(page);
-  }
-  return [...pages];
-}
-
 export function parseCrop(input: string): PdfCrop | undefined {
   if (!input.trim()) return undefined;
   const values = input
@@ -51,12 +35,23 @@ export function parseCrop(input: string): PdfCrop | undefined {
   return values as PdfCrop;
 }
 
+export interface PdfSelection {
+  /** 1-based page numbers, in import order. */
+  pages: number[];
+  columns: number;
+  crop?: PdfCrop;
+}
+
+/** Renders a small preview of one page as a data URL. */
+export type PdfThumbnail = (page: number, size?: number) => Promise<string>;
+
 // Adapted from the Obsidian Excalidraw plugin's EmbeddedFileLoader and InsertPDFModal.
 export async function renderPdf(
   bytes: ArrayBuffer,
   select: (
     count: number,
-  ) => Promise<{ pages: string; columns: number; crop?: PdfCrop } | null>,
+    thumbnail: PdfThumbnail,
+  ) => Promise<PdfSelection | null>,
 ) {
   const task = getDocument({
     data: bytes,
@@ -65,14 +60,34 @@ export async function renderPdf(
   });
   try {
     const document = await task.promise;
-    const selection = await select(document.numPages);
-    if (!selection) return null;
-    const pages: PdfPage[] = [];
-    for (const number of parsePages(selection.pages, document.numPages)) {
+    const thumbnail: PdfThumbnail = async (number, size = 240) => {
       const page = await document.getPage(number);
       const natural = page.getViewport({ scale: 1 });
       const viewport = page.getViewport({
-        scale: Math.min(1.6, 2500 / Math.max(natural.width, natural.height)),
+        scale: size / Math.max(natural.width, natural.height),
+      });
+      const canvas = window.document.createElement("canvas");
+      try {
+        canvas.width = Math.ceil(viewport.width);
+        canvas.height = Math.ceil(viewport.height);
+        await page.render({
+          canvasContext: canvas.getContext("2d")!,
+          viewport,
+          background: "white",
+        }).promise;
+        return canvas.toDataURL("image/jpeg", 0.8);
+      } finally {
+        canvas.width = canvas.height = 0;
+      }
+    };
+    const selection = await select(document.numPages, thumbnail);
+    if (!selection?.pages.length) return null;
+    const pages: PdfPage[] = [];
+    for (const number of selection.pages) {
+      const page = await document.getPage(number);
+      const natural = page.getViewport({ scale: 1 });
+      const viewport = page.getViewport({
+        scale: Math.min(3.2, 4000 / Math.max(natural.width, natural.height)),
       });
       const rectangle =
         selection.crop && viewport.convertToViewportRectangle(selection.crop);

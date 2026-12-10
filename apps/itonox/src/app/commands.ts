@@ -22,6 +22,7 @@ import {
   Moon,
   Mountain,
   Music,
+  Palette,
   PanelLeft,
   PanelTop,
   PenLine,
@@ -196,6 +197,12 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
     },
     {
       group: "Spaces",
+      label: "Edit space theme",
+      icon: Palette,
+      run: () => app.openThemeEditor(space.id),
+    },
+    {
+      group: "Spaces",
       label: "Rename space",
       icon: PenLine,
       run: () =>
@@ -250,6 +257,17 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
         appearance === "dark" ? "Switch to light mode" : "Switch to dark mode",
       icon: appearance === "dark" ? Sun : Moon,
       run: () => app.setAppearance(appearance === "dark" ? "light" : "dark"),
+    },
+    {
+      id: "toggle-canvas-theme",
+      group: "Settings and sync",
+      label:
+        app.canvasAppearance() === "dark"
+          ? "Switch canvas to light theme"
+          : "Switch canvas to dark theme",
+      icon: app.canvasAppearance() === "dark" ? Sun : Moon,
+      shortcutLabel: keyLabel("toggle-canvas-theme"),
+      run: app.toggleCanvasTheme,
     },
     {
       id: "new-canvas",

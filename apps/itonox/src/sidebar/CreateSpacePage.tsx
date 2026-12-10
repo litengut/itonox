@@ -1,10 +1,13 @@
 /** @jsxImportSource @solidjs/web */
+import { Shuffle } from "lucide";
 import { createEffect, createSignal, For } from "solid-js";
 import { useApp } from "../app/context";
 import {
+  randomSpaceTheme,
   spaceIcons,
   spaceThemeNames,
   spaceThemes,
+  type SpaceCustomTheme,
   type SpaceIcon,
   type SpaceTheme,
 } from "../app/spaces";
@@ -20,19 +23,30 @@ import { themeTint, transitionSpaceTint } from "./tint";
  */
 export function CreateSpacePage(props: {
   current: boolean;
+  pendingTheme: SpaceCustomTheme;
+  onPendingThemeChange: (theme: SpaceCustomTheme) => void;
   onCancel: () => void;
 }) {
   const app = useApp();
   const [name, setName] = createSignal("");
   const [icon, setIcon] = createSignal<SpaceIcon>("Sparkles");
   const [theme, setTheme] = createSignal<SpaceTheme>("ocean");
+  const [usingPreset, setUsingPreset] = createSignal(false);
   let nameInput!: HTMLInputElement;
+
+  function rollRandomTheme() {
+    const generated = randomSpaceTheme();
+    setUsingPreset(false);
+    props.onPendingThemeChange(generated);
+    transitionSpaceTint(generated, 180);
+  }
 
   function pickDefaults() {
     const spaces = app.spaces();
     const usedThemes = new Set(spaces.map((space) => space.theme));
     const usedIcons = new Set(spaces.map((space) => space.icon));
     setName("");
+    setUsingPreset(false);
     setTheme(
       spaceThemeNames.find((t) => !usedThemes.has(t)) ??
         spaceThemeNames[spaces.length % spaceThemeNames.length]!,
@@ -58,6 +72,7 @@ export function CreateSpacePage(props: {
       name: name().trim() || undefined,
       icon: icon(),
       theme: theme(),
+      customTheme: usingPreset() ? undefined : props.pendingTheme,
     });
     setName("");
   }
@@ -100,12 +115,23 @@ export function CreateSpacePage(props: {
         </div>
 
         <div class="create-space-section">
-          <span class="create-space-label">Theme</span>
+          <div class="flex items-center justify-between">
+            <span class="create-space-label">Theme</span>
+            <button
+              type="button"
+              class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-[var(--fg-muted)] transition hover:bg-[var(--hover)] hover:text-[var(--fg)]"
+              title="Generate random theme"
+              onClick={rollRandomTheme}
+            >
+              <Icon icon={Shuffle} size={12} />
+              Random
+            </button>
+          </div>
           <div class="create-space-themes" role="radiogroup" aria-label="Space theme">
             <For each={spaceThemeNames}>
               {(themeName) => {
                 const { label, h, c } = spaceThemes[themeName];
-                const selected = () => theme() === themeName;
+                const selected = () => usingPreset() && theme() === themeName;
                 return (
                   <button
                     type="button"
@@ -118,7 +144,10 @@ export function CreateSpacePage(props: {
                     style={`--swatch-h:${h};--swatch-c:${c}`}
                     onClick={() => {
                       setTheme(themeName);
-                      transitionSpaceTint(themeTint(themeName), 180);
+                      setUsingPreset(true);
+                      const tint = themeTint(themeName);
+                      props.onPendingThemeChange(tint);
+                      transitionSpaceTint(tint, 180);
                     }}
                   />
                 );

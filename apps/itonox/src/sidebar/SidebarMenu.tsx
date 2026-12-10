@@ -21,6 +21,7 @@ import {
   LayoutGrid,
   List,
   ListTree,
+  Palette,
   PanelLeft,
   PanelLeftClose,
   PanelLeftOpen,
@@ -57,6 +58,7 @@ import { ctrlAltLabel, Kbd, shortcutLabel } from "../ui/Kbd";
 import { MenuIcon } from "../ui/MenuIcon";
 import { hasTag, spaceIconNodes } from "./model";
 import { tabNote, useSidebar } from "./state";
+import { spaceTint } from "./tint";
 
 /** The sidebar's context menu: what's offered depends on the row under the pointer. */
 export function SidebarMenu(props: {
@@ -134,12 +136,19 @@ export function SidebarMenu(props: {
                 </For>
               </MenuSubContent>
             </MenuSub>
+            <MenuItem
+              value="edit-space-theme"
+              onSelect={() => app.openThemeEditor(current().id)}
+            >
+              <MenuIcon icon={Palette} />
+              Edit theme…
+            </MenuItem>
             <MenuSub>
               <MenuSubTrigger>
                 <MenuIcon>
                   <span
                     class="theme-swatch"
-                    style={`--sw-h:${spaceThemes[current().theme].h};--sw-c:${spaceThemes[current().theme].c}`}
+                    style={`--sw-h:${spaceTint(current()).h};--sw-c:${spaceTint(current()).c}`}
                   />
                 </MenuIcon>
                 Change color
@@ -150,7 +159,12 @@ export function SidebarMenu(props: {
                   {(name) => (
                     <MenuItem
                       value={`theme-${name}`}
-                      onSelect={() => app.editSpace(current().id, { theme: name })}
+                      onSelect={() =>
+                        app.editSpace(current().id, {
+                          theme: name,
+                          customTheme: undefined,
+                        })
+                      }
                     >
                       <MenuIcon>
                         <span
@@ -159,7 +173,7 @@ export function SidebarMenu(props: {
                         />
                       </MenuIcon>
                       {spaceThemes[name].label}
-                      <Show when={current().theme === name}>
+                      <Show when={!current().customTheme && current().theme === name}>
                         <Icon icon={Check} size={13} class="menu-chevron" />
                       </Show>
                     </MenuItem>
@@ -475,6 +489,13 @@ export function SidebarMenu(props: {
         <MenuItem value="add-tag" onSelect={() => app.addCategory()}>
           <MenuIcon icon={Tags} />
           Add tag…
+        </MenuItem>
+        <MenuItem
+          value="edit-theme"
+          onSelect={() => app.openThemeEditor()}
+        >
+          <MenuIcon icon={Palette} />
+          Edit theme…
         </MenuItem>
         <MenuItem value="new-space" onSelect={() => app.addSpace()}>
           <MenuIcon icon={SquarePlus} />

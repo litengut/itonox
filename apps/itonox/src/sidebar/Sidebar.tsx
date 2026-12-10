@@ -7,8 +7,8 @@ import {
 import {
   ArrowLeft,
   ArrowRight,
-  Download,
   GitBranch,
+  Palette,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
@@ -18,6 +18,10 @@ import { createEffect, createMemo, For, onSettled, Show } from "solid-js";
 import { createSignal } from "solid-js";
 import { OneNoteSyncFooter } from "../../onenote/OneNoteUI";
 import { useApp } from "../app/context";
+import {
+  randomSpaceTheme,
+  type SpaceCustomTheme,
+} from "../app/spaces";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { isMac, shortcutLabel } from "../ui/Kbd";
@@ -32,7 +36,7 @@ import { contextTargetOf, type SidebarState } from "./state";
 import {
   setScrollTint,
   setSpaceTint,
-  themeTint,
+  spaceTint,
   transitionSpaceTint,
 } from "./tint";
 import "./sidebar.css";
@@ -293,6 +297,26 @@ export function Sidebar(props: { state: SidebarState }) {
   const [currentSlot, setCurrentSlot] = createSignal(activeIndex() + 1);
   const [libraryPeeking, setLibraryPeeking] = createSignal(false);
   const createSlot = () => app.spaces().length + 1;
+  const [pendingCreateTheme, setPendingCreateTheme] =
+    createSignal<SpaceCustomTheme>(randomSpaceTheme());
+
+  let prevSpaceIndex = activeIndex();
+  let prevSpaceCount = app.spaces().length;
+  createEffect(
+    () => ({ index: activeIndex(), count: app.spaces().length }),
+    ({ index, count }) => {
+      const movedToLastFromPrev =
+        count >= 2 &&
+        index === count - 1 &&
+        prevSpaceIndex === count - 2;
+      const spaceAdded = count > prevSpaceCount;
+      if (movedToLastFromPrev || spaceAdded) {
+        setPendingCreateTheme(randomSpaceTheme());
+      }
+      prevSpaceIndex = index;
+      prevSpaceCount = count;
+    },
+  );
 
   let syncedSlot = -1;
   let programmaticTarget: number | null = null;
@@ -459,7 +483,7 @@ export function Sidebar(props: { state: SidebarState }) {
     // never pull scrollLeft back to 0.
     const fromLibrary = currentSlot() === 0;
     scrollToSlot(activeIndex() + 1, fromLibrary ? "instant" : "smooth");
-    transitionSpaceTint(themeTint(app.activeSpace().theme), 220);
+    transitionSpaceTint(spaceTint(app.activeSpace()), 220);
   }
 
   function commitScrollPosition() {
@@ -488,7 +512,9 @@ export function Sidebar(props: { state: SidebarState }) {
       if (target.id !== app.activeSpace().id) {
         app.switchSpace(target.id);
       }
-      setSpaceTint(themeTint(target.theme));
+      setSpaceTint(spaceTint(target));
+    } else if (slot === spaces.length + 1) {
+      setSpaceTint(pendingCreateTheme());
     }
   }
 
@@ -500,14 +526,22 @@ export function Sidebar(props: { state: SidebarState }) {
       0,
       Math.min(spaces.length + 1, viewport.scrollLeft / width),
     );
-    const spacePos = Math.max(0, Math.min(spaces.length - 1, slotPos - 1));
-    const lo = Math.floor(spacePos);
-    const hi = Math.min(spaces.length - 1, Math.ceil(spacePos));
-    setScrollTint(
-      themeTint(spaces[lo]!.theme),
-      hi !== lo ? themeTint(spaces[hi]!.theme) : null,
-      spacePos - lo,
-    );
+    if (slotPos > spaces.length) {
+      setScrollTint(
+        spaceTint(spaces[spaces.length - 1]!),
+        pendingCreateTheme(),
+        slotPos - spaces.length,
+      );
+    } else {
+      const spacePos = Math.max(0, Math.min(spaces.length - 1, slotPos - 1));
+      const lo = Math.floor(spacePos);
+      const hi = Math.min(spaces.length - 1, Math.ceil(spacePos));
+      setScrollTint(
+        spaceTint(spaces[lo]!),
+        hi !== lo ? spaceTint(spaces[hi]!) : null,
+        spacePos - lo,
+      );
+    }
     // Drive the Library drawer, sidebar, and main content card 1:1 with the
     // user's fingers while swiping between Space 1 (slot 1) and Library (slot 0).
     if (programmaticTarget === null && slotPos < 0.998 && slotPos > 0.002) {
@@ -787,6 +821,8 @@ export function Sidebar(props: { state: SidebarState }) {
               </For>
               <CreateSpacePage
                 current={currentSlot() === createSlot()}
+                pendingTheme={pendingCreateTheme()}
+                onPendingThemeChange={setPendingCreateTheme}
                 onCancel={scrollToActiveSpace}
               />
             </div>
@@ -800,11 +836,15 @@ export function Sidebar(props: { state: SidebarState }) {
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  aria-label="Import"
-                  title="Import PDF, Markdown or Excalidraw file"
-                  onClick={() => app.openImport()}
+                  aria-label="Edit theme"
+                  title="Edit space theme"
+                  onClick={() =>
+                    app.editingThemeSpaceId()
+                      ? app.closeThemeEditor()
+                      : app.openThemeEditor()
+                  }
                 >
-                  <Icon icon={Download} size={16} />
+                  <Icon icon={Palette} size={16} />
                 </Button>
               </Show>
               <SpaceSwitcher

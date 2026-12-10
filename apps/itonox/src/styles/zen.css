@@ -22,6 +22,12 @@
 :root {
   --space-h: 70;
   --space-c: 0.06;
+  --space-h2: calc(var(--space-h) + 28);
+  --space-c2: var(--space-c);
+  --space-h3: calc(var(--space-h) - 30);
+  --space-c3: var(--space-c);
+  --space-l: 0;
+  --win-angle: 160deg;
 }
 
 :root,
@@ -43,11 +49,15 @@
   --ease-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
 
   /* Light: a pale, sun-bleached sand */
-  --win-1: oklch(0.9 calc(var(--space-c) * 1.1) var(--space-h));
-  --win-2: oklch(0.85 calc(var(--space-c) * 1.4) calc(var(--space-h) + 28));
-  --win-3: oklch(0.93 calc(var(--space-c) * 0.6) calc(var(--space-h) - 30));
-  --grain-opacity: 0.22;
-  --grain-blend: multiply;
+  --win-1: oklch(clamp(0.74, calc(0.9 + var(--space-l)), 0.98) calc(var(--space-c) * 1.1) var(--space-h));
+  --win-2: oklch(clamp(0.68, calc(0.85 + var(--space-l)), 0.96) calc(var(--space-c2) * 1.4) var(--space-h2));
+  --win-3: oklch(clamp(0.78, calc(0.93 + var(--space-l)), 0.99) calc(var(--space-c3) * 0.6) var(--space-h3));
+  --grain-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n' color-interpolation-filters='sRGB'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='1.8 0 0 0 -0.4  1.8 0 0 0 -0.4  1.8 0 0 0 -0.4  0 0 0 0 1'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  --grain-tile: 220px;
+  --grain-amount: 0.625;
+  --grain-scale: 0.6;
+  --grain-opacity: calc(var(--grain-amount) * var(--grain-scale));
+  --grain-blend: overlay;
 
   --fg: oklch(0.24 0.01 var(--space-h));
   --fg-muted: oklch(0.45 0.015 var(--space-h));
@@ -88,10 +98,11 @@
 :root.dark,
 :root.dark .live-tint {
   /* Dark: dusk over dunes */
-  --win-1: oklch(0.3 calc(var(--space-c) * 0.9) var(--space-h));
-  --win-2: oklch(0.22 calc(var(--space-c) * 0.8) calc(var(--space-h) + 30));
-  --win-3: oklch(0.36 calc(var(--space-c) * 0.7) calc(var(--space-h) - 24));
-  --grain-opacity: 0.3;
+  --win-1: oklch(clamp(0.14, calc(0.3 + var(--space-l)), 0.52) calc(var(--space-c) * 0.9) var(--space-h));
+  --win-2: oklch(clamp(0.1, calc(0.22 + var(--space-l)), 0.44) calc(var(--space-c2) * 0.8) var(--space-h2));
+  --win-3: oklch(clamp(0.18, calc(0.36 + var(--space-l)), 0.58) calc(var(--space-c3) * 0.7) var(--space-h3));
+  --grain-scale: 0.34;
+  --grain-opacity: calc(var(--grain-amount) * var(--grain-scale));
   --grain-blend: overlay;
 
   --fg: oklch(0.96 0.006 var(--space-h));
@@ -201,7 +212,7 @@ textarea:focus-visible,
   background:
     radial-gradient(120% 90% at 0% 0%, var(--win-3) 0%, transparent 60%),
     radial-gradient(90% 120% at 100% 100%, var(--win-1) 0%, transparent 65%),
-    linear-gradient(160deg, var(--win-1), var(--win-2));
+    linear-gradient(var(--win-angle, 160deg), var(--win-1), var(--win-2));
 }
 .window-tint-next {
   opacity: 0;
@@ -216,8 +227,8 @@ textarea:focus-visible,
   transform: translateZ(0);
   opacity: var(--grain-opacity);
   mix-blend-mode: var(--grain-blend);
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.5  0 0 0 0 0.45  0 0 0 0 0.4  0 0 0 0.9 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
-  background-size: 220px 220px;
+  background-image: var(--grain-image);
+  background-size: var(--grain-tile) var(--grain-tile);
 }
 
 /* The floating content card. */

@@ -29,7 +29,9 @@ import {
 } from "../ui/styles";
 import { OneNoteExportDialog } from "./OneNoteExportDialog";
 import { PdfExportDialog } from "./PdfExportDialog";
+import { PdfImportDialog } from "./PdfImportDialog";
 import { TagCustomizeDialog } from "./TagCustomizeDialog";
+import { ThemeEditorDialog } from "./ThemeEditorDialog";
 
 /** Strips Electron's "Error invoking remote method" wrapper. */
 export function readableError(error: unknown) {
@@ -49,19 +51,17 @@ export function AppDialogs() {
       <DeleteOneNoteDialog />
       <OneNoteExportDialog />
       <PdfExportDialog />
+      <PdfImportDialog />
       <TagCustomizeDialog />
+      <ThemeEditorDialog />
     </>
   );
 }
 
-function FormFields(props: {
+function FormField(props: {
   form: Form;
   value: string;
   onValue: (value: string) => void;
-  columns: number;
-  onColumns: (columns: number) => void;
-  crop: string;
-  onCrop: (crop: string) => void;
 }) {
   let field: HTMLInputElement | undefined;
   onSettled(() => {
@@ -69,53 +69,24 @@ function FormFields(props: {
     field?.select();
   });
   return (
-    <>
-      <Show when={props.form.label}>
-        <Field class={fieldClass}>
-          <FieldLabel class={fieldLabel}>{props.form.label}</FieldLabel>
-          <Input
-            ref={(el: HTMLInputElement) => (field = el)}
-            id="itonox-form-field"
-            class={fieldInput}
-            value={props.value}
-            onValueChange={props.onValue}
-          />
-        </Field>
-      </Show>
-      <Show when={props.form.columns}>
-        <Field class={fieldClass}>
-          <FieldLabel class={fieldLabel}>Columns</FieldLabel>
-          <Input
-            class={fieldInput}
-            type="number"
-            min={1}
-            max={10}
-            required
-            value={String(props.columns)}
-            onValueChange={(value) => props.onColumns(Number(value))}
-          />
-        </Field>
-        <Field class={fieldClass}>
-          <FieldLabel class={fieldLabel}>
-            Crop to PDF coordinates (optional)
-          </FieldLabel>
-          <Input
-            class={fieldInput}
-            placeholder="left, bottom, right, top"
-            value={props.crop}
-            onValueChange={props.onCrop}
-          />
-        </Field>
-      </Show>
-    </>
+    <Show when={props.form.label}>
+      <Field class={fieldClass}>
+        <FieldLabel class={fieldLabel}>{props.form.label}</FieldLabel>
+        <Input
+          ref={(el: HTMLInputElement) => (field = el)}
+          id="itonox-form-field"
+          class={fieldInput}
+          value={props.value}
+          onValueChange={props.onValue}
+        />
+      </Field>
+    </Show>
   );
 }
 
 function FormDialog() {
   const app = useApp();
   const [value, setValue] = createSignal("");
-  const [columns, setColumns] = createSignal(1);
-  const [crop, setCrop] = createSignal("");
   const [error, setError] = createSignal("");
 
   // A new form always starts from its own values.
@@ -123,8 +94,6 @@ function FormDialog() {
     () => app.form(),
     (form) => {
       setValue(form?.value ?? "");
-      setColumns(1);
-      setCrop("");
       setError("");
     },
   );
@@ -152,7 +121,7 @@ function FormDialog() {
               onSubmit={(event) => {
                 event.preventDefault();
                 try {
-                  form.confirm(value(), columns(), crop());
+                  form.confirm(value());
                   app.closeForm();
                 } catch (caught) {
                   setError(
@@ -161,15 +130,7 @@ function FormDialog() {
                 }
               }}
             >
-              <FormFields
-                form={form}
-                value={value()}
-                onValue={setValue}
-                columns={columns()}
-                onColumns={setColumns}
-                crop={crop()}
-                onCrop={setCrop}
-              />
+              <FormField form={form} value={value()} onValue={setValue} />
               <Show when={error()}>
                 <div class={alert("danger")} role="alert">
                   {error()}

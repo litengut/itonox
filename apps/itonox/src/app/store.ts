@@ -118,6 +118,7 @@ import {
   newSpace,
   openInSpace,
   pruneSpaces,
+  randomSpaceTheme,
   spaceIcons,
   spaceTabIds,
   spaceThemeNames,
@@ -132,6 +133,7 @@ import type {
   AppStore,
   Appearance,
   Form,
+  PdfImportRequest,
   IndexLogEntry,
   LibraryMode,
   LiveTurn,
@@ -149,20 +151,31 @@ export function createAppStore(): AppStore {
   const appTitle = appBranch ? `Itonox (${appBranch})` : "Itonox";
 
   // ------------------------------------------------------------- appearance
-  const [appearance, setAppearanceSignal] = createSignal<Appearance>(
+  const [globalAppearance, setGlobalAppearance] = createSignal<Appearance>(
     readPreference<string>(appearanceKey, "itonox-appearance") === "light"
       ? "light"
       : "dark",
   );
+  const darkMedia =
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-color-scheme: dark)")
+      : null;
+  const [systemAppearance, setSystemAppearance] = createSignal<Appearance>(
+    darkMedia?.matches ? "dark" : "light",
+  );
+  if (darkMedia) {
+    onSettled(() => {
+      const onMediaChange = (event: MediaQueryListEvent) =>
+        setSystemAppearance(event.matches ? "dark" : "light");
+      darkMedia.addEventListener("change", onMediaChange);
+      return () => darkMedia.removeEventListener("change", onMediaChange);
+    });
+  }
   const applyAppearance = (value: Appearance) => {
     document.documentElement.classList.toggle("dark", value === "dark");
     writePreference(appearanceKey, value, "itonox-appearance");
   };
-  applyAppearance(appearance());
-  const setAppearance = (value: Appearance) => {
-    setAppearanceSignal(value);
-    applyAppearance(value);
-  };
+  applyAppearance(globalAppearance());
 
   // ------------------------------------------------------- plain mirrors
   // Signal writes apply after a flush; these mirrors hold the latest value for
@@ -201,6 +214,7 @@ export function createAppStore(): AppStore {
   const [saveStatus, setSaveStatus] = createSignal("Saved locally");
   const [message, setMessage] = createSignal("");
   const [form, setForm] = createSignal<Form | null>(null);
+  const [pdfImport, setPdfImport] = createSignal<PdfImportRequest | null>(null);
   const [canvasApi, setCanvasApiSignal] =
     createSignal<ExcalidrawImperativeAPI | null>(null);
   const [markdownPreview, setMarkdownPreview] = createSignal(false);
@@ -231,6 +245,7 @@ export function createAppStore(): AppStore {
     createSignal<Note | null>(null);
   const [copiedTag, setCopiedTag] = createSignal<Category | null>(null);
   const [editingTag, setEditingTag] = createSignal<string | null>(null);
+  const [editingThemeSpaceId, setEditingThemeSpaceId] = createSignal<string | null>(null);
   const [categoriesSignal, setCategoriesSignal] = createSignal(categoriesNow);
   const [hiddenOverviewTags, setHiddenOverviewTagsSignal] = createSignal(
     hiddenOverviewTagsNow,
@@ -288,6 +303,37 @@ export function createAppStore(): AppStore {
   const [spacesState, setSpacesSignal] = createSignal(spacesNow);
   const spaces = createMemo(() => spacesState().spaces);
   const activeSpace = createMemo(() => activeSpaceOf(spacesState()));
+  const appearance = createMemo<Appearance>(() => {
+    const mode = activeSpace().appearance;
+    if (mode === "light" || mode === "dark") return mode;
+    if (mode === "auto") return systemAppearance();
+    return globalAppearance();
+  });
+  createEffect(
+    () => appearance(),
+    (value) => applyAppearance(value),
+  );
+  // The canvas can be flipped to the opposite theme of the app (⌥⇧D).
+  const [canvasThemeFlipped, setCanvasThemeFlipped] = createSignal(
+    readPreference<boolean>("canvasThemeFlipped") === true,
+  );
+  const canvasAppearance = createMemo<Appearance>(() => {
+    const value = appearance();
+    if (!canvasThemeFlipped()) return value;
+    return value === "dark" ? "light" : "dark";
+  });
+  const toggleCanvasTheme = () => {
+    const next = !canvasThemeFlipped();
+    setCanvasThemeFlipped(next);
+    writePreference("canvasThemeFlipped", next);
+  };
+  const setAppearance = (value: Appearance) => {
+    setGlobalAppearance(value);
+    const current = activeSpace();
+    if (current.appearance) {
+      editSpace(current.id, { appearance: value });
+    }
+  };
   const active = createMemo(() => activeSpace().active);
   const activeNote = createMemo(() => {
     const id = active();
@@ -603,6 +649,7 @@ export function createAppStore(): AppStore {
   function addSpace(options?: {
     name?: string;
     theme?: Space["theme"];
+    customTheme?: Space["customTheme"];
     icon?: Space["icon"];
   }) {
     const state = spacesNow;
@@ -613,12 +660,18 @@ export function createAppStore(): AppStore {
       options?.theme ??
       spaceThemeNames.find((name) => !used.has(name)) ??
       spaceThemeNames[count % spaceThemeNames.length]!;
+    const customTheme =
+      options?.customTheme !== undefined
+        ? options.customTheme
+        : options?.theme === undefined
+          ? randomSpaceTheme()
+          : undefined;
     const icon =
       options?.icon ??
       spaceIcons.find((name) => !usedIcons.has(name)) ??
       spaceIcons[count % spaceIcons.length]!;
     const name = options?.name?.trim() || `Space ${count + 1}`;
-    const space = newSpace(name, theme, icon);
+    const space = newSpace(name, theme, icon, customTheme);
     writeSpaces(
       (current) => ({
         ...current,
@@ -1600,7 +1653,7 @@ export function createAppStore(): AppStore {
     }
   }
 
-  async function importFile(file?: File) {
+  async function importFile(file?: File, at?: { x: number; y: number }) {
     if (!file || !ready() || importing) return;
     flushCanvasChanges();
     importing = true;
@@ -1610,22 +1663,22 @@ export function createAppStore(): AppStore {
         const target = notesNow.find(
           (item) => item.id === activeNow() && item.kind === "canvas",
         );
-        const [{ parseCrop, parsePages, renderPdf }, bytes] = await Promise.all([
+        const [{ parseCrop, renderPdf }, bytes] = await Promise.all([
           import("@itonox/pdf"),
           file.arrayBuffer(),
         ]);
         const rendered = await renderPdf(
           bytes,
-          (count) =>
+          (count, thumbnail) =>
             new Promise((resolve) =>
-              ask({
-                title: "Import PDF",
-                label: "Pages",
-                value: "",
-                columns: true,
-                detail: `${file.name} · ${count} pages. Leave Pages blank to import the whole document.`,
+              setPdfImport({
+                name: file.name,
+                count,
+                thumbnail: (page) => thumbnail(page),
                 confirm: (pages, columns, crop) => {
-                  parsePages(pages, count);
+                  if (!pages.length) throw new Error("Choose at least one page.");
+                  if (!Number.isInteger(columns) || columns < 1)
+                    throw new Error("Columns must be a whole number from 1.");
                   resolve({ pages, columns, crop: parseCrop(crop) });
                 },
                 cancel: () => resolve(null),
@@ -1637,15 +1690,25 @@ export function createAppStore(): AppStore {
         const item = existing ?? newNote("canvas", title);
         const files = { ...item.files };
         const gap = 32;
-        const width = Math.max(...rendered.pages.map((page) => page.width)) + gap;
-        const height = Math.max(...rendered.pages.map((page) => page.height)) + gap;
-        const start = item.elements.reduce(
-          (right, element) =>
-            element.isDeleted
-              ? right
-              : Math.max(right, element.x + element.width + gap),
-          0,
-        );
+        // Pages are placed at twice their PDF point size so text is readable
+        // at 100% zoom.
+        const size = 2;
+        const width =
+          Math.max(...rendered.pages.map((page) => page.width)) * size + gap;
+        const height =
+          Math.max(...rendered.pages.map((page) => page.height)) * size + gap;
+        // A dropped PDF starts where it was dropped; otherwise it goes to
+        // the right of everything already on the canvas.
+        const start =
+          at?.x ??
+          item.elements.reduce(
+            (right, element) =>
+              element.isDeleted
+                ? right
+                : Math.max(right, element.x + element.width + gap),
+            0,
+          );
+        const top = at?.y ?? 0;
         const elements = convertToExcalidrawElements(
           rendered.pages.map((page, index) => {
             const id = crypto.randomUUID() as FileId;
@@ -1658,10 +1721,10 @@ export function createAppStore(): AppStore {
             return {
               type: "image",
               fileId: id,
-              width: page.width,
-              height: page.height,
+              width: page.width * size,
+              height: page.height * size,
               x: start + (index % rendered.columns) * width,
-              y: Math.floor(index / rendered.columns) * height,
+              y: top + Math.floor(index / rendered.columns) * height,
               status: "saved",
               locked: true,
               customData: {
@@ -1669,6 +1732,8 @@ export function createAppStore(): AppStore {
                 pdfPage: page.page,
                 pdfText: page.text,
                 pdfRotation: page.rotation,
+                // Invert the page bitmap in dark mode, like the canvas itself.
+                invertBitmapInDarkmode: true,
               },
             };
           }),
@@ -1691,7 +1756,7 @@ export function createAppStore(): AppStore {
             elements: next.elements,
             captureUpdate: CaptureUpdateAction.IMMEDIATELY,
           });
-          apiNow.scrollToContent(elements, { fitToViewport: true });
+          if (!at) apiNow.scrollToContent(elements, { fitToViewport: true });
         } else open(next.id, elements[0]?.id, true);
         setMessage(
           `Imported ${elements.length} PDF ${elements.length === 1 ? "page" : "pages"}.`,
@@ -2107,6 +2172,8 @@ export function createAppStore(): AppStore {
   const store: AppStore = {
     appearance,
     setAppearance,
+    canvasAppearance,
+    toggleCanvasTheme,
     appTitle,
     branch: appBranch,
 
@@ -2137,6 +2204,13 @@ export function createAppStore(): AppStore {
     switchSpaceBy,
     addSpace,
     editSpace,
+    editingThemeSpaceId,
+    openThemeEditor: (spaceId?: string) => {
+      const target = spaceId ?? activeSpace().id;
+      if (target !== activeSpace().id) switchSpace(target);
+      setEditingThemeSpaceId(target);
+    },
+    closeThemeEditor: () => setEditingThemeSpaceId(null),
     deleteSpace,
     moveSpace,
     moveTabToSpace,
@@ -2253,6 +2327,8 @@ export function createAppStore(): AppStore {
     form,
     ask,
     closeForm,
+    pdfImport,
+    closePdfImport: () => setPdfImport(null),
 
     syncing,
     syncNotes,

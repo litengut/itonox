@@ -1,14 +1,11 @@
 /** @jsxImportSource @solidjs/web */
 import {
   ArrowLeft,
-  Clock,
   Cloud,
   Tags,
   FileText,
   Folder,
   GitBranch,
-  Keyboard,
-  Layers,
   Loader,
   MessageSquare,
   Moon,
@@ -20,7 +17,6 @@ import {
   SlidersHorizontal,
   Sparkles,
   Sun,
-  Tag,
   Trash2,
 } from "lucide";
 import {
@@ -34,6 +30,7 @@ import {
 } from "solid-js";
 import { useApp } from "../app/context";
 import { spaceTabIds, spaceThemes } from "../app/spaces";
+import { spaceTint } from "./tint";
 import type { SettingsSection } from "../app/types";
 import { rankSearchItems, searchTerms } from "../fuzzySearch";
 import { activityTabId, needsIndex, type Note } from "../notes";
@@ -42,6 +39,7 @@ import { Icon, type IconNode } from "../ui/Icon";
 import { relativeTime } from "../views/time";
 import { TagSettings } from "../tags/TagSettings";
 import { spaceIconNodes } from "./model";
+import { RailIcon } from "./RailIcon";
 import { ShortcutsPanel } from "./ShortcutsPanel";
 
 export type LibrarySection =
@@ -370,7 +368,7 @@ export function LibraryPage(props: {
                 setQuery("");
               }}
             >
-              <Icon icon={Layers} size={17} />
+              <RailIcon name="spaces" />
               <span>Spaces</span>
             </button>
             <button
@@ -382,7 +380,7 @@ export function LibraryPage(props: {
                 setQuery("");
               }}
             >
-              <Icon icon={Clock} size={17} />
+              <RailIcon name="recent" />
               <span>Recent</span>
             </button>
             <button
@@ -394,7 +392,7 @@ export function LibraryPage(props: {
                 setQuery("");
               }}
             >
-              <Icon icon={Tag} size={17} />
+              <RailIcon name="tags" />
               <span>Tags</span>
             </button>
             <button
@@ -406,11 +404,12 @@ export function LibraryPage(props: {
                 setQuery("");
               }}
             >
-              <Icon
-                icon={app.indexing() || app.runningNote() ? Loader : Sparkles}
-                size={17}
-                class={app.indexing() || app.runningNote() ? "spin" : undefined}
-              />
+              <Show
+                when={app.indexing() || app.runningNote()}
+                fallback={<RailIcon name="activity" />}
+              >
+                <Icon icon={Loader} size={22} class="rail-icon spin" />
+              </Show>
               <span>Activity</span>
             </button>
             <button
@@ -422,7 +421,7 @@ export function LibraryPage(props: {
                 setQuery("");
               }}
             >
-              <Icon icon={Keyboard} size={17} />
+              <RailIcon name="shortcuts" />
               <span>Shortcuts</span>
             </button>
             <button
@@ -434,7 +433,7 @@ export function LibraryPage(props: {
                 app.openSettings(false, app.settingsSection());
               }}
             >
-              <Icon icon={Settings} size={17} />
+              <RailIcon name="settings" />
               <span>Settings</span>
             </button>
           </div>
@@ -474,7 +473,12 @@ export function LibraryPage(props: {
               <div class="zen-spaces-board scroll-on-move">
                 <For each={app.spaces()} keyed={(space) => space.id}>
                   {(space) => {
-                    const theme = () => spaceThemes[space().theme];
+                    const theme = () => ({
+                      label: space().customTheme
+                        ? "Custom"
+                        : spaceThemes[space().theme].label,
+                      ...spaceTint(space()),
+                    });
                     const pinnedNotes = () =>
                       space()
                         .pinned.map((id) => app.notesById().get(id))

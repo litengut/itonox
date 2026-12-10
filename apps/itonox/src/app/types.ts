@@ -21,21 +21,30 @@ export type TagAppearance = Partial<
   Pick<Category, "color" | "icon" | "folder" | "parents">
 >;
 
-/** A text prompt dialog (rename, add tag, import PDF, confirmations). */
+/** A text prompt dialog (rename, add tag, confirmations). */
 export type Form = {
   title: string;
   /** Field label; an empty label shows a confirmation without a field. */
   label: string;
   value: string;
   detail?: string;
-  /** Adds the PDF import fields: columns and crop. */
-  columns?: boolean;
   /** Label of the confirm button; defaults to the title's first word. */
   confirmLabel?: string;
   destructive?: boolean;
   /** Throw an Error to show its message and keep the dialog open. */
-  confirm: (value: string, columns: number, crop: string) => void;
+  confirm: (value: string) => void;
   cancel?: () => void;
+};
+
+/** The PDF import page picker, open while a dropped or chosen PDF waits. */
+export type PdfImportRequest = {
+  name: string;
+  count: number;
+  /** Renders a small preview of a 1-based page as a data URL. */
+  thumbnail: (page: number) => Promise<string>;
+  /** Throw an Error to show its message and keep the dialog open. */
+  confirm: (pages: number[], columns: number, crop: string) => void;
+  cancel: () => void;
 };
 
 export type PromptAttachment =
@@ -143,6 +152,10 @@ export type AppStore = {
   // ---------------------------------------------------------------- app
   appearance: Accessor<Appearance>;
   setAppearance: (appearance: Appearance) => void;
+  /** The Excalidraw theme: the app's appearance, or its opposite when flipped. */
+  canvasAppearance: Accessor<Appearance>;
+  /** Flips the canvas between matching and opposing the app's appearance. */
+  toggleCanvasTheme: () => void;
   /** Title of the window, with the branch in dev builds. */
   appTitle: string;
   /** Branch name in dev builds, "" otherwise. */
@@ -170,7 +183,10 @@ export type AppStore = {
   exportNote: (svg?: boolean) => Promise<void>;
   /** Opens the file picker for PDF, Markdown, or Excalidraw imports. */
   openImport: () => void;
-  importFile: (file?: File) => Promise<void>;
+  /** `at` is the scene point a dropped file lands on. */
+  importFile: (file?: File, at?: { x: number; y: number }) => Promise<void>;
+  pdfImport: Accessor<PdfImportRequest | null>;
+  closePdfImport: () => void;
   /** "Saved locally", "Saving…", "Save failed". */
   saveStatus: Accessor<string>;
   /** When each note was last opened, by id. */
@@ -191,9 +207,14 @@ export type AppStore = {
   addSpace: (options?: {
     name?: string;
     theme?: Space["theme"];
+    customTheme?: Space["customTheme"];
     icon?: Space["icon"];
   }) => void;
   editSpace: (id: string, change: Partial<Omit<Space, "id">>) => void;
+  /** Space id whose theme editor is open, or null. */
+  editingThemeSpaceId: Accessor<string | null>;
+  openThemeEditor: (spaceId?: string) => void;
+  closeThemeEditor: () => void;
   /** Asks first. The last space can't be deleted. */
   deleteSpace: (id: string) => void;
   moveSpace: (id: string, targetId: string, after: boolean) => void;

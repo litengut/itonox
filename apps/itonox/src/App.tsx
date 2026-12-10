@@ -17,7 +17,7 @@ import { AppDialogs } from "./dialogs/AppDialogs";
 import { CommandPalette } from "./palette/CommandPalette";
 import { Sidebar } from "./sidebar/Sidebar";
 import { createSidebarState, SidebarContext } from "./sidebar/state";
-import { setSpaceTint, themeTint, transitionSpaceTint } from "./sidebar/tint";
+import { setSpaceTint, spaceTint, transitionSpaceTint } from "./sidebar/tint";
 import { Button } from "./ui/Button";
 import { Icon } from "./ui/Icon";
 import { isMac, shortcutLabel } from "./ui/Kbd";
@@ -361,14 +361,19 @@ function Shell() {
   const showingActivity = () => !app.settingsOpen() && app.showingActivity();
 
   let tintInitialized = false;
+  let lastTintedSpaceId = "";
   createEffect(
-    () => app.activeSpace().theme,
-    (theme) => {
-      const tint = themeTint(theme);
-      if (!tintInitialized) {
+    () => {
+      const space = app.activeSpace();
+      return { id: space.id, tint: spaceTint(space) };
+    },
+    ({ id, tint }) => {
+      if (!tintInitialized || id === lastTintedSpaceId) {
         tintInitialized = true;
+        lastTintedSpaceId = id;
         setSpaceTint(tint);
       } else {
+        lastTintedSpaceId = id;
         transitionSpaceTint(tint);
       }
     },
