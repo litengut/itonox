@@ -17,6 +17,15 @@ const bridge: ItonoxBridge = {
   syncGit: () => ipcRenderer.invoke("git:sync"),
   publishDrawing: (path, png) => ipcRenderer.invoke("onenote:publish", path, png),
   exportPdf: (request) => ipcRenderer.invoke("pdf:export", request),
+  interactive: {
+    compile: (request) => ipcRenderer.invoke("interactive:compile", request),
+    writeAsset: (noteId, name, data) =>
+      ipcRenderer.invoke("interactive:write-asset", noteId, name, data),
+    removeAsset: (noteId, name) =>
+      ipcRenderer.invoke("interactive:remove-asset", noteId, name),
+    docs: (topic) => ipcRenderer.invoke("interactive:docs", topic),
+    capture: (rect) => ipcRenderer.invoke("interactive:capture", rect),
+  },
   oneNote: {
     getState: () => ipcRenderer.invoke("onenote:state"),
     saveConfig: (cfg) => ipcRenderer.invoke("onenote:save-config", cfg),
@@ -72,4 +81,11 @@ const bridge: ItonoxBridge = {
   setWindowButtonsVisible: (visible) => ipcRenderer.send("window:buttons", visible),
 };
 
-contextBridge.exposeInMainWorld("itonox", bridge);
+// Handed out once: the app claims it at startup, before any interactive
+// note's code runs, so that code can't reach Git, the agent or the files.
+let claimed = false;
+contextBridge.exposeInMainWorld("itonoxClaim", () => {
+  if (claimed) return null;
+  claimed = true;
+  return bridge;
+});

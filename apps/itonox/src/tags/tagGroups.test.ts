@@ -1,9 +1,11 @@
 import { expect, test } from "vitest";
 import type { Note } from "../notes";
 import {
+  isOneNoteSyncTag,
   oneNoteGroupId,
   oneNoteGroupTags,
   parseTagGroups,
+  stripOneNoteSyncTags,
   tagEntryId,
   tagGroupOf,
 } from "./tagGroups";
@@ -20,6 +22,34 @@ test("collects the tags OneNote sync manages", () => {
   } as unknown as Note;
   const tags = oneNoteGroupTags([note, { tags: ["other"] } as Note]);
   expect([...tags].sort()).toEqual(["math", "onenote", "onenote-conflict", "school"]);
+});
+
+test("strips OneNote sync tags while preserving plain topic tags", () => {
+  const note = {
+    tags: ["onenote", "26-12if-alk-notizbuch", "2---dynamische-datenstrukturen-(linear)"],
+    oneNote: {
+      notebookName: "26 12IF ALK-Notizbuch",
+      groupPath: [],
+      sectionName: "2 - Dynamische Datenstrukturen (linear)",
+    },
+  } as unknown as Note;
+  const syncTags = oneNoteGroupTags([note]);
+  expect(isOneNoteSyncTag("onenote", syncTags)).toBe(true);
+  expect(isOneNoteSyncTag("onenote/school/math", syncTags)).toBe(true);
+  expect(isOneNoteSyncTag("26-12if-alk-notizbuch", syncTags)).toBe(true);
+  expect(isOneNoteSyncTag("informatik", syncTags)).toBe(false);
+  expect(
+    stripOneNoteSyncTags(
+      [
+        "onenote",
+        "26-12if-alk-notizbuch",
+        "informatik",
+        "2---dynamische-datenstrukturen-(linear)",
+        "datenstrukturen",
+      ],
+      syncTags,
+    ),
+  ).toEqual(["informatik", "datenstrukturen"]);
 });
 
 test("a user group wins over the built-in OneNote group", () => {

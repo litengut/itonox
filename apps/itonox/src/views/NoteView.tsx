@@ -5,19 +5,11 @@ import {
   SegmentedControlItem,
 } from "@ui-sdk/solid/segmented-control";
 import { Textarea } from "@ui-sdk/solid/textarea";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@ui-sdk/solid/tooltip";
-import { Sparkles } from "lucide";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { OneNoteConflictBanner } from "../../onenote/OneNoteUI";
 import { useApp } from "../app/context";
-import { Button } from "../ui/Button";
-import { Icon } from "../ui/Icon";
-import { shortcutLabel } from "../ui/Kbd";
 import { Markdown } from "../ui/Markdown";
+import { NoteTags } from "./NoteTags";
 import "./views.css";
 
 function MarkdownNote(props: { id: string }) {
@@ -28,6 +20,11 @@ function MarkdownNote(props: { id: string }) {
     <>
       <div class="markdown-toolbar">
         <span class="markdown-toolbar-title">{note()?.title || "Untitled"}</span>
+        <Show when={note()}>
+          {(current) => (
+            <NoteTags note={current()} class="note-toolbar-tags" />
+          )}
+        </Show>
         <SegmentedControl
           class="markdown-mode"
           aria-label="Markdown mode"
@@ -40,23 +37,6 @@ function MarkdownNote(props: { id: string }) {
           <SegmentedControlItem value="edit">Edit</SegmentedControlItem>
           <SegmentedControlItem value="preview">Preview</SegmentedControlItem>
         </SegmentedControl>
-        <Tooltip>
-          <TooltipTrigger
-            render={(part) => (
-              <Button
-                {...part}
-                variant="ghost"
-                size="icon"
-                aria-label="Claude"
-                aria-pressed={app.showClaude() ? "true" : "false"}
-                onClick={() => app.setShowClaude(!app.showClaude())}
-              >
-                <Icon icon={Sparkles} size={15} />
-              </Button>
-            )}
-          />
-          <TooltipContent>Claude ({shortcutLabel("Shift+J")})</TooltipContent>
-        </Tooltip>
       </div>
       <Show
         when={app.markdownPreview()}

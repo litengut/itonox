@@ -1,7 +1,5 @@
 /** @jsxImportSource @solidjs/web */
-import { TagText } from "../tags/TagText";
 import { Input } from "@ui-sdk/solid/input";
-import { MenuItem, MenuSeparator } from "@ui-sdk/solid/menu";
 import {
   Tooltip,
   TooltipContent,
@@ -10,8 +8,6 @@ import {
 import {
   Eye,
   FileText,
-  Filter,
-  FilterX,
   History,
   LayoutGrid,
   Plus,
@@ -27,25 +23,17 @@ import { isCardBodyClick } from "../cardClick";
 import {
   noteCreationDate,
   noteDescription,
+  noteKindLabels,
   noteSummary,
   preview,
   type Note,
 } from "../notes";
-import {
-  defaultTagColor,
-  tagColorClass,
-  tagForeground,
-  tagIcons,
-  type Category,
-} from "../sidebarModel";
-import { TagContextMenu } from "../tags/TagMenu";
 import { normalizeTag } from "../tagQuery";
 import { Button } from "../ui/Button";
-import { MenuIcon } from "../ui/MenuIcon";
 import { Icon } from "../ui/Icon";
 import { shortcutLabel } from "../ui/Kbd";
-import { AddTagInput } from "./AddTagInput";
 import { DrawingPreview } from "./DrawingPreview";
+import { NoteTags } from "./NoteTags";
 import { TimeBadge } from "./TimeBadge";
 import "./views.css";
 
@@ -65,7 +53,6 @@ function IconTip(props: { label: string; children: (p: Record<string, unknown>) 
 export function Overview() {
   const app = useApp();
   const hidden = createMemo(() => new Set(app.hiddenOverviewTags()));
-  const visibleCategories = () => app.categories();
   const toggleFilter = (query: string) =>
     app.setFilter(app.filter() === query ? "" : query);
 
@@ -218,7 +205,7 @@ export function Overview() {
                         {note().title || "Untitled"}
                       </button>
                       <span class="note-badge note-kind">
-                        {note().kind === "canvas" ? "Canvas" : "Markdown"}
+                        {noteKindLabels[note().kind]}
                       </span>
                     </div>
                     <p
@@ -229,91 +216,14 @@ export function Overview() {
                         preview(note()) ||
                         (hasDrawing(note()) ? "Canvas drawing" : "Empty note")}
                     </p>
-                    <div class="note-card-tags">
-                      <For
-                        each={(note().tags ?? []).filter(
-                          (tag) => !hidden().has(normalizeTag(tag)),
-                        )}
-                      >
-                        {(tag) => {
-                          const category = (): Category =>
-                            app.categoriesByName().get(normalizeTag(tag)) ?? {
-                              tag,
-                              color: defaultTagColor(tag),
-                              icon: "Tag",
-                            };
-                          const query = `#${tag}`;
-                          return (
-                            <span class="note-card-tag">
-                              <TagContextMenu
-                                tag={category()}
-                                trigger={(part) => (
-                                  <button
-                                    {...part}
-                                    type="button"
-                                    class={`note-badge note-tag ${tagColorClass(category().color)} ${tagForeground(category().color)}`}
-                                    aria-pressed={
-                                      app.filter() === query ? "true" : "false"
-                                    }
-                                    onClick={() => toggleFilter(query)}
-                                  >
-                                    <Icon
-                                      icon={tagIcons[category().icon]}
-                                      size={11}
-                                    />
-                                    <TagText tag={tag} />
-                                  </button>
-                                )}
-                                items={
-                                  <>
-                                    <MenuItem
-                                      value="filter-tag"
-                                      onSelect={() => toggleFilter(query)}
-                                    >
-                                      <MenuIcon
-                                        icon={
-                                          app.filter() === query ? FilterX : Filter
-                                        }
-                                      />
-                                      {app.filter() === query
-                                        ? "Clear tag filter"
-                                        : "Show notes with this tag"}
-                                    </MenuItem>
-                                    <MenuItem
-                                      value="remove-tag-from-note"
-                                      disabled={!app.ready()}
-                                      onSelect={() =>
-                                        app.toggleTag(note().id, tag)
-                                      }
-                                    >
-                                      <MenuIcon icon={X} />
-                                      Remove tag from this note
-                                    </MenuItem>
-                                    <MenuSeparator />
-                                  </>
-                                }
-                              />
-                              <button
-                                type="button"
-                                class="note-card-tag-remove"
-                                aria-label={`Remove tag ${tag} from ${note().title}`}
-                                title="Remove tag from this note"
-                                disabled={!app.ready()}
-                                onClick={() => app.toggleTag(note().id, tag)}
-                              >
-                                <Icon icon={X} size={10} strokeWidth={2.5} />
-                              </button>
-                            </span>
-                          );
-                        }}
-                      </For>
-                      <AddTagInput
-                        categories={visibleCategories()}
-                        noteTags={note().tags ?? []}
-                        disabled={!app.ready()}
-                        onAdd={(tag) => app.tagNote(note().id, tag)}
-                      />
-                    </div>
+                    <NoteTags
+                      note={note()}
+                      tags={(note().tags ?? []).filter(
+                        (tag) => !hidden().has(normalizeTag(tag)),
+                      )}
+                      onTagClick={(tag) => toggleFilter(`#${tag}`)}
+                      isFilterActive={(tag) => app.filter() === `#${tag}`}
+                    />
                     <div class="note-card-meta">
                       <button
                         type="button"
