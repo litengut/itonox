@@ -6,9 +6,8 @@ import {
   loadTagIcon,
   type Category,
 } from "../sidebarModel";
-import { normalizeTag, parseTagQuery } from "../tagQuery";
+import { normalizeTag } from "../tagQuery";
 import { readPreference, writePreference } from "./preferences";
-import type { SavedQuery } from "./spaces";
 import type { IndexLogEntry, LiveTurn } from "./types";
 
 export const isMac =
@@ -19,7 +18,6 @@ export const autoTagKey = "autoTag";
 export const indexLogKey = "indexLog";
 export const categoryKey = "itonox-sidebar-categories";
 export const appearanceKey = "appearance";
-export const savedQueriesKey = "itonox-sidebar-queries";
 export const sidebarModeKey = "sidebarMode";
 export const sidebarWidthKey = "sidebarWidth";
 export const sidebarCollapsedKey = "sidebarCollapsed";
@@ -109,34 +107,6 @@ export function parseCategories(categories: unknown): Category[] {
 export function loadCategories(): Category[] {
   try {
     return parseCategories(JSON.parse(readStorage(categoryKey) ?? "[]"));
-  } catch {
-    return [];
-  }
-}
-
-/** The pre-spaces saved queries (folders), validated like the old sidebar did. */
-export function loadSavedQueries(): SavedQuery[] {
-  try {
-    const saved: unknown = JSON.parse(readStorage(savedQueriesKey) ?? "[]");
-    if (!Array.isArray(saved)) return [];
-    const queries = new Map<string, SavedQuery>();
-    for (const entry of saved) {
-      const expression =
-        typeof entry === "string" ? entry.trim() : entry?.expression;
-      if (
-        typeof expression !== "string" ||
-        !expression.trim() ||
-        !parseTagQuery(expression).match
-      )
-        continue;
-      const name = typeof entry?.name === "string" ? entry.name.trim() : "";
-      queries.set(expression, {
-        expression,
-        name: name || expression,
-        ...(entry?.tree === true && { tree: true }),
-      });
-    }
-    return [...queries.values()];
   } catch {
     return [];
   }

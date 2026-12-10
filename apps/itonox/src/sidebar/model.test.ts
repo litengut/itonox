@@ -3,7 +3,6 @@ import type { Note } from "../notes";
 import { noteTags, normalizeTag } from "../tagQuery";
 import { walkTagTree } from "../tagTree";
 import {
-  migrateTreeOpenKey,
   queryTree,
   queryView,
   structuralTags,
@@ -128,13 +127,5 @@ describe("queryView", () => {
   it("skips looks for list queries", () => {
     const notes = index([synced("a", "Mathe", "Integrale")]);
     expect(queryView(notes, "mathe").looks.size).toBe(0);
-  });
-});
-
-describe("migrateTreeOpenKey", () => {
-  it("moves the old OneNote tree keys under its saved query", () => {
-    expect(migrateTreeOpenKey("onenote")).toBe("query:onenote");
-    expect(migrateTreeOpenKey("onenote:mathe")).toBe("query:onenote:mathe");
-    expect(migrateTreeOpenKey("query:a:b")).toBe("query:a:b");
   });
 });

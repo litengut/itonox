@@ -1,8 +1,17 @@
-import { app, BrowserWindow, ipcMain, shell, protocol, net } from "electron";
-import { createLibrary } from "./library";
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  shell,
+  protocol,
+  net,
+} from "electron";
+import { createLibrary, moveLibrary } from "./library";
 import type { ItonoxBridge } from "./bridge";
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync } from "node:fs";
+import { cpSync, existsSync, readFileSync } from "node:fs";
+import fs from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { publishDrawing } from "./onenote";
@@ -27,6 +36,18 @@ app.setName("Itonox");
 const trafficLightPosition = { x: 12, y: 16 };
 const appIcon = path.resolve(import.meta.dirname, "../../assets/icon.png");
 const libraryUserData = app.getPath("userData");
+/** Remembers the notes folder chosen in Settings. */
+const libraryLocationFile = path.join(libraryUserData, "library-location.json");
+/** The notes library defaults to a visible folder in the user's Documents. */
+function loadLibraryFolder() {
+  try {
+    const saved: unknown = JSON.parse(readFileSync(libraryLocationFile, "utf8"));
+    const folder = (saved as { path?: unknown } | null)?.path;
+    if (typeof folder === "string" && path.isAbsolute(folder)) return folder;
+  } catch {}
+  return path.join(app.getPath("documents"), "Itonox");
+}
+let libraryFolder = loadLibraryFolder();
 const devUrl = !app.isPackaged && process.env.ITONOX_DEV_URL;
 const devOrigin =
   devUrl && /^http:\/\/127\.0\.0\.1:\d+\/$/.test(devUrl) ? devUrl : undefined;
@@ -52,7 +73,7 @@ const branch = checkoutBranch();
 
 // Each branch gets its own Chromium profile so checkouts of different branches
 // can run side by side without contending for the same localStorage database.
-// The notes library stays shared in `libraryUserData`.
+// The notes library stays shared in `libraryFolder`.
 const profileBase = devOrigin
   ? path.join(app.getPath("appData"), "Itonox Dev")
   : app.getPath("userData");
@@ -73,7 +94,7 @@ if (branchProfile !== profileBase && !existsSync(branchProfile)) {
 if (branchProfile !== app.getPath("userData")) {
   app.setPath("userData", branchProfile);
 }
-const library = createLibrary(libraryUserData);
+let library = createLibrary(libraryUserData, libraryFolder);
 let operations = Promise.resolve();
 function queue<T>(operation: () => Promise<T>) {
   const pending = operations.then(operation);
@@ -119,6 +140,43 @@ ipcMain.handle(
     queue(() => library.configure(settings)),
 );
 ipcMain.handle("git:sync", () => queue(library.sync));
+ipcMain.handle("git:status", () => queue(library.syncStatus));
+ipcMain.handle("git:auto-commit", () => queue(library.autoCommit));
+// Network only; it reads no library files, so it skips the write queue.
+ipcMain.handle(
+  "git:test",
+  (_, settings: Parameters<ItonoxBridge["testGit"]>[0]) =>
+    library.testRemote(settings),
+);
+ipcMain.handle("library:location", () => libraryFolder);
+ipcMain.handle("library:reveal", () => shell.openPath(libraryFolder));
+ipcMain.handle("library:choose", async (event) => {
+  const window = BrowserWindow.fromWebContents(event.sender);
+  const options: Electron.OpenDialogOptions = {
+    title: "Choose notes folder",
+    buttonLabel: "Use folder",
+    defaultPath: path.dirname(libraryFolder),
+    properties: ["openDirectory", "createDirectory"],
+  };
+  const picked = window
+    ? await dialog.showOpenDialog(window, options)
+    : await dialog.showOpenDialog(options);
+  const target = picked.filePaths[0];
+  if (picked.canceled || !target) return { canceled: true as const };
+  return queue(async () => {
+    const result = await moveLibrary(libraryFolder, target);
+    if (result !== "unchanged") {
+      await fs.writeFile(
+        libraryLocationFile,
+        JSON.stringify({ path: target }, null, 2) + "\n",
+        { mode: 0o600 },
+      );
+      libraryFolder = target;
+      library = createLibrary(libraryUserData, libraryFolder);
+    }
+    return { canceled: false as const, path: libraryFolder, result };
+  });
+});
 ipcMain.handle("onenote:publish", (_, sectionPath, png) =>
   publishDrawing(sectionPath, png),
 );
@@ -265,6 +323,17 @@ app.whenReady().then(() => {
 });
 app.on("activate", () => {
   if (!BrowserWindow.getAllWindows().length) open();
+});
+// Commit the last edits before quitting so local history has them. Bounded
+// so a slow or broken Git never blocks quitting.
+let committedBeforeQuit = false;
+app.on("before-quit", (event) => {
+  if (committedBeforeQuit) return;
+  committedBeforeQuit = true;
+  event.preventDefault();
+  const commit = queue(() => library.autoCommit()).catch(() => {});
+  const limit = new Promise((resolve) => setTimeout(resolve, 5000));
+  void Promise.race([commit, limit]).finally(() => app.quit());
 });
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();

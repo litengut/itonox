@@ -25,6 +25,7 @@ import {
   ChevronRight,
   Cloud,
   EyeOff,
+  Folder,
   GitBranch,
   MessageSquare,
   Moon,
@@ -70,6 +71,7 @@ import {
   syncSingleNote,
   type OneNoteSyncContext,
 } from "./syncActions";
+import { relativeTime, fullTime } from "../src/views/time";
 import { pushNoteToOneNote } from "./sync";
 import type { SyncLogEntry } from "./syncActions";
 import type {
@@ -416,13 +418,53 @@ export function OneNoteSyncFooter() {
         (!!link.lastSyncedAt && note.updated > link.lastSyncedAt + 1000))
     );
   };
+  /**
+   * Which sync the footer reports: OneNote for notes linked to a OneNote page,
+   * Git for every other note. With no note open, OneNote when it's connected
+   * (or nothing is set up), Git otherwise.
+   */
+  const mode = (): "onenote" | "git" => {
+    const note = app.activeNote();
+    if (note) return note.oneNote ? "onenote" : "git";
+    return state()?.signedInRead || !app.gitStatus()?.remote ? "onenote" : "git";
+  };
+  const git = () => app.gitStatus();
+  const gitLastSync = () => formatLastSync(git()?.lastSyncedAt ?? undefined, now());
+  const gitNoteUnsynced = () => {
+    const note = app.activeNote();
+    return !!note && !!git()?.remote && !!git()?.pendingIds.includes(note.id);
+  };
+  const gitUnsynced = () =>
+    !!git()?.remote && (app.activeNote() ? gitNoteUnsynced() : !!git()?.pending);
+  const gitLabel = () => {
+    if (app.syncing()) return "Syncing with Git…";
+    const status = git();
+    if (!status?.remote) return app.activeNote() ? "Local note" : "Git not set up";
+    if (status.lastError) return "Git sync failed";
+    if (app.activeNote())
+      return gitNoteUnsynced() ? `Unsynced · ${gitLastSync()}` : gitLastSync();
+    return status.pending
+      ? `${status.pending} unsynced · ${gitLastSync()}`
+      : gitLastSync();
+  };
+  const gitTitle = () => {
+    const status = git();
+    if (!status?.remote) return "Git sync isn’t set up. Click for options.";
+    if (status.lastError) return `Git sync failed: ${status.lastError}`;
+    const note = app.activeNote();
+    const subject = note ? `"${note.title || "Untitled"}"` : "Notes";
+    return `${gitUnsynced() ? "Unsynced changes · " : ""}${subject} · Git ${status.branch} · ${gitLastSync()}`;
+  };
+  const busy = () => (mode() === "git" ? app.syncing() : !!busyLabel());
+  const unsynced = () => (mode() === "git" ? gitUnsynced() : hasUnsynced());
+
   const label = () => {
+    if (mode() === "git") return gitLabel();
     const busy = busyLabel();
     if (busy) return busy;
     const note = app.activeNote();
     if (!note) return formatLastSync(state()?.lastSyncedAt, now());
-    const link = note.oneNote;
-    if (!link) return "Local note";
+    const link = note.oneNote!;
     return hasUnsynced()
       ? `Unsynced · ${formatLastSync(link.lastSyncedAt, now())}`
       : formatLastSync(link.lastSyncedAt, now());
@@ -434,18 +476,30 @@ export function OneNoteSyncFooter() {
         <PopoverTrigger
           class="flex h-7 min-w-0 flex-1 basis-0 cursor-default items-center gap-2 rounded-sm bg-transparent px-2 text-left text-xs text-fg-muted hover:bg-hover hover:text-fg data-open:bg-hover data-open:text-fg"
           title={
-            activeOneNote()
-              ? `${hasUnsynced() ? "Unsynced changes in " : ""}"${app.activeNote()!.title}" · ${formatLastSync(activeOneNote()!.lastSyncedAt, now())}`
-              : "Show sync log"
+            mode() === "git"
+              ? gitTitle()
+              : activeOneNote()
+                ? `${hasUnsynced() ? "Unsynced changes in " : ""}"${app.activeNote()!.title}" · OneNote · ${formatLastSync(activeOneNote()!.lastSyncedAt, now())}`
+                : "OneNote · Show sync log"
           }
         >
           <Show
-            when={hasUnsynced() && !busyLabel()}
+            when={(unsynced() || (mode() === "git" && !!git()?.lastError)) && !busy()}
             fallback={
-              <Icon icon={RefreshCw} size={12} class={busyLabel() ? spin : "opacity-75"} />
+              <Icon
+                icon={busy() ? RefreshCw : mode() === "git" ? GitBranch : Cloud}
+                size={12}
+                class={busy() ? spin : "opacity-75"}
+              />
             }
           >
-            <span class="size-2 flex-none rounded-full bg-warning" aria-hidden="true" />
+            <span
+              class={cn(
+                "size-2 flex-none rounded-full",
+                mode() === "git" && git()?.lastError ? "bg-danger" : "bg-warning",
+              )}
+              aria-hidden="true"
+            />
           </Show>
           <span class="min-w-0 truncate">{label()}</span>
         </PopoverTrigger>
@@ -459,6 +513,71 @@ export function OneNoteSyncFooter() {
             </Show>
           </div>
           <div class="flex flex-col gap-1.5 border-b border-separator px-2 pt-1.5 pb-2">
+            <Show when={mode() === "git"}>
+              <div class="flex items-center justify-between gap-2 rounded-sm bg-field px-2 py-1.5">
+                <div class="min-w-0">
+                  <div class="flex min-w-0 items-center gap-1.5 font-medium">
+                    <Icon icon={GitBranch} size={11} class="flex-none opacity-75" />
+                    <span class="truncate">
+                      {app.activeNote() ? app.activeNote()!.title || "Untitled" : "Git sync"}
+                    </span>
+                  </div>
+                  <div class="m-0 text-[11px] text-fg-muted">
+                    <Show
+                      when={git()?.remote}
+                      fallback={
+                        git()?.autoCommit
+                          ? "Committed locally · no remote"
+                          : "Git sync isn’t set up"
+                      }
+                    >
+                      <Show when={git()?.lastError}>
+                        <span class="text-danger">Last sync failed · </span>
+                      </Show>
+                      <Show when={gitUnsynced() && !git()?.lastError}>
+                        <span class="text-warning">
+                          {app.activeNote()
+                            ? "Unsynced changes · "
+                            : `${git()!.pending} unsynced · `}
+                        </span>
+                      </Show>
+                      {gitLastSync()} · {git()!.branch}
+                    </Show>
+                  </div>
+                </div>
+                <Show
+                  when={git()?.remote}
+                  fallback={
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      onClick={() => {
+                        setLogOpen(false);
+                        void app.showGitSettings();
+                      }}
+                    >
+                      Set up
+                    </Button>
+                  }
+                >
+                  <Button
+                    size="xs"
+                    variant={gitUnsynced() ? "primary" : "outline"}
+                    disabled={app.syncing() || !app.ready()}
+                    onClick={() => {
+                      setLogOpen(false);
+                      void app.syncNotes();
+                    }}
+                  >
+                    <Icon icon={RefreshCw} size={11} class={app.syncing() ? spin : ""} />
+                    Sync Git
+                  </Button>
+                </Show>
+              </div>
+              <Show when={git()?.lastError}>
+                <p class="m-0 px-1 text-[11px] break-words text-danger">{git()!.lastError}</p>
+              </Show>
+            </Show>
             <Show when={app.activeNote()?.oneNote}>
               <div class="flex items-center justify-between gap-2 rounded-sm bg-field px-2 py-1.5">
                 <div class="min-w-0">
@@ -489,7 +608,7 @@ export function OneNoteSyncFooter() {
             >
               <span class="inline-flex items-center gap-2">
                 <Icon icon={RefreshCw} size={11} class={busyLabel() ? spin : ""} />
-                Sync everything
+                {mode() === "git" ? "Sync OneNote" : "Sync everything"}
               </span>
               <span class="m-0 text-[11px] text-fg-muted">{formatLastSync(state()?.lastSyncedAt, now())}</span>
             </Button>
@@ -739,8 +858,51 @@ export function SettingsPage() {
 
   const shown = () => !!busy() || !!summary() || !!error();
 
+  const [libraryFolder, setLibraryFolder] = createSignal("");
+  const [movingLibrary, setMovingLibrary] = createSignal(false);
+  const [libraryError, setLibraryError] = createSignal("");
+  void window.itonox?.libraryFolder?.().then(setLibraryFolder, () => {});
+
+  async function changeLibraryFolder() {
+    if (movingLibrary()) return;
+    setMovingLibrary(true);
+    setLibraryError("");
+    try {
+      const folder = await app.changeLibraryFolder();
+      if (folder) setLibraryFolder(folder);
+    } catch (err) {
+      setLibraryError(errorMessage(err));
+    } finally {
+      setMovingLibrary(false);
+    }
+  }
+
   const showSection = (section: string) =>
     app.settingsSection() === "all" || app.settingsSection() === section;
+
+  void app.refreshGitStatus();
+  const gitDetail = () => {
+    const status = app.gitStatus();
+    if (!status?.remote)
+      return status?.autoCommit
+        ? "Committing changes locally. Add a remote to back them up."
+        : "Back up note files and conversations to a Git remote.";
+    return `${status.remote} · ${status.branch}${
+      status.autoCommit ? " · commits automatically" : ""
+    }`;
+  };
+  const gitSummary = () => {
+    const status = app.gitStatus();
+    if (!status?.remote) return "";
+    const parts = [
+      status.lastSyncedAt
+        ? `Last synced ${relativeTime(status.lastSyncedAt, Date.now())}`
+        : "Not synced yet",
+    ];
+    if (status.pending)
+      parts.push(`${status.pending} unsynced ${status.pending === 1 ? "note" : "notes"}`);
+    return parts.join(" · ");
+  };
 
   return (
     <div class="relative z-3 h-full animate-fade-in overflow-y-auto bg-surface text-surface-fg scroll-on-move group-data-[library=settings]/shell:pr-[calc(var(--library-compact-w)-var(--sidebar-w,248px))] [&_a]:text-accent [&_a]:underline">
@@ -1006,27 +1168,90 @@ export function SettingsPage() {
         </Show>
 
         <Show when={showSection("git")}>
+        <section class="overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border">
+          <div class="flex flex-wrap items-center justify-between gap-3 px-[18px] py-3.5">
+            <div class="min-w-0 flex-1">
+              <SectionHead icon={GitBranch} title="Git sync" detail={gitDetail()} />
+            </div>
+            <div class="inline-flex items-center gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!!busy() || app.syncing()}
+                onClick={() => void app.showGitSettings()}
+              >
+                {app.gitStatus()?.remote ? "Configure" : "Set up…"}
+              </Button>
+              <Show when={app.gitStatus()?.remote}>
+                <Button
+                  size="sm"
+                  disabled={!!busy() || app.syncing()}
+                  onClick={() => void app.syncNotes()}
+                >
+                  {app.syncing() ? "Syncing…" : "Sync now"}
+                </Button>
+              </Show>
+            </div>
+          </div>
+          <Show when={gitSummary() || app.gitStatus()?.lastError}>
+            <div class="flex flex-col gap-2 border-t border-separator px-[18px] py-3">
+              <Show when={gitSummary()}>
+                <p
+                  class="m-0 text-xs text-surface-muted"
+                  title={
+                    app.gitStatus()?.lastSyncedAt
+                      ? fullTime(app.gitStatus()!.lastSyncedAt!)
+                      : undefined
+                  }
+                >
+                  {gitSummary()}
+                </p>
+              </Show>
+              <Show when={app.gitStatus()?.lastError}>
+                <div class={alert("danger")} role="alert">
+                  Last sync failed: {app.gitStatus()?.lastError}
+                </div>
+              </Show>
+            </div>
+          </Show>
+        </section>
+        </Show>
+
+        <Show when={showSection("storage")}>
         <section class="overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border flex flex-wrap items-center justify-between gap-3 px-[18px] py-3.5">
-          <SectionHead
-            icon={GitBranch}
-            title="Git sync"
-            detail="Back up local note files and conversations to a Git remote."
-          />
+          <div class="min-w-0 flex-1">
+            <SectionHead
+              icon={Folder}
+              title="Notes folder"
+              detail="Where your note files are saved. Changing it moves them."
+            />
+            <Show when={libraryFolder()}>
+              <p
+                class="m-0 mt-2 truncate pl-[46px] font-mono text-[11.5px] text-surface-muted"
+                title={libraryFolder()}
+              >
+                {libraryFolder()}
+              </p>
+            </Show>
+            <Show when={libraryError()}>
+              <p class="m-0 mt-1.5 pl-[46px] text-xs text-danger">{libraryError()}</p>
+            </Show>
+          </div>
           <div class="inline-flex items-center gap-2">
             <Button
               size="sm"
               variant="outline"
-              disabled={!!busy()}
-              onClick={() => void app.showGitSettings()}
+              disabled={!!busy() || !libraryFolder()}
+              onClick={() => void window.itonox.revealLibraryFolder()}
             >
-              Configure
+              Show in Finder
             </Button>
             <Button
               size="sm"
-              disabled={!!busy() || app.syncing()}
-              onClick={() => void app.syncNotes()}
+              disabled={!!busy() || app.syncing() || movingLibrary()}
+              onClick={() => void changeLibraryFolder()}
             >
-              Sync Git
+              {movingLibrary() ? "Moving…" : "Change…"}
             </Button>
           </div>
         </section>

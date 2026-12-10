@@ -103,26 +103,12 @@ describe("pruneSpaces", () => {
 });
 
 describe("loadSpaces", () => {
-  it("falls back to a default space with the migrated queries", () => {
-    const queries = [{ expression: "a & b", name: "Both" }];
+  it("falls back to a default space", () => {
     for (const raw of [null, "", "not json", "{}", '{"spaces":[]}']) {
-      const state = loadSpaces(raw, () => queries);
+      const state = loadSpaces(raw);
       expect(state.spaces).toHaveLength(1);
-      expect(activeSpace(state).queries).toEqual([...queries, oneNoteQuery]);
+      expect(activeSpace(state).queries).toEqual([oneNoteQuery]);
     }
-  });
-  it("turns the old OneNote switch into the onenote saved query", () => {
-    const raw = JSON.stringify({
-      spaces: [
-        { id: "on", showOneNote: true, queries: [{ expression: "a", name: "A" }] },
-        { id: "off", showOneNote: false, queries: [] },
-        { id: "has", showOneNote: true, queries: [{ expression: "onenote", name: "Mine" }] },
-      ],
-    });
-    const [on, off, has] = loadSpaces(raw).spaces;
-    expect(on!.queries).toEqual([{ expression: "a", name: "A" }, oneNoteQuery]);
-    expect(off!.queries).toEqual([]);
-    expect(has!.queries).toEqual([{ expression: "onenote", name: "Mine" }]);
   });
   it("repairs malformed spaces", () => {
     const raw = JSON.stringify({
@@ -145,25 +131,6 @@ describe("loadSpaces", () => {
       preview: null,
       queries: [],
     });
-  });
-  it("migrates date: terms in saved queries to created:", () => {
-    const raw = JSON.stringify({
-      activeId: "s1",
-      essentials: [],
-      spaces: [
-        {
-          id: "s1",
-          queries: [
-            { expression: "date:2026-12-09", name: "date:2026-12-09" },
-            { expression: "#mathe & date:2026-12-10", name: "Mathe" },
-          ],
-        },
-      ],
-    });
-    expect(activeSpace(loadSpaces(raw)).queries).toEqual([
-      { expression: "created:2026-12-09", name: "created:2026-12-09" },
-      { expression: "#mathe & created:2026-12-10", name: "Mathe" },
-    ]);
   });
   it("round-trips", () => {
     const state = defaultSpaces();

@@ -1,26 +1,5 @@
 import type { Preferences } from "../../bridge";
 
-const legacyPreferenceKeys = [
-  { key: "appearance", legacy: "itonox-appearance", type: "string" },
-  { key: "sidebarMode", legacy: "itonox-sidebar-mode", type: "string" },
-  { key: "sidebarWidth", legacy: "itonox-sidebar-width", type: "number" },
-  { key: "sidebarCollapsed", legacy: "itonox-sidebar-collapsed", type: "boolean" },
-  {
-    key: "sidebarCollapsedStyle",
-    legacy: "itonox-sidebar-collapsed-style",
-    type: "string",
-  },
-  { key: "queryTreeOpen", legacy: "itonox-query-tree-open", type: "json" },
-  { key: "claudeWidth", legacy: "itonox-claude-width", type: "number" },
-  { key: "claudeModel", legacy: "itonox-claude-model", type: "string" },
-  { key: "claudeEffort", legacy: "itonox-claude-effort", type: "string" },
-  { key: "autoIndex", legacy: "itonox-auto-index", type: "flag" },
-  { key: "autoTag", legacy: "itonox-auto-tag", type: "flag" },
-  { key: "lastOpened", legacy: "itonox-last-opened", type: "json" },
-  { key: "indexLog", legacy: "itonox-index-log", type: "json" },
-  { key: "oneNoteSyncLog", legacy: "itonox-onenote-sync-log", type: "json" },
-] as const;
-
 let cache: Preferences | null = null;
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 let unloadHooked = false;
@@ -39,29 +18,6 @@ function readLegacy(legacy: string) {
   } catch {
     return null;
   }
-}
-
-function migrateFromLocalStorage(): Preferences {
-  const migrated: Preferences = {};
-  for (const entry of legacyPreferenceKeys) {
-    const raw = readLegacy(entry.legacy);
-    if (raw === null) continue;
-    if (entry.type === "string") {
-      migrated[entry.key] = raw;
-    } else if (entry.type === "number") {
-      const value = Number(raw);
-      if (Number.isFinite(value)) migrated[entry.key] = value;
-    } else if (entry.type === "boolean") {
-      migrated[entry.key] = raw === "true";
-    } else if (entry.type === "flag") {
-      migrated[entry.key] = raw !== "off";
-    } else {
-      try {
-        migrated[entry.key] = JSON.parse(raw);
-      } catch {}
-    }
-  }
-  return migrated;
 }
 
 function persistNow() {
@@ -100,8 +56,7 @@ function ensureCache(): Preferences {
     cache = { ...saved };
     return cache;
   }
-  cache = migrateFromLocalStorage();
-  persistNow();
+  cache = {};
   return cache;
 }
 

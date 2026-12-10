@@ -39,6 +39,24 @@
   align-items: center;
   gap: 6px;
 }
+.overview-actions .sync-button {
+  position: relative;
+}
+.overview-actions .sync-button:is([data-pending], [data-failed])::after {
+  content: "";
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--surface);
+  pointer-events: none;
+}
+.overview-actions .sync-button[data-failed]::after {
+  background: var(--danger);
+}
 .overview-actions .btn-lg,
 .overview-actions .btn-md {
   border-radius: var(--radius);

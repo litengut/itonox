@@ -244,13 +244,6 @@ export const treeOpenStorageKey = "queryTreeOpen";
 /** Open state key of a saved query; its branches add `:<branch key>`. */
 export const queryOpenKey = (expression: string) => `query:${expression}`;
 
-/** Keys of the old built-in OneNote tree, now the saved query `onenote`. */
-export function migrateTreeOpenKey(key: string) {
-  return key === "onenote" || key.startsWith("onenote:")
-    ? `query:${key}`
-    : key;
-}
-
 export function loadTreeOpen(): Set<string> {
   const parsed = readPreference<unknown>(
     treeOpenStorageKey,
@@ -261,8 +254,7 @@ export function loadTreeOpen(): Set<string> {
   return Array.isArray(parsed)
     ? new Set(
         parsed
-          .filter((v): v is string => typeof v === "string")
-          .map(migrateTreeOpenKey),
+          .filter((v): v is string => typeof v === "string"),
       )
     : fallback;
 }

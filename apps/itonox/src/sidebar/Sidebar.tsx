@@ -34,10 +34,13 @@ import { SpacePage } from "./SpacePage";
 import { SpaceSwitcher } from "./SpaceSwitcher";
 import { contextTargetOf, type SidebarState } from "./state";
 import {
+  claimScrollTint,
+  releaseScrollTint,
   setScrollTint,
   setSpaceTint,
   spaceTint,
   transitionSpaceTint,
+  type Tint,
 } from "./tint";
 import "./sidebar.css";
 
@@ -320,6 +323,40 @@ export function Sidebar(props: { state: SidebarState }) {
 
   let syncedSlot = -1;
   let programmaticTarget: number | null = null;
+  // During a click/shortcut space switch the tint blends straight from the
+  // origin space to the target in lockstep with the smooth scroll, instead of
+  // stepping through every space in between or racing ahead of the slide.
+  let programmaticTint: {
+    from: Tint;
+    to: Tint;
+    start: number;
+    target: number;
+  } | null = null;
+  function slotTint(slot: number): Tint {
+    const spaces = app.spaces();
+    if (slot > spaces.length) return pendingCreateTheme();
+    const space = spaces[Math.max(0, Math.min(spaces.length - 1, slot - 1))];
+    return space ? spaceTint(space) : pendingCreateTheme();
+  }
+  function beginProgrammaticTint(targetSlot: number) {
+    const width = viewport?.clientWidth ?? 0;
+    if (width <= 0) {
+      programmaticTint = null;
+      return;
+    }
+    const start = viewport.scrollLeft / width;
+    if (Math.abs(targetSlot - start) < 0.01 || start < 0.5) {
+      programmaticTint = null;
+      return;
+    }
+    claimScrollTint();
+    programmaticTint = {
+      from: slotTint(Math.round(start)),
+      to: slotTint(targetSlot),
+      start,
+      target: targetSlot,
+    };
+  }
   let scrollEndFallback = 0;
 
   // Chromium fires `scrollend` once momentum and snapping have settled; only
@@ -447,6 +484,7 @@ export function Sidebar(props: { state: SidebarState }) {
       }
       libraryDrag = true;
       programmaticTarget = null;
+      programmaticTint = null;
       window.clearTimeout(scrollEndFallback);
       viewport.style.scrollSnapType = "none";
     }
@@ -470,6 +508,8 @@ export function Sidebar(props: { state: SidebarState }) {
     const width = viewport.clientWidth;
     syncedSlot = slot;
     programmaticTarget = behavior === "smooth" ? slot : null;
+    if (behavior === "smooth") beginProgrammaticTint(slot);
+    else programmaticTint = null;
     setCurrentSlot(slot);
     if (width > 0) {
       if (behavior === "instant") viewport.scrollLeft = slot * width;
@@ -494,6 +534,8 @@ export function Sidebar(props: { state: SidebarState }) {
     if (libraryDrag) return;
     restoreSnap();
     programmaticTarget = null;
+    programmaticTint = null;
+    releaseScrollTint();
     const width = viewport.clientWidth;
     const spaces = app.spaces();
     if (width <= 0 || !spaces.length) {
@@ -526,7 +568,11 @@ export function Sidebar(props: { state: SidebarState }) {
       0,
       Math.min(spaces.length + 1, viewport.scrollLeft / width),
     );
-    if (slotPos > spaces.length) {
+    if (programmaticTint) {
+      const { from, to, start, target } = programmaticTint;
+      const progress = (slotPos - start) / (target - start);
+      setScrollTint(from, to, Math.max(0, Math.min(1, progress)));
+    } else if (slotPos > spaces.length) {
       setScrollTint(
         spaceTint(spaces[spaces.length - 1]!),
         pendingCreateTheme(),
@@ -636,6 +682,8 @@ export function Sidebar(props: { state: SidebarState }) {
       const fromLibrary = syncedSlot === 0;
       syncedSlot = targetSlot;
       programmaticTarget = fromLibrary ? null : targetSlot;
+      if (fromLibrary) programmaticTint = null;
+      else beginProgrammaticTint(targetSlot);
       setCurrentSlot(targetSlot);
       if (width > 0) {
         if (fromLibrary) viewport.scrollLeft = targetSlot * width;

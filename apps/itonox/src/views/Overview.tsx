@@ -66,6 +66,15 @@ export function Overview() {
   const app = useApp();
   const hidden = createMemo(() => new Set(app.hiddenOverviewTags()));
   const visibleCategories = () => app.categories();
+  const syncLabel = () => {
+    const status = app.gitStatus();
+    const shortcut = `(${shortcutLabel("Shift+G")})`;
+    if (status?.remote && status.lastError)
+      return `Last Git sync failed. Sync again ${shortcut}`;
+    if (status?.pending)
+      return `Sync ${status.pending} unsynced ${status.pending === 1 ? "note" : "notes"} with Git ${shortcut}`;
+    return `Sync notes with Git ${shortcut}`;
+  };
   const toggleFilter = (query: string) =>
     app.setFilter(app.filter() === query ? "" : query);
 
@@ -80,13 +89,16 @@ export function Overview() {
             </p>
           </div>
           <div class="overview-actions">
-            <IconTip label={`Sync notes with Git (${shortcutLabel("Shift+G")})`}>
+            <IconTip label={syncLabel()}>
               {(part) => (
                 <Button
                   {...part}
                   variant="ghost"
                   size="icon"
-                  aria-label="Sync notes with Git"
+                  class="sync-button"
+                  data-pending={app.gitStatus()?.pending ? "" : undefined}
+                  data-failed={app.gitStatus()?.lastError ? "" : undefined}
+                  aria-label={syncLabel()}
                   disabled={!app.ready() || app.syncing()}
                   onClick={() => void app.syncNotes()}
                 >

@@ -31,11 +31,10 @@ import type {
 import { createEffect, createMemo, createSignal, onSettled } from "solid-js";
 import type { Accessor } from "solid-js";
 import type { ToolCall } from "../../agent";
-import type { GitSettings } from "../../bridge";
+import type { GitRemote, GitSettings, GitStatus } from "../../bridge";
 import { appBranch } from "../branch";
 import {
   ensureOneNoteTag,
-  migrateLegacyOneNoteTags,
   replaceOneNoteTags,
 } from "../../onenote/sync";
 import { oneNoteTags } from "../../onenote/tags";
@@ -90,7 +89,6 @@ import {
   loadCategories,
   loadFlag,
   loadIndexLog,
-  loadSavedQueries,
   loadSidebarWidth,
   parseCategories,
   readableError,
@@ -243,6 +241,7 @@ export function createAppStore(): AppStore {
   const [indexLog, setIndexLogSignal] = createSignal(indexLogNow);
   const [syncing, setSyncing] = createSignal(false);
   const [gitForm, setGitForm] = createSignal<GitSettings | null>(null);
+  const [gitStatus, setGitStatus] = createSignal<GitStatus | null>(null);
   const [oneNoteSyncVersion, setOneNoteSyncVersion] = createSignal(0);
   const [settingsOpen, setSettingsOpen] = createSignal(false);
   const [settingsSection, setSettingsSection] =
@@ -305,10 +304,7 @@ export function createAppStore(): AppStore {
   );
 
   // ----------------------------------------------------------------- spaces
-  let spacesNow: SpacesState = loadSpaces(
-    readStorage(spacesKey),
-    loadSavedQueries,
-  );
+  let spacesNow: SpacesState = loadSpaces(readStorage(spacesKey));
   let spacesLoaded = false;
   const [spacesState, setSpacesSignal] = createSignal(spacesNow);
   const spaces = createMemo(() => spacesState().spaces);
@@ -533,6 +529,7 @@ export function createAppStore(): AppStore {
       .saveChanges({ upserts, removed: [...previous.keys()] })
       .then(() => {
         if (version === saveVersion) setSaveStatus("Saved locally");
+        scheduleGitStatus();
       })
       .catch((error) => {
         saveFailed = true;
@@ -2189,6 +2186,47 @@ export function createAppStore(): AppStore {
   );
 
   // -------------------------------------------------------------------- Git
+  let gitStatusTimer: ReturnType<typeof setTimeout> | undefined;
+  async function refreshGitStatus() {
+    clearTimeout(gitStatusTimer);
+    gitStatusTimer = undefined;
+    try {
+      setGitStatus(await window.itonox.gitStatus());
+    } catch {
+      // Informational only; sync reports real failures.
+    }
+  }
+  /** Recounts unsynced notes a moment after edits settle. */
+  function scheduleGitStatus() {
+    scheduleAutoCommit();
+    if (!gitStatus()?.remote) return;
+    clearTimeout(gitStatusTimer);
+    gitStatusTimer = setTimeout(() => void refreshGitStatus(), 3000);
+  }
+
+  // Commits run once edits pause, so a burst of typing becomes one commit.
+  const autoCommitDelay = 30_000;
+  let autoCommitTimer: ReturnType<typeof setTimeout> | undefined;
+  function scheduleAutoCommit() {
+    if (gitStatus()?.autoCommit === false) return;
+    clearTimeout(autoCommitTimer);
+    autoCommitTimer = setTimeout(() => void autoCommit(), autoCommitDelay);
+  }
+  async function autoCommit() {
+    autoCommitTimer = undefined;
+    // Sync commits on its own; try again after it if edits keep coming.
+    if (syncLock) return;
+    try {
+      await latestSave;
+      if (saveFailed) return;
+      const committed = await window.itonox.autoCommitGit();
+      if (committed) void refreshGitStatus();
+    } catch (error) {
+      // Quiet by design: a missing Git install shouldn't nag on every edit.
+      console.warn("Automatic Git commit failed.", error);
+    }
+  }
+
   async function showGitSettings() {
     try {
       setGitForm(await window.itonox.gitSettings());
@@ -2205,11 +2243,50 @@ export function createAppStore(): AppStore {
       throw new Error(readableError(error));
     }
     setGitForm(null);
+    void refreshGitStatus();
     setMessage(
       settings.remote.trim()
         ? "Git settings saved. Use Sync notes with Git to sync."
-        : "Git sync is disabled.",
+        : settings.autoCommit
+          ? "Git settings saved. Changes are committed locally."
+          : "Git sync is disabled.",
     );
+  }
+
+  /** Saves pending edits, then moves the library to a folder the user picks. */
+  async function changeLibraryFolder() {
+    if (!ready() || syncLock) return null;
+    if (runningNow !== null || indexingNow || importing) {
+      setMessage("Wait for the current operation to finish before moving notes.");
+      return null;
+    }
+    flushCanvasChanges();
+    syncLock = true;
+    try {
+      if (spacesTimer !== undefined) {
+        clearTimeout(spacesTimer);
+        spacesTimer = undefined;
+        void persistSpaces();
+      }
+      await Promise.all([latestSave, latestSpacesSave, latestTagsSave]);
+      if (saveFailed) {
+        await window.itonox.save(notesNow);
+        saveFailed = false;
+      }
+      const change = await window.itonox.chooseLibraryFolder();
+      if (change.canceled) return null;
+      if (change.result === "opened") {
+        // A different library: start over from its files.
+        location.reload();
+      } else if (change.result === "moved") {
+        setMessage(`Notes moved to ${change.path}.`);
+      }
+      return change.path;
+    } catch (error) {
+      throw new Error(readableError(error));
+    } finally {
+      syncLock = false;
+    }
   }
 
   async function syncNotes() {
@@ -2245,7 +2322,7 @@ export function createAppStore(): AppStore {
       saved = true;
       const result = await window.itonox.syncGit();
       if (result.spaces !== null) {
-        const nextSpaces = loadSpaces(result.spaces, loadSavedQueries);
+        const nextSpaces = loadSpaces(result.spaces);
         spacesNow = nextSpaces;
         setSpacesSignal(nextSpaces);
       }
@@ -2264,7 +2341,7 @@ export function createAppStore(): AppStore {
               window.itonox.loadTags(),
             ]);
           if (reloadedSpaces !== null) {
-            const nextSpaces = loadSpaces(reloadedSpaces, loadSavedQueries);
+            const nextSpaces = loadSpaces(reloadedSpaces);
             spacesNow = nextSpaces;
             setSpacesSignal(nextSpaces);
           }
@@ -2280,6 +2357,7 @@ export function createAppStore(): AppStore {
     } finally {
       syncLock = false;
       setSyncing(false);
+      void refreshGitStatus();
     }
   }
 
@@ -2473,7 +2551,11 @@ export function createAppStore(): AppStore {
     syncing,
     syncNotes,
     gitForm,
+    gitStatus,
+    refreshGitStatus,
+    testGit: (settings: GitRemote) => window.itonox.testGit(settings),
     showGitSettings,
+    changeLibraryFolder,
     closeGitSettings,
     saveGitSettings,
 
@@ -2522,7 +2604,7 @@ export function createAppStore(): AppStore {
     ])
       .then(([items, savedSpaces, savedTags]) => {
         if (savedSpaces !== null) {
-          const nextSpaces = loadSpaces(savedSpaces, loadSavedQueries);
+          const nextSpaces = loadSpaces(savedSpaces);
           spacesNow = nextSpaces;
           setSpacesSignal(nextSpaces);
         }
@@ -2533,7 +2615,7 @@ export function createAppStore(): AppStore {
         setNotesNow(items);
         // Drop ids of notes deleted while the app was closed (e.g. by a pull).
         pruneMissingNotes(items);
-        // Migrate existing localStorage (or default) spaces/tags into notes/*.json.
+        // Write default spaces/tags when the library has none yet.
         if (savedSpaces === null) {
           clearTimeout(spacesTimer);
           spacesTimer = undefined;
@@ -2544,7 +2626,9 @@ export function createAppStore(): AppStore {
         }
         setReady(true);
         restoreSession();
-        const migrated = ensureOneNoteTag(migrateLegacyOneNoteTags(items));
+        // Pick up edits a crash or forced quit left uncommitted.
+        void refreshGitStatus().then(() => scheduleAutoCommit());
+        const migrated = ensureOneNoteTag(items);
         if (migrated.some((item, index) => item !== items[index])) commit(migrated);
       })
       .catch((error) => setMessage(`Could not open notes. ${error}`));

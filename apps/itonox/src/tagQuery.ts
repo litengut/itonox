@@ -1,11 +1,8 @@
 import { noteCreationDate, type Note } from "./notes";
 import { timeTags } from "./timeTags";
 
-/** Older names of the creation-date tag: `/dates/2026-01-01`, `date:2026-01-01`. */
-const legacyCreatedTag = /^(?:\/dates\/|date:)(\d{4}-\d{2}-\d{2})$/i;
-
 export function normalizeTag(tag: string) {
-  return tag.toLowerCase().replace(legacyCreatedTag, "created:$1");
+  return tag.toLowerCase();
 }
 
 /** The automatic tag holding a note's creation date, like `created:2026-01-01`. */
@@ -16,17 +13,6 @@ export function creationDateTag(note: Note) {
 /** Whether a tag is the automatic creation-date tag. */
 export function isCreatedTag(tag: string) {
   return /^created:\d{4}-\d{2}-\d{2}$/.test(tag);
-}
-
-/**
- * Rewrites the older `date:` and `/dates/` creation-date terms in a saved
- * query or filter to `created:`.
- */
-export function migrateCreatedTerms(expression: string) {
-  return expression.replace(
-    /(^|[\s&|!(#])(?:\/dates\/|date:)(\d{4}-\d{2}-\d{2})(?=$|[\s&|!()])/gi,
-    "$1created:$2",
-  );
 }
 
 /** A note's own tags plus its automatic ones: creation date, modified and opened. */

@@ -63,6 +63,7 @@ const settingsEntries: {
   { id: "claude", label: "Claude & AI", hint: "Indexing & tagging", icon: MessageSquare },
   { id: "onenote", label: "OneNote sync", hint: "Notebooks & account", icon: Cloud },
   { id: "git", label: "Git sync", hint: "Remote backup", icon: GitBranch },
+  { id: "storage", label: "Notes folder", hint: "Where notes are saved", icon: Folder },
   { id: "tags", label: "Tags", hint: "Colors, icons & names", icon: Tags },
 ];
 

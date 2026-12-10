@@ -7,7 +7,6 @@ import {
   ensureOneNoteTag,
   groupFallbackElements,
   mergeDownloadedSection,
-  migrateLegacyOneNoteTags,
   oneNoteTags,
   reconcilePulledCanvas,
   replaceOneNoteTags,
@@ -48,10 +47,9 @@ describe("apps/itonox/onenote/sync", () => {
       "q1",
       "my-section",
     ]);
-    // Legacy path tags are migrated to flat per-level tags
     expect(
       replaceOneNoteTags(
-        ["important", "onenote/old/section", "project/alpha"],
+        ["important", "project/alpha"],
         ["onenote", "work-notes", "roadmap"],
       ),
     ).toEqual([
@@ -69,38 +67,6 @@ describe("apps/itonox/onenote/sync", () => {
         { notebookName: "Old", groupPath: [], sectionName: "Section" },
       ),
     ).toEqual(["exam", "onenote", "new", "section"]);
-  });
-
-  it("migrates legacy onenote path tags to flat per-level tags", () => {
-    const linked = newNote("canvas", "Linked");
-    linked.tags = ["exam", "onenote/old-path/section"];
-    linked.oneNote = {
-      siteUrl: "",
-      notebookId: "nb",
-      notebookName: "Mathe LK",
-      sectionPath: "/a.one",
-      sectionName: "EVA Aufgaben",
-      groupPath: ["Max M"],
-      pageId: "p",
-      revision: "r",
-      baselineText: {},
-      lastSyncedAt: 0,
-    } as Note["oneNote"];
-    const tagOnly = newNote("markdown", "Tag only");
-    tagOnly.tags = ["onenote/work-notes/q1/roadmap"];
-    const untouched = newNote("markdown", "Plain");
-    untouched.tags = ["personal"];
-
-    const [a, b, c] = migrateLegacyOneNoteTags([linked, tagOnly, untouched]);
-    expect(a!.tags).toEqual([
-      "exam",
-      "onenote",
-      "mathe-lk",
-      "max-m",
-      "eva-aufgaben",
-    ]);
-    expect(b!.tags).toEqual(["onenote", "work-notes", "q1", "roadmap"]);
-    expect(c).toBe(untouched);
   });
 
   it("gives every OneNote-linked note its onenote tag back", () => {

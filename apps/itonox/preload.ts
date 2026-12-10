@@ -15,6 +15,12 @@ const bridge: ItonoxBridge = {
   gitSettings: () => ipcRenderer.invoke("git:settings"),
   configureGit: (settings) => ipcRenderer.invoke("git:configure", settings),
   syncGit: () => ipcRenderer.invoke("git:sync"),
+  gitStatus: () => ipcRenderer.invoke("git:status"),
+  testGit: (settings) => ipcRenderer.invoke("git:test", settings),
+  autoCommitGit: () => ipcRenderer.invoke("git:auto-commit"),
+  libraryFolder: () => ipcRenderer.invoke("library:location"),
+  chooseLibraryFolder: () => ipcRenderer.invoke("library:choose"),
+  revealLibraryFolder: () => ipcRenderer.invoke("library:reveal"),
   publishDrawing: (path, png) => ipcRenderer.invoke("onenote:publish", path, png),
   exportPdf: (request) => ipcRenderer.invoke("pdf:export", request),
   oneNote: {

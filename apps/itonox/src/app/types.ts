@@ -13,7 +13,7 @@ import type { TagGroup } from "../tags/tagGroups";
 import type { OneNoteSectionTarget } from "../../onenote/types";
 import type { PromptEffort, PromptModel } from "../ui/models";
 import type { IconNode } from "../ui/Icon";
-import type { GitSettings } from "../../bridge";
+import type { GitRemote, GitSettings, GitStatus, GitTestResult } from "../../bridge";
 import type { Space, SpacesState } from "./spaces";
 
 export type Appearance = "light" | "dark";
@@ -136,6 +136,7 @@ export type SettingsSection =
   | "claude"
   | "onenote"
   | "git"
+  | "storage"
   | "tags";
 
 /** Whether the sidebar's leftmost Library drawer is open, and in which layout. */
@@ -413,7 +414,13 @@ export type AppStore = {
   syncing: Accessor<boolean>;
   syncNotes: () => Promise<void>;
   gitForm: Accessor<GitSettings | null>;
+  /** Last known sync state; null until first loaded. */
+  gitStatus: Accessor<GitStatus | null>;
+  refreshGitStatus: () => Promise<void>;
+  testGit: (settings: GitRemote) => Promise<GitTestResult>;
   showGitSettings: () => Promise<void>;
+  /** Lets the user pick a new notes folder; resolves to the folder in use. */
+  changeLibraryFolder: () => Promise<string | null>;
   closeGitSettings: () => void;
   saveGitSettings: (settings: GitSettings) => Promise<void>;
 

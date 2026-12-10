@@ -2,7 +2,9 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createLibrary } from "./library";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { commitMessage, createLibrary, moveLibrary } from "./library";
 import { defaultSpaces, loadSpaces } from "./src/app/spaces";
 import type { Note } from "./src/notes";
 
@@ -29,7 +31,9 @@ function makeNote(id: string): Note {
 
 afterEach(async () => {
   await Promise.all(
-    tempDirs.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true })),
+    tempDirs
+      .splice(0)
+      .map((dir) => fs.rm(dir, { recursive: true, force: true })),
   );
 });
 
@@ -67,7 +71,9 @@ describe("createLibrary spaces storage", () => {
     expect(await library.loadTags()).toBeNull();
 
     const tags = {
-      categories: [{ tag: "work", color: "sky-500" as const, icon: "Tag" as const }],
+      categories: [
+        { tag: "work", color: "sky-500" as const, icon: "Tag" as const },
+      ],
       hiddenOverviewTags: ["onenote", "archive"],
     };
     await library.saveTags(tags);
@@ -105,5 +111,299 @@ describe("createLibrary spaces storage", () => {
     const prefsPath = path.join(userData, "preferences.json");
     expect(JSON.parse(await fs.readFile(prefsPath, "utf8"))).toEqual(prefs);
     expect(library.loadPreferencesSync()).toEqual(prefs);
+  });
+});
+
+describe("library location", () => {
+  it("moves a library left in the app data folder to the chosen folder", async () => {
+    const userData = await makeTempDir();
+    const folder = path.join(await makeTempDir(), "Itonox");
+    const note = makeNote("note-1");
+    await createLibrary(userData).save([note]);
+
+    const library = createLibrary(userData, folder);
+    expect(await library.load()).toEqual([note]);
+    expect(
+      await fs.readFile(path.join(folder, "notes", "note-1.json"), "utf8"),
+    ).toContain("note-1");
+    await expect(fs.stat(path.join(userData, "library"))).rejects.toThrow();
+  });
+
+  it("moves into an empty folder and opens an existing library", async () => {
+    const userData = await makeTempDir();
+    const from = path.join(userData, "library");
+    const note = makeNote("note-1");
+    await createLibrary(userData).save([note]);
+
+    const empty = await makeTempDir();
+    await fs.writeFile(path.join(empty, ".DS_Store"), "");
+    expect(await moveLibrary(from, empty)).toBe("moved");
+    expect(await createLibrary(userData, empty).load()).toEqual([note]);
+
+    const other = await makeTempDir();
+    await createLibrary(await makeTempDir(), other).save([]);
+    expect(await moveLibrary(empty, other)).toBe("opened");
+    expect(await createLibrary(userData, empty).load()).toEqual([note]);
+  });
+
+  it("refuses non-empty folders and nested folders", async () => {
+    const from = await makeTempDir();
+    await fs.mkdir(path.join(from, "notes"));
+    const busy = await makeTempDir();
+    await fs.writeFile(path.join(busy, "file.txt"), "x");
+    await expect(moveLibrary(from, busy)).rejects.toThrow(/empty folder/);
+    await expect(moveLibrary(from, path.join(from, "inner"))).rejects.toThrow(
+      /outside/,
+    );
+  });
+});
+
+describe("Git sync", () => {
+  async function remoteAndTwoLibraries() {
+    const remote = path.join(await makeTempDir(), "notes.git");
+    execFileSync("git", ["init", "--bare", "-q", remote]);
+    const settings = { remote, branch: "main" };
+    const a = createLibrary(await makeTempDir());
+    const b = createLibrary(await makeTempDir());
+    await a.configure(settings);
+    await b.configure(settings);
+    return { a, b };
+  }
+
+  it("syncs notes both ways and reports what moved", async () => {
+    const { a, b } = await remoteAndTwoLibraries();
+    await a.save([makeNote("one"), makeNote("two")]);
+    expect((await a.syncStatus()).pending).toBe(2);
+
+    const first = await a.sync();
+    expect(first.message).toBe("Synced with main: 2 notes sent.");
+    const status = await a.syncStatus();
+    expect(status.pending).toBe(0);
+    expect(status.lastError).toBeNull();
+    expect(status.lastSyncedAt).toBeTypeOf("number");
+
+    const pulled = await b.sync();
+    expect(pulled.message).toBe("Synced with main: 2 notes received.");
+    expect(pulled.notes.map((note) => note.id).sort()).toEqual(["one", "two"]);
+
+    expect((await b.sync()).message).toBe("Already up to date with main.");
+  });
+
+  it("keeps both versions when the same note changed in both copies", async () => {
+    const { a, b } = await remoteAndTwoLibraries();
+    await a.save([makeNote("shared")]);
+    await a.sync();
+    await b.sync();
+
+    await a.save([
+      { ...makeNote("shared"), markdown: "from a", updated: 1700000000100 },
+    ]);
+    await a.sync();
+    await b.save([
+      { ...makeNote("shared"), markdown: "from b", updated: 1700000000200 },
+    ]);
+
+    const result = await b.sync();
+    expect(result.message).toContain("1 conflicting note kept as a copy");
+    const shared = result.notes.find((note) => note.id === "shared");
+    expect(shared?.markdown).toBe("from b");
+    const copy = result.notes.find((note) => note.id !== "shared");
+    expect(copy?.markdown).toBe("from a");
+    expect(copy?.title).toBe("Note shared (conflict copy)");
+
+    // The resolved merge reaches the other copy too.
+    const back = await a.sync();
+    expect(back.notes.map((note) => note.markdown).sort()).toEqual([
+      "from a",
+      "from b",
+    ]);
+  });
+
+  it("records the last error and tests remotes", async () => {
+    const { a } = await remoteAndTwoLibraries();
+    const missing = { remote: "/nonexistent/notes.git", branch: "main" };
+    await expect(a.testRemote(missing)).rejects.toThrow();
+    await a.configure(missing);
+    await a.save([makeNote("one")]);
+    await expect(a.sync()).rejects.toThrow();
+    expect((await a.syncStatus()).lastError).toBeTruthy();
+  });
+
+  it("tests a reachable remote without a branch", async () => {
+    const remote = path.join(await makeTempDir(), "notes.git");
+    execFileSync("git", ["init", "--bare", "-q", remote]);
+    const library = createLibrary(await makeTempDir());
+    const result = await library.testRemote({ remote, branch: "notes" });
+    expect(result.branchExists).toBe(false);
+  });
+});
+
+describe("automatic commits", () => {
+  it("commits edits locally and sync pushes them", async () => {
+    const remote = path.join(await makeTempDir(), "notes.git");
+    execFileSync("git", ["init", "--bare", "-q", remote]);
+    const library = createLibrary(await makeTempDir());
+    expect((await library.getSyncSettings()).autoCommit).toBe(true);
+
+    // Works before any remote is set.
+    await library.save([makeNote("one")]);
+    expect(await library.autoCommit()).toBe(1);
+    expect(await library.autoCommit()).toBe(0);
+
+    await library.configure({ remote, branch: "main", autoCommit: true });
+    await library.save([makeNote("one"), makeNote("two")]);
+    expect(await library.autoCommit()).toBe(1);
+    // Committed but not pushed: both notes still wait for sync.
+    expect((await library.syncStatus()).pending).toBe(2);
+    expect((await library.syncStatus()).pendingIds.sort()).toEqual(["one", "two"]);
+
+    const result = await library.sync();
+    expect(result.message).toBe("Synced with main: 2 notes sent.");
+    expect((await library.syncStatus()).pending).toBe(0);
+    const log = execFileSync("git", ["log", "--format=%s", "main"], {
+      cwd: remote,
+      encoding: "utf8",
+    });
+    expect(log.trim().split("\n")).toEqual([
+      'Add "Note two"',
+      'Add "Note one"',
+    ]);
+  });
+
+  it("does nothing when turned off", async () => {
+    const library = createLibrary(await makeTempDir());
+    await library.configure({ remote: "", branch: "main", autoCommit: false });
+    await library.save([makeNote("one")]);
+    expect(await library.autoCommit()).toBe(0);
+  });
+});
+
+describe("binary assets", () => {
+  const png =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  const hash = createHash("sha256")
+    .update(Buffer.from(png.split(",")[1], "base64"))
+    .digest("hex");
+  const asset = `${hash}.png`;
+
+  function imageNote(id: string): Note {
+    return {
+      ...makeNote(id),
+      kind: "canvas",
+      files: {
+        img: { id: "img", dataURL: png, mimeType: "image/png", created: 1 },
+      } as unknown as Note["files"],
+    };
+  }
+
+  it("stores images as hash-named files and loads them back", async () => {
+    const userData = await makeTempDir();
+    const library = createLibrary(userData);
+    const notes = [imageNote("one"), imageNote("two")];
+    await library.save(notes);
+
+    const dir = path.join(userData, "library", "notes");
+    // The same image in two notes is stored once.
+    expect(await fs.readdir(path.join(dir, "assets"))).toEqual([asset]);
+    const stored = JSON.parse(
+      await fs.readFile(path.join(dir, "one.json"), "utf8"),
+    );
+    expect(stored.files.img).toEqual({
+      id: "img",
+      mimeType: "image/png",
+      created: 1,
+      asset,
+    });
+
+    expect(await createLibrary(userData).load()).toEqual(notes);
+  });
+
+  it("moves inline images of older notes out on load", async () => {
+    const userData = await makeTempDir();
+    const dir = path.join(userData, "library", "notes");
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(
+      path.join(dir, "old.json"),
+      JSON.stringify(imageNote("old")),
+    );
+
+    expect(await createLibrary(userData).load()).toEqual([imageNote("old")]);
+    const stored = JSON.parse(
+      await fs.readFile(path.join(dir, "old.json"), "utf8"),
+    );
+    expect(stored.files.img.asset).toBe(asset);
+    expect(stored.files.img.dataURL).toBeUndefined();
+  });
+
+  it("commits assets with their note and removes unused ones", async () => {
+    const userData = await makeTempDir();
+    const library = createLibrary(userData);
+    await library.save([imageNote("one")]);
+    expect(await library.autoCommit()).toBe(1);
+    const repo = path.join(userData, "library");
+    const tracked = () =>
+      execFileSync("git", ["ls-files"], { cwd: repo, encoding: "utf8" })
+        .trim()
+        .split("\n");
+    expect(tracked()).toEqual([`notes/assets/${asset}`, "notes/one.json"]);
+
+    await library.save([makeNote("one")]);
+    expect(await library.autoCommit()).toBe(1);
+    expect(tracked()).toEqual(["notes/one.json"]);
+    const log = execFileSync("git", ["log", "--format=%s"], {
+      cwd: repo,
+      encoding: "utf8",
+    });
+    expect(log.trim().split("\n")).toEqual([
+      'Update "Note one"',
+      'Add "Note one"',
+    ]);
+  });
+
+  it("syncs images and keeps one the other copy removed but still uses", async () => {
+    const remote = path.join(await makeTempDir(), "notes.git");
+    execFileSync("git", ["init", "--bare", "-q", remote]);
+    const a = createLibrary(await makeTempDir());
+    const b = createLibrary(await makeTempDir());
+    await a.configure({ remote, branch: "main" });
+    await b.configure({ remote, branch: "main" });
+
+    await a.save([imageNote("one")]);
+    await a.sync();
+    expect((await b.sync()).notes).toEqual([imageNote("one")]);
+
+    // A drops the note (and its now unused image); B adds the image again.
+    await a.save([]);
+    await a.sync();
+    await b.save([imageNote("one"), imageNote("two")]);
+    await b.saveChanges({ upserts: [], removed: ["one"] });
+    const merged = await b.sync();
+    expect(merged.notes).toEqual([imageNote("two")]);
+    expect((await a.sync()).notes).toEqual([imageNote("two")]);
+  });
+});
+
+describe("commitMessage", () => {
+  it("names the notes that changed", () => {
+    expect(commitMessage([{ status: "M", title: "Plan" }])).toBe(
+      'Update "Plan"',
+    );
+    expect(
+      commitMessage([
+        { status: "A", title: "One" },
+        { status: "A", title: "Two" },
+      ]),
+    ).toBe('Add "One" and "Two"\n\n+ "One"\n+ "Two"');
+    expect(
+      commitMessage([
+        { status: "A", title: "One" },
+        { status: "D", title: "" },
+        { status: "M", title: "Three" },
+        { status: "M", title: null },
+      ]).split("\n")[0],
+    ).toBe('Update "One" and 2 more notes');
+    expect(commitMessage([{ status: "M", title: null }])).toBe(
+      "Update Itonox library settings",
+    );
   });
 });

@@ -7,7 +7,26 @@ import type { Category } from "./src/sidebarModel";
 import type { DataTagSetting } from "./src/tags/dataTags";
 import type { TagGroup } from "./src/tags/tagGroups";
 
-export type GitSettings = { remote: string; branch: string };
+export type GitRemote = { remote: string; branch: string };
+export type GitSettings = GitRemote & {
+  /** Commit note changes locally as you edit; Sync then only pushes. */
+  autoCommit: boolean;
+};
+/** Where Git sync stands, for the settings page and the sync button. */
+export type GitStatus = GitSettings & {
+  /** When the last sync finished without error (ms since epoch). */
+  lastSyncedAt: number | null;
+  /** Error from the most recent sync attempt; null when it succeeded. */
+  lastError: string | null;
+  /** Notes changed locally since the last sync commit. */
+  pending: number;
+  /** Ids of those notes. */
+  pendingIds: string[];
+};
+export type GitTestResult = { branchExists: boolean; message: string };
+export type LibraryFolderChange =
+  | { canceled: true }
+  | { canceled: false; path: string; result: "moved" | "opened" | "unchanged" };
 export type PdfExportRequest = {
   html: string;
   filename: string;
@@ -67,6 +86,16 @@ export interface ItonoxBridge {
   savePreferences: (prefs: Preferences) => Promise<void>;
   gitSettings: () => Promise<GitSettings>;
   configureGit: (settings: GitSettings) => Promise<GitSettings>;
+  gitStatus: () => Promise<GitStatus>;
+  /** Checks that the remote is reachable and whether the branch exists. */
+  testGit: (settings: GitRemote) => Promise<GitTestResult>;
+  /** Commits changed notes locally when automatic commits are on. */
+  autoCommitGit: () => Promise<number>;
+  /** Absolute path of the folder holding the notes library. */
+  libraryFolder: () => Promise<string>;
+  /** Asks for a new notes folder and moves (or opens) the library there. */
+  chooseLibraryFolder: () => Promise<LibraryFolderChange>;
+  revealLibraryFolder: () => Promise<string>;
   syncGit: () => Promise<{
     notes: Note[];
     spaces: string | null;

@@ -13,6 +13,23 @@ let nextLayer: HTMLElement | null = null;
 let baseLayerKey = "";
 let nextLayerKey = "";
 let settleTimer: ReturnType<typeof setTimeout> | undefined;
+// True while the sidebar's horizontal scroll (a swipe or a smooth programmatic
+// slide) owns the tint, so the blend follows scroll distance, never a clock.
+let scrollDriving = false;
+
+/** Mark the tint as driven by the sidebar scroll until it settles. */
+export function claimScrollTint() {
+  scrollDriving = true;
+}
+
+/** Hand the tint back once the sidebar scroll has settled. */
+export function releaseScrollTint() {
+  scrollDriving = false;
+}
+
+export function isScrollDrivingTint() {
+  return scrollDriving;
+}
 
 function layers() {
   if (!baseLayer || !baseLayer.isConnected) {
@@ -27,28 +44,22 @@ function layers() {
 }
 
 function applyTint(style: CSSStyleDeclaration, tint: Tint) {
-  style.setProperty("--space-h", String(Math.round(tint.h * 100) / 100));
-  style.setProperty("--space-c", String(Math.round(tint.c * 10000) / 10000));
-  if (tint.h2 !== undefined)
-    style.setProperty("--space-h2", String(Math.round(tint.h2 * 100) / 100));
-  else style.removeProperty("--space-h2");
-  if (tint.c2 !== undefined)
-    style.setProperty("--space-c2", String(Math.round(tint.c2 * 10000) / 10000));
-  else style.removeProperty("--space-c2");
-  if (tint.h3 !== undefined)
-    style.setProperty("--space-h3", String(Math.round(tint.h3 * 100) / 100));
-  else style.removeProperty("--space-h3");
-  if (tint.c3 !== undefined)
-    style.setProperty("--space-c3", String(Math.round(tint.c3 * 10000) / 10000));
-  else style.removeProperty("--space-c3");
-  if (tint.l !== undefined)
-    style.setProperty("--space-l", String(Math.round(tint.l * 1000) / 1000));
-  else style.removeProperty("--space-l");
-  if (tint.angle !== undefined)
-    style.setProperty("--win-angle", `${Math.round(tint.angle)}deg`);
-  else style.removeProperty("--win-angle");
+  // Always write every token explicitly. Removing one would make a
+  // `.window-tint` layer inherit the root's value, which `:root` computed from
+  // the *current* space's hue (e.g. `--space-h2: calc(var(--space-h) + 28)`),
+  // so a blend would fade toward a mix of the old and new themes.
+  const round = (value: number, places: number) =>
+    String(Math.round(value * places) / places);
+  style.setProperty("--space-h", round(tint.h, 100));
+  style.setProperty("--space-c", round(tint.c, 10000));
+  style.setProperty("--space-h2", round(tint.h2 ?? tint.h + 28, 100));
+  style.setProperty("--space-c2", round(tint.c2 ?? tint.c, 10000));
+  style.setProperty("--space-h3", round(tint.h3 ?? tint.h - 30, 100));
+  style.setProperty("--space-c3", round(tint.c3 ?? tint.c, 10000));
+  style.setProperty("--space-l", round(tint.l ?? 0, 1000));
+  style.setProperty("--win-angle", `${Math.round(tint.angle ?? 160)}deg`);
   if (tint.grain !== undefined)
-    style.setProperty("--grain-amount", String(Math.round(tint.grain * 1000) / 1000));
+    style.setProperty("--grain-amount", round(tint.grain, 1000));
   else style.removeProperty("--grain-amount");
 }
 
@@ -82,6 +93,7 @@ function tintKey(tint: Tint) {
  */
 export function setScrollTint(from: Tint, to: Tint | null, progress: number) {
   clearTimeout(settleTimer);
+  scrollDriving = true;
   const { base, next } = layers();
   if (base) {
     const key = tintKey(from);
@@ -110,6 +122,7 @@ export function setScrollTint(from: Tint, to: Tint | null, progress: number) {
  */
 export function setSpaceTint(tint: Tint) {
   clearTimeout(settleTimer);
+  scrollDriving = false;
   const { base, next } = layers();
   applyRootTint(tint);
   if (base) {

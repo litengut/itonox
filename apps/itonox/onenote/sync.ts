@@ -25,8 +25,8 @@ type OneNoteLocation = {
 
 /**
  * Replace the managed OneNote tags while preserving user-added tags. Tags from
- * the note's previous OneNote location and legacy `onenote/...` path tags are
- * removed before the current location's tags are added.
+ * the note's previous OneNote location are removed before the current
+ * location's tags are added.
  */
 export function replaceOneNoteTags(
   existingTags: string[] | undefined,
@@ -44,7 +44,7 @@ export function replaceOneNoteTags(
   );
   const kept = (existingTags ?? []).filter((tag) => {
     const lower = tag.toLowerCase();
-    return !lower.startsWith("onenote/") && !stale.has(lower);
+    return !stale.has(lower);
   });
   const have = new Set(kept.map((tag) => tag.toLowerCase()));
   for (const tag of managedTags) {
@@ -54,31 +54,6 @@ export function replaceOneNoteTags(
     }
   }
   return kept;
-}
-
-/**
- * Convert legacy `onenote/<notebook>/<group>/<section>` path tags into flat
- * per-level tags. Unchanged notes keep their identity so callers can detect
- * which ones need saving.
- */
-export function migrateLegacyOneNoteTags(notes: Note[]): Note[] {
-  return notes.map((note) => {
-    const legacy = (note.tags ?? []).filter((tag) =>
-      tag.toLowerCase().startsWith("onenote/"),
-    );
-    if (!legacy.length) return note;
-    const managed = note.oneNote
-      ? oneNoteTags(
-          note.oneNote.notebookName,
-          note.oneNote.groupPath ?? [],
-          note.oneNote.sectionName,
-        )
-      : legacy.flatMap((tag) => tag.split("/").filter(Boolean));
-    return {
-      ...note,
-      tags: replaceOneNoteTags(note.tags, managed),
-    };
-  });
 }
 
 /**

@@ -2,6 +2,7 @@
 import { Checkbox, CheckboxIndicator } from "@ui-sdk/solid/checkbox";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { Input } from "@ui-sdk/solid/input";
+import { Switch, SwitchThumb } from "@ui-sdk/solid/switch";
 import { Check } from "lucide";
 import { createEffect, createSignal, onSettled, Show } from "solid-js";
 import { useApp } from "../app/context";
@@ -26,6 +27,8 @@ import {
   field as fieldClass,
   fieldInput,
   fieldLabel,
+  switchRoot,
+  switchThumb,
 } from "../ui/styles";
 import { OneNoteExportDialog } from "./OneNoteExportDialog";
 import { PdfExportDialog } from "./PdfExportDialog";
@@ -157,18 +160,38 @@ function GitDialog() {
   const app = useApp();
   const [remote, setRemote] = createSignal("");
   const [branch, setBranch] = createSignal("");
+  const [autoCommit, setAutoCommit] = createSignal(true);
   const [saving, setSaving] = createSignal(false);
   const [error, setError] = createSignal("");
+  const [testing, setTesting] = createSignal(false);
+  const [tested, setTested] = createSignal("");
 
   createEffect(
     () => app.gitForm(),
     (settings) => {
       setRemote(settings?.remote ?? "");
       setBranch(settings?.branch ?? "");
+      setAutoCommit(settings?.autoCommit ?? true);
       setSaving(false);
       setError("");
+      setTested("");
     },
   );
+
+  async function test() {
+    if (testing() || saving()) return;
+    setTesting(true);
+    setError("");
+    setTested("");
+    try {
+      const result = await app.testGit({ remote: remote(), branch: branch() });
+      setTested(result.message);
+    } catch (caught) {
+      setError(readableError(caught));
+    } finally {
+      setTesting(false);
+    }
+  }
 
   async function save(event: SubmitEvent) {
     event.preventDefault();
@@ -176,7 +199,11 @@ function GitDialog() {
     setSaving(true);
     setError("");
     try {
-      await app.saveGitSettings({ remote: remote(), branch: branch() });
+      await app.saveGitSettings({
+        remote: remote(),
+        branch: branch(),
+        autoCommit: autoCommit(),
+      });
     } catch (caught) {
       setError(readableError(caught));
     } finally {
@@ -199,6 +226,7 @@ function GitDialog() {
             <DialogDescription>
               Use a dedicated Git branch. Sync sends your note files, including
               embedded files and saved Claude conversations, to this remote.
+              When a note changed in both places, both versions are kept.
             </DialogDescription>
           </DialogHeader>
           <form class={dialogForm} onSubmit={save}>
@@ -210,7 +238,10 @@ function GitDialog() {
                 value={remote()}
                 placeholder="git@host:account/notes.git"
                 disabled={saving()}
-                onValueChange={setRemote}
+                onValueChange={(value) => {
+                  setRemote(value);
+                  setTested("");
+                }}
               />
             </Field>
             <Field class={fieldClass}>
@@ -220,15 +251,49 @@ function GitDialog() {
                 value={branch()}
                 required
                 disabled={saving()}
-                onValueChange={setBranch}
+                onValueChange={(value) => {
+                  setBranch(value);
+                  setTested("");
+                }}
               />
             </Field>
+            <label class="flex cursor-default items-center justify-between gap-4 text-[13px]">
+              <span>
+                <span class="font-medium">Commit changes automatically</span>
+                <span class="m-0 block text-[11px] text-surface-muted">
+                  Record edits in local Git history as you work. Sync pushes
+                  them; works without a remote too.
+                </span>
+              </span>
+              <Switch
+                class={switchRoot}
+                checked={autoCommit()}
+                disabled={saving()}
+                onCheckedChange={setAutoCommit}
+              >
+                <SwitchThumb class={switchThumb} />
+              </Switch>
+            </label>
             <Show when={error()}>
               <div class={alert("danger")} role="alert">
                 {error()}
               </div>
             </Show>
+            <Show when={tested() && !error()}>
+              <div class={alert()} role="status">
+                {tested()}
+              </div>
+            </Show>
             <DialogFooter>
+              <Button
+                type="button"
+                variant="ghost"
+                class="mr-auto"
+                disabled={saving() || testing() || !remote().trim()}
+                onClick={() => void test()}
+              >
+                {testing() ? "Testing…" : "Test connection"}
+              </Button>
               <DialogClose class={buttonClass("secondary")} disabled={saving()}>
                 Cancel
               </DialogClose>

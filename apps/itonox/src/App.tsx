@@ -17,7 +17,12 @@ import { AppDialogs } from "./dialogs/AppDialogs";
 import { CommandPalette } from "./palette/CommandPalette";
 import { Sidebar } from "./sidebar/Sidebar";
 import { createSidebarState, SidebarContext } from "./sidebar/state";
-import { setSpaceTint, spaceTint, transitionSpaceTint } from "./sidebar/tint";
+import {
+  isScrollDrivingTint,
+  setSpaceTint,
+  spaceTint,
+  transitionSpaceTint,
+} from "./sidebar/tint";
 import { Button } from "./ui/Button";
 import { Icon } from "./ui/Icon";
 import { isMac, shortcutLabel } from "./ui/Kbd";
@@ -367,7 +372,9 @@ function Shell() {
         setSpaceTint(tint);
       } else {
         lastTintedSpaceId = id;
-        transitionSpaceTint(tint);
+        // A swipe or smooth sidebar slide blends the tint by scroll distance;
+        // a timed crossfade here would race ahead of the fingers.
+        if (!isScrollDrivingTint()) transitionSpaceTint(tint);
       }
     },
   );

@@ -7,7 +7,6 @@
  * Pure data and transitions, so the store and tests share them.
  */
 
-import { migrateCreatedTerms } from "../tagQuery";
 
 export type SavedQuery = { expression: string; name: string; tree?: boolean };
 
@@ -193,25 +192,12 @@ export function parseCustomTheme(raw: unknown): SpaceCustomTheme | undefined {
   return out;
 }
 
-/** Saved queries written before the creation-date tag became `created:`. */
-function migrateQuery(query: SavedQuery): SavedQuery {
-  const expression = migrateCreatedTerms(query.expression);
-  return {
-    ...query,
-    expression,
-    name: query.name === query.expression ? expression : query.name,
-  };
-}
-
 /** Read saved spaces, repairing anything malformed. */
-export function loadSpaces(
-  raw: string | null,
-  fallbackQueries: () => SavedQuery[] = () => [],
-): SpacesState {
+export function loadSpaces(raw: string | null): SpacesState {
   try {
     const value = raw ? JSON.parse(raw) : null;
     if (!value || !Array.isArray(value.spaces) || !value.spaces.length)
-      return defaultSpaces(fallbackQueries().map(migrateQuery));
+      return defaultSpaces();
     const spaces: Space[] = value.spaces.flatMap((entry: any): Space[] => {
       if (!entry || typeof entry.id !== "string") return [];
       const queries: SavedQuery[] = Array.isArray(entry.queries)
@@ -221,7 +207,6 @@ export function loadSpaces(
                 typeof query?.expression === "string" &&
                 typeof query?.name === "string",
             )
-            .map((query: SavedQuery) => migrateQuery(query))
         : [];
       const customTheme = parseCustomTheme(entry.customTheme);
       const appearance: SpaceAppearance | undefined =
@@ -241,19 +226,18 @@ export function loadSpaces(
           tabs: [...new Set(strings(entry.tabs))],
           preview: typeof entry.preview === "string" ? entry.preview : null,
           pinned: [...new Set(strings(entry.pinned))],
-          // The OneNote tree used to be a per-space switch; now it's a query.
-          queries: entry.showOneNote === true ? withOneNote(queries) : queries,
+          queries,
           active: typeof entry.active === "string" ? entry.active : null,
         },
       ];
     });
-    if (!spaces.length) return defaultSpaces(fallbackQueries().map(migrateQuery));
+    if (!spaces.length) return defaultSpaces();
     const activeId = spaces.some((space) => space.id === value.activeId)
       ? value.activeId
       : spaces[0]!.id;
     return { spaces, activeId, essentials: [...new Set(strings(value.essentials))] };
   } catch {
-    return defaultSpaces(fallbackQueries().map(migrateQuery));
+    return defaultSpaces();
   }
 }
 
