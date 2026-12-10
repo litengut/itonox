@@ -61,17 +61,17 @@ import {
 } from "../src/ui/styles";
 import {
   appendSyncLog,
+  applyOneNotePush,
   clearSyncLog,
   errorMessage,
   formatLastSync,
   formatLogTime,
-  renderFallbackElementPng,
+  pushOneNoteScene,
   runFullOneNoteSync,
   syncLog,
   syncSingleNote,
   type OneNoteSyncContext,
 } from "./syncActions";
-import { pushNoteToOneNote } from "./sync";
 import type { SyncLogEntry } from "./syncActions";
 import type {
   OneNoteConfig,
@@ -197,29 +197,14 @@ export function OneNoteConflictBanner(props: { note: Note }) {
         props.note.id === localNote.id
           ? app.getActiveScene()
           : { elements: localNote.elements, files: localNote.files, background: "#ffffff" };
-      const pushed = await pushNoteToOneNote(
-        localNote,
-        scene.elements,
-        scene.files,
-        (els, files) => renderFallbackElementPng(els, files, scene.background),
-        (req) => itonox.oneNote.pushSection(req),
-      );
+      const pushed = await pushOneNoteScene(localNote, scene);
       app.commit(
         app
           .latestNotes()
           .filter((n) => n.id !== v.remoteNote?.id)
           .map((n) =>
             n.id === localNote.id && n.oneNote
-              ? {
-                  ...n,
-                  elements: pushed.stampedElements,
-                  oneNote: {
-                    ...n.oneNote,
-                    revision: pushed.revision ?? n.oneNote.revision,
-                    baselineText: pushed.nextBaselineText,
-                    lastSyncedAt: Date.now(),
-                  },
-                }
+              ? applyOneNotePush(n, pushed, Date.now())
               : n,
           ),
       );
@@ -716,13 +701,7 @@ export function SettingsPage() {
     if (!note?.oneNote) return;
     await runAction("Syncing page to OneNote…", async () => {
       const scene = app.getActiveScene();
-      const result = await pushNoteToOneNote(
-        note,
-        scene.elements,
-        scene.files,
-        (els, files) => renderFallbackElementPng(els, files, scene.background),
-        (req) => itonox.oneNote.pushSection(req),
-      );
+      const result = await pushOneNoteScene(note, scene);
       setPushResult(result);
       setState(await itonox.oneNote.getState());
       appendSyncLog("success", `Synced page to OneNote: ${result.name}`);

@@ -1,6 +1,14 @@
 import { contextBridge, ipcRenderer } from "electron";
 import type { ItonoxBridge } from "./bridge";
-import type { OneNoteSignInStatus } from "./onenote/types";
+
+function subscribe<T>(channel: string, listener: (payload: T) => void) {
+  const receive = (_: Electron.IpcRendererEvent, payload: T) =>
+    listener(payload);
+  ipcRenderer.on(channel, receive);
+  return () => {
+    ipcRenderer.removeListener(channel, receive);
+  };
+}
 
 const bridge: ItonoxBridge = {
   load: () => ipcRenderer.invoke("notes:load"),
@@ -42,41 +50,14 @@ const bridge: ItonoxBridge = {
     createPage: (req) => ipcRenderer.invoke("onenote:create-page", req),
     deletePage: (req) => ipcRenderer.invoke("onenote:delete-page", req),
     open: (target) => ipcRenderer.invoke("onenote:open", target),
-    onDeviceCode: (listener) => {
-      const receive = (
-        _: Electron.IpcRendererEvent,
-        status: OneNoteSignInStatus,
-      ) => listener(status);
-      ipcRenderer.on("onenote:device-code", receive);
-      return () => {
-        ipcRenderer.removeListener("onenote:device-code", receive);
-      };
-    },
+    onDeviceCode: (listener) => subscribe("onenote:device-code", listener),
   },
   stopAgent: () => ipcRenderer.send("agent:stop"),
   agent: (request) => ipcRenderer.invoke("agent:run", request),
   index: (notes, vocabulary) =>
     ipcRenderer.invoke("agent:index", notes, vocabulary),
-  onAgentEvent: (listener) => {
-    const receive = (
-      _: Electron.IpcRendererEvent,
-      event: Parameters<typeof listener>[0],
-    ) => listener(event);
-    ipcRenderer.on("agent:event", receive);
-    return () => {
-      ipcRenderer.removeListener("agent:event", receive);
-    };
-  },
-  onTool: (listener) => {
-    const receive = (
-      _: Electron.IpcRendererEvent,
-      call: Parameters<typeof listener>[0],
-    ) => listener(call);
-    ipcRenderer.on("agent:tool", receive);
-    return () => {
-      ipcRenderer.removeListener("agent:tool", receive);
-    };
-  },
+  onAgentEvent: (listener) => subscribe("agent:event", listener),
+  onTool: (listener) => subscribe("agent:tool", listener),
   reply: (reply) => ipcRenderer.send("agent:reply", reply),
   setWindowButtonsVisible: (visible) => ipcRenderer.send("window:buttons", visible),
 };

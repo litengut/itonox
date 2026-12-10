@@ -64,6 +64,10 @@ async function writeAtomic(file: string, text: string) {
   await fs.rename(file + ".tmp", file);
 }
 
+function writeJson(file: string, value: unknown) {
+  return writeAtomic(file, JSON.stringify(value, null, 2) + "\n");
+}
+
 function parseJson(text: string) {
   try {
     return JSON.parse(text);
@@ -169,7 +173,7 @@ export function createLibrary(userData: string) {
       if (!note) continue;
       const file = path.join(directory, filename(note.id));
       if ((await readOptional(file)) === null) {
-        await writeAtomic(file, JSON.stringify(note, null, 2) + "\n");
+        await writeJson(file, note);
       }
     }
     await writeAtomic(migration, "1\n");
@@ -260,10 +264,7 @@ export function createLibrary(userData: string) {
 
   async function writeNote(note: Note) {
     if (note.kind !== "interactive") {
-      await writeAtomic(
-        path.join(directory, filename(note.id)),
-        JSON.stringify(note, null, 2) + "\n",
-      );
+      await writeJson(path.join(directory, filename(note.id)), note);
       return;
     }
     const folder = path.join(directory, folderName(note.id));
@@ -336,7 +337,7 @@ export function createLibrary(userData: string) {
 
   async function saveSpaces(spaces: SpacesState) {
     await initialize();
-    await writeAtomic(spacesFile, JSON.stringify(spaces, null, 2) + "\n");
+    await writeJson(spacesFile, spaces);
   }
 
   async function loadTags() {
@@ -346,7 +347,7 @@ export function createLibrary(userData: string) {
 
   async function saveTags(tags: TagsConfig) {
     await initialize();
-    await writeAtomic(tagsFile, JSON.stringify(tags, null, 2) + "\n");
+    await writeJson(tagsFile, tags);
   }
 
   function loadPreferencesSync(): Preferences | null {
@@ -362,7 +363,7 @@ export function createLibrary(userData: string) {
 
   async function savePreferences(prefs: Preferences) {
     await fs.mkdir(userData, { recursive: true, mode: 0o700 });
-    await writeAtomic(preferencesFile, JSON.stringify(prefs, null, 2) + "\n");
+    await writeJson(preferencesFile, prefs);
   }
 
   async function git(...args: string[]) {
@@ -420,7 +421,7 @@ export function createLibrary(userData: string) {
     }
     await initialize();
     await git("check-ref-format", "--branch", next.branch);
-    await writeAtomic(settings, JSON.stringify(next, null, 2) + "\n");
+    await writeJson(settings, next);
     return next;
   }
 
@@ -487,6 +488,15 @@ export function createLibrary(userData: string) {
       await git(...(await commitIdentity()), "commit", "-m", "Save Itonox notes");
     }
     const message = `Notes synced to ${branch}.`;
+    async function syncResult(notes?: Note[], syncMessage = message) {
+      return {
+        notes: notes ?? (await load()),
+        spaces: await loadSpaces(),
+        tags: await loadTags(),
+        message: syncMessage,
+      };
+    }
+
     let notes: Note[] | undefined;
     if (exists) {
       const commits = (
@@ -494,12 +504,7 @@ export function createLibrary(userData: string) {
       ).split("\n");
       const fetched = commits[commits.length - 1];
       if (commits.length === 2 && commits[0] === fetched) {
-        return {
-          notes: await load(),
-          spaces: await loadSpaces(),
-          tags: await loadTags(),
-          message,
-        };
+        return syncResult();
       }
       const mergeIdentity = await commitIdentity();
       try {
@@ -530,12 +535,7 @@ export function createLibrary(userData: string) {
         }
         await git(...mergeIdentity, "commit", "--no-edit");
       } else if ((await git("rev-parse", "--verify", "HEAD")) === fetched) {
-        return {
-          notes: await load(),
-          spaces: await loadSpaces(),
-          tags: await loadTags(),
-          message,
-        };
+        return syncResult();
       }
     } else if (!changed) {
       let hasCommit = true;
@@ -544,21 +544,10 @@ export function createLibrary(userData: string) {
       } catch {
         hasCommit = false;
       }
-      if (!hasCommit)
-        return {
-          notes: [],
-          spaces: await loadSpaces(),
-          tags: await loadTags(),
-          message: "There are no notes to sync yet.",
-        };
+      if (!hasCommit) return syncResult([], "There are no notes to sync yet.");
     }
     await git("push", "--", remote, `HEAD:${ref}`);
-    return {
-      notes: notes ?? (await load()),
-      spaces: await loadSpaces(),
-      tags: await loadTags(),
-      message,
-    };
+    return syncResult(notes);
   }
 
   return {

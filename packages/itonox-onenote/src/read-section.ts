@@ -23,6 +23,14 @@ export async function pageFingerprint(
   return fingerprint(JSON.stringify([revisionContent, attachmentHashes]));
 }
 
+export async function sectionPageFingerprints({ pages, pdfs }: SectionContent) {
+  const fingerprints = new Map<string, string>();
+  for (const page of pages) {
+    fingerprints.set(page.id, await pageFingerprint(page, pdfs.get(page.id)));
+  }
+  return fingerprints;
+}
+
 export function readSection(
   bytes: ArrayBuffer,
   importedPageIds: string[],
