@@ -70,6 +70,16 @@ export function readDiagnostics(noteId: string): Diagnostics {
   return { ...entry, logs: [...entry.logs] };
 }
 
+export function recordDiagnosticLog(
+  noteId: string,
+  level: LogEntry["level"],
+  text: string,
+) {
+  changeDiagnostics(noteId, (entry) => {
+    entry.logs = [...entry.logs, { level, text, at: Date.now() }].slice(-maxLogs);
+  });
+}
+
 export function reportRuntimeError(noteId: string, error: unknown) {
   const text = describeError(error);
   changeDiagnostics(noteId, (entry) => {
@@ -119,15 +129,31 @@ function formatLogArgs(args: unknown[]) {
 const moduleNotes = new Map<string, string>();
 const modules = new Map<string, Promise<Factory>>();
 
+const maxCachedModules = 64;
+
 function loadModule(noteId: string, code: string) {
   const key = noteId + "\0" + code;
   let loaded = modules.get(key);
   if (!loaded) {
+    if (modules.size >= maxCachedModules) {
+      const oldestKey = modules.keys().next().value;
+      if (oldestKey !== undefined) modules.delete(oldestKey);
+    }
     const url = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
     moduleNotes.set(url, noteId);
-    loaded = import(/* @vite-ignore */ url).then(
-      (module: { default: Factory }) => module.default,
-    );
+    if (moduleNotes.size > maxCachedModules) {
+      const oldestUrl = moduleNotes.keys().next().value;
+      if (oldestUrl !== undefined) moduleNotes.delete(oldestUrl);
+    }
+    loaded = import(/* @vite-ignore */ url)
+      .then((module: { default: Factory }) => module.default)
+      .catch((error) => {
+        modules.delete(key);
+        throw error;
+      })
+      .finally(() => {
+        URL.revokeObjectURL(url);
+      });
     modules.set(key, loaded);
   }
   return loaded;

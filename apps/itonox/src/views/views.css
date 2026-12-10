@@ -802,6 +802,13 @@ button.note-tag[aria-pressed="true"] {
 .interactive-stage[hidden] {
   display: none;
 }
+.interactive-sandbox-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: transparent;
+}
 .interactive-source {
   flex: 1;
   min-height: 0;

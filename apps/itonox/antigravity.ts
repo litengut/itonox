@@ -4,7 +4,7 @@ import { app, type WebContents } from "electron";
 import { z } from "zod";
 import type { AgentEvent } from "./bridge";
 import type { AgentStep } from "./src/notes";
-import { agentInstructions, toolDetail, toolLabels } from "./agent";
+import { agentInstructions, toolDefinitions, toolDetail, toolLabels } from "./agent";
 import {
   augmentedEnv,
   createAgentBridge,
@@ -159,8 +159,10 @@ export async function runAntigravityAssistant(
 
   const agyBin = resolveBinary("agy");
   let child: ChildProcessWithoutNullStreams | null = null;
+  let rl: ReturnType<typeof createInterface> | null = null;
   let activeSessionId: string | undefined;
   let timeout: ReturnType<typeof setTimeout> | undefined;
+  let timedOut = false;
   const stderrChunks: string[] = [];
 
   const pendingRpc = new Map<
@@ -204,18 +206,18 @@ export async function runAntigravityAssistant(
     }
   };
   signal.addEventListener("abort", abort);
-  timeout = setTimeout(abort, 300000);
+  timeout = setTimeout(() => {
+    timedOut = true;
+    abort();
+  }, 300000);
 
   try {
-    child = spawn(
-      agyBin,
-      ["acp", "--stdio", "--dangerously-skip-permissions"],
-      {
-        cwd: app.getPath("userData"),
-        env: augmentedEnv(),
-        stdio: ["pipe", "pipe", "pipe"],
-      },
-    );
+    child = spawn(agyBin, ["acp", "--stdio", "--sandbox"], {
+      cwd: app.getPath("userData"),
+      env: augmentedEnv(),
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+    child.stdin.on("error", () => {});
 
     const spawnError = new Promise<never>((_, reject) => {
       child!.once("error", (err) => {
@@ -239,7 +241,9 @@ export async function runAntigravityAssistant(
     child.once("exit", (code, sig) => {
       const reason = signal.aborted
         ? "Request stopped."
-        : `Antigravity exited unexpectedly (${sig ?? code ?? "unknown"}). ${stderrChunks.join("").trim()}`.trim();
+        : timedOut
+          ? "Antigravity timed out after 5 minutes."
+          : `Antigravity exited unexpectedly (${sig ?? code ?? "unknown"}). ${stderrChunks.join("").trim()}`.trim();
       for (const { reject } of pendingRpc.values()) {
         reject(new Error(reason));
       }
@@ -257,7 +261,7 @@ export async function runAntigravityAssistant(
     let thoughtIndex = 0;
     let currentConfigOptions: AcpConfigOption[] | undefined;
 
-    const rl = createInterface({ input: child.stdout });
+    rl = createInterface({ input: child.stdout });
     rl.on("line", (line) => {
       if (!line.trim()) return;
       let msg: JsonRpcMessage;
@@ -280,20 +284,64 @@ export async function runAntigravityAssistant(
         return;
       }
 
-      // Handle server-initiated permission requests defensively (even with --dangerously-skip-permissions).
+      // Only auto-approve Itonox/hosted MCP tool calls and their schema reads;
+      // deny shell execution and arbitrary filesystem writes.
       if (msg.id !== undefined && msg.method === "session/request_permission") {
+        const toolCall = (msg.params?.toolCall ?? {}) as Record<string, unknown>;
+        const rawName = typeof toolCall.name === "string" ? toolCall.name : "";
+        const rawTitle = typeof toolCall.title === "string" ? toolCall.title : "";
+        const rawKind = typeof toolCall.kind === "string" ? toolCall.kind : "";
+        const rawArgs =
+          toolCall.rawInput && typeof toolCall.rawInput === "object"
+            ? (toolCall.rawInput as Record<string, unknown>)
+            : toolCall.args && typeof toolCall.args === "object"
+              ? (toolCall.args as Record<string, unknown>)
+              : {};
+        const serverName =
+          typeof rawArgs.ServerName === "string"
+            ? rawArgs.ServerName
+            : typeof rawArgs.serverName === "string"
+              ? rawArgs.serverName
+              : "";
+        const isAllowedServer =
+          serverName === localMcpServerName ||
+          serverName === hostedMcpServerName;
+        const isMcpSchemaPath =
+          typeof rawArgs.Path === "string" &&
+          (rawArgs.Path.includes(`/mcp/${localMcpServerName}/`) ||
+            rawArgs.Path.includes(`/mcp/${hostedMcpServerName}/`));
+        const isItonoxToolName =
+          rawName in toolDefinitions ||
+          rawTitle in toolDefinitions ||
+          rawTitle.startsWith(`${localMcpServerName}:`) ||
+          rawTitle.startsWith(`${hostedMcpServerName}:`);
+        const isSafeMcp =
+          rawKind !== "execute" &&
+          rawKind !== "edit" &&
+          rawKind !== "delete" &&
+          (rawName === "call_mcp_tool" ||
+            isAllowedServer ||
+            isMcpSchemaPath ||
+            isItonoxToolName);
         const options = Array.isArray(msg.params?.options)
           ? (msg.params.options as { optionId?: string; kind?: string }[])
           : [];
-        const allow =
-          options.find((o) => o.kind === "allow_always" || o.kind === "allow_once") ??
-          options[0];
+        const allow = isSafeMcp
+          ? (options.find(
+              (o) => o.kind === "allow_once" || o.kind === "allow_always",
+            ) ?? options[0])
+          : undefined;
+        const rejectOption = !isSafeMcp
+          ? options.find((o) => o.kind === "reject_once" || o.kind === "reject_always")
+          : undefined;
         sendJson({
           jsonrpc: "2.0",
           id: msg.id,
           result: allow?.optionId
             ? { outcome: { outcome: "selected", optionId: allow.optionId } }
-            : { outcome: { outcome: "cancelled" } },
+            : rejectOption?.optionId
+              ? { outcome: { outcome: "selected", optionId: rejectOption.optionId } }
+              : { outcome: { outcome: "cancelled" } },
         });
         return;
       }
@@ -461,16 +509,22 @@ export async function runAntigravityAssistant(
     }
 
     const promptBlocks: Record<string, unknown>[] = [];
+    const skippedPdfs: string[] = [];
     for (const file of parsed.binaryAttachments) {
-      if (file.mediaType !== "application/pdf") {
-        promptBlocks.push({
-          type: "image",
-          mimeType: file.mediaType,
-          data: file.data,
-        });
+      if (file.mediaType === "application/pdf") {
+        skippedPdfs.push(file.name);
+        continue;
       }
+      promptBlocks.push({
+        type: "image",
+        mimeType: file.mediaType,
+        data: file.data,
+      });
     }
-    promptBlocks.push({ type: "text", text: parsed.promptText });
+    const promptText = skippedPdfs.length
+      ? `${parsed.promptText}\n\nNote: PDF attachments (${skippedPdfs.join(", ")}) could not be sent to Antigravity. Let the user know if you need their contents.`
+      : parsed.promptText;
+    promptBlocks.push({ type: "text", text: promptText });
 
     const response = await rpc<AcpPromptResponse>("session/prompt", {
       sessionId: activeSessionId,
@@ -499,6 +553,7 @@ export async function runAntigravityAssistant(
     }
 
     if (signal.aborted) throw new Error("Request stopped.");
+    if (timedOut) throw new Error("Antigravity timed out after 5 minutes.");
     if (!activeSessionId)
       throw new Error("Antigravity did not return a session ID.");
 
@@ -511,6 +566,7 @@ export async function runAntigravityAssistant(
   } finally {
     clearTimeout(timeout);
     signal.removeEventListener("abort", abort);
+    rl?.close();
     if (child && !child.killed) {
       child.kill("SIGTERM");
     }

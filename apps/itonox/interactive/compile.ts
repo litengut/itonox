@@ -82,6 +82,13 @@ function checkModule(): PluginObject {
               "like `export default function View() { … }`.",
           );
       },
+      ImportExpression(path) {
+        throw frameError(
+          path,
+          "Interactive notes can't use dynamic import(). " +
+            "Solid, UI, Kit, Icons, Icon, itonox and lib are already global; use them directly.",
+        );
+      },
     },
   };
 }

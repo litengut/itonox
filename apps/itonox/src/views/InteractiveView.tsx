@@ -1,27 +1,18 @@
 /** @jsxImportSource @solidjs/web */
-import { Dynamic } from "@solidjs/web";
 import {
   SegmentedControl,
   SegmentedControlIndicator,
   SegmentedControlItem,
 } from "@ui-sdk/solid/segmented-control";
 import { Loader, PencilLine, RotateCw, ShieldAlert, Wand } from "lucide";
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  Errored,
-  For,
-  onSettled,
-  Show,
-} from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import type { CompileResult } from "../../interactive/compile";
 import { useApp } from "../app/context";
+import { SandboxFrame } from "../interactive/SandboxFrame";
 import {
-  buildNote,
   clearRuntimeError,
+  compileSource,
   readDiagnostics,
-  reportRuntimeError,
-  type Build,
 } from "../interactive/runtime";
 import { isTrusted, trustSource } from "../interactive/trust";
 import { Button } from "../ui/Button";
@@ -29,7 +20,7 @@ import { Icon } from "../ui/Icon";
 import { NoteTags } from "./NoteTags";
 import "./views.css";
 
-type Mounted = Extract<Build, { component: unknown }>;
+type Compiled = Extract<CompileResult, { code: string }> & { key: number };
 
 function ErrorPanel(props: {
   title: string;
@@ -46,7 +37,7 @@ function ErrorPanel(props: {
       <pre class="interactive-error-text">{props.message}</pre>
       <div class="flex gap-2">
         <Button variant="primary" size="sm" onClick={props.onFix}>
-          <Icon icon={Wand} size={14} /> Fix with Claude
+          <Icon icon={Wand} size={14} /> Fix with AI
         </Button>
         <Show when={props.onReload}>
           <Button variant="secondary" size="sm" onClick={() => props.onReload?.()}>
@@ -58,23 +49,19 @@ function ErrorPanel(props: {
   );
 }
 
-/** Mounts a built component; reports a successful mount. */
-function Mount(props: { build: Mounted }) {
-  onSettled(() => clearRuntimeError(props.build.noteId));
-  return <Dynamic component={props.build.component} />;
-}
-
 function InteractivePane(props: { id: string }) {
   const app = useApp();
   const id = props.id;
   const note = () => app.notesById().get(id);
   const source = createMemo(() => note()?.interactive?.source ?? "");
-  const trusted = createMemo(() => isTrusted(id, source()));
-  const writes = () =>
-    !!note()?.interactive?.meta.permissions?.includes("notes:write");
+  const permissions = createMemo(() => note()?.interactive?.meta.permissions);
+  const trusted = createMemo(() => isTrusted(id, source(), permissions()));
+  const writes = () => !!permissions()?.includes("notes:write");
   const [mode, setMode] = createSignal<"run" | "source">("run");
   const [reload, setReload] = createSignal(0);
-  const [build, setBuild] = createSignal<Build | null>(null);
+  const [compiled, setCompiled] = createSignal<
+    Compiled | { error: string; line?: number; column?: number } | null
+  >(null);
   const [building, setBuilding] = createSignal(false);
   const diagnostics = () => readDiagnostics(id);
 
@@ -84,32 +71,34 @@ function InteractivePane(props: { id: string }) {
     ({ source, trusted }) => {
       const mine = ++token;
       if (!trusted) {
-        setBuild(null);
+        setCompiled(null);
         return;
       }
       setBuilding(true);
-      buildNote(app, id, source)
+      compileSource(id, source)
         .then(
-          (next) => mine === token && setBuild(next),
-          (error) => mine === token && setBuild({ error: String(error) }),
+          (next) =>
+            mine === token &&
+            setCompiled("code" in next ? { ...next, key: mine } : next),
+          (error) => mine === token && setCompiled({ error: String(error) }),
         )
         .finally(() => mine === token && setBuilding(false));
     },
   );
 
-  const mounted = () => {
-    const current = build();
-    return current && "component" in current ? [current] : [];
+  const ready = () => {
+    const current = compiled();
+    return current && "code" in current ? [current] : [];
   };
   const compileError = () => {
-    const current = build();
+    const current = compiled();
     return current && "error" in current ? current : null;
   };
 
-  function fixWithClaude(problem: string) {
+  function fixWithAssistant(problem: string) {
     app.setShowClaude(true);
     if (app.runningChat()) {
-      app.setMessage("Claude is still answering. Try again when it finishes.");
+      app.setMessage("The assistant is still answering. Try again when it finishes.");
       return;
     }
     void app.send({
@@ -178,9 +167,9 @@ function InteractivePane(props: { id: string }) {
               Review this note's code before it runs
             </div>
             <p class="m-0 text-[13px] leading-normal text-fg-muted">
-              This code wasn't written by Claude on this device. It may have come
-              from Git sync or been edited on disk. Interactive notes run inside
-              Itonox and can read your notes
+              This code or its permissions weren't written by the assistant on
+              this device. It may have come from Git sync or been edited on
+              disk. Interactive notes run inside Itonox and can read your notes
               {writes() ? ", and this one asks to change them" : ""}. Run it only
               if you trust it.
             </p>
@@ -188,7 +177,7 @@ function InteractivePane(props: { id: string }) {
               <Button
                 variant="primary"
                 size="sm"
-                onClick={() => trustSource(id, source())}
+                onClick={() => trustSource(id, source(), permissions())}
               >
                 Run this code
               </Button>
@@ -202,12 +191,12 @@ function InteractivePane(props: { id: string }) {
             <ErrorPanel
               title="The component doesn't compile"
               message={error().error}
-              onFix={() => fixWithClaude(error().error)}
+              onFix={() => fixWithAssistant(error().error)}
             />
           )}
         </Show>
 
-        <Show when={diagnostics().runtimeError && mounted().length}>
+        <Show when={diagnostics().runtimeError && ready().length}>
           <div class="interactive-runtime-error" role="alert">
             <Icon icon={ShieldAlert} size={14} class="flex-none text-danger" />
             <span class="min-w-0 flex-1 truncate">
@@ -216,9 +205,9 @@ function InteractivePane(props: { id: string }) {
             <Button
               variant="ghost"
               size="xs"
-              onClick={() => fixWithClaude(diagnostics().runtimeError ?? "")}
+              onClick={() => fixWithAssistant(diagnostics().runtimeError ?? "")}
             >
-              Fix with Claude
+              Fix with AI
             </Button>
             <Button variant="ghost" size="xs" onClick={() => clearRuntimeError(id)}>
               Dismiss
@@ -226,37 +215,15 @@ function InteractivePane(props: { id: string }) {
           </div>
         </Show>
 
-        <For each={mounted()}>
+        <For each={ready()}>
           {(current) => (
-            <>
-              <style>{current.css}</style>
-              <Errored
-                fallback={(error, reset) => {
-                  const message = () => {
-                    const value = error();
-                    return value instanceof Error
-                      ? `${value.name}: ${value.message}`
-                      : String(value);
-                  };
-                  queueMicrotask(() => reportRuntimeError(id, error()));
-                  return (
-                    <ErrorPanel
-                      title="The component stopped with an error"
-                      message={readDiagnostics(id).runtimeError ?? message()}
-                      onFix={() =>
-                        fixWithClaude(readDiagnostics(id).runtimeError ?? message())
-                      }
-                      onReload={() => {
-                        reset();
-                        setReload((value) => value + 1);
-                      }}
-                    />
-                  );
-                }}
-              >
-                <Mount build={current} />
-              </Errored>
-            </>
+            <SandboxFrame
+              app={app}
+              noteId={id}
+              code={current.code}
+              css={current.css}
+              title={note()?.title}
+            />
           )}
         </For>
       </div>

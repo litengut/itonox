@@ -12,7 +12,9 @@ import {
 import { parseDataTagSettings, type DataTagSetting } from "../tags/dataTags";
 import {
   oneNoteGroupName,
+  oneNoteGroupTags,
   parseTagGroups,
+  stripOneNoteSyncTags,
   tagEntryId,
   type TagGroup,
 } from "../tags/tagGroups";
@@ -1281,7 +1283,11 @@ export function createAppStore(): AppStore {
     if (!ready()) return;
     const created = newNote(kind, untitledTitles[kind]);
     if (kind === "interactive" && created.interactive) {
-      trustSource(created.id, created.interactive.source);
+      trustSource(
+        created.id,
+        created.interactive.source,
+        created.interactive.meta.permissions,
+      );
     }
     commit([created, ...notesNow]);
     open(created.id);
@@ -2042,9 +2048,11 @@ export function createAppStore(): AppStore {
     indexingNow = true;
     setIndexing(true);
     setIndexProgress(`Indexing ${input.length} note${input.length === 1 ? "" : "s"}…`);
-    const vocabulary = [
-      ...new Set(notesNow.flatMap((item) => item.tags ?? [])),
-    ].filter((tag) => !tag.toLowerCase().startsWith("onenote/"));
+    const oneNoteSyncTags = oneNoteGroupTags(notesNow);
+    const vocabulary = stripOneNoteSyncTags(
+      [...new Set(notesNow.flatMap((item) => item.tags ?? []))],
+      oneNoteSyncTags,
+    );
     const started = Date.now();
     const logged: IndexLogEntry["notes"] = [];
     try {
@@ -2059,7 +2067,10 @@ export function createAppStore(): AppStore {
             logged.push({ id: item.id, title: item.title, added: [], skipped: true });
             return item;
           }
-          const suggested = parseTags((result.tags ?? []).join(","));
+          const suggested = stripOneNoteSyncTags(
+            parseTags((result.tags ?? []).join(",")),
+            oneNoteSyncTags,
+          );
           const tags =
             autoTag() || noteId ? mergeAITags(item, suggested) : item.tags;
           if (tags !== item.tags) tagged++;

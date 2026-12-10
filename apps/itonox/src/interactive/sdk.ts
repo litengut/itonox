@@ -5,7 +5,8 @@ import {
   untrack,
   type Accessor,
 } from "solid-js";
-import type { AppStore } from "../app/types";
+import type { Appearance, AppStore } from "../app/types";
+import type { NodeAction, TagSummary } from "./protocol";
 import {
   newNote,
   noteCreationDate,
@@ -121,17 +122,32 @@ function localStateKey(noteId: string, key: string) {
   return `itonox-interactive:${noteId}:${key}`;
 }
 
+export type SandboxSdkHost = {
+  notes: Accessor<Note[]>;
+  notesById: Accessor<Map<string, Note>>;
+  tags: Accessor<TagSummary[]>;
+  appearance: Accessor<Appearance>;
+  dispatch: (action: NodeAction) => void;
+  localState: Record<string, unknown>;
+};
+
+function isSandboxHost(host: AppStore | SandboxSdkHost): host is SandboxSdkHost {
+  return "dispatch" in host;
+}
+
 /**
  * The `itonox` global of one interactive note. Create it inside the note's
  * reactive owner: accessors and saved state clean up with it.
  */
-export function createNodeSdk(app: AppStore, noteId: string) {
-  const self = () => app.notesById().get(noteId);
+export function createNodeSdk(host: AppStore | SandboxSdkHost, noteId: string) {
+  const sandbox = isSandboxHost(host) ? host : null;
+  const app = sandbox ? null : (host as AppStore);
+  const self = () => host.notesById().get(noteId);
   const permissions = () => self()?.interactive?.meta.permissions ?? [];
   const require = (permission: InteractivePermission) => {
     if (!untrack(permissions).includes(permission))
       throw new Error(
-        `This interactive note needs the "${permission}" permission. Ask Claude to add it.`,
+        `This interactive note needs the "${permission}" permission. Ask the assistant to add it.`,
       );
   };
 
@@ -139,13 +155,13 @@ export function createNodeSdk(app: AppStore, noteId: string) {
   const controller = new AbortController();
   onCleanup(() => controller.abort());
 
-  // Synced state: written to state.json a moment after the last change.
+  // Synced state: written to state.json a moment after the last change (host mode).
   const pending = new Map<string, string>();
   let stateTimer: ReturnType<typeof setTimeout> | undefined;
   function flushState() {
     clearTimeout(stateTimer);
     stateTimer = undefined;
-    if (!pending.size) return;
+    if (!pending.size || !app) return;
     const values = Object.fromEntries(
       [...pending].map(([key, json]) => [key, JSON.parse(json) as unknown]),
     );
@@ -166,36 +182,43 @@ export function createNodeSdk(app: AppStore, noteId: string) {
   }
   onCleanup(flushState);
 
+  const latestNotes = () => (app ? app.latestNotes() : untrack(host.notes));
+
   const sdk = {
     useNotes(query?: string | (() => string)): Accessor<NoteInfo[]> {
       return createMemo(() =>
-        queryNotes(app.notes(), typeof query === "function" ? query() : query),
+        queryNotes(host.notes(), typeof query === "function" ? query() : query),
       );
     },
     useNote(id: string | (() => string)): Accessor<NoteInfo | undefined> {
       return createMemo(() => {
-        const note = app.notesById().get(typeof id === "function" ? id() : id);
+        const note = host.notesById().get(typeof id === "function" ? id() : id);
         return note && noteInfo(note);
       });
     },
     getNotes(query?: string) {
-      return queryNotes(app.latestNotes(), query);
+      return queryNotes(latestNotes(), query);
     },
     getNote(id: string) {
-      const note = app.latestNotes().find((item) => item.id === id);
+      const note = latestNotes().find((item) => item.id === id);
       return note && noteInfo(note);
     },
     tags() {
-      return app
-        .categories()
-        .map(({ tag, color, icon }) => ({ tag, color, icon }));
+      return sandbox
+        ? sandbox.tags()
+        : app!
+            .categories()
+            .map(({ tag, color, icon }) => ({ tag, color, icon }));
     },
     updateNote(id: string, change: NoteChange) {
       require("notes:write");
-      const note = app.latestNotes().find((item) => item.id === id);
+      const note = latestNotes().find((item) => item.id === id);
       if (!note) throw new Error(`No note has the ID ${id}.`);
       const next = applyNoteChange(note, change ?? {});
-      if (next !== note) app.update(id, () => next);
+      if (next !== note) {
+        if (sandbox) sandbox.dispatch({ type: "update", id, change: change ?? {} });
+        else app!.update(id, () => next);
+      }
       return noteInfo(next);
     },
     createNote(options: {
@@ -208,18 +231,34 @@ export function createNodeSdk(app: AppStore, noteId: string) {
       const kind = options.kind === "canvas" ? "canvas" : "markdown";
       if (options.markdown !== undefined && kind !== "markdown")
         throw new Error("Only Markdown notes take Markdown text.");
+      const title =
+        String(options.title ?? "").trim().slice(0, 80) || untitledTitles[kind];
       const created: Note = {
-        ...newNote(kind, String(options.title ?? "").trim().slice(0, 80) || untitledTitles[kind]),
+        ...newNote(kind, title),
         ...(options.tags?.length && { tags: parseTags(options.tags.join(",")) }),
         ...(options.markdown !== undefined && { markdown: String(options.markdown) }),
       };
-      app.commit([created, ...app.latestNotes()]);
+      if (sandbox) {
+        sandbox.dispatch({
+          type: "create",
+          id: created.id,
+          kind,
+          title: created.title,
+          ...(created.tags?.length && { tags: created.tags }),
+          ...(options.markdown !== undefined && {
+            markdown: String(options.markdown),
+          }),
+        });
+      } else {
+        app!.commit([created, ...app!.latestNotes()]);
+      }
       return created.id;
     },
     openNote(id: string) {
-      if (!app.latestNotes().some((item) => item.id === id))
+      if (!latestNotes().some((item) => item.id === id))
         throw new Error(`No note has the ID ${id}.`);
-      app.open(id, undefined, true);
+      if (sandbox) sandbox.dispatch({ type: "open", id });
+      else app!.open(id, undefined, true);
     },
     self: createMemo(() => {
       const note = self();
@@ -246,9 +285,14 @@ export function createNodeSdk(app: AppStore, noteId: string) {
             ? (next as (previous: T) => T)(untrack(value))
             : next;
         setValue(() => resolved);
-        pending.set(key, canonicalJson(resolved));
-        clearTimeout(stateTimer);
-        stateTimer = setTimeout(flushState, stateDelay);
+        const json = canonicalJson(resolved);
+        if (sandbox) {
+          sandbox.dispatch({ type: "state", key, json });
+        } else {
+          pending.set(key, json);
+          clearTimeout(stateTimer);
+          stateTimer = setTimeout(flushState, stateDelay);
+        }
         return resolved;
       };
       return [value, set];
@@ -260,10 +304,14 @@ export function createNodeSdk(app: AppStore, noteId: string) {
     useLocalState<T>(key: string, initial: T): [Accessor<T>, (value: T | ((previous: T) => T)) => T] {
       const storageKey = localStateKey(noteId, key);
       let saved: T = initial;
-      try {
-        const raw = localStorage.getItem(storageKey);
-        if (raw !== null) saved = JSON.parse(raw) as T;
-      } catch {}
+      if (sandbox) {
+        if (key in sandbox.localState) saved = sandbox.localState[key] as T;
+      } else {
+        try {
+          const raw = localStorage.getItem(storageKey);
+          if (raw !== null) saved = JSON.parse(raw) as T;
+        } catch {}
+      }
       const [value, setValue] = createSignal<T>(saved as Exclude<T, Function>);
       const set = (next: T | ((previous: T) => T)) => {
         const resolved =
@@ -271,9 +319,15 @@ export function createNodeSdk(app: AppStore, noteId: string) {
             ? (next as (previous: T) => T)(untrack(value))
             : next;
         setValue(() => resolved);
-        try {
-          localStorage.setItem(storageKey, JSON.stringify(resolved ?? null));
-        } catch {}
+        const json = JSON.stringify(resolved ?? null);
+        if (sandbox) {
+          sandbox.localState[key] = resolved;
+          sandbox.dispatch({ type: "local", key, json });
+        } else {
+          try {
+            localStorage.setItem(storageKey, json);
+          } catch {}
+        }
         return resolved;
       };
       return [value, set];
@@ -285,7 +339,7 @@ export function createNodeSdk(app: AppStore, noteId: string) {
       return self()?.interactive?.assets ?? [];
     },
     appearance() {
-      return app.appearance();
+      return host.appearance();
     },
   };
   return Object.freeze(sdk);

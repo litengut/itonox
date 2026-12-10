@@ -18,15 +18,26 @@ import {
 } from "./src/notes";
 
 const exec = promisify(execFile);
-const filename = (id: string) => encodeURIComponent(id) + ".json";
+const filename = (id: string) => encodeURIComponent(assertNoteId(id)) + ".json";
 /** Interactive notes are folders named by their encoded ID. */
-const folderName = (id: string) => encodeURIComponent(id);
+const folderName = (id: string) => encodeURIComponent(assertNoteId(id));
 const sourceFileName = "index.jsx";
 const metaFileName = "node.json";
 const stateFileName = "state.json";
 const assetsDirName = "assets";
 /** Asset file names: one level, no hidden files, no path separators. */
 const assetNamePattern = /^[\w][\w .()-]{0,119}$/;
+
+export function assertNoteId(id: string) {
+  if (!id || id.length > 200 || id.includes("\0")) {
+    throw new Error("Invalid note ID.");
+  }
+  const encoded = encodeURIComponent(id);
+  if (encoded === "." || encoded === ".." || encoded.startsWith(".")) {
+    throw new Error("Invalid note ID.");
+  }
+  return id;
+}
 
 export function assertAssetName(name: string) {
   if (!assetNamePattern.test(name) || name.includes("..") || name.endsWith(".tmp"))
@@ -134,7 +145,7 @@ function interactiveFiles(note: Note) {
  * folders with their source, settings, saved state, and assets.
  */
 export const syncedFilePattern =
-  /^notes\/(?:[\w.!'()%~-]+\.json|[\w.!'()%~-]+\/(?:index\.jsx|node\.json|state\.json|assets\/[\w][\w .()-]*))$/;
+  /^notes\/(?!\.\.?(?:\/|$))(?:[\w.!'()%~-]+\.json|[\w.!'()%~-]+\/(?:index\.jsx|node\.json|state\.json|assets\/[\w][\w .()-]*))$/;
 
 export function createLibrary(userData: string) {
   const repository = path.join(userData, "library");
@@ -276,12 +287,15 @@ export function createLibrary(userData: string) {
 
   /** Absolute path of an interactive note's asset (it may not exist). */
   function assetPath(id: string, name: string) {
-    return path.join(
+    const resolved = path.resolve(
       directory,
       folderName(id),
       assetsDirName,
       assertAssetName(name),
     );
+    const root = path.resolve(directory) + path.sep;
+    if (!resolved.startsWith(root)) throw new Error("Invalid asset path.");
+    return resolved;
   }
 
   async function writeAsset(id: string, name: string, data: Uint8Array) {

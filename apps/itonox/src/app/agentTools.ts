@@ -18,6 +18,11 @@ import {
 import { tagHues, tagShades, type Category, type TagColor } from "../sidebarModel";
 import { normalizeTag } from "../tagQuery";
 import {
+  isOneNoteSyncTag,
+  oneNoteGroupTags,
+  stripOneNoteSyncTags,
+} from "../tags/tagGroups";
+import {
   activeSpace as activeSpaceOf,
   spaceIcons,
   spaceTabIds,
@@ -141,6 +146,7 @@ export function createToolHandler(deps: ToolDeps) {
       const active = deps.activeId();
       const open = active && active !== activityTabId ? byId.get(active) : undefined;
       const hidden = new Set(deps.hiddenTags());
+      const oneNoteTags = oneNoteGroupTags(all);
       return {
         view: deps.settingsOpen()
           ? "settings"
@@ -175,6 +181,7 @@ export function createToolHandler(deps: ToolDeps) {
           color: category.color,
           icon: category.icon,
           automatic: category.automatic || undefined,
+          oneNote: isOneNoteSyncTag(category.tag, oneNoteTags) || undefined,
           notes: all.filter((note) => hasTagOrChild(note, category.tag)).length,
           hiddenOnCards: hidden.has(normalizeTag(category.tag)) || undefined,
         })),
@@ -314,13 +321,16 @@ export function createToolHandler(deps: ToolDeps) {
     create_note: ({ kind, title, tags, markdown, open = true }) => {
       if (markdown && kind !== "markdown")
         throw new Error("Only Markdown notes take markdown content.");
+      const cleanedTags = tags?.length
+        ? stripOneNoteSyncTags(parseTags(tags.join(",")), oneNoteGroupTags(notes()))
+        : [];
       const created: Note = {
         ...newNote(
           kind,
           cleanTitle(title ?? "") ||
             (kind === "canvas" ? "Untitled canvas" : "Untitled note"),
         ),
-        ...(tags?.length && { tags: parseTags(tags.join(",")) }),
+        ...(cleanedTags.length && { tags: cleanedTags }),
         ...(markdown && { markdown }),
       };
       app.commit([created, ...notes()]);
@@ -338,7 +348,11 @@ export function createToolHandler(deps: ToolDeps) {
 
     set_tags: ({ noteId, tags }) => {
       const note = noteOf(noteId);
-      const next = parseTags(tags.join(","));
+      const parsed = parseTags(tags.join(","));
+      const next =
+        note.oneNote && note.kind !== "interactive"
+          ? parsed
+          : stripOneNoteSyncTags(parsed, oneNoteGroupTags(notes()));
       app.update(note.id, (item) => ({ ...item, tags: next, updated: Date.now() }));
       return { tags: next };
     },
@@ -348,16 +362,18 @@ export function createToolHandler(deps: ToolDeps) {
       const added = parseTags(add.join(","));
       const removed = new Set(parseTags(remove.join(",")).map((tag) => tag.toLowerCase()));
       if (!added.length && !removed.size) throw new Error("Pass tags to add or remove.");
-      // OneNote tags upload the note to that section, like the user adding them.
-      const oneNote = added.filter((tag) => tag.toLowerCase().startsWith("onenote/"));
-      const plain = added.filter((tag) => !oneNote.includes(tag));
+      const oneNoteTags = oneNoteGroupTags(notes());
       const updated = Date.now();
       let changed = 0;
       const next = notes().map((item) => {
         if (!ids.has(item.id)) return item;
+        const allowed =
+          item.oneNote && item.kind !== "interactive"
+            ? added
+            : stripOneNoteSyncTags(added, oneNoteTags);
         const kept = (item.tags ?? []).filter((tag) => !removed.has(tag.toLowerCase()));
         const lower = new Set(kept.map((tag) => tag.toLowerCase()));
-        const tags = [...kept, ...plain.filter((tag) => !lower.has(tag.toLowerCase()))];
+        const tags = [...kept, ...allowed.filter((tag) => !lower.has(tag.toLowerCase()))];
         if (
           tags.length === (item.tags ?? []).length &&
           tags.every((tag, index) => tag === item.tags?.[index])
@@ -367,8 +383,7 @@ export function createToolHandler(deps: ToolDeps) {
         return { ...item, tags, updated };
       });
       if (changed) app.commit(next);
-      for (const id of ids) for (const tag of oneNote) app.tagNote(id, tag);
-      return { notes: ids.size, changed: changed || (oneNote.length ? ids.size : 0) };
+      return { notes: ids.size, changed };
     },
 
     delete_note: ({ noteId }) => {
@@ -777,8 +792,11 @@ export function createToolHandler(deps: ToolDeps) {
           ...(description?.trim() && { description: description.trim() }),
         },
       };
-      if (tags?.length) created.tags = parseTags(tags.join(","));
-      trustSource(created.id, source);
+      const cleanedTags = tags?.length
+        ? stripOneNoteSyncTags(parseTags(tags.join(",")), oneNoteGroupTags(notes()))
+        : [];
+      if (cleanedTags.length) created.tags = cleanedTags;
+      trustSource(created.id, source, created.interactive.meta.permissions);
       app.commit([created, ...notes()]);
       if (open) app.open(created.id, undefined, true);
       return { id: created.id, title: created.title, opened: open };
@@ -820,7 +838,15 @@ export function createToolHandler(deps: ToolDeps) {
             column: compiled.column,
           };
         }
-        trustSource(note.id, nextSource);
+      }
+      const nextPermissions =
+        permissions !== undefined
+          ? permissions.length
+            ? permissions
+            : undefined
+          : note.interactive!.meta.permissions;
+      if (nextSource !== current || permissions !== undefined) {
+        trustSource(note.id, nextSource, nextPermissions);
       }
       app.update(note.id, (item) => {
         const prev = item.interactive!;

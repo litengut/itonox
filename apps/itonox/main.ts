@@ -1,5 +1,5 @@
 import { app, BrowserWindow, ipcMain, shell, protocol, net } from "electron";
-import { assertAssetName, createLibrary } from "./library";
+import { assertAssetName, assertNoteId, createLibrary } from "./library";
 import type { ItonoxBridge } from "./bridge";
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync } from "node:fs";
@@ -155,7 +155,7 @@ ipcMain.handle(
       throw new Error("Assets can be at most 20 MB.");
     return queue(() =>
       library.writeAsset(
-        z.string().min(1).parse(noteId),
+        assertNoteId(z.string().min(1).parse(noteId)),
         assertAssetName(z.string().parse(name)),
         data,
       ),
@@ -165,7 +165,7 @@ ipcMain.handle(
 ipcMain.handle("interactive:remove-asset", (_, noteId: unknown, name: unknown) =>
   queue(() =>
     library.removeAsset(
-      z.string().min(1).parse(noteId),
+      assertNoteId(z.string().min(1).parse(noteId)),
       assertAssetName(z.string().parse(name)),
     ),
   ),
@@ -302,15 +302,28 @@ function open() {
   window.webContents.on("did-finish-load", () =>
     console.log("Itonox desktop window loaded."),
   );
-  void window
-    .loadURL(devOrigin ?? "itonox://app/index.html")
+  const startUrl = devOrigin ?? "itonox://app/index.html";
+  void (devOrigin ? window.webContents.session.clearCache() : Promise.resolve())
+    .then(() => window.loadURL(startUrl))
     .catch(console.error);
 }
 
 app.whenReady().then(() => {
   if (process.platform === "darwin") app.dock?.setIcon(appIcon);
   const dist = path.resolve(import.meta.dirname, "../renderer");
-  protocol.handle("itonox", (request) => {
+  const serveLocalFile = async (filePath: string) => {
+    const response = await net.fetch(pathToFileURL(filePath).href);
+    const headers = new Headers(response.headers);
+    // Allow the opaque-origin sandboxed iframe (`Origin: null`) to load
+    // `itonox://app/*` ES modules/styles and `itonox://node/*` assets.
+    headers.set("Access-Control-Allow-Origin", "*");
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
+  };
+  protocol.handle("itonox", async (request) => {
     const url = new URL(request.url);
     // itonox://node/<note id>/assets/<name>: an interactive note's asset.
     if (url.hostname === "node") {
@@ -321,7 +334,7 @@ app.whenReady().then(() => {
       if (!id || folder !== "assets" || !name || rest.length)
         return new Response(null, { status: 404 });
       try {
-        return net.fetch(pathToFileURL(library.assetPath(id, name)).href);
+        return await serveLocalFile(library.assetPath(id, name));
       } catch {
         return new Response(null, { status: 404 });
       }
@@ -329,7 +342,7 @@ app.whenReady().then(() => {
     const file = path.resolve(dist, "." + decodeURIComponent(url.pathname));
     if (url.hostname !== "app" || !file.startsWith(dist + path.sep))
       return new Response(null, { status: 404 });
-    return net.fetch(pathToFileURL(file).href);
+    return serveLocalFile(file);
   });
   open();
 });

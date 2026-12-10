@@ -89,6 +89,13 @@ describe("compileInteractive", () => {
     expect("error" in result && result.error).toContain(`can't import "react"`);
   });
 
+  it("rejects dynamic import()", async () => {
+    const result = await compile(
+      `export default () => { const load = () => import("node:fs"); return <div onClick={load} />; };`,
+    );
+    expect("error" in result && result.error).toContain("dynamic import()");
+  });
+
   it("requires a default export", async () => {
     const result = await compile(`const x = 1;`);
     expect("error" in result && result.error).toContain("default export");

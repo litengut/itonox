@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="color-scheme" content="dark light" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src itonox://app blob:; style-src itonox://app 'unsafe-inline'; img-src itonox: data: blob: https:; media-src itonox: data: blob:; font-src itonox://app data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';"
+    />
+    <title>Itonox Sandbox</title>
+    <style>
+      html,
+      body,
+      #root {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        background: transparent;
+        color: var(--surface-fg);
+        font-family: var(--font-sans);
+      }
+      body {
+        overflow: auto;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./src/interactive/sandbox.tsx"></script>
+  </body>
+</html>

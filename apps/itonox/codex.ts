@@ -79,18 +79,27 @@ export async function runCodexAssistant(
   const mcpServer = await startItonoxMcpServer(bridge.call);
 
   const tempImages: string[] = [];
+  const skippedPdfs: string[] = [];
   let child: ChildProcessWithoutNullStreams | null = null;
+  let rl: ReturnType<typeof createInterface> | null = null;
   let timeout: ReturnType<typeof setTimeout> | undefined;
+  let timedOut = false;
 
   const abort = () => {
     if (child && !child.killed) child.kill("SIGTERM");
   };
   signal.addEventListener("abort", abort);
-  timeout = setTimeout(abort, 300000);
+  timeout = setTimeout(() => {
+    timedOut = true;
+    abort();
+  }, 300000);
 
   try {
     for (const file of parsed.binaryAttachments) {
-      if (file.mediaType === "application/pdf") continue;
+      if (file.mediaType === "application/pdf") {
+        skippedPdfs.push(file.name);
+        continue;
+      }
       const ext = mimeExtension[file.mediaType] ?? ".png";
       const filePath = path.join(os.tmpdir(), `itonox-codex-${randomUUID()}${ext}`);
       await writeFile(filePath, Buffer.from(file.data, "base64"));
@@ -105,7 +114,10 @@ export async function runCodexAssistant(
       "--json",
       "--skip-git-repo-check",
       "--ignore-user-config",
-      "--dangerously-bypass-approvals-and-sandbox",
+      "-c",
+      'sandbox_mode="read-only"',
+      "-c",
+      'approval_policy="never"',
       "-m",
       model,
       ...(parsed.reasoning
@@ -132,6 +144,7 @@ export async function runCodexAssistant(
       env: augmentedEnv(),
       stdio: ["pipe", "pipe", "pipe"],
     });
+    child.stdin.on("error", () => {});
 
     const stderrChunks: string[] = [];
     child.stderr.on("data", (chunk) => {
@@ -150,7 +163,7 @@ export async function runCodexAssistant(
     let usage: AgentEvent["usage"];
     let turnError: string | undefined;
 
-    const rl = createInterface({ input: child.stdout });
+    rl = createInterface({ input: child.stdout });
     rl.on("line", (line) => {
       if (!line.trim()) return;
       let event: CodexEvent;
@@ -258,7 +271,10 @@ export async function runCodexAssistant(
       }
     });
 
-    child.stdin.end(parsed.promptText);
+    const promptText = skippedPdfs.length
+      ? `${parsed.promptText}\n\nNote: PDF attachments (${skippedPdfs.join(", ")}) could not be sent to Codex. Let the user know if you need their contents.`
+      : parsed.promptText;
+    child.stdin.end(promptText);
 
     const exitCode = await new Promise<number | null>((resolve, reject) => {
       child!.once("error", (err) => {
@@ -275,6 +291,7 @@ export async function runCodexAssistant(
     });
 
     if (signal.aborted) throw new Error("Request stopped.");
+    if (timedOut) throw new Error("Codex timed out after 5 minutes.");
     if (turnError) throw new Error(turnError);
     if (exitCode !== 0 && !text) {
       const detail = stderrChunks.join("").trim();
@@ -291,6 +308,7 @@ export async function runCodexAssistant(
   } finally {
     clearTimeout(timeout);
     signal.removeEventListener("abort", abort);
+    rl?.close();
     if (child && !child.killed) {
       child.kill("SIGTERM");
     }

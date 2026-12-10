@@ -106,7 +106,7 @@ export const interactiveStarter = `export default function Component() {
   return (
     <div class="flex flex-col items-start gap-3 p-6">
       <p class="text-sm text-fg-muted">
-        Ask Claude to turn this note into a view, a tool, or a simulation.
+        Ask the assistant to turn this note into a view, a tool, or a simulation.
       </p>
       <Kit.Button variant="secondary" onClick={() => setCount(count() + 1)}>
         Clicked {count()} times

@@ -2,28 +2,16 @@
 import { CaptureUpdateAction, getCommonBounds } from "@excalidraw/element";
 import { restoreElements } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
-import { Dynamic, render } from "@solidjs/web";
+import { render } from "@solidjs/web";
 import { Blocks, ExternalLink, Loader, RotateCw, ShieldAlert } from "lucide";
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  Errored,
-  For,
-  onSettled,
-  Show,
-} from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import type { CompileResult } from "../../interactive/compile";
 import { AppContext, useApp } from "../app/context";
 import type { AppStore } from "../app/types";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
-import {
-  buildNote,
-  clearRuntimeError,
-  readDiagnostics,
-  reportRuntimeError,
-  type Build,
-} from "./runtime";
+import { SandboxFrame } from "./SandboxFrame";
+import { compileSource, readDiagnostics } from "./runtime";
 import { isTrusted } from "./trust";
 
 export const interactiveEmbedPrefix = "itonox://interactive/";
@@ -43,12 +31,7 @@ export function parseInteractiveEmbedLink(link: string | null | undefined) {
   }
 }
 
-type Mounted = Extract<Build, { component: unknown }>;
-
-function Mount(props: { build: Mounted }) {
-  onSettled(() => clearRuntimeError(props.build.noteId));
-  return <Dynamic component={props.build.component} />;
-}
+type Compiled = Extract<CompileResult, { code: string }> & { key: number };
 
 function InteractiveEmbed(props: { noteId: string }) {
   const app = useApp();
@@ -56,9 +39,12 @@ function InteractiveEmbed(props: { noteId: string }) {
   const note = () => app.notesById().get(id);
   const exists = () => note()?.kind === "interactive";
   const source = createMemo(() => note()?.interactive?.source ?? "");
-  const trusted = createMemo(() => isTrusted(id, source()));
+  const permissions = createMemo(() => note()?.interactive?.meta.permissions);
+  const trusted = createMemo(() => isTrusted(id, source(), permissions()));
   const [reload, setReload] = createSignal(0);
-  const [build, setBuild] = createSignal<Build | null>(null);
+  const [compiled, setCompiled] = createSignal<
+    Compiled | { error: string; line?: number; column?: number } | null
+  >(null);
   const [building, setBuilding] = createSignal(false);
   const diagnostics = () => readDiagnostics(id);
 
@@ -73,31 +59,33 @@ function InteractiveEmbed(props: { noteId: string }) {
     ({ exists, source, trusted }) => {
       const mine = ++token;
       if (!exists || !trusted) {
-        setBuild(null);
+        setCompiled(null);
         return;
       }
       setBuilding(true);
-      buildNote(app, id, source)
+      compileSource(id, source)
         .then(
-          (next) => mine === token && setBuild(next),
-          (error) => mine === token && setBuild({ error: String(error) }),
+          (next) =>
+            mine === token &&
+            setCompiled("code" in next ? { ...next, key: mine } : next),
+          (error) => mine === token && setCompiled({ error: String(error) }),
         )
         .finally(() => mine === token && setBuilding(false));
     },
   );
 
-  const mounted = () => {
-    const current = build();
-    return current && "component" in current ? [current] : [];
+  const ready = () => {
+    const current = compiled();
+    return current && "code" in current ? [current] : [];
   };
   const compileError = () => {
-    const current = build();
+    const current = compiled();
     return current && "error" in current ? current : null;
   };
 
-  function openNote(openClaude = false) {
+  function openNote(openAssistant = false) {
     app.open(id, undefined, true);
-    if (openClaude) app.setShowClaude(true);
+    if (openAssistant) app.setShowClaude(true);
   }
 
   return (
@@ -172,7 +160,7 @@ function InteractiveEmbed(props: { noteId: string }) {
             )}
           </Show>
 
-          <Show when={diagnostics().runtimeError && mounted().length}>
+          <Show when={diagnostics().runtimeError && ready().length}>
             <div class="interactive-runtime-error" role="alert">
               <Icon icon={ShieldAlert} size={13} class="flex-none text-danger" />
               <span class="min-w-0 flex-1 truncate">
@@ -184,51 +172,15 @@ function InteractiveEmbed(props: { noteId: string }) {
             </div>
           </Show>
 
-          <For each={mounted()}>
+          <For each={ready()}>
             {(current) => (
-              <>
-                <style>{current.css}</style>
-                <Errored
-                  fallback={(error, reset) => {
-                    const message = () => {
-                      const value = error();
-                      return value instanceof Error
-                        ? `${value.name}: ${value.message}`
-                        : String(value);
-                    };
-                    queueMicrotask(() => reportRuntimeError(id, error()));
-                    return (
-                      <div class="interactive-embed-empty">
-                        <Icon icon={ShieldAlert} size={16} class="text-danger" />
-                        <span class="line-clamp-3 font-mono text-[11px]">
-                          {readDiagnostics(id).runtimeError ?? message()}
-                        </span>
-                        <div class="flex gap-1.5">
-                          <Button
-                            variant="primary"
-                            size="xs"
-                            onClick={() => openNote(true)}
-                          >
-                            Open &amp; fix
-                          </Button>
-                          <Button
-                            variant="secondary"
-                            size="xs"
-                            onClick={() => {
-                              reset();
-                              setReload((value) => value + 1);
-                            }}
-                          >
-                            Reload
-                          </Button>
-                        </div>
-                      </div>
-                    );
-                  }}
-                >
-                  <Mount build={current} />
-                </Errored>
-              </>
+              <SandboxFrame
+                app={app}
+                noteId={id}
+                code={current.code}
+                css={current.css}
+                title={note()?.title}
+              />
             )}
           </For>
         </Show>

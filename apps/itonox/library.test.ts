@@ -175,4 +175,25 @@ describe("createLibrary interactive note folder storage", () => {
     expect(await library.load()).toEqual([]);
     await expect(fs.stat(dir)).rejects.toThrow();
   });
+
+  it("rejects dot and parent-directory note IDs for assets and deletions", async () => {
+    const userData = await makeTempDir();
+    const library = createLibrary(userData);
+    const note = makeNote("safe-note");
+    await library.save([note]);
+
+    for (const badId of [".", "..", ".hidden"]) {
+      expect(() => library.assetPath(badId, "logo.svg")).toThrow();
+      await expect(
+        library.writeAsset(badId, "logo.svg", new TextEncoder().encode("x")),
+      ).rejects.toThrow();
+      await expect(library.removeAsset(badId, "logo.svg")).rejects.toThrow();
+      await expect(
+        library.saveChanges({ upserts: [], removed: [badId] }),
+      ).rejects.toThrow();
+    }
+
+    // Existing notes must remain untouched.
+    expect(await library.load()).toEqual([note]);
+  });
 });
