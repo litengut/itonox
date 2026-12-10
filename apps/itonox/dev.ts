@@ -85,7 +85,7 @@ async function rebuild() {
     ITONOX_DEV_URL: server.resolvedUrls?.local[0],
   };
   delete env.ELECTRON_RUN_AS_NODE;
-  console.log("Launching Itonox development window.");
+  console.log("Launching Nox development window.");
   const child = spawn(executable, [`${desktop}/main.js`], {
     cwd: root,
     env,

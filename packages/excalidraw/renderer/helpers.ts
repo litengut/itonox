@@ -29,6 +29,20 @@ export const getNormalizedCanvasDimensions = (
   return [canvas.width / scale, canvas.height / scale];
 };
 
+/**
+ * When on, the on-screen canvas leaves a white scene background unpainted in
+ * the dark theme instead of painting its near-black inversion, so the host
+ * page can show its own color behind the canvas. Exports still paint it.
+ */
+let transparentDarkBackground = false;
+
+export const setTransparentDarkBackground = (value: boolean) => {
+  transparentDarkBackground = value;
+};
+
+const isWhite = (color: string) =>
+  /^(#fff|#ffffff|white)$/i.test(color.trim());
+
 export const bootstrapCanvas = ({
   canvas,
   scale,
@@ -52,7 +66,15 @@ export const bootstrapCanvas = ({
   context.scale(scale, scale);
 
   // Paint background
-  if (typeof viewBackgroundColor === "string") {
+  if (
+    transparentDarkBackground &&
+    theme === THEME.DARK &&
+    !isExporting &&
+    typeof viewBackgroundColor === "string" &&
+    isWhite(viewBackgroundColor)
+  ) {
+    context.clearRect(0, 0, normalizedWidth, normalizedHeight);
+  } else if (typeof viewBackgroundColor === "string") {
     const hasTransparence =
       viewBackgroundColor === "transparent" ||
       viewBackgroundColor.length === 5 || // #RGBA

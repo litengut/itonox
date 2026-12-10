@@ -8,24 +8,26 @@
       content="default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; worker-src 'self' blob:; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' data: blob:"
     />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
-    <title>Itonox</title>
+    <title>Nox</title>
     <!-- First paint: the last space's gradient (see public/boot.js), until
          the app's styles load. Mirrors .window-tint in src/styles/zen.css. -->
     <style>
       html {
-        --space-h: 70;
-        --space-c: 0.06;
+        --space-h: 275;
+        --space-c: 0.09;
+        --space-h2: 300;
+        --space-h3: 285;
         background:
-          radial-gradient(120% 90% at 0% 0%, oklch(0.93 calc(var(--space-c) * 0.6) calc(var(--space-h) - 30)) 0%, transparent 60%),
+          radial-gradient(120% 90% at 0% 0%, oklch(0.93 calc(var(--space-c) * 0.6) var(--space-h3)) 0%, transparent 60%),
           radial-gradient(90% 120% at 100% 100%, oklch(0.9 calc(var(--space-c) * 1.1) var(--space-h)) 0%, transparent 65%),
-          linear-gradient(160deg, oklch(0.9 calc(var(--space-c) * 1.1) var(--space-h)), oklch(0.85 calc(var(--space-c) * 1.4) calc(var(--space-h) + 28)));
+          linear-gradient(160deg, oklch(0.9 calc(var(--space-c) * 1.1) var(--space-h)), oklch(0.85 calc(var(--space-c) * 1.4) var(--space-h2)));
         min-height: 100%;
       }
       html.dark {
         background:
-          radial-gradient(120% 90% at 0% 0%, oklch(0.36 calc(var(--space-c) * 0.7) calc(var(--space-h) - 24)) 0%, transparent 60%),
+          radial-gradient(120% 90% at 0% 0%, oklch(0.36 calc(var(--space-c) * 0.7) var(--space-h3)) 0%, transparent 60%),
           radial-gradient(90% 120% at 100% 100%, oklch(0.3 calc(var(--space-c) * 0.9) var(--space-h)) 0%, transparent 65%),
-          linear-gradient(160deg, oklch(0.3 calc(var(--space-c) * 0.9) var(--space-h)), oklch(0.22 calc(var(--space-c) * 0.8) calc(var(--space-h) + 30)));
+          linear-gradient(160deg, oklch(0.3 calc(var(--space-c) * 0.9) var(--space-h)), oklch(0.22 calc(var(--space-c) * 0.8) var(--space-h2)));
       }
     </style>
     <script src="./boot.js"></script>

@@ -19,6 +19,9 @@ export const oneNoteQuery: SavedQuery = {
 
 /** Space colors. `h` and `c` are the OKLCH hue and chroma of the window tint. */
 export const spaceThemes = {
+  // Hues from the app icon: indigo sky, violet clouds. Night sets its own
+  // gradient stops; the default shift of 30° down from the base lands on cyan.
+  night: { label: "Nox", h: 275, c: 0.09, h2: 300, h3: 285 },
   sand: { label: "Sand", h: 70, c: 0.06 },
   dune: { label: "Dune", h: 45, c: 0.08 },
   rose: { label: "Rose", h: 10, c: 0.07 },
@@ -54,6 +57,15 @@ export type SpaceCustomTheme = {
 };
 
 export const defaultGrain = 10 / 16;
+
+/** Theme-editor target id for the Library drawer, which has its own theme. */
+export const libraryThemeId = "library";
+
+/** The Library drawer's theme until one is picked: Nox. */
+export function defaultLibraryTint(): SpaceCustomTheme {
+  const { h, c, h2, h3 } = spaceThemes.night;
+  return { h, c, h2, h3 };
+}
 
 /** Generate a fresh, harmonious 2-stop Zen-style random gradient theme. */
 export function randomSpaceTheme(): SpaceCustomTheme {
@@ -122,7 +134,7 @@ export const spacesKey = "itonox-spaces";
 
 export function newSpace(
   name: string,
-  theme: SpaceTheme = "sand",
+  theme: SpaceTheme = "night",
   icon: SpaceIcon = "Sparkles",
   customTheme?: SpaceCustomTheme,
 ): Space {
@@ -220,7 +232,7 @@ export function loadSpaces(raw: string | null): SpacesState {
           id: entry.id,
           name: typeof entry.name === "string" && entry.name.trim() ? entry.name : "Space",
           icon: spaceIcons.includes(entry.icon) ? entry.icon : "Sparkles",
-          theme: entry.theme in spaceThemes ? entry.theme : "sand",
+          theme: entry.theme in spaceThemes ? entry.theme : "night",
           ...(appearance ? { appearance } : {}),
           ...(customTheme ? { customTheme } : {}),
           tabs: [...new Set(strings(entry.tabs))],

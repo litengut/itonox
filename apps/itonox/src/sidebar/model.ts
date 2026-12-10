@@ -22,7 +22,7 @@ import type { IconNode } from "../ui/Icon";
 import type { OneNoteSectionTarget } from "../../onenote/types";
 import { oneNoteLevels } from "../../onenote/tags";
 import { levelTarget, type OneNoteOpenTarget } from "../../onenote/links";
-import type { Note } from "../notes";
+import { noteCreationDate, type Note } from "../notes";
 import { isCreatedTag, normalizeTag, parseTagQuery } from "../tagQuery";
 import { isTimeTag } from "../timeTags";
 import {
@@ -156,7 +156,26 @@ export function queryTree(
     facets,
   );
   const tree = mergeTrees(mapTree(declared.tree, ({ item }) => item), inferred);
-  return { results, tree };
+  return { results, tree: oneNoteOldestFirst(tree) };
+}
+
+/**
+ * OneNote pages are listed oldest first, like in OneNote itself. Only levels
+ * holding nothing but OneNote pages are reordered; ties keep their order.
+ */
+function oneNoteOldestFirst(tree: TagTree<Note>): TagTree<Note> {
+  const order = (items: Note[]) =>
+    items.length > 1 && items.every((item) => item.oneNote)
+      ? [...items].sort((a, b) =>
+          noteCreationDate(a).localeCompare(noteCreationDate(b)),
+        )
+      : items;
+  const node = (n: TagTreeNode<Note>): TagTreeNode<Note> => ({
+    ...n,
+    children: n.children.map(node),
+    items: order(n.items),
+  });
+  return { children: tree.children.map(node), items: order(tree.items) };
 }
 
 function mapTree<A, B>(tree: TagTree<A>, map: (item: A) => B): TagTree<B> {

@@ -44,6 +44,31 @@ function branchTags(
 }
 
 describe("queryTree", () => {
+  it("lists OneNote pages oldest first", () => {
+    const page = (id: string, creationDate: string): Note => ({
+      ...note(id, ["onenote"]),
+      creationDate,
+      oneNote: {
+        siteUrl: "",
+        notebookId: "",
+        notebookName: "",
+        sectionPath: "",
+        sectionName: "",
+        groupPath: [],
+        pageId: id,
+        revision: "",
+        baselineText: {},
+      },
+    });
+    const notes = [
+      page("new", "2026-12-01"),
+      page("old", "2025-01-01"),
+      page("mid", "2026-03-01"),
+    ];
+    const { tree } = queryTree(index(notes), "onenote");
+    expect(tree.items.map((item) => item.id)).toEqual(["old", "mid", "new"]);
+  });
+
   it("never turns automatic date and time tags into folders", () => {
     const notes = [
       note("a", ["onenote", "school", "math"]),

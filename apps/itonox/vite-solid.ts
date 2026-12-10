@@ -2,7 +2,7 @@ import { transformAsync } from "@babel/core";
 import type { Plugin, Rollup } from "vite";
 
 /**
- * Compiles Itonox's Solid 2 components with Solid's Babel compiler.
+ * Compiles Nox's Solid 2 components with Solid's Babel compiler.
  *
  * The official `@solidjs/vite-plugin` needs Vite 8, and the Excalidraw
  * packages still build with this repo's Vite. So this small plugin only

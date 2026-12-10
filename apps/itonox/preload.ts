@@ -16,6 +16,7 @@ const bridge: ItonoxBridge = {
   configureGit: (settings) => ipcRenderer.invoke("git:configure", settings),
   syncGit: () => ipcRenderer.invoke("git:sync"),
   gitStatus: () => ipcRenderer.invoke("git:status"),
+  gitLog: (options) => ipcRenderer.invoke("git:log", options),
   testGit: (settings) => ipcRenderer.invoke("git:test", settings),
   autoCommitGit: () => ipcRenderer.invoke("git:auto-commit"),
   libraryFolder: () => ipcRenderer.invoke("library:location"),

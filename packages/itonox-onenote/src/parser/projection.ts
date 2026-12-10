@@ -120,7 +120,7 @@ interface Element {
   visual?: (width: number) => Fragment;
   textIds?: string[];
   bitmap?: { mimeType: string; dataURL: string };
-  /** Itonox drawing key from the image's `itonox:<key>` source path. */
+  /** Nox drawing key from the image's `itonox:<key>` source path. */
   itonoxKey?: string;
   fragment?: Fragment;
   warning?: string;
@@ -729,7 +729,7 @@ function projectPage(
             );
           position.width ??= dimension(object, 0x140034cd);
           position.height ??= dimension(object, 0x140034ce);
-          // Itonox writes `itonox:<drawing key>` as the picture's source path.
+          // Nox writes `itonox:<drawing key>` as the picture's source path.
           const source = string(object, 0x1c001d9d);
           const itonoxKey = source?.startsWith("itonox:")
             ? source.slice("itonox:".length)

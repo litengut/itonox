@@ -172,8 +172,15 @@ export function transitionSpaceTint(tint: Tint, durationMs = 240) {
 }
 
 export function themeTint(theme: SpaceTheme): Tint {
-  const { h, c } = spaceThemes[theme];
-  return { h, c };
+  // Spell out all three gradient hues, including the ones derived from the
+  // base, so the theme editor shows a draggable stop for each hue on screen.
+  const preset: Tint = spaceThemes[theme];
+  return {
+    h: preset.h,
+    c: preset.c,
+    h2: preset.h2 ?? (preset.h + 28) % 360,
+    h3: preset.h3 ?? (preset.h + 330) % 360,
+  };
 }
 
 export function spaceTint(space: Pick<Space, "theme" | "customTheme">): Tint {

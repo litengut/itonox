@@ -112,7 +112,7 @@ const server = Bun.serve({
     try {
       if (drawing) {
         if (!local || request.headers.has("origin") || request.headers.has("sec-fetch-site")) {
-          return json({ error: "Export drawings from the Itonox desktop app on this Mac." }, 403);
+          return json({ error: "Export drawings from the Nox desktop app on this Mac." }, 403);
         }
         if (request.headers.get("content-type") !== "image/png") {
           return json({ error: "The drawing must be a PNG image." }, 415);

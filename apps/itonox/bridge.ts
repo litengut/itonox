@@ -23,6 +23,15 @@ export type GitStatus = GitSettings & {
   /** Ids of those notes. */
   pendingIds: string[];
 };
+export type GitLogEntry = {
+  hash: string;
+  /** Commit time, ms since epoch. */
+  at: number;
+  author: string;
+  subject: string;
+  /** Whether the remote already has this commit. */
+  synced: boolean;
+};
 export type GitTestResult = { branchExists: boolean; message: string };
 export type LibraryFolderChange =
   | { canceled: true }
@@ -87,6 +96,8 @@ export interface ItonoxBridge {
   gitSettings: () => Promise<GitSettings>;
   configureGit: (settings: GitSettings) => Promise<GitSettings>;
   gitStatus: () => Promise<GitStatus>;
+  /** Recent commits, of one note when `noteId` is given. */
+  gitLog: (options?: { noteId?: string; limit?: number }) => Promise<GitLogEntry[]>;
   /** Checks that the remote is reachable and whether the branch exists. */
   testGit: (settings: GitRemote) => Promise<GitTestResult>;
   /** Commits changed notes locally when automatic commits are on. */

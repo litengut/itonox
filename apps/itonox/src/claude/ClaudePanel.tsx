@@ -221,7 +221,7 @@ function activityLabel(steps: AgentStep[], elapsedMs?: number) {
   const actions = steps.filter((step) => step.kind !== "reasoning").length;
   const parts = [
     actions
-      ? `Used Itonox (${actions} action${actions === 1 ? "" : "s"})`
+      ? `Used Nox (${actions} action${actions === 1 ? "" : "s"})`
       : "Thought",
   ];
   if (elapsedMs !== undefined) parts.push(formatDuration(elapsedMs));

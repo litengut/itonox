@@ -309,7 +309,7 @@ describe("apps/itonox/onenote/sync", () => {
         png("a", "el-a", 6),
         // ...later pushes after a hash of its element ids.
         png("b", `el-${hashIds(["b"])}`, 196),
-        // A PNG not uploaded by Itonox stays an image.
+        // A PNG not uploaded by Nox stays an image.
         {
           ...png("c", "", 400),
           customData: { oneNote: { pageId, objectId: "obj-c" } },

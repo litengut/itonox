@@ -122,11 +122,15 @@ import {
   spaceIcons,
   spaceTabIds,
   spaceThemeNames,
+  defaultLibraryTint,
+  libraryThemeId,
+  parseCustomTheme,
   spacesKey,
   togglePinInSpace,
   updateSpace,
   type Space,
   type SpacesState,
+  type SpaceCustomTheme,
 } from "./spaces";
 import type {
   ActiveScene,
@@ -149,7 +153,7 @@ const historyLimit = 50;
 const libraryChatKey = "claudeLibraryChat";
 
 export function createAppStore(): AppStore {
-  const appTitle = appBranch ? `Itonox (${appBranch})` : "Itonox";
+  const appTitle = appBranch ? `Nox (${appBranch})` : "Nox";
 
   // ------------------------------------------------------------- appearance
   const [globalAppearance, setGlobalAppearance] = createSignal<Appearance>(
@@ -332,6 +336,14 @@ export function createAppStore(): AppStore {
     const next = !canvasThemeFlipped();
     setCanvasThemeFlipped(next);
     writePreference("canvasThemeFlipped", next);
+  };
+  // The Library drawer has its own theme, separate from every space's.
+  const [libraryTint, setLibraryTintSignal] = createSignal<SpaceCustomTheme>(
+    parseCustomTheme(readPreference<unknown>("libraryTheme")) ?? defaultLibraryTint(),
+  );
+  const setLibraryTint = (tint: SpaceCustomTheme) => {
+    setLibraryTintSignal(tint);
+    writePreference("libraryTheme", tint);
   };
   const setAppearance = (value: Appearance) => {
     setGlobalAppearance(value);
@@ -2421,6 +2433,8 @@ export function createAppStore(): AppStore {
     setAppearance,
     canvasAppearance,
     toggleCanvasTheme,
+    libraryTint,
+    setLibraryTint,
     appTitle,
     branch: appBranch,
 
@@ -2454,7 +2468,7 @@ export function createAppStore(): AppStore {
     editingThemeSpaceId,
     openThemeEditor: (spaceId?: string) => {
       const target = spaceId ?? activeSpace().id;
-      if (target !== activeSpace().id) switchSpace(target);
+      if (target !== libraryThemeId && target !== activeSpace().id) switchSpace(target);
       setEditingThemeSpaceId(target);
     },
     closeThemeEditor: () => setEditingThemeSpaceId(null),
@@ -2642,8 +2656,23 @@ export function createAppStore(): AppStore {
       window.itonox.loadTags(),
     ])
       .then(([items, savedSpaces, savedTags]) => {
+        let movedToNox = false;
         if (savedSpaces !== null) {
-          const nextSpaces = loadSpaces(savedSpaces);
+          let nextSpaces = loadSpaces(savedSpaces);
+          // Once: Nox replaced Sand as the default theme, so move spaces still
+          // on untouched Sand over to it.
+          if (readPreference<boolean>("noxThemeDefault") !== true) {
+            writePreference("noxThemeDefault", true);
+            if (nextSpaces.spaces.some((s) => s.theme === "sand" && !s.customTheme)) {
+              movedToNox = true;
+              nextSpaces = {
+                ...nextSpaces,
+                spaces: nextSpaces.spaces.map((s) =>
+                  s.theme === "sand" && !s.customTheme ? { ...s, theme: "night" } : s,
+                ),
+              };
+            }
+          }
           spacesNow = nextSpaces;
           setSpacesSignal(nextSpaces);
         }
@@ -2655,7 +2684,7 @@ export function createAppStore(): AppStore {
         // Drop ids of notes deleted while the app was closed (e.g. by a pull).
         pruneMissingNotes(items);
         // Write default spaces/tags when the library has none yet.
-        if (savedSpaces === null) {
+        if (savedSpaces === null || movedToNox) {
           clearTimeout(spacesTimer);
           spacesTimer = undefined;
           void persistSpaces();

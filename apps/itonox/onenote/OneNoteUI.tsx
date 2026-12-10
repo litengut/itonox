@@ -39,6 +39,7 @@ import {
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { useApp } from "../src/app/context";
 import type { Appearance, SidebarCollapsedStyle } from "../src/app/types";
+import type { GitLogEntry } from "../bridge";
 import type { Note } from "../src/notes";
 import { TagSettings } from "../src/tags/TagSettings";
 import { Button } from "../src/ui/Button";
@@ -457,6 +458,34 @@ export function OneNoteSyncFooter() {
     return `${gitUnsynced() ? "Unsynced changes · " : ""}${subject} · Git ${status.branch} · ${gitLastSync()}`;
   };
   const busy = () => (mode() === "git" ? app.syncing() : !!busyLabel());
+
+  // Git history for the popover: the open note's commits, or the library's.
+  const [gitLog, setGitLog] = createSignal<GitLogEntry[]>([]);
+  const [gitLogLoading, setGitLogLoading] = createSignal(false);
+  let gitLogRequest = 0;
+  createEffect(
+    () =>
+      logOpen() && mode() === "git"
+        ? `${app.activeNote()?.id ?? ""}|${git()?.lastSyncedAt ?? ""}|${git()?.pending ?? ""}|${app.syncing()}`
+        : null,
+    (key) => {
+      if (key === null) return;
+      const request = ++gitLogRequest;
+      const noteId = app.activeNote()?.id;
+      setGitLogLoading(true);
+      void window.itonox
+        .gitLog({ noteId, limit: 40 })
+        .then((entries) => {
+          if (request === gitLogRequest) setGitLog(entries);
+        })
+        .catch(() => {
+          if (request === gitLogRequest) setGitLog([]);
+        })
+        .finally(() => {
+          if (request === gitLogRequest) setGitLogLoading(false);
+        });
+    },
+  );
   const unsynced = () => (mode() === "git" ? gitUnsynced() : hasUnsynced());
 
   const label = () => {
@@ -614,7 +643,10 @@ export function OneNoteSyncFooter() {
               <span class="m-0 text-[11px] text-fg-muted">{formatLastSync(state()?.lastSyncedAt, now())}</span>
             </Button>
           </div>
-          <div class="max-h-[220px] overflow-y-auto p-1.5">
+          <Show
+            when={mode() === "git"}
+            fallback={
+              <div class="max-h-[220px] overflow-y-auto p-1.5">
             <Show when={busyLabel()}>
               <div class="mb-1 flex items-center gap-2 rounded-sm bg-field px-2 py-1.5 text-[11.5px] text-fg-muted">
                 <Icon icon={RefreshCw} size={11} class={spin} />
@@ -655,7 +687,58 @@ export function OneNoteSyncFooter() {
                 </For>
               </ul>
             </Show>
-          </div>
+              </div>
+            }
+          >
+            <div class="max-h-[260px] overflow-y-auto p-1.5">
+              <div class="flex items-center justify-between px-1.5 pb-1 text-[11px] font-medium text-fg-muted">
+                <span>{app.activeNote() ? "History of this note" : "Library history"}</span>
+                <Show when={gitLogLoading()}>
+                  <Icon icon={RefreshCw} size={10} class={spin} />
+                </Show>
+              </div>
+              <Show
+                when={gitLog().length > 0}
+                fallback={
+                  <p class="m-0 px-2 py-3.5 text-center text-xs text-fg-muted">
+                    {gitLogLoading()
+                      ? "Loading history…"
+                      : git()?.autoCommit || git()?.remote
+                        ? "No commits yet. Edits are committed shortly after you stop typing."
+                        : "No Git history. Turn on automatic commits in Git sync settings."}
+                  </p>
+                }
+              >
+                <ul class="flex flex-col gap-0.5">
+                  <For each={gitLog()} keyed={(entry) => entry.hash}>
+                    {(entry) => (
+                      <li
+                        class="flex gap-2 rounded-sm px-1.5 py-[5px] text-[11.5px] leading-[1.35] hover:bg-hover"
+                        title={`${entry().hash.slice(0, 7)} · ${entry().author} · ${fullTime(entry().at)}`}
+                      >
+                        <span
+                          class={cn(
+                            "mt-[5px] size-1.5 flex-none rounded-full",
+                            entry().synced || !git()?.remote ? "bg-fg-muted/50" : "bg-warning",
+                          )}
+                          aria-hidden="true"
+                        />
+                        <div class="min-w-0">
+                          <p class="wrap-anywhere">{entry().subject}</p>
+                          <span class="m-0 text-[11px] text-fg-muted">
+                            {relativeTime(entry().at, now())}
+                            <Show when={git()?.remote && !entry().synced}>
+                              <span class="text-warning"> · not pushed</span>
+                            </Show>
+                          </span>
+                        </div>
+                      </li>
+                    )}
+                  </For>
+                </ul>
+              </Show>
+            </div>
+          </Show>
         </PopoverContent>
       </Popover>
       <Button

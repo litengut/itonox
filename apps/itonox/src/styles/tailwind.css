@@ -12,7 +12,7 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Zen design language for Itonox.
+ * Zen design language for Nox.
  *
  * The window is a grainy ("sandy") gradient tinted by the active space. The
  * sidebar floats directly on it without a panel of its own, and the content
@@ -127,11 +127,11 @@
    * tint. See sidebar/tint.ts.
    */
   :root {
-    --space-h: 70;
-    --space-c: 0.06;
-    --space-h2: calc(var(--space-h) + 28);
+    --space-h: 275;
+    --space-c: 0.09;
+    --space-h2: 300;
     --space-c2: var(--space-c);
-    --space-h3: calc(var(--space-h) - 30);
+    --space-h3: 285;
     --space-c3: var(--space-c);
     --space-l: 0;
     --win-angle: 160deg;

@@ -1,75 +1,91 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <!-- Itonox: ito (ink) + nox (night) — a drop of ink falling through the night. -->
+  <!-- Nox: the word "NOX" in Excalifont, its O a full moon, over a night sky. -->
   <defs>
-    <linearGradient id="sky" x1="0" y1="0" x2="0.4" y2="1">
-      <stop offset="0" stop-color="#26306e"/>
-      <stop offset="0.6" stop-color="#121640"/>
-      <stop offset="1" stop-color="#080a1f"/>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#14163f"/>
+      <stop offset="0.6" stop-color="#1a1b52"/>
+      <stop offset="1" stop-color="#231f63"/>
     </linearGradient>
-    <radialGradient id="halo" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0.45" stop-color="#9aa8ff" stop-opacity="0.6"/>
-      <stop offset="1" stop-color="#7d8ce0" stop-opacity="0"/>
+    <radialGradient id="skyGlow" cx="0.62" cy="0.12" r="0.55">
+      <stop offset="0" stop-color="#3b46a8" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="#3b46a8" stop-opacity="0"/>
     </radialGradient>
-    <radialGradient id="ink" cx="0.62" cy="0.38" r="0.8">
-      <stop offset="0" stop-color="#151935"/>
-      <stop offset="0.45" stop-color="#05060f"/>
-      <stop offset="1" stop-color="#000000"/>
+    <linearGradient id="cloudBack" gradientUnits="userSpaceOnUse" x1="600" y1="520" x2="924" y2="924">
+      <stop offset="0" stop-color="#4a52b8"/>
+      <stop offset="1" stop-color="#6a45b0"/>
+    </linearGradient>
+    <linearGradient id="cloudFront" gradientUnits="userSpaceOnUse" x1="100" y1="660" x2="924" y2="924">
+      <stop offset="0" stop-color="#5a62cc"/>
+      <stop offset="1" stop-color="#7b4fbf"/>
+    </linearGradient>
+    <linearGradient id="moonFill" gradientUnits="userSpaceOnUse" x1="380.1" y1="362.5" x2="576.1" y2="607.5">
+      <stop offset="0" stop-color="#fffaf0"/>
+      <stop offset="1" stop-color="#f0d9a4"/>
+    </linearGradient>
+    <radialGradient id="oGlow" gradientUnits="userSpaceOnUse" cx="502.6" cy="485.0" r="208.2">
+      <stop offset="0.55" stop-color="#b7c0ff" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#9aa6ff" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="rim" x1="1" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#eef1ff" stop-opacity="1"/>
-      <stop offset="0.5" stop-color="#a9b5f8" stop-opacity="0.6"/>
-      <stop offset="1" stop-color="#8b98e6" stop-opacity="0.2"/>
-    </linearGradient>
-    <linearGradient id="moon" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#fff8e4"/>
-      <stop offset="1" stop-color="#ecd9a8"/>
-    </linearGradient>
-    <mask id="crescent">
-      <circle cx="728" cy="296" r="78" fill="#fff"/>
-      <circle cx="694" cy="268" r="68" fill="#000"/>
-    </mask>
-    <clipPath id="tile">
-      <rect x="100" y="100" width="824" height="824" rx="186"/>
-    </clipPath>
-    <filter id="blur" x="-50%" y="-50%" width="200%" height="200%">
-      <feGaussianBlur stdDeviation="16"/>
+    <filter id="tileShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="14"/><feOffset dy="10"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.35"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
     </filter>
+    <clipPath id="tile"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath>
   </defs>
 
+  <!-- night sky -->
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#sky)" filter="url(#tileShadow)"/>
+
   <g clip-path="url(#tile)">
-    <!-- night sky -->
-    <rect x="100" y="100" width="824" height="824" fill="url(#sky)"/>
+    <rect x="100" y="100" width="824" height="824" fill="url(#skyGlow)"/>
 
     <!-- stars -->
-    <g fill="#f3ead0">
-      <path d="M262 238 l8 22 l22 8 l-22 8 l-8 22 l-8 -22 l-22 -8 l22 -8 Z"/>
-      <path d="M802 560 l6 16 l16 6 l-16 6 l-6 16 l-6 -16 l-16 -6 l16 -6 Z"/>
-      <circle cx="388" cy="178" r="5"/>
-      <circle cx="180" cy="452" r="4"/>
-      <circle cx="846" cy="412" r="5"/>
-      <circle cx="210" cy="760" r="4"/>
-      <circle cx="790" cy="800" r="4" opacity="0.7"/>
-      <circle cx="604" cy="214" r="4"/>
-      <circle cx="560" cy="150" r="3" opacity="0.7"/>
+    <g fill="#dfe3ff">
+      <circle cx="212" cy="214" r="4.5" opacity="0.9"/>
+      <circle cx="430" cy="178" r="3.5" opacity="0.7"/>
+      <circle cx="846" cy="420" r="4" opacity="0.8"/>
+      <circle cx="176" cy="520" r="3.5" opacity="0.6"/>
+      <circle cx="782" cy="610" r="3" opacity="0.6"/>
+      <path d="M292 228 h7 v-7 h4 v7 h7 v4 h-7 v7 h-4 v-7 h-7 Z" opacity="0.85"/>
+      <path d="M800 260 h8 v-8 h4 v8 h8 v4 h-8 v8 h-4 v-8 h-8 Z" opacity="0.7"/>
     </g>
 
-    <!-- moon -->
-    <circle cx="728" cy="296" r="78" fill="#f4e6bf" opacity="0.5" filter="url(#blur)" mask="url(#crescent)"/>
-    <rect x="640" y="210" width="180" height="180" fill="url(#moon)" mask="url(#crescent)"/>
+    <!-- back cloud bank, right -->
+    <g fill="url(#cloudBack)" opacity="0.8">
+      <circle cx="650" cy="750" r="78"/>
+      <circle cx="750" cy="676" r="100"/>
+      <circle cx="884" cy="640" r="118"/>
+      <rect x="650" y="740" width="274" height="184"/>
+    </g>
 
-    <!-- moonlight halo behind the drop -->
-    <circle cx="486" cy="590" r="340" fill="url(#halo)"/>
+    <!-- front cloud bank, bottom -->
+    <g fill="url(#cloudFront)">
+      <circle cx="160" cy="812" r="96"/>
+      <circle cx="318" cy="770" r="112"/>
+      <circle cx="486" cy="824" r="90"/>
+      <circle cx="642" cy="838" r="100"/>
+      <circle cx="830" cy="806" r="118"/>
+      <rect x="100" y="830" width="824" height="94"/>
+    </g>
+    <g fill="#3f3896" opacity="0.5">
+      <circle cx="250" cy="930" r="120"/>
+      <circle cx="520" cy="960" r="130"/>
+      <circle cx="800" cy="940" r="110"/>
+    </g>
 
-    <!-- the ink drop -->
-    <path fill="url(#ink)"
-          d="M486 236 C446 324 270 470 270 624 A216 216 0 0 0 702 624 C702 470 526 324 486 236 Z"/>
-    <!-- moonlit rim -->
-    <path fill="none" stroke="url(#rim)" stroke-width="9"
-          d="M486 236 C446 324 270 470 270 624 A216 216 0 0 0 702 624 C702 470 526 324 486 236 Z"/>
-    <!-- moon reflection on the drop -->
-    <path fill="none" stroke="#f0f3ff" stroke-opacity="0.85" stroke-width="16" stroke-linecap="round"
-          d="M560 420 C606 470 642 520 656 578"/>
-    <circle cx="634" cy="640" r="9" fill="#f0f3ff" opacity="0.8"/>
-
+    <!-- wordmark "nox" in Excalifont; the o is a full moon -->
+    <circle cx="502.6" cy="485.0" r="208.2" fill="url(#oGlow)"/>
+    <g fill="#f7f5ff" stroke="#f7f5ff" stroke-width="26.1" stroke-linejoin="round">
+      <path transform="translate(159.7 595.0) scale(0.3267 -0.3267)" d="M77 -46Q50 -46 42 -15Q27 31 52 74Q56 90 56.0 102.0Q56 114 62 125Q63 128 67.0 148.5Q71 169 71 171Q88 212 112.0 286.0Q136 360 145 384Q148 396 154.5 422.5Q161 449 162.0 457.0Q163 465 165.5 491.0Q168 517 163 528Q170 572 207 582Q213 583 221.0 579.0Q229 575 241.5 565.0Q254 555 255 555Q260 547 262.5 541.5Q265 536 267.0 525.5Q269 515 271 509Q279 472 285.5 400.0Q292 328 299 294Q301 288 308.5 262.5Q316 237 321 224Q323 218 327.0 206.5Q331 195 332.5 191.5Q334 188 338.0 181.0Q342 174 347.0 169.5Q352 165 360 160L367 161L406 228Q419 253 430.0 282.5Q441 312 451.0 349.0Q461 386 467.0 410.0Q473 434 482.5 478.5Q492 523 496 538Q496 559 500.5 590.5Q505 622 506 647Q515 707 546 719Q577 721 595.0 690.0Q613 659 604 628Q604 626 593.0 590.0Q582 554 581 550Q581 545 578.5 538.0Q576 531 575 522L567 467Q531 341 522 296Q510 254 479.0 176.0Q448 98 442 82Q416 31 385 12Q366 5 345 11Q331 13 317.0 26.5Q303 40 295.5 52.0Q288 64 275.5 87.5Q263 111 260 116Q247 147 229.5 205.0Q212 263 206 281Q197 274 188.5 256.5Q180 239 175.5 225.5Q171 212 164.0 186.0Q157 160 155 153Q143 125 140.0 111.5Q137 98 137.5 77.0Q138 56 135 33Q129 -42 94 -42Q82 -46 77 -46Z"/>
+      <path transform="translate(633.5 571.4) scale(0.3630 -0.3630)" d="M558 -106Q525 -108 514 -100Q505 -94 496.0 -86.5Q487 -79 477.5 -69.5Q468 -60 462.0 -54.0Q456 -48 445.0 -35.5Q434 -23 430.5 -18.5Q427 -14 414.5 1.0Q402 16 400 19Q383 40 261 196Q229 188 179 102Q178 100 172.0 81.5Q166 63 163 55Q160 40 129 7Q103 -8 72 -5Q70 -3 67 -1Q65 1 57.5 10.0Q50 19 48.5 21.0Q47 23 41.5 32.0Q36 41 38.0 44.0Q40 47 40 57Q57 102 97 140Q165 223 198 253Q200 267 198 279Q195 288 186.5 301.0Q178 314 167.5 328.5Q157 343 154 348Q151 351 131.0 371.0Q111 391 94.5 408.0Q78 425 72 430Q64 445 61 455Q55 470 65.0 489.5Q75 509 91 513Q100 518 114 518Q138 518 160 500Q180 483 199.5 459.5Q219 436 240.0 406.5Q261 377 274 361Q293 358 306 367Q324 377 340.0 390.5Q356 404 364.5 414.0Q373 424 387.0 442.5Q401 461 407 468Q411 472 430.5 494.0Q450 516 458.0 524.0Q466 532 482.5 547.0Q499 562 512.5 570.0Q526 578 539 582Q590 584 603 569V513Q593 497 556.0 474.0Q519 451 508 437Q443 400 343 285V266Q343 264 350.5 248.5Q358 233 362 228Q380 205 436.0 137.0Q492 69 520 31Q524 27 541.5 8.5Q559 -10 568.5 -22.5Q578 -35 584 -49Q586 -65 584 -81Q581 -85 572.0 -94.5Q563 -104 558 -106Z"/>
+    </g>
+    <circle cx="502.6" cy="485.0" r="122.5" fill="url(#moonFill)"/>
+    <g fill="#d9bf86" opacity="0.55">
+      <circle cx="463.4" cy="450.7" r="24.5"/>
+      <circle cx="544.2" cy="499.7" r="17.2"/>
+      <circle cx="487.9" cy="536.5" r="13.5"/>
+      <circle cx="529.5" cy="428.6" r="9.8"/>
+    </g>
   </g>
 </svg>

@@ -126,7 +126,7 @@ describe("loadSpaces", () => {
     expect(state.spaces[0]).toMatchObject({
       name: "Space",
       icon: "Sparkles",
-      theme: "sand",
+      theme: "night",
       tabs: ["a"],
       preview: null,
       queries: [],

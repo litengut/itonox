@@ -14,7 +14,7 @@ import type { OneNoteSectionTarget } from "../../onenote/types";
 import type { PromptEffort, PromptModel } from "../ui/models";
 import type { IconNode } from "../ui/Icon";
 import type { GitRemote, GitSettings, GitStatus, GitTestResult } from "../../bridge";
-import type { Space, SpacesState } from "./spaces";
+import type { Space, SpaceCustomTheme, SpacesState } from "./spaces";
 
 export type Appearance = "light" | "dark";
 export type TagAppearance = Partial<
@@ -157,6 +157,9 @@ export type AppStore = {
   canvasAppearance: Accessor<Appearance>;
   /** Flips the canvas between matching and opposing the app's appearance. */
   toggleCanvasTheme: () => void;
+  /** Theme of the Library drawer, separate from every space's theme. */
+  libraryTint: Accessor<SpaceCustomTheme>;
+  setLibraryTint: (tint: SpaceCustomTheme) => void;
   /** Title of the window, with the branch in dev builds. */
   appTitle: string;
   /** Branch name in dev builds, "" otherwise. */
@@ -214,6 +217,7 @@ export type AppStore = {
   editSpace: (id: string, change: Partial<Omit<Space, "id">>) => void;
   /** Space id whose theme editor is open, or null. */
   editingThemeSpaceId: Accessor<string | null>;
+  /** Opens the theme editor for a space, or for the Library (`libraryThemeId`). */
   openThemeEditor: (spaceId?: string) => void;
   closeThemeEditor: () => void;
   /** Asks first. The last space can't be deleted. */

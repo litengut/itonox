@@ -1,17 +1,17 @@
-# Itonox
+# Nox
 
-Itonox is an Electron notebook built around editable Excalidraw canvases, with standalone Markdown notes and a flat All Notes overview.
+Nox is an Electron notebook built around editable Excalidraw canvases, with standalone Markdown notes and a flat All Notes overview.
 
 ## Run locally
 
-Use Node.js 22 or later and Bun to install dependencies, build, and launch Itonox. Electron runs the desktop window.
+Use Node.js 22 or later and Bun to install dependencies, build, and launch Nox. Electron runs the desktop window.
 
 ```sh
 bun install
 bun run dev
 ```
 
-`bun run dev` opens Electron with the Vite dev server. Renderer edits reload the window. Changes to the main process or preload rebuild and restart Electron. Development uses the regular Itonox notebook library and a separate Electron profile for browser data.
+`bun run dev` opens Electron with the Vite dev server. Renderer edits reload the window. Changes to the main process or preload rebuild and restart Electron. Development uses the regular Nox notebook library and a separate Electron profile for browser data.
 
 Use `bun run build` to build without launching, `bun run start` to launch an existing build, and `bun run typecheck` to check the desktop app.
 
@@ -23,21 +23,21 @@ The interface follows the Zen browser's design: a floating sidebar and content c
 - **Tabs** open as a preview when you single-click a note, and stay when you edit them or double-click. Drag tabs to reorder them, pin them, or move them to another space from their context menu. **⌘[** and **⌘]** go back and forward.
 - **Compact sidebar** (Settings or the toggle at the top left) hides the sidebar until you move the pointer to the window's left edge.
 
-Itonox opens to **All notes**, a flat grid with drawing previews for canvases and text previews for Markdown notes. Open a note to use the full window. Open the command palette with **⌘K** on macOS or **Ctrl+K** on Windows and Linux to return to **All notes**, rename the current note, find notes, jump to matching canvas elements, or switch canvas tools. Itonox saves notes in Electron’s local user-data directory.
+Nox opens to **All notes**, a flat grid with drawing previews for canvases and text previews for Markdown notes. Open a note to use the full window. Open the command palette with **⌘K** on macOS or **Ctrl+K** on Windows and Linux to return to **All notes**, rename the current note, find notes, jump to matching canvas elements, or switch canvas tools. Nox saves notes in Electron’s local user-data directory.
 
 - **Canvas text** supports the fork's MathJax modes, ASCII math, TeX, inline colors, and Markdown rendering. Select a text element and use **Render as Markdown** in its context menu. The text properties panel exposes the math modes.
-- **PDF imports** accept page ranges and a column count. Itonox places rendered pages into the open canvas or creates a new canvas from All Notes. The overview and palette search the extracted page text.
-- **Claude sidebar** uses your local Claude Code sign-in through the Claude Agent SDK (Claude Opus 5.5). Open **Show Claude** from the palette (⌘⇧J) while viewing a note. The conversation is saved with the note. Claude works through in-process Itonox tools: it reads, searches, adds, edits and deletes canvas elements, appends Markdown, and sets tags. It has no file or shell access. The sidebar streams Claude's reply and its steps live. It also offers New chat, Retry, and starter prompts for the note.
+- **PDF imports** accept page ranges and a column count. Nox places rendered pages into the open canvas or creates a new canvas from All Notes. The overview and palette search the extracted page text.
+- **Claude sidebar** uses your local Claude Code sign-in through the Claude Agent SDK (Claude Opus 5.5). Open **Show Claude** from the palette (⌘⇧J) while viewing a note. The conversation is saved with the note. Claude works through in-process Nox tools: it reads, searches, adds, edits and deletes canvas elements, appends Markdown, and sets tags. It has no file or shell access. The sidebar streams Claude's reply and its steps live. It also offers New chat, Retry, and starter prompts for the note.
 - **AI index** runs automatically in the background about 12 seconds after edits settle. Each note gets a one-sentence description (shown on All Notes cards), a summary, search keywords, and up to four tags. The tagger reuses your existing tags where they fit, and it never adds back a tag you removed. Toggle **automatic AI indexing** and **automatic AI tagging** from the palette, or use **Index and summarize notes with Claude** to run it right away.
 
 ## Storage and Git sync
 
-Each note is saved as its own JSON file in `~/Documents/Itonox/notes`. To use a different folder, go to **Settings → Notes folder → Change…**. The library moves to an empty folder you pick, or Itonox opens a folder that already holds Itonox notes. Libraries in the old location (`Itonox/library` inside Electron’s user-data directory) move automatically on first launch. Canvas elements, embedded files, Markdown text, and saved Claude chats stay with their note. Itonox imports older `notes.json` libraries once and leaves the original file as a backup.
+Each note is saved as its own JSON file in `~/Documents/Nox/notes` (or `~/Documents/Itonox/notes` if that folder already exists). To use a different folder, go to **Settings → Notes folder → Change…**. The library moves to an empty folder you pick, or Nox opens a folder that already holds Nox notes. Libraries in the old location (`Itonox/library` inside Electron’s user-data directory) move automatically on first launch. Canvas elements, embedded files, Markdown text, and saved Claude chats stay with their note. Nox imports older `notes.json` libraries once and leaves the original file as a backup.
 
-To sync, create an empty Git repository or choose a dedicated branch that contains only Itonox note files. Open **Git sync settings** from the command palette and enter the remote and branch. Use your existing SSH key or Git credential helper for authentication. Use **Sync notes with Git** in the palette or click the sync icon in All Notes. Itonox also commits your changes automatically to the library's local Git repository about 30 seconds after you stop editing and when you quit, with a message naming the edited notes, so you get version history even without a remote. Turn this off with **Commit changes automatically** in Git sync settings. Sync then only needs to merge and push. Use **Test connection** in the settings dialog to check the remote before the first sync. Sync commits local changes with a message naming the edited notes, merges remote changes, then pushes the result. If the same note changed in both copies, the most recently edited version keeps its place and the other is saved as a separate "(conflict copy)" note, so no edits are lost. Settings → Git sync shows when you last synced, how many notes have unsynced changes, and the last error. Notes and their history are sent to the configured remote.
+To sync, create an empty Git repository or choose a dedicated branch that contains only Nox note files. Open **Git sync settings** from the command palette and enter the remote and branch. Use your existing SSH key or Git credential helper for authentication. Use **Sync notes with Git** in the palette or click the sync icon in All Notes. Nox also commits your changes automatically to the library's local Git repository about 30 seconds after you stop editing and when you quit, with a message naming the edited notes, so you get version history even without a remote. Turn this off with **Commit changes automatically** in Git sync settings. Sync then only needs to merge and push. Use **Test connection** in the settings dialog to check the remote before the first sync. Sync commits local changes with a message naming the edited notes, merges remote changes, then pushes the result. If the same note changed in both copies, the most recently edited version keeps its place and the other is saved as a separate "(conflict copy)" note, so no edits are lost. Settings → Git sync shows when you last synced, how many notes have unsynced changes, and the last error. Notes and their history are sent to the configured remote.
 
 ## Source
 
-The monorepo includes the normal Excalidraw editor from the user's `excalidraw-math/excalidraw-zsviczian` snapshot at parent commit `bf3fc5a`. Itonox consumes the editor directly from workspace source. The standalone PDF port lives in `packages/itonox-pdf` and follows the page rendering and import workflow in Obsidian Excalidraw's `EmbeddedFileLoader` and `InsertPDFModal`.
+The monorepo includes the normal Excalidraw editor from the user's `excalidraw-math/excalidraw-zsviczian` snapshot at parent commit `bf3fc5a`. Nox consumes the editor directly from workspace source. The standalone PDF port lives in `packages/itonox-pdf` and follows the page rendering and import workflow in Obsidian Excalidraw's `EmbeddedFileLoader` and `InsertPDFModal`.
 
 One-node integration is reserved for a future pass.

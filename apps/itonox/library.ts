@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 import type {
   GitRemote,
   GitSettings,
+  GitLogEntry,
   GitStatus,
   GitTestResult,
   NoteChanges,
@@ -119,7 +120,7 @@ function validateNote(
 }
 
 /**
- * Points the library at `to`. An existing Itonox library there is opened as is
+ * Points the library at `to`. An existing Nox library there is opened as is
  * ("opened"); otherwise `to` must be empty or missing and the library at
  * `from` is moved there ("moved").
  */
@@ -139,7 +140,7 @@ export async function moveLibrary(from: string, to: string) {
     );
     if (entries.length) {
       throw new Error(
-        "Choose an empty folder or a folder that already holds Itonox notes.",
+        "Choose an empty folder or a folder that already holds Nox notes.",
       );
     }
     await fs.rm(to, { recursive: true, force: true });
@@ -203,7 +204,7 @@ export function commitMessage(
   changes: { status: "A" | "M" | "D"; title: string | null }[],
 ) {
   const notes = changes.filter((change) => change.title !== null);
-  if (!notes.length) return "Update Itonox library settings";
+  if (!notes.length) return "Update Nox library settings";
   const verbs = { A: "Add", M: "Update", D: "Remove" } as const;
   const kinds = new Set(notes.map((change) => change.status));
   const verb = kinds.size === 1 ? verbs[notes[0].status] : "Update";
@@ -535,7 +536,7 @@ export function createLibrary(
   const noteCount = (files: string[]) => files.filter(isNoteFile).length;
 
   let identity: string[] | undefined;
-  /** Uses the user's Git identity when set, otherwise a local Itonox one. */
+  /** Uses the user's Git identity when set, otherwise a local Nox one. */
   async function commitIdentity() {
     if (identity) return identity;
     try {
@@ -547,7 +548,7 @@ export function createLibrary(
     } catch {
       identity = [
         "-c",
-        "user.name=Itonox",
+        "user.name=Nox",
         "-c",
         "user.email=itonox@localhost",
       ];
@@ -662,6 +663,48 @@ export function createLibrary(
       .split("\0")
       .filter(Boolean);
     return noteIds([...changed, ...untracked]);
+  }
+
+  /**
+   * Recent commits of the library, or of one note when `noteId` is given,
+   * newest first. `synced` tells whether the remote already has the commit.
+   */
+  async function history({
+    noteId,
+    limit = 30,
+  }: { noteId?: string; limit?: number } = {}): Promise<GitLogEntry[]> {
+    await initialize();
+    if (!(await exists(path.join(repository, ".git")))) return [];
+    const head = await git("rev-parse", "--verify", "-q", "HEAD").catch(() => "");
+    if (!head) return [];
+    const synced = await git("rev-parse", "--verify", "-q", syncedRef).catch(
+      () => "",
+    );
+    const unsynced = new Set(
+      (synced
+        ? await git("rev-list", "HEAD", `^${synced}`)
+        : await git("rev-list", "HEAD")
+      )
+        .split("\n")
+        .filter(Boolean),
+    );
+    const count = String(Math.max(1, Math.min(200, Math.floor(limit))));
+    const args = ["log", "-n", count, "--format=%H%x1f%ct%x1f%an%x1f%s%x1e", "HEAD"];
+    if (noteId !== undefined) args.push("--", `notes/${filename(noteId)}`);
+    return (await git(...args))
+      .split("\x1e")
+      .map((record) => record.trim())
+      .filter(Boolean)
+      .map((record) => {
+        const [hash, time, author, subject] = record.split("\x1f");
+        return {
+          hash,
+          at: Number(time) * 1000,
+          author,
+          subject,
+          synced: !unsynced.has(hash),
+        };
+      });
   }
 
   async function syncStatus(): Promise<GitStatus> {
@@ -874,7 +917,7 @@ export function createLibrary(
           )
         ) {
           throw new Error(
-            "Use a dedicated Git branch containing only Itonox note files.",
+            "Use a dedicated Git branch containing only Nox note files.",
           );
         }
       }
@@ -1025,6 +1068,7 @@ export function createLibrary(
     configure,
     sync,
     autoCommit,
+    history,
     syncStatus,
     testRemote,
   };

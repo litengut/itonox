@@ -117,7 +117,7 @@ describe("createLibrary spaces storage", () => {
 describe("library location", () => {
   it("moves a library left in the app data folder to the chosen folder", async () => {
     const userData = await makeTempDir();
-    const folder = path.join(await makeTempDir(), "Itonox");
+    const folder = path.join(await makeTempDir(), "Nox");
     const note = makeNote("note-1");
     await createLibrary(userData).save([note]);
 
@@ -260,8 +260,18 @@ describe("automatic commits", () => {
       "two",
     ]);
 
+    const before = await library.history();
+    expect(before.map((entry) => [entry.subject, entry.synced])).toEqual([
+      ['Add "Note two"', false],
+      ['Add "Note one"', false],
+    ]);
+    expect((await library.history({ noteId: "one" })).map((e) => e.subject)).toEqual([
+      'Add "Note one"',
+    ]);
+
     const result = await library.sync();
     expect(result.message).toBe("Synced with main: 2 notes sent.");
+    expect((await library.history()).every((entry) => entry.synced)).toBe(true);
     expect((await library.syncStatus()).pending).toBe(0);
     const log = execFileSync("git", ["log", "--format=%s", "main"], {
       cwd: remote,
@@ -406,7 +416,7 @@ describe("commitMessage", () => {
       ]).split("\n")[0],
     ).toBe('Update "One" and 2 more notes');
     expect(commitMessage([{ status: "M", title: null }])).toBe(
-      "Update Itonox library settings",
+      "Update Nox library settings",
     );
   });
 });

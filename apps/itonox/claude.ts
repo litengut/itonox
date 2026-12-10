@@ -176,10 +176,10 @@ export async function runAssistant(
     new Promise((resolve, reject) => {
       if (signal.aborted) return reject(new Error("Request stopped."));
       if (sender.isDestroyed())
-        return reject(new Error("Itonox window closed."));
+        return reject(new Error("Nox window closed."));
       const id = randomUUID();
       const timer = setTimeout(
-        () => pending.get(id)?.("Itonox did not respond."),
+        () => pending.get(id)?.("Nox did not respond."),
         30000,
       );
       pending.set(id, (error, result) => {

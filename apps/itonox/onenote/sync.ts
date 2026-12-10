@@ -218,7 +218,7 @@ export function reconcilePulledCanvas(
 }
 
 /**
- * Local drawings by the keys Itonox gives the images it uploads: `el-<first
+ * Local drawings by the keys Nox gives the images it uploads: `el-<first
  * element id>` for a new page, `el-<hash of the element ids>` (or the stamped
  * `unitKey`) for later pushes. Text and images that came from OneNote are left
  * out, since they were never uploaded as drawings.

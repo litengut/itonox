@@ -406,7 +406,7 @@ async function invokeOfficeImo(
   }
 
   const outputBytes = new Uint8Array(Buffer.from(parsed.sectionBase64, "base64"));
-  // Verify the OfficeIMO output also parses cleanly with Itonox's local reader.
+  // Verify the OfficeIMO output also parses cleanly with Nox's local reader.
   readSectionForWriting(outputBytes);
 
   return {

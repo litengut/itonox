@@ -30,7 +30,7 @@ export function CreateSpacePage(props: {
   const app = useApp();
   const [name, setName] = createSignal("");
   const [icon, setIcon] = createSignal<SpaceIcon>("Sparkles");
-  const [theme, setTheme] = createSignal<SpaceTheme>("ocean");
+  const [theme, setTheme] = createSignal<SpaceTheme>("night");
   const [usingPreset, setUsingPreset] = createSignal(false);
   let nameInput!: HTMLInputElement;
 

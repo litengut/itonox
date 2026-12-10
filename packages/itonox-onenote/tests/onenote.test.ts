@@ -80,13 +80,13 @@ describe("@itonox/onenote codec and writer", () => {
       pageId,
       objectId,
       expectedText: "Editable café 你好",
-      text: "Updated from Itonox",
+      text: "Updated from Nox",
     });
     const reopened = readSectionForWriting(updated);
     const obj = reopened.pages
       .find((p) => p.id === pageId)
       ?.objects.find((o) => o.id === objectId);
-    expect(obj?.text).toBe("Updated from Itonox");
+    expect(obj?.text).toBe("Updated from Nox");
 
     await expect(
       stageTextEdit(bytes, {
@@ -105,7 +105,7 @@ describe("@itonox/onenote codec and writer", () => {
     const withBox = await stageTextBox(bytes, {
       pageId,
       elementId: "el-new-text",
-      text: "Added in Itonox",
+      text: "Added in Nox",
       x: 120,
       y: 260,
       width: 300,
@@ -124,9 +124,9 @@ describe("@itonox/onenote codec and writer", () => {
     ]);
     const reopened = readSectionForWriting(withImage);
     const page = reopened.pages.find((p) => p.id === pageId)!;
-    // The parser reads back which Itonox drawing an image came from.
+    // The parser reads back which Nox drawing an image came from.
     expect(page.visuals?.some((v) => v.itonoxKey === "drawings-abc")).toBe(true);
-    const addedBox = page.objects.find((o) => o.text === "Added in Itonox");
+    const addedBox = page.objects.find((o) => o.text === "Added in Nox");
     expect(addedBox).toBeDefined();
     expect(addedBox?.fontSize).toBe(28);
     expect(page.visuals?.length).toBeGreaterThanOrEqual(1);

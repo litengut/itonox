@@ -1,0 +1,27 @@
+/*
+ * Dark canvas in the Nox night colors.
+ *
+ * Excalidraw normally paints a white scene background as near-black in the
+ * dark theme. CanvasIsland turns that off (setTransparentDarkBackground), so
+ * the canvas shows this element's background instead: the Nox night colors
+ * from the app icon. It does not follow the space's theme. Exports still use
+ * the scene's own background.
+ *
+ * `:root` raises specificity above Excalidraw's `.excalidraw.theme--dark`,
+ * whose stylesheet loads after the app's.
+ */
+:root .excalidraw.theme--dark {
+  /* Nox: hue and chroma of the Nox theme (see spaceThemes in app/spaces.ts). */
+  --canvas-h: 275;
+  --canvas-c: 0.09;
+  --canvas-night: oklch(0.2 calc(var(--canvas-c) * 0.45) var(--canvas-h));
+
+  background-color: var(--canvas-night);
+  --default-bg-color: var(--canvas-night);
+  --input-bg-color: var(--canvas-night);
+  --island-bg-color: oklch(0.255 calc(var(--canvas-c) * 0.45) var(--canvas-h));
+  --color-surface-lowest: var(--canvas-night);
+  --color-surface-mid: oklch(0.225 calc(var(--canvas-c) * 0.4) var(--canvas-h));
+  --color-surface-low: oklch(0.255 calc(var(--canvas-c) * 0.4) var(--canvas-h));
+  --color-surface-high: oklch(0.3 calc(var(--canvas-c) * 0.45) var(--canvas-h));
+}

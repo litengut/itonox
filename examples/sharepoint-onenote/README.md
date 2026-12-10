@@ -24,9 +24,9 @@ After analyzing an FSSHTTPB section, choose **Add test revision to a copy**. Thi
 
 After staging a SharePoint section, **Push test copy to SharePoint** uploads the generated `.one` bytes directly as a new file beside the original. It reads the uploaded file back and verifies the marker before offering **Open test page in OneNote**. The writer adds the box to the copy’s current object group while preserving its existing revision manifests. SharePoint upload requires delegated `AllSites.Write` and permission to add a file to the destination folder.
 
-## Export an Itonox canvas
+## Export an Nox canvas
 
-With the explorer running on the same Mac at `http://127.0.0.1:4179`, open a canvas in Itonox and choose **Export canvas to OneNote** from the command palette. Enter the decoded SharePoint path to a `.one` section. **Upload copy** adds the canvas as a PNG to the first writable page in a new `.one` file beside the selected section. **Open in OneNote** appears after the uploaded bytes pass readback. This uses the same delegated SharePoint sign-in and requires a section the binary writer can stage.
+With the explorer running on the same Mac at `http://127.0.0.1:4179`, open a canvas in Nox and choose **Export canvas to OneNote** from the command palette. Enter the decoded SharePoint path to a `.one` section. **Upload copy** adds the canvas as a PNG to the first writable page in a new `.one` file beside the selected section. **Open in OneNote** appears after the uploaded bytes pass readback. This uses the same delegated SharePoint sign-in and requires a section the binary writer can stage.
 
 ## Run locally
 

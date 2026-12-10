@@ -21,7 +21,7 @@ NuGet package) for constructing uploaded OneNote sections.
 - Every output section is emitted in canonical desktop `RevisionStore` `.one`
   format (`PreserveUnknownData = false`, `ValidateRoundTrip = true`) so
   SharePoint / OneNote Online ingests and converts uploaded sections cleanly,
-  and is also validated by Itonox's local reader (`readSectionForWriting`).
+  and is also validated by Nox's local reader (`readSectionForWriting`).
   **Note:** because `PreserveUnknownData = false` is required for SharePoint
   compatibility, unknown OneNote structures (such as native ink strokes,
   embedded attachments, or custom tags) are not preserved when rewriting a

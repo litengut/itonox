@@ -125,7 +125,7 @@ export function diffSceneForOneNote(
       continue;
     }
 
-    // New element created in Itonox
+    // New element created in Nox
     if (
       element.type === "text" &&
       !element.containerId &&

@@ -35,6 +35,7 @@ import { SpaceSwitcher } from "./SpaceSwitcher";
 import { contextTargetOf, type SidebarState } from "./state";
 import {
   claimScrollTint,
+  isScrollDrivingTint,
   releaseScrollTint,
   setScrollTint,
   setSpaceTint,
@@ -333,6 +334,7 @@ export function Sidebar(props: { state: SidebarState }) {
     target: number;
   } | null = null;
   function slotTint(slot: number): Tint {
+    if (slot <= 0) return app.libraryTint();
     const spaces = app.spaces();
     if (slot > spaces.length) return pendingCreateTheme();
     const space = spaces[Math.max(0, Math.min(spaces.length - 1, slot - 1))];
@@ -501,8 +503,8 @@ export function Sidebar(props: { state: SidebarState }) {
   // fixed speed no matter how hard you flick. While the fingers are down the
   // browser scrolls natively (compositor-smooth, passive listener) with
   // snapping paused; once they lift, the OS momentum tail is cut off and the
-  // viewport glides to the next slot starting at the finger's velocity, so
-  // fast flicks land fast and slow drags settle gently.
+  // browser's smooth scroll settles on the slot the flick was heading for
+  // straight away.
   let swipe: {
     startSlot: number;
     samples: { t: number; dx: number }[];
@@ -513,10 +515,10 @@ export function Sidebar(props: { state: SidebarState }) {
   let swipeAxis: "x" | "y" | null = null;
   let swipeAxisTimer = 0;
   let swipeIdleTimer = 0;
-  let swipeAnimFrame = 0;
   let swipeAnimating = false;
-  // The glide defers the space switch to its end so the main content doesn't
-  // re-render halfway through and stutter the animation.
+  let glideTarget = 0;
+  // The settle defers the space switch to its end so the main content doesn't
+  // re-render halfway through.
   let deferSpaceSwitch = false;
   function lockUserScroll(locked: boolean) {
     // overflow hidden stops wheel/momentum scrolling but still allows
@@ -525,8 +527,6 @@ export function Sidebar(props: { state: SidebarState }) {
     else viewport?.style.removeProperty("overflow-x");
   }
   function cancelSwipeAnim() {
-    if (swipeAnimFrame) cancelAnimationFrame(swipeAnimFrame);
-    swipeAnimFrame = 0;
     swipeAnimating = false;
     deferSpaceSwitch = false;
     lockUserScroll(false);
@@ -570,30 +570,13 @@ export function Sidebar(props: { state: SidebarState }) {
       finishSwipe();
       return;
     }
-    // easeOutCubic starts at 3× its average speed: pick the duration so the
-    // glide begins exactly at the finger's speed (when heading the same way).
-    const towards = Math.sign(velocity) === Math.sign(distance);
-    const speed = towards ? Math.abs(velocity) : 0;
-    const duration =
-      speed > 0.05
-        ? Math.max(110, Math.min(420, (3 * Math.abs(distance)) / speed))
-        : Math.max(180, Math.min(380, Math.abs(distance) * 1.2));
-    const start = now;
+    // Hand the settle to the browser's own (compositor-driven) smooth scroll
+    // right as the fingers lift, instead of waiting out the OS momentum tail
+    // and then the slow native snap.
     swipeAnimating = true;
     deferSpaceSwitch = true;
-    const step = (t: number) => {
-      const progress = Math.min(1, Math.max(0, (t - start) / duration));
-      const eased = 1 - (1 - progress) ** 3;
-      viewport.scrollLeft = from + distance * eased;
-      if (progress < 1) {
-        swipeAnimFrame = requestAnimationFrame(step);
-      } else {
-        swipeAnimFrame = 0;
-        viewport.scrollLeft = to;
-        finishSwipe();
-      }
-    };
-    swipeAnimFrame = requestAnimationFrame(step);
+    glideTarget = to;
+    viewport.scrollTo({ left: to, behavior: "smooth" });
   }
   function finishSwipe() {
     // Keep the released swipe around (with user scrolling locked) so its
@@ -699,7 +682,18 @@ export function Sidebar(props: { state: SidebarState }) {
     scrollEndFallback = 0;
     // A hand-driven close swipe is still in progress (programmatic scrollLeft
     // writes fire their own scrollend): leave it alone until release.
-    if (libraryDrag || swipeAnimating || (swipe && !swipe.released)) return;
+    if (libraryDrag || (swipe && !swipe.released)) return;
+    if (swipeAnimating) {
+      // Only the glide's own scrollend settles it, not a stray earlier one.
+      if (Math.abs(viewport.scrollLeft - glideTarget) > 1) return;
+      swipeAnimating = false;
+      deferSpaceSwitch = false;
+      // The momentum tail already ended mid-glide: let the user scroll again.
+      if (swipeAxis === null) {
+        swipe = null;
+        lockUserScroll(false);
+      }
+    }
     restoreSnap();
     programmaticTarget = null;
     programmaticTint = null;
@@ -725,6 +719,8 @@ export function Sidebar(props: { state: SidebarState }) {
       setSpaceTint(spaceTint(target));
     } else if (slot === spaces.length + 1) {
       setSpaceTint(pendingCreateTheme());
+    } else if (slot === 0) {
+      setSpaceTint(app.libraryTint());
     }
   }
 
@@ -746,6 +742,9 @@ export function Sidebar(props: { state: SidebarState }) {
         pendingCreateTheme(),
         slotPos - spaces.length,
       );
+    } else if (slotPos < 1) {
+      // Between the Library drawer (its own theme) and the first space.
+      setScrollTint(app.libraryTint(), spaceTint(spaces[0]!), slotPos);
     } else {
       const spacePos = Math.max(0, Math.min(spaces.length - 1, slotPos - 1));
       const lo = Math.floor(spacePos);
@@ -818,6 +817,14 @@ export function Sidebar(props: { state: SidebarState }) {
       if (mode === "closed" && currentSlot() === 0) {
         scrollToActiveSpace();
       }
+    },
+  );
+
+  // Recolor the window when the Library's own theme is edited while it is open.
+  createEffect(
+    () => app.libraryTint(),
+    (tint) => {
+      if (currentSlot() === 0 && !isScrollDrivingTint()) setSpaceTint(tint);
     },
   );
 

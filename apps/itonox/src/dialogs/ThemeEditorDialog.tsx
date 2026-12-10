@@ -14,9 +14,12 @@ import {
   defaultGrain,
   spaceThemeNames,
   spaceThemes,
+  defaultLibraryTint,
+  libraryThemeId,
   type SpaceCustomTheme,
+  type SpaceTheme,
 } from "../app/spaces";
-import { spaceTint } from "../sidebar/tint";
+import { spaceTint, themeTint } from "../sidebar/tint";
 import { Dialog, DialogContent, DialogTitle } from "../ui/Dialog";
 import { Icon } from "../ui/Icon";
 
@@ -150,15 +153,41 @@ export function ThemeEditorDialog() {
   const [draggingDial, setDraggingDial] = createSignal(false);
   const [presetOffset, setPresetOffset] = createSignal(0);
 
+  // The editor edits either a space or the Library drawer's own theme.
+  const editingLibrary = () => app.editingThemeSpaceId() === libraryThemeId;
   const space = () => {
     const id = app.editingThemeSpaceId();
     return id ? app.spaces().find((item) => item.id === id) : undefined;
   };
+  const targetName = () => (editingLibrary() ? "Library" : space()?.name);
 
   const currentTint = (): SpaceCustomTheme => {
+    if (editingLibrary()) return app.libraryTint();
     const s = space();
-    return s ? spaceTint(s) : { h: 70, c: 0.06 };
+    return s ? spaceTint(s) : defaultLibraryTint();
   };
+
+  const isPresetSelected = (name: SpaceTheme) => {
+    if (editingLibrary()) {
+      const a = app.libraryTint();
+      const b = themeTint(name);
+      return (
+        a.h === b.h && a.c === b.c && a.h2 === b.h2 && a.h3 === b.h3 &&
+        a.c2 === undefined && a.c3 === undefined &&
+        a.l === undefined && a.angle === undefined && a.grain === undefined
+      );
+    }
+    const s = space();
+    return !!s && !s.customTheme && s.theme === name;
+  };
+
+  function pickPreset(name: SpaceTheme) {
+    if (editingLibrary()) app.setLibraryTint(themeTint(name));
+    else {
+      const s = space();
+      if (s) app.editSpace(s.id, { theme: name, customTheme: undefined });
+    }
+  }
 
   const stops = () => stopsFromTint(currentTint());
   const grain = () => currentTint().grain ?? defaultGrain;
@@ -171,6 +200,10 @@ export function ThemeEditorDialog() {
     spaceThemeNames.slice(presetOffset(), presetOffset() + visiblePresets);
 
   function commit(next: SpaceCustomTheme) {
+    if (editingLibrary()) {
+      app.setLibraryTint(next);
+      return;
+    }
     const s = space();
     if (!s) return;
     app.editSpace(s.id, { customTheme: next });
@@ -204,6 +237,10 @@ export function ThemeEditorDialog() {
   function harmonizeOrReset() {
     const list = stops();
     if (list.length === 1) {
+      if (editingLibrary()) {
+        app.setLibraryTint(defaultLibraryTint());
+        return;
+      }
       const s = space();
       if (s) app.editSpace(s.id, { customTheme: undefined });
       return;
@@ -294,19 +331,19 @@ export function ThemeEditorDialog() {
 
   return (
     <Dialog
-      open={!!space()}
+      open={!!targetName()}
       onOpenChange={(open) => {
         if (!open) app.closeThemeEditor();
       }}
     >
-      <Show when={space()}>
-        {(current) => (
+      <Show when={targetName()}>
+        {(name) => (
           <DialogContent
             backdropClass="bg-transparent backdrop-blur-none"
             class="fixed top-auto bottom-4 left-[min(calc(var(--sidebar-w,248px)+16px),calc(100vw-328px))] m-0 w-[312px] translate-x-0 translate-y-0 gap-3 rounded-[20px] border border-white/15 bg-[color-mix(in_oklch,var(--win-2)_78%,oklch(0.18_0_0/42%))] p-3 text-[var(--fg)] shadow-[0_24px_60px_-14px_rgb(0_0_0/0.55),0_0_0_0.5px_rgb(0_0_0/0.25)] backdrop-blur-2xl"
           >
             <DialogTitle class="sr-only">
-              Edit theme for {current().name}
+              Edit theme for {name()}
             </DialogTitle>
 
             {/* Dot-grid color pad */}
@@ -330,6 +367,7 @@ export function ThemeEditorDialog() {
               onPointerCancel={handlePadPointerUp}
             >
               {/* Top appearance switcher (per-space Auto / Light / Dark) */}
+              <Show when={!editingLibrary()}>
               <div class="absolute inset-x-0 top-2.5 z-10 flex items-center justify-center gap-3">
                 <button
                   type="button"
@@ -374,6 +412,7 @@ export function ThemeEditorDialog() {
                   <Icon icon={MoonStar} size={15} />
                 </button>
               </div>
+              </Show>
 
               {/* Draggable color stops */}
               <For each={[0, 1, 2]}>
@@ -459,8 +498,7 @@ export function ThemeEditorDialog() {
                 <For each={shownPresets()}>
                   {(name) => {
                     const preset = spaceThemes[name];
-                    const selected = () =>
-                      !current().customTheme && current().theme === name;
+                    const selected = () => isPresetSelected(name);
                     return (
                       <button
                         type="button"
@@ -474,12 +512,7 @@ export function ThemeEditorDialog() {
                         title={preset.label}
                         aria-label={preset.label}
                         aria-pressed={selected() ? "true" : "false"}
-                        onClick={() =>
-                          app.editSpace(current().id, {
-                            theme: name,
-                            customTheme: undefined,
-                          })
-                        }
+                        onClick={() => pickPreset(name)}
                       />
                     );
                   }}

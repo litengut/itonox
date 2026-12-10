@@ -1,6 +1,6 @@
 /** @jsxImportSource @solidjs/web */
 import {
-  ArrowLeft,
+  Palette,
   Cloud,
   Tags,
   FileText,
@@ -29,7 +29,7 @@ import {
   Switch,
 } from "solid-js";
 import { useApp } from "../app/context";
-import { spaceTabIds, spaceThemes } from "../app/spaces";
+import { libraryThemeId, spaceTabIds, spaceThemes } from "../app/spaces";
 import { spaceTint } from "./tint";
 import type { SettingsSection } from "../app/types";
 import { rankSearchItems, searchTerms } from "../fuzzySearch";
@@ -443,14 +443,15 @@ export function LibraryPage(props: {
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label="Back to space"
-              title="Back to space"
-              onClick={() => {
-                if (app.settingsOpen()) app.closeSettings();
-                props.onReturnToSpace();
-              }}
+              aria-label="Edit Library theme"
+              title="Edit Library theme"
+              onClick={() =>
+                app.editingThemeSpaceId()
+                  ? app.closeThemeEditor()
+                  : app.openThemeEditor(libraryThemeId)
+              }
             >
-              <Icon icon={ArrowLeft} size={15} />
+              <Icon icon={Palette} size={15} />
             </Button>
             <Button
               variant="ghost"

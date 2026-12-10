@@ -31,7 +31,10 @@ protocol.registerSchemesAsPrivileged([
   },
 ]);
 
-app.setName("Itonox");
+app.setName("Nox");
+// The app was called Itonox before. Keep its user-data directory so existing
+// settings, the saved notes-folder location, and browser profiles carry over.
+app.setPath("userData", path.join(app.getPath("appData"), "Itonox"));
 /** Where the macOS traffic lights sit: inside the sidebar's title bar. */
 const trafficLightPosition = { x: 12, y: 16 };
 const appIcon = path.resolve(import.meta.dirname, "../../assets/icon.png");
@@ -45,7 +48,8 @@ function loadLibraryFolder() {
     const folder = (saved as { path?: unknown } | null)?.path;
     if (typeof folder === "string" && path.isAbsolute(folder)) return folder;
   } catch {}
-  return path.join(app.getPath("documents"), "Itonox");
+  const legacy = path.join(app.getPath("documents"), "Itonox");
+  return existsSync(legacy) ? legacy : path.join(app.getPath("documents"), "Nox");
 }
 let libraryFolder = loadLibraryFolder();
 const devUrl = !app.isPackaged && process.env.ITONOX_DEV_URL;
@@ -141,6 +145,11 @@ ipcMain.handle(
 );
 ipcMain.handle("git:sync", () => queue(library.sync));
 ipcMain.handle("git:status", () => queue(library.syncStatus));
+ipcMain.handle(
+  "git:log",
+  (_, options: Parameters<ItonoxBridge["gitLog"]>[0]) =>
+    queue(() => library.history(options)),
+);
 ipcMain.handle("git:auto-commit", () => queue(library.autoCommit));
 // Network only; it reads no library files, so it skips the write queue.
 ipcMain.handle(
@@ -248,7 +257,7 @@ function open() {
     // by public/boot.js) rather than a flash of the solid background.
     show: false,
     icon: appIcon,
-    title: branch ? `Itonox (${branch})` : "Itonox",
+    title: branch ? `Nox (${branch})` : "Nox",
     ...(process.platform === "darwin" && {
       titleBarStyle: "hidden",
       trafficLightPosition,
@@ -302,7 +311,7 @@ function open() {
     });
   }
   window.webContents.on("did-finish-load", () =>
-    console.log("Itonox desktop window loaded."),
+    console.log("Nox desktop window loaded."),
   );
   void window
     .loadURL(devOrigin ?? "itonox://app/index.html")
