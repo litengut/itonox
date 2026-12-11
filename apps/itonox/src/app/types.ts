@@ -142,7 +142,6 @@ export type TabLayout = "vertical" | "horizontal";
 export type OneNoteAutoSync = boolean | "force" | "pull";
 
 export type SettingsSection =
-  | "all"
   | "appearance"
   | "sidebar"
   | "claude"

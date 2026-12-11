@@ -44,10 +44,12 @@ import type { AppStore, Appearance, SidebarCollapsedStyle } from "../src/app/typ
 import type { GitLogEntry } from "../bridge";
 import type { Note } from "../src/notes";
 import { TagSettings } from "../src/tags/TagSettings";
+import { settingsSectionInfo } from "../src/app/settingsSections";
+import { getEffectiveKeys, keyComboToLabel } from "../src/app/keybindings";
 import { Button } from "../src/ui/Button";
 import { Icon } from "../src/ui/Icon";
 import { cn } from "../src/ui/cn";
-import { Kbd, shortcutLabel } from "../src/ui/Kbd";
+import { Kbd } from "../src/ui/Kbd";
 import {
   alert,
   checkbox,
@@ -118,7 +120,7 @@ export async function pullFromOneNote(app: AppStore) {
   const latest = await itonox.oneNote.getState().catch(() => undefined);
   if (!latest?.signedInRead || !latest.selectedNotebookIds.length) {
     app.setMessage("Sign in to OneNote and choose notebooks to pull from.");
-    app.openSettings();
+    app.openSettings(false, "onenote");
     return;
   }
   setFooterBusyLabel("Pulling from OneNote…");
@@ -375,7 +377,7 @@ export function OneNoteSyncFooter() {
 
   const openSettings = () => {
     setLogOpen(false);
-    if (!app.settingsOpen()) app.openSettings();
+    if (!app.settingsOpen()) app.openSettings(false, "onenote");
   };
 
   async function runSyncAll() {
@@ -811,7 +813,7 @@ export function OneNoteSyncFooter() {
         class="text-fg-muted"
         aria-label="Settings"
         aria-pressed={app.settingsOpen() ? "true" : "false"}
-        title={`Settings (${shortcutLabel(".")})`}
+        title={`Settings${settingsKeyLabel(app.keybindings()) ? ` (${settingsKeyLabel(app.keybindings())})` : ""}`}
         onClick={() => {
           setLogOpen(false);
           if (app.settingsOpen()) app.closeSettings();
@@ -822,6 +824,12 @@ export function OneNoteSyncFooter() {
       </Button>
     </div>
   );
+}
+
+/** The current ⌘, (or rebound) Settings shortcut as a label. */
+function settingsKeyLabel(overrides: Parameters<typeof getEffectiveKeys>[1]) {
+  const first = getEffectiveKeys("open-settings", overrides)[0];
+  return first ? keyComboToLabel(first) : undefined;
 }
 
 function SectionHead(props: {
@@ -1027,8 +1035,13 @@ export function SettingsPage() {
     }
   }
 
-  const showSection = (section: string) =>
-    app.settingsSection() === "all" || app.settingsSection() === section;
+  const showSection = (section: string) => app.settingsSection() === section;
+  const current = () => settingsSectionInfo(app.settingsSection());
+  let scroller: HTMLDivElement | undefined;
+  createEffect(
+    () => app.settingsSection(),
+    () => scroller?.scrollTo({ top: 0 }),
+  );
 
   void app.refreshGitStatus();
   const gitDetail = () => {
@@ -1055,7 +1068,9 @@ export function SettingsPage() {
   };
 
   return (
-    <div class="relative z-3 h-full animate-fade-in overflow-y-auto bg-surface text-surface-fg scroll-on-move group-data-[library=settings]/shell:pr-[calc(var(--library-compact-w)-var(--sidebar-w,248px))] [&_a]:text-accent [&_a]:underline">
+    <div
+      ref={scroller}
+      class="relative z-3 h-full animate-fade-in overflow-y-auto bg-surface text-surface-fg scroll-on-move group-data-[library=settings]/shell:pr-[calc(var(--library-compact-w)-var(--sidebar-w,248px))] [&_a]:text-accent [&_a]:underline">
       <div class="mx-auto box-border flex w-full max-w-[680px] flex-col gap-3.5 px-7 pt-7 pb-12">
         <header class="flex items-center justify-between gap-3 pb-1.5">
           <div class="inline-flex items-center gap-2">
@@ -1069,11 +1084,14 @@ export function SettingsPage() {
               <Icon icon={ArrowLeft} size={16} />
             </Button>
             <div>
-              <h1 class="text-lg font-semibold tracking-[-0.01em]">Settings</h1>
-              <p class="m-0 text-xs text-surface-muted">Sync notebooks with OneNote or Git and customize the workspace.</p>
+              <p class="m-0 text-[11px] font-medium tracking-wide text-surface-muted uppercase">Settings</p>
+              <h1 class="text-lg font-semibold tracking-[-0.01em]">{current().label}</h1>
+              <p class="m-0 text-xs text-surface-muted">{current().description}</p>
             </div>
           </div>
-          <Kbd>{shortcutLabel(".")}</Kbd>
+          <Show when={settingsKeyLabel(app.keybindings())}>
+            {(label) => <Kbd>{label()}</Kbd>}
+          </Show>
         </header>
 
         <Show when={showSection("onenote")}>

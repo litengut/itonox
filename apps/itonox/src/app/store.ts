@@ -156,6 +156,7 @@ import type {
   TabLayout,
   TagAppearance,
 } from "./types";
+import { defaultSettingsSection } from "./settingsSections";
 
 const historyLimit = 50;
 const libraryChatKey = "claudeLibraryChat";
@@ -261,7 +262,7 @@ export function createAppStore(): AppStore {
   const [oneNoteSyncVersion, setOneNoteSyncVersion] = createSignal(0);
   const [settingsOpen, setSettingsOpen] = createSignal(false);
   const [settingsSection, setSettingsSection] =
-    createSignal<SettingsSection>("all");
+    createSignal<SettingsSection>(defaultSettingsSection);
   const [settingsAutoSync, setSettingsAutoSync] = createSignal<OneNoteAutoSync>(false);
   const [libraryMode, setLibraryMode] = createSignal<LibraryMode>("closed");
   const [oneNoteExportOpen, setOneNoteExportOpen] = createSignal(false);
@@ -1616,15 +1617,16 @@ export function createAppStore(): AppStore {
 
   function openSettings(
     autoSync: OneNoteAutoSync = false,
-    section: SettingsSection = "all",
+    section?: SettingsSection,
   ) {
     setSettingsAutoSync(autoSync);
-    setSettingsSection(section);
+    // Without a section, reopen the one last shown; a sync request means OneNote.
+    if (section) setSettingsSection(section);
+    else if (autoSync) setSettingsSection("onenote");
     setSettingsOpen(true);
   }
   function closeSettings() {
     setSettingsAutoSync(false);
-    setSettingsSection("all");
     setSettingsOpen(false);
     if (libraryMode() === "settings") setLibraryMode("closed");
   }

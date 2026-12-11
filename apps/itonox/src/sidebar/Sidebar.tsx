@@ -825,6 +825,15 @@ export function Sidebar(props: { state: SidebarState }) {
     },
   );
 
+  // Settings live in the Library drawer: opening them (⌘, the palette, a
+  // menu) slides the drawer open on its Settings list.
+  createEffect(
+    () => app.settingsOpen(),
+    (open) => {
+      if (open && currentSlot() !== 0) scrollToSlot(0);
+    },
+  );
+
   // Recolor the window when the Library's own theme is edited while it is open.
   createEffect(
     () => app.libraryTint(),
