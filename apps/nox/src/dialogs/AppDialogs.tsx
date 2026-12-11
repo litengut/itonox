@@ -30,21 +30,13 @@ import {
   switchRoot,
   switchThumb,
 } from "@itonox/ui/styles";
-import { OneNoteExportDialog } from "./OneNoteExportDialog";
-import { OneNoteMappingDialog } from "./OneNoteMappingDialog";
-import { PdfExportDialog } from "./PdfExportDialog";
-import { PdfImportDialog } from "./PdfImportDialog";
-import { TagCustomizeDialog } from "./TagCustomizeDialog";
+import { OneNoteExportDialog } from "@itonox/onenote-sync/ui/OneNoteExportDialog";
+import { OneNoteMappingDialog } from "@itonox/onenote-sync/ui/OneNoteMappingDialog";
+import { PdfExportDialog } from "@itonox/pdf/PdfExportDialog";
+import { PdfImportDialog } from "@itonox/pdf/PdfImportDialog";
+import { readableError } from "@itonox/ui/errors";
+import { TagCustomizeDialog } from "@itonox/tags/ui/TagCustomizeDialog";
 import { ThemeEditorDialog } from "./ThemeEditorDialog";
-
-/** Strips Electron's "Error invoking remote method" wrapper. */
-export function readableError(error: unknown) {
-  const text = error instanceof Error ? error.message : String(error);
-  return text.replace(
-    /^(?:Error: )?Error invoking remote method '[^']+': (?:Error: )?/,
-    "",
-  );
-}
 
 /** Every app-level dialog: form prompts, Git settings, OneNote delete and export, tag customize. */
 export function AppDialogs() {

@@ -5,7 +5,7 @@ import {
   loadTagColor,
   loadTagIcon,
   type Category,
-} from "../sidebarModel";
+} from "@itonox/tags/sidebarModel";
 import { normalizeTag } from "@itonox/tags/tagQuery";
 import { readPreference, writePreference } from "@itonox/core/preferences";
 import type { IndexLogEntry, LiveTurn } from "./types";
@@ -39,6 +39,7 @@ export function writeStorage(key: string, value: string | null) {
     else localStorage.setItem(key, value);
   } catch {}
 }
+
 
 /** Strip Electron's "Error invoking remote method" prefix from an error. */
 export function readableError(error: unknown) {

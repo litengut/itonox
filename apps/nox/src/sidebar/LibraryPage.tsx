@@ -32,7 +32,7 @@ import { activityTabId, needsIndex, type Note } from "@itonox/notes";
 import { Button } from "@itonox/ui/Button";
 import { Icon, type IconNode } from "@itonox/ui/Icon";
 import { relativeTime } from "@itonox/ui/time";
-import { TagSettings } from "../tags/TagSettings";
+import { TagSettings } from "@itonox/tags/ui/TagSettings";
 import { spaceIconNodes } from "./model";
 import { RailIcon } from "./RailIcon";
 import { ShortcutsPanel } from "./ShortcutsPanel";

@@ -28,7 +28,7 @@ export type CompileRequest = {
   source: string;
   /** Names the renderer provides in `__g`. */
   globals: string[];
-  /** The app's Tailwind theme (`src/styles/theme.css`). */
+  /** The app's Tailwind theme (`packages/itonox-ui/src/theme.css`). */
   theme: string;
 };
 

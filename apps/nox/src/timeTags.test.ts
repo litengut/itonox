@@ -1,10 +1,10 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import { type Note } from "@itonox/notes";
 import { searchNotes } from "./notes";
-import { sidebarTags } from "./sidebarModel";
+import { sidebarTags } from "@itonox/tags/sidebarModel";
 import { parseTagQuery } from "@itonox/tags/tagQuery";
-import { noteTags } from "./noteTags";
-import { recordOpened, timeTags } from "./timeTags";
+import { noteTags } from "@itonox/tags/noteTags";
+import { recordOpened, timeTags } from "@itonox/tags/timeTags";
 
 beforeEach(() => {
   const storage = new Map<string, string>();

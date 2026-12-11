@@ -13,13 +13,13 @@ import { useApp } from "@itonox/core/context";
 import {
   insertInteractiveEmbed,
   mountInteractiveEmbed,
-} from "../interactive/embed";
+} from "@itonox/interactive/renderer/embed";
 import type { Note } from "@itonox/notes";
 import { tabMime } from "@itonox/ui/dragMime";
 import { cn } from "@itonox/ui/cn";
 import { Popover, PopoverContent, PopoverTrigger } from "@itonox/ui/Popover";
 import { fadeLayer } from "@itonox/ui/styles";
-import { NoteTags } from "../views/NoteTags";
+import { NoteTags } from "@itonox/tags/ui/NoteTags";
 import { CanvasIsland } from "./CanvasIsland.react";
 
 /** Minimum number of recently viewed canvases to keep warm in memory. */

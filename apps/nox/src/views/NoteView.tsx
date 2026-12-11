@@ -6,10 +6,10 @@ import {
 } from "@ui-sdk/solid/segmented-control";
 import { Textarea } from "@ui-sdk/solid/textarea";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
-import { OneNoteConflictBanner } from "../../onenote/OneNoteUI";
+import { OneNoteConflictBanner } from "@itonox/onenote-sync/ui/OneNoteUI";
 import { useApp } from "@itonox/core/context";
 import { Markdown } from "@itonox/ui/Markdown";
-import { NoteTags } from "./NoteTags";
+import { NoteTags } from "@itonox/tags/ui/NoteTags";
 import "./views.css";
 
 function MarkdownNote(props: { id: string }) {

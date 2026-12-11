@@ -20,7 +20,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { publishDrawing } from "./onenote";
-import { registerOneNoteIpc } from "../onenote/service";
+import { registerOneNoteIpc } from "@itonox/onenote-sync/main/service";
 import { exportHtmlToPdf } from "./pdfExport";
 import { loadWindowState, trackWindowState } from "./windowState";
 import { initLogging, logger, registerLogIpc } from "./logger";
@@ -199,7 +199,7 @@ ipcMain.handle(
   (event, request: Parameters<ItonoxBridge["exportPdf"]>[0]) =>
     exportHtmlToPdf(BrowserWindow.fromWebContents(event.sender), request),
 );
-registerOneNoteIpc(ipcMain, libraryUserData);
+registerOneNoteIpc(ipcMain, libraryUserData, logger);
 
 const capturePart = z.object({
   x: z.number().finite(),

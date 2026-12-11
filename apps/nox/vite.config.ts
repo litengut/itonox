@@ -34,8 +34,8 @@ export default defineConfig({
     // that libraries such as @ui-sdk/solid ship under the "solid" condition.
     solid({
       include: [
-        /\/apps\/nox\/(src|onenote)\/.*\.tsx$/,
-        /\/packages\/itonox-[^/]+\/src\/.*\.tsx$/,
+        /\/apps\/nox\/src\/.*\.tsx$/,
+        /\/packages\/itonox-[^/]+\/(?!node_modules\/).*\.tsx$/,
         /\/node_modules\/.*\.jsx$/,
       ],
       exclude: /\.react\.tsx$/,
@@ -76,27 +76,27 @@ export default defineConfig({
       },
       {
         find: /^@itonox\/notes$/,
-        replacement: resolve(packages, "itonox-notes/src/index.ts"),
+        replacement: resolve(packages, "itonox-notes/index.ts"),
       },
       {
         find: /^@itonox\/notes\/(.+)$/,
-        replacement: resolve(packages, "itonox-notes/src") + "/$1",
+        replacement: resolve(packages, "itonox-notes") + "/$1",
       },
       {
         find: /^@itonox\/library$/,
-        replacement: resolve(packages, "itonox-library/src/index.ts"),
+        replacement: resolve(packages, "itonox-library/index.ts"),
       },
       {
         find: /^@itonox\/library\/(.+)$/,
-        replacement: resolve(packages, "itonox-library/src") + "/$1",
+        replacement: resolve(packages, "itonox-library") + "/$1",
       },
       {
         find: /^@itonox\/canvas$/,
-        replacement: resolve(packages, "itonox-canvas/src/index.ts"),
+        replacement: resolve(packages, "itonox-canvas/index.ts"),
       },
       {
         find: /^@itonox\/canvas\/(.+)$/,
-        replacement: resolve(packages, "itonox-canvas/src") + "/$1",
+        replacement: resolve(packages, "itonox-canvas") + "/$1",
       },
       {
         find: /^@itonox\/core$/,
@@ -137,6 +137,14 @@ export default defineConfig({
       {
         find: /^@itonox\/workspace\/(.+)$/,
         replacement: resolve(packages, "itonox-workspace/src") + "/$1",
+      },
+      {
+        find: /^@itonox\/pdf$/,
+        replacement: resolve(packages, "itonox-pdf/index.ts"),
+      },
+      {
+        find: /^@itonox\/pdf\/(.+)$/,
+        replacement: resolve(packages, "itonox-pdf") + "/$1",
       },
       {
         find: /^@itonox\/tags$/,

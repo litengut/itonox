@@ -52,7 +52,7 @@ import {
 import { pageTarget } from "@itonox/onenote-sync/links";
 import { activityTabId } from "@itonox/notes";
 import { normalizeTag } from "@itonox/tags/tagQuery";
-import { TagMenuItems } from "../tags/TagMenu";
+import { TagMenuItems } from "@itonox/tags/ui/TagMenu";
 import { Icon } from "@itonox/ui/Icon";
 import { ctrlAltLabel, Kbd, shortcutLabel } from "@itonox/ui/Kbd";
 import { MenuIcon } from "@itonox/ui/MenuIcon";

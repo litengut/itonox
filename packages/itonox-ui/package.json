@@ -18,7 +18,9 @@
     "./cn": "./src/cn.ts",
     "./dragMime": "./src/dragMime.ts",
     "./styles": "./src/styles.ts",
-    "./time": "./src/time.ts"
+    "./theme.css": "./src/theme.css",
+    "./time": "./src/time.ts",
+    "./errors": "./src/errors.ts"
   },
   "dependencies": {
     "@solidjs/web": "2.0.5",

@@ -51,7 +51,7 @@
         overscroll-behavior: contain;
       }
       /* The note's main scroller: the host's Claude handle is its scrollbar
-         (src/interactive/sandboxRail.ts). */
+         (packages/itonox-interactive/src/renderer/sandboxRail.ts). */
       [data-nox-rail] {
         scrollbar-width: none !important;
       }
@@ -59,6 +59,6 @@
   </head>
   <body>
     <div id="root"></div>
-    <script type="module" src="./src/interactive/sandbox.tsx"></script>
+    <script type="module" src="./src/sandbox.tsx"></script>
   </body>
 </html>

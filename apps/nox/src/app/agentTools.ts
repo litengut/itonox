@@ -1,18 +1,18 @@
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import type { ToolArgs, ToolCall, ToolName } from "@itonox/agent/tools";
 import { itonox } from "@itonox/core/bridge";
-import { insertInteractiveEmbed } from "../interactive/embed";
-import { compileSource, readDiagnostics } from "../interactive/runtime";
-import { trustSource } from "../interactive/trust";
+import { insertInteractiveEmbed } from "@itonox/interactive/renderer/embed";
+import { compileSource, readDiagnostics } from "@itonox/interactive/renderer/runtime";
+import { trustSource } from "@itonox/interactive/renderer/trust";
 import { activityTabId, cleanTitle, elementText, newNote, noteDescription, parseTags, preview, type Note } from "@itonox/notes";
 import { searchNotes } from "../notes";
-import { tagHues, tagShades, type Category, type TagColor } from "../sidebarModel";
+import { tagHues, tagShades, type Category, type TagColor } from "@itonox/tags/sidebarModel";
 import { normalizeTag } from "@itonox/tags/tagQuery";
 import {
   isOneNoteSyncTag,
   oneNoteGroupTags,
   stripOneNoteSyncTags,
-} from "../tags/tagGroups";
+} from "@itonox/tags/tagGroups";
 import {
   activeSpace as activeSpaceOf,
   spaceIcons,

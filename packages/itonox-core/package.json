@@ -13,6 +13,7 @@
     "./platform": "./src/platform.ts",
     "./preferences": "./src/preferences.ts",
     "./register": "./src/register.ts",
+    "./scene": "./src/scene.ts",
     "./scrollRail": "./src/scrollRail.ts",
     "./session": "./src/session.ts",
     "./settingsSections": "./src/settingsSections.ts",
@@ -20,6 +21,8 @@
     "./spaces": "./src/spaces.ts"
   },
   "dependencies": {
+    "@excalidraw/element": "0.18.0",
+    "@excalidraw/excalidraw": "0.18.0-79",
     "@itonox/library": "0.1.0",
     "@itonox/ui": "0.1.0",
     "lucide": "0.554.0",

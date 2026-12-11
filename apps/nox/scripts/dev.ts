@@ -108,10 +108,9 @@ try {
     const path = relative(root, file).replaceAll("\\", "/");
     if (
       path === "src/notes.ts" ||
-      path === "onenote/service.ts" ||
       path === "onenote/types.ts" ||
       /^electron\/.+\.ts$/.test(path) ||
-      /^\.\.\/\.\.\/packages\/itonox-(agent|interactive)\/src\/.+\.ts$/.test(path)
+      /^\.\.\/\.\.\/packages\/itonox-(agent|interactive|onenote-sync)\/src\/.+\.ts$/.test(path)
     ) {
       scheduleBuild();
     }

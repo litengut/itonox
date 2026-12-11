@@ -9,14 +9,14 @@ import {
   tagQueryTerm,
   tagsMatching,
 } from "@itonox/tags/tagQuery";
-import { noteTags } from "../noteTags";
-import type { Category } from "../sidebarModel";
-import { tagIcons } from "../sidebarModel";
+import { noteTags } from "@itonox/tags/noteTags";
+import type { Category } from "@itonox/tags/sidebarModel";
+import { tagIcons } from "@itonox/tags/sidebarModel";
 import { Folder } from "lucide";
-import { dataTagText, splitDataTag } from "../tags/dataTags";
+import { dataTagText, splitDataTag } from "@itonox/tags/dataTags";
 import { walkTagTree, type TagTreeNode } from "@itonox/tags/tagTree";
 import { mergeParents, type TagParents } from "@itonox/tags/tagParents";
-import { oneNoteParents } from "../tags/oneNoteParents";
+import { oneNoteParents } from "@itonox/tags/oneNoteParents";
 import {
   loadTreeOpen,
   queryOpenKey,

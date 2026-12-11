@@ -1,3 +1,4 @@
+import "./interactiveSetup";
 /** @jsxImportSource @solidjs/web */
 import { Loader, X } from "lucide";
 import {
@@ -8,7 +9,8 @@ import {
   Show,
   Switch,
 } from "solid-js";
-import { OneNoteConflictBanner, SettingsPage } from "../onenote/OneNoteUI";
+import { OneNoteConflictBanner } from "@itonox/onenote-sync/ui/OneNoteUI";
+import { SettingsPage } from "./settings/SettingsPage";
 import { AppContext, useApp } from "@itonox/core/context";
 import { createAppStore } from "./app/store";
 import { Canvas } from "./canvas/Canvas";
@@ -27,8 +29,8 @@ import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
 import { isMac, shortcutLabel } from "@itonox/ui/Kbd";
 import { ActivityPage } from "./views/ActivityPage";
-import { InteractiveView } from "./views/InteractiveView";
-import { startInteractivePreload } from "./interactive/preload";
+import { InteractiveView } from "@itonox/interactive/renderer/InteractiveView";
+import { startInteractivePreload } from "@itonox/interactive/renderer/preload";
 import { NoteView } from "./views/NoteView";
 import { readPreference, writePreference } from "@itonox/core/preferences";
 import { onRail, railSourceAt, type RailSource } from "@itonox/core/scrollRail";
@@ -432,6 +434,9 @@ function ClaudeHandle(props: {
     </button>
   );
 }
+
+// Interactive notes need the app's note previews and search; injecting them
+// keeps @itonox/interactive free of app (and canvas) imports.
 
 function Shell() {
   const app = useApp();

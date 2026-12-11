@@ -9,7 +9,7 @@ import { applyDarkModeFilter } from "@excalidraw/common";
 import {
   CaptureUpdateAction,
 } from "@excalidraw/element";
-import { parseDataTagSettings, type DataTagSetting } from "../tags/dataTags";
+import { parseDataTagSettings, type DataTagSetting } from "@itonox/tags/dataTags";
 import {
   oneNoteGroupName,
   oneNoteGroupTags,
@@ -17,7 +17,7 @@ import {
   stripOneNoteSyncTags,
   tagEntryId,
   type TagGroup,
-} from "../tags/tagGroups";
+} from "@itonox/tags/tagGroups";
 import {
   convertToExcalidrawElements,
   exportToBlob,
@@ -42,7 +42,7 @@ import {
 } from "@itonox/onenote-sync/sync";
 import { oneNoteTags } from "@itonox/onenote-sync/tags";
 import type { OneNoteOpenTarget } from "@itonox/onenote-sync/links";
-import { uploadNoteToOneNoteSection } from "../../onenote/syncActions";
+import { uploadNoteToOneNoteSection } from "@itonox/onenote-sync/syncActions";
 import type { OneNoteSectionTarget } from "@itonox/onenote-sync/types";
 import { activityTab, activityTabId, cleanTitle, indexInput, isUntitled, libraryChatId, mergeAITags, needsIndex, newNote, noteKindLabels, parseTags, untitledTitles, type ChatMessage, type Conversation, type Note } from "@itonox/notes";
 import { searchNotes } from "../notes";
@@ -54,17 +54,17 @@ import {
   tagIcons,
   type Category,
   type TagIcon,
-} from "../sidebarModel";
+} from "@itonox/tags/sidebarModel";
 import { normalizeTag } from "@itonox/tags/tagQuery";
 import {
   lastOpenedSignal,
   openedBucketSignal,
   recordOpened,
   today,
-} from "../timeTags";
+} from "@itonox/tags/timeTags";
 import { loadModel, promptModels } from "../ui/models";
 import { pausePreviews } from "../views/previewCache";
-import { trustSource } from "../interactive/trust";
+import { trustSource } from "@itonox/interactive/renderer/trust";
 import { createToolHandler } from "./agentTools";
 import { buildCommands } from "./commands";
 import {

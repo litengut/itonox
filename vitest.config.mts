@@ -79,27 +79,27 @@ export default defineConfig({
       },
       {
         find: /^@itonox\/notes$/,
-        replacement: path.resolve(__dirname, "./packages/itonox-notes/src/index.ts"),
+        replacement: path.resolve(__dirname, "./packages/itonox-notes/index.ts"),
       },
       {
         find: /^@itonox\/notes\/(.+)$/,
-        replacement: path.resolve(__dirname, "./packages/itonox-notes/src") + "/$1",
+        replacement: path.resolve(__dirname, "./packages/itonox-notes") + "/$1",
       },
       {
         find: /^@itonox\/library$/,
-        replacement: path.resolve(__dirname, "./packages/itonox-library/src/index.ts"),
+        replacement: path.resolve(__dirname, "./packages/itonox-library/index.ts"),
       },
       {
         find: /^@itonox\/library\/(.+)$/,
-        replacement: path.resolve(__dirname, "./packages/itonox-library/src") + "/$1",
+        replacement: path.resolve(__dirname, "./packages/itonox-library") + "/$1",
       },
       {
         find: /^@itonox\/canvas$/,
-        replacement: path.resolve(__dirname, "./packages/itonox-canvas/src/index.ts"),
+        replacement: path.resolve(__dirname, "./packages/itonox-canvas/index.ts"),
       },
       {
         find: /^@itonox\/canvas\/(.+)$/,
-        replacement: path.resolve(__dirname, "./packages/itonox-canvas/src") + "/$1",
+        replacement: path.resolve(__dirname, "./packages/itonox-canvas") + "/$1",
       },
       {
         find: /^@itonox\/onenote-sync$/,
@@ -160,6 +160,10 @@ export default defineConfig({
       {
         find: /^@itonox\/pdf$/,
         replacement: path.resolve(__dirname, "./packages/itonox-pdf/index.ts"),
+      },
+      {
+        find: /^@itonox\/pdf\/(.+)$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-pdf") + "/$1",
       },
     ],
   },

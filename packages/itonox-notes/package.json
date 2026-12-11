@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
-    "./notes": "./src/notes.ts"
+    ".": "./index.ts",
+    "./notes": "./notes.ts"
   },
   "dependencies": {
     "@itonox/agent": "0.1.0"

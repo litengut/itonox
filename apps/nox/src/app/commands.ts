@@ -45,11 +45,11 @@ import {
   X,
   type IconNode,
 } from "lucide";
-import { openOneNoteMappingDebug } from "../dialogs/OneNoteMappingDialog";
-import { pullFromOneNote } from "../../onenote/OneNoteUI";
-import { insertInteractiveEmbed } from "../interactive/embed";
+import { openOneNoteMappingDebug } from "@itonox/onenote-sync/ui/OneNoteMappingDialog";
+import { pullFromOneNote } from "@itonox/onenote-sync/ui/OneNoteUI";
+import { insertInteractiveEmbed } from "@itonox/interactive/renderer/embed";
 import { parseTags } from "@itonox/notes";
-import { tagIcons } from "../sidebarModel";
+import { tagIcons } from "@itonox/tags/sidebarModel";
 import { getEffectiveKeys, keyComboToLabel } from "@itonox/core/keybindings";
 import type { SpaceIcon } from "@itonox/core/spaces";
 import { type AppStore, type LayoutCommand } from "./types";

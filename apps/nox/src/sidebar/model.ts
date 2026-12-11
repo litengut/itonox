@@ -24,7 +24,7 @@ import { oneNoteLevels } from "@itonox/onenote-sync/tags";
 import { levelTarget, type OneNoteOpenTarget } from "@itonox/onenote-sync/links";
 import { noteCreationDate, type Note } from "@itonox/notes";
 import { isCreatedTag, normalizeTag, parseTagQuery } from "@itonox/tags/tagQuery";
-import { isTimeTag } from "../timeTags";
+import { isTimeTag } from "@itonox/tags/timeTags";
 import {
   buildTagTree,
   ownedTags,

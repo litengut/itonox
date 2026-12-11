@@ -29,9 +29,9 @@ export type {
   NoteChanges,
   Preferences,
 };
-import type { Category } from "../src/sidebarModel";
-import type { DataTagSetting } from "../src/tags/dataTags";
-import type { TagGroup } from "../src/tags/tagGroups";
+import type { Category } from "@itonox/tags/sidebarModel";
+import type { DataTagSetting } from "@itonox/tags/dataTags";
+import type { TagGroup } from "@itonox/tags/tagGroups";
 import type { RendererLogEntry } from "@itonox/core/logFormat";
 
 export type LibraryFolderChange =

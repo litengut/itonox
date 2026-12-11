@@ -1,7 +1,7 @@
 /**
  * What an interactive note's code can use, for Claude (returned by the
  * interactive_docs tool with topic "itonox"). Keep in sync with
- * src/interactive/globals.ts and src/interactive/sdk.ts.
+ * src/renderer/globals.ts and src/renderer/sdk.ts.
  */
 export const interactiveReference = String.raw`# Interactive notes
 

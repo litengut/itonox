@@ -23,7 +23,7 @@ import {
   tagForeground,
   tagIcons,
   type TagIcon,
-} from "../sidebarModel";
+} from "@itonox/tags/sidebarModel";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@itonox/ui/Dialog";
 import { Icon } from "@itonox/ui/Icon";
 import { cn } from "@itonox/ui/cn";

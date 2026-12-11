@@ -1,3 +1,5 @@
+import type { PdfImportRequest } from "@itonox/pdf/types";
+export type { PdfImportRequest };
 import type { SettingsSection } from "@itonox/core/settingsSections";
 import type { ItonoxBridge } from "../../electron/bridge";
 import type { PDFExportSettings } from "@itonox/pdf/export";
@@ -9,9 +11,9 @@ import type {
 } from "@excalidraw/excalidraw/types";
 import type { Accessor } from "solid-js";
 import type { AgentStep, Conversation, Note } from "@itonox/notes";
-import type { Category, TagColor, TagIcon } from "../sidebarModel";
-import type { DataTagSetting } from "../tags/dataTags";
-import type { TagGroup } from "../tags/tagGroups";
+import type { Category, TagColor, TagIcon } from "@itonox/tags/sidebarModel";
+import type { DataTagSetting } from "@itonox/tags/dataTags";
+import type { TagGroup } from "@itonox/tags/tagGroups";
 import type { OneNoteSectionTarget } from "@itonox/onenote-sync/types";
 import type { AgentAttachment } from "@itonox/agent";
 import type { PromptEffort, PromptModel } from "../ui/models";
@@ -19,7 +21,8 @@ import type { IconNode } from "@itonox/ui/Icon";
 import type { GitRemote, GitSettings, GitStatus, GitTestResult } from "../../electron/bridge";
 import type { Space, SpaceCustomTheme, SpacesState } from "@itonox/core/spaces";
 
-export type Appearance = "light" | "dark";
+import type { Appearance } from "@itonox/core/register";
+export type { Appearance };
 export type TagAppearance = Partial<
   Pick<Category, "color" | "icon" | "folder" | "parents">
 >;
@@ -40,15 +43,6 @@ export type Form = {
 };
 
 /** The PDF import page picker, open while a dropped or chosen PDF waits. */
-export type PdfImportRequest = {
-  name: string;
-  count: number;
-  /** Renders a small preview of a 1-based page as a data URL. */
-  thumbnail: (page: number) => Promise<string>;
-  /** Throw an Error to show its message and keep the dialog open. */
-  confirm: (pages: number[], columns: number, crop: string) => void;
-  cancel: () => void;
-};
 
 export type PromptAttachment = AgentAttachment;
 
@@ -122,11 +116,8 @@ export type LayoutCommand = {
   options?: LayoutCommand[];
 };
 
-export type ActiveScene = {
-  elements: readonly ExcalidrawElement[];
-  files: BinaryFiles;
-  background: string;
-};
+import type { ActiveScene } from "@itonox/core/scene";
+export type { ActiveScene };
 
 export type SidebarMode = "expanded" | "compact";
 
