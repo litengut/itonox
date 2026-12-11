@@ -48,7 +48,7 @@ import {
 import { openOneNoteMappingDebug } from "../dialogs/OneNoteMappingDialog";
 import { pullFromOneNote } from "../../onenote/OneNoteUI";
 import { insertInteractiveEmbed } from "../interactive/embed";
-import { parseTags } from "../notes";
+import { parseTags } from "@itonox/notes";
 import { tagIcons } from "../sidebarModel";
 import { getEffectiveKeys, keyComboToLabel } from "./keybindings";
 import type { SpaceIcon } from "./spaces";

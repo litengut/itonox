@@ -2,7 +2,7 @@
 import { LayoutGrid, Plus, X } from "lucide";
 import { createEffect, For, onCleanup, Show } from "solid-js";
 import { useApp } from "../app/context";
-import { activityTabId, type Note } from "../notes";
+import { activityTabId, type Note } from "@itonox/notes";
 import { noteIcon, tabMime, TitleInput } from "../sidebar/TabRow";
 import { useSidebar } from "../sidebar/state";
 import { Icon } from "../ui/Icon";

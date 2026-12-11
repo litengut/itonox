@@ -28,7 +28,7 @@ import { libraryThemeId, spaceTabIds, spaceThemes } from "../app/spaces";
 import { spaceTint } from "./tint";
 import { settingsSections } from "../app/settingsSections";
 import { rankSearchItems, searchTerms } from "@itonox/tags/fuzzySearch";
-import { activityTabId, needsIndex, type Note } from "../notes";
+import { activityTabId, needsIndex, type Note } from "@itonox/notes";
 import { Button } from "../ui/Button";
 import { Icon, type IconNode } from "../ui/Icon";
 import { relativeTime } from "../views/time";

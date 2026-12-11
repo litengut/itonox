@@ -44,24 +44,8 @@ import { oneNoteTags } from "../../onenote/tags";
 import type { OneNoteOpenTarget } from "../../onenote/links";
 import { uploadNoteToOneNoteSection } from "../../onenote/syncActions";
 import type { OneNoteSectionTarget } from "../../onenote/types";
-import {
-  activityTab,
-  activityTabId,
-  cleanTitle,
-  indexInput,
-  isUntitled,
-  libraryChatId,
-  mergeAITags,
-  needsIndex,
-  newNote,
-  noteKindLabels,
-  parseTags,
-  searchNotes,
-  untitledTitles,
-  type ChatMessage,
-  type Conversation,
-  type Note,
-} from "../notes";
+import { activityTab, activityTabId, cleanTitle, indexInput, isUntitled, libraryChatId, mergeAITags, needsIndex, newNote, noteKindLabels, parseTags, untitledTitles, type ChatMessage, type Conversation, type Note } from "@itonox/notes";
+import { searchNotes } from "../notes";
 import {
   defaultTagColor,
   loadHiddenOverviewTags,

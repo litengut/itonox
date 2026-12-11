@@ -1,18 +1,6 @@
 import type { OneNoteOpenTarget } from "./links";
-export type OneNoteLink = {
-  siteUrl: string;
-  notebookId: string;
-  notebookName: string;
-  sectionPath: string;
-  sectionName: string;
-  groupPath: string[];
-  pageId: string;
-  revision: string;
-  baselineText: Record<string, string>;
-  lastSyncedAt?: number;
-  conflictOf?: string;
-  conflictSummary?: string;
-};
+import type { OneNoteLink } from "@itonox/notes";
+export type { OneNoteLink };
 
 export type OneNoteConfig = {
   clientId: string;

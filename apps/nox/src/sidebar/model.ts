@@ -22,7 +22,7 @@ import type { IconNode } from "../ui/Icon";
 import type { OneNoteSectionTarget } from "../../onenote/types";
 import { oneNoteLevels } from "../../onenote/tags";
 import { levelTarget, type OneNoteOpenTarget } from "../../onenote/links";
-import { noteCreationDate, type Note } from "../notes";
+import { noteCreationDate, type Note } from "@itonox/notes";
 import { isCreatedTag, normalizeTag, parseTagQuery } from "@itonox/tags/tagQuery";
 import { isTimeTag } from "../timeTags";
 import {

@@ -42,7 +42,7 @@ import { createEffect, createMemo, createSignal, For, onSettled, Show } from "so
 import { useApp } from "../src/app/context";
 import type { AppStore, Appearance, SidebarCollapsedStyle } from "../src/app/types";
 import type { GitLogEntry } from "../electron/bridge";
-import type { Note } from "../src/notes";
+import type { Note } from "@itonox/notes";
 import { TagSettings } from "../src/tags/TagSettings";
 import { settingsSectionInfo } from "../src/app/settingsSections";
 import { getEffectiveKeys, keyComboToLabel } from "../src/app/keybindings";

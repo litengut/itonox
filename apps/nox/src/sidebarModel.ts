@@ -11,7 +11,7 @@ import {
   Star,
   Tag,
 } from "lucide";
-import type { Note } from "./notes";
+import type { Note } from "@itonox/notes";
 import { normalizeTag } from "@itonox/tags/tagQuery";
 import { creationDateTag, noteTags } from "./noteTags";
 import { isTimeTag } from "./timeTags";

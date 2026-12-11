@@ -7,7 +7,7 @@ import {
   elementSyncSignature,
 } from "@itonox/onenote";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
-import type { Note } from "../src/notes";
+import type { Note } from "@itonox/notes";
 
 export type MappingStatus =
   /** Matches what OneNote has. */

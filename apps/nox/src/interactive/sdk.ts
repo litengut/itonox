@@ -7,17 +7,8 @@ import {
 } from "solid-js";
 import type { Appearance, AppStore } from "../app/types";
 import type { NodeAction, TagSummary } from "./protocol";
-import {
-  newNote,
-  noteCreationDate,
-  noteDescription,
-  parseTags,
-  preview,
-  searchNotes,
-  untitledTitles,
-  type InteractivePermission,
-  type Note,
-} from "../notes";
+import { newNote, noteCreationDate, noteDescription, parseTags, preview, untitledTitles, type InteractivePermission, type Note } from "@itonox/notes";
+import { searchNotes } from "../notes";
 
 /** What interactive notes see of a note. */
 export type NoteInfo = {

@@ -14,7 +14,7 @@ import {
 } from "solid-js";
 import { AppContext } from "../app/context";
 import type { Appearance, AppStore } from "../app/types";
-import type { Note } from "../notes";
+import type { Note } from "@itonox/notes";
 import { shared, web } from "./globals";
 import {
   sandboxConnectType,

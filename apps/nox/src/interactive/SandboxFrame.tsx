@@ -2,7 +2,7 @@
 import { createEffect, onCleanup, untrack } from "solid-js";
 import { registerRailFrame, reportRail, type RailSource } from "../app/scrollRail";
 import type { AppStore } from "../app/types";
-import { newNote, parseTags, untitledTitles, type Note } from "../notes";
+import { newNote, parseTags, untitledTitles, type Note } from "@itonox/notes";
 import {
   sandboxConnectType,
   type HostToSandbox,

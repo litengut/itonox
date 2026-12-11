@@ -44,8 +44,8 @@ import {
   Wrench,
   X,
 } from "lucide";
-import type { AgentStep, ChatMessage, Note } from "../notes";
-import { libraryChatId, noteDescription } from "../notes";
+import type { AgentStep, ChatMessage, Note } from "@itonox/notes";
+import { libraryChatId, noteDescription } from "@itonox/notes";
 import { useApp } from "../app/context";
 import type { PromptSubmission } from "../app/types";
 import { Icon, type IconNode } from "../ui/Icon";

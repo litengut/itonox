@@ -4,17 +4,8 @@ import { itonox } from "./bridge";
 import { insertInteractiveEmbed } from "../interactive/embed";
 import { compileSource, readDiagnostics } from "../interactive/runtime";
 import { trustSource } from "../interactive/trust";
-import {
-  activityTabId,
-  cleanTitle,
-  elementText,
-  newNote,
-  noteDescription,
-  parseTags,
-  preview,
-  searchNotes,
-  type Note,
-} from "../notes";
+import { activityTabId, cleanTitle, elementText, newNote, noteDescription, parseTags, preview, type Note } from "@itonox/notes";
+import { searchNotes } from "../notes";
 import { tagHues, tagShades, type Category, type TagColor } from "../sidebarModel";
 import { normalizeTag } from "@itonox/tags/tagQuery";
 import {
@@ -29,7 +20,7 @@ import {
   type SpaceIcon,
   type SpacesState,
 } from "./spaces";
-import { createCanvasTools } from "./canvasTools";
+import { createCanvasTools } from "@itonox/canvas";
 import type { AppStore, TagAppearance } from "./types";
 
 export type ToolDeps = {

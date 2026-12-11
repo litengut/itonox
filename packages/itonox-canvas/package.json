@@ -1,0 +1,18 @@
+{
+  "name": "@itonox/canvas",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./canvasTools": "./src/canvasTools.ts"
+  },
+  "dependencies": {
+    "@excalidraw/common": "0.18.0",
+    "@excalidraw/element": "0.18.0",
+    "@excalidraw/excalidraw": "0.18.0-79",
+    "@excalidraw/math": "0.18.0",
+    "@excalidraw/mermaid-to-excalidraw": "2.0.0-rfc3",
+    "@itonox/agent": "0.1.0"
+  }
+}

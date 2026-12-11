@@ -1,7 +1,7 @@
 import { isSameDay, isSameMonth, isSameWeek, subDays } from "date-fns";
 import { createSignal } from "solid-js";
 import { readPreference, writePreference } from "./app/preferences";
-import type { Note } from "./notes";
+import type { Note } from "@itonox/notes";
 
 /**
  * When each note was last opened on this device, as epoch milliseconds by

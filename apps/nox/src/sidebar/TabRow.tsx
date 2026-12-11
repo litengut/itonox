@@ -2,7 +2,7 @@
 import { Blocks, FileText, PenLine, Sparkles, X } from "lucide";
 import { createSignal, onSettled, Show } from "solid-js";
 import { useApp } from "../app/context";
-import { activityTabId, type Note } from "../notes";
+import { activityTabId, type Note } from "@itonox/notes";
 import { Icon } from "../ui/Icon";
 import { Kbd, shortcutLabel } from "../ui/Kbd";
 import { tabNote, useSidebar } from "./state";

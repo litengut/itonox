@@ -1,5 +1,5 @@
 import type { Appearance } from "../app/types";
-import type { Note } from "../notes";
+import type { Note } from "@itonox/notes";
 import type { NoteChange } from "./sdk";
 
 export type TagSummary = { tag: string; color?: string; icon?: string };

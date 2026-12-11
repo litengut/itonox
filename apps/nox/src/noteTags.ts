@@ -1,4 +1,4 @@
-import { noteCreationDate, type Note } from "./notes";
+import { noteCreationDate, type Note } from "@itonox/notes";
 import { timeTags } from "./timeTags";
 
 /** The automatic tag holding a note's creation date, like `created:2026-01-01`. */

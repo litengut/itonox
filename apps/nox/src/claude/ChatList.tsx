@@ -10,7 +10,7 @@ import {
   Trash2,
 } from "lucide";
 import { useApp } from "../app/context";
-import type { Conversation, Note, NoteKind } from "../notes";
+import type { Conversation, Note, NoteKind } from "@itonox/notes";
 import { Icon, type IconNode } from "../ui/Icon";
 import { fullTime, relativeTime } from "../views/time";
 

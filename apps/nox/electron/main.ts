@@ -12,7 +12,7 @@ import {
   assertNoteId,
   createLibrary,
   moveLibrary,
-} from "./library";
+} from "@itonox/library";
 import type { ItonoxBridge } from "./bridge";
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, readFileSync } from "node:fs";

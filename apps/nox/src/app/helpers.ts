@@ -1,5 +1,5 @@
 import type { AgentEvent } from "../../electron/bridge";
-import type { Note } from "../notes";
+import type { Note } from "@itonox/notes";
 import {
   defaultTagColor,
   loadTagColor,

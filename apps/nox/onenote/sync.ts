@@ -6,7 +6,7 @@ import {
   extractOneNoteBaseline,
   syncOneNoteSection,
 } from "@itonox/onenote";
-import { noteDateKey, type Note } from "../src/notes";
+import { noteDateKey, type Note } from "@itonox/notes";
 import type {
   DownloadedSection,
   OneNotePushImage,

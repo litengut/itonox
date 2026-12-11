@@ -50,7 +50,7 @@ import {
   spaceThemes,
 } from "../app/spaces";
 import { pageTarget } from "../../onenote/links";
-import { activityTabId } from "../notes";
+import { activityTabId } from "@itonox/notes";
 import { normalizeTag } from "@itonox/tags/tagQuery";
 import { TagMenuItems } from "../tags/TagMenu";
 import { Icon } from "../ui/Icon";

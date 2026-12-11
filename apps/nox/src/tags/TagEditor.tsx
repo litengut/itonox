@@ -2,7 +2,7 @@
 import { Check } from "lucide";
 import { createMemo, For, Show } from "solid-js";
 import { useApp } from "../app/context";
-import { parseTags } from "../notes";
+import { parseTags } from "@itonox/notes";
 import { tagIcons, type Category } from "../sidebarModel";
 import { oneNoteParents } from "./oneNoteParents";
 import { normalizeTag } from "@itonox/tags/tagQuery";

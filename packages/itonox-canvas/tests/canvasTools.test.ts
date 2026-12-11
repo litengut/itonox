@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { isArrowElement } from "@excalidraw/element";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
-import { createCanvasTools } from "./canvasTools";
+import { createCanvasTools } from "@itonox/canvas";
 
 /** Just enough of Excalidraw's imperative API for the canvas tools. */
 function fakeApi() {

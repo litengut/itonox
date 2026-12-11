@@ -10,38 +10,30 @@ import type {
 import type { CompileRequest, CompileResult } from "@itonox/interactive/compile";
 import type { OneNoteBridge } from "../onenote/types";
 import type { SpacesState } from "../src/app/spaces";
-import type { indexInput, Note } from "../src/notes";
+import type { indexInput, Note } from "@itonox/notes";
+import type {
+  GitLogEntry,
+  GitRemote,
+  GitSettings,
+  GitStatus,
+  GitTestResult,
+  NoteChanges,
+  Preferences,
+} from "@itonox/library/types";
+export type {
+  GitLogEntry,
+  GitRemote,
+  GitSettings,
+  GitStatus,
+  GitTestResult,
+  NoteChanges,
+  Preferences,
+};
 import type { Category } from "../src/sidebarModel";
 import type { DataTagSetting } from "../src/tags/dataTags";
 import type { TagGroup } from "../src/tags/tagGroups";
 import type { RendererLogEntry } from "../src/app/logFormat";
 
-export type GitRemote = { remote: string; branch: string };
-export type GitSettings = GitRemote & {
-  /** Commit note changes locally as you edit; Sync then only pushes. */
-  autoCommit: boolean;
-};
-/** Where Git sync stands, for the settings page and the sync button. */
-export type GitStatus = GitSettings & {
-  /** When the last sync finished without error (ms since epoch). */
-  lastSyncedAt: number | null;
-  /** Error from the most recent sync attempt; null when it succeeded. */
-  lastError: string | null;
-  /** Notes changed locally since the last sync commit. */
-  pending: number;
-  /** Ids of those notes. */
-  pendingIds: string[];
-};
-export type GitLogEntry = {
-  hash: string;
-  /** Commit time, ms since epoch. */
-  at: number;
-  author: string;
-  subject: string;
-  /** Whether the remote already has this commit. */
-  synced: boolean;
-};
-export type GitTestResult = { branchExists: boolean; message: string };
 export type LibraryFolderChange =
   | { canceled: true }
   | { canceled: false; path: string; result: "moved" | "opened" | "unchanged" };
@@ -55,14 +47,12 @@ export type PdfExportRequest = {
 export type PdfExportResult =
   | { canceled: true }
   | { canceled: false; filePath: string };
-export type NoteChanges = { upserts: Note[]; removed: string[] };
 export type TagsConfig = {
   categories: Category[];
   hiddenOverviewTags: string[];
   dataTags?: DataTagSetting[];
   groups?: TagGroup[];
 };
-export type Preferences = Record<string, unknown>;
 export type { AgentEvent, AgentRequest, AgentUsage, IndexEntry, ToolReply };
 
 export type CaptureRect = { x: number; y: number; width: number; height: number };

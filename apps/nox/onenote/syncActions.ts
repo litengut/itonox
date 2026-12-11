@@ -10,7 +10,7 @@ import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type { BinaryFiles } from "@excalidraw/excalidraw/types";
 import { diffSceneForOneNote } from "@itonox/onenote";
 import type { ActiveScene } from "../src/app/types";
-import type { Note } from "../src/notes";
+import type { Note } from "@itonox/notes";
 import {
   bytesToBase64,
   groupFallbackElements,

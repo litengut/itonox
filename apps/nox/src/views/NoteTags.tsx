@@ -4,7 +4,7 @@ import { Filter, FilterX, X } from "lucide";
 import { For, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { useApp } from "../app/context";
-import type { Note } from "../notes";
+import type { Note } from "@itonox/notes";
 import {
   defaultTagColor,
   tagColorClass,

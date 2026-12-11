@@ -14,13 +14,8 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import { useApp } from "../app/context";
 import { commandGroups, type LayoutCommand } from "../app/types";
 import { rankSearchItems, searchTerms } from "@itonox/tags/fuzzySearch";
-import {
-  elementText,
-  noteKindLabels,
-  preview,
-  searchNotes,
-  tagSearchName,
-} from "../notes";
+import { elementText, noteKindLabels, preview, tagSearchName } from "@itonox/notes";
+import { searchNotes } from "../notes";
 import {
   defaultTagColor,
   tagColorClass,

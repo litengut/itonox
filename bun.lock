@@ -50,7 +50,10 @@
         "@babel/preset-typescript": "^8.1.5",
         "@excalidraw/excalidraw": "0.18.0-79",
         "@itonox/agent": "0.1.0",
+        "@itonox/canvas": "0.1.0",
         "@itonox/interactive": "0.1.0",
+        "@itonox/library": "0.1.0",
+        "@itonox/notes": "0.1.0",
         "@itonox/onenote": "0.1.0",
         "@itonox/pdf": "0.1.0",
         "@itonox/tags": "0.1.0",
@@ -213,6 +216,18 @@
         "electron": "*",
       },
     },
+    "packages/itonox-canvas": {
+      "name": "@itonox/canvas",
+      "version": "0.1.0",
+      "dependencies": {
+        "@excalidraw/common": "0.18.0",
+        "@excalidraw/element": "0.18.0",
+        "@excalidraw/excalidraw": "0.18.0-79",
+        "@excalidraw/math": "0.18.0",
+        "@excalidraw/mermaid-to-excalidraw": "2.0.0-rfc3",
+        "@itonox/agent": "0.1.0",
+      },
+    },
     "packages/itonox-interactive": {
       "name": "@itonox/interactive",
       "version": "0.1.0",
@@ -222,6 +237,20 @@
         "@solidjs/babel-plugin": "2.0.4",
         "@ui-sdk/solid": "0.1.0-beta.24",
         "tailwindcss": "4",
+      },
+    },
+    "packages/itonox-library": {
+      "name": "@itonox/library",
+      "version": "0.1.0",
+      "dependencies": {
+        "@itonox/notes": "0.1.0",
+      },
+    },
+    "packages/itonox-notes": {
+      "name": "@itonox/notes",
+      "version": "0.1.0",
+      "dependencies": {
+        "@itonox/agent": "0.1.0",
       },
     },
     "packages/itonox-onenote": {
@@ -665,7 +694,13 @@
 
     "@itonox/agent": ["@itonox/agent@workspace:packages/itonox-agent"],
 
+    "@itonox/canvas": ["@itonox/canvas@workspace:packages/itonox-canvas"],
+
     "@itonox/interactive": ["@itonox/interactive@workspace:packages/itonox-interactive"],
+
+    "@itonox/library": ["@itonox/library@workspace:packages/itonox-library"],
+
+    "@itonox/notes": ["@itonox/notes@workspace:packages/itonox-notes"],
 
     "@itonox/onenote": ["@itonox/onenote@workspace:packages/itonox-onenote"],
 

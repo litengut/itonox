@@ -3,7 +3,7 @@ import { exportToBlob } from "@excalidraw/excalidraw";
 import { getVisibleElements } from "@excalidraw/element";
 import { PenLine } from "lucide";
 import { createEffect, createSignal, Show } from "solid-js";
-import type { Note } from "../notes";
+import type { Note } from "@itonox/notes";
 import { Icon } from "../ui/Icon";
 import { cachedPreview, loadPreview, prioritize, previewHash } from "./previewCache";
 

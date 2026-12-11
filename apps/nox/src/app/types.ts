@@ -7,7 +7,7 @@ import type {
   ExcalidrawImperativeAPI,
 } from "@excalidraw/excalidraw/types";
 import type { Accessor } from "solid-js";
-import type { AgentStep, Conversation, Note } from "../notes";
+import type { AgentStep, Conversation, Note } from "@itonox/notes";
 import type { Category, TagColor, TagIcon } from "../sidebarModel";
 import type { DataTagSetting } from "../tags/dataTags";
 import type { TagGroup } from "../tags/tagGroups";

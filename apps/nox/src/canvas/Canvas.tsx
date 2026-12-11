@@ -14,7 +14,7 @@ import {
   insertInteractiveEmbed,
   mountInteractiveEmbed,
 } from "../interactive/embed";
-import type { Note } from "../notes";
+import type { Note } from "@itonox/notes";
 import { tabMime } from "../sidebar/TabRow";
 import { cn } from "../ui/cn";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/Popover";

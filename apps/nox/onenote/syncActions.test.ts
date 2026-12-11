@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { newNote, type Note } from "../src/notes";
+import { newNote, type Note } from "@itonox/notes";
 import { runFullOneNoteSync, type OneNoteSyncContext } from "./syncActions";
 
 const bridge = vi.hoisted(() => ({ oneNote: {} as Record<string, unknown> }));

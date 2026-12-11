@@ -4,9 +4,8 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { commitMessage, createLibrary, moveLibrary } from "./library";
-import { defaultSpaces, loadSpaces } from "../src/app/spaces";
-import type { Note } from "../src/notes";
+import { commitMessage, createLibrary, moveLibrary } from "../src/library";
+import type { Note } from "@itonox/notes";
 
 const tempDirs: string[] = [];
 
@@ -44,7 +43,7 @@ describe("createLibrary spaces storage", () => {
 
     expect(await library.loadSpaces()).toBeNull();
 
-    const spaces = defaultSpaces([{ name: "Work", expression: "work" }]);
+    const spaces = { spaces: [{ id: "work", name: "Work", expression: "work" }], active: "work" };
     await library.saveSpaces(spaces);
 
     const spacesPath = path.join(userData, "library", "notes", "spaces.json");
@@ -52,7 +51,7 @@ describe("createLibrary spaces storage", () => {
     expect(JSON.parse(rawOnDisk)).toEqual(spaces);
 
     const loadedRaw = await library.loadSpaces();
-    expect(loadSpaces(loadedRaw)).toEqual(spaces);
+    expect(JSON.parse(loadedRaw!)).toEqual(spaces);
 
     const note = makeNote("note-1");
     await library.save([note]);
@@ -61,7 +60,7 @@ describe("createLibrary spaces storage", () => {
     // Saving an empty notes list must not delete spaces.json.
     await library.save([]);
     expect(await library.load()).toEqual([]);
-    expect(loadSpaces(await library.loadSpaces())).toEqual(spaces);
+    expect(JSON.parse((await library.loadSpaces())!)).toEqual(spaces);
   });
 
   it("saves and loads tags.json in library/notes without interfering with notes", async () => {

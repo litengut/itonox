@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Note } from "../notes";
+import type { Note } from "@itonox/notes";
 import { normalizeTag } from "@itonox/tags/tagQuery";
 import { noteTags } from "../noteTags";
 import { walkTagTree } from "@itonox/tags/tagTree";

@@ -8,12 +8,7 @@ import {
 import { Blocks, ExternalLink, FileText, PenLine } from "lucide";
 import { For, Show } from "solid-js";
 import { useApp } from "../app/context";
-import {
-  noteDescription,
-  noteKindLabels,
-  preview,
-  type Note,
-} from "../notes";
+import { noteDescription, noteKindLabels, preview, type Note } from "@itonox/notes";
 import { DrawingPreview } from "../views/DrawingPreview";
 import { Button } from "./Button";
 import { cn } from "./cn";

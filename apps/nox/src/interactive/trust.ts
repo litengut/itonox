@@ -1,6 +1,6 @@
 import { createSignal } from "solid-js";
 import { readPreference, writePreference } from "../app/preferences";
-import type { InteractivePermission } from "../notes";
+import type { InteractivePermission } from "@itonox/notes";
 
 /**
  * Which interactive note code (and permissions) this device has approved to run.

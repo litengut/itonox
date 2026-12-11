@@ -3,7 +3,7 @@ import { LayoutGrid, Pin, Plus } from "lucide";
 import { createEffect, createMemo, For, onSettled, Show } from "solid-js";
 import { useApp } from "../app/context";
 import { spaceTabIds, type Space } from "../app/spaces";
-import { activityTabId } from "../notes";
+import { activityTabId } from "@itonox/notes";
 import { Icon } from "../ui/Icon";
 import { shortcutLabel } from "../ui/Kbd";
 import { spaceIconNodes } from "./model";

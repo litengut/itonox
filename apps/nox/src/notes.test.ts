@@ -1,6 +1,7 @@
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import { expect, test } from "vitest";
-import { indexInput, searchNotes, type Note } from "./notes";
+import { indexInput, type Note } from "@itonox/notes";
+import { searchNotes } from "./notes";
 
 function note(id: string, fields: Partial<Note> = {}): Note {
   return {
@@ -83,19 +84,7 @@ test("keeps explicit filters exact and only searches current AI metadata", () =>
   ).toHaveLength(0);
 });
 
-import { mergeAITags, needsIndex, newNote } from "./notes";
-
-test("AI tags merge without re-adding removed suggestions", () => {
-  const note = {
-    ...newNote("markdown", "Plan"),
-    markdown: "roadmap",
-    tags: ["work"],
-    ai: { fingerprint: "x", terms: "", tags: ["planning"] },
-  };
-  expect(
-    mergeAITags(note, ["Planning", "Roadmap", "work", "onenote/x"]),
-  ).toEqual(["work", "roadmap"]);
-});
+import { needsIndex, newNote } from "@itonox/notes";
 
 test("AI descriptions are searchable and stale notes need indexing", () => {
   const base = newNote("canvas", "Sketch");

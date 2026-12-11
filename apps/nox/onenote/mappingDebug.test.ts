@@ -1,7 +1,7 @@
 import { elementSyncSignature } from "@itonox/onenote";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import { describe, expect, it } from "vitest";
-import { newNote, type Note } from "../src/notes";
+import { newNote, type Note } from "@itonox/notes";
 import { oneNoteMapping } from "./mappingDebug";
 
 const pageId = "{page}";

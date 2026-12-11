@@ -20,14 +20,7 @@ import {
 import { createMemo, For, Show } from "solid-js";
 import { useApp } from "../app/context";
 import { isCardBodyClick } from "../cardClick";
-import {
-  noteCreationDate,
-  noteDescription,
-  noteKindLabels,
-  noteSummary,
-  preview,
-  type Note,
-} from "../notes";
+import { noteCreationDate, noteDescription, noteKindLabels, noteSummary, preview, type Note } from "@itonox/notes";
 import { normalizeTag } from "@itonox/tags/tagQuery";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";

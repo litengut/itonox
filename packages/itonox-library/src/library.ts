@@ -12,15 +12,13 @@ import type {
   GitTestResult,
   NoteChanges,
   Preferences,
-  TagsConfig,
-} from "./bridge";
-import type { SpacesState } from "../src/app/spaces";
+} from "./types";
 import {
   interactivePermissions,
   noteDateKey,
   type InteractiveMeta,
   type Note,
-} from "../src/notes";
+} from "@itonox/notes";
 
 const exec = promisify(execFile);
 const filename = (id: string) => encodeURIComponent(assertNoteId(id)) + ".json";
@@ -641,7 +639,7 @@ export function createLibrary(
     return readOptional(spacesFile);
   }
 
-  async function saveSpaces(spaces: SpacesState) {
+  async function saveSpaces(spaces: unknown) {
     await initialize();
     await writeJson(spacesFile, spaces);
   }
@@ -651,7 +649,7 @@ export function createLibrary(
     return readOptional(tagsFile);
   }
 
-  async function saveTags(tags: TagsConfig) {
+  async function saveTags(tags: unknown) {
     await initialize();
     await writeJson(tagsFile, tags);
   }
