@@ -1,4 +1,4 @@
-import type { AgentEvent } from "../../electron/bridge";
+import type { AgentEvent } from "@itonox/agent/types";
 import type { Note } from "@itonox/notes";
 import {
   defaultTagColor,

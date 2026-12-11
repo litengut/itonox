@@ -8,6 +8,7 @@
     "./notes": "./notes.ts"
   },
   "dependencies": {
-    "@itonox/agent": "0.1.0"
+    "@excalidraw/element": "0.18.0",
+    "@excalidraw/excalidraw": "0.18.0-79"
   }
 }

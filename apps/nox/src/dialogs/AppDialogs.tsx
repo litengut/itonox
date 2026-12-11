@@ -6,7 +6,7 @@ import { Switch, SwitchThumb } from "@ui-sdk/solid/switch";
 import { Check } from "lucide";
 import { createEffect, createSignal, onSettled, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
-import type { Form } from "../app/types";
+import type { Form } from "@itonox/store/types";
 import { Button, buttonClass } from "@itonox/ui/Button";
 import {
   Dialog,

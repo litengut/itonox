@@ -40,7 +40,7 @@ import {
   X,
 } from "lucide";
 import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
-import type { Appearance, SidebarCollapsedStyle } from "../app/types";
+import type { Appearance, SidebarCollapsedStyle } from "@itonox/store/types";
 
 /** The current ⌘, (or rebound) Settings shortcut as a label. */
 function settingsKeyLabel(overrides: Parameters<typeof getEffectiveKeys>[1]) {

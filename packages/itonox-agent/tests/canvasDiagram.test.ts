@@ -1,6 +1,6 @@
 import { it, expect } from "vitest";
 // jsdom cannot measure SVG text, so Mermaid layout runs on fixed sizes here.
-import { createCanvasTools } from "@itonox/canvas";
+import { createCanvasTools } from "@itonox/agent/ui/canvasTools";
 
 it("draws a laid-out diagram with groups as shapes", async () => {
   (window.SVGElement.prototype as any).getBBox = function () { return { x: 0, y: 0, width: 80, height: 20 }; };

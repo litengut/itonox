@@ -103,14 +103,22 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
 
 try {
   await server.listen();
+  // Vite only watches files the renderer imports; these packages are bundled
+  // into the main process too, so watch them for main rebuilds.
+  server.watcher.add(
+    ["agent", "core", "interactive", "library", "notes", "onenote", "onenote-sync"].map(
+      (name) => resolve(root, "../../packages", `itonox-${name}`),
+    ),
+  );
   server.printUrls();
   server.watcher.on("all", (_, file) => {
     const path = relative(root, file).replaceAll("\\", "/");
+    // Rebuild the main process for its own sources and the packages it bundles
+    // (renderer-only ui/ and renderer/ folders and tests excluded).
     if (
-      path === "src/notes.ts" ||
-      path === "onenote/types.ts" ||
       /^electron\/.+\.ts$/.test(path) ||
-      /^\.\.\/\.\.\/packages\/itonox-(agent|interactive|onenote-sync)\/src\/.+\.ts$/.test(path)
+      (/^\.\.\/\.\.\/packages\/itonox-(agent|core|interactive|library|notes|onenote|onenote-sync)\/.+\.ts$/.test(path) &&
+        !/\/(ui|renderer|tests|node_modules)\/|\.test\.ts$/.test(path))
     ) {
       scheduleBuild();
     }

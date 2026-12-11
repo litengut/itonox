@@ -2,8 +2,15 @@ import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type { BinaryFiles } from "@excalidraw/excalidraw/types";
 import type { OneNoteLink } from "./oneNoteLink";
 
-export type { AgentStep } from "@itonox/agent";
-import type { AgentStep } from "@itonox/agent";
+/** One step of an agent turn (tool call, reasoning, plan…), saved with chat messages. */
+export type AgentStep = {
+  id: string;
+  kind: "tool" | "reasoning" | "plan" | "command" | "error";
+  label: string;
+  detail?: string;
+  status: "running" | "done" | "failed";
+  items?: { text: string; completed: boolean }[];
+};
 
 export type ChatMessage = {
   /** "Codex" is the assistant role kept from saved conversations. */

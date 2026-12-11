@@ -19,7 +19,7 @@ import {
 } from "lucide";
 import { createMemo, For, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
-import { isCardBodyClick } from "../cardClick";
+import { isCardBodyClick } from "./cardClick";
 import { noteCreationDate, noteDescription, noteKindLabels, noteSummary, preview, type Note } from "@itonox/notes";
 import { normalizeTag } from "@itonox/tags/tagQuery";
 import { Button } from "@itonox/ui/Button";

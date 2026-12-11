@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./branch": "./src/branch.ts",
     "./bridge": "./src/bridge.ts",
     "./context": "./src/context.ts",
     "./keybindings": "./src/keybindings.ts",

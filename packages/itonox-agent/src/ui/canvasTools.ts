@@ -45,20 +45,8 @@ import type {
   ExcalidrawImperativeAPI,
 } from "@excalidraw/excalidraw/types";
 import { pointFrom, type LocalPoint } from "@excalidraw/math";
-import type { ToolArgs } from "@itonox/agent/tools";
-
-function elementText(element: ExcalidrawElement) {
-  const data = element.customData;
-  return [
-    "originalText" in element ? element.rawText || element.originalText : "",
-    element.link,
-    data?.pdfName,
-    data?.pdfText,
-    data?.pdfPage ? `page ${data.pdfPage}` : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
-}
+import type { ToolArgs } from "../tools";
+import { elementText } from "@itonox/notes";
 
 type API = ExcalidrawImperativeAPI;
 export type ElementSpec = ToolArgs["add_elements"]["elements"][number];

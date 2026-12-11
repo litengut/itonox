@@ -1,13 +1,7 @@
 import type { PromptEffort, PromptModel } from "./models";
 
-export type AgentStep = {
-  id: string;
-  kind: "tool" | "reasoning" | "plan" | "command" | "error";
-  label: string;
-  detail?: string;
-  status: "running" | "done" | "failed";
-  items?: { text: string; completed: boolean }[];
-};
+import type { AgentStep } from "@itonox/notes";
+export type { AgentStep };
 
 export type AgentAttachment =
   | { name: string; text: string }

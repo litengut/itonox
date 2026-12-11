@@ -20,7 +20,7 @@ import {
   type SpaceIcon,
   type SpacesState,
 } from "@itonox/core/spaces";
-import { createCanvasTools } from "@itonox/canvas";
+import { createCanvasTools } from "./canvasTools";
 import type { AppStore } from "@itonox/core/register";
 import type { TagAppearance } from "./types";
 

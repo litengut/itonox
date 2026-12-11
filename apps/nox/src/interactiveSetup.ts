@@ -3,7 +3,7 @@
 import { provideNotePreview } from "@itonox/interactive/renderer/globals";
 import { provideNoteSearch } from "@itonox/interactive/renderer/sdk";
 import { searchNotes } from "@itonox/tags/noteSearch";
-import { NotePreview, NotePreviewCard } from "./ui/NotePreview";
+import { NotePreview, NotePreviewCard } from "@itonox/workspace/NotePreview";
 
 provideNotePreview({ NotePreview, NotePreviewCard });
 provideNoteSearch(searchNotes);

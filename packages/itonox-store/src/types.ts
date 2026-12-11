@@ -1,7 +1,7 @@
 import type { PdfImportRequest } from "@itonox/pdf/types";
 export type { PdfImportRequest };
 import type { SettingsSection } from "@itonox/core/settingsSections";
-import type { ItonoxBridge } from "../../electron/bridge";
+import type { AppBridge as ItonoxBridge } from "@itonox/core/register";
 import type { PDFExportSettings } from "@itonox/pdf/export";
 import type { OneNoteOpenTarget } from "@itonox/onenote-sync/links";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
@@ -16,7 +16,7 @@ import type { DataTagSetting } from "@itonox/tags/dataTags";
 import type { TagGroup } from "@itonox/tags/tagGroups";
 import type { OneNoteSectionTarget } from "@itonox/onenote-sync/types";
 import type { IconNode } from "@itonox/ui/Icon";
-import type { GitRemote, GitSettings, GitStatus, GitTestResult } from "../../electron/bridge";
+import type { GitRemote, GitSettings, GitStatus, GitTestResult } from "@itonox/library/types";
 import type { Space, SpaceCustomTheme, SpacesState } from "@itonox/core/spaces";
 
 import type { Appearance } from "@itonox/core/register";

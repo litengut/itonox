@@ -4,6 +4,24 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./index.ts"
+    ".": "./index.ts",
+    "./NoteView": "./NoteView.tsx",
+    "./Overview": "./Overview.tsx",
+    "./TimeBadge": "./TimeBadge.tsx",
+    "./NotePreview": "./NotePreview.tsx",
+    "./cardClick": "./cardClick.ts",
+    "./views.css": "./views.css"
+  },
+  "dependencies": {
+    "@itonox/canvas": "0.1.0",
+    "@itonox/core": "0.1.0",
+    "@itonox/notes": "0.1.0",
+    "@itonox/onenote-sync": "0.1.0",
+    "@itonox/tags": "0.1.0",
+    "@itonox/ui": "0.1.0",
+    "@solidjs/web": "2.0.5",
+    "@ui-sdk/solid": "0.1.0-beta.24",
+    "lucide": "0.554.0",
+    "solid-js": "2.0.5"
   }
 }
