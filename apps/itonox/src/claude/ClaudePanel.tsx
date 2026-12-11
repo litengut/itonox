@@ -50,6 +50,7 @@ import type { PromptSubmission } from "../app/types";
 import { Icon, type IconNode } from "../ui/Icon";
 import { Button } from "../ui/Button";
 import { Markdown } from "../ui/Markdown";
+import { ChatHistory } from "./ChatHistory";
 import { PromptInput } from "./PromptInput";
 import "./claude.css";
 
@@ -462,6 +463,7 @@ function Chat(props: { chatId: string }) {
             class={app.indexing() ? "spin" : undefined}
           />
         </Button>
+        <ChatHistory disabled={app.runningChat() !== null} onOpened={focusInput} />
         <Button
           variant="ghost"
           size="icon-sm"

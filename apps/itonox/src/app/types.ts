@@ -61,6 +61,15 @@ export type PromptSubmission = {
 
 export type LiveTurn = { chatId: string; steps: AgentStep[]; text: string };
 
+/** An earlier Claude sidebar chat, kept so it can be reopened. */
+export type SavedChat = {
+  id: string;
+  title: string;
+  /** When its last message was sent. */
+  updated: number;
+  conversation: Conversation;
+};
+
 export type IndexLogEntry = {
   id: string;
   at: number;
@@ -396,7 +405,13 @@ export type AppStore = {
   stopping: Accessor<boolean>;
   send: (submission: PromptSubmission) => Promise<void>;
   stop: () => void;
+  /** Save the current chat to the history and start an empty one. */
   newChat: (chatId: string) => void;
+  /** Earlier chats, most recent first. */
+  chatHistory: Accessor<SavedChat[]>;
+  /** Reopen a saved chat; the current one goes to the history. */
+  openSavedChat: (id: string) => void;
+  deleteSavedChat: (id: string) => void;
 
   // ---------------------------------------------------------- AI index
   indexing: Accessor<boolean>;

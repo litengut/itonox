@@ -38,6 +38,107 @@
 .claude-header .btn:hover:not(:disabled) {
   color: var(--surface-fg);
 }
+.chat-history-trigger {
+  color: var(--surface-muted);
+}
+.chat-history-trigger:hover:not(:disabled) {
+  color: var(--surface-fg);
+}
+
+/* ------------------------------------------------------- chat history */
+
+.chat-history-panel {
+  display: flex;
+  flex-direction: column;
+  width: 320px;
+  max-width: calc(100vw - 24px);
+  padding: 6px;
+}
+.chat-history-list {
+  max-height: min(420px, 60vh);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.chat-history-item {
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius-sm);
+}
+.chat-history-item:hover,
+.chat-history-item:focus-within {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+.chat-history-open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: 30px;
+  padding: 0 4px 0 8px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: default;
+  outline: none;
+}
+.chat-history-icon {
+  flex: none;
+  color: var(--accent);
+}
+.chat-history-item:hover .chat-history-icon,
+.chat-history-item:focus-within .chat-history-icon {
+  color: inherit;
+}
+.chat-history-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-history-time {
+  flex: none;
+  color: var(--surface-muted);
+  font-size: 11px;
+}
+.chat-history-item:hover .chat-history-time,
+.chat-history-item:focus-within .chat-history-time {
+  color: inherit;
+  opacity: 0.8;
+}
+.chat-history-delete {
+  display: none;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin-right: 2px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  cursor: default;
+}
+.chat-history-item:hover .chat-history-delete,
+.chat-history-item:focus-within .chat-history-delete {
+  display: flex;
+}
+.chat-history-item:hover .chat-history-time,
+.chat-history-item:focus-within .chat-history-time {
+  display: none;
+}
+.chat-history-delete:hover,
+.chat-history-delete:focus-visible {
+  background: oklch(1 0 0 / 22%);
+  outline: none;
+}
 
 /* -------------------------------------------------------------- thread */
 

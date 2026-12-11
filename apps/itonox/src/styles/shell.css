@@ -366,3 +366,68 @@ button.status-pill:hover {
     scale: 0.96;
   }
 }
+
+/* ---------------------------------------------- Claude handle / scroll rail */
+
+/* The Claude pull handle, which is also the scrollbar of the view under it
+   (ClaudeHandle in App.tsx). Over a view that scrolls it is the thumb: `top`
+   and `height` come inline from the scroll position. Otherwise it is a short
+   grip centred on the right edge. */
+.claude-handle {
+  position: absolute;
+  top: calc(50% - 48px);
+  right: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 20px;
+  height: 96px;
+  padding: 0 6px 0 0;
+  border: 0;
+  background: none;
+  outline: none;
+  cursor: grab;
+}
+.claude-handle:active {
+  cursor: grabbing;
+}
+.claude-handle-grip {
+  flex: none;
+  width: 6px;
+  height: 56px;
+  border-radius: 999px;
+  background: color-mix(in oklch, var(--surface-fg) 25%, transparent);
+  transition:
+    background-color 150ms ease-out,
+    scale 150ms ease-out;
+}
+.claude-handle:hover .claude-handle-grip,
+.claude-handle:focus-visible .claude-handle-grip {
+  background: color-mix(in oklch, var(--surface-fg) 55%, transparent);
+}
+.claude-handle[data-mode="handle"]:active .claude-handle-grip {
+  scale: 1 0.95;
+}
+.claude-handle[data-mode="scroll"] .claude-handle-grip {
+  height: 100%;
+  background: color-mix(in oklch, var(--surface-fg) 32%, transparent);
+}
+/* Only switching views (or between grip and thumb) animates; while
+   scrolling the thumb follows the content directly. */
+.claude-handle[data-morphing] {
+  transition:
+    top 300ms var(--ease-out),
+    height 300ms var(--ease-out);
+}
+.claude-handle[data-morphing] .claude-handle-grip {
+  transition:
+    height 300ms var(--ease-out),
+    background-color 150ms ease-out,
+    scale 150ms ease-out;
+}
+
+/* Views whose scrollbar is the handle above hide their own. */
+.content-card .rail-scroll {
+  scrollbar-width: none;
+}

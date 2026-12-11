@@ -66,7 +66,7 @@ export function Overview() {
     app.setFilter(app.filter() === query ? "" : query);
 
   return (
-    <section class="overview scroll-on-move">
+    <section class="overview rail-scroll">
       <div class="overview-inner">
         <header class="overview-head">
           <div class="overview-title">

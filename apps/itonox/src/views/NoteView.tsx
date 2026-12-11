@@ -41,7 +41,7 @@ function MarkdownNote(props: { id: string }) {
       <Show
         when={app.markdownPreview()}
         fallback={
-          <div class="markdown-scroll scroll-on-move">
+          <div class="markdown-scroll rail-scroll">
             <Textarea
               class="markdown-editor"
               aria-label="Markdown source"
@@ -59,7 +59,7 @@ function MarkdownNote(props: { id: string }) {
           </div>
         }
       >
-        <div class="markdown-scroll scroll-on-move">
+        <div class="markdown-scroll rail-scroll">
           <article class="markdown-article">
             <Markdown text={note()?.markdown ?? ""} />
           </article>

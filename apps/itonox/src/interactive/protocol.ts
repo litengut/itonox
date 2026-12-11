@@ -32,11 +32,28 @@ export type HostToSandbox =
       code: string;
       css: string;
       snapshot: SandboxSnapshot;
+      /** Report the main scroller and hide its scrollbar (see app/scrollRail.ts). */
+      rail?: boolean;
     }
   | {
       type: "snapshot";
       snapshot: Omit<SandboxSnapshot, "localState">;
-    };
+    }
+  | { type: "scroll"; to?: number; by?: number };
+
+/**
+ * The note's main scroller: scroll metrics, and its box inside the frame.
+ * `height` 0 means nothing scrolls. `scrolled` is set when it moved.
+ */
+export type RailReport = {
+  type: "rail";
+  scrolled: boolean;
+  top: number;
+  height: number;
+  client: number;
+  boxTop: number;
+  boxHeight: number;
+};
 
 export type SandboxToHost =
   | { type: "ready" }
@@ -48,6 +65,7 @@ export type SandboxToHost =
       level: "log" | "info" | "warn" | "error";
       text: string;
     }
-  | { type: "action"; noteId: string; action: NodeAction };
+  | { type: "action"; noteId: string; action: NodeAction }
+  | RailReport;
 
 export const sandboxConnectType = "itonox-sandbox-connect";

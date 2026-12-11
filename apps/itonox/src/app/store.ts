@@ -147,6 +147,7 @@ import type {
   IndexLogEntry,
   LibraryMode,
   LiveTurn,
+  SavedChat,
   PromptSubmission,
   OneNoteAutoSync,
   SettingsSection,
@@ -158,6 +159,8 @@ import type {
 
 const historyLimit = 50;
 const libraryChatKey = "claudeLibraryChat";
+const chatHistoryKey = "claudeChatHistory";
+const chatHistoryLimit = 50;
 
 export function createAppStore(): AppStore {
   const appTitle = appBranch ? `Nox (${appBranch})` : "Nox";
@@ -201,6 +204,7 @@ export function createAppStore(): AppStore {
   let runningNow: string | null = null;
   let liveTurnNow: LiveTurn | null = null;
   let libraryChatNow = readPreference<Conversation>(libraryChatKey);
+  let chatHistoryNow = readPreference<SavedChat[]>(chatHistoryKey) ?? [];
   /** Work a tool asked for that must wait until Claude's turn ends. */
   let afterTurn: (() => void)[] = [];
   let apiNow: ExcalidrawImperativeAPI | null = null;
@@ -242,6 +246,8 @@ export function createAppStore(): AppStore {
   const [libraryChat, setLibraryChatSignal] = createSignal<Conversation | undefined>(
     libraryChatNow,
   );
+  const [chatHistory, setChatHistorySignal] =
+    createSignal<SavedChat[]>(chatHistoryNow);
   const [liveTurn, setLiveTurnSignal] = createSignal<LiveTurn | null>(null);
   const [stopping, setStopping] = createSignal(false);
   const [indexing, setIndexing] = createSignal(false);
@@ -1937,9 +1943,49 @@ export function createAppStore(): AppStore {
     }));
   }
 
+  function writeChatHistory(list: SavedChat[]) {
+    chatHistoryNow = [...list]
+      .sort((a, b) => b.updated - a.updated)
+      .slice(0, chatHistoryLimit);
+    setChatHistorySignal(chatHistoryNow);
+    writePreference(chatHistoryKey, chatHistoryNow.length ? chatHistoryNow : undefined);
+  }
+
+  /** Move the library chat into the history, if it has anything to keep. */
+  function archiveLibraryChat() {
+    const conversation = libraryChatNow;
+    const first = conversation?.messages.find((m) => m.role === "You");
+    if (!conversation || !first) return;
+    const last = conversation.messages.at(-1);
+    writeChatHistory([
+      {
+        id: crypto.randomUUID(),
+        title: first.text.replace(/\s+/g, " ").trim().slice(0, 80),
+        updated: last?.createdAt ?? first.createdAt ?? Date.now(),
+        conversation,
+      },
+      ...chatHistoryNow,
+    ]);
+  }
+
   function newChat(id: string) {
     if (runningNow === id) return;
+    if (id === libraryChatId) archiveLibraryChat();
     writeConversation(id, () => undefined);
+  }
+
+  function openSavedChat(savedId: string) {
+    if (runningNow !== null) return;
+    const saved = chatHistoryNow.find((item) => item.id === savedId);
+    if (!saved) return;
+    archiveLibraryChat();
+    writeChatHistory(chatHistoryNow.filter((item) => item.id !== savedId));
+    writeConversation(libraryChatId, () => saved.conversation);
+    setShowClaude(true);
+  }
+
+  function deleteSavedChat(savedId: string) {
+    writeChatHistory(chatHistoryNow.filter((item) => item.id !== savedId));
   }
 
   /** What the user is looking at, for Claude's prompt. */
@@ -2566,6 +2612,9 @@ export function createAppStore(): AppStore {
     send,
     stop,
     newChat,
+    chatHistory,
+    openSavedChat,
+    deleteSavedChat,
 
     indexing,
     indexProgress,

@@ -31,6 +31,7 @@ import { InteractiveView } from "./views/InteractiveView";
 import { startInteractivePreload } from "./interactive/preload";
 import { NoteView } from "./views/NoteView";
 import { readPreference, writePreference } from "./app/preferences";
+import { onRail, railSourceAt, type RailSource } from "./app/scrollRail";
 import { Overview } from "./views/Overview";
 import { TabStrip } from "./tabs/TabStrip";
 import "./styles/tailwind.css";
@@ -141,10 +142,15 @@ function StatusPill() {
 }
 
 /**
- * Pull handle on the right edge of the canvas for the Claude panel. Rendered
- * by the app shell rather than Excalidraw, so it never competes with
- * Excalidraw's own corner controls. Click to toggle; or drag left/right to
- * pull the panel open, resize it, or push it shut.
+ * Pull handle on the right edge of the content card for the Claude panel.
+ * Rendered by the app shell rather than Excalidraw, so it never competes with
+ * Excalidraw's own corner controls.
+ *
+ * It is also the scrollbar of the view under it (see app/scrollRail.ts): when
+ * that view scrolls, the handle is its thumb, sized and placed by the scroll
+ * position. Drag it up or down to scroll; drag it sideways to pull the panel
+ * open, resize it or push it shut; click to toggle the panel. Over a view
+ * that doesn't scroll it is a short grip in the middle of the edge.
  */
 function ClaudeHandle(props: {
   onPullStart: () => void;
@@ -153,15 +159,133 @@ function ClaudeHandle(props: {
 }) {
   const app = useApp();
   const dragThreshold = 6;
+  const morphMs = 300;
+  const inset = 6;
+  /** As tall as the grip: the thumb never gets smaller than the handle. */
+  const minThumb = 56;
+
+  let button!: HTMLButtonElement;
+  const [thumb, setThumb] = createSignal<{ top: number; height: number } | null>(
+    null,
+  );
+  const [morphing, setMorphing] = createSignal(false);
+  let source: RailSource | null = null;
+  let scrubbing = false;
+  let refreshFrame = 0;
+  let morphTimer = 0;
+
+  /** Thumb box (relative to the content card) for a source, or null if it doesn't scroll. */
+  function geometry(next: RailSource) {
+    const card = button.parentElement;
+    if (!card) return null;
+    const metrics = next.metrics();
+    const range = metrics.height - metrics.client;
+    if (range <= 1) return null;
+    const bounds = card.getBoundingClientRect();
+    const rect = next.rect();
+    const trackTop = Math.max(rect.top, bounds.top) - bounds.top + inset;
+    const trackBottom = Math.min(rect.bottom, bounds.bottom) - bounds.top - inset;
+    const track = trackBottom - trackTop;
+    if (track < minThumb * 1.5) return null;
+    const height = Math.min(
+      track,
+      Math.max(minThumb, (track * metrics.client) / metrics.height),
+    );
+    const progress = Math.min(1, Math.max(0, metrics.top / range));
+    return {
+      top: trackTop + (track - height) * progress,
+      height,
+      /** Scroll pixels per pixel of thumb travel. */
+      ratio: range / Math.max(1, track - height),
+    };
+  }
+
+  /** Re-reads the scroller under the handle and places the thumb. */
+  function refresh() {
+    refreshFrame = 0;
+    const card = button.parentElement;
+    if (!card) return;
+    const bounds = card.getBoundingClientRect();
+    const next = railSourceAt(
+      bounds.right - 10,
+      bounds.top + bounds.height / 2,
+      button,
+    );
+    const box = next ? geometry(next) : null;
+    const nextSource = box ? next : null;
+    const current = thumb();
+    // Animate only switching views or turning between grip and thumb; while
+    // scrolling the thumb follows the content directly.
+    if (nextSource !== source && !scrubbing) {
+      setMorphing(true);
+      window.clearTimeout(morphTimer);
+      morphTimer = window.setTimeout(() => setMorphing(false), morphMs);
+    }
+    source = nextSource;
+    if (!box) {
+      if (current) setThumb(null);
+    } else if (
+      !current ||
+      Math.abs(current.top - box.top) > 0.25 ||
+      Math.abs(current.height - box.height) > 0.25
+    ) {
+      setThumb({ top: box.top, height: box.height });
+    }
+  }
+
+  function scheduleRefresh() {
+    if (!refreshFrame) refreshFrame = requestAnimationFrame(refresh);
+  }
+
+  onSettled(() => {
+    const card = button.parentElement;
+    if (!card) return;
+    const onScroll = ({ target }: Event) => {
+      if (target instanceof HTMLElement && target.matches(".rail-scroll")) {
+        scheduleRefresh();
+      }
+    };
+    card.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    // Typing in the Markdown editor grows it without a scroll event.
+    card.addEventListener("input", scheduleRefresh, { capture: true });
+    const resize = new ResizeObserver(scheduleRefresh);
+    resize.observe(card);
+    // Switching views (data-active / hidden) and content changing size.
+    const mutations = new MutationObserver(scheduleRefresh);
+    mutations.observe(card, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ["data-active", "hidden"],
+    });
+    const stopRail = onRail(scheduleRefresh);
+    scheduleRefresh();
+    return () => {
+      card.removeEventListener("scroll", onScroll, { capture: true });
+      card.removeEventListener("input", scheduleRefresh, { capture: true });
+      resize.disconnect();
+      mutations.disconnect();
+      stopRail();
+      cancelAnimationFrame(refreshFrame);
+      window.clearTimeout(morphTimer);
+    };
+  });
 
   function start(event: PointerEvent) {
     if (event.button !== 0) return;
     event.preventDefault();
     event.stopPropagation();
+    // Capture, so drags keep going over iframes (interactive notes).
+    button.setPointerCapture(event.pointerId);
+    const scroller = thumb() ? source : null;
+    const box = scroller ? geometry(scroller) : null;
+    const startTop = scroller?.metrics().top ?? 0;
     const wasOpen = app.showClaude();
     const startX = event.clientX;
+    const startY = event.clientY;
     let lastX = startX;
-    let dragging = false;
+    let gesture: "pending" | "pull" | "scrub" = "pending";
     let rafId = 0;
     const rawWidth = () => Math.max(0, window.innerWidth - gap - lastX);
     const schedulePull = () => {
@@ -173,15 +297,31 @@ function ClaudeHandle(props: {
     };
     const move = (moveEvent: PointerEvent) => {
       lastX = moveEvent.clientX;
-      const delta = startX - moveEvent.clientX;
-      if (!dragging) {
-        if (wasOpen ? Math.abs(delta) < dragThreshold : delta < dragThreshold) {
+      const pullBy = startX - moveEvent.clientX;
+      const scrubBy = moveEvent.clientY - startY;
+      if (gesture === "pending") {
+        if (
+          scroller &&
+          box &&
+          Math.abs(scrubBy) >= dragThreshold &&
+          Math.abs(scrubBy) > Math.abs(pullBy)
+        ) {
+          gesture = "scrub";
+          scrubbing = true;
+        } else if (
+          wasOpen ? Math.abs(pullBy) >= dragThreshold : pullBy >= dragThreshold
+        ) {
+          gesture = "pull";
+          props.onPullStart();
+        } else {
           return;
         }
-        dragging = true;
-        props.onPullStart();
       }
-      schedulePull();
+      if (gesture === "scrub") {
+        scroller!.scrollTo(startTop + scrubBy * box!.ratio);
+      } else {
+        schedulePull();
+      }
     };
     const stop = (stopEvent: PointerEvent) => {
       window.removeEventListener("pointermove", move);
@@ -191,9 +331,10 @@ function ClaudeHandle(props: {
         cancelAnimationFrame(rafId);
         rafId = 0;
       }
-      if (dragging) {
+      scrubbing = false;
+      if (gesture === "pull") {
         props.onPullEnd(rawWidth());
-      } else if (stopEvent.type === "pointerup") {
+      } else if (gesture === "pending" && stopEvent.type === "pointerup") {
         app.setShowClaude(!wasOpen);
       }
     };
@@ -202,14 +343,35 @@ function ClaudeHandle(props: {
     window.addEventListener("pointercancel", stop);
   }
 
+  /** The handle covers the view's right edge: pass wheel scrolling through. */
+  function wheel(event: WheelEvent) {
+    const target = source ?? railSourceAt(event.clientX, event.clientY, button);
+    if (!target) return;
+    const unit =
+      event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? target.rect().height : 1;
+    target.scrollBy(event.deltaY * unit);
+  }
+
+  const label = () =>
+    `${app.showClaude() ? "Close" : "Open"} Claude (${shortcutLabel("Shift+J")})`;
+
   return (
     <button
+      ref={button}
       type="button"
-      class="group app-no-drag absolute top-1/2 right-0 z-5 flex h-24 w-5 -translate-y-1/2 cursor-grab items-center justify-end pr-1.5 outline-none active:cursor-grabbing"
-      aria-label={`${app.showClaude() ? "Close" : "Open"} Claude (${shortcutLabel("Shift+J")})`}
+      class="claude-handle app-no-drag"
+      data-mode={thumb() ? "scroll" : "handle"}
+      data-morphing={morphing() ? "" : undefined}
+      style={
+        thumb()
+          ? `top:${thumb()!.top}px;height:${thumb()!.height}px`
+          : undefined
+      }
+      aria-label={label()}
       aria-expanded={app.showClaude() ? "true" : "false"}
-      title={`${app.showClaude() ? "Close" : "Open"} Claude (${shortcutLabel("Shift+J")}) — click or drag`}
+      title={`${label()} — click, or drag sideways${thumb() ? "; drag up or down to scroll" : ""}`}
       onPointerDown={start}
+      onWheel={wheel}
       onClick={(event: MouseEvent) => event.stopPropagation()}
       onKeyDown={(event: KeyboardEvent) => {
         if (event.key !== "Enter" && event.key !== " ") return;
@@ -217,7 +379,7 @@ function ClaudeHandle(props: {
         app.setShowClaude(!app.showClaude());
       }}
     >
-      <span class="h-14 w-1.5 rounded-full bg-surface-fg/25 transition-[background-color,transform] duration-150 ease-out group-hover:bg-surface-fg/55 group-focus-visible:bg-surface-fg/55 group-active:scale-y-95" />
+      <span class="claude-handle-grip" />
     </button>
   );
 }

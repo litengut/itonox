@@ -152,11 +152,11 @@ function InteractivePane(props: { id: string }) {
       </div>
 
       <Show when={mode() === "source"}>
-        <pre class="interactive-source scroll-on-move">{source()}</pre>
+        <pre class="interactive-source rail-scroll">{source()}</pre>
       </Show>
 
       <div
-        class="interactive-stage scroll-on-move"
+        class="interactive-stage rail-scroll"
         data-interactive-root={id}
         hidden={mode() === "source"}
       >
@@ -223,6 +223,7 @@ function InteractivePane(props: { id: string }) {
               code={current.code}
               css={current.css}
               title={note()?.title}
+              rail
             />
           )}
         </For>

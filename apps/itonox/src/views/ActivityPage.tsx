@@ -76,7 +76,7 @@ export function ActivityPage() {
   });
 
   return (
-    <section class="ai-page scroll-on-move">
+    <section class="ai-page rail-scroll">
       <div class="ai-page-inner">
         <header class="ai-page-head">
           <span class="ai-page-icon">

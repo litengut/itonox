@@ -23,6 +23,7 @@ import {
   type SandboxToHost,
   type TagSummary,
 } from "./protocol";
+import { startSandboxRail } from "./sandboxRail";
 import { createNodeSdk } from "./sdk";
 
 type Factory = (
@@ -85,6 +86,7 @@ function createLoopGuard() {
 
 let port: MessagePort | null = null;
 let currentNoteId = "";
+let rail: ReturnType<typeof startSandboxRail> | null = null;
 
 function post(message: SandboxToHost) {
   port?.postMessage(message);
@@ -249,6 +251,10 @@ function SandboxApp() {
   } as unknown as AppStore;
 
   const handleMessage = (message: HostToSandbox) => {
+    if (message.type === "scroll") {
+      rail?.scroll(message.to, message.by);
+      return;
+    }
     if (message.type === "snapshot") {
       setNotes(message.snapshot.notes);
       setTags(message.snapshot.tags);
@@ -258,6 +264,7 @@ function SandboxApp() {
     if (message.type === "render") {
       const seq = ++renderSeq;
       currentNoteId = message.noteId;
+      if (message.rail && !rail) rail = startSandboxRail(post);
       setNotes(message.snapshot.notes);
       setTags(message.snapshot.tags);
       setAppearance(message.snapshot.appearance);

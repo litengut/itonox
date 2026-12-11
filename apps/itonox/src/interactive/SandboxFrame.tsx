@@ -1,5 +1,6 @@
 /** @jsxImportSource @solidjs/web */
 import { createEffect, onCleanup, untrack } from "solid-js";
+import { registerRailFrame, reportRail, type RailSource } from "../app/scrollRail";
 import type { AppStore } from "../app/types";
 import { newNote, parseTags, untitledTitles, type Note } from "../notes";
 import {
@@ -183,6 +184,8 @@ export function SandboxFrame(props: {
   code: string;
   css: string;
   title?: string;
+  /** Let the Claude handle act as this note's scrollbar (app/scrollRail.ts). */
+  rail?: boolean;
 }) {
   let iframe: HTMLIFrameElement | undefined;
   let port: MessagePort | null = null;
@@ -200,9 +203,28 @@ export function SandboxFrame(props: {
     if (ready && port) port.postMessage(message);
   };
 
+  // Last scroll report from the sandbox; scrolling is relayed over the port.
+  let railMetrics = { top: 0, height: 0, client: 0 };
+  let railBox = { top: 0, height: 0 };
+  const railSource: RailSource = {
+    rect: () => {
+      const box = iframe!.getBoundingClientRect();
+      return new DOMRect(
+        box.left,
+        box.top + railBox.top,
+        box.width,
+        railBox.height || box.height,
+      );
+    },
+    metrics: () => railMetrics,
+    scrollTo: (to) => post({ type: "scroll", to }),
+    scrollBy: (by) => post({ type: "scroll", by }),
+  };
+
   const sendRender = () => {
     post({
       type: "render",
+      rail: props.rail,
       noteId: props.noteId,
       code: props.code,
       css: props.css,
@@ -234,6 +256,11 @@ export function SandboxFrame(props: {
         recordDiagnosticLog(props.noteId, msg.level, msg.text);
       } else if (msg.type === "action") {
         executeAction(props.app, props.noteId, msg.action);
+      } else if (msg.type === "rail" && props.rail && iframe) {
+        railMetrics = { top: msg.top, height: msg.height, client: msg.client };
+        railBox = { top: msg.boxTop, height: msg.boxHeight };
+        // Kept-alive notes in the background are display: none.
+        if (iframe.getClientRects().length) reportRail(railSource, msg.scrolled);
       }
     };
     port.start();
@@ -260,7 +287,10 @@ export function SandboxFrame(props: {
 
   return (
     <iframe
-      ref={iframe}
+      ref={(element: HTMLIFrameElement) => {
+        iframe = element;
+        if (props.rail) registerRailFrame(element, railSource);
+      }}
       src={sandboxSrc}
       sandbox="allow-scripts"
       title={props.title || "Interactive note"}

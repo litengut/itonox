@@ -1,5 +1,8 @@
 /** @jsxImportSource @solidjs/web */
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { exportToSvg } from "@excalidraw/excalidraw";
+import type { ExcalidrawElement } from "@excalidraw/element/types";
+import type { BinaryFiles } from "@excalidraw/excalidraw/types";
+import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import {
   oneNoteMapping,
   type MappingRow,
@@ -49,6 +52,69 @@ const kindLabel: Record<MappingRow["kind"], string> = {
 
 const shortId = (id: string) => id.replace(/[{}]/g, "").slice(0, 10);
 
+type Scene = { elements: readonly ExcalidrawElement[]; files: BinaryFiles };
+
+/** Image of a row: the PNG itself for images, a rendering for drawings. */
+function RowPreview(props: {
+  row: MappingRow;
+  scene: Scene;
+  onEnlarge: (src: string) => void;
+}) {
+  const [src, setSrc] = createSignal<string>();
+  const [failed, setFailed] = createSignal(false);
+  const ids = new Set(props.row.elementIds);
+  const elements = props.scene.elements.filter((el) => ids.has(el.id) && !el.isDeleted);
+
+  if (props.row.kind === "image") {
+    const image = elements[0];
+    const fileId = image && "fileId" in image ? image.fileId : null;
+    const file = fileId ? props.scene.files[fileId] : undefined;
+    if (file?.dataURL) setSrc(file.dataURL);
+    else setFailed(true);
+  } else if (props.row.kind === "drawing" || (props.row.kind === "new" && elements.some((el) => el.type !== "text"))) {
+    onSettled(() => {
+      let url: string | undefined;
+      exportToSvg({
+        elements,
+        files: props.scene.files,
+        appState: { exportBackground: false },
+        exportPadding: 4,
+      })
+        .then((svg) => {
+          url = URL.createObjectURL(
+            new Blob([new XMLSerializer().serializeToString(svg)], { type: "image/svg+xml" }),
+          );
+          setSrc(url);
+        })
+        .catch(() => setFailed(true));
+      return () => {
+        if (url) URL.revokeObjectURL(url);
+      };
+    });
+  }
+
+  return (
+    <Show
+      when={src()}
+      fallback={<span class="text-fg-muted">{failed() ? "No image data" : "—"}</span>}
+    >
+      {(url) => (
+        <button
+          type="button"
+          class="block cursor-zoom-in rounded-sm border border-separator bg-white p-0.5"
+          title="Show full size"
+          onClick={(event) => {
+            event.stopPropagation();
+            props.onEnlarge(url());
+          }}
+        >
+          <img src={url()} alt="" class="block max-h-[72px] max-w-[120px] object-contain" />
+        </button>
+      )}
+    </Show>
+  );
+}
+
 /**
  * Debug view: every element of the open OneNote-linked canvas, the OneNote
  * object it maps to, and whether the next sync would upload it.
@@ -60,13 +126,18 @@ export function OneNoteMappingDialog() {
     return active?.kind === "canvas" && active.oneNote ? active : undefined;
   };
   // Read the live scene, so edits not yet saved to the note show up too.
-  const rows = createMemo(() => {
-    if (!open()) return [];
-    const current = note();
-    if (!current) return [];
+  const scene = createMemo<Scene>(() => {
+    if (!open() || !note()) return { elements: [], files: {} };
     app.oneNoteSyncVersion();
-    return oneNoteMapping(current, app.getActiveScene().elements);
+    const { elements, files } = app.getActiveScene();
+    return { elements, files };
   });
+  const rows = createMemo(() => {
+    const current = note();
+    if (!open() || !current) return [];
+    return oneNoteMapping(current, scene().elements);
+  });
+  const [enlarged, setEnlarged] = createSignal<string | null>(null);
   const [filter, setFilter] = createSignal<MappingStatus | "all">("all");
   const counts = createMemo(() => {
     const result: Partial<Record<MappingStatus, number>> = {};
@@ -77,7 +148,13 @@ export function OneNoteMappingDialog() {
     filter() === "all" ? rows() : rows().filter((row) => row.status === filter());
 
   return (
-    <Dialog open={open()} onOpenChange={(next) => setOpen(next)}>
+    <Dialog
+      open={open()}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) setEnlarged(null);
+      }}
+    >
       <DialogContent class="w-[min(860px,calc(100vw-32px))]">
         <DialogHeader>
           <DialogTitle>OneNote mapping</DialogTitle>
@@ -124,6 +201,7 @@ export function OneNoteMappingDialog() {
                 <tr>
                   <th class="px-2 py-1.5 font-medium">Status</th>
                   <th class="px-2 py-1.5 font-medium">Kind</th>
+                  <th class="px-2 py-1.5 font-medium">Preview</th>
                   <th class="px-2 py-1.5 font-medium">Excalidraw</th>
                   <th class="px-2 py-1.5 font-medium">OneNote object</th>
                   <th class="px-2 py-1.5 font-medium">Details</th>
@@ -159,6 +237,9 @@ export function OneNoteMappingDialog() {
                         </span>
                       </td>
                       <td class="px-2 py-1.5 whitespace-nowrap">{kindLabel[row.kind]}</td>
+                      <td class="px-2 py-1.5">
+                        <RowPreview row={row} scene={scene()} onEnlarge={setEnlarged} />
+                      </td>
                       <td class="px-2 py-1.5 font-mono text-[11px]">
                         <Show when={row.elementIds.length} fallback={<span class="text-fg-muted">—</span>}>
                           <div class="text-fg-muted">{row.elementType}</div>
@@ -182,6 +263,23 @@ export function OneNoteMappingDialog() {
               </tbody>
             </table>
           </div>
+        </Show>
+
+        <Show when={enlarged()}>
+          {(url) => (
+            <button
+              type="button"
+              class="fixed inset-0 z-50 flex cursor-zoom-out items-center justify-center bg-backdrop p-8 backdrop-blur-[3px]"
+              title="Close"
+              onClick={() => setEnlarged(null)}
+            >
+              <img
+                src={url()}
+                alt=""
+                class="max-h-full max-w-full rounded-sm bg-white object-contain shadow-popover"
+              />
+            </button>
+          )}
         </Show>
 
         <DialogFooter>
