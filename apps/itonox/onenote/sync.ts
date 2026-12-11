@@ -378,6 +378,9 @@ export async function mergeDownloadedSection(
   let conflicts = 0;
 
   for (const item of outline) {
+    const pageTags = item.readOnly
+      ? [...managedTags, "view-mode"]
+      : managedTags;
     const existing = findExisting(item.id);
     const canvas = canvasByPage.get(item.id);
     const baseLink = {
@@ -395,7 +398,7 @@ export async function mergeDownloadedSection(
         unchanged++;
         const nextTags = replaceOneNoteTags(
           existing.tags,
-          managedTags,
+          pageTags,
           existing.oneNote,
         );
         const renamed =
@@ -437,7 +440,7 @@ export async function mergeDownloadedSection(
       updated: Date.now(),
       creationDate,
       markdown: existing?.markdown ?? "",
-      tags: replaceOneNoteTags(existing?.tags, managedTags, existing?.oneNote),
+      tags: replaceOneNoteTags(existing?.tags, pageTags, existing?.oneNote),
       elements: reconciled.elements,
       files: reconciled.files,
       conversation: existing?.conversation,
@@ -470,7 +473,7 @@ export async function mergeDownloadedSection(
 
       const nextTags = replaceOneNoteTags(
         existing.tags,
-        managedTags,
+        pageTags,
         existing.oneNote,
       );
       replacements.set(existing.id, {
@@ -491,7 +494,7 @@ export async function mergeDownloadedSection(
         ...merged,
         id: existingConflict?.id ?? crypto.randomUUID(),
         title: `${merged.title} (OneNote conflict)`,
-        tags: [...new Set([...managedTags, "onenote-conflict"])],
+        tags: [...new Set([...pageTags, "onenote-conflict"])],
         conversation: undefined,
         oneNote: {
           ...merged.oneNote!,

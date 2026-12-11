@@ -40,11 +40,17 @@ function CanvasSlot(props: { id: string; active: boolean }) {
   let lastWidth = 0;
   let lastHeight = 0;
   let switching = false;
+  const viewMode = createMemo(() =>
+    app.notesById().get(props.id)?.tags?.some(
+      (tag) => tag.toLowerCase() === "view-mode",
+    ) ?? false,
+  );
 
   function renderIsland(note: Note) {
     return h(CanvasIsland, {
       note,
       appearance: app.canvasAppearance(),
+      viewModeEnabled: viewMode(),
       onApi: (instance) => {
         api = instance;
         lastWidth = host.clientWidth;
@@ -65,10 +71,9 @@ function CanvasSlot(props: { id: string; active: boolean }) {
     });
   }
 
-  // Mount once and update React props ONLY when appearance changes — never on
-  // space/tab activation.
+  // Update React props only when appearance or the view-mode tag changes.
   createEffect(
-    () => app.canvasAppearance(),
+    () => ({ appearance: app.canvasAppearance(), viewMode: viewMode() }),
     () => {
       const note = app.latestNotes().find((item) => item.id === props.id);
       if (!note || note.kind !== "canvas") return;
@@ -156,6 +161,11 @@ function CanvasSlot(props: { id: string; active: boolean }) {
   };
   const onDrop = (event: DragEvent) => {
     if (!props.active) return;
+    if (viewMode()) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     const draggedTabId = event.dataTransfer?.getData(tabMime);
     if (draggedTabId && api) {
       const dragged = app.notesById().get(draggedTabId);
