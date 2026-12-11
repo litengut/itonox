@@ -155,7 +155,11 @@ export interface OneNoteBridge {
   discoverNotebooks: () => Promise<{ state: OneNoteState; errors: string[] }>;
   selectNotebooks: (ids: string[]) => Promise<OneNoteState>;
   listSyncSections: () => Promise<SectionListResult>;
-  downloadSection: (meta: SyncSectionMeta) => Promise<SectionDownloadResult>;
+  /** With `force`, downloads even when the section's eTag is unchanged. */
+  downloadSection: (
+    meta: SyncSectionMeta,
+    options?: { force?: boolean },
+  ) => Promise<SectionDownloadResult>;
   ackSections: (etags: Record<string, string>) => Promise<OneNoteState>;
   pushSection: (request: OneNotePushRequest) => Promise<OneNotePushResult>;
   createPage: (

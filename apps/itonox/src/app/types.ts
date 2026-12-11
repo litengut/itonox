@@ -130,6 +130,8 @@ export type SidebarCollapsedStyle = "rail" | "hidden";
  */
 export type TabLayout = "vertical" | "horizontal";
 
+export type OneNoteAutoSync = boolean | "force" | "pull";
+
 export type SettingsSection =
   | "all"
   | "appearance"
@@ -439,8 +441,12 @@ export type AppStore = {
   settingsSection: Accessor<SettingsSection>;
   setSettingsSection: (section: SettingsSection) => void;
   /** True when Settings was opened to start a OneNote sync right away. */
-  settingsAutoSync: Accessor<boolean>;
-  openSettings: (autoSync?: boolean, section?: SettingsSection) => void;
+  /**
+   * Sync OneNote when Settings opens: "force" re-downloads every section,
+   * "pull" only downloads and uploads nothing.
+   */
+  settingsAutoSync: Accessor<OneNoteAutoSync>;
+  openSettings: (autoSync?: OneNoteAutoSync, section?: SettingsSection) => void;
   closeSettings: () => void;
   uploadToOneNote: (noteId: string, section: OneNoteSectionTarget) => Promise<void>;
   createInOneNote: (section: OneNoteSectionTarget) => void;

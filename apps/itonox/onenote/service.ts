@@ -307,7 +307,7 @@ export function createOneNoteService(userData: string) {
         }
       } catch (error) {
         errors.push(
-          `${nb.name}: ${error instanceof Error ? error.message : String(error)}`,
+          `List notebook "${nb.name}": ${error instanceof Error ? error.message : String(error)}`,
         );
       }
     }
@@ -316,13 +316,14 @@ export function createOneNoteService(userData: string) {
 
   async function downloadSection(
     meta: SyncSectionMeta,
+    options?: { force?: boolean },
   ): Promise<SectionDownloadResult> {
     const current = await loadCache();
     const client = await getClient();
     const res = await client.downloadSection(
       meta.siteUrl,
       meta.sectionPath,
-      current.sectionETags[meta.sectionPath],
+      options?.force ? undefined : current.sectionETags[meta.sectionPath],
     );
     if (res.status === "unchanged") {
       return { status: "unchanged" };
@@ -534,8 +535,10 @@ export function registerOneNoteIpc(ipcMain: IpcMain, userData: string) {
     svc.selectNotebooks(ids),
   );
   ipcMain.handle("onenote:list-sections", () => svc.listSyncSections());
-  ipcMain.handle("onenote:download-section", (_, meta: SyncSectionMeta) =>
-    svc.downloadSection(meta),
+  ipcMain.handle(
+    "onenote:download-section",
+    (_, meta: SyncSectionMeta, options?: { force?: boolean }) =>
+      svc.downloadSection(meta, { force: options?.force === true }),
   );
   ipcMain.handle("onenote:ack", (_, etags: Record<string, string>) =>
     svc.ackSections(etags),

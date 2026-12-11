@@ -148,6 +148,7 @@ import type {
   LibraryMode,
   LiveTurn,
   PromptSubmission,
+  OneNoteAutoSync,
   SettingsSection,
   SidebarCollapsedStyle,
   SidebarMode,
@@ -255,7 +256,7 @@ export function createAppStore(): AppStore {
   const [settingsOpen, setSettingsOpen] = createSignal(false);
   const [settingsSection, setSettingsSection] =
     createSignal<SettingsSection>("all");
-  const [settingsAutoSync, setSettingsAutoSync] = createSignal(false);
+  const [settingsAutoSync, setSettingsAutoSync] = createSignal<OneNoteAutoSync>(false);
   const [libraryMode, setLibraryMode] = createSignal<LibraryMode>("closed");
   const [oneNoteExportOpen, setOneNoteExportOpen] = createSignal(false);
   const [pdfExportOpen, setPdfExportOpen] = createSignal(false);
@@ -1607,7 +1608,10 @@ export function createAppStore(): AppStore {
     });
   }
 
-  function openSettings(autoSync = false, section: SettingsSection = "all") {
+  function openSettings(
+    autoSync: OneNoteAutoSync = false,
+    section: SettingsSection = "all",
+  ) {
     setSettingsAutoSync(autoSync);
     setSettingsSection(section);
     setSettingsOpen(true);

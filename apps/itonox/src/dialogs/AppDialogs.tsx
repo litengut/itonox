@@ -31,6 +31,7 @@ import {
   switchThumb,
 } from "../ui/styles";
 import { OneNoteExportDialog } from "./OneNoteExportDialog";
+import { OneNoteMappingDialog } from "./OneNoteMappingDialog";
 import { PdfExportDialog } from "./PdfExportDialog";
 import { PdfImportDialog } from "./PdfImportDialog";
 import { TagCustomizeDialog } from "./TagCustomizeDialog";
@@ -53,6 +54,7 @@ export function AppDialogs() {
       <GitDialog />
       <DeleteOneNoteDialog />
       <OneNoteExportDialog />
+      <OneNoteMappingDialog />
       <PdfExportDialog />
       <PdfImportDialog />
       <TagCustomizeDialog />

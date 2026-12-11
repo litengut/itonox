@@ -42,8 +42,8 @@ const bridge: ItonoxBridge = {
     discoverNotebooks: () => ipcRenderer.invoke("onenote:discover"),
     selectNotebooks: (ids) => ipcRenderer.invoke("onenote:select", ids),
     listSyncSections: () => ipcRenderer.invoke("onenote:list-sections"),
-    downloadSection: (meta) =>
-      ipcRenderer.invoke("onenote:download-section", meta),
+    downloadSection: (meta, options) =>
+      ipcRenderer.invoke("onenote:download-section", meta, options),
     ackSections: (etags) => ipcRenderer.invoke("onenote:ack", etags),
     pushSection: (req) => ipcRenderer.invoke("onenote:push", req),
     createPage: (req) => ipcRenderer.invoke("onenote:create-page", req),

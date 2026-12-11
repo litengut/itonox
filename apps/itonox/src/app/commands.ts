@@ -45,6 +45,8 @@ import {
   X,
   type IconNode,
 } from "lucide";
+import { openOneNoteMappingDebug } from "../dialogs/OneNoteMappingDialog";
+import { pullFromOneNote } from "../../onenote/OneNoteUI";
 import { insertInteractiveEmbed } from "../interactive/embed";
 import { parseTags } from "../notes";
 import { tagIcons } from "../sidebarModel";
@@ -253,6 +255,28 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
       icon: RefreshCw,
       run: () => app.openSettings(true),
     },
+    {
+      group: "Settings and sync",
+      label: "Force sync OneNote notebooks",
+      icon: RefreshCw,
+      run: () => app.openSettings("force"),
+    },
+    {
+      group: "Settings and sync",
+      label: "Pull from OneNote (download only)",
+      icon: RefreshCw,
+      run: () => void pullFromOneNote(app),
+    },
+    ...(app.activeNote()?.oneNote && app.activeNote()?.kind === "canvas"
+      ? [
+          {
+            group: "Settings and sync" as const,
+            label: "Debug OneNote mapping",
+            icon: Search,
+            run: openOneNoteMappingDebug,
+          },
+        ]
+      : []),
     {
       group: "Settings and sync",
       label:

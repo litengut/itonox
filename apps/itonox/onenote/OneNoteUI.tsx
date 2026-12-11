@@ -39,7 +39,7 @@ import {
 } from "lucide";
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { useApp } from "../src/app/context";
-import type { Appearance, SidebarCollapsedStyle } from "../src/app/types";
+import type { AppStore, Appearance, SidebarCollapsedStyle } from "../src/app/types";
 import type { GitLogEntry } from "../bridge";
 import type { Note } from "../src/notes";
 import { TagSettings } from "../src/tags/TagSettings";
@@ -88,6 +88,52 @@ const dotColor: Record<SyncLogEntry["level"], string> = {
   success: "bg-success",
   error: "bg-danger",
 };
+
+function syncContext(app: AppStore): OneNoteSyncContext {
+  return {
+    getLatestNotes: app.latestNotes,
+    activeNote: app.activeNote(),
+    getActiveScene: app.getActiveScene,
+    onCommitNotes: app.commit,
+    onReloadCanvas: app.reloadCanvas,
+    onStatusMessage: app.setMessage,
+    onSynced: app.bumpOneNoteSync,
+  };
+}
+
+/**
+ * Progress of a OneNote sync run from the footer or the command palette,
+ * shared so the footer shows a sync the palette started.
+ */
+const [footerBusyLabel, setFooterBusyLabel] = createSignal<string | null>(null);
+
+/**
+ * Downloads OneNote changes in place, without opening Settings. Progress
+ * shows in the sync footer; a missing sign-in opens Settings instead.
+ */
+export async function pullFromOneNote(app: AppStore) {
+  if (footerBusyLabel()) return;
+  const latest = await itonox.oneNote.getState().catch(() => undefined);
+  if (!latest?.signedInRead || !latest.selectedNotebookIds.length) {
+    app.setMessage("Sign in to OneNote and choose notebooks to pull from.");
+    app.openSettings();
+    return;
+  }
+  setFooterBusyLabel("Pulling from OneNote…");
+  try {
+    const res = await runFullOneNoteSync(syncContext(app), setFooterBusyLabel, {
+      pullOnly: true,
+    });
+    if (res.firstError) app.setMessage(res.firstError);
+  } catch (err) {
+    const msg = errorMessage(err);
+    appendSyncLog("error", msg);
+    app.setMessage(msg);
+  } finally {
+    setFooterBusyLabel(null);
+    app.bumpOneNoteSync();
+  }
+}
 
 function useSyncContext() {
   const app = useApp();
@@ -320,7 +366,8 @@ export function OneNoteSyncFooter() {
   const app = useApp();
   const context = useSyncContext();
   const [state, setState] = createSignal<OneNoteState>();
-  const [busyLabel, setBusyLabel] = createSignal<string | null>(null);
+  const busyLabel = footerBusyLabel;
+  const setBusyLabel = setFooterBusyLabel;
   const [logOpen, setLogOpen] = createSignal(false);
   const [now, setNow] = createSignal(Date.now());
 
@@ -617,15 +664,32 @@ export function OneNoteSyncFooter() {
                     {formatLastSync(activeOneNote()!.lastSyncedAt, now())}
                   </div>
                 </div>
-                <Button
-                  size="xs"
-                  variant={hasUnsynced() ? "primary" : "outline"}
-                  disabled={!!busyLabel() || !state()?.signedInWrite}
-                  onClick={() => void runSyncCurrentNote()}
+                <Show
+                  when={state()?.signedInWrite}
+                  fallback={
+                    // Uploading needs the separate write sign-in; say so
+                    // instead of showing a disabled button.
+                    <Button
+                      size="xs"
+                      variant={hasUnsynced() ? "primary" : "outline"}
+                      disabled={!!busyLabel()}
+                      title="Uploading to OneNote needs write access. Opens Settings."
+                      onClick={openSettings}
+                    >
+                      Enable write
+                    </Button>
+                  }
                 >
-                  <Icon icon={RefreshCw} size={11} class={busyLabel() ? spin : ""} />
-                  Sync this note
-                </Button>
+                  <Button
+                    size="xs"
+                    variant={hasUnsynced() ? "primary" : "outline"}
+                    disabled={!!busyLabel()}
+                    onClick={() => void runSyncCurrentNote()}
+                  >
+                    <Icon icon={RefreshCw} size={11} class={busyLabel() ? spin : ""} />
+                    Sync this note
+                  </Button>
+                </Show>
               </div>
             </Show>
             <Button
@@ -649,6 +713,21 @@ export function OneNoteSyncFooter() {
               <div class="mb-1 flex items-center gap-2 rounded-sm bg-field px-2 py-1.5 text-[11.5px] text-fg-muted">
                 <Icon icon={RefreshCw} size={11} class={spin} />
                 <span class="min-w-0 truncate">{busyLabel()}</span>
+              </div>
+            </Show>
+            {/* Read-only sign-in: syncing downloads, but never uploads edits. */}
+            <Show when={state()?.signedInRead && !state()?.signedInWrite}>
+              <div class="mb-1 flex items-start gap-2 rounded-sm bg-field px-2 py-1.5 text-[11.5px] leading-[1.35]">
+                <Icon icon={TriangleAlert} size={12} class="mt-px flex-none text-warning" />
+                <div class="min-w-0 flex-1">
+                  <p class="m-0 text-fg">Write access isn’t enabled</p>
+                  <p class="m-0 text-[11px] text-fg-muted">
+                    Sync only downloads from OneNote. Your edits stay local until you enable write.
+                  </p>
+                </div>
+                <Button size="xs" variant="outline" class="flex-none" onClick={openSettings}>
+                  Enable write
+                </Button>
               </div>
             </Show>
             <Show
@@ -808,9 +887,14 @@ export function SettingsPage() {
     }
   }
 
-  async function syncNow() {
-    await runAction("Syncing with OneNote…", async () => {
-      const res = await runFullOneNoteSync(context(), (label) => setBusy(label));
+  async function syncNow(mode: { force?: boolean; pullOnly?: boolean } = {}) {
+    const label = mode.pullOnly
+      ? "Pulling from OneNote…"
+      : mode.force
+        ? "Force syncing with OneNote…"
+        : "Syncing with OneNote…";
+    await runAction(label, async () => {
+      const res = await runFullOneNoteSync(context(), (label) => setBusy(label), mode);
       if (res.state) setState(res.state);
       setSummary(res.summary);
       if (res.firstError) setError(res.firstError);
@@ -837,7 +921,10 @@ export function SettingsPage() {
           !loaded.config.sharePointOrigin || !loaded.config.clientId || !loaded.config.tenant,
         );
         if (app.settingsAutoSync() && loaded.signedInRead && loaded.selectedNotebookIds.length)
-          void syncNow();
+          void syncNow({
+            force: app.settingsAutoSync() === "force",
+            pullOnly: app.settingsAutoSync() === "pull",
+          });
       })
       .catch((err) => setError(errorMessage(err)));
     return () => {

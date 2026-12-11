@@ -431,9 +431,16 @@ async function pushLocalEdits(
   return true;
 }
 
+/**
+ * With `force`, every section is downloaded again even when its eTag says it
+ * is unchanged, so OneNote edits a stale eTag hid are found. Pages are still
+ * matched by revision, so unchanged pages are left alone. With `pullOnly`,
+ * local edits are not uploaded: OneNote changes are only downloaded.
+ */
 export async function runFullOneNoteSync(
   ctx: OneNoteSyncContext,
   onProgress: (label: string) => void,
+  { force = false, pullOnly = false }: { force?: boolean; pullOnly?: boolean } = {},
 ): Promise<{ state?: OneNoteState; summary: string; firstError?: string }> {
   const currentState = await itonox.oneNote.getState();
   const errors: string[] = [];
@@ -444,7 +451,28 @@ export async function runFullOneNoteSync(
   // conflict. Only an edit that can't be applied (the same text changed on
   // both sides) still ends up as a conflict copy.
   let pushedCount = 0;
-  if (currentState.signedInWrite) {
+  if (pullOnly) {
+    // Download only: local edits stay as they are and are not uploaded.
+  } else if (!currentState.signedInWrite) {
+    // Without write access nothing can be uploaded: report the notes that
+    // have edits waiting rather than skipping them silently.
+    const waiting = ctx.getLatestNotes().filter((n) => {
+      if (n.kind !== "canvas" || !n.oneNote || n.oneNote.conflictOf) return false;
+      const elements =
+        n.id === ctx.activeNote?.id ? ctx.getActiveScene().elements : n.elements;
+      const diff = diffSceneForOneNote(n.oneNote.pageId, elements, n.oneNote.baselineText);
+      return (
+        diff.textEdits.length > 0 ||
+        diff.newTextBoxes.length > 0 ||
+        diff.fallbackElementIds.length > 0
+      );
+    });
+    if (waiting.length) {
+      const msg = `${waiting.length} ${waiting.length === 1 ? "note has" : "notes have"} edits that weren't uploaded: enable OneNote write access in Settings.`;
+      errors.push(msg);
+      appendSyncLog("error", msg);
+    }
+  } else {
     const linked = ctx
       .getLatestNotes()
       .filter((n) => n.kind === "canvas" && n.oneNote && !n.oneNote.conflictOf);
@@ -459,7 +487,7 @@ export async function runFullOneNoteSync(
       try {
         if (await pushLocalEdits(ctx, candidate, onProgress)) pushedCount++;
       } catch (err) {
-        const msg = `${candidate.title || "Untitled"}: ${errorMessage(err)}`;
+        const msg = `Upload note "${candidate.title || "Untitled"}" (${candidate.oneNote!.notebookName} › ${candidate.oneNote!.sectionName}): ${errorMessage(err)}`;
         errors.push(msg);
         appendSyncLog("error", msg);
       }
@@ -482,7 +510,7 @@ export async function runFullOneNoteSync(
     const meta = listed.sections[i]!;
     onProgress(`Syncing ${i + 1}/${listed.sections.length}: ${meta.sectionName}…`);
     try {
-      const downloaded = await itonox.oneNote.downloadSection(meta);
+      const downloaded = await itonox.oneNote.downloadSection(meta, { force });
       if (downloaded.status === "unchanged") {
         skipped++;
         continue;
@@ -513,7 +541,7 @@ export async function runFullOneNoteSync(
         });
       }
     } catch (err) {
-      const msg = `${meta.sectionName}: ${errorMessage(err)}`;
+      const msg = `Download section "${meta.notebookName} › ${meta.sectionName}": ${errorMessage(err)}`;
       errors.push(msg);
       appendSyncLog("error", msg);
     }
@@ -527,7 +555,7 @@ export async function runFullOneNoteSync(
     ? `uploaded ${pushedCount} ${pushedCount === 1 ? "note" : "notes"}, `
     : "";
   const conflictPart = conflicts ? `, ${conflicts} conflicts` : "";
-  const summary = `OneNote synced: ${pushedPart}${imported} new, ${updated} updated${conflictPart} (${skipped} unchanged).`;
+  const summary = `OneNote ${pullOnly ? "pulled" : force ? "force synced" : "synced"}: ${pushedPart}${imported} new, ${updated} updated${conflictPart} (${skipped} unchanged).`;
   appendSyncLog(errors.length ? "error" : "success", summary);
   ctx.onStatusMessage(summary);
   ctx.onSynced?.();
