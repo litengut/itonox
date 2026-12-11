@@ -1,5 +1,5 @@
-import "./interactiveSetup";
 /** @jsxImportSource @solidjs/web */
+import "./interactiveSetup";
 import { Loader, X } from "lucide";
 import {
   createEffect,
