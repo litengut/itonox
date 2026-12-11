@@ -143,11 +143,11 @@ export default defineConfig({
       },
       {
         find: /^@itonox\/workspace$/,
-        replacement: path.resolve(__dirname, "./packages/itonox-workspace/src/index.ts"),
+        replacement: path.resolve(__dirname, "./packages/itonox-workspace/index.ts"),
       },
       {
         find: /^@itonox\/workspace\/(.+)$/,
-        replacement: path.resolve(__dirname, "./packages/itonox-workspace/src") + "/$1",
+        replacement: path.resolve(__dirname, "./packages/itonox-workspace") + "/$1",
       },
       {
         find: /^@itonox\/tags$/,
