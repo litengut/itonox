@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { fullTime, relativeTime } from "./time";
+import { fullTime, relativeTime } from "@itonox/ui/time";
 
 test("formats timestamps relative to now", () => {
   const now = Date.UTC(2026, 11, 9, 12);

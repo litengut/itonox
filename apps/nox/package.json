@@ -30,6 +30,7 @@
     "@itonox/store": "0.1.0",
     "@itonox/tags": "0.1.0",
     "@itonox/ui": "0.1.0",
+    "@itonox/workspace": "0.1.0",
     "@modelcontextprotocol/sdk": "^1.27.1",
     "@solidjs/babel-plugin": "2.0.4",
     "@solidjs/web": "2.0.5",

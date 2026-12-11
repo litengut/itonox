@@ -31,7 +31,7 @@ import { rankSearchItems, searchTerms } from "@itonox/tags/fuzzySearch";
 import { activityTabId, needsIndex, type Note } from "@itonox/notes";
 import { Button } from "@itonox/ui/Button";
 import { Icon, type IconNode } from "@itonox/ui/Icon";
-import { relativeTime } from "../views/time";
+import { relativeTime } from "@itonox/ui/time";
 import { TagSettings } from "../tags/TagSettings";
 import { spaceIconNodes } from "./model";
 import { RailIcon } from "./RailIcon";

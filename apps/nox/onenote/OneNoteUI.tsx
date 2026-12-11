@@ -77,7 +77,7 @@ import {
   syncSingleNote,
   type OneNoteSyncContext,
 } from "./syncActions";
-import { relativeTime, fullTime } from "../src/views/time";
+import { relativeTime, fullTime } from "@itonox/ui/time";
 import { pushNoteToOneNote } from "@itonox/onenote-sync/sync";
 import type { SyncLogEntry } from "./syncActions";
 import type {

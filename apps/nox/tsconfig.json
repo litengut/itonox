@@ -40,6 +40,8 @@
       "@itonox/sidebar/*": ["./packages/itonox-sidebar/src/*"],
       "@itonox/store": ["./packages/itonox-store/src/index.ts"],
       "@itonox/store/*": ["./packages/itonox-store/src/*"],
+      "@itonox/workspace": ["./packages/itonox-workspace/src/index.ts"],
+      "@itonox/workspace/*": ["./packages/itonox-workspace/src/*"],
       "@itonox/tags": ["./packages/itonox-tags/src/index.ts"],
       "@itonox/tags/*": ["./packages/itonox-tags/src/*"],
       "browser-fs-access": ["./node_modules/browser-fs-access/index.d.ts"]

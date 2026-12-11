@@ -11,3 +11,4 @@ export * from "./Popover";
 export * from "./cn";
 export * from "./dragMime";
 export * from "./styles";
+export * from "./time";

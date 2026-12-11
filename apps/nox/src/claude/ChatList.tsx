@@ -12,7 +12,7 @@ import {
 import { useApp } from "@itonox/core/context";
 import type { Conversation, Note, NoteKind } from "@itonox/notes";
 import { Icon, type IconNode } from "@itonox/ui/Icon";
-import { fullTime, relativeTime } from "../views/time";
+import { fullTime, relativeTime } from "@itonox/ui/time";
 
 const kindIcons: Record<NoteKind, IconNode> = {
   markdown: FileText,
