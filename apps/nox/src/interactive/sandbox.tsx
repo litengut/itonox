@@ -12,7 +12,7 @@ import {
   Show,
   type Component,
 } from "solid-js";
-import { AppContext } from "../app/context";
+import { AppContext } from "@itonox/core/context";
 import type { Appearance, AppStore } from "../app/types";
 import type { Note } from "@itonox/notes";
 import { shared, web } from "./globals";

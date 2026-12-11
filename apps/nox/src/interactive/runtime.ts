@@ -1,5 +1,5 @@
 import { createSignal, onCleanup, type Component } from "solid-js";
-import { itonox } from "../app/bridge";
+import { itonox } from "@itonox/core/bridge";
 import type { AppStore } from "../app/types";
 import themeCss from "../styles/theme.css?raw";
 import { createNodeSdk } from "./sdk";

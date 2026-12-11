@@ -10,9 +10,9 @@ import * as Solid from "solid-js";
 import * as UI from "@ui-sdk/solid";
 import * as dateFns from "date-fns";
 import { icons } from "lucide";
-import { Button, buttonClass } from "../ui/Button";
-import { cn } from "../ui/cn";
-import { createDragDrop, Draggable, DropZone } from "../ui/DragDrop";
+import { Button, buttonClass } from "@itonox/ui/Button";
+import { cn } from "@itonox/ui/cn";
+import { createDragDrop, Draggable, DropZone } from "@itonox/ui/DragDrop";
 import {
   Dialog,
   DialogClose,
@@ -21,10 +21,10 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "../ui/Dialog";
-import { Icon } from "../ui/Icon";
-import { Kbd } from "../ui/Kbd";
-import { Markdown, markdownToHtml } from "../ui/Markdown";
+} from "@itonox/ui/Dialog";
+import { Icon } from "@itonox/ui/Icon";
+import { Kbd } from "@itonox/ui/Kbd";
+import { Markdown, markdownToHtml } from "@itonox/ui/Markdown";
 import { NotePreview, NotePreviewCard } from "../ui/NotePreview";
 import {
   Menu,
@@ -38,7 +38,7 @@ import {
   MenuSubContent,
   MenuSubTrigger,
   MenuTrigger,
-} from "../ui/Menu";
+} from "@itonox/ui/Menu";
 import {
   Popover,
   PopoverContent,
@@ -46,8 +46,8 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-} from "../ui/Popover";
-import * as styles from "../ui/styles";
+} from "@itonox/ui/Popover";
+import * as styles from "@itonox/ui/styles";
 
 /** Solid's public API, without its internal `$`-prefixed and DEV exports. */
 const solid = Object.fromEntries(

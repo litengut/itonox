@@ -1,5 +1,5 @@
 import { createSignal } from "solid-js";
-import { readPreference, writePreference } from "../app/preferences";
+import { readPreference, writePreference } from "@itonox/core/preferences";
 import type { InteractivePermission } from "@itonox/notes";
 
 /**

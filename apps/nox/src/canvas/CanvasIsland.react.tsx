@@ -16,7 +16,7 @@ import type {
 } from "@excalidraw/excalidraw/types";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import "@excalidraw/excalidraw/css/styles.scss";
-import { canvasViewport, rememberCanvasViewport } from "../app/session";
+import { canvasViewport, rememberCanvasViewport } from "@itonox/core/session";
 import { parseInteractiveEmbedLink } from "../interactive/embed";
 
 export type CanvasIslandNote = {

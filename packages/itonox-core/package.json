@@ -1,0 +1,28 @@
+{
+  "name": "@itonox/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./bridge": "./src/bridge.ts",
+    "./context": "./src/context.ts",
+    "./keybindings": "./src/keybindings.ts",
+    "./log": "./src/log.ts",
+    "./logFormat": "./src/logFormat.ts",
+    "./platform": "./src/platform.ts",
+    "./preferences": "./src/preferences.ts",
+    "./register": "./src/register.ts",
+    "./scrollRail": "./src/scrollRail.ts",
+    "./session": "./src/session.ts",
+    "./settingsSections": "./src/settingsSections.ts",
+    "./shortcuts": "./src/shortcuts.ts",
+    "./spaces": "./src/spaces.ts"
+  },
+  "dependencies": {
+    "@itonox/library": "0.1.0",
+    "@itonox/ui": "0.1.0",
+    "lucide": "0.554.0",
+    "solid-js": "2.0.5"
+  }
+}

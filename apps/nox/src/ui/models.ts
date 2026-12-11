@@ -1,4 +1,4 @@
-import { readPreference, writePreference } from "../app/preferences";
+import { readPreference, writePreference } from "@itonox/core/preferences";
 import {
   effortLevels,
   promptModels,

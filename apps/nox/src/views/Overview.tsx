@@ -18,13 +18,13 @@ import {
   X,
 } from "lucide";
 import { createMemo, For, Show } from "solid-js";
-import { useApp } from "../app/context";
+import { useApp } from "@itonox/core/context";
 import { isCardBodyClick } from "../cardClick";
 import { noteCreationDate, noteDescription, noteKindLabels, noteSummary, preview, type Note } from "@itonox/notes";
 import { normalizeTag } from "@itonox/tags/tagQuery";
-import { Button } from "../ui/Button";
-import { Icon } from "../ui/Icon";
-import { shortcutLabel } from "../ui/Kbd";
+import { Button } from "@itonox/ui/Button";
+import { Icon } from "@itonox/ui/Icon";
+import { shortcutLabel } from "@itonox/ui/Kbd";
 import { DrawingPreview } from "./DrawingPreview";
 import { NoteTags } from "./NoteTags";
 import { TimeBadge } from "./TimeBadge";

@@ -3,7 +3,7 @@ import path from "node:path";
 import { app, clipboard, safeStorage, shell, type IpcMain } from "electron";
 import { oneNoteOpenUrls, type OneNoteOpenTarget } from "@itonox/onenote-sync/links";
 import { logger } from "../electron/logger";
-import { formatError } from "../src/app/logFormat";
+import { formatError } from "@itonox/core/logFormat";
 import {
   describeFetchError,
   normalizeSharePointOrigin,

@@ -1,6 +1,6 @@
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import type { ToolArgs, ToolCall, ToolName } from "@itonox/agent/tools";
-import { itonox } from "./bridge";
+import { itonox } from "@itonox/core/bridge";
 import { insertInteractiveEmbed } from "../interactive/embed";
 import { compileSource, readDiagnostics } from "../interactive/runtime";
 import { trustSource } from "../interactive/trust";
@@ -19,7 +19,7 @@ import {
   spaceTabIds,
   type SpaceIcon,
   type SpacesState,
-} from "./spaces";
+} from "@itonox/core/spaces";
 import { createCanvasTools } from "@itonox/canvas";
 import type { AppStore, TagAppearance } from "./types";
 

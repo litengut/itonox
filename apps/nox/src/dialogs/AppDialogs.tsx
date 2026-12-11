@@ -5,9 +5,9 @@ import { Input } from "@ui-sdk/solid/input";
 import { Switch, SwitchThumb } from "@ui-sdk/solid/switch";
 import { Check } from "lucide";
 import { createEffect, createSignal, onSettled, Show } from "solid-js";
-import { useApp } from "../app/context";
+import { useApp } from "@itonox/core/context";
 import type { Form } from "../app/types";
-import { Button, buttonClass } from "../ui/Button";
+import { Button, buttonClass } from "@itonox/ui/Button";
 import {
   Dialog,
   DialogClose,
@@ -16,8 +16,8 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "../ui/Dialog";
-import { Icon } from "../ui/Icon";
+} from "@itonox/ui/Dialog";
+import { Icon } from "@itonox/ui/Icon";
 import {
   alert,
   checkbox,
@@ -29,7 +29,7 @@ import {
   fieldLabel,
   switchRoot,
   switchThumb,
-} from "../ui/styles";
+} from "@itonox/ui/styles";
 import { OneNoteExportDialog } from "./OneNoteExportDialog";
 import { OneNoteMappingDialog } from "./OneNoteMappingDialog";
 import { PdfExportDialog } from "./PdfExportDialog";

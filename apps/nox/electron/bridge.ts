@@ -9,7 +9,7 @@ import type {
 } from "@itonox/agent";
 import type { CompileRequest, CompileResult } from "@itonox/interactive/compile";
 import type { OneNoteBridge } from "@itonox/onenote-sync/types";
-import type { SpacesState } from "../src/app/spaces";
+import type { SpacesState } from "@itonox/core/spaces";
 import type { indexInput, Note } from "@itonox/notes";
 import type {
   GitLogEntry,
@@ -32,7 +32,7 @@ export type {
 import type { Category } from "../src/sidebarModel";
 import type { DataTagSetting } from "../src/tags/dataTags";
 import type { TagGroup } from "../src/tags/tagGroups";
-import type { RendererLogEntry } from "../src/app/logFormat";
+import type { RendererLogEntry } from "@itonox/core/logFormat";
 
 export type LibraryFolderChange =
   | { canceled: true }

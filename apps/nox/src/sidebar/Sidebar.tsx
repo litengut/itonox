@@ -1,5 +1,5 @@
 /** @jsxImportSource @solidjs/web */
-import { itonox } from "../app/bridge";
+import { itonox } from "@itonox/core/bridge";
 import {
   createMenuController,
   Menu,
@@ -18,15 +18,15 @@ import {
 import { createEffect, createMemo, For, onSettled, Show } from "solid-js";
 import { createSignal } from "solid-js";
 import { OneNoteSyncFooter } from "../../onenote/OneNoteUI";
-import { NoxLogo } from "../ui/NoxLogo";
-import { useApp } from "../app/context";
+import { NoxLogo } from "@itonox/ui/NoxLogo";
+import { useApp } from "@itonox/core/context";
 import {
   randomSpaceTheme,
   type SpaceCustomTheme,
-} from "../app/spaces";
-import { Button } from "../ui/Button";
-import { Icon } from "../ui/Icon";
-import { isMac, shortcutLabel } from "../ui/Kbd";
+} from "@itonox/core/spaces";
+import { Button } from "@itonox/ui/Button";
+import { Icon } from "@itonox/ui/Icon";
+import { isMac, shortcutLabel } from "@itonox/ui/Kbd";
 import { CreateSpacePage } from "./CreateSpacePage";
 import { Essentials } from "./Essentials";
 import { LibraryPage } from "./LibraryPage";

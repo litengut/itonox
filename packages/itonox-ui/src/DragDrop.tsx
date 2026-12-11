@@ -1,7 +1,7 @@
 /** @jsxImportSource @solidjs/web */
 import { Portal, type JSX } from "@solidjs/web";
 import { createSignal, onCleanup, Show } from "solid-js";
-import { tabMime } from "../sidebar/TabRow";
+import { tabMime } from "./dragMime";
 import { cn } from "./cn";
 
 const [activeDragCount, setActiveDragCount] = createSignal(0);

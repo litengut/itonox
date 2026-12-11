@@ -1,5 +1,5 @@
 /** @jsxImportSource @solidjs/web */
-import { itonox } from "../src/app/bridge";
+import { itonox } from "@itonox/core/bridge";
 import { diffSceneForOneNote } from "@itonox/onenote";
 import { Checkbox, CheckboxIndicator } from "@ui-sdk/solid/checkbox";
 import {
@@ -13,7 +13,7 @@ import {
   Popover,
   PopoverContent,
   PopoverTrigger,
-} from "../src/ui/Popover";
+} from "@itonox/ui/Popover";
 import {
   SegmentedControl,
   SegmentedControlIndicator,
@@ -39,17 +39,17 @@ import {
   X,
 } from "lucide";
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
-import { useApp } from "../src/app/context";
+import { useApp } from "@itonox/core/context";
 import type { AppStore, Appearance, SidebarCollapsedStyle } from "../src/app/types";
 import type { GitLogEntry } from "../electron/bridge";
 import type { Note } from "@itonox/notes";
 import { TagSettings } from "../src/tags/TagSettings";
-import { settingsSectionInfo } from "../src/app/settingsSections";
-import { getEffectiveKeys, keyComboToLabel } from "../src/app/keybindings";
-import { Button } from "../src/ui/Button";
-import { Icon } from "../src/ui/Icon";
-import { cn } from "../src/ui/cn";
-import { Kbd } from "../src/ui/Kbd";
+import { settingsSectionInfo } from "@itonox/core/settingsSections";
+import { getEffectiveKeys, keyComboToLabel } from "@itonox/core/keybindings";
+import { Button } from "@itonox/ui/Button";
+import { Icon } from "@itonox/ui/Icon";
+import { cn } from "@itonox/ui/cn";
+import { Kbd } from "@itonox/ui/Kbd";
 import {
   alert,
   checkbox,
@@ -63,7 +63,7 @@ import {
   spin,
   switchRoot,
   switchThumb,
-} from "../src/ui/styles";
+} from "@itonox/ui/styles";
 import {
   appendSyncLog,
   applyOneNotePush,

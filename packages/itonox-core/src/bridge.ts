@@ -1,4 +1,4 @@
-import type { ItonoxBridge } from "../../electron/bridge";
+import type { AppBridge } from "./register";
 
 /**
  * The preload bridge, claimed once at startup.
@@ -8,18 +8,18 @@ import type { ItonoxBridge } from "../../electron/bridge";
  * finds no Git, agent or file access on `window`. In development the claimed
  * bridge survives hot module reloads in `import.meta.hot.data`.
  */
-function claim(): ItonoxBridge {
-  if (typeof window === "undefined") return null as unknown as ItonoxBridge;
+function claim(): AppBridge {
+  if (typeof window === "undefined") return null as unknown as AppBridge;
   const hot = import.meta.hot;
   const bridge =
-    (hot?.data?.bridge as ItonoxBridge | undefined) ??
+    (hot?.data?.bridge as AppBridge | undefined) ??
     window.itonoxClaim?.() ??
     null;
   if (hot?.data) hot.data.bridge = bridge;
-  return bridge as ItonoxBridge;
+  return bridge as AppBridge;
 }
 
-export const itonox: ItonoxBridge = claim();
+export const itonox: AppBridge = claim();
 
 /** False in tests and plain browsers, where there is no Electron preload. */
 export const hasBridge = () => !!itonox;

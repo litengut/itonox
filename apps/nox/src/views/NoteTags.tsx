@@ -3,7 +3,7 @@ import { MenuItem, MenuSeparator } from "@ui-sdk/solid/menu";
 import { Filter, FilterX, X } from "lucide";
 import { For, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { useApp } from "../app/context";
+import { useApp } from "@itonox/core/context";
 import type { Note } from "@itonox/notes";
 import {
   defaultTagColor,
@@ -15,8 +15,8 @@ import {
 import { normalizeTag } from "@itonox/tags/tagQuery";
 import { TagContextMenu } from "../tags/TagMenu";
 import { TagText } from "../tags/TagText";
-import { Icon } from "../ui/Icon";
-import { MenuIcon } from "../ui/MenuIcon";
+import { Icon } from "@itonox/ui/Icon";
+import { MenuIcon } from "@itonox/ui/MenuIcon";
 import { AddTagInput } from "./AddTagInput";
 
 /**

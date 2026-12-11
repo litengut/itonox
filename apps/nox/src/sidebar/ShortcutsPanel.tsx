@@ -10,7 +10,7 @@ import {
   X,
 } from "lucide";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
-import { useApp } from "../app/context";
+import { useApp } from "@itonox/core/context";
 import {
   eventToKeyCombo,
   getEffectiveKeys,
@@ -20,10 +20,10 @@ import {
   SHORTCUT_DEFINITIONS,
   type ShortcutCategory,
   type ShortcutDefinition,
-} from "../app/keybindings";
+} from "@itonox/core/keybindings";
 import { searchTerms } from "@itonox/tags/fuzzySearch";
-import { Button } from "../ui/Button";
-import { Icon } from "../ui/Icon";
+import { Button } from "@itonox/ui/Button";
+import { Icon } from "@itonox/ui/Icon";
 
 type CategoryFilter = "all" | ShortcutCategory | "modified";
 

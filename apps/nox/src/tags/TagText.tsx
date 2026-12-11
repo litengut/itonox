@@ -1,6 +1,6 @@
 /** @jsxImportSource @solidjs/web */
 import { Match, Switch } from "solid-js";
-import { useApp } from "../app/context";
+import { useApp } from "@itonox/core/context";
 import { splitDataTag, type DataTagDisplay } from "./dataTags";
 
 /**

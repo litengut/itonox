@@ -3,7 +3,7 @@
  * the open note or every selected notebook, and the persisted sync log.
  * The Solid panels in OneNotePanel.tsx and the app store call these.
  */
-import { itonox } from "../src/app/bridge";
+import { itonox } from "@itonox/core/bridge";
 import { createSignal } from "solid-js";
 import { exportToSvg } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
@@ -50,7 +50,7 @@ export type SyncLogEntry = {
   message: string;
 };
 
-import { readPreference, writePreference } from "../src/app/preferences";
+import { readPreference, writePreference } from "@itonox/core/preferences";
 
 const SYNC_LOG_KEY = "oneNoteSyncLog";
 const MAX_SYNC_LOGS = 40;

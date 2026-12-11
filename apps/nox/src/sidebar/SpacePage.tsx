@@ -1,11 +1,11 @@
 /** @jsxImportSource @solidjs/web */
 import { LayoutGrid, Pin, Plus } from "lucide";
 import { createEffect, createMemo, For, onSettled, Show } from "solid-js";
-import { useApp } from "../app/context";
-import { spaceTabIds, type Space } from "../app/spaces";
+import { useApp } from "@itonox/core/context";
+import { spaceTabIds, type Space } from "@itonox/core/spaces";
 import { activityTabId } from "@itonox/notes";
-import { Icon } from "../ui/Icon";
-import { shortcutLabel } from "../ui/Kbd";
+import { Icon } from "@itonox/ui/Icon";
+import { shortcutLabel } from "@itonox/ui/Kbd";
 import { spaceIconNodes } from "./model";
 import { QueryFolder } from "./QueryFolders";
 import { useSidebar } from "./state";

@@ -11,7 +11,7 @@ import {
 } from "@ui-sdk/solid/command";
 import { ArrowDown, ArrowUp, Blocks, FileText, PenLine, Search } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
-import { useApp } from "../app/context";
+import { useApp } from "@itonox/core/context";
 import { commandGroups, type LayoutCommand } from "../app/types";
 import { rankSearchItems, searchTerms } from "@itonox/tags/fuzzySearch";
 import { elementText, noteKindLabels, preview, tagSearchName } from "@itonox/notes";
@@ -24,10 +24,10 @@ import {
   tagIcons,
   type TagIcon,
 } from "../sidebarModel";
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "../ui/Dialog";
-import { Icon } from "../ui/Icon";
-import { cn } from "../ui/cn";
-import { Kbd, shortcutLabel } from "../ui/Kbd";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@itonox/ui/Dialog";
+import { Icon } from "@itonox/ui/Icon";
+import { cn } from "@itonox/ui/cn";
+import { Kbd, shortcutLabel } from "@itonox/ui/Kbd";
 
 const itemIcon =
   "grid size-5 flex-none place-items-center text-surface-muted group-data-highlighted/item:text-inherit group-data-highlighted/item:opacity-80";

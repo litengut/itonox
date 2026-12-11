@@ -1,4 +1,4 @@
-import { isMac } from "./helpers";
+import { isMac } from "./platform";
 
 export type ShortcutCategory =
   | "Navigation"

@@ -14,7 +14,7 @@ import {
   spaceTabIds,
   togglePinInSpace,
   updateSpace,
-} from "./spaces";
+} from "../src/spaces";
 
 const blank = () => newSpace("Test");
 

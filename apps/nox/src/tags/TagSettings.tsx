@@ -16,15 +16,15 @@ import {
   Trash2,
 } from "lucide";
 import { createMemo, createSignal, For, Show, type Accessor } from "solid-js";
-import { useApp } from "../app/context";
+import { useApp } from "@itonox/core/context";
 import { rankSearchItems, searchTerms } from "@itonox/tags/fuzzySearch";
 import { tagColorClass, tagForeground, tagIcons, type Category } from "../sidebarModel";
 import { normalizeTag } from "@itonox/tags/tagQuery";
 import { noteTags } from "../noteTags";
-import { Button } from "../ui/Button";
-import { cn } from "../ui/cn";
-import { Icon } from "../ui/Icon";
-import { fieldInput, switchRoot, switchThumb, tagIcon } from "../ui/styles";
+import { Button } from "@itonox/ui/Button";
+import { cn } from "@itonox/ui/cn";
+import { Icon } from "@itonox/ui/Icon";
+import { fieldInput, switchRoot, switchThumb, tagIcon } from "@itonox/ui/styles";
 import { splitDataTag, type DataTagDisplay } from "./dataTags";
 import { ChoiceRow, showAsChoices, TagEditor } from "./TagEditor";
 import {
@@ -36,8 +36,8 @@ import {
 } from "./tagGroups";
 import { TagText } from "./TagText";
 import { TagContextMenu } from "./TagMenu";
-import { MenuItem, MenuSeparator } from "../ui/Menu";
-import { MenuIcon } from "../ui/MenuIcon";
+import { MenuItem, MenuSeparator } from "@itonox/ui/Menu";
+import { MenuIcon } from "@itonox/ui/MenuIcon";
 
 const badge =
   "rounded-full bg-field-hover px-[7px] py-px text-[11px] whitespace-nowrap text-surface-muted";

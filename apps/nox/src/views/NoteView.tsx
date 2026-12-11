@@ -7,8 +7,8 @@ import {
 import { Textarea } from "@ui-sdk/solid/textarea";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { OneNoteConflictBanner } from "../../onenote/OneNoteUI";
-import { useApp } from "../app/context";
-import { Markdown } from "../ui/Markdown";
+import { useApp } from "@itonox/core/context";
+import { Markdown } from "@itonox/ui/Markdown";
 import { NoteTags } from "./NoteTags";
 import "./views.css";
 

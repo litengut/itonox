@@ -6,7 +6,7 @@ import {
   PopoverTrigger,
 } from "@ui-sdk/solid/popover";
 import { Asterisk, Check, ChevronDown, Search, Sparkles, Terminal } from "lucide";
-import { Icon, type IconNode } from "../ui/Icon";
+import { Icon, type IconNode } from "@itonox/ui/Icon";
 import {
   effortKey,
   effortLevels,

@@ -3,9 +3,9 @@ import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { Input } from "@ui-sdk/solid/input";
 import { Check } from "lucide";
 import { createEffect, createSignal, For, Show } from "solid-js";
-import { useApp } from "../app/context";
+import { useApp } from "@itonox/core/context";
 import type { PdfImportRequest } from "../app/types";
-import { Button, buttonClass } from "../ui/Button";
+import { Button, buttonClass } from "@itonox/ui/Button";
 import {
   Dialog,
   DialogClose,
@@ -14,16 +14,16 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "../ui/Dialog";
-import { cn } from "../ui/cn";
-import { Icon } from "../ui/Icon";
+} from "@itonox/ui/Dialog";
+import { cn } from "@itonox/ui/cn";
+import { Icon } from "@itonox/ui/Icon";
 import {
   alert,
   dialogForm,
   field as fieldClass,
   fieldInput,
   fieldLabel,
-} from "../ui/styles";
+} from "@itonox/ui/styles";
 
 /**
  * Page picker for PDF imports: shows a thumbnail of every page so the pages

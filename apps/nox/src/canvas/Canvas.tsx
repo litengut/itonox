@@ -9,16 +9,16 @@ import type {
 import { createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
-import { useApp } from "../app/context";
+import { useApp } from "@itonox/core/context";
 import {
   insertInteractiveEmbed,
   mountInteractiveEmbed,
 } from "../interactive/embed";
 import type { Note } from "@itonox/notes";
-import { tabMime } from "../sidebar/TabRow";
-import { cn } from "../ui/cn";
-import { Popover, PopoverContent, PopoverTrigger } from "../ui/Popover";
-import { fadeLayer } from "../ui/styles";
+import { tabMime } from "@itonox/ui/dragMime";
+import { cn } from "@itonox/ui/cn";
+import { Popover, PopoverContent, PopoverTrigger } from "@itonox/ui/Popover";
+import { fadeLayer } from "@itonox/ui/styles";
 import { NoteTags } from "../views/NoteTags";
 import { CanvasIsland } from "./CanvasIsland.react";
 

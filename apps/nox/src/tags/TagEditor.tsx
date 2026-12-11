@@ -1,14 +1,14 @@
 /** @jsxImportSource @solidjs/web */
 import { Check } from "lucide";
 import { createMemo, For, Show } from "solid-js";
-import { useApp } from "../app/context";
+import { useApp } from "@itonox/core/context";
 import { parseTags } from "@itonox/notes";
 import { tagIcons, type Category } from "../sidebarModel";
 import { oneNoteParents } from "./oneNoteParents";
 import { normalizeTag } from "@itonox/tags/tagQuery";
-import { Button } from "../ui/Button";
-import { Icon } from "../ui/Icon";
-import { fieldInput } from "../ui/styles";
+import { Button } from "@itonox/ui/Button";
+import { Icon } from "@itonox/ui/Icon";
+import { fieldInput } from "@itonox/ui/styles";
 import { splitDataTag } from "./dataTags";
 import { TagColorPicker } from "./TagMenu";
 

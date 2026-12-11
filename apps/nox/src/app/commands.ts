@@ -50,8 +50,8 @@ import { pullFromOneNote } from "../../onenote/OneNoteUI";
 import { insertInteractiveEmbed } from "../interactive/embed";
 import { parseTags } from "@itonox/notes";
 import { tagIcons } from "../sidebarModel";
-import { getEffectiveKeys, keyComboToLabel } from "./keybindings";
-import type { SpaceIcon } from "./spaces";
+import { getEffectiveKeys, keyComboToLabel } from "@itonox/core/keybindings";
+import type { SpaceIcon } from "@itonox/core/spaces";
 import { type AppStore, type LayoutCommand } from "./types";
 
 /** The Lucide icon for each icon a space can use. */

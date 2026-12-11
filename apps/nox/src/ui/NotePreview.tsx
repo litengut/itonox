@@ -7,15 +7,15 @@ import {
 } from "@ui-sdk/solid/hover-card";
 import { Blocks, ExternalLink, FileText, PenLine } from "lucide";
 import { For, Show } from "solid-js";
-import { useApp } from "../app/context";
+import { useApp } from "@itonox/core/context";
 import { noteDescription, noteKindLabels, preview, type Note } from "@itonox/notes";
 import { DrawingPreview } from "../views/DrawingPreview";
-import { Button } from "./Button";
-import { cn } from "./cn";
-import { isDragActive } from "./DragDrop";
-import { Icon } from "./Icon";
-import { Markdown } from "./Markdown";
-import { popupSurface } from "./styles";
+import { Button } from "@itonox/ui/Button";
+import { cn } from "@itonox/ui/cn";
+import { isDragActive } from "@itonox/ui/DragDrop";
+import { Icon } from "@itonox/ui/Icon";
+import { Markdown } from "@itonox/ui/Markdown";
+import { popupSurface } from "@itonox/ui/styles";
 
 function hasDrawing(note: Note) {
   return (

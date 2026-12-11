@@ -8,9 +8,9 @@ import {
   type MappingRow,
   type MappingStatus,
 } from "@itonox/onenote-sync/mappingDebug";
-import { useApp } from "../app/context";
-import { Button } from "../ui/Button";
-import { cn } from "../ui/cn";
+import { useApp } from "@itonox/core/context";
+import { Button } from "@itonox/ui/Button";
+import { cn } from "@itonox/ui/cn";
 import {
   Dialog,
   DialogContent,
@@ -18,7 +18,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "../ui/Dialog";
+} from "@itonox/ui/Dialog";
 
 const [open, setOpen] = createSignal(false);
 

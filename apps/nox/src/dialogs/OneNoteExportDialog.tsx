@@ -3,9 +3,9 @@ import type { ItonoxBridge } from "../../electron/bridge";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { Input } from "@ui-sdk/solid/input";
 import { createSignal, Show } from "solid-js";
-import { useApp } from "../app/context";
-import { Button, buttonClass } from "../ui/Button";
-import { alert, dialogForm, field as fieldClass, fieldInput, fieldLabel } from "../ui/styles";
+import { useApp } from "@itonox/core/context";
+import { Button, buttonClass } from "@itonox/ui/Button";
+import { alert, dialogForm, field as fieldClass, fieldInput, fieldLabel } from "@itonox/ui/styles";
 import {
   Dialog,
   DialogClose,
@@ -14,7 +14,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "../ui/Dialog";
+} from "@itonox/ui/Dialog";
 
 type Result = Awaited<ReturnType<ItonoxBridge["publishDrawing"]>>;
 

@@ -6,10 +6,10 @@ import {
 } from "@ui-sdk/solid/segmented-control";
 import { MessageSquare, Search, Sparkles } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
-import { useApp } from "../app/context";
+import { useApp } from "@itonox/core/context";
 import type { IndexLogEntry } from "../app/types";
-import { Button } from "../ui/Button";
-import { Icon } from "../ui/Icon";
+import { Button } from "@itonox/ui/Button";
+import { Icon } from "@itonox/ui/Icon";
 import "./views.css";
 
 type JobFilter = "all" | "index" | "chat" | "error";

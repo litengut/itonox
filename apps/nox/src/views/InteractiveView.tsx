@@ -7,7 +7,7 @@ import {
 import { Loader, PencilLine, RotateCw, ShieldAlert, Wand } from "lucide";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import type { CompileResult } from "@itonox/interactive/compile";
-import { useApp } from "../app/context";
+import { useApp } from "@itonox/core/context";
 import { SandboxFrame } from "../interactive/SandboxFrame";
 import {
   clearRuntimeError,
@@ -15,8 +15,8 @@ import {
   readDiagnostics,
 } from "../interactive/runtime";
 import { isTrusted, trustSource } from "../interactive/trust";
-import { Button } from "../ui/Button";
-import { Icon } from "../ui/Icon";
+import { Button } from "@itonox/ui/Button";
+import { Icon } from "@itonox/ui/Icon";
 import { NoteTags } from "./NoteTags";
 import "./views.css";
 

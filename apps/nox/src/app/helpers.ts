@@ -7,11 +7,8 @@ import {
   type Category,
 } from "../sidebarModel";
 import { normalizeTag } from "@itonox/tags/tagQuery";
-import { readPreference, writePreference } from "./preferences";
+import { readPreference, writePreference } from "@itonox/core/preferences";
 import type { IndexLogEntry, LiveTurn } from "./types";
-
-export const isMac =
-  typeof navigator !== "undefined" && navigator.platform.startsWith("Mac");
 
 export const autoIndexKey = "autoIndex";
 export const autoTagKey = "autoTag";

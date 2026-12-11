@@ -9,7 +9,7 @@ import {
   Switch,
 } from "solid-js";
 import { OneNoteConflictBanner, SettingsPage } from "../onenote/OneNoteUI";
-import { AppContext, useApp } from "./app/context";
+import { AppContext, useApp } from "@itonox/core/context";
 import { createAppStore } from "./app/store";
 import { Canvas } from "./canvas/Canvas";
 import { ClaudePanel } from "./claude/ClaudePanel";
@@ -23,15 +23,15 @@ import {
   spaceTint,
   transitionSpaceTint,
 } from "./sidebar/tint";
-import { Button } from "./ui/Button";
-import { Icon } from "./ui/Icon";
-import { isMac, shortcutLabel } from "./ui/Kbd";
+import { Button } from "@itonox/ui/Button";
+import { Icon } from "@itonox/ui/Icon";
+import { isMac, shortcutLabel } from "@itonox/ui/Kbd";
 import { ActivityPage } from "./views/ActivityPage";
 import { InteractiveView } from "./views/InteractiveView";
 import { startInteractivePreload } from "./interactive/preload";
 import { NoteView } from "./views/NoteView";
-import { readPreference, writePreference } from "./app/preferences";
-import { onRail, railSourceAt, type RailSource } from "./app/scrollRail";
+import { readPreference, writePreference } from "@itonox/core/preferences";
+import { onRail, railSourceAt, type RailSource } from "@itonox/core/scrollRail";
 import { Overview } from "./views/Overview";
 import { TabStrip } from "./tabs/TabStrip";
 import "./styles/tailwind.css";

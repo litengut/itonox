@@ -3,8 +3,8 @@ import { createSignal, For, Show } from "solid-js";
 import { Textarea } from "@ui-sdk/solid/textarea";
 import { FileInput, FileInputTrigger } from "@ui-sdk/solid/file-input";
 import { ArrowUp, FileText, Plus, Square, X } from "lucide";
-import { Icon } from "../ui/Icon";
-import { Button, buttonClass } from "../ui/Button";
+import { Icon } from "@itonox/ui/Icon";
+import { Button, buttonClass } from "@itonox/ui/Button";
 import {
   loadEffort,
   loadModel,

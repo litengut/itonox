@@ -1,7 +1,7 @@
 /** @jsxImportSource @solidjs/web */
 import { Shuffle } from "lucide";
 import { createEffect, createSignal, For } from "solid-js";
-import { useApp } from "../app/context";
+import { useApp } from "@itonox/core/context";
 import {
   randomSpaceTheme,
   spaceIcons,
@@ -10,9 +10,9 @@ import {
   type SpaceCustomTheme,
   type SpaceIcon,
   type SpaceTheme,
-} from "../app/spaces";
-import { Button } from "../ui/Button";
-import { Icon } from "../ui/Icon";
+} from "@itonox/core/spaces";
+import { Button } from "@itonox/ui/Button";
+import { Icon } from "@itonox/ui/Icon";
 import { spaceIconNodes } from "./model";
 import { themeTint, transitionSpaceTint } from "./tint";
 

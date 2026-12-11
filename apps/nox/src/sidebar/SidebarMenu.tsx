@@ -43,19 +43,19 @@ import {
   X,
 } from "lucide";
 import { For, Show } from "solid-js";
-import { useApp } from "../app/context";
+import { useApp } from "@itonox/core/context";
 import {
   spaceIcons,
   spaceThemeNames,
   spaceThemes,
-} from "../app/spaces";
+} from "@itonox/core/spaces";
 import { pageTarget } from "@itonox/onenote-sync/links";
 import { activityTabId } from "@itonox/notes";
 import { normalizeTag } from "@itonox/tags/tagQuery";
 import { TagMenuItems } from "../tags/TagMenu";
-import { Icon } from "../ui/Icon";
-import { ctrlAltLabel, Kbd, shortcutLabel } from "../ui/Kbd";
-import { MenuIcon } from "../ui/MenuIcon";
+import { Icon } from "@itonox/ui/Icon";
+import { ctrlAltLabel, Kbd, shortcutLabel } from "@itonox/ui/Kbd";
+import { MenuIcon } from "@itonox/ui/MenuIcon";
 import { hasTag, spaceIconNodes } from "./model";
 import { tabNote, useSidebar } from "./state";
 import { spaceTint } from "./tint";

@@ -1,9 +1,10 @@
 /** @jsxImportSource @solidjs/web */
 import { Star } from "lucide";
 import { For, Show } from "solid-js";
-import { useApp } from "../app/context";
-import { Icon } from "../ui/Icon";
-import { noteIcon, tabMime } from "./TabRow";
+import { useApp } from "@itonox/core/context";
+import { Icon } from "@itonox/ui/Icon";
+import { tabMime } from "@itonox/ui/dragMime";
+import { noteIcon } from "./TabRow";
 import { useSidebar } from "./state";
 
 /**

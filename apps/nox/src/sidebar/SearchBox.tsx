@@ -1,10 +1,10 @@
 /** @jsxImportSource @solidjs/web */
 import { Search } from "lucide";
 import { For, Show } from "solid-js";
-import { useApp } from "../app/context";
+import { useApp } from "@itonox/core/context";
 import { tagColorClass, tagForeground, tagIcons } from "../sidebarModel";
-import { Icon } from "../ui/Icon";
-import { Kbd, shortcutLabel } from "../ui/Kbd";
+import { Icon } from "@itonox/ui/Icon";
+import { Kbd, shortcutLabel } from "@itonox/ui/Kbd";
 import { QueryFolder } from "./QueryFolders";
 import { useSidebar } from "./state";
 

@@ -1,10 +1,10 @@
-import { writePreference } from "../app/preferences";
+import { writePreference } from "@itonox/core/preferences";
 import {
   spaceThemes,
   type Space,
   type SpaceCustomTheme,
   type SpaceTheme,
-} from "../app/spaces";
+} from "@itonox/core/spaces";
 
 export type Tint = SpaceCustomTheme;
 

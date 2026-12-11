@@ -8,7 +8,7 @@ import {
   MenuSub,
   MenuSubContent,
   MenuSubTrigger,
-} from "../ui/Menu";
+} from "@itonox/ui/Menu";
 import {
   Check,
   ChevronRight,
@@ -20,7 +20,7 @@ import {
 } from "lucide";
 import { For, onSettled, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { useApp } from "../app/context";
+import { useApp } from "@itonox/core/context";
 import {
   tagColorClass,
   tagColorName,
@@ -32,10 +32,10 @@ import {
   type TagColor,
 } from "../sidebarModel";
 import { createMenuController } from "@ui-sdk/solid/menu";
-import { cn } from "../ui/cn";
-import { Icon } from "../ui/Icon";
-import { MenuIcon } from "../ui/MenuIcon";
-import { tagDot } from "../ui/styles";
+import { cn } from "@itonox/ui/cn";
+import { Icon } from "@itonox/ui/Icon";
+import { MenuIcon } from "@itonox/ui/MenuIcon";
+import { tagDot } from "@itonox/ui/styles";
 
 const gridKeys = new Set([
   "ArrowLeft",

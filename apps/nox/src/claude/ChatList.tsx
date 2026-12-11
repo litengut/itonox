@@ -9,9 +9,9 @@ import {
   Blocks,
   Trash2,
 } from "lucide";
-import { useApp } from "../app/context";
+import { useApp } from "@itonox/core/context";
 import type { Conversation, Note, NoteKind } from "@itonox/notes";
-import { Icon, type IconNode } from "../ui/Icon";
+import { Icon, type IconNode } from "@itonox/ui/Icon";
 import { fullTime, relativeTime } from "../views/time";
 
 const kindIcons: Record<NoteKind, IconNode> = {

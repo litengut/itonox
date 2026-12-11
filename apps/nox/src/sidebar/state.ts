@@ -1,6 +1,6 @@
 import { isSameDay } from "date-fns";
 import { createContext, createMemo, createSignal, useContext } from "solid-js";
-import { useApp } from "../app/context";
+import { useApp } from "@itonox/core/context";
 import { rankSearchItems, searchTerms } from "@itonox/tags/fuzzySearch";
 import { activityTab, activityTabId, type Note } from "@itonox/notes";
 import {

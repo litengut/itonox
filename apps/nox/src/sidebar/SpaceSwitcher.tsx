@@ -1,7 +1,7 @@
 /** @jsxImportSource @solidjs/web */
 import { createSignal, For } from "solid-js";
-import { useApp } from "../app/context";
-import { Icon } from "../ui/Icon";
+import { useApp } from "@itonox/core/context";
+import { Icon } from "@itonox/ui/Icon";
 import { spaceIconNodes } from "./model";
 import { useSidebar } from "./state";
 

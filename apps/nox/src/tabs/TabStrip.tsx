@@ -1,12 +1,13 @@
 /** @jsxImportSource @solidjs/web */
 import { LayoutGrid, Plus, X } from "lucide";
 import { createEffect, For, onCleanup, Show } from "solid-js";
-import { useApp } from "../app/context";
+import { useApp } from "@itonox/core/context";
 import { activityTabId, type Note } from "@itonox/notes";
-import { noteIcon, tabMime, TitleInput } from "../sidebar/TabRow";
+import { tabMime } from "@itonox/ui/dragMime";
+import { noteIcon, TitleInput } from "../sidebar/TabRow";
 import { useSidebar } from "../sidebar/state";
-import { Icon } from "../ui/Icon";
-import { shortcutLabel } from "../ui/Kbd";
+import { Icon } from "@itonox/ui/Icon";
+import { shortcutLabel } from "@itonox/ui/Kbd";
 import "./tabStrip.css";
 
 /**

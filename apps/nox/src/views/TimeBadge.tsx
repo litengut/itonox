@@ -1,6 +1,6 @@
 /** @jsxImportSource @solidjs/web */
 import { createSignal } from "solid-js";
-import { Icon, type IconNode } from "../ui/Icon";
+import { Icon, type IconNode } from "@itonox/ui/Icon";
 import { fullTime, relativeTime } from "./time";
 
 // One shared clock, ticking once a minute, started by the first badge.

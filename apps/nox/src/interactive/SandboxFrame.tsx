@@ -1,6 +1,6 @@
 /** @jsxImportSource @solidjs/web */
 import { createEffect, onCleanup, untrack } from "solid-js";
-import { registerRailFrame, reportRail, type RailSource } from "../app/scrollRail";
+import { registerRailFrame, reportRail, type RailSource } from "@itonox/core/scrollRail";
 import type { AppStore } from "../app/types";
 import { newNote, parseTags, untitledTitles, type Note } from "@itonox/notes";
 import {

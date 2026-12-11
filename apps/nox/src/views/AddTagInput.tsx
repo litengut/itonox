@@ -12,7 +12,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import { rankSearchItems, searchTerms } from "@itonox/tags/fuzzySearch";
 import { parseTags } from "@itonox/notes";
 import { tagColorClass, type Category } from "../sidebarModel";
-import { Icon } from "../ui/Icon";
+import { Icon } from "@itonox/ui/Icon";
 
 /** Active autocomplete editor, mounted only while a card is adding a tag. */
 function AddTagEditor(props: {

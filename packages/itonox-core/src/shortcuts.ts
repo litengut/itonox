@@ -1,10 +1,10 @@
-import { isMac } from "./helpers";
+import { isMac } from "./platform";
 import {
   eventToKeyCombo,
   getEffectiveKeys,
   SHORTCUT_DEFINITIONS,
 } from "./keybindings";
-import type { AppStore } from "./types";
+import type { AppStore } from "./register";
 
 /**
  * Install the app's keyboard shortcuts on the window (capture phase, so they

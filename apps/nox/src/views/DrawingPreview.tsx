@@ -4,7 +4,7 @@ import { getVisibleElements } from "@excalidraw/element";
 import { PenLine } from "lucide";
 import { createEffect, createSignal, Show } from "solid-js";
 import type { Note } from "@itonox/notes";
-import { Icon } from "../ui/Icon";
+import { Icon } from "@itonox/ui/Icon";
 import { cachedPreview, loadPreview, prioritize, previewHash } from "./previewCache";
 
 /**

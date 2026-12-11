@@ -32,9 +32,9 @@ import {
   onCleanup,
   Show,
 } from "solid-js";
-import { useApp } from "../app/context";
-import { readPreference, writePreference } from "../app/preferences";
-import { Button, buttonClass } from "../ui/Button";
+import { useApp } from "@itonox/core/context";
+import { readPreference, writePreference } from "@itonox/core/preferences";
+import { Button, buttonClass } from "@itonox/ui/Button";
 import {
   Dialog,
   DialogClose,
@@ -43,8 +43,8 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "../ui/Dialog";
-import { Icon } from "../ui/Icon";
+} from "@itonox/ui/Dialog";
+import { Icon } from "@itonox/ui/Icon";
 import {
   alert,
   checkbox,
@@ -57,7 +57,7 @@ import {
   segmented,
   segmentedIndicator,
   segmentedItem,
-} from "../ui/styles";
+} from "@itonox/ui/styles";
 import { readableError } from "./AppDialogs";
 
 const PDF_PREF_KEY = "pdfExportSettings";

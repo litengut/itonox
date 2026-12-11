@@ -1,13 +1,13 @@
 /** @jsxImportSource @solidjs/web */
 import { Blocks, FileText, PenLine, Sparkles, X } from "lucide";
 import { createSignal, onSettled, Show } from "solid-js";
-import { useApp } from "../app/context";
+import { useApp } from "@itonox/core/context";
 import { activityTabId, type Note } from "@itonox/notes";
-import { Icon } from "../ui/Icon";
-import { Kbd, shortcutLabel } from "../ui/Kbd";
+import { Icon } from "@itonox/ui/Icon";
+import { Kbd, shortcutLabel } from "@itonox/ui/Kbd";
 import { tabNote, useSidebar } from "./state";
 
-export const tabMime = "application/x-itonox-tab";
+import { tabMime } from "@itonox/ui/dragMime";
 
 export function noteIcon(note: Note) {
   return note.id === activityTabId

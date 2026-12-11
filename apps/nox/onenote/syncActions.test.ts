@@ -3,7 +3,7 @@ import { newNote, type Note } from "@itonox/notes";
 import { runFullOneNoteSync, type OneNoteSyncContext } from "./syncActions";
 
 const bridge = vi.hoisted(() => ({ oneNote: {} as Record<string, unknown> }));
-vi.mock("../src/app/bridge", () => ({ itonox: bridge }));
+vi.mock("@itonox/core/bridge", () => ({ itonox: bridge }));
 
 function linkedNote(id: string, text: string): Note {
   return {

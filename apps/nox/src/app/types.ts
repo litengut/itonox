@@ -1,3 +1,4 @@
+import type { SettingsSection } from "@itonox/core/settingsSections";
 import type { ItonoxBridge } from "../../electron/bridge";
 import type { PDFExportSettings } from "@itonox/pdf/export";
 import type { OneNoteOpenTarget } from "@itonox/onenote-sync/links";
@@ -14,9 +15,9 @@ import type { TagGroup } from "../tags/tagGroups";
 import type { OneNoteSectionTarget } from "@itonox/onenote-sync/types";
 import type { AgentAttachment } from "@itonox/agent";
 import type { PromptEffort, PromptModel } from "../ui/models";
-import type { IconNode } from "../ui/Icon";
+import type { IconNode } from "@itonox/ui/Icon";
 import type { GitRemote, GitSettings, GitStatus, GitTestResult } from "../../electron/bridge";
-import type { Space, SpaceCustomTheme, SpacesState } from "./spaces";
+import type { Space, SpaceCustomTheme, SpacesState } from "@itonox/core/spaces";
 
 export type Appearance = "light" | "dark";
 export type TagAppearance = Partial<
@@ -139,15 +140,6 @@ export type SidebarCollapsedStyle = "rail" | "hidden";
 export type TabLayout = "vertical" | "horizontal";
 
 export type OneNoteAutoSync = boolean | "force" | "pull";
-
-export type SettingsSection =
-  | "appearance"
-  | "sidebar"
-  | "claude"
-  | "onenote"
-  | "git"
-  | "storage"
-  | "tags";
 
 /** Whether the sidebar's leftmost Library drawer is open, and in which layout. */
 export type LibraryMode = "closed" | "compact" | "wide" | "settings";

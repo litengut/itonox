@@ -1,4 +1,4 @@
-import { itonox } from "./bridge";
+import { itonox } from "@itonox/core/bridge";
 import {
   buildPdfDocumentHtml,
   resolvePaperColor,
@@ -95,9 +95,9 @@ import {
   flushPreferences,
   readPreference,
   writePreference,
-} from "./preferences";
-import { persistInSession, restoredFromSession } from "./session";
-import { installShortcuts } from "./shortcuts";
+} from "@itonox/core/preferences";
+import { persistInSession, restoredFromSession } from "@itonox/core/session";
+import { installShortcuts } from "@itonox/core/shortcuts";
 import {
   activeSpace as activeSpaceOf,
   closeInSpace,
@@ -121,7 +121,7 @@ import {
   type Space,
   type SpacesState,
   type SpaceCustomTheme,
-} from "./spaces";
+} from "@itonox/core/spaces";
 import type {
   ActiveScene,
   AppStore,
@@ -134,13 +134,13 @@ import type {
   SavedChat,
   PromptSubmission,
   OneNoteAutoSync,
-  SettingsSection,
+
   SidebarCollapsedStyle,
   SidebarMode,
   TabLayout,
   TagAppearance,
 } from "./types";
-import { defaultSettingsSection } from "./settingsSections";
+import { defaultSettingsSection, type SettingsSection } from "@itonox/core/settingsSections";
 
 const historyLimit = 50;
 const libraryChatKey = "claudeLibraryChat";

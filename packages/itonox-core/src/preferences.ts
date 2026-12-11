@@ -1,5 +1,5 @@
 import { itonox } from "./bridge";
-import type { Preferences } from "../../electron/bridge";
+import type { Preferences } from "@itonox/library/types";
 
 let cache: Preferences | null = null;
 let saveTimer: ReturnType<typeof setTimeout> | undefined;

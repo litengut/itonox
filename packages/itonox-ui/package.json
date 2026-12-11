@@ -1,0 +1,31 @@
+{
+  "name": "@itonox/ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./Button": "./src/Button.tsx",
+    "./Dialog": "./src/Dialog.tsx",
+    "./DragDrop": "./src/DragDrop.tsx",
+    "./Icon": "./src/Icon.tsx",
+    "./Kbd": "./src/Kbd.tsx",
+    "./Markdown": "./src/Markdown.tsx",
+    "./Menu": "./src/Menu.tsx",
+    "./MenuIcon": "./src/MenuIcon.tsx",
+    "./NoxLogo": "./src/NoxLogo.tsx",
+    "./Popover": "./src/Popover.tsx",
+    "./cn": "./src/cn.ts",
+    "./dragMime": "./src/dragMime.ts",
+    "./styles": "./src/styles.ts"
+  },
+  "dependencies": {
+    "solid-js": "2.0.5",
+    "@solidjs/web": "2.0.5",
+    "lucide": "0.554.0",
+    "tailwind-merge": "3.3.1",
+    "marked": "16.2.1",
+    "dompurify": "^3.5.1",
+    "@ui-sdk/solid": "0.1.0-beta.24"
+  }
+}

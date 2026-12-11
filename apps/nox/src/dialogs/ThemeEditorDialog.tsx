@@ -9,7 +9,7 @@ import {
   Sun,
 } from "lucide";
 import { createSignal, For, Show } from "solid-js";
-import { useApp } from "../app/context";
+import { useApp } from "@itonox/core/context";
 import {
   defaultGrain,
   spaceThemeNames,
@@ -18,10 +18,10 @@ import {
   libraryThemeId,
   type SpaceCustomTheme,
   type SpaceTheme,
-} from "../app/spaces";
+} from "@itonox/core/spaces";
 import { spaceTint, themeTint } from "../sidebar/tint";
-import { Dialog, DialogContent, DialogTitle } from "../ui/Dialog";
-import { Icon } from "../ui/Icon";
+import { Dialog, DialogContent, DialogTitle } from "@itonox/ui/Dialog";
+import { Icon } from "@itonox/ui/Icon";
 
 const maxChroma = 0.16;
 const padWidth = 288;

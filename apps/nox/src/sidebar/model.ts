@@ -18,7 +18,7 @@ import {
   Rocket,
   Sparkles,
 } from "lucide";
-import type { IconNode } from "../ui/Icon";
+import type { IconNode } from "@itonox/ui/Icon";
 import type { OneNoteSectionTarget } from "@itonox/onenote-sync/types";
 import { oneNoteLevels } from "@itonox/onenote-sync/tags";
 import { levelTarget, type OneNoteOpenTarget } from "@itonox/onenote-sync/links";
@@ -39,7 +39,7 @@ import {
   parentTreeTags,
   type TagParents,
 } from "@itonox/tags/tagParents";
-import type { SpaceIcon } from "../app/spaces";
+import type { SpaceIcon } from "@itonox/core/spaces";
 
 export type IndexedNote = {
   item: Note;
@@ -256,7 +256,7 @@ export function queryView(
   return { ...shown, looks: tree ? branchLooks(shown.tree) : new Map() };
 }
 
-import { readPreference, writePreference } from "../app/preferences";
+import { readPreference, writePreference } from "@itonox/core/preferences";
 
 export const treeOpenStorageKey = "queryTreeOpen";
 

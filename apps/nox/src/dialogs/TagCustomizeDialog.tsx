@@ -1,8 +1,8 @@
 /** @jsxImportSource @solidjs/web */
 import { createMemo, Show } from "solid-js";
-import { useApp } from "../app/context";
+import { useApp } from "@itonox/core/context";
 import { TagEditor } from "../tags/TagEditor";
-import { Button } from "../ui/Button";
+import { Button } from "@itonox/ui/Button";
 import {
   Dialog,
   DialogContent,
@@ -10,7 +10,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "../ui/Dialog";
+} from "@itonox/ui/Dialog";
 
 /** Color and icon of one tag. */
 export function TagCustomizeDialog() {

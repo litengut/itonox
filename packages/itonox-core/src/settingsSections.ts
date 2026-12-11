@@ -7,8 +7,15 @@ import {
   Sun,
   Tags,
 } from "lucide";
-import type { IconNode } from "../ui/Icon";
-import type { SettingsSection } from "./types";
+import type { IconNode } from "@itonox/ui/Icon";
+export type SettingsSection =
+  | "appearance"
+  | "sidebar"
+  | "claude"
+  | "onenote"
+  | "git"
+  | "storage"
+  | "tags";
 
 export type SettingsSectionInfo = {
   id: SettingsSection;
