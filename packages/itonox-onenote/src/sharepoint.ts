@@ -87,6 +87,71 @@ function discard(response: Response) {
   void response.body?.cancel().catch(() => {});
 }
 
+/**
+ * Explain a fetch rejection. Node reports every network failure as
+ * "TypeError: fetch failed" and keeps the reason (ECONNRESET, ENOTFOUND,
+ * a redirect, a TLS error, ...) on `cause`, which Electron IPC drops.
+ */
+export function describeFetchError(error: unknown): string {
+  if (!(error instanceof Error)) return String(error);
+  if (error.name === "TimeoutError") return "timed out";
+  if (error.name === "AbortError") return "cancelled";
+  const parts: string[] = [];
+  let current: unknown = error;
+  for (let depth = 0; current && depth < 4; depth++) {
+    if (!(current instanceof Error)) {
+      parts.push(String(current));
+      break;
+    }
+    const code = (current as { code?: unknown }).code;
+    const text =
+      typeof code === "string" && !current.message.includes(code)
+        ? `${code}: ${current.message}`
+        : current.message;
+    if (text && !parts.includes(text)) parts.push(text);
+    current = (current as { cause?: unknown }).cause;
+  }
+  return parts.join(" ← ") || error.name;
+}
+
+/** Host and path of a request, without its query string. */
+function describeTarget(url: string): string {
+  try {
+    const parsed = new URL(url);
+    const path = decodeURIComponent(parsed.pathname);
+    return parsed.host + (path.length > 160 ? `${path.slice(0, 157)}…` : path);
+  } catch {
+    return "(invalid URL)";
+  }
+}
+
+/**
+ * Run one HTTP request; on a network failure, log it in full and throw an
+ * error that names the step, the target and the underlying cause.
+ */
+async function request(
+  send: Fetch,
+  step: string,
+  url: string,
+  init: RequestInit,
+): Promise<Response> {
+  const started = Date.now();
+  try {
+    return await send(url, init);
+  } catch (error) {
+    const elapsed = Date.now() - started;
+    const target = `${init.method ?? "GET"} ${describeTarget(url)}`;
+    const detail = describeFetchError(error);
+    console.error(
+      `[onenote] ${step} failed after ${elapsed} ms (${target}): ${detail}`,
+      error,
+    );
+    throw new Error(`${step} failed: ${detail} (${target}, after ${elapsed} ms)`, {
+      cause: error,
+    });
+  }
+}
+
 async function readBytes(response: Response, limit: number): Promise<Uint8Array> {
   const declared = Number(response.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > limit) {
@@ -156,7 +221,7 @@ export class SharePointAuth {
     signal?: AbortSignal,
   ) {
     const timeout = AbortSignal.timeout(30_000);
-    const response = await this.send(this.oauthBase + endpoint, {
+    const response = await request(this.send, `Microsoft sign-in (${endpoint})`, this.oauthBase + endpoint, {
       ...REQUEST_OPTS,
       method: "POST",
       body: new URLSearchParams({ client_id: this.config.clientId, ...fields }),
@@ -301,7 +366,7 @@ export class SharePointClient {
     if (url.origin !== this.tenantOrigin || !url.pathname.includes("/_api/")) {
       throw new Error("SharePoint URL points outside the tenant API.");
     }
-    const response = await this.send(url.href, {
+    const response = await request(this.send, "SharePoint request", url.href, {
       ...REQUEST_OPTS,
       method: "GET",
       signal: AbortSignal.timeout(45_000),
@@ -314,7 +379,12 @@ export class SharePointClient {
     if (response.status === 304) return response;
     if (!response.ok || response.status === 206) {
       discard(response);
-      throw new Error(`SharePoint request failed (HTTP ${response.status}).`);
+      console.error(
+        `[onenote] SharePoint request returned HTTP ${response.status} (GET ${describeTarget(url.href)})`,
+      );
+      throw new Error(
+        `SharePoint request failed (HTTP ${response.status}, GET ${describeTarget(url.href)}).`,
+      );
     }
     return response;
   }
@@ -567,7 +637,7 @@ export class SharePointClient {
     const endpoints = this.sectionEndpoints(target);
     const candidate = Uint8Array.from(bytes);
     const token = await this.getToken("write");
-    const response = await this.send(endpoints.upload, {
+    const response = await request(this.send, "SharePoint upload", endpoints.upload, {
       ...REQUEST_OPTS,
       method: "POST",
       signal: AbortSignal.timeout(45_000),
@@ -576,9 +646,10 @@ export class SharePointClient {
         "Content-Type": "application/octet-stream",
       },
       body: candidate,
-    }).catch(() => {
+    }).catch((error: Error) => {
       throw new Error(
-        "SharePoint did not confirm upload. Check the destination before retrying.",
+        `SharePoint did not confirm upload. Check the destination before retrying. ${error.message}`,
+        { cause: error },
       );
     });
     discard(response);
@@ -601,7 +672,7 @@ export class SharePointClient {
     const token = existingToken ?? (await this.getToken("write"));
     let response: Response | undefined;
     for (let attempt = 0; attempt < 3; attempt++) {
-      response = await this.send(endpoints.read, {
+      response = await request(this.send, "SharePoint upload verification", endpoints.read, {
         ...REQUEST_OPTS,
         method: "GET",
         signal: AbortSignal.timeout(45_000),

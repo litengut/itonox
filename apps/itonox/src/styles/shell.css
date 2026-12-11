@@ -367,67 +367,62 @@ button.status-pill:hover {
   }
 }
 
-/* ---------------------------------------------- Claude handle / scroll rail */
+/* ---------------------------------------------------------- scroll rail */
 
-/* The Claude pull handle, which is also the scrollbar of the view under it
-   (ClaudeHandle in App.tsx). Over a view that scrolls it is the thumb: `top`
-   and `height` come inline from the scroll position. Otherwise it is a short
-   grip centred on the right edge. */
-.claude-handle {
+/* The scrollbar of the view in the content card (ScrollRail in App.tsx;
+   `top`, `height` and the gap come inline). It runs on the same line as the
+   Claude grip (centred 9px in from the edge) but stays unlike it: a thin,
+   faint bar that breaks where it passes the grip. */
+.scroll-rail {
   position: absolute;
-  top: calc(50% - 48px);
-  right: 0;
+  top: 0;
+  right: 3px;
   z-index: 5;
   display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  width: 20px;
-  height: 96px;
-  padding: 0 6px 0 0;
-  border: 0;
-  background: none;
-  outline: none;
-  cursor: grab;
+  justify-content: center;
+  width: 12px;
+  height: 0;
+  opacity: 0;
+  pointer-events: none;
+  touch-action: none;
+  transition: opacity 200ms ease-out;
 }
-.claude-handle:active {
-  cursor: grabbing;
+.scroll-rail[data-shown] {
+  opacity: 1;
+  pointer-events: auto;
 }
-.claude-handle-grip {
-  flex: none;
-  width: 6px;
-  height: 56px;
-  border-radius: 999px;
-  background: color-mix(in oklch, var(--surface-fg) 25%, transparent);
+.scroll-rail[data-morphing] {
   transition:
-    background-color 150ms ease-out,
-    scale 150ms ease-out;
-}
-.claude-handle:hover .claude-handle-grip,
-.claude-handle:focus-visible .claude-handle-grip {
-  background: color-mix(in oklch, var(--surface-fg) 55%, transparent);
-}
-.claude-handle[data-mode="handle"]:active .claude-handle-grip {
-  scale: 1 0.95;
-}
-.claude-handle[data-mode="scroll"] .claude-handle-grip {
-  height: 100%;
-  background: color-mix(in oklch, var(--surface-fg) 32%, transparent);
-}
-/* Only switching views (or between grip and thumb) animates; while
-   scrolling the thumb follows the content directly. */
-.claude-handle[data-morphing] {
-  transition:
+    opacity 200ms ease-out,
     top 300ms var(--ease-out),
     height 300ms var(--ease-out);
 }
-.claude-handle[data-morphing] .claude-handle-grip {
+.scroll-rail-bar {
+  width: 3px;
+  height: 100%;
+  border-radius: 999px;
+  background: color-mix(in oklch, var(--surface-fg) 16%, transparent);
+  mask-image: linear-gradient(
+    to bottom,
+    #000 var(--gap-top, -1px),
+    transparent var(--gap-top, -1px),
+    transparent var(--gap-bottom, -1px),
+    #000 var(--gap-bottom, -1px)
+  );
   transition:
-    height 300ms var(--ease-out),
     background-color 150ms ease-out,
-    scale 150ms ease-out;
+    width 150ms ease-out;
+}
+.scroll-rail[data-moving] .scroll-rail-bar {
+  background: color-mix(in oklch, var(--surface-fg) 30%, transparent);
+}
+.scroll-rail:hover .scroll-rail-bar,
+.scroll-rail:active .scroll-rail-bar {
+  width: 4px;
+  background: color-mix(in oklch, var(--surface-fg) 42%, transparent);
 }
 
-/* Views whose scrollbar is the handle above hide their own. */
+/* Views whose scrollbar is the rail above hide their own. */
 .content-card .rail-scroll {
   scrollbar-width: none;
 }

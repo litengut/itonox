@@ -1,7 +1,7 @@
 /**
- * The Claude pull handle on the right edge of the content card doubles as
- * the scrollbar of the view under it. Views report their main scroller here;
- * the handle morphs into a thumb while it scrolls and back afterwards.
+ * The content card draws its own scrollbar on its right edge (ScrollRail in
+ * App.tsx), on the same line as the Claude grip, which sits on top of it.
+ * Views report their main scroller here.
  *
  * Host scrollers opt in with the `.rail-scroll` class (their native scrollbar
  * is hidden). Interactive notes scroll inside a sandboxed iframe, so their
@@ -35,9 +35,7 @@ export function onRail(listener: Listener) {
 }
 
 /**
- * `scrolled` means the user (or a program) scrolled it: the handle morphs
- * into a thumb. Otherwise only its size changed, and a thumb already showing
- * for this source moves to match.
+ * A source scrolled (`scrolled`) or changed size: the rail re-reads it.
  */
 export function reportRail(source: RailSource, scrolled: boolean) {
   for (const listener of listeners) listener(source, scrolled);
@@ -69,10 +67,13 @@ export function registerRailFrame(frame: Element, source: RailSource) {
   frameSources.set(frame, source);
 }
 
-/** The rail scroller at a window point, skipping `skip` (the handle). */
-export function railSourceAt(x: number, y: number, skip?: Element) {
+/**
+ * The rail scroller at a window point. Skips the edge controls themselves
+ * (the scroll rail and the Claude grip), which carry `data-rail-chrome`.
+ */
+export function railSourceAt(x: number, y: number) {
   for (const element of document.elementsFromPoint(x, y)) {
-    if (skip?.contains(element)) continue;
+    if (element.closest("[data-rail-chrome]")) continue;
     const frame = frameSources.get(element);
     if (frame) return frame;
     const scroller = element.closest<HTMLElement>(".rail-scroll");

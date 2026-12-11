@@ -17,6 +17,7 @@ import {
   Asterisk,
   Blocks,
   FolderTree,
+  History,
   Library,
   Brain,
   Check,
@@ -50,7 +51,7 @@ import type { PromptSubmission } from "../app/types";
 import { Icon, type IconNode } from "../ui/Icon";
 import { Button } from "../ui/Button";
 import { Markdown } from "../ui/Markdown";
-import { ChatHistory } from "./ChatHistory";
+import { ChatList } from "./ChatList";
 import { PromptInput } from "./PromptInput";
 import "./claude.css";
 
@@ -305,6 +306,8 @@ function Chat(props: { chatId: string }) {
   let copiedTimer: number | undefined;
 
   const [away, setAway] = createSignal(false);
+  /** "chats" swaps the conversation for the list of every chat. */
+  const [view, setView] = createSignal<"chat" | "chats">("chat");
   const [clock, setClock] = createSignal(0);
   const [copied, setCopied] = createSignal<number | null>(null);
   const [copyError, setCopyError] = createSignal(false);
@@ -439,11 +442,18 @@ function Chat(props: { chatId: string }) {
   const isLast = (index: number) => index === messages().length - 1;
 
   return (
-    <section class="claude-panel" aria-label="Claude sidebar">
+    <section
+      class="claude-panel"
+      aria-label="Claude sidebar"
+      data-view={view()}
+    >
       <header class="claude-header">
         <Icon icon={Asterisk} size={18} class="claude-spark" />
-        <span class="claude-title" title={chatTitle()}>
-          {chatTitle()}
+        <span
+          class="claude-title"
+          title={view() === "chats" ? "Chats" : chatTitle()}
+        >
+          {view() === "chats" ? "Chats" : chatTitle()}
         </span>
         <Button
           variant="ghost"
@@ -463,7 +473,20 @@ function Chat(props: { chatId: string }) {
             class={app.indexing() ? "spin" : undefined}
           />
         </Button>
-        <ChatHistory disabled={app.runningChat() !== null} onOpened={focusInput} />
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          title={view() === "chats" ? "Back to chat" : "All chats"}
+          aria-label="All chats"
+          aria-pressed={view() === "chats" ? "true" : "false"}
+          onClick={() => {
+            const next = view() === "chats" ? "chat" : "chats";
+            setView(next);
+            if (next === "chat") requestAnimationFrame(focusInput);
+          }}
+        >
+          <Icon icon={History} size={14} />
+        </Button>
         <Button
           variant="ghost"
           size="icon-sm"
@@ -472,7 +495,8 @@ function Chat(props: { chatId: string }) {
           disabled={running() || !messages().length}
           onClick={() => {
             app.newChat(props.chatId);
-            focusInput();
+            setView("chat");
+            requestAnimationFrame(focusInput);
           }}
         >
           <Icon icon={MessageSquarePlus} size={14} />
@@ -487,6 +511,19 @@ function Chat(props: { chatId: string }) {
           <Icon icon={X} size={14} />
         </Button>
       </header>
+
+      <Show when={view() === "chats"}>
+        <ChatList
+          onOpen={() => {
+            setView("chat");
+            stick = true;
+            requestAnimationFrame(() => {
+              toEnd();
+              focusInput();
+            });
+          }}
+        />
+      </Show>
 
       <div class="claude-thread">
         <div

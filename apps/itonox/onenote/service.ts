@@ -1,8 +1,11 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { app, safeStorage, shell, type IpcMain } from "electron";
+import { app, clipboard, safeStorage, shell, type IpcMain } from "electron";
 import { oneNoteOpenUrls, type OneNoteOpenTarget } from "./links";
+import { logger } from "../logger";
+import { formatError } from "../src/app/logFormat";
 import {
+  describeFetchError,
   normalizeSharePointOrigin,
   SharePointAuth,
   SharePointClient,
@@ -157,7 +160,7 @@ export function createOneNoteService(userData: string) {
       notebooks: c.notebooks,
       selectedNotebookIds: c.selectedNotebookIds,
       lastSyncedAt: c.lastSyncedAt,
-      signedInRead: !!a.read,
+      signedInRead: !!(a.read || a.write),
       signedInWrite: !!a.write,
       storageEncrypted: safeStorage.isEncryptionAvailable(),
     };
@@ -181,7 +184,9 @@ export function createOneNoteService(userData: string) {
     }
     return new SharePointClient(c.config.sharePointOrigin, async (resource) => {
       const auth = await loadAuth();
-      const current = auth[resource];
+      // A write session also grants read access, so reads fall back to it.
+      const key = resource === "read" && !auth.read ? "write" : resource;
+      const current = auth[key];
       if (!current) {
         throw new Error(
           resource === "write"
@@ -189,9 +194,9 @@ export function createOneNoteService(userData: string) {
             : "Sign in to SharePoint before syncing OneNote.",
         );
       }
-      const renewed = await makeAuth(c.config, resource).renew(current);
+      const renewed = await makeAuth(c.config, key).renew(current);
       if (renewed !== current) {
-        await saveAuth({ ...auth, [resource]: renewed });
+        await saveAuth({ ...auth, [key]: renewed });
       }
       return renewed.accessToken;
     });
@@ -231,6 +236,8 @@ export function createOneNoteService(userData: string) {
       const auth = makeAuth(c.config, resource);
       const session = await auth.signIn((code, verificationUri) => {
         onCode({ resource, code, verificationUri });
+        // Copy the code first so it is ready to paste when the page opens.
+        clipboard.writeText(code);
         void shell.openExternal(verificationUri);
       }, controller.signal);
       const store = await loadAuth();
@@ -508,6 +515,24 @@ export function createOneNoteService(userData: string) {
 
 export function registerOneNoteIpc(ipcMain: IpcMain, userData: string) {
   const svc = createOneNoteService(userData);
+  const log = logger.scope("onenote");
+  /** Run an IPC operation, logging any failure before it reaches the renderer. */
+  async function logged<T>(
+    operation: string,
+    context: Record<string, unknown>,
+    run: () => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await run();
+    } catch (error) {
+      log.error(
+        `${operation} failed: ${describeFetchError(error)}` +
+          (Object.keys(context).length ? `\n  context: ${JSON.stringify(context)}` : "") +
+          `\n${formatError(error)}`,
+      );
+      throw error;
+    }
+  }
   ipcMain.handle("onenote:state", () => svc.getState());
   ipcMain.handle("onenote:open", async (_, target: OneNoteOpenTarget) => {
     const urls = oneNoteOpenUrls(target);
@@ -522,34 +547,56 @@ export function registerOneNoteIpc(ipcMain: IpcMain, userData: string) {
     svc.saveConfig(cfg),
   );
   ipcMain.handle("onenote:sign-in", (event, resource: "read" | "write") =>
-    svc.signIn(resource, (status) => {
-      if (!event.sender.isDestroyed()) {
-        event.sender.send("onenote:device-code", status);
-      }
-    }),
+    logged("sign-in", { resource }, () =>
+      svc.signIn(resource, (status) => {
+        if (!event.sender.isDestroyed()) {
+          event.sender.send("onenote:device-code", status);
+        }
+      }),
+    ),
   );
   ipcMain.on("onenote:cancel-sign-in", () => svc.cancelSignIn());
   ipcMain.handle("onenote:sign-out", () => svc.signOut());
-  ipcMain.handle("onenote:discover", () => svc.discoverNotebooks());
+  ipcMain.handle("onenote:discover", () =>
+    logged("discover notebooks", {}, () => svc.discoverNotebooks()),
+  );
   ipcMain.handle("onenote:select", (_, ids: string[]) =>
     svc.selectNotebooks(ids),
   );
-  ipcMain.handle("onenote:list-sections", () => svc.listSyncSections());
+  ipcMain.handle("onenote:list-sections", () =>
+    logged("list sections", {}, () => svc.listSyncSections()),
+  );
   ipcMain.handle(
     "onenote:download-section",
     (_, meta: SyncSectionMeta, options?: { force?: boolean }) =>
-      svc.downloadSection(meta, { force: options?.force === true }),
+      logged("download section", { section: meta.sectionPath }, () =>
+        svc.downloadSection(meta, { force: options?.force === true }),
+      ),
   );
   ipcMain.handle("onenote:ack", (_, etags: Record<string, string>) =>
     svc.ackSections(etags),
   );
   ipcMain.handle("onenote:push", (_, req: OneNotePushRequest) =>
-    svc.pushSection(req),
+    logged(
+      "upload note",
+      {
+        section: req.sectionPath,
+        pageId: req.pageId,
+        textEdits: req.textEdits?.length ?? 0,
+        newTextBoxes: req.newTextBoxes?.length ?? 0,
+        images: req.images?.length ?? 0,
+      },
+      () => svc.pushSection(req),
+    ),
   );
   ipcMain.handle("onenote:create-page", (_, req: OneNoteCreatePageRequest) =>
-    svc.createPage(req),
+    logged("create page", { section: req.sectionPath }, () =>
+      svc.createPage(req),
+    ),
   );
   ipcMain.handle("onenote:delete-page", (_, req: OneNoteDeletePageRequest) =>
-    svc.deletePage(req),
+    logged("delete page", { section: req.sectionPath }, () =>
+      svc.deletePage(req),
+    ),
   );
 }

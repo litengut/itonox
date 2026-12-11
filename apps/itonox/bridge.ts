@@ -7,6 +7,7 @@ import type { AgentStep, indexInput, Note } from "./src/notes";
 import type { Category } from "./src/sidebarModel";
 import type { DataTagSetting } from "./src/tags/dataTags";
 import type { TagGroup } from "./src/tags/tagGroups";
+import type { RendererLogEntry } from "./src/app/logFormat";
 
 export type GitRemote = { remote: string; branch: string };
 export type GitSettings = GitRemote & {
@@ -152,6 +153,10 @@ export interface ItonoxBridge {
   reply: (reply: ToolReply) => void;
   /** macOS: show or hide the traffic lights. */
   setWindowButtonsVisible: (visible: boolean) => void;
+  /** Writes one line to the app log file (use src/app/log.ts, not this). */
+  log: (entry: RendererLogEntry) => void;
+  /** Shows the app log file in Finder; resolves to its path. */
+  revealLogs: () => Promise<string>;
 }
 
 declare global {

@@ -45,6 +45,8 @@ export type ToolDeps = {
   waitForCanvas: (noteId: string) => Promise<ExcalidrawImperativeAPI>;
   /** Runs a task once Claude's turn ends. */
   afterTurn: (task: () => void) => void;
+  /** Records a note a tool read or changed on the running chat. */
+  touchNote?: (noteId: string) => void;
 };
 
 type Handlers = {
@@ -90,6 +92,7 @@ export function createToolHandler(deps: ToolDeps) {
       throw new Error("No note is open. Pass a noteId.");
     const note = notes().find((item) => item.id === target);
     if (!note) throw new Error("No note has that ID.");
+    deps.touchNote?.(note.id);
     return note;
   }
   function markdownNote(id?: string) {
@@ -334,6 +337,7 @@ export function createToolHandler(deps: ToolDeps) {
         ...(markdown && { markdown }),
       };
       app.commit([created, ...notes()]);
+      deps.touchNote?.(created.id);
       if (open) app.open(created.id, undefined, true);
       return { id: created.id, title: created.title, opened: open };
     },
@@ -798,6 +802,7 @@ export function createToolHandler(deps: ToolDeps) {
       if (cleanedTags.length) created.tags = cleanedTags;
       trustSource(created.id, source, created.interactive.meta.permissions);
       app.commit([created, ...notes()]);
+      deps.touchNote?.(created.id);
       if (open) app.open(created.id, undefined, true);
       return { id: created.id, title: created.title, opened: open };
     },

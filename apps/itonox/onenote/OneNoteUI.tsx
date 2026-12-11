@@ -32,6 +32,7 @@ import {
   Moon,
   PanelLeft,
   RefreshCw,
+  ScrollText,
   Settings,
   Sun,
   TriangleAlert,
@@ -937,12 +938,12 @@ export function SettingsPage() {
     await runAction(
       resource === "read"
         ? "Waiting for Microsoft sign-in (Read)…"
-        : "Waiting for Microsoft sign-in (Write)…",
+        : "Waiting for Microsoft sign-in…",
       async () => {
         const next = await itonox.oneNote.signIn(resource);
         setState(next);
         app.bumpOneNoteSync();
-        if (resource === "read" && !next.notebooks.length) {
+        if (!next.notebooks.length) {
           const discovered = await itonox.oneNote.discoverNotebooks();
           setState(discovered.state);
           if (discovered.errors.length) setError(discovered.errors[0]!);
@@ -1134,7 +1135,7 @@ export function SettingsPage() {
                     variant="primary"
                     size="sm"
                     disabled={!!busy() || !state()?.config.sharePointOrigin}
-                    onClick={() => void signIn("read")}
+                    onClick={() => void signIn("write")}
                   >
                     Sign in
                   </Button>
@@ -1184,7 +1185,7 @@ export function SettingsPage() {
                     <a href={code().verificationUri} target="_blank" rel="noreferrer">
                       {code().verificationUri}
                     </a>{" "}
-                    and enter this code:
+                    and paste this code (already copied to your clipboard):
                   </p>
                   <p class="mt-1 font-mono text-xl leading-[1.2] font-semibold tracking-[0.16em] select-text">{code().code}</p>
                 </div>
@@ -1423,6 +1424,16 @@ export function SettingsPage() {
               {movingLibrary() ? "Moving…" : "Change…"}
             </Button>
           </div>
+        </section>
+        <section class="overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border flex flex-wrap items-center justify-between gap-3 px-[18px] py-3.5">
+          <SectionHead
+            icon={ScrollText}
+            title="Logs"
+            detail="Errors and diagnostics from the whole app, for when something goes wrong."
+          />
+          <Button size="sm" variant="outline" onClick={() => void itonox.revealLogs()}>
+            Show logs
+          </Button>
         </section>
         </Show>
 

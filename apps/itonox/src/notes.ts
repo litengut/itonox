@@ -84,7 +84,12 @@ export type Note = {
   interactive?: InteractiveNote;
 };
 
-export type Conversation = { threadId?: string; messages: ChatMessage[] };
+export type Conversation = {
+  threadId?: string;
+  messages: ChatMessage[];
+  /** IDs of notes the chat touched: open when prompted, or used by a tool. */
+  notes?: string[];
+};
 
 /** The Claude chat shown when no note is open; it works across the library. */
 export const libraryChatId = "itonox:library-chat";

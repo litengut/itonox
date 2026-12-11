@@ -23,6 +23,7 @@ import { publishDrawing } from "./onenote";
 import { registerOneNoteIpc } from "./onenote/service";
 import { exportHtmlToPdf } from "./pdfExport";
 import { loadWindowState, trackWindowState } from "./windowState";
+import { initLogging, logger, registerLogIpc } from "./logger";
 import { z } from "zod";
 
 protocol.registerSchemesAsPrivileged([
@@ -41,6 +42,14 @@ app.setName("Nox");
 // The app was called Itonox before. Keep its user-data directory so existing
 // settings, the saved notes-folder location, and browser profiles carry over.
 app.setPath("userData", path.join(app.getPath("appData"), "Itonox"));
+// After the name is set: the logs folder (~/Library/Logs/Nox) is named after it.
+initLogging();
+registerLogIpc(
+  (sender, frame) =>
+    !!frame &&
+    frame === sender.mainFrame &&
+    BrowserWindow.fromWebContents(sender) !== null,
+);
 /** Where the macOS traffic lights sit: inside the sidebar's title bar. */
 const trafficLightPosition = { x: 12, y: 16 };
 const appIcon = path.resolve(import.meta.dirname, "../../assets/icon.png");
@@ -363,16 +372,20 @@ function open() {
     return { action: "deny" };
   });
   window.webContents.on("preload-error", (_, file, error) =>
-    console.error("Preload failed:", file, error),
+    logger.error("Preload failed:", file, error),
   );
+  // Renderer errors reach the log through src/app/log.ts; in development,
+  // also echo Vite's messages to the terminal.
   if (devOrigin) {
-    window.webContents.on("console-message", ({ level, message }) => {
-      if (level === "error" || message.startsWith("[vite]"))
-        console.log(message);
+    window.webContents.on("console-message", ({ message }) => {
+      if (message.startsWith("[vite]")) logger.debug(message);
     });
   }
+  window.webContents.on("did-fail-load", (_, code, description, url) =>
+    logger.error(`Window failed to load ${url}: ${description} (${code})`),
+  );
   window.webContents.on("did-finish-load", () =>
-    console.log("Nox desktop window loaded."),
+    logger.info("Nox desktop window loaded."),
   );
   const startUrl = devOrigin ?? "itonox://app/index.html";
   void (devOrigin ? window.webContents.session.clearCache() : Promise.resolve())

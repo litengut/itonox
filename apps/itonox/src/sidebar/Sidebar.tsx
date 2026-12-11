@@ -18,6 +18,7 @@ import {
 import { createEffect, createMemo, For, onSettled, Show } from "solid-js";
 import { createSignal } from "solid-js";
 import { OneNoteSyncFooter } from "../../onenote/OneNoteUI";
+import { NoxLogo } from "../ui/NoxLogo";
 import { useApp } from "../app/context";
 import {
   randomSpaceTheme,
@@ -81,6 +82,9 @@ function NavButtons(props: { collapsed?: boolean }) {
       </Button>
       <Show when={!props.collapsed}>
         <span class="titlebar-spacer">
+          <span class="titlebar-brand">
+            <NoxLogo class="titlebar-logo" />
+          </span>
           <Show when={app.branch}>
             <span class="branch" title={`Branch ${app.branch}`}>
               <Icon icon={GitBranch} size={11} />

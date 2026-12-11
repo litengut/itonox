@@ -46,15 +46,19 @@
       "version": "0.1.0",
       "dependencies": {
         "@anthropic-ai/claude-agent-sdk": "0.3.332",
+        "@babel/core": "^8.1.5",
+        "@babel/preset-typescript": "^8.1.5",
         "@excalidraw/excalidraw": "0.18.0-79",
         "@itonox/onenote": "0.1.0",
         "@itonox/pdf": "0.1.0",
         "@modelcontextprotocol/sdk": "^1.27.1",
+        "@solidjs/babel-plugin": "2.0.4",
         "@solidjs/web": "2.0.5",
         "@ui-sdk/core": "^0.1.0-beta.24",
         "@ui-sdk/solid": "0.1.0-beta.24",
         "date-fns": "4.1.0",
         "dompurify": "^3.5.1",
+        "electron-log": "5.4.4",
         "lucide": "0.554.0",
         "lucide-react": "^0.554.0",
         "marked": "16.2.1",
@@ -66,9 +70,6 @@
         "zod": "^4.1.13",
       },
       "devDependencies": {
-        "@babel/core": "^8.1.5",
-        "@babel/preset-typescript": "^8.1.5",
-        "@solidjs/babel-plugin": "2.0.4",
         "@tailwindcss/postcss": "4",
         "electron": "^39.2.6",
       },
@@ -1708,6 +1709,8 @@
     "ejs": ["ejs@3.1.10", "", { "dependencies": { "jake": "^10.8.5" }, "bin": { "ejs": "bin/cli.js" } }, "sha512-UeJmFfOrAQS8OJWPZ4qtgHyWExa088/MtK5UEyoJGFH67cDEXkZSviOiKRCZ4Xij0zxI3JECgYs3oKx+AizQBA=="],
 
     "electron": ["electron@39.8.10", "", { "dependencies": { "@electron/get": "^2.0.0", "@types/node": "^22.7.7", "extract-zip": "^2.0.1" }, "bin": { "electron": "cli.js" } }, "sha512-zbYtGPYUI7PzqLAzkk21Rk6j67WN0hxn0Mq/njErZo1d0HSf33is4f8ICI5fMLy5vYe0JtCtM5sYunNOaochSQ=="],
+
+    "electron-log": ["electron-log@5.4.4", "", {}, "sha512-istWgaXjBfURBSS8LWVW9C3jsc6+ac+tY1lXrQEOTp0lVj+a4OlO1Tmqb36GgnEUDv92DGC9VI1HNXwJinWpgA=="],
 
     "electron-to-chromium": ["electron-to-chromium@1.5.497", "", {}, "sha512-6AOdatCqk0KqRbYrO2+ZfyE6I4ukT07lGc0uXBPapvIg4vZ00hg+8kdO19nL7PVfS2pQBTb9yzdt1efkz02vvw=="],
 

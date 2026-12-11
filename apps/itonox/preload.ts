@@ -86,6 +86,8 @@ const bridge: ItonoxBridge = {
   },
   reply: (reply) => ipcRenderer.send("agent:reply", reply),
   setWindowButtonsVisible: (visible) => ipcRenderer.send("window:buttons", visible),
+  log: (entry) => ipcRenderer.send("log:write", entry),
+  revealLogs: () => ipcRenderer.invoke("logs:reveal"),
 };
 
 // Handed out once: the app claims it at startup, before any interactive

@@ -1968,6 +1968,19 @@ export function createAppStore(): AppStore {
     ]);
   }
 
+  /** Record that the running chat touched a note. */
+  function touchChatNote(noteId: string) {
+    const id = runningNow;
+    if (id === null || noteId === activityTabId) return;
+    if (conversationNow(id)?.notes?.includes(noteId)) return;
+    writeConversation(id, (conversation) =>
+      conversation && {
+        ...conversation,
+        notes: [...(conversation.notes ?? []), noteId],
+      },
+    );
+  }
+
   function newChat(id: string) {
     if (runningNow === id) return;
     if (id === libraryChatId) archiveLibraryChat();
@@ -2054,6 +2067,7 @@ export function createAppStore(): AppStore {
         ? attachments.map(({ name }) => name)
         : undefined,
     });
+    if (openNote) touchChatNote(openNote.id);
     const chosen = model ?? loadModel();
     const logChat = (extra: Partial<IndexLogEntry>) =>
       logIndex({
@@ -2681,6 +2695,7 @@ export function createAppStore(): AppStore {
     settingsOpen: () => settingsOpen(),
     categories: () => categoriesNow,
     hiddenTags: () => hiddenOverviewTagsNow,
+    touchNote: touchChatNote,
   });
 
   onSettled(() => {
