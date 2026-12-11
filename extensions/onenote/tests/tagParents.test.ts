@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { OneNoteLink } from "@itonox/ext-onenote/types";
-import { oneNoteParents } from "../src/oneNoteParents";
+import type { OneNoteLink } from "../src/types";
+import { oneNoteParents } from "../src/tags";
 
 const link = (notebookName: string, groupPath: string[], sectionName: string) =>
   ({ notebookName, groupPath, sectionName }) as OneNoteLink;

@@ -10,7 +10,6 @@ import {
   PenLine,
   Plus,
   Search,
-  Settings,
   Sparkles,
   Trash2,
 } from "lucide";
@@ -30,7 +29,7 @@ import { settingsSections } from "@itonox/core/settingsSections";
 import { rankSearchItems, searchTerms } from "@itonox/tags/fuzzySearch";
 import { activityTabId, needsIndex, type Note } from "@itonox/notes";
 import { Button } from "@itonox/ui/Button";
-import { Icon, type IconNode } from "@itonox/ui/Icon";
+import { Icon } from "@itonox/ui/Icon";
 import { relativeTime } from "@itonox/ui/time";
 import { TagSettings } from "@itonox/tags/ui/TagSettings";
 import { spaceIconNodes } from "../model";

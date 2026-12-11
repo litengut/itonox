@@ -4,10 +4,10 @@ import {
 } from "@excalidraw/element";
 import { parseDataTagSettings, type DataTagSetting } from "@itonox/tags/dataTags";
 import {
-  oneNoteGroupName,
-  oneNoteGroupTags,
+  managedTagGroups,
+  managedTags,
   parseTagGroups,
-  stripOneNoteSyncTags,
+  stripManagedTags,
   tagEntryId,
   type TagGroup,
 } from "@itonox/tags/tagGroups";
@@ -975,7 +975,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     if (!trimmed) throw new Error("Enter a group name.");
     const lower = trimmed.toLowerCase();
     if (
-      lower === oneNoteGroupName.toLowerCase() ||
+      managedTagGroups().some((group) => group.name.toLowerCase() === lower) ||
       tagGroupsNow.some((item) => item.id !== except && item.name.toLowerCase() === lower)
     )
       throw new Error(`A group named “${trimmed}” already exists.`);
@@ -2025,10 +2025,11 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     indexingNow = true;
     setIndexing(true);
     setIndexProgress(`Indexing ${input.length} note${input.length === 1 ? "" : "s"}…`);
-    const oneNoteSyncTags = oneNoteGroupTags(notesNow);
-    const vocabulary = stripOneNoteSyncTags(
+    // The AI neither sees nor suggests tags an extension manages (sync tags).
+    const managed = managedTags(notesNow);
+    const vocabulary = stripManagedTags(
       [...new Set(notesNow.flatMap((item) => item.tags ?? []))],
-      oneNoteSyncTags,
+      managed,
     );
     const started = Date.now();
     const logged: IndexLogEntry["notes"] = [];
@@ -2044,9 +2045,9 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
             logged.push({ id: item.id, title: item.title, added: [], skipped: true });
             return item;
           }
-          const suggested = stripOneNoteSyncTags(
+          const suggested = stripManagedTags(
             parseTags((result.tags ?? []).join(",")),
-            oneNoteSyncTags,
+            managed,
           );
           const tags =
             autoTag() || noteId ? mergeAITags(item, suggested) : item.tags;

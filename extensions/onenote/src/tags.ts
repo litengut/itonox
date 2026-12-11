@@ -1,3 +1,5 @@
+import type { Note } from "@itonox/notes";
+import { parentsFromChains } from "@itonox/tags/tagParents";
 import type { OneNoteLink } from "./types";
 
 export function slugSegment(value: string): string {
@@ -52,4 +54,19 @@ export function oneNoteLevels(link: OneNoteLink): Map<string, OneNoteLevel> {
     });
   });
   return levels;
+}
+
+/** Tags OneNote sync manages: `onenote`, `onenote-conflict` and each synced notebook, section group and section. */
+export function oneNoteGroupTags(notes: readonly Note[]) {
+  const tags = new Set(["onenote", "onenote-conflict"]);
+  for (const note of notes)
+    if (note.oneNote) for (const tag of oneNoteLevels(note.oneNote).keys()) tags.add(tag);
+  return tags;
+}
+
+/** Notebook > section group > section, from the synced pages' links. */
+export function oneNoteParents(links: Iterable<OneNoteLink | undefined>): Map<string, string[]> {
+  const chains: string[][] = [];
+  for (const link of links) if (link) chains.push([...oneNoteLevels(link).keys()]);
+  return parentsFromChains(chains);
 }

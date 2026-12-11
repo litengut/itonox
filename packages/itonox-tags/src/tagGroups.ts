@@ -1,6 +1,7 @@
-import { oneNoteLevels } from "@itonox/ext-onenote/tags";
+import { createRegistry } from "@itonox/core/extensions";
 import type { Note } from "@itonox/notes";
 import { normalizeTag } from "@itonox/tags/tagQuery";
+import type { IconNode } from "@itonox/ui/Icon";
 import { splitDataTag } from "./dataTags";
 
 /**
@@ -9,9 +10,71 @@ import { splitDataTag } from "./dataTags";
  */
 export type TagGroup = { id: string; name: string; members: string[] };
 
-/** The built-in group of the tags OneNote sync puts on notes. */
-export const oneNoteGroupId = "onenote";
-export const oneNoteGroupName = "OneNote";
+/**
+ * Tags an extension puts on notes and manages itself (a sync's location
+ * tags). They get their own group in Tags settings, and the agent may put
+ * them only on notes the extension `owns`.
+ */
+export type ManagedTagGroup = {
+  /** Also the group's id in Tags settings; user groups can't use it. */
+  id: string;
+  name: string;
+  icon: IconNode;
+  /** The managed tags (normalized) among `notes`. */
+  tags: (notes: readonly Note[]) => ReadonlySet<string>;
+  /** Tags starting with one of these (normalized) are managed too. */
+  prefixes?: readonly string[];
+  /** Notes whose managed tags the extension keeps; default none. */
+  owns?: (note: Note) => boolean;
+  /** Tags hidden on note cards until the user changes that setting. */
+  hiddenOnCards?: readonly string[];
+};
+const managedTagGroupRegistry = createRegistry<ManagedTagGroup>();
+export const managedTagGroups = managedTagGroupRegistry.items;
+export const registerTagGroup = managedTagGroupRegistry.register;
+
+/** The managed tags of every registered group, for one set of notes. */
+export type ManagedTags = {
+  groups: readonly ManagedTagGroup[];
+  sets: ReadonlyMap<string, ReadonlySet<string>>;
+};
+
+export function managedTags(
+  notes: readonly Note[],
+  groups: readonly ManagedTagGroup[] = managedTagGroups(),
+): ManagedTags {
+  return { groups, sets: new Map(groups.map((group) => [group.id, group.tags(notes)])) };
+}
+
+/** The group managing `tag` (exactly, or by prefix), if any. */
+export function managingGroup(tag: string, managed: ManagedTags) {
+  const lower = normalizeTag(tag);
+  return managed.groups.find(
+    (group) =>
+      managed.sets.get(group.id)?.has(lower) ||
+      group.prefixes?.some((prefix) => lower.startsWith(prefix)),
+  );
+}
+
+/**
+ * Drop managed tags from `tags`, except those of groups that own `note`
+ * (a new note owns none).
+ */
+export function stripManagedTags(
+  tags: readonly string[],
+  managed: ManagedTags,
+  note?: Note,
+) {
+  return tags.filter((tag) => {
+    const group = managingGroup(tag, managed);
+    return !group || (!!note && !!group.owns?.(note));
+  });
+}
+
+/** True for a tag nothing manages: a plain topic tag. */
+export function isPlainTag(tag: string, managed: ManagedTags) {
+  return !managingGroup(tag, managed);
+}
 
 /** The id a tag is grouped by: its data tag name, or the tag itself. */
 export function tagEntryId(tag: string) {
@@ -19,9 +82,12 @@ export function tagEntryId(tag: string) {
   return key ? `data:${key}` : normalizeTag(tag);
 }
 
-export function parseTagGroups(value: unknown): TagGroup[] {
+export function parseTagGroups(
+  value: unknown,
+  reserved: Iterable<string> = managedTagGroups().map((group) => group.id),
+): TagGroup[] {
   if (!Array.isArray(value)) return [];
-  const seen = new Set<string>([oneNoteGroupId]);
+  const seen = new Set<string>(reserved);
   return value.flatMap((entry) => {
     if (typeof entry?.id !== "string" || typeof entry.name !== "string") return [];
     const name = entry.name.trim();
@@ -34,39 +100,16 @@ export function parseTagGroups(value: unknown): TagGroup[] {
   });
 }
 
-/** Tags OneNote sync manages: `onenote` and each notebook, section group and section. */
-export function oneNoteGroupTags(notes: readonly Note[]) {
-  const tags = new Set(["onenote", "onenote-conflict"]);
-  for (const note of notes)
-    if (note.oneNote)
-      for (const tag of oneNoteLevels(note.oneNote).keys()) tags.add(tag);
-  return tags;
-}
-
-/** True for OneNote sync-managed tags (`onenote`, `onenote/...`, notebooks, groups, sections). */
-export function isOneNoteSyncTag(tag: string, oneNoteTags: ReadonlySet<string>) {
-  const lower = normalizeTag(tag);
-  return oneNoteTags.has(lower) || lower.startsWith("onenote/");
-}
-
-/** Remove OneNote sync-managed tags from a tag list. */
-export function stripOneNoteSyncTags(
-  tags: readonly string[],
-  oneNoteTags: ReadonlySet<string>,
-) {
-  return tags.filter((tag) => !isOneNoteSyncTag(tag, oneNoteTags));
-}
-
 /**
  * The group a tag entry is listed under: a group the user put it in, else
- * OneNote for synced tags, else none.
+ * the managed group whose tags include it, else none.
  */
 export function tagGroupOf(
   entryId: string,
   groups: readonly TagGroup[],
-  oneNoteTags: ReadonlySet<string>,
+  managed: ManagedTags,
 ): string | null {
   const group = groups.find(({ members }) => members.includes(entryId));
   if (group) return group.id;
-  return oneNoteTags.has(entryId) ? oneNoteGroupId : null;
+  return managed.groups.find((item) => managed.sets.get(item.id)?.has(entryId))?.id ?? null;
 }

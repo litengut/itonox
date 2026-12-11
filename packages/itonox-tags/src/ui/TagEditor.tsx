@@ -4,7 +4,7 @@ import { createMemo, For, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
 import { parseTags } from "@itonox/notes";
 import { tagIcons, type Category } from "../sidebarModel";
-import { oneNoteParents } from "../oneNoteParents";
+import { tagParentSources } from "../tagParents";
 import { normalizeTag } from "@itonox/tags/tagQuery";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
@@ -95,8 +95,8 @@ export function TagEditor(props: { tag: Category }) {
           label="Show as"
           hint={
             keySetting()?.folder !== undefined && props.tag.folder === undefined
-              ? `Group notes with this tag into a folder in OneNote and tree queries. Auto follows the ${keySetting()!.key} setting (${keySetting()!.folder ? "Folder" : "Tag"}).`
-              : "Group notes with this tag into a folder in OneNote and tree queries."
+              ? `Group notes with this tag into a folder in tree queries and synced folders. Auto follows the ${keySetting()!.key} setting (${keySetting()!.folder ? "Folder" : "Tag"}).`
+              : "Group notes with this tag into a folder in tree queries and synced folders."
           }
           choices={showAsChoices}
           value={props.tag.folder}
@@ -108,17 +108,19 @@ export function TagEditor(props: { tag: Category }) {
 }
 
 /**
- * Parent tags: where this tag nests in OneNote and tree queries. OneNote
- * sync adds the notebook and section group of synced sections on its own.
+ * Parent tags: where this tag nests in tree queries. Extensions add parents
+ * of their own (a sync's notebook and section group of synced sections).
  */
 function ParentsRow(props: { tag: Category }) {
   const app = useApp();
-  const synced = createMemo(
-    () =>
-      oneNoteParents(app.notes().map((note) => note.oneNote)).get(
-        normalizeTag(props.tag.tag),
-      ) ?? [],
-  );
+  const derived = createMemo(() => {
+    const tag = normalizeTag(props.tag.tag);
+    return tagParentSources().flatMap((source) => {
+      const parents = source.parents(app.notes()).get(tag);
+      return parents?.length ? [{ label: source.label, parents }] : [];
+    });
+  });
+  const synced = () => [...new Set(derived().flatMap((entry) => entry.parents))];
   function save(value: string) {
     const own = normalizeTag(props.tag.tag);
     const parents = parseTags(value).filter((tag) => tag !== own);
@@ -133,9 +135,13 @@ function ParentsRow(props: { tag: Category }) {
         Nest this tag under these tags in tree queries, like a section in a
         notebook. A note sits under the parent it also carries. Separate with
         commas.
-        <Show when={synced().length}>
-          {" "}From OneNote: {synced().join(", ")}.
-        </Show>
+        <For each={derived()}>
+          {(entry) => (
+            <>
+              {" "}From {entry.label}: {entry.parents.join(", ")}.
+            </>
+          )}
+        </For>
       </span>
       <input
         class={fieldInput}

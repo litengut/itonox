@@ -2,6 +2,7 @@ import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import type { ToolArgs, ToolCall, ToolName } from "@itonox/agent/tools";
 import { itonox } from "@itonox/core/bridge";
 import { exportTargets, syncProviders } from "@itonox/core/extensions";
+import { settingsSections } from "@itonox/core/settingsSections";
 import { insertInteractiveEmbed } from "@itonox/interactive/renderer/embed";
 import { compileSource, readDiagnostics } from "@itonox/interactive/renderer/runtime";
 import { trustSource } from "@itonox/interactive/renderer/trust";
@@ -10,9 +11,10 @@ import { searchNotes } from "@itonox/tags/noteSearch";
 import { tagHues, tagShades, type Category, type TagColor } from "@itonox/tags/sidebarModel";
 import { normalizeTag } from "@itonox/tags/tagQuery";
 import {
-  isOneNoteSyncTag,
-  oneNoteGroupTags,
-  stripOneNoteSyncTags,
+  isPlainTag,
+  managedTags,
+  managingGroup,
+  stripManagedTags,
 } from "@itonox/tags/tagGroups";
 import {
   activeSpace as activeSpaceOf,
@@ -142,7 +144,7 @@ export function createToolHandler(deps: ToolDeps) {
       const active = deps.activeId();
       const open = active && active !== activityTabId ? byId.get(active) : undefined;
       const hidden = new Set(deps.hiddenTags());
-      const oneNoteTags = oneNoteGroupTags(all);
+      const managed = managedTags(all);
       return {
         view: deps.settingsOpen()
           ? "settings"
@@ -177,7 +179,7 @@ export function createToolHandler(deps: ToolDeps) {
           color: category.color,
           icon: category.icon,
           automatic: category.automatic || undefined,
-          oneNote: isOneNoteSyncTag(category.tag, oneNoteTags) || undefined,
+          managedBy: managingGroup(category.tag, managed)?.name,
           notes: all.filter((note) => hasTagOrChild(note, category.tag)).length,
           hiddenOnCards: hidden.has(normalizeTag(category.tag)) || undefined,
         })),
@@ -200,13 +202,14 @@ export function createToolHandler(deps: ToolDeps) {
     },
 
     list_notes: ({ tag, kind, untagged, limit = 50, offset = 0 }) => {
+      const managed = managedTags(notes());
       const matches = notes()
         .filter(
           (note) =>
             (!kind || note.kind === kind) &&
             (!tag || hasTagOrChild(note, tag)) &&
             (!untagged ||
-              !note.tags?.some((value) => !value.toLowerCase().startsWith("onenote"))),
+              !note.tags?.some((value) => isPlainTag(value, managed))),
         )
         .sort((a, b) => b.updated - a.updated);
       return {
@@ -310,7 +313,12 @@ export function createToolHandler(deps: ToolDeps) {
         app.open(null);
         if (filter !== undefined) app.setFilter(filter);
       } else if (view === "activity") app.showActivity();
-      else app.openSettings(section);
+      else {
+        const ids = settingsSections().map((item) => item.id);
+        if (section && !ids.includes(section))
+          throw new Error(`No settings section “${section}” (its extension may be off). Sections: ${ids.join(", ")}.`);
+        app.openSettings(section);
+      }
       return { view };
     },
 
@@ -318,7 +326,7 @@ export function createToolHandler(deps: ToolDeps) {
       if (markdown && kind !== "markdown")
         throw new Error("Only Markdown notes take markdown content.");
       const cleanedTags = tags?.length
-        ? stripOneNoteSyncTags(parseTags(tags.join(",")), oneNoteGroupTags(notes()))
+        ? stripManagedTags(parseTags(tags.join(",")), managedTags(notes()))
         : [];
       const created: Note = {
         ...newNote(
@@ -346,10 +354,7 @@ export function createToolHandler(deps: ToolDeps) {
     set_tags: ({ noteId, tags }) => {
       const note = noteOf(noteId);
       const parsed = parseTags(tags.join(","));
-      const next =
-        note.oneNote && note.kind !== "interactive"
-          ? parsed
-          : stripOneNoteSyncTags(parsed, oneNoteGroupTags(notes()));
+      const next = stripManagedTags(parsed, managedTags(notes()), note);
       app.update(note.id, (item) => ({ ...item, tags: next, updated: Date.now() }));
       return { tags: next };
     },
@@ -359,15 +364,12 @@ export function createToolHandler(deps: ToolDeps) {
       const added = parseTags(add.join(","));
       const removed = new Set(parseTags(remove.join(",")).map((tag) => tag.toLowerCase()));
       if (!added.length && !removed.size) throw new Error("Pass tags to add or remove.");
-      const oneNoteTags = oneNoteGroupTags(notes());
+      const managed = managedTags(notes());
       const updated = Date.now();
       let changed = 0;
       const next = notes().map((item) => {
         if (!ids.has(item.id)) return item;
-        const allowed =
-          item.oneNote && item.kind !== "interactive"
-            ? added
-            : stripOneNoteSyncTags(added, oneNoteTags);
+        const allowed = stripManagedTags(added, managed, item);
         const kept = (item.tags ?? []).filter((tag) => !removed.has(tag.toLowerCase()));
         const lower = new Set(kept.map((tag) => tag.toLowerCase()));
         const tags = [...kept, ...allowed.filter((tag) => !lower.has(tag.toLowerCase()))];
@@ -795,7 +797,7 @@ export function createToolHandler(deps: ToolDeps) {
         },
       };
       const cleanedTags = tags?.length
-        ? stripOneNoteSyncTags(parseTags(tags.join(",")), oneNoteGroupTags(notes()))
+        ? stripManagedTags(parseTags(tags.join(",")), managedTags(notes()))
         : [];
       if (cleanedTags.length) created.tags = cleanedTags;
       trustSource(created.id, source, created.interactive.meta.permissions);

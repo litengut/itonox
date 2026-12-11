@@ -8,7 +8,6 @@ import {
   ChevronRight,
   Folder,
   FolderPlus,
-  NotebookTabs,
   PenLine,
   Plus,
   Search,
@@ -27,13 +26,7 @@ import { Icon } from "@itonox/ui/Icon";
 import { fieldInput, switchRoot, switchThumb, tagIcon } from "@itonox/ui/styles";
 import { splitDataTag, type DataTagDisplay } from "../dataTags";
 import { ChoiceRow, showAsChoices, TagEditor } from "./TagEditor";
-import {
-  oneNoteGroupId,
-  oneNoteGroupName,
-  oneNoteGroupTags,
-  tagEntryId,
-  tagGroupOf,
-} from "../tagGroups";
+import { managedTags, tagEntryId, tagGroupOf } from "../tagGroups";
 import { TagText } from "./TagText";
 import { TagContextMenu } from "./TagMenu";
 import { MenuItem, MenuSeparator } from "@itonox/ui/Menu";
@@ -143,12 +136,18 @@ export function TagSettings(props: {
 
   const toggle = (id: string) => setOpen(open() === id ? null : id);
 
-  const oneNoteTags = createMemo(() => oneNoteGroupTags(app.notes()));
+  const managed = createMemo(() => managedTags(app.notes()));
+  const managedIds = createMemo(() => new Set(managed().groups.map((group) => group.id)));
+  /** The managed group listing a tag when the user hasn't put it in one. */
+  const managedName = (tag: string) => {
+    const id = tagEntryId(tag);
+    return managed().groups.find((group) => managed().sets.get(group.id)?.has(id))?.name;
+  };
   const groupOf = (entry: Entry) =>
     tagGroupOf(
       entry.kind === "tag" ? tagEntryId(entry.tag.tag) : entry.id,
       app.tagGroups(),
-      oneNoteTags(),
+      managed(),
     ) ?? "";
   const sections = createMemo<Section[]>(() => {
     const byGroup = new Map<string, Entry[]>();
@@ -158,18 +157,14 @@ export function TagSettings(props: {
     }
     const all: Section[] = [
       ...app.tagGroups().map(({ id, name }) => ({ id, name, entries: byGroup.get(id) ?? [] })),
-      {
-        id: oneNoteGroupId,
-        name: oneNoteGroupName,
-        entries: byGroup.get(oneNoteGroupId) ?? [],
-      },
+      ...managed().groups.map(({ id, name }) => ({ id, name, entries: byGroup.get(id) ?? [] })),
       { id: "", name: "Other tags", entries: byGroup.get("") ?? [] },
     ];
     // Empty user groups stay visible (so new ones can be filled) unless filtering.
     return all.filter(
       (section) =>
         section.entries.length ||
-        (!filtering() && section.id !== oneNoteGroupId && section.id !== ""),
+        (!filtering() && !managedIds().has(section.id) && section.id !== ""),
     );
   });
   const [collapsed, setCollapsed] = createSignal<ReadonlySet<string>>(new Set());
@@ -234,7 +229,9 @@ export function TagSettings(props: {
         <For each={sections()} keyed={(section) => section.id}>
           {(section) => {
             const id = section().id;
-            const userGroup = id !== "" && id !== oneNoteGroupId;
+            const userGroup = id !== "" && !managedIds().has(id);
+            const icon = () =>
+              managed().groups.find((group) => group.id === id)?.icon ?? Folder;
             const isOpen = () => filtering() || !collapsed().has(id);
             const index = () => app.tagGroups().findIndex((item) => item.id === id);
             // "Other tags" needs no heading when it is the only section.
@@ -250,7 +247,7 @@ export function TagSettings(props: {
                       onClick={() => toggleSection(id)}
                     >
                       <Icon icon={ChevronRight} size={13} class={chevron} />
-                      <Icon icon={id === oneNoteGroupId ? NotebookTabs : Folder} size={13} />
+                      <Icon icon={icon()} size={13} />
                       <span class="truncate">{section().name}</span>
                       <span class="font-normal tabular-nums">{section().entries.length}</span>
                     </button>
@@ -308,7 +305,7 @@ export function TagSettings(props: {
                             tag={() => (entry() as typeof current).tag}
                             count={counts().get(normalizeTag(current.tag.tag)) ?? 0}
                             hidden={hidden()}
-                            oneNote={oneNoteTags().has(tagEntryId(current.tag.tag))}
+                            managedBy={managedName(current.tag.tag)}
                             expanded={open() === current.id}
                             onToggle={() => toggle(current.id)}
                             onRenamed={(name) => setOpen(name)}
@@ -350,7 +347,7 @@ export function TagSettings(props: {
 }
 
 /** Which group a tag (or a whole data tag name) is listed under. */
-function GroupPicker(props: { entryId: string; oneNote: boolean }) {
+function GroupPicker(props: { entryId: string; managedBy?: string }) {
   const app = useApp();
   const current = () =>
     app.tagGroups().find(({ members }) => members.includes(props.entryId))?.id ?? "";
@@ -373,7 +370,7 @@ function GroupPicker(props: { entryId: string; oneNote: boolean }) {
           } else app.setTagGroup(props.entryId, value || null);
         }}
       >
-        <option value="">{props.oneNote ? oneNoteGroupName : "No group"}</option>
+        <option value="">{props.managedBy ?? "No group"}</option>
         <For each={app.tagGroups()}>
           {(group) => <option value={group.id}>{group.name}</option>}
         </For>
@@ -394,8 +391,8 @@ function TagRow(props: {
   label?: string;
   count: number;
   hidden: ReadonlySet<string>;
-  /** Synced from OneNote: listed in the OneNote group unless moved. */
-  oneNote?: boolean;
+  /** The managed group (a sync's) that lists this tag unless the user moves it. */
+  managedBy?: string;
   /** Inside a data tag group, which picks the group for every value. */
   grouped?: boolean;
   expanded: boolean;
@@ -476,7 +473,7 @@ function TagRow(props: {
         <div class="flex flex-col gap-3 px-2.5 pt-1.5 pb-3">
           <TagEditor tag={tag()} />
           <Show when={!props.grouped}>
-            <GroupPicker entryId={tagEntryId(tag().tag)} oneNote={!!props.oneNote} />
+            <GroupPicker entryId={tagEntryId(tag().tag)} managedBy={props.managedBy} />
           </Show>
           <label class={optionRow}>
             <span>
@@ -634,7 +631,7 @@ function DataTagRow(props: {
               onPick={(folder) => app.setDataTagSetting(group().key, { folder })}
             />
           </Show>
-          <GroupPicker entryId={group().id} oneNote={false} />
+          <GroupPicker entryId={group().id} />
           <div>
             <p class="m-0 px-1 pb-1 text-xs font-medium text-surface-muted">Values</p>
             <ul class="m-0 list-none p-0" aria-label={`${group().key} values`}>

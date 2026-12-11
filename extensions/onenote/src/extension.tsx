@@ -1,6 +1,8 @@
 /** @jsxImportSource @solidjs/web */
 import { defineExtension, type ExtensionApp } from "@itonox/core/extensions";
-import { Cloud, RefreshCw, Search, Upload } from "lucide";
+import { registerTagGroup } from "@itonox/tags/tagGroups";
+import { registerTagParents } from "@itonox/tags/tagParents";
+import { Cloud, NotebookTabs, RefreshCw, Search, Upload } from "lucide";
 import { createEffect } from "solid-js";
 import { OneNoteDeleteDialog } from "./ui/OneNoteDeleteDialog";
 import {
@@ -13,6 +15,7 @@ import {
   oneNoteMappingOpen,
   openOneNoteMappingDebug,
 } from "./ui/OneNoteMappingDialog";
+import { oneNoteGroupTags, oneNoteParents } from "./tags";
 import { createOneNoteSyncProvider } from "./ui/OneNoteSyncProvider";
 import {
   createOneNoteSettings,
@@ -95,6 +98,25 @@ export const oneNoteExtension = defineExtension({
     ext.registerDialog({ component: OneNoteDeleteDialog });
     ext.registerDialog({ component: OneNoteExportDialog, open: oneNoteExportOpen });
     ext.registerDialog({ component: OneNoteMappingDialog, open: oneNoteMappingOpen });
+    ext.track(
+      registerTagGroup({
+        id: "onenote",
+        name: "OneNote",
+        icon: NotebookTabs,
+        tags: oneNoteGroupTags,
+        prefixes: ["onenote/"],
+        // Synced pages keep their location tags; interactive notes never sync.
+        owns: (note) => !!note.oneNote && note.kind !== "interactive",
+        hiddenOnCards: ["onenote"],
+      }),
+    );
+    ext.track(
+      registerTagParents({
+        id: "onenote",
+        label: "OneNote",
+        parents: (notes) => oneNoteParents(notes.map((note) => note.oneNote)),
+      }),
+    );
     ext.registerExportTarget({
       id: "onenote",
       label: "OneNote",

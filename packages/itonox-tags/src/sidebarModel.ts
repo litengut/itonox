@@ -15,6 +15,7 @@ import type { Note } from "@itonox/notes";
 import { normalizeTag } from "@itonox/tags/tagQuery";
 import { creationDateTag, noteTags } from "./noteTags";
 import { isTimeTag } from "./timeTags";
+import { managedTagGroups } from "./tagGroups";
 
 /** Every Tailwind CSS color, in the order of https://tailwindcss.com/docs/colors. */
 export const tagHues = [
@@ -191,10 +192,13 @@ export function sidebarTags(notes: Note[], saved: Category[]): Category[] {
 
 /** Tags whose badges are hidden on note cards in the All notes view. */
 export const hiddenOverviewTagsKey = "itonox-hidden-overview-tags";
-export const defaultHiddenOverviewTags = ["onenote"];
+/** The managed tag groups' tags hidden on cards until the user changes the setting. */
+export function defaultHiddenOverviewTags() {
+  return managedTagGroups().flatMap((group) => group.hiddenOnCards ?? []);
+}
 
 export function parseHiddenOverviewTags(value: unknown): string[] {
-  if (!Array.isArray(value)) return [...defaultHiddenOverviewTags];
+  if (!Array.isArray(value)) return defaultHiddenOverviewTags();
   return [
     ...new Set(
       value
@@ -208,10 +212,10 @@ export function parseHiddenOverviewTags(value: unknown): string[] {
 export function loadHiddenOverviewTags(): string[] {
   try {
     const raw = localStorage.getItem(hiddenOverviewTagsKey);
-    if (raw === null) return [...defaultHiddenOverviewTags];
+    if (raw === null) return defaultHiddenOverviewTags();
     return parseHiddenOverviewTags(JSON.parse(raw));
   } catch {
-    return [...defaultHiddenOverviewTags];
+    return defaultHiddenOverviewTags();
   }
 }
 

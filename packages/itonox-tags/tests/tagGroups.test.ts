@@ -1,74 +1,74 @@
 import { expect, test } from "vitest";
 import type { Note } from "@itonox/notes";
 import {
-  isOneNoteSyncTag,
-  oneNoteGroupId,
-  oneNoteGroupTags,
+  isPlainTag,
+  managedTags,
+  managingGroup,
   parseTagGroups,
-  stripOneNoteSyncTags,
+  stripManagedTags,
   tagEntryId,
   tagGroupOf,
+  type ManagedTagGroup,
 } from "../src/tagGroups";
+
+/** A sync that tags its pages `synced` plus their folder. */
+const sync: ManagedTagGroup = {
+  id: "sync",
+  name: "Sync",
+  icon: [],
+  tags: (notes) =>
+    new Set([
+      "synced",
+      ...notes.flatMap((note) => ((note as { folder?: string }).folder ? [(note as { folder?: string }).folder!] : [])),
+    ]),
+  prefixes: ["synced/"],
+  owns: (note) => !!(note as { folder?: string }).folder,
+};
+const page = { id: "p", tags: ["synced", "math"], folder: "math" } as unknown as Note;
+const plain = { id: "n", tags: ["ideas"] } as unknown as Note;
 
 test("groups data tags by name and plain tags by themselves", () => {
   expect(tagEntryId("Project:Alpha")).toBe("data:project");
   expect(tagEntryId("Ideas")).toBe("ideas");
 });
 
-test("collects the tags OneNote sync manages", () => {
-  const note = {
-    tags: ["onenote", "school", "math"],
-    oneNote: { notebookName: "School", groupPath: [], sectionName: "Math" },
-  } as unknown as Note;
-  const tags = oneNoteGroupTags([note, { tags: ["other"] } as Note]);
-  expect([...tags].sort()).toEqual(["math", "onenote", "onenote-conflict", "school"]);
+test("finds the group managing a tag, exactly or by prefix", () => {
+  const managed = managedTags([page, plain], [sync]);
+  expect(managingGroup("Math", managed)?.id).toBe("sync");
+  expect(managingGroup("synced/school/math", managed)?.id).toBe("sync");
+  expect(managingGroup("ideas", managed)).toBeUndefined();
+  expect(isPlainTag("ideas", managed)).toBe(true);
+  expect(isPlainTag("synced", managed)).toBe(false);
 });
 
-test("strips OneNote sync tags while preserving plain topic tags", () => {
-  const note = {
-    tags: ["onenote", "26-12if-alk-notizbuch", "2---dynamische-datenstrukturen-(linear)"],
-    oneNote: {
-      notebookName: "26 12IF ALK-Notizbuch",
-      groupPath: [],
-      sectionName: "2 - Dynamische Datenstrukturen (linear)",
-    },
-  } as unknown as Note;
-  const syncTags = oneNoteGroupTags([note]);
-  expect(isOneNoteSyncTag("onenote", syncTags)).toBe(true);
-  expect(isOneNoteSyncTag("onenote/school/math", syncTags)).toBe(true);
-  expect(isOneNoteSyncTag("26-12if-alk-notizbuch", syncTags)).toBe(true);
-  expect(isOneNoteSyncTag("informatik", syncTags)).toBe(false);
-  expect(
-    stripOneNoteSyncTags(
-      [
-        "onenote",
-        "26-12if-alk-notizbuch",
-        "informatik",
-        "2---dynamische-datenstrukturen-(linear)",
-        "datenstrukturen",
-      ],
-      syncTags,
-    ),
-  ).toEqual(["informatik", "datenstrukturen"]);
+test("strips managed tags except on notes their group owns", () => {
+  const managed = managedTags([page, plain], [sync]);
+  const tags = ["synced", "math", "informatik"];
+  expect(stripManagedTags(tags, managed)).toEqual(["informatik"]);
+  expect(stripManagedTags(tags, managed, plain)).toEqual(["informatik"]);
+  expect(stripManagedTags(tags, managed, page)).toEqual(tags);
 });
 
-test("a user group wins over the built-in OneNote group", () => {
+test("a user group wins over a managed group", () => {
   const groups = [{ id: "g", name: "School", members: ["math", "data:project"] }];
-  const oneNote = new Set(["onenote", "math", "school"]);
-  expect(tagGroupOf("math", groups, oneNote)).toBe("g");
-  expect(tagGroupOf("school", groups, oneNote)).toBe(oneNoteGroupId);
-  expect(tagGroupOf("data:project", groups, oneNote)).toBe("g");
-  expect(tagGroupOf("ideas", groups, oneNote)).toBeNull();
+  const managed = managedTags([page], [sync]);
+  expect(tagGroupOf("math", groups, managed)).toBe("g");
+  expect(tagGroupOf("synced", groups, managed)).toBe("sync");
+  expect(tagGroupOf("data:project", groups, managed)).toBe("g");
+  expect(tagGroupOf("ideas", groups, managed)).toBeNull();
 });
 
-test("parses saved groups, dropping invalid ones and the reserved OneNote id", () => {
+test("parses saved groups, dropping invalid ones and reserved ids", () => {
   expect(
-    parseTagGroups([
-      { id: "a", name: " Work ", members: ["x", "x", 3] },
-      { id: "a", name: "Duplicate" },
-      { id: oneNoteGroupId, name: "Mine" },
-      { id: "b", name: "  " },
-      null,
-    ]),
+    parseTagGroups(
+      [
+        { id: "a", name: " Work ", members: ["x", "x", 3] },
+        { id: "a", name: "Duplicate" },
+        { id: "sync", name: "Mine" },
+        { id: "b", name: "  " },
+        null,
+      ],
+      ["sync"],
+    ),
   ).toEqual([{ id: "a", name: "Work", members: ["x"] }]);
 });

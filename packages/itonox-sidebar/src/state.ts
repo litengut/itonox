@@ -15,8 +15,7 @@ import { tagIcons } from "@itonox/tags/sidebarModel";
 import { Folder } from "lucide";
 import { dataTagText, splitDataTag } from "@itonox/tags/dataTags";
 import { walkTagTree, type TagTreeNode } from "@itonox/tags/tagTree";
-import { mergeParents, type TagParents } from "@itonox/tags/tagParents";
-import { oneNoteParents } from "@itonox/tags/oneNoteParents";
+import { mergeParents, tagParentSources, type TagParents } from "@itonox/tags/tagParents";
 import {
   loadTreeOpen,
   queryOpenKey,
@@ -247,18 +246,16 @@ export function createSidebarState() {
   });
   /**
    * Tag parents for tree queries: the ones set in tag settings first, then
-   * notebook > group > section from synced OneNote pages. Kept stable while
-   * the relations are unchanged.
+   * the ones extensions derive (a sync's notebook > section). Kept stable
+   * while the relations are unchanged.
    */
   let lastParentsKey = "";
   const tagParents = createMemo<TagParents>((prev) => {
     const own = new Map<string, string[]>();
     for (const { tag, parents } of app.categories())
       if (parents?.length) own.set(normalizeTag(tag), parents);
-    const next = mergeParents(
-      own,
-      oneNoteParents(indexed().map(({ item }) => item.oneNote)),
-    );
+    const items = indexed().map(({ item }) => item);
+    const next = mergeParents(own, ...tagParentSources().map((source) => source.parents(items)));
     const key = JSON.stringify([...next]);
     if (prev && key === lastParentsKey) return prev;
     lastParentsKey = key;
