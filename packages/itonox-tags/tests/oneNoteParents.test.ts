@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { OneNoteLink } from "@itonox/onenote-sync/types";
+import type { OneNoteLink } from "@itonox/ext-onenote/types";
 import { oneNoteParents } from "../src/oneNoteParents";
 
 const link = (notebookName: string, groupPath: string[], sectionName: string) =>

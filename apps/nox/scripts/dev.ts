@@ -105,11 +105,12 @@ try {
   await server.listen();
   // Vite only watches files the renderer imports; these packages are bundled
   // into the main process too, so watch them for main rebuilds.
-  server.watcher.add(
-    ["agent", "core", "interactive", "library", "notes", "onenote", "onenote-sync"].map(
-      (name) => resolve(root, "../../packages", `itonox-${name}`),
+  server.watcher.add([
+    ...["agent", "core", "interactive", "library", "notes"].map((name) =>
+      resolve(root, "../../packages", `itonox-${name}`),
     ),
-  );
+    resolve(root, "../../extensions"),
+  ]);
   server.printUrls();
   server.watcher.on("all", (_, file) => {
     const path = relative(root, file).replaceAll("\\", "/");
@@ -117,7 +118,8 @@ try {
     // (renderer-only ui/ and renderer/ folders and tests excluded).
     if (
       /^electron\/.+\.ts$/.test(path) ||
-      (/^\.\.\/\.\.\/packages\/itonox-(agent|core|interactive|library|notes|onenote|onenote-sync)\/.+\.ts$/.test(path) &&
+      ((/^\.\.\/\.\.\/packages\/itonox-(agent|core|interactive|library|notes)\/.+\.ts$/.test(path) ||
+        /^\.\.\/\.\.\/extensions\/[^/]+\/.+\.ts$/.test(path)) &&
         !/\/(ui|renderer|tests|node_modules)\/|\.test\.ts$/.test(path))
     ) {
       scheduleBuild();

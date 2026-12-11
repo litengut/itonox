@@ -3,16 +3,20 @@ import { itonox } from "@itonox/core/bridge";
 import { useApp } from "@itonox/core/context";
 import { getEffectiveKeys, keyComboToLabel } from "@itonox/core/keybindings";
 import { settingsSectionInfo } from "@itonox/core/settingsSections";
-import { createOneNoteSettings, OneNoteSettingsSection } from "@itonox/onenote-sync/ui/OneNoteUI";
-import { errorMessage } from "@itonox/onenote-sync/syncActions";
+import {
+  builtinExtensions,
+  extensionSettingsSections,
+  isExtensionEnabled,
+  setExtensionEnabled,
+} from "@itonox/core/extensions";
+import { readableError } from "@itonox/ui/errors";
+import { Dynamic } from "@solidjs/web";
 import { TagSettings } from "@itonox/tags/ui/TagSettings";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
 import { Kbd } from "@itonox/ui/Kbd";
 import { cn } from "@itonox/ui/cn";
-import { relativeTime, fullTime } from "@itonox/ui/time";
 import {
-  alert,
   fieldInput,
   segmented,
   segmentedIndicator,
@@ -31,7 +35,6 @@ import {
   ArrowLeft,
   EyeOff,
   Folder,
-  GitBranch,
   MessageSquare,
   Moon,
   PanelLeft,
@@ -67,11 +70,11 @@ function SectionHead(props: {
 }
 
 
-/** Full-page Settings (OneNote, Git, appearance, hidden tags), shown in the content card. */
+/** Full-page Settings (appearance, Git, extensions, tags, …), shown in the content card. */
 export function SettingsPage() {
   const app = useApp();
-  const oneNote = createOneNoteSettings();
-  const busy = oneNote.busy;
+  // An extension's section reports long-running work here; Escape and Back wait for it.
+  const [busy, setBusy] = createSignal(false);
   const [hiddenDraft, setHiddenDraft] = createSignal("");
 
   onSettled(() => {
@@ -108,43 +111,20 @@ export function SettingsPage() {
       const folder = await app.changeLibraryFolder();
       if (folder) setLibraryFolder(folder);
     } catch (err) {
-      setLibraryError(errorMessage(err));
+      setLibraryError(readableError(err));
     } finally {
       setMovingLibrary(false);
     }
   }
 
-  const showSection = (section: string) => app.settingsSection() === section;
+  // Falls back to the first section when the saved one is gone (its extension was turned off).
   const current = () => settingsSectionInfo(app.settingsSection());
+  const showSection = (section: string) => current().id === section;
   let scroller: HTMLDivElement | undefined;
   createEffect(
     () => app.settingsSection(),
     () => scroller?.scrollTo({ top: 0 }),
   );
-
-  void app.refreshGitStatus();
-  const gitDetail = () => {
-    const status = app.gitStatus();
-    if (!status?.remote)
-      return status?.autoCommit
-        ? "Committing changes locally. Add a remote to back them up."
-        : "Back up note files and conversations to a Git remote.";
-    return `${status.remote} · ${status.branch}${
-      status.autoCommit ? " · commits automatically" : ""
-    }`;
-  };
-  const gitSummary = () => {
-    const status = app.gitStatus();
-    if (!status?.remote) return "";
-    const parts = [
-      status.lastSyncedAt
-        ? `Last synced ${relativeTime(status.lastSyncedAt, Date.now())}`
-        : "Not synced yet",
-    ];
-    if (status.pending)
-      parts.push(`${status.pending} unsynced ${status.pending === 1 ? "note" : "notes"}`);
-    return parts.join(" · ");
-  };
 
   return (
     <div
@@ -173,59 +153,48 @@ export function SettingsPage() {
           </Show>
         </header>
 
-        <Show when={showSection("onenote")}>
-          <OneNoteSettingsSection settings={oneNote} />
+        <For each={extensionSettingsSections()}>
+          {(entry) => (
+            <Show when={showSection(entry.id)}>
+              <Dynamic component={entry.component} setBusy={setBusy} />
+            </Show>
+          )}
+        </For>
+
+        <Show when={showSection("extensions")}>
+          <section class="overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border">
+            <div class="flex flex-col gap-3 px-[18px] py-3.5">
+              <Show
+                when={builtinExtensions().length}
+                fallback={<p class="m-0 text-xs text-surface-muted">No extensions are built in.</p>}
+              >
+                <For each={builtinExtensions()}>
+                  {(extension) => (
+                    <label class="flex cursor-default items-center justify-between gap-4">
+                      <span>
+                        <span class="font-medium">{extension.name}</span>
+                        <Show when={extension.description}>
+                          <span class="m-0 block text-[11px] text-surface-muted">
+                            {extension.description}
+                          </span>
+                        </Show>
+                      </span>
+                      <Switch
+                        class={switchRoot}
+                        checked={isExtensionEnabled(extension)}
+                        disabled={busy()}
+                        onCheckedChange={(on) => setExtensionEnabled(extension.id, on)}
+                      >
+                        <SwitchThumb class={switchThumb} />
+                      </Switch>
+                    </label>
+                  )}
+                </For>
+              </Show>
+            </div>
+          </section>
         </Show>
 
-        <Show when={showSection("git")}>
-        <section class="overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border">
-          <div class="flex flex-wrap items-center justify-between gap-3 px-[18px] py-3.5">
-            <div class="min-w-0 flex-1">
-              <SectionHead icon={GitBranch} title="Git sync" detail={gitDetail()} />
-            </div>
-            <div class="inline-flex items-center gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={!!busy() || app.syncing()}
-                onClick={() => void app.showGitSettings()}
-              >
-                {app.gitStatus()?.remote ? "Configure" : "Set up…"}
-              </Button>
-              <Show when={app.gitStatus()?.remote}>
-                <Button
-                  size="sm"
-                  disabled={!!busy() || app.syncing()}
-                  onClick={() => void app.syncNotes()}
-                >
-                  {app.syncing() ? "Syncing…" : "Sync now"}
-                </Button>
-              </Show>
-            </div>
-          </div>
-          <Show when={gitSummary() || app.gitStatus()?.lastError}>
-            <div class="flex flex-col gap-2 border-t border-separator px-[18px] py-3">
-              <Show when={gitSummary()}>
-                <p
-                  class="m-0 text-xs text-surface-muted"
-                  title={
-                    app.gitStatus()?.lastSyncedAt
-                      ? fullTime(app.gitStatus()!.lastSyncedAt!)
-                      : undefined
-                  }
-                >
-                  {gitSummary()}
-                </p>
-              </Show>
-              <Show when={app.gitStatus()?.lastError}>
-                <div class={alert("danger")} role="alert">
-                  Last sync failed: {app.gitStatus()?.lastError}
-                </div>
-              </Show>
-            </div>
-          </Show>
-        </section>
-        </Show>
 
         <Show when={showSection("storage")}>
         <section class="overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border flex flex-wrap items-center justify-between gap-3 px-[18px] py-3.5">

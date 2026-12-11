@@ -11,7 +11,6 @@ import {
   FileText,
   FlaskConical,
   FolderInput,
-  GitBranch,
   Globe,
   GraduationCap,
   Heart,
@@ -31,7 +30,6 @@ import {
   Pin,
   PinOff,
   Plus,
-  RefreshCw,
   Rocket,
   ScrollText,
   Search,
@@ -45,8 +43,7 @@ import {
   X,
   type IconNode,
 } from "lucide";
-import { openOneNoteMappingDebug } from "@itonox/onenote-sync/ui/OneNoteMappingDialog";
-import { pullFromOneNote } from "@itonox/onenote-sync/ui/OneNoteUI";
+import { commandFactories } from "@itonox/core/extensions";
 import { insertInteractiveEmbed } from "@itonox/interactive/renderer/embed";
 import { parseTags } from "@itonox/notes";
 import { tagIcons } from "@itonox/tags/sidebarModel";
@@ -222,20 +219,6 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
         }),
     },
     {
-      id: "git-sync",
-      group: "Settings and sync",
-      label: "Sync notes with Git",
-      icon: RefreshCw,
-      shortcutLabel: keyLabel("git-sync"),
-      run: () => void app.syncNotes(),
-    },
-    {
-      group: "Settings and sync",
-      label: "Git sync settings",
-      icon: GitBranch,
-      run: () => void app.showGitSettings(),
-    },
-    {
       id: "open-settings",
       group: "Settings and sync",
       label: "Settings",
@@ -247,36 +230,8 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
       group: "Settings and sync",
       label: "Tag settings",
       icon: Tags,
-      run: () => app.openSettings(false, "tags"),
+      run: () => app.openSettings("tags"),
     },
-    {
-      group: "Settings and sync",
-      label: "Sync OneNote notebooks",
-      icon: RefreshCw,
-      run: () => app.openSettings(true),
-    },
-    {
-      group: "Settings and sync",
-      label: "Force sync OneNote notebooks",
-      icon: RefreshCw,
-      run: () => app.openSettings("force"),
-    },
-    {
-      group: "Settings and sync",
-      label: "Pull from OneNote (download only)",
-      icon: RefreshCw,
-      run: () => void pullFromOneNote(app),
-    },
-    ...(app.activeNote()?.oneNote && app.activeNote()?.kind === "canvas"
-      ? [
-          {
-            group: "Settings and sync" as const,
-            label: "Debug OneNote mapping",
-            icon: Search,
-            run: openOneNoteMappingDebug,
-          },
-        ]
-      : []),
     {
       group: "Settings and sync",
       label:
@@ -561,12 +516,6 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
       },
       {
         group: "Canvas",
-        label: "Export canvas to OneNote",
-        icon: Upload,
-        run: () => app.setOneNoteExportOpen(true),
-      },
-      {
-        group: "Canvas",
         label: "Fit canvas to content",
         icon: LayoutGrid,
         run: () =>
@@ -653,6 +602,9 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
       icon: X,
       run: () => app.setMessage(""),
     });
+
+  // Extensions' commands, after the app's own.
+  for (const factory of commandFactories()) commands.push(...factory());
 
   return commands;
 }

@@ -1,0 +1,46 @@
+{
+  "name": "@itonox/ext-onenote",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:writer": "dotnet build officeimo-writer/ItonoxOneNoteWriter.csproj -c Release --nologo"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./types": "./src/types.ts",
+    "./links": "./src/links.ts",
+    "./tags": "./src/tags.ts",
+    "./sync": "./src/sync.ts",
+    "./mappingDebug": "./src/mappingDebug.ts",
+    "./ui/OneNoteUI": "./src/ui/OneNoteUI.tsx",
+    "./ui/OneNoteExportDialog": "./src/ui/OneNoteExportDialog.tsx",
+    "./ui/OneNoteMappingDialog": "./src/ui/OneNoteMappingDialog.tsx",
+    "./syncActions": "./src/syncActions.ts",
+    "./main/service": "./src/main/service.ts",
+    "./extension": "./src/extension.tsx",
+    "./ui/OneNoteDeleteDialog": "./src/ui/OneNoteDeleteDialog.tsx",
+    "./ui/OneNoteSyncProvider": "./src/ui/OneNoteSyncProvider.tsx",
+    "./main/publish": "./src/main/publish.ts",
+    "./format": "./src/format/index.ts",
+    "./format/writer": "./src/format/writer/index.ts"
+  },
+  "dependencies": {
+    "@excalidraw/common": "0.18.0",
+    "@excalidraw/element": "0.18.0",
+    "@excalidraw/excalidraw": "0.18.0-79",
+    "@excalidraw/math": "0.18.0",
+    "@itonox/core": "0.1.0",
+    "@itonox/library": "0.1.0",
+    "@itonox/notes": "0.1.0",
+    "@itonox/pdf": "0.1.0",
+    "@itonox/ui": "0.1.0",
+    "@solidjs/web": "2.0.5",
+    "@ui-sdk/solid": "0.1.0-beta.24",
+    "lucide": "0.554.0",
+    "solid-js": "2.0.5"
+  },
+  "peerDependencies": {
+    "electron": "^39.2.6"
+  }
+}

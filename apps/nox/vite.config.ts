@@ -7,6 +7,7 @@ import { devServer } from "./vite/dev";
 import { excalidraw } from "./vite/excalidraw";
 
 const packages = resolve(import.meta.dirname, "../../packages");
+const extensions = resolve(import.meta.dirname, "../../extensions");
 /** The checked-out branch, or the short commit when HEAD is detached. */
 function gitBranch() {
   const git = (...args: string[]) =>
@@ -36,6 +37,7 @@ export default defineConfig({
       include: [
         /\/apps\/nox\/src\/.*\.tsx$/,
         /\/packages\/itonox-[^/]+\/(?!node_modules\/).*\.tsx$/,
+        /\/extensions\/[^/]+\/(?!node_modules\/).*\.tsx$/,
         /\/node_modules\/.*\.jsx$/,
       ],
       exclude: /\.react\.tsx$/,
@@ -47,16 +49,20 @@ export default defineConfig({
     alias: [
       { find: "@", replacement: resolve(import.meta.dirname, "src") },
       {
-        find: /^@itonox\/onenote-sync$/,
-        replacement: resolve(packages, "itonox-onenote-sync/src/index.ts"),
+        find: /^@itonox\/ext-git$/,
+        replacement: resolve(extensions, "git/src/index.ts"),
       },
       {
-        find: /^@itonox\/onenote-sync\/(.+)$/,
-        replacement: resolve(packages, "itonox-onenote-sync/src") + "/$1",
+        find: /^@itonox\/ext-git\/(.+)$/,
+        replacement: resolve(extensions, "git/src") + "/$1",
       },
       {
-        find: "@itonox/onenote",
-        replacement: resolve(packages, "itonox-onenote/src/index.ts"),
+        find: /^@itonox\/ext-onenote$/,
+        replacement: resolve(extensions, "onenote/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/ext-onenote\/(.+)$/,
+        replacement: resolve(extensions, "onenote/src") + "/$1",
       },
       {
         find: /^@itonox\/agent$/,

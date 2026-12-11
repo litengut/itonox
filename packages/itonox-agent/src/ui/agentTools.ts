@@ -1,6 +1,7 @@
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import type { ToolArgs, ToolCall, ToolName } from "@itonox/agent/tools";
 import { itonox } from "@itonox/core/bridge";
+import { exportTargets, syncProviders } from "@itonox/core/extensions";
 import { insertInteractiveEmbed } from "@itonox/interactive/renderer/embed";
 import { compileSource, readDiagnostics } from "@itonox/interactive/renderer/runtime";
 import { trustSource } from "@itonox/interactive/renderer/trust";
@@ -309,7 +310,7 @@ export function createToolHandler(deps: ToolDeps) {
         app.open(null);
         if (filter !== undefined) app.setFilter(filter);
       } else if (view === "activity") app.showActivity();
-      else app.openSettings(false, section);
+      else app.openSettings(section);
       return { view };
     },
 
@@ -701,17 +702,20 @@ export function createToolHandler(deps: ToolDeps) {
     export_note: async ({ noteId, format }) => {
       const note = noteOf(noteId);
       if (format !== "file" && note.kind !== "canvas")
-        throw new Error("Only canvases export as SVG, PDF, or to OneNote.");
+        throw new Error("Only canvases export as SVG, PDF, or to an export target.");
       if (note.kind === "canvas") await deps.waitForCanvas(note.id);
       else if (deps.activeId() !== note.id) app.open(note.id, undefined, true);
       if (format === "pdf") {
         app.setPdfExportOpen(true);
         return { status: "Opened the PDF export dialog for the user." };
       }
-      if (format === "onenote") {
-        app.setOneNoteExportOpen(true);
-        return { status: "Opened the OneNote export dialog for the user." };
+      const target = exportTargets().find((item) => item.id === format);
+      if (target) {
+        target.run();
+        return { status: `Opened the ${target.label} export dialog for the user.` };
       }
+      if (format !== "svg" && format !== "file")
+        throw new Error(`Export to ${format} isn't available. Is its extension turned on?`);
       await app.exportNote(format === "svg");
       return { status: "Saved the file to the user's downloads." };
     },
@@ -724,7 +728,9 @@ export function createToolHandler(deps: ToolDeps) {
     },
 
     sync_git: () => {
-      deps.afterTurn(() => void app.syncNotes());
+      const git = syncProviders().find((provider) => provider.id === "git");
+      if (!git) throw new Error("Git sync is turned off in Settings › Extensions.");
+      deps.afterTurn(() => void git.sync());
       return { status: "Git sync will start when this reply finishes." };
     },
 

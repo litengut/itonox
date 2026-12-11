@@ -52,11 +52,11 @@
         "@itonox/agent": "0.1.0",
         "@itonox/canvas": "0.1.0",
         "@itonox/core": "0.1.0",
+        "@itonox/ext-git": "0.1.0",
+        "@itonox/ext-onenote": "0.1.0",
         "@itonox/interactive": "0.1.0",
         "@itonox/library": "0.1.0",
         "@itonox/notes": "0.1.0",
-        "@itonox/onenote": "0.1.0",
-        "@itonox/onenote-sync": "0.1.0",
         "@itonox/pdf": "0.1.0",
         "@itonox/sidebar": "0.1.0",
         "@itonox/store": "0.1.0",
@@ -99,6 +99,42 @@
       "devDependencies": {
         "typescript": "^5",
         "vite": "5.0.12",
+      },
+    },
+    "extensions/git": {
+      "name": "@itonox/ext-git",
+      "version": "0.1.0",
+      "dependencies": {
+        "@itonox/core": "0.1.0",
+        "@itonox/library": "0.1.0",
+        "@itonox/notes": "0.1.0",
+        "@itonox/ui": "0.1.0",
+        "@solidjs/web": "2.0.5",
+        "@ui-sdk/solid": "0.1.0-beta.24",
+        "lucide": "0.554.0",
+        "solid-js": "2.0.5",
+      },
+    },
+    "extensions/onenote": {
+      "name": "@itonox/ext-onenote",
+      "version": "0.1.0",
+      "dependencies": {
+        "@excalidraw/common": "0.18.0",
+        "@excalidraw/element": "0.18.0",
+        "@excalidraw/excalidraw": "0.18.0-79",
+        "@excalidraw/math": "0.18.0",
+        "@itonox/core": "0.1.0",
+        "@itonox/library": "0.1.0",
+        "@itonox/notes": "0.1.0",
+        "@itonox/pdf": "0.1.0",
+        "@itonox/ui": "0.1.0",
+        "@solidjs/web": "2.0.5",
+        "@ui-sdk/solid": "0.1.0-beta.24",
+        "lucide": "0.554.0",
+        "solid-js": "2.0.5",
+      },
+      "peerDependencies": {
+        "electron": "^39.2.6",
       },
     },
     "packages/common": {
@@ -303,37 +339,6 @@
         "@excalidraw/excalidraw": "0.18.0-79",
       },
     },
-    "packages/itonox-onenote": {
-      "name": "@itonox/onenote",
-      "version": "0.1.0",
-      "dependencies": {
-        "@excalidraw/common": "0.18.0",
-        "@excalidraw/element": "0.18.0",
-        "@excalidraw/excalidraw": "0.18.0-79",
-        "@excalidraw/math": "0.18.0",
-        "@itonox/pdf": "0.1.0",
-      },
-    },
-    "packages/itonox-onenote-sync": {
-      "name": "@itonox/onenote-sync",
-      "version": "0.1.0",
-      "dependencies": {
-        "@excalidraw/element": "0.18.0",
-        "@excalidraw/excalidraw": "0.18.0-79",
-        "@itonox/core": "0.1.0",
-        "@itonox/library": "0.1.0",
-        "@itonox/notes": "0.1.0",
-        "@itonox/onenote": "0.1.0",
-        "@itonox/ui": "0.1.0",
-        "@solidjs/web": "2.0.5",
-        "@ui-sdk/solid": "0.1.0-beta.24",
-        "lucide": "0.554.0",
-        "solid-js": "2.0.5",
-      },
-      "peerDependencies": {
-        "electron": "^39.2.6",
-      },
-    },
     "packages/itonox-pdf": {
       "name": "@itonox/pdf",
       "version": "0.1.0",
@@ -352,8 +357,8 @@
       "version": "0.1.0",
       "dependencies": {
         "@itonox/core": "0.1.0",
+        "@itonox/ext-onenote": "0.1.0",
         "@itonox/notes": "0.1.0",
-        "@itonox/onenote-sync": "0.1.0",
         "@itonox/tags": "0.1.0",
         "@itonox/ui": "0.1.0",
         "@solidjs/web": "2.0.5",
@@ -373,10 +378,10 @@
         "@itonox/agent": "0.1.0",
         "@itonox/canvas": "0.1.0",
         "@itonox/core": "0.1.0",
+        "@itonox/ext-onenote": "0.1.0",
         "@itonox/interactive": "0.1.0",
         "@itonox/library": "0.1.0",
         "@itonox/notes": "0.1.0",
-        "@itonox/onenote-sync": "0.1.0",
         "@itonox/pdf": "0.1.0",
         "@itonox/tags": "0.1.0",
         "@itonox/ui": "0.1.0",
@@ -391,8 +396,8 @@
       "dependencies": {
         "@excalidraw/element": "0.18.0",
         "@itonox/core": "0.1.0",
+        "@itonox/ext-onenote": "0.1.0",
         "@itonox/notes": "0.1.0",
-        "@itonox/onenote-sync": "0.1.0",
         "@itonox/ui": "0.1.0",
         "@solidjs/web": "2.0.5",
         "@ui-sdk/solid": "0.1.0-beta.24",
@@ -419,12 +424,11 @@
       "name": "@itonox/workspace",
       "version": "0.1.0",
       "dependencies": {
-        "@itonox/canvas": "workspace:*",
-        "@itonox/core": "workspace:*",
-        "@itonox/notes": "workspace:*",
-        "@itonox/onenote-sync": "workspace:*",
-        "@itonox/tags": "workspace:*",
-        "@itonox/ui": "workspace:*",
+        "@itonox/canvas": "0.1.0",
+        "@itonox/core": "0.1.0",
+        "@itonox/notes": "0.1.0",
+        "@itonox/tags": "0.1.0",
+        "@itonox/ui": "0.1.0",
         "@solidjs/web": "2.0.5",
         "@ui-sdk/solid": "0.1.0-beta.24",
         "lucide": "0.554.0",
@@ -854,15 +858,15 @@
 
     "@itonox/core": ["@itonox/core@workspace:packages/itonox-core"],
 
+    "@itonox/ext-git": ["@itonox/ext-git@workspace:extensions/git"],
+
+    "@itonox/ext-onenote": ["@itonox/ext-onenote@workspace:extensions/onenote"],
+
     "@itonox/interactive": ["@itonox/interactive@workspace:packages/itonox-interactive"],
 
     "@itonox/library": ["@itonox/library@workspace:packages/itonox-library"],
 
     "@itonox/notes": ["@itonox/notes@workspace:packages/itonox-notes"],
-
-    "@itonox/onenote": ["@itonox/onenote@workspace:packages/itonox-onenote"],
-
-    "@itonox/onenote-sync": ["@itonox/onenote-sync@workspace:packages/itonox-onenote-sync"],
 
     "@itonox/pdf": ["@itonox/pdf@workspace:packages/itonox-pdf"],
 

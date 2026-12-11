@@ -10,13 +10,13 @@
     "./TimeBadge": "./TimeBadge.tsx",
     "./NotePreview": "./NotePreview.tsx",
     "./cardClick": "./cardClick.ts",
-    "./views.css": "./views.css"
+    "./views.css": "./views.css",
+    "./NoteBanners": "./NoteBanners.tsx"
   },
   "dependencies": {
     "@itonox/canvas": "0.1.0",
     "@itonox/core": "0.1.0",
     "@itonox/notes": "0.1.0",
-    "@itonox/onenote-sync": "0.1.0",
     "@itonox/tags": "0.1.0",
     "@itonox/ui": "0.1.0",
     "@solidjs/web": "2.0.5",

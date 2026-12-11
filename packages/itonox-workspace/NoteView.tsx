@@ -6,7 +6,7 @@ import {
 } from "@ui-sdk/solid/segmented-control";
 import { Textarea } from "@ui-sdk/solid/textarea";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
-import { OneNoteConflictBanner } from "@itonox/onenote-sync/ui/OneNoteUI";
+import { NoteBanners } from "./NoteBanners";
 import { useApp } from "@itonox/core/context";
 import { Markdown } from "@itonox/ui/Markdown";
 import { NoteTags } from "@itonox/tags/ui/NoteTags";
@@ -126,7 +126,7 @@ export function NoteView(props: { active: boolean }) {
               <Show when={note()}>
                 {(current) => (
                   <div class="note-view">
-                    <OneNoteConflictBanner note={current()} />
+                    <NoteBanners note={current()} />
                     <MarkdownNote id={id} />
                   </div>
                 )}

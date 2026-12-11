@@ -231,7 +231,7 @@ export function TagMenuItems(props: {
       <Show when={!props.inSettings}>
         <MenuItem
           value="tag-settings"
-          onSelect={() => app.openSettings(false, "tags")}
+          onSelect={() => app.openSettings("tags")}
         >
           <MenuIcon icon={Tags} />
           Tag settings…

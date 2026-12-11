@@ -1,0 +1,342 @@
+/**
+ * Built-in extensions: a static list of features the user can turn on and off
+ * in Settings. Nothing is loaded dynamically. An extension's `activate` calls
+ * the `register*` functions it needs; each returns a disposer that the
+ * extension's context collects, so disabling the extension undoes everything
+ * it registered and enabling it calls `activate` again.
+ *
+ * Registries are reactive lists; core and the feature packages only read them
+ * (`settingsSections()`, `syncProviders()`, …). Registries owned by a feature
+ * package (tags, sidebar, …) live in that package and are used through
+ * `ext.track(registerX(...))`.
+ */
+import { createRoot, createSignal, type Accessor, type Component } from "solid-js";
+import type { IconNode } from "@itonox/ui/Icon";
+import { itonox } from "./bridge";
+import { readPreference, writePreference } from "./preferences";
+import type { AppStore } from "./register";
+import type { ActiveScene } from "./scene";
+
+export type Disposer = () => void;
+
+// -------------------------------------------------------------- IPC bridge
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type ApiMethods = Record<string, (...args: any[]) => Promise<unknown>>;
+
+/**
+ * Calls an extension's main-process handlers (`ext.handle` in its
+ * `activateMain`) and listens to its events, over `ext:<id>:<name>` channels.
+ */
+export function extensionBridge<Api extends ApiMethods>(id: string) {
+  return {
+    invoke<K extends keyof Api & string>(
+      method: K,
+      ...args: Parameters<Api[K]>
+    ): ReturnType<Api[K]> {
+      return itonox.ext.invoke(id, method, ...args) as ReturnType<Api[K]>;
+    },
+    on<T>(event: string, listener: (payload: T) => void): Disposer {
+      return itonox.ext.on(id, event, listener as (payload: unknown) => void);
+    },
+  };
+}
+
+// ------------------------------------------------------------------ registry
+
+/** A reactive list that `register` adds to and whose disposer removes the entry again. */
+export function createRegistry<T>() {
+  const [items, setItems] = createSignal<readonly T[]>([], { equals: false });
+  function register(item: T): Disposer {
+    // Wrap so registering the same value twice yields two removable entries.
+    const entry = { item };
+    entries.push(entry);
+    setItems(() => entries.map((e) => e.item));
+    let disposed = false;
+    return () => {
+      if (disposed) return;
+      disposed = true;
+      const index = entries.indexOf(entry);
+      if (index >= 0) entries.splice(index, 1);
+      setItems(() => entries.map((e) => e.item));
+    };
+  }
+  const entries: { item: T }[] = [];
+  return { items: items as Accessor<readonly T[]>, register };
+}
+
+// ------------------------------------------------------------ narrow app API
+
+type AppNote = AppStore extends { notes: () => readonly (infer N)[] } ? N : never;
+
+/**
+ * What an extension may do to the app. Deliberately small: extensions read
+ * notes and change them through these calls, never through store internals.
+ */
+export type ExtensionApp = {
+  /** The notes (reactive). */
+  notes: () => readonly AppNote[];
+  /** The notes as of now, including writes not yet flushed (not reactive). */
+  latestNotes: () => AppNote[];
+  activeNote: () => AppNote | undefined;
+  /** The open canvas's live scene. */
+  activeScene: () => ActiveScene;
+  /** Replace a note with `change(note)`; no-op for unknown ids. */
+  updateNote: (id: string, change: (note: AppNote) => AppNote) => void;
+  /** Replace the whole note list (bulk changes such as a sync) and save it. */
+  commitNotes: (notes: AppNote[]) => void;
+  /** Show a note changed outside the editor in its open canvas; `linksOnly` copies just customData. */
+  reloadCanvas: (noteId: string, linksOnly?: boolean) => void;
+  addTags: (id: string, tags: readonly string[]) => void;
+  showMessage: (text: string) => void;
+  settingsOpen: () => boolean;
+  openSettings: (section?: string) => void;
+  closeSettings: () => void;
+  /** True once the library has loaded. */
+  ready: () => boolean;
+  /** True while an operation holds the library lock (editing is paused). */
+  libraryBusy: () => boolean;
+  /**
+   * Runs `task` with editing paused and every pending save written first.
+   * Resolves to undefined without running it while another operation runs.
+   */
+  withLibraryLock: <T>(task: () => Promise<T>) => Promise<T | undefined>;
+  /** Reads notes, spaces and tags from disk again, after the files changed underneath. */
+  reloadLibrary: () => Promise<void>;
+  /** Waits for pending note saves; false when the last one failed. */
+  savesSettled: () => Promise<boolean>;
+  /** The label of a shortcut's current keys (e.g. "⌘⇧G"), for a command's `shortcutLabel`. */
+  shortcutLabel: (shortcutId: string) => string | undefined;
+};
+
+// ---------------------------------------------------- core-owned registries
+
+export type SettingsSectionEntry = {
+  id: string;
+  label: string;
+  /** Short line under the label in the Library's settings list. */
+  hint: string;
+  /** Longer line under the title at the top of the settings page. */
+  description: string;
+  icon: IconNode;
+  /** The section body. `setBusy(true)` keeps Escape from closing Settings. */
+  component: Component<{ setBusy: (busy: boolean) => void }>;
+};
+const settingsSectionRegistry = createRegistry<SettingsSectionEntry>();
+export const extensionSettingsSections = settingsSectionRegistry.items;
+export const registerSettingsSection = settingsSectionRegistry.register;
+
+export type SyncStatus = {
+  label: string;
+  /** Tooltip for the footer. */
+  title: string;
+  icon: IconNode;
+  busy: boolean;
+  /** A dot instead of the icon: unsynced changes, or a failed sync. */
+  dot?: "warning" | "danger";
+};
+
+/** A sync backend shown in the sidebar's sync footer (Git, extensions). */
+export type SyncProvider = {
+  id: string;
+  label: string;
+  /**
+   * How strongly this provider speaks for the open note (or the library when
+   * no note is open). The footer reports the highest; 0 means not at all.
+   */
+  relevance: (note: AppNote | undefined) => number;
+  status: Accessor<SyncStatus>;
+  sync: () => Promise<void> | void;
+  /** Rows in the sync popover; `active` is true for the provider the footer reports. */
+  Actions?: Component<{ active: boolean; close: () => void }>;
+  /** Popover body (history, log) when this provider is the one reported. */
+  Details?: Component<{ close: () => void }>;
+};
+/**
+ * The provider the sync footer reports for the open note (or the library):
+ * the most relevant one, the first registered on a tie.
+ */
+export function pickSyncProvider(
+  providers: readonly SyncProvider[],
+  note: AppNote | undefined,
+): SyncProvider | undefined {
+  let best: SyncProvider | undefined;
+  let bestScore = -Infinity;
+  for (const provider of providers) {
+    const score = provider.relevance(note);
+    if (score > bestScore) {
+      best = provider;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+const syncProviderRegistry = createRegistry<SyncProvider>();
+export const syncProviders = syncProviderRegistry.items;
+export const registerSyncProvider = syncProviderRegistry.register;
+
+type AppCommand = AppStore extends { commands: () => readonly (infer C)[] } ? C : never;
+/** Command palette entries; the factory runs inside the commands memo. */
+export type CommandFactory = () => readonly AppCommand[];
+const commandRegistry = createRegistry<CommandFactory>();
+export const commandFactories = commandRegistry.items;
+export const registerCommands = commandRegistry.register;
+
+/** Shown above a note (canvas and Markdown). Renders nothing when it does not apply. */
+export type NoteBanner = Component<{ note: AppNote }>;
+const noteBannerRegistry = createRegistry<NoteBanner>();
+export const noteBanners = noteBannerRegistry.items;
+export const registerNoteBanner = noteBannerRegistry.register;
+
+/** An app-level dialog; `open` blocks the app's keyboard shortcuts while true. */
+export type DialogEntry = { component: Component; open?: Accessor<boolean> };
+const dialogRegistry = createRegistry<DialogEntry>();
+export const dialogs = dialogRegistry.items;
+export const registerDialog = dialogRegistry.register;
+
+/** Called after notes were saved to disk (e.g. to schedule a commit). */
+export type SavedListener = () => void;
+const savedRegistry = createRegistry<SavedListener>();
+export const savedListeners = savedRegistry.items;
+export const registerOnSaved = savedRegistry.register;
+
+/** Somewhere a canvas can be exported to (the agent's export_note lists these). */
+export type ExportTarget = { id: string; label: string; run: () => void };
+const exportTargetRegistry = createRegistry<ExportTarget>();
+export const exportTargets = exportTargetRegistry.items;
+export const registerExportTarget = exportTargetRegistry.register;
+
+// ---------------------------------------------------------------- extensions
+
+export type ExtensionContext = {
+  /** Collect a disposer (e.g. from a package-owned `registerX`); it runs on disable. */
+  track: (disposer: Disposer) => Disposer;
+  registerSettingsSection: (entry: SettingsSectionEntry) => Disposer;
+  registerSyncProvider: (provider: SyncProvider) => Disposer;
+  registerCommands: (factory: CommandFactory) => Disposer;
+  registerNoteBanner: (banner: NoteBanner) => Disposer;
+  registerDialog: (entry: DialogEntry) => Disposer;
+  registerExportTarget: (target: ExportTarget) => Disposer;
+  registerOnSaved: (listener: SavedListener) => Disposer;
+};
+
+export type Extension = {
+  id: string;
+  name: string;
+  description?: string;
+  /** Whether a fresh install has it on. Default true. */
+  defaultEnabled?: boolean;
+  activate: (ext: ExtensionContext, app: ExtensionApp) => void;
+};
+
+export function defineExtension(extension: Extension): Extension {
+  return extension;
+}
+
+const preferenceKey = "extensions";
+
+function readEnabled(): Record<string, boolean> {
+  const saved = readPreference<unknown>(preferenceKey);
+  return saved && typeof saved === "object" && !Array.isArray(saved)
+    ? { ...(saved as Record<string, boolean>) }
+    : {};
+}
+
+type Active = { dispose: Disposer };
+
+let installed: readonly Extension[] = [];
+let installedApp: ExtensionApp | undefined;
+const active = new Map<string, Active>();
+const [enabledState, setEnabledState] = createSignal<Record<string, boolean>>({});
+
+function activate(extension: Extension, app: ExtensionApp) {
+  if (active.has(extension.id)) return;
+  // Each activation gets its own root, so memos and effects it creates are
+  // disposed together with its registrations.
+  createRoot((disposeRoot) => {
+    const disposers: Disposer[] = [];
+    const track = (disposer: Disposer) => {
+      disposers.push(disposer);
+      return disposer;
+    };
+    const ext: ExtensionContext = {
+      track,
+      registerSettingsSection: (entry) => track(registerSettingsSection(entry)),
+      registerSyncProvider: (provider) => track(registerSyncProvider(provider)),
+      registerCommands: (factory) => track(registerCommands(factory)),
+      registerNoteBanner: (banner) => track(registerNoteBanner(banner)),
+      registerDialog: (entry) => track(registerDialog(entry)),
+      registerExportTarget: (target) => track(registerExportTarget(target)),
+      registerOnSaved: (listener) => track(registerOnSaved(listener)),
+    };
+    const dispose = () => {
+      for (const disposer of disposers.splice(0).reverse()) {
+        try {
+          disposer();
+        } catch (error) {
+          console.error(`Extension ${extension.id}: dispose failed`, error);
+        }
+      }
+      disposeRoot();
+    };
+    active.set(extension.id, { dispose });
+    try {
+      extension.activate(ext, app);
+    } catch (error) {
+      console.error(`Extension ${extension.id}: activate failed`, error);
+      active.delete(extension.id);
+      dispose();
+    }
+  });
+}
+
+function deactivate(id: string) {
+  const entry = active.get(id);
+  if (!entry) return;
+  active.delete(id);
+  entry.dispose();
+}
+
+export function isExtensionEnabled(extension: Extension) {
+  return enabledState()[extension.id] ?? extension.defaultEnabled ?? true;
+}
+
+/**
+ * Activate the enabled built-in extensions. Call once at startup, before the
+ * library loads, so their migrations and hooks are in place first. Returns a
+ * disposer that deactivates them all.
+ */
+export function installExtensions(extensions: readonly Extension[], app: ExtensionApp): Disposer {
+  installed = extensions;
+  installedApp = app;
+  setEnabledState(readEnabled());
+  for (const extension of extensions)
+    if (isExtensionEnabled(extension)) activate(extension, app);
+  return () => {
+    for (const id of [...active.keys()]) deactivate(id);
+    installed = [];
+    installedApp = undefined;
+  };
+}
+
+/** The built-in extensions, for the Extensions section in Settings. */
+export function builtinExtensions(): readonly Extension[] {
+  enabledState();
+  return installed;
+}
+
+export function setExtensionEnabled(id: string, enabled: boolean) {
+  const extension = installed.find((item) => item.id === id);
+  if (!extension) return;
+  const next = { ...readEnabled(), [id]: enabled };
+  writePreference(preferenceKey, next);
+  setEnabledState(next);
+  if (enabled && installedApp) activate(extension, installedApp);
+  else if (!enabled) deactivate(id);
+}
+
+/** True while an extension's dialog is open (blocks the app's shortcuts). */
+export function extensionDialogOpen() {
+  return dialogs().some((entry) => entry.open?.() ?? false);
+}

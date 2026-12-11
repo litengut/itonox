@@ -6,6 +6,22 @@ export default defineConfig({
   resolve: {
     alias: [
       {
+        find: /^@itonox\/ext-git$/,
+        replacement: path.resolve(__dirname, "./extensions/git/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/ext-git\/(.+)$/,
+        replacement: path.resolve(__dirname, "./extensions/git/src") + "/$1",
+      },
+      {
+        find: /^@itonox\/ext-onenote$/,
+        replacement: path.resolve(__dirname, "./extensions/onenote/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/ext-onenote\/(.+)$/,
+        replacement: path.resolve(__dirname, "./extensions/onenote/src") + "/$1",
+      },
+      {
         find: /^@excalidraw\/common$/,
         replacement: path.resolve(__dirname, "./packages/common/src/index.ts"),
       },
@@ -46,22 +62,6 @@ export default defineConfig({
         replacement: path.resolve(__dirname, "./packages/utils/src/$1"),
       },
       {
-        find: /^@itonox\/onenote$/,
-        replacement: path.resolve(__dirname, "./packages/itonox-onenote/src/index.ts"),
-      },
-      {
-        find: /^@itonox\/onenote\/sharepoint$/,
-        replacement: path.resolve(__dirname, "./packages/itonox-onenote/src/sharepoint.ts"),
-      },
-      {
-        find: /^@itonox\/onenote\/writer$/,
-        replacement: path.resolve(__dirname, "./packages/itonox-onenote/src/writer/index.ts"),
-      },
-      {
-        find: /^@itonox\/onenote\/sync-diff$/,
-        replacement: path.resolve(__dirname, "./packages/itonox-onenote/src/sync-diff.ts"),
-      },
-      {
         find: /^@itonox\/agent$/,
         replacement: path.resolve(__dirname, "./packages/itonox-agent/src/index.ts"),
       },
@@ -100,14 +100,6 @@ export default defineConfig({
       {
         find: /^@itonox\/canvas\/(.+)$/,
         replacement: path.resolve(__dirname, "./packages/itonox-canvas") + "/$1",
-      },
-      {
-        find: /^@itonox\/onenote-sync$/,
-        replacement: path.resolve(__dirname, "./packages/itonox-onenote-sync/src/index.ts"),
-      },
-      {
-        find: /^@itonox\/onenote-sync\/(.+)$/,
-        replacement: path.resolve(__dirname, "./packages/itonox-onenote-sync/src") + "/$1",
       },
       {
         find: /^@itonox\/core$/,

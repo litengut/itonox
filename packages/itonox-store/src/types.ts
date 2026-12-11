@@ -3,7 +3,7 @@ export type { PdfImportRequest };
 import type { SettingsSection } from "@itonox/core/settingsSections";
 import type { AppBridge as ItonoxBridge } from "@itonox/core/register";
 import type { PDFExportSettings } from "@itonox/pdf/export";
-import type { OneNoteOpenTarget } from "@itonox/onenote-sync/links";
+import type { OneNoteOpenTarget } from "@itonox/ext-onenote/links";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type {
   BinaryFiles,
@@ -14,9 +14,8 @@ import type { Conversation, Note } from "@itonox/notes";
 import type { Category, TagColor, TagIcon } from "@itonox/tags/sidebarModel";
 import type { DataTagSetting } from "@itonox/tags/dataTags";
 import type { TagGroup } from "@itonox/tags/tagGroups";
-import type { OneNoteSectionTarget } from "@itonox/onenote-sync/types";
+import type { OneNoteSectionTarget } from "@itonox/ext-onenote/types";
 import type { IconNode } from "@itonox/ui/Icon";
-import type { GitRemote, GitSettings, GitStatus, GitTestResult } from "@itonox/library/types";
 import type { Space, SpaceCustomTheme, SpacesState } from "@itonox/core/spaces";
 
 import type { Appearance } from "@itonox/core/register";
@@ -101,7 +100,6 @@ export type SidebarCollapsedStyle = "rail" | "hidden";
  */
 export type TabLayout = "vertical" | "horizontal";
 
-export type OneNoteAutoSync = boolean | "force" | "pull";
 
 /** Whether the sidebar's leftmost Library drawer is open, and in which layout. */
 export type LibraryMode = "closed" | "compact" | "wide" | "settings";
@@ -386,34 +384,19 @@ export type AppStore = {
   ask: (form: Form) => void;
   closeForm: () => void;
 
-  // ---------------------------------------------------------------- Git
+  // ------------------------------------------------------- library files
+  /** True while an operation (a sync) rewrites the library; editing is paused. */
   syncing: Accessor<boolean>;
-  syncNotes: () => Promise<void>;
-  gitForm: Accessor<GitSettings | null>;
-  /** Last known sync state; null until first loaded. */
-  gitStatus: Accessor<GitStatus | null>;
-  refreshGitStatus: () => Promise<void>;
-  testGit: (settings: GitRemote) => Promise<GitTestResult>;
-  showGitSettings: () => Promise<void>;
   /** Lets the user pick a new notes folder; resolves to the folder in use. */
   changeLibraryFolder: () => Promise<string | null>;
-  closeGitSettings: () => void;
-  saveGitSettings: (settings: GitSettings) => Promise<void>;
 
   // ------------------------------------------------------------ OneNote
   /** Bumped after every OneNote sync so status readers refresh. */
-  oneNoteSyncVersion: Accessor<number>;
-  bumpOneNoteSync: () => void;
   settingsOpen: Accessor<boolean>;
   settingsSection: Accessor<SettingsSection>;
   setSettingsSection: (section: SettingsSection) => void;
-  /** True when Settings was opened to start a OneNote sync right away. */
-  /**
-   * Sync OneNote when Settings opens: "force" re-downloads every section,
-   * "pull" only downloads and uploads nothing.
-   */
-  settingsAutoSync: Accessor<OneNoteAutoSync>;
-  openSettings: (autoSync?: OneNoteAutoSync, section?: SettingsSection) => void;
+  /** Open Settings at `section`, or at the section last shown. */
+  openSettings: (section?: SettingsSection) => void;
   closeSettings: () => void;
   uploadToOneNote: (noteId: string, section: OneNoteSectionTarget) => Promise<void>;
   createInOneNote: (section: OneNoteSectionTarget) => void;
@@ -421,8 +404,6 @@ export type AppStore = {
   createTagged: (tags: readonly string[], place: string) => void;
   /** Open a notebook, group, section or page in OneNote (app, else web). */
   openInOneNote: (target: OneNoteOpenTarget) => Promise<void>;
-  oneNoteExportOpen: Accessor<boolean>;
-  setOneNoteExportOpen: (open: boolean) => void;
   pdfExportOpen: Accessor<boolean>;
   setPdfExportOpen: (open: boolean) => void;
   exportCanvasToPdf: (

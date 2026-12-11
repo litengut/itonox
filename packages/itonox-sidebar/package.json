@@ -21,12 +21,13 @@
     "./ui/SpaceSwitcher": "./src/ui/SpaceSwitcher.tsx",
     "./ui/TabRow": "./src/ui/TabRow.tsx",
     "./ui/TabStrip": "./src/ui/TabStrip.tsx",
-    "./ui/ThemeEditorDialog": "./src/ui/ThemeEditorDialog.tsx"
+    "./ui/ThemeEditorDialog": "./src/ui/ThemeEditorDialog.tsx",
+    "./ui/SyncFooter": "./src/ui/SyncFooter.tsx"
   },
   "dependencies": {
     "@itonox/core": "0.1.0",
     "@itonox/notes": "0.1.0",
-    "@itonox/onenote-sync": "0.1.0",
+    "@itonox/ext-onenote": "0.1.0",
     "@itonox/tags": "0.1.0",
     "@itonox/ui": "0.1.0",
     "@solidjs/web": "2.0.5",

@@ -8,27 +8,11 @@ import type {
   ToolReply,
 } from "@itonox/agent";
 import type { CompileRequest, CompileResult } from "@itonox/interactive/compile";
-import type { OneNoteBridge } from "@itonox/onenote-sync/types";
+import type { OneNoteBridge } from "@itonox/ext-onenote/types";
 import type { SpacesState } from "@itonox/core/spaces";
 import type { indexInput, Note } from "@itonox/notes";
-import type {
-  GitLogEntry,
-  GitRemote,
-  GitSettings,
-  GitStatus,
-  GitTestResult,
-  NoteChanges,
-  Preferences,
-} from "@itonox/library/types";
-export type {
-  GitLogEntry,
-  GitRemote,
-  GitSettings,
-  GitStatus,
-  GitTestResult,
-  NoteChanges,
-  Preferences,
-};
+import type { NoteChanges, Preferences } from "@itonox/library/types";
+export type { NoteChanges, Preferences };
 import type { Category } from "@itonox/tags/sidebarModel";
 import type { DataTagSetting } from "@itonox/tags/dataTags";
 import type { TagGroup } from "@itonox/tags/tagGroups";
@@ -70,6 +54,11 @@ export interface InteractiveBridge {
   capture: (rect: CaptureRect) => Promise<string>;
 }
 
+export interface ExtensionBridge {
+  invoke: (id: string, method: string, ...args: unknown[]) => Promise<unknown>;
+  on: (id: string, event: string, listener: (payload: unknown) => void) => () => void;
+}
+
 export interface ItonoxBridge {
   load: () => Promise<Note[]>;
   save: (notes: Note[]) => Promise<void>;
@@ -80,26 +69,11 @@ export interface ItonoxBridge {
   saveTags: (tags: TagsConfig) => Promise<void>;
   loadPreferencesSync: () => Preferences | null;
   savePreferences: (prefs: Preferences) => Promise<void>;
-  gitSettings: () => Promise<GitSettings>;
-  configureGit: (settings: GitSettings) => Promise<GitSettings>;
-  gitStatus: () => Promise<GitStatus>;
-  /** Recent commits, of one note when `noteId` is given. */
-  gitLog: (options?: { noteId?: string; limit?: number }) => Promise<GitLogEntry[]>;
-  /** Checks that the remote is reachable and whether the branch exists. */
-  testGit: (settings: GitRemote) => Promise<GitTestResult>;
-  /** Commits changed notes locally when automatic commits are on. */
-  autoCommitGit: () => Promise<number>;
   /** Absolute path of the folder holding the notes library. */
   libraryFolder: () => Promise<string>;
   /** Asks for a new notes folder and moves (or opens) the library there. */
   chooseLibraryFolder: () => Promise<LibraryFolderChange>;
   revealLibraryFolder: () => Promise<string>;
-  syncGit: () => Promise<{
-    notes: Note[];
-    spaces: string | null;
-    tags: string | null;
-    message: string;
-  }>;
   publishDrawing: (
     sectionPath: string,
     png: ArrayBuffer,
@@ -107,6 +81,8 @@ export interface ItonoxBridge {
   exportPdf: (request: PdfExportRequest) => Promise<PdfExportResult>;
   oneNote: OneNoteBridge;
   interactive: InteractiveBridge;
+  /** Built-in extensions' main-process handlers and events (`ext:<id>:<name>`). */
+  ext: ExtensionBridge;
   agent: (
     request: AgentRequest,
   ) => Promise<
