@@ -145,7 +145,7 @@ export function LibraryPage(props: {
       }
       if (sec === "settings") {
         app.setLibraryMode("settings");
-        if (!app.settingsOpen()) app.openSettings(false, app.settingsSection());
+        if (!app.settingsOpen()) app.openSettings(app.settingsSection());
       } else {
         if (app.settingsOpen()) app.closeSettings();
         app.setLibraryMode(
@@ -422,7 +422,7 @@ export function LibraryPage(props: {
               data-active={section() === "settings" ? "" : undefined}
               onClick={() => {
                 setSection("settings");
-                app.openSettings(false, app.settingsSection());
+                app.openSettings(app.settingsSection());
               }}
             >
               <RailIcon name="settings" />
@@ -794,7 +794,7 @@ export function LibraryPage(props: {
                   <p>Pick a section to change it.</p>
                 </header>
                 <div class="library-settings-list scroll-on-move">
-                  <For each={settingsSections}>
+                  <For each={settingsSections()}>
                     {(entry) => {
                       const active = () =>
                         app.settingsOpen() && app.settingsSection() === entry.id;
@@ -807,7 +807,7 @@ export function LibraryPage(props: {
                           type="button"
                           class="library-settings-item"
                           data-active={active() ? "" : undefined}
-                          onClick={() => app.openSettings(false, entry.id)}
+                          onClick={() => app.openSettings(entry.id)}
                         >
                           <span class="library-settings-icon">
                             <Icon icon={icon()} size={15} />

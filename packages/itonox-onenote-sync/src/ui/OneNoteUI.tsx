@@ -40,7 +40,7 @@ import {
 } from "lucide";
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
-import type { AppStore } from "@itonox/core/register";
+import type { ExtensionApp } from "@itonox/core/extensions";
 import type { GitLogEntry } from "@itonox/library/types";
 import type { Note } from "@itonox/notes";
 import { getEffectiveKeys, keyComboToLabel } from "@itonox/core/keybindings";
@@ -91,16 +91,37 @@ const dotColor: Record<SyncLogEntry["level"], string> = {
   error: "bg-danger",
 };
 
-function syncContext(app: AppStore): OneNoteSyncContext {
+/** Bumped after every OneNote change, so views that read OneNote state refresh. */
+const [syncVersion, setSyncVersion] = createSignal(0);
+export const oneNoteSyncVersion = syncVersion;
+export const bumpOneNoteSync = () => setSyncVersion((v) => v + 1);
+
+function syncContext(app: ExtensionApp): OneNoteSyncContext {
   return {
     getLatestNotes: app.latestNotes,
     activeNote: app.activeNote(),
-    getActiveScene: app.getActiveScene,
-    onCommitNotes: app.commit,
+    getActiveScene: app.activeScene,
+    onCommitNotes: app.commitNotes,
     onReloadCanvas: app.reloadCanvas,
-    onStatusMessage: app.setMessage,
-    onSynced: app.bumpOneNoteSync,
+    onStatusMessage: app.showMessage,
+    onSynced: bumpOneNoteSync,
   };
+}
+
+/**
+ * A sync to start when the OneNote settings section shows: "force"
+ * re-downloads every section, "pull" only downloads.
+ */
+export type OneNoteAutoSync = false | "sync" | "force" | "pull";
+const [pendingAutoSync, setPendingAutoSync] = createSignal<OneNoteAutoSync>(false);
+
+/** Opens the OneNote settings section and syncs there (signing in first if needed). */
+export function syncFromSettings(
+  app: { openSettings: (section?: string) => void },
+  mode: Exclude<OneNoteAutoSync, false> = "sync",
+) {
+  setPendingAutoSync(mode);
+  app.openSettings("onenote");
 }
 
 /**
@@ -113,12 +134,12 @@ const [footerBusyLabel, setFooterBusyLabel] = createSignal<string | null>(null);
  * Downloads OneNote changes in place, without opening Settings. Progress
  * shows in the sync footer; a missing sign-in opens Settings instead.
  */
-export async function pullFromOneNote(app: AppStore) {
+export async function pullFromOneNote(app: ExtensionApp) {
   if (footerBusyLabel()) return;
   const latest = await itonox.oneNote.getState().catch(() => undefined);
   if (!latest?.signedInRead || !latest.selectedNotebookIds.length) {
-    app.setMessage("Sign in to OneNote and choose notebooks to pull from.");
-    app.openSettings(false, "onenote");
+    app.showMessage("Sign in to OneNote and choose notebooks to pull from.");
+    app.openSettings("onenote");
     return;
   }
   setFooterBusyLabel("Pulling from OneNote…");
@@ -126,14 +147,14 @@ export async function pullFromOneNote(app: AppStore) {
     const res = await runFullOneNoteSync(syncContext(app), setFooterBusyLabel, {
       pullOnly: true,
     });
-    if (res.firstError) app.setMessage(res.firstError);
+    if (res.firstError) app.showMessage(res.firstError);
   } catch (err) {
     const msg = errorMessage(err);
     appendSyncLog("error", msg);
-    app.setMessage(msg);
+    app.showMessage(msg);
   } finally {
     setFooterBusyLabel(null);
-    app.bumpOneNoteSync();
+    bumpOneNoteSync();
   }
 }
 
@@ -146,7 +167,7 @@ function useSyncContext() {
     onCommitNotes: app.commit,
     onReloadCanvas: app.reloadCanvas,
     onStatusMessage: app.setMessage,
-    onSynced: app.bumpOneNoteSync,
+    onSynced: bumpOneNoteSync,
   });
 }
 
@@ -236,7 +257,7 @@ export function OneNoteConflictBanner(props: { note: Note }) {
     }
     appendSyncLog("success", `Resolved conflict for "${cleanTitle}" (kept OneNote version).`);
     app.setMessage(`Resolved conflict: using OneNote version of "${cleanTitle}".`);
-    app.bumpOneNoteSync();
+    bumpOneNoteSync();
   }
 
   async function keepLocalAndPush() {
@@ -266,7 +287,7 @@ export function OneNoteConflictBanner(props: { note: Note }) {
         `Resolved conflict for "${localNote.title}" (kept local version & overwrote OneNote).`,
       );
       app.setMessage(`Resolved conflict: kept local "${localNote.title}" and updated OneNote.`);
-      app.bumpOneNoteSync();
+      bumpOneNoteSync();
     } catch (err) {
       const msg = errorMessage(err);
       appendSyncLog("error", `Conflict resolution failed: ${msg}`);
@@ -294,7 +315,7 @@ export function OneNoteConflictBanner(props: { note: Note }) {
     );
     appendSyncLog("info", `Kept both versions of "${v.localNote?.title ?? remoteNote.title}".`);
     app.setMessage("Kept both notes as separate copies.");
-    app.bumpOneNoteSync();
+    bumpOneNoteSync();
   }
 
   return (
@@ -359,7 +380,7 @@ export function OneNoteSyncFooter() {
   const [now, setNow] = createSignal(Date.now());
 
   createEffect(
-    () => app.oneNoteSyncVersion(),
+    () => oneNoteSyncVersion(),
     () => {
       void itonox.oneNote
         .getState()
@@ -375,7 +396,7 @@ export function OneNoteSyncFooter() {
 
   const openSettings = () => {
     setLogOpen(false);
-    if (!app.settingsOpen()) app.openSettings(false, "onenote");
+    if (!app.settingsOpen()) app.openSettings("onenote");
   };
 
   async function runSyncAll() {
@@ -424,7 +445,7 @@ export function OneNoteSyncFooter() {
   >();
   const unsyncedCount = createMemo(() => {
     const note = app.activeNote();
-    app.oneNoteSyncVersion();
+    oneNoteSyncVersion();
     if (!note?.oneNote || note.kind !== "canvas") return 0;
     const cached = diffCountCache.get(note.elements);
     if (cached && cached.baseline === note.oneNote.baselineText) {
@@ -875,6 +896,21 @@ export function createOneNoteSettings() {
     });
   }
 
+  /** Runs a sync the command palette asked for, once the state has loaded. */
+  function runPendingSync() {
+    const mode = pendingAutoSync();
+    const loaded = state();
+    if (!mode || !loaded) return;
+    setPendingAutoSync(false);
+    if (loaded.signedInRead && loaded.selectedNotebookIds.length)
+      void syncNow({ force: mode === "force", pullOnly: mode === "pull" });
+  }
+  // Settings may already be showing this section when a sync is requested.
+  createEffect(
+    () => pendingAutoSync(),
+    () => runPendingSync(),
+  );
+
   onSettled(() => {
     const off = itonox.oneNote.onDeviceCode((status) => setDeviceCode(status));
     void itonox.oneNote
@@ -885,11 +921,7 @@ export function createOneNoteSettings() {
         setShowConfig(
           !loaded.config.sharePointOrigin || !loaded.config.clientId || !loaded.config.tenant,
         );
-        if (app.settingsAutoSync() && loaded.signedInRead && loaded.selectedNotebookIds.length)
-          void syncNow({
-            force: app.settingsAutoSync() === "force",
-            pullOnly: app.settingsAutoSync() === "pull",
-          });
+        runPendingSync();
       })
       .catch((err) => setError(errorMessage(err)));
     return () => {
@@ -905,7 +937,7 @@ export function createOneNoteSettings() {
       async () => {
         const next = await itonox.oneNote.signIn(resource);
         setState(next);
-        app.bumpOneNoteSync();
+        bumpOneNoteSync();
         if (!next.notebooks.length) {
           const discovered = await itonox.oneNote.discoverNotebooks();
           setState(discovered.state);
@@ -944,7 +976,7 @@ export function createOneNoteSettings() {
 
   const activeDiff = createMemo(() => {
     const note = app.activeNote();
-    app.oneNoteSyncVersion();
+    oneNoteSyncVersion();
     if (!note?.oneNote || note.kind !== "canvas") return null;
     return diffSceneForOneNote(
       note.oneNote.pageId,
@@ -972,7 +1004,7 @@ export function createOneNoteSettings() {
       setState(await itonox.oneNote.getState());
       appendSyncLog("success", `Synced page to OneNote: ${result.name}`);
       app.setMessage(`Synced to OneNote: ${result.name}`);
-      app.bumpOneNoteSync();
+      bumpOneNoteSync();
     });
   }
   return {
@@ -1064,7 +1096,7 @@ export function OneNoteSettingsSection(props: { settings: OneNoteSettings }) {
               onClick={() =>
                 void runAction("Signing out…", async () => {
                   setState(await itonox.oneNote.signOut());
-                  app.bumpOneNoteSync();
+                  bumpOneNoteSync();
                 })
               }
             >

@@ -1,4 +1,5 @@
 /** @jsxImportSource @solidjs/web */
+import { oneNoteSyncVersion } from "./OneNoteUI";
 import { exportToSvg } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type { BinaryFiles } from "@excalidraw/excalidraw/types";
@@ -21,6 +22,8 @@ import {
 } from "@itonox/ui/Dialog";
 
 const [open, setOpen] = createSignal(false);
+/** Whether the mapping debug dialog is open. */
+export const oneNoteMappingOpen = open;
 
 /** Opens the OneNote mapping debug dialog for the open note. */
 export const openOneNoteMappingDebug = () => setOpen(true);
@@ -128,7 +131,7 @@ export function OneNoteMappingDialog() {
   // Read the live scene, so edits not yet saved to the note show up too.
   const scene = createMemo<Scene>(() => {
     if (!open() || !note()) return { elements: [], files: {} };
-    app.oneNoteSyncVersion();
+    oneNoteSyncVersion();
     const { elements, files } = app.getActiveScene();
     return { elements, files };
   });

@@ -4,7 +4,8 @@ import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { Input } from "@ui-sdk/solid/input";
 import { Switch, SwitchThumb } from "@ui-sdk/solid/switch";
 import { Check } from "lucide";
-import { createEffect, createSignal, onSettled, Show } from "solid-js";
+import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
+import { Dynamic } from "@solidjs/web";
 import { useApp } from "@itonox/core/context";
 import type { Form } from "@itonox/store/types";
 import { Button, buttonClass } from "@itonox/ui/Button";
@@ -30,23 +31,20 @@ import {
   switchRoot,
   switchThumb,
 } from "@itonox/ui/styles";
-import { OneNoteExportDialog } from "@itonox/onenote-sync/ui/OneNoteExportDialog";
-import { OneNoteMappingDialog } from "@itonox/onenote-sync/ui/OneNoteMappingDialog";
+import { dialogs } from "@itonox/core/extensions";
 import { PdfExportDialog } from "@itonox/pdf/PdfExportDialog";
 import { PdfImportDialog } from "@itonox/pdf/PdfImportDialog";
 import { readableError } from "@itonox/ui/errors";
 import { TagCustomizeDialog } from "@itonox/tags/ui/TagCustomizeDialog";
 import { ThemeEditorDialog } from "@itonox/sidebar/ui/ThemeEditorDialog";
 
-/** Every app-level dialog: form prompts, Git settings, OneNote delete and export, tag customize. */
+/** Every app-level dialog: form prompts, Git settings, PDF, tag customize, and the extensions' dialogs. */
 export function AppDialogs() {
   return (
     <>
       <FormDialog />
       <GitDialog />
-      <DeleteOneNoteDialog />
-      <OneNoteExportDialog />
-      <OneNoteMappingDialog />
+      <For each={dialogs()}>{(entry) => <Dynamic component={entry.component} />}</For>
       <PdfExportDialog />
       <PdfImportDialog />
       <TagCustomizeDialog />
@@ -302,105 +300,3 @@ function GitDialog() {
   );
 }
 
-function DeleteOneNoteDialog() {
-  const app = useApp();
-  const [ack, setAck] = createSignal(false);
-  const [busy, setBusy] = createSignal(false);
-  const [error, setError] = createSignal("");
-
-  createEffect(
-    () => app.deleteOneNoteTarget(),
-    () => {
-      setAck(false);
-      setBusy(false);
-      setError("");
-    },
-  );
-
-  async function confirm(remote: boolean) {
-    if (busy()) return;
-    setBusy(true);
-    setError("");
-    try {
-      await app.confirmDeleteOneNote(remote);
-    } catch (caught) {
-      setError(readableError(caught));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Dialog
-      open={!!app.deleteOneNoteTarget()}
-      onOpenChange={(open) => {
-        if (!open && !busy()) app.closeDeleteOneNote();
-      }}
-      dismissible={!busy()}
-    >
-      <Show when={app.deleteOneNoteTarget()?.oneNote ? app.deleteOneNoteTarget() : undefined}>
-        {(target) => (
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Permanently delete OneNote page?</DialogTitle>
-              <DialogDescription>
-                “{target().title}” in {target().oneNote!.notebookName} /{" "}
-                {target().oneNote!.sectionName}
-              </DialogDescription>
-            </DialogHeader>
-            <div class={dialogForm}>
-              <div class={alert("danger")} role="alert">
-                <span>
-                  <strong>You should not delete this unless you are sure.</strong>{" "}
-                  Deleting a page from OneNote directly rewrites the{" "}
-                  <code>.one</code> section file on SharePoint, skips OneNote’s
-                  recycle bin, and is <strong>permanent and irreversible</strong>.
-                </span>
-              </div>
-              <label class={checkRow}>
-                <Checkbox
-                  class={checkbox}
-                  checked={ack()}
-                  disabled={busy()}
-                  onCheckedChange={(checked) => setAck(checked === true)}
-                >
-                  <CheckboxIndicator class={checkboxIndicator}>
-                    <Icon icon={Check} size={11} strokeWidth={3.5} />
-                  </CheckboxIndicator>
-                </Checkbox>
-                <span>
-                  I understand that deleting this page from OneNote is
-                  irreversible and cannot be undone.
-                </span>
-              </label>
-              <Show when={error()}>
-                <div class={alert("danger")} role="alert">
-                  {error()}
-                </div>
-              </Show>
-              <DialogFooter>
-                <DialogClose class={buttonClass("secondary")} disabled={busy()}>
-                  Cancel
-                </DialogClose>
-                <Button
-                  variant="outline"
-                  disabled={busy()}
-                  onClick={() => void confirm(false)}
-                >
-                  Local copy only
-                </Button>
-                <Button
-                  variant="destructive"
-                  disabled={!ack() || busy()}
-                  onClick={() => void confirm(true)}
-                >
-                  {busy() ? "Deleting…" : "Delete from OneNote"}
-                </Button>
-              </DialogFooter>
-            </div>
-          </DialogContent>
-        )}
-      </Show>
-    </Dialog>
-  );
-}

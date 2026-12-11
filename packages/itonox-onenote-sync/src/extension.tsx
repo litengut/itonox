@@ -1,0 +1,103 @@
+/** @jsxImportSource @solidjs/web */
+import { defineExtension, type ExtensionApp } from "@itonox/core/extensions";
+import { Cloud, RefreshCw, Search, Upload } from "lucide";
+import { createEffect } from "solid-js";
+import { OneNoteDeleteDialog } from "./ui/OneNoteDeleteDialog";
+import {
+  OneNoteExportDialog,
+  oneNoteExportOpen,
+  setOneNoteExportOpen,
+} from "./ui/OneNoteExportDialog";
+import {
+  OneNoteMappingDialog,
+  oneNoteMappingOpen,
+  openOneNoteMappingDebug,
+} from "./ui/OneNoteMappingDialog";
+import {
+  createOneNoteSettings,
+  OneNoteConflictBanner,
+  OneNoteSettingsSection,
+  pullFromOneNote,
+  syncFromSettings,
+} from "./ui/OneNoteUI";
+
+/** The Settings section: sign-in, notebooks and sync. */
+function OneNoteSettingsPanel(props: { setBusy: (busy: boolean) => void }) {
+  const settings = createOneNoteSettings();
+  createEffect(
+    () => !!settings.busy(),
+    (busy) => props.setBusy(busy),
+  );
+  return <OneNoteSettingsSection settings={settings} />;
+}
+
+function oneNoteCommands(app: ExtensionApp) {
+  const note = app.activeNote();
+  return [
+    {
+      group: "Settings and sync" as const,
+      label: "Sync OneNote notebooks",
+      icon: RefreshCw,
+      run: () => syncFromSettings(app),
+    },
+    {
+      group: "Settings and sync" as const,
+      label: "Force sync OneNote notebooks",
+      icon: RefreshCw,
+      run: () => syncFromSettings(app, "force"),
+    },
+    {
+      group: "Settings and sync" as const,
+      label: "Pull from OneNote (download only)",
+      icon: RefreshCw,
+      run: () => void pullFromOneNote(app),
+    },
+    ...(note?.oneNote && note.kind === "canvas"
+      ? [
+          {
+            group: "Settings and sync" as const,
+            label: "Debug OneNote mapping",
+            icon: Search,
+            run: openOneNoteMappingDebug,
+          },
+        ]
+      : []),
+    ...(note?.kind === "canvas"
+      ? [
+          {
+            group: "Canvas" as const,
+            label: "Export canvas to OneNote",
+            icon: Upload,
+            run: () => setOneNoteExportOpen(true),
+          },
+        ]
+      : []),
+  ];
+}
+
+export const oneNoteExtension = defineExtension({
+  id: "onenote",
+  name: "OneNote sync",
+  description: "Sync canvases with OneNote notebooks on SharePoint.",
+  activate(ext, app) {
+    ext.registerSettingsSection({
+      id: "onenote",
+      label: "OneNote sync",
+      hint: "Notebooks & account",
+      description: "Sign in, pick notebooks and keep them in sync with OneNote.",
+      icon: Cloud,
+      component: OneNoteSettingsPanel,
+    });
+    ext.registerCommands(() => oneNoteCommands(app));
+    ext.registerNoteBanner(OneNoteConflictBanner);
+    ext.registerDialog({ component: OneNoteDeleteDialog });
+    ext.registerDialog({ component: OneNoteExportDialog, open: oneNoteExportOpen });
+    ext.registerDialog({ component: OneNoteMappingDialog, open: oneNoteMappingOpen });
+    ext.registerExportTarget({
+      id: "onenote",
+      label: "OneNote",
+      run: () => setOneNoteExportOpen(true),
+    });
+  },
+});
+

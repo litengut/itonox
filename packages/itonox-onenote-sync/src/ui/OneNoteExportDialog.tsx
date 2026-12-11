@@ -18,6 +18,10 @@ import {
 
 type Result = Awaited<ReturnType<AppBridge["publishDrawing"]>>;
 
+const [exportOpen, setExportOpen] = createSignal(false);
+/** Whether the export dialog is open; the command palette opens it. */
+export { exportOpen as oneNoteExportOpen, setExportOpen as setOneNoteExportOpen };
+
 /** Publishes the open canvas as an image into a SharePoint section copy. */
 export function OneNoteExportDialog() {
   const app = useApp();
@@ -52,7 +56,7 @@ export function OneNoteExportDialog() {
 
   return (
     <Dialog
-      open={app.oneNoteExportOpen()}
+      open={exportOpen()}
       dismissible={!publishing()}
       onOpenChange={(open) => {
         if (!open && publishing()) return;
@@ -60,7 +64,7 @@ export function OneNoteExportDialog() {
           setError("");
           setResult(undefined);
         }
-        app.setOneNoteExportOpen(open);
+        setExportOpen(open);
       }}
     >
       <DialogContent initialFocus="#itonox-onenote-path">

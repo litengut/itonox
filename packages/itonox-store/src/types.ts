@@ -101,7 +101,6 @@ export type SidebarCollapsedStyle = "rail" | "hidden";
  */
 export type TabLayout = "vertical" | "horizontal";
 
-export type OneNoteAutoSync = boolean | "force" | "pull";
 
 /** Whether the sidebar's leftmost Library drawer is open, and in which layout. */
 export type LibraryMode = "closed" | "compact" | "wide" | "settings";
@@ -402,18 +401,11 @@ export type AppStore = {
 
   // ------------------------------------------------------------ OneNote
   /** Bumped after every OneNote sync so status readers refresh. */
-  oneNoteSyncVersion: Accessor<number>;
-  bumpOneNoteSync: () => void;
   settingsOpen: Accessor<boolean>;
   settingsSection: Accessor<SettingsSection>;
   setSettingsSection: (section: SettingsSection) => void;
-  /** True when Settings was opened to start a OneNote sync right away. */
-  /**
-   * Sync OneNote when Settings opens: "force" re-downloads every section,
-   * "pull" only downloads and uploads nothing.
-   */
-  settingsAutoSync: Accessor<OneNoteAutoSync>;
-  openSettings: (autoSync?: OneNoteAutoSync, section?: SettingsSection) => void;
+  /** Open Settings at `section`, or at the section last shown. */
+  openSettings: (section?: SettingsSection) => void;
   closeSettings: () => void;
   uploadToOneNote: (noteId: string, section: OneNoteSectionTarget) => Promise<void>;
   createInOneNote: (section: OneNoteSectionTarget) => void;
@@ -421,8 +413,6 @@ export type AppStore = {
   createTagged: (tags: readonly string[], place: string) => void;
   /** Open a notebook, group, section or page in OneNote (app, else web). */
   openInOneNote: (target: OneNoteOpenTarget) => Promise<void>;
-  oneNoteExportOpen: Accessor<boolean>;
-  setOneNoteExportOpen: (open: boolean) => void;
   pdfExportOpen: Accessor<boolean>;
   setPdfExportOpen: (open: boolean) => void;
   exportCanvasToPdf: (

@@ -3,8 +3,14 @@ import { itonox } from "@itonox/core/bridge";
 import { useApp } from "@itonox/core/context";
 import { getEffectiveKeys, keyComboToLabel } from "@itonox/core/keybindings";
 import { settingsSectionInfo } from "@itonox/core/settingsSections";
-import { createOneNoteSettings, OneNoteSettingsSection } from "@itonox/onenote-sync/ui/OneNoteUI";
-import { errorMessage } from "@itonox/onenote-sync/syncActions";
+import {
+  builtinExtensions,
+  extensionSettingsSections,
+  isExtensionEnabled,
+  setExtensionEnabled,
+} from "@itonox/core/extensions";
+import { readableError } from "@itonox/ui/errors";
+import { Dynamic } from "@solidjs/web";
 import { TagSettings } from "@itonox/tags/ui/TagSettings";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
@@ -67,11 +73,11 @@ function SectionHead(props: {
 }
 
 
-/** Full-page Settings (OneNote, Git, appearance, hidden tags), shown in the content card. */
+/** Full-page Settings (appearance, Git, extensions, tags, …), shown in the content card. */
 export function SettingsPage() {
   const app = useApp();
-  const oneNote = createOneNoteSettings();
-  const busy = oneNote.busy;
+  // An extension's section reports long-running work here; Escape and Back wait for it.
+  const [busy, setBusy] = createSignal(false);
   const [hiddenDraft, setHiddenDraft] = createSignal("");
 
   onSettled(() => {
@@ -108,14 +114,15 @@ export function SettingsPage() {
       const folder = await app.changeLibraryFolder();
       if (folder) setLibraryFolder(folder);
     } catch (err) {
-      setLibraryError(errorMessage(err));
+      setLibraryError(readableError(err));
     } finally {
       setMovingLibrary(false);
     }
   }
 
-  const showSection = (section: string) => app.settingsSection() === section;
+  // Falls back to the first section when the saved one is gone (its extension was turned off).
   const current = () => settingsSectionInfo(app.settingsSection());
+  const showSection = (section: string) => current().id === section;
   let scroller: HTMLDivElement | undefined;
   createEffect(
     () => app.settingsSection(),
@@ -173,8 +180,46 @@ export function SettingsPage() {
           </Show>
         </header>
 
-        <Show when={showSection("onenote")}>
-          <OneNoteSettingsSection settings={oneNote} />
+        <For each={extensionSettingsSections()}>
+          {(entry) => (
+            <Show when={showSection(entry.id)}>
+              <Dynamic component={entry.component} setBusy={setBusy} />
+            </Show>
+          )}
+        </For>
+
+        <Show when={showSection("extensions")}>
+          <section class="overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border">
+            <div class="flex flex-col gap-3 px-[18px] py-3.5">
+              <Show
+                when={builtinExtensions().length}
+                fallback={<p class="m-0 text-xs text-surface-muted">No extensions are built in.</p>}
+              >
+                <For each={builtinExtensions()}>
+                  {(extension) => (
+                    <label class="flex cursor-default items-center justify-between gap-4">
+                      <span>
+                        <span class="font-medium">{extension.name}</span>
+                        <Show when={extension.description}>
+                          <span class="m-0 block text-[11px] text-surface-muted">
+                            {extension.description}
+                          </span>
+                        </Show>
+                      </span>
+                      <Switch
+                        class={switchRoot}
+                        checked={isExtensionEnabled(extension)}
+                        disabled={busy()}
+                        onCheckedChange={(on) => setExtensionEnabled(extension.id, on)}
+                      >
+                        <SwitchThumb class={switchThumb} />
+                      </Switch>
+                    </label>
+                  )}
+                </For>
+              </Show>
+            </div>
+          </section>
         </Show>
 
         <Show when={showSection("git")}>

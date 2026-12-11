@@ -41,6 +41,7 @@ import {
   replaceOneNoteTags,
 } from "@itonox/onenote-sync/sync";
 import { oneNoteTags } from "@itonox/onenote-sync/tags";
+import { bumpOneNoteSync } from "@itonox/onenote-sync/ui/OneNoteUI";
 import type { OneNoteOpenTarget } from "@itonox/onenote-sync/links";
 import { uploadNoteToOneNoteSection } from "@itonox/onenote-sync/syncActions";
 import type { OneNoteSectionTarget } from "@itonox/onenote-sync/types";
@@ -99,6 +100,7 @@ import {
 } from "@itonox/core/preferences";
 import { persistInSession, restoredFromSession } from "@itonox/core/session";
 import { installShortcuts } from "@itonox/core/shortcuts";
+import { installExtensions, type Extension, type ExtensionApp } from "@itonox/core/extensions";
 import {
   activeSpace as activeSpaceOf,
   closeInSpace,
@@ -134,7 +136,6 @@ import type {
   LiveTurn,
   SavedChat,
   PromptSubmission,
-  OneNoteAutoSync,
 
   SidebarCollapsedStyle,
   SidebarMode,
@@ -148,7 +149,12 @@ const libraryChatKey = "claudeLibraryChat";
 const chatHistoryKey = "claudeChatHistory";
 const chatHistoryLimit = 50;
 
-export function createAppStore(): AppStore {
+export type AppStoreOptions = {
+  /** Built-in extensions; the enabled ones activate before the library loads. */
+  extensions?: readonly Extension[];
+};
+
+export function createAppStore(options: AppStoreOptions = {}): AppStore {
   const appTitle = appBranch ? `Nox (${appBranch})` : "Nox";
 
   // ------------------------------------------------------------- appearance
@@ -244,13 +250,10 @@ export function createAppStore(): AppStore {
   const [syncing, setSyncing] = createSignal(false);
   const [gitForm, setGitForm] = createSignal<GitSettings | null>(null);
   const [gitStatus, setGitStatus] = createSignal<GitStatus | null>(null);
-  const [oneNoteSyncVersion, setOneNoteSyncVersion] = createSignal(0);
   const [settingsOpen, setSettingsOpen] = createSignal(false);
   const [settingsSection, setSettingsSection] =
     createSignal<SettingsSection>(defaultSettingsSection);
-  const [settingsAutoSync, setSettingsAutoSync] = createSignal<OneNoteAutoSync>(false);
   const [libraryMode, setLibraryMode] = createSignal<LibraryMode>("closed");
-  const [oneNoteExportOpen, setOneNoteExportOpen] = createSignal(false);
   const [pdfExportOpen, setPdfExportOpen] = createSignal(false);
   const [deleteOneNoteTarget, setDeleteOneNoteTarget] =
     createSignal<Note | null>(null);
@@ -423,7 +426,6 @@ export function createAppStore(): AppStore {
     settingsOpen: [settingsOpen, setSettingsOpen],
     settingsSection: [settingsSection, setSettingsSection],
     libraryMode: [libraryMode, setLibraryMode],
-    oneNoteExportOpen: [oneNoteExportOpen, setOneNoteExportOpen],
     pdfExportOpen: [pdfExportOpen, setPdfExportOpen],
     editingTag: [editingTag, setEditingTag],
   } as const;
@@ -489,7 +491,6 @@ export function createAppStore(): AppStore {
     setHistoryTick((tick) => tick + 1);
     if (before !== after) {
       setSettingsOpen(false);
-      setSettingsAutoSync(false);
       onActiveChanged(after);
     }
   }
@@ -575,7 +576,6 @@ export function createAppStore(): AppStore {
 
   function open(id: string | null, element?: string, keep = false) {
     setSettingsOpen(false);
-    setSettingsAutoSync(false);
     focusElement = element ?? null;
     mutateSpace((space) => {
       if (id && spacesNow.essentials.includes(id))
@@ -1372,7 +1372,7 @@ export function createAppStore(): AppStore {
       throw new Error(readableError(error));
     }
     removeNoteLocally(target);
-    setOneNoteSyncVersion((v) => v + 1);
+    bumpOneNoteSync();
     setDeleteOneNoteTarget(null);
     setMessage(
       `Permanently deleted “${target.title}” from ${target.oneNote.sectionName} in OneNote.`,
@@ -1553,7 +1553,7 @@ export function createAppStore(): AppStore {
         }),
       );
       reloadCanvas(noteId, true);
-      setOneNoteSyncVersion((v) => v + 1);
+      bumpOneNoteSync();
       setMessage(`Uploaded “${target.title}” to ${section.sectionName}.`);
     } catch (error) {
       setMessage(readableError(error));
@@ -1600,18 +1600,12 @@ export function createAppStore(): AppStore {
     });
   }
 
-  function openSettings(
-    autoSync: OneNoteAutoSync = false,
-    section?: SettingsSection,
-  ) {
-    setSettingsAutoSync(autoSync);
-    // Without a section, reopen the one last shown; a sync request means OneNote.
+  function openSettings(section?: SettingsSection) {
+    // Without a section, reopen the one last shown.
     if (section) setSettingsSection(section);
-    else if (autoSync) setSettingsSection("onenote");
     setSettingsOpen(true);
   }
   function closeSettings() {
-    setSettingsAutoSync(false);
     setSettingsOpen(false);
     if (libraryMode() === "settings") setLibraryMode("closed");
   }
@@ -2647,20 +2641,15 @@ export function createAppStore(): AppStore {
     closeGitSettings,
     saveGitSettings,
 
-    oneNoteSyncVersion,
-    bumpOneNoteSync: () => setOneNoteSyncVersion((v) => v + 1),
     settingsOpen,
     settingsSection,
     setSettingsSection,
-    settingsAutoSync,
     openSettings,
     closeSettings,
     uploadToOneNote,
     createInOneNote,
     createTagged,
     openInOneNote,
-    oneNoteExportOpen,
-    setOneNoteExportOpen,
     pdfExportOpen,
     setPdfExportOpen,
     exportCanvasToPdf,
@@ -2671,6 +2660,38 @@ export function createAppStore(): AppStore {
   };
 
   commandsMemo = createMemo(() => buildCommands(store));
+
+  // Extensions get a narrow API, not the store.
+  const extensionApp: ExtensionApp = {
+    notes: () => notes(),
+    latestNotes: () => notesNow,
+    activeNote: () => activeNote(),
+    activeScene: () => store.getActiveScene(),
+    commitNotes: (next) => commit(next),
+    reloadCanvas: (noteId, linksOnly) => store.reloadCanvas(noteId, linksOnly),
+    settingsOpen: () => settingsOpen(),
+    closeSettings: () => closeSettings(),
+    updateNote: (id, change) => {
+      let changed = false;
+      const next = notesNow.map((item) => {
+        if (item.id !== id) return item;
+        const updated = change(item);
+        if (updated !== item) changed = true;
+        return updated;
+      });
+      if (changed) commit(next);
+    },
+    addTags: (id, tags) =>
+      extensionApp.updateNote(id, (item) => {
+        const have = new Set((item.tags ?? []).map((tag) => tag.toLowerCase()));
+        const added = tags.filter((tag) => !have.has(tag.toLowerCase()));
+        return added.length ? { ...item, tags: [...(item.tags ?? []), ...added] } : item;
+      }),
+    showMessage: (text) => setMessage(text),
+    openSettings: (section) => openSettings(section),
+  };
+  // Before the library loads, so the extensions' hooks and migrations run first.
+  const uninstallExtensions = installExtensions(options.extensions ?? [], extensionApp);
 
   const handleTool = createToolHandler({
     app: store,
@@ -2764,6 +2785,7 @@ export function createAppStore(): AppStore {
       uninstallShortcuts();
       window.removeEventListener("beforeunload", flushBeforeUnload);
       flushBeforeUnload();
+      uninstallExtensions();
     };
   });
 

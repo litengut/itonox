@@ -61,7 +61,7 @@ export function TagCustomizeDialog() {
                 variant="ghost"
                 onClick={() => {
                   app.setEditingTag(null);
-                  app.openSettings(false, "tags");
+                  app.openSettings("tags");
                 }}
               >
                 All tags…

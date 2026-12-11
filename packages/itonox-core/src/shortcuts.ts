@@ -4,6 +4,7 @@ import {
   getEffectiveKeys,
   SHORTCUT_DEFINITIONS,
 } from "./keybindings";
+import { extensionDialogOpen } from "./extensions";
 import type { AppStore } from "./register";
 
 /**
@@ -20,9 +21,8 @@ export function installShortcuts(app: AppStore): () => void {
     !!(
       app.form() ||
       app.gitForm() ||
-      app.oneNoteExportOpen() ||
       app.pdfExportOpen() ||
-      app.deleteOneNoteTarget() ||
+      extensionDialogOpen() ||
       app.editingTag() ||
       document.querySelector('[role="dialog"][aria-modal="true"]:not(.palette)')
     );

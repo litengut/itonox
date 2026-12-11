@@ -1,5 +1,5 @@
 import {
-  Cloud,
+  Blocks,
   Folder,
   GitBranch,
   MessageSquare,
@@ -8,14 +8,10 @@ import {
   Tags,
 } from "lucide";
 import type { IconNode } from "@itonox/ui/Icon";
-export type SettingsSection =
-  | "appearance"
-  | "sidebar"
-  | "claude"
-  | "onenote"
-  | "git"
-  | "storage"
-  | "tags";
+import { extensionSettingsSections } from "./extensions";
+
+/** A built-in section id, or the id of a section an extension registered. */
+export type SettingsSection = string;
 
 export type SettingsSectionInfo = {
   id: SettingsSection;
@@ -27,8 +23,8 @@ export type SettingsSectionInfo = {
   icon: IconNode;
 };
 
-/** Settings sections, in the order the Library's settings sidebar lists them. */
-export const settingsSections: readonly SettingsSectionInfo[] = [
+/** The app's own settings sections. */
+export const builtinSettingsSections: readonly SettingsSectionInfo[] = [
   {
     id: "appearance",
     label: "Appearance",
@@ -51,13 +47,6 @@ export const settingsSections: readonly SettingsSectionInfo[] = [
     icon: MessageSquare,
   },
   {
-    id: "onenote",
-    label: "OneNote sync",
-    hint: "Notebooks & account",
-    description: "Sign in, pick notebooks and keep them in sync with OneNote.",
-    icon: Cloud,
-  },
-  {
     id: "git",
     label: "Git sync",
     hint: "Remote backup",
@@ -78,10 +67,41 @@ export const settingsSections: readonly SettingsSectionInfo[] = [
     description: "Customize tag colors, icons and names, and hide tags from cards.",
     icon: Tags,
   },
+  {
+    id: "extensions",
+    label: "Extensions",
+    hint: "Built-in features",
+    description: "Turn built-in extensions on or off.",
+    icon: Blocks,
+  },
 ];
+
+/**
+ * Settings sections, in the order the Library's settings sidebar lists them:
+ * the extensions' sections go before the notes folder.
+ */
+export function settingsSections(): readonly SettingsSectionInfo[] {
+  const extra = extensionSettingsSections().map(
+    ({ id, label, hint, description, icon }): SettingsSectionInfo => ({
+      id,
+      label,
+      hint,
+      description,
+      icon,
+    }),
+  );
+  const storage = builtinSettingsSections.findIndex((s) => s.id === "storage");
+  const at = storage < 0 ? builtinSettingsSections.length : storage;
+  return [
+    ...builtinSettingsSections.slice(0, at),
+    ...extra,
+    ...builtinSettingsSections.slice(at),
+  ];
+}
 
 export const defaultSettingsSection: SettingsSection = "appearance";
 
 export function settingsSectionInfo(id: SettingsSection): SettingsSectionInfo {
-  return settingsSections.find((s) => s.id === id) ?? settingsSections[0]!;
+  const sections = settingsSections();
+  return sections.find((s) => s.id === id) ?? sections[0]!;
 }
