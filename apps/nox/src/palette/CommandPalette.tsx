@@ -15,7 +15,7 @@ import { useApp } from "@itonox/core/context";
 import { commandGroups, type LayoutCommand } from "../app/types";
 import { rankSearchItems, searchTerms } from "@itonox/tags/fuzzySearch";
 import { elementText, noteKindLabels, preview, tagSearchName } from "@itonox/notes";
-import { searchNotes } from "../notes";
+import { searchNotes } from "@itonox/tags/noteSearch";
 import {
   defaultTagColor,
   tagColorClass,

@@ -1,7 +1,7 @@
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import { elementSearchText, noteCreationDate, noteSource, noteFingerprint, tagSearchName, type Note } from "@itonox/notes";
-import { indexSearchText, scoreSearchTerm, searchTerms } from "@itonox/tags/fuzzySearch";
-import { isTimeTag, timeTags } from "@itonox/tags/timeTags";
+import { indexSearchText, scoreSearchTerm, searchTerms } from "./fuzzySearch";
+import { isTimeTag, timeTags } from "./timeTags";
 
 function indexNote(note: Note) {
   const body = noteSource(note);

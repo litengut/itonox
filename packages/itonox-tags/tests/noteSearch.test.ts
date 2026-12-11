@@ -1,7 +1,7 @@
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import { expect, test } from "vitest";
 import { indexInput, type Note } from "@itonox/notes";
-import { searchNotes } from "./notes";
+import { searchNotes } from "@itonox/tags/noteSearch";
 
 function note(id: string, fields: Partial<Note> = {}): Note {
   return {

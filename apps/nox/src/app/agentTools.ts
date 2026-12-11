@@ -5,7 +5,7 @@ import { insertInteractiveEmbed } from "@itonox/interactive/renderer/embed";
 import { compileSource, readDiagnostics } from "@itonox/interactive/renderer/runtime";
 import { trustSource } from "@itonox/interactive/renderer/trust";
 import { activityTabId, cleanTitle, elementText, newNote, noteDescription, parseTags, preview, type Note } from "@itonox/notes";
-import { searchNotes } from "../notes";
+import { searchNotes } from "@itonox/tags/noteSearch";
 import { tagHues, tagShades, type Category, type TagColor } from "@itonox/tags/sidebarModel";
 import { normalizeTag } from "@itonox/tags/tagQuery";
 import {

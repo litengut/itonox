@@ -45,7 +45,7 @@ import type { OneNoteOpenTarget } from "@itonox/onenote-sync/links";
 import { uploadNoteToOneNoteSection } from "@itonox/onenote-sync/syncActions";
 import type { OneNoteSectionTarget } from "@itonox/onenote-sync/types";
 import { activityTab, activityTabId, cleanTitle, indexInput, isUntitled, libraryChatId, mergeAITags, needsIndex, newNote, noteKindLabels, parseTags, untitledTitles, type ChatMessage, type Conversation, type Note } from "@itonox/notes";
-import { searchNotes } from "../notes";
+import { searchNotes } from "@itonox/tags/noteSearch";
 import {
   defaultTagColor,
   loadHiddenOverviewTags,

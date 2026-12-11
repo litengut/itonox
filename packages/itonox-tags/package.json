@@ -21,9 +21,11 @@
     "./ui/TagText": "./src/ui/TagText.tsx",
     "./ui/NoteTags": "./src/ui/NoteTags.tsx",
     "./ui/AddTagInput": "./src/ui/AddTagInput.tsx",
-    "./ui/TagCustomizeDialog": "./src/ui/TagCustomizeDialog.tsx"
+    "./ui/TagCustomizeDialog": "./src/ui/TagCustomizeDialog.tsx",
+    "./noteSearch": "./src/noteSearch.ts"
   },
   "dependencies": {
+    "@excalidraw/element": "0.18.0",
     "@itonox/core": "0.1.0",
     "@itonox/notes": "0.1.0",
     "@itonox/onenote-sync": "0.1.0",

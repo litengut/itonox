@@ -1,6 +1,6 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import { type Note } from "@itonox/notes";
-import { searchNotes } from "./notes";
+import { searchNotes } from "@itonox/tags/noteSearch";
 import { sidebarTags } from "@itonox/tags/sidebarModel";
 import { parseTagQuery } from "@itonox/tags/tagQuery";
 import { noteTags } from "@itonox/tags/noteTags";

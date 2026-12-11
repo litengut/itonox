@@ -334,6 +334,7 @@
       "name": "@itonox/tags",
       "version": "0.1.0",
       "dependencies": {
+        "@excalidraw/element": "0.18.0",
         "@itonox/core": "0.1.0",
         "@itonox/notes": "0.1.0",
         "@itonox/onenote-sync": "0.1.0",
