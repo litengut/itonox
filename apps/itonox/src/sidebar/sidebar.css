@@ -1303,7 +1303,10 @@ html[data-resizing] * {
   padding-bottom: 8px;
   overflow-x: hidden;
   overflow-y: auto;
-  overscroll-behavior: contain;
+  /* Contain only vertical overscroll. Containing both axes stopped sideways
+     swipes over the list (tags, note titles) from reaching .viewport, so
+     spaces could only be switched from empty areas. */
+  overscroll-behavior-y: contain;
 }
 .page-scroll > * {
   flex: none;

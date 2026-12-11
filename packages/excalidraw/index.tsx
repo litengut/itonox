@@ -277,7 +277,6 @@ export { getMaximumGroups } from "@excalidraw/element/groups"; //zsviczian
 export { measureText } from "@excalidraw/element/textMeasurements"; //zsviczian
 export { wrapText } from "@excalidraw/element/textWrapping"; //zsviczian
 export { getLineHeight } from "@excalidraw/common"; //zsviczian
-export { setTransparentDarkBackground } from "./renderer/helpers";
 export { getFontString, getFontFamilyString } from "@excalidraw/common"; //zsviczian
 export { getBoundTextMaxWidth } from "@excalidraw/element/textElement"; //zsviczian
 export { mermaidToExcalidraw } from "./components/TTDDialog/MermaidToExcalidrawLib"; //zsviczian

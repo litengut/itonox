@@ -1,7 +1,6 @@
 /** @jsxImportSource react */
 import {
   Excalidraw,
-  setTransparentDarkBackground,
   useMathSubtype,
 } from "@excalidraw/excalidraw";
 import type {
@@ -17,12 +16,8 @@ import type {
 } from "@excalidraw/excalidraw/types";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import "@excalidraw/excalidraw/css/styles.scss";
-import "./canvas-night.css";
 import { canvasViewport, rememberCanvasViewport } from "../app/session";
 import { parseInteractiveEmbedLink } from "../interactive/embed";
-
-// Show the space-tinted background from canvas-night.css behind the dark canvas.
-setTransparentDarkBackground(true);
 
 export type CanvasIslandNote = {
   id: string;
