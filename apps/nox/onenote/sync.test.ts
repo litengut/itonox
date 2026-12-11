@@ -40,7 +40,7 @@ function makeSection(
   };
 }
 
-describe("apps/itonox/onenote/sync", () => {
+describe("apps/nox/onenote/sync", () => {
   it("formats built-in nested tags and preserves user-added tags", () => {
     expect(oneNoteTags("Work Notes", ["Q1"], "My Section")).toEqual([
       "onenote",

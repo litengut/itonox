@@ -1,0 +1,64 @@
+import { resolve } from "node:path";
+
+// The slice of Bun's API used here (`@types/bun` isn't a dependency).
+type BunPlugin = {
+  name: string;
+  setup(build: {
+    onResolve(
+      options: { filter: RegExp },
+      callback: (args: { path: string }) => { path: string; external: boolean },
+    ): void;
+  }): void;
+};
+declare const Bun: {
+  build(options: {
+    entrypoints: string[];
+    target: "node";
+    format: "esm" | "cjs";
+    naming: string;
+    outdir: string;
+    plugins: BunPlugin[];
+  }): Promise<{ success: boolean; logs: unknown[] }>;
+};
+
+const root = resolve(import.meta.dirname, "..");
+
+/**
+ * npm packages stay external (Electron loads them from node_modules), but the
+ * `@itonox/*` workspace packages ship TypeScript sources, so they are bundled
+ * in. `bun build --packages=external` can't tell the two apart.
+ */
+const externalNpmPackages: BunPlugin = {
+  name: "external-npm-packages",
+  setup(build) {
+    build.onResolve({ filter: /^(?!@itonox\/|@\/|\.|\/)/ }, (args) => ({
+      path: args.path,
+      external: true,
+    }));
+  },
+};
+
+const entries = [
+  { entry: "electron/main.ts", format: "esm", output: "main.js" },
+  { entry: "electron/preload.ts", format: "cjs", output: "preload.cjs" },
+] as const;
+
+/** Builds the Electron main and preload scripts into `outdir`. */
+export async function buildDesktop(outdir: string) {
+  for (const { entry, format, output } of entries) {
+    const result = await Bun.build({
+      entrypoints: [resolve(root, entry)],
+      target: "node",
+      format,
+      naming: output,
+      outdir: resolve(root, outdir),
+      plugins: [externalNpmPackages],
+    });
+    if (!result.success) {
+      for (const log of result.logs) console.error(log);
+      throw new Error(`Could not build ${entry}.`);
+    }
+  }
+}
+
+if (import.meta.main) await buildDesktop(process.argv[2] ?? "dist/desktop");

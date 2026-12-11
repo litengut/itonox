@@ -82,7 +82,7 @@ export function ensureElectron(): string {
   }
   throw new Error(
     `Electron ${version} could not be installed (${failure}). Check the network ` +
-      `connection and run \`bun run --cwd apps/itonox install:electron\`.`,
+      `connection and run \`bun run --cwd apps/nox install:electron\`.`,
   );
 }
 

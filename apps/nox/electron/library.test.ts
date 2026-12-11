@@ -5,8 +5,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { commitMessage, createLibrary, moveLibrary } from "./library";
-import { defaultSpaces, loadSpaces } from "./src/app/spaces";
-import type { Note } from "./src/notes";
+import { defaultSpaces, loadSpaces } from "../src/app/spaces";
+import type { Note } from "../src/notes";
 
 const tempDirs: string[] = [];
 

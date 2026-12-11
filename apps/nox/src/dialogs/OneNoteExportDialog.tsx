@@ -1,5 +1,5 @@
 /** @jsxImportSource @solidjs/web */
-import type { ItonoxBridge } from "../../bridge";
+import type { ItonoxBridge } from "../../electron/bridge";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { Input } from "@ui-sdk/solid/input";
 import { createSignal, Show } from "solid-js";

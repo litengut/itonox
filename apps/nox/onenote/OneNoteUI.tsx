@@ -41,7 +41,7 @@ import {
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { useApp } from "../src/app/context";
 import type { AppStore, Appearance, SidebarCollapsedStyle } from "../src/app/types";
-import type { GitLogEntry } from "../bridge";
+import type { GitLogEntry } from "../electron/bridge";
 import type { Note } from "../src/notes";
 import { TagSettings } from "../src/tags/TagSettings";
 import { settingsSectionInfo } from "../src/app/settingsSections";

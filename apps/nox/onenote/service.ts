@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { app, clipboard, safeStorage, shell, type IpcMain } from "electron";
 import { oneNoteOpenUrls, type OneNoteOpenTarget } from "./links";
-import { logger } from "../logger";
+import { logger } from "../electron/logger";
 import { formatError } from "../src/app/logFormat";
 import {
   describeFetchError,

@@ -1,4 +1,4 @@
-import type { ItonoxBridge } from "../../bridge";
+import type { ItonoxBridge } from "../../electron/bridge";
 
 /**
  * The preload bridge, claimed once at startup.

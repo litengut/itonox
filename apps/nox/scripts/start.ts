@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { resolve } from "node:path";
 import { ensureElectron } from "./ensureElectron";
 
 const executable = ensureElectron();
@@ -8,7 +9,7 @@ delete env.ELECTRON_RUN_AS_NODE;
 
 delete env.ITONOX_DEV_URL;
 
-const child = spawn(executable, [import.meta.dirname], {
+const child = spawn(executable, [resolve(import.meta.dirname, "..")], {
   env,
   stdio: "inherit",
 });

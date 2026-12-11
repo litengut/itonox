@@ -1,4 +1,4 @@
-import type { ItonoxBridge } from "../../bridge";
+import type { ItonoxBridge } from "../../electron/bridge";
 import type { PDFExportSettings } from "@itonox/pdf/export";
 import type { OneNoteOpenTarget } from "../../onenote/links";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
@@ -15,7 +15,7 @@ import type { OneNoteSectionTarget } from "../../onenote/types";
 import type { AgentAttachment } from "@itonox/agent";
 import type { PromptEffort, PromptModel } from "../ui/models";
 import type { IconNode } from "../ui/Icon";
-import type { GitRemote, GitSettings, GitStatus, GitTestResult } from "../../bridge";
+import type { GitRemote, GitSettings, GitStatus, GitTestResult } from "../../electron/bridge";
 import type { Space, SpaceCustomTheme, SpacesState } from "./spaces";
 
 export type Appearance = "light" | "dark";

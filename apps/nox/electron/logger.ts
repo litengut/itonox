@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { app, ipcMain, shell, type WebContents } from "electron";
 import log from "electron-log/main";
-import { LOG_MESSAGE_LIMIT, type LogLevel } from "./src/app/logFormat";
+import { LOG_MESSAGE_LIMIT, type LogLevel } from "../src/app/logFormat";
 
 /**
  * App-wide logging, built on electron-log.

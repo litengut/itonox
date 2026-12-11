@@ -14,13 +14,13 @@ import type {
   Preferences,
   TagsConfig,
 } from "./bridge";
-import type { SpacesState } from "./src/app/spaces";
+import type { SpacesState } from "../src/app/spaces";
 import {
   interactivePermissions,
   noteDateKey,
   type InteractiveMeta,
   type Note,
-} from "./src/notes";
+} from "../src/notes";
 
 const exec = promisify(execFile);
 const filename = (id: string) => encodeURIComponent(assertNoteId(id)) + ".json";

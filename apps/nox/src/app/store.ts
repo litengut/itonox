@@ -34,7 +34,7 @@ import type {
 import { createEffect, createMemo, createSignal, onSettled } from "solid-js";
 import type { Accessor } from "solid-js";
 import type { ToolCall } from "@itonox/agent/tools";
-import type { GitRemote, GitSettings, GitStatus } from "../../bridge";
+import type { GitRemote, GitSettings, GitStatus } from "../../electron/bridge";
 import { appBranch } from "../branch";
 import {
   ensureOneNoteTag,

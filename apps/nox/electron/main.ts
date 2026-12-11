@@ -20,7 +20,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { publishDrawing } from "./onenote";
-import { registerOneNoteIpc } from "./onenote/service";
+import { registerOneNoteIpc } from "../onenote/service";
 import { exportHtmlToPdf } from "./pdfExport";
 import { loadWindowState, trackWindowState } from "./windowState";
 import { initLogging, logger, registerLogIpc } from "./logger";

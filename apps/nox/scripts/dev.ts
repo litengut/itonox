@@ -1,10 +1,11 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { createServer as createNetServer } from "node:net";
-import { relative } from "node:path";
+import { relative, resolve } from "node:path";
 import { createServer } from "vite";
+import { buildDesktop } from "./buildDesktop";
 import { ensureElectron } from "./ensureElectron";
 
-const root = import.meta.dirname;
+const root = resolve(import.meta.dirname, "..");
 const executable = ensureElectron();
 const desktop = "dist/dev-desktop";
 const host = "127.0.0.1";
@@ -52,24 +53,7 @@ async function stop() {
 
 async function rebuild() {
   if (stopping) return;
-  for (const [entry, format, output] of [
-    ["main.ts", "esm", "main.js"],
-    ["preload.ts", "cjs", "preload.cjs"],
-  ]) {
-    const build = spawn(
-      process.execPath,
-      [
-        "build",
-        entry,
-        "--target=node",
-        "--packages=external",
-        `--format=${format}`,
-        `--outfile=${desktop}/${output}`,
-      ],
-      { cwd: root, stdio: "inherit" },
-    );
-    if (await completion(build)) throw new Error(`Could not build ${entry}.`);
-  }
+  await buildDesktop(desktop);
 
   if (stopping) return;
   if (electron) {
@@ -126,7 +110,8 @@ try {
       path === "src/notes.ts" ||
       path === "onenote/service.ts" ||
       path === "onenote/types.ts" ||
-      (/^[^/]+\.ts$/.test(path) && !/^(dev|start|vite\.config|vite\.dev|vite\.excalidraw)\.ts$/.test(path))
+      /^electron\/.+\.ts$/.test(path) ||
+      /^\.\.\/\.\.\/packages\/itonox-(agent|interactive)\/src\/.+\.ts$/.test(path)
     ) {
       scheduleBuild();
     }

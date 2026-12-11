@@ -5,7 +5,7 @@
     "moduleResolution": "bundler",
     "types": ["node", "vite/client"],
     "paths": {
-      "@/*": ["./apps/itonox/src/*"],
+      "@/*": ["./apps/nox/src/*"],
       "@excalidraw/common": ["./packages/common/src/index.ts"],
       "@excalidraw/common/*": ["./packages/common/src/*"],
       "@excalidraw/excalidraw": ["./packages/excalidraw/index.tsx"],
@@ -29,5 +29,5 @@
       "browser-fs-access": ["./node_modules/browser-fs-access/index.d.ts"]
     }
   },
-  "include": ["src", "onenote", "../../packages/excalidraw/global.d.ts", "../../packages/excalidraw/css.d.ts", "*.ts"]
+  "include": ["src", "onenote", "electron", "scripts", "vite", "../../packages/excalidraw/global.d.ts", "../../packages/excalidraw/css.d.ts", "*.ts"]
 }

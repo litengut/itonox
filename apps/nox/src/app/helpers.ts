@@ -1,4 +1,4 @@
-import type { AgentEvent } from "../../bridge";
+import type { AgentEvent } from "../../electron/bridge";
 import type { Note } from "../notes";
 import {
   defaultTagColor,

@@ -3,8 +3,8 @@ import { resolve } from "node:path";
 import { defineConfig } from "vite";
 import tailwindcss from "@tailwindcss/postcss";
 import solid from "@solidjs/vite-plugin";
-import { devServer } from "./vite.dev";
-import { excalidraw } from "./vite.excalidraw";
+import { devServer } from "./vite/dev";
+import { excalidraw } from "./vite/excalidraw";
 
 const packages = resolve(import.meta.dirname, "../../packages");
 /** The checked-out branch, or the short commit when HEAD is detached. */
@@ -34,7 +34,7 @@ export default defineConfig({
     // that libraries such as @ui-sdk/solid ship under the "solid" condition.
     solid({
       include: [
-        /\/apps\/itonox\/(src|onenote)\/.*\.tsx$/,
+        /\/apps\/nox\/(src|onenote)\/.*\.tsx$/,
         /\/node_modules\/.*\.jsx$/,
       ],
       exclude: /\.react\.tsx$/,

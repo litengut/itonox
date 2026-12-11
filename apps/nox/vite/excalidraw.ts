@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 import react from "@vitejs/plugin-react";
 import type { Plugin, PluginOption } from "vite";
 
-const packages = resolve(import.meta.dirname, "../../packages");
+const packages = resolve(import.meta.dirname, "../../../packages");
 
 /**
  * Everything the React side needs. Excalidraw is compiled from the workspace
