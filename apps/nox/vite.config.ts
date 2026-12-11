@@ -66,6 +66,30 @@ export default defineConfig({
         replacement: resolve(packages, "itonox-interactive/src") + "/$1",
       },
       {
+        find: /^@itonox\/notes$/,
+        replacement: resolve(packages, "itonox-notes/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/notes\/(.+)$/,
+        replacement: resolve(packages, "itonox-notes/src") + "/$1",
+      },
+      {
+        find: /^@itonox\/library$/,
+        replacement: resolve(packages, "itonox-library/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/library\/(.+)$/,
+        replacement: resolve(packages, "itonox-library/src") + "/$1",
+      },
+      {
+        find: /^@itonox\/canvas$/,
+        replacement: resolve(packages, "itonox-canvas/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/canvas\/(.+)$/,
+        replacement: resolve(packages, "itonox-canvas/src") + "/$1",
+      },
+      {
         find: /^@itonox\/tags$/,
         replacement: resolve(packages, "itonox-tags/src/index.ts"),
       },

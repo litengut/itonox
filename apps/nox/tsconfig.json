@@ -24,6 +24,12 @@
       "@itonox/agent/*": ["./packages/itonox-agent/src/*"],
       "@itonox/interactive": ["./packages/itonox-interactive/src/index.ts"],
       "@itonox/interactive/*": ["./packages/itonox-interactive/src/*"],
+      "@itonox/notes": ["./packages/itonox-notes/src/index.ts"],
+      "@itonox/notes/*": ["./packages/itonox-notes/src/*"],
+      "@itonox/library": ["./packages/itonox-library/src/index.ts"],
+      "@itonox/library/*": ["./packages/itonox-library/src/*"],
+      "@itonox/canvas": ["./packages/itonox-canvas/src/index.ts"],
+      "@itonox/canvas/*": ["./packages/itonox-canvas/src/*"],
       "@itonox/tags": ["./packages/itonox-tags/src/index.ts"],
       "@itonox/tags/*": ["./packages/itonox-tags/src/*"],
       "browser-fs-access": ["./node_modules/browser-fs-access/index.d.ts"]
