@@ -1,0 +1,28 @@
+{
+  "name": "@itonox/canvas",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts",
+    "./Canvas": "./Canvas.tsx",
+    "./CanvasIsland.react": "./CanvasIsland.react.tsx",
+    "./DrawingPreview": "./DrawingPreview.tsx",
+    "./previewCache": "./previewCache.ts"
+  },
+  "dependencies": {
+    "@excalidraw/common": "0.18.0",
+    "@excalidraw/element": "0.18.0",
+    "@excalidraw/excalidraw": "0.18.0-79",
+    "@itonox/core": "0.1.0",
+    "@itonox/interactive": "0.1.0",
+    "@itonox/notes": "0.1.0",
+    "@itonox/tags": "0.1.0",
+    "@itonox/ui": "0.1.0",
+    "@solidjs/web": "2.0.5",
+    "react": "19.0.0",
+    "react-dom": "19.0.0",
+    "solid-js": "2.0.5",
+    "lucide": "0.554.0"
+  }
+}

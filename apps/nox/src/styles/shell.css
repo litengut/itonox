@@ -1,0 +1,428 @@
+/*
+ * The app shell: the window grid, the floating content cards, the status pill
+ * and the drag regions. The sidebar itself lives in packages/itonox-sidebar/src/ui/sidebar.css.
+ */
+
+.shell {
+  /* One motion for every sidebar change: expand/collapse, the rail, compact
+     mode and the hidden sidebar. Zen's ease-out, 280ms. */
+  --sidebar-motion: 280ms var(--ease-out);
+  --content-base-x: var(--sidebar-w, 248px);
+  --library-compact-w: max(var(--sidebar-w, 248px), 356px);
+  --library-wide-w: clamp(560px, 54vw, 840px);
+  --library-target-w: var(--library-wide-w);
+  color: var(--fg);
+  /* The window is the sidebar column plus the content area. */
+}
+.shell[data-mode="compact"] {
+  --content-base-x: 0px;
+}
+.shell[data-library-size="compact"] {
+  --library-target-w: var(--library-compact-w);
+}
+.shell[data-library-size="wide"] {
+  --library-target-w: var(--library-wide-w);
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell {
+    --sidebar-motion: 0ms;
+  }
+}
+
+.workbench {
+  display: grid;
+  grid-template-columns: var(--sidebar-w, 248px) minmax(0, 1fr);
+  height: 100%;
+  transition: grid-template-columns var(--sidebar-motion);
+}
+.shell[data-mode="compact"] .workbench {
+  grid-template-columns: 0px minmax(0, 1fr);
+}
+/* Slide the full-size content card smoothly to the right on the GPU (zero
+   grid-template-columns layout thrash or Excalidraw reflow!). */
+.shell[data-library="compact"] .content {
+  transform: translate3d(
+    calc(var(--library-compact-w) - var(--content-base-x)),
+    0,
+    0
+  );
+}
+.shell[data-library="wide"] .content {
+  transform: translate3d(
+    calc(var(--library-wide-w) - var(--content-base-x)),
+    0,
+    0
+  );
+}
+.shell[data-library="settings"] .content {
+  transform: translate3d(
+    calc(var(--library-compact-w) - var(--content-base-x)),
+    0,
+    0
+  );
+}
+.shell[data-library="settings"] .content-card > .ox-settings {
+  padding-right: calc(var(--library-compact-w) - var(--content-base-x));
+  box-sizing: border-box;
+}
+/* 1:1 trackpad finger tracking between Space 1 and the Library: Sidebar.tsx
+   writes inline transform/opacity on exactly these three layers each frame;
+   here we only switch their easing off so they follow the fingers. */
+.shell[data-library-swiping] .content,
+.shell[data-library-swiping] .sidebar,
+.shell[data-library-swiping] .library-drawer {
+  transition: none;
+}
+.shell[data-library="compact"] .content-card,
+.shell[data-library="wide"] .content-card {
+  cursor: pointer;
+}
+.shell[data-library="compact"] .content-card > *,
+.shell[data-library="wide"] .content-card > * {
+  pointer-events: none;
+}
+html[data-resizing] .workbench {
+  transition: none;
+}
+.sidebar-slot {
+  min-width: 0;
+}
+
+.content {
+  position: relative;
+  z-index: 25;
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--gap) var(--gap) var(--gap) 0;
+  box-sizing: border-box;
+  transform: translate3d(0, 0, 0);
+  will-change: transform;
+  contain: layout style;
+  transition:
+    padding var(--sidebar-motion),
+    transform 360ms var(--ease-out);
+}
+.shell[data-mode="compact"] .content {
+  padding: var(--gap);
+}
+.shell[data-mode="compact"][data-library] .content {
+  padding-left: 0;
+}
+
+.content-card {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.content-card > :where(:not(.status-pill)) {
+  min-height: 0;
+}
+.overview-host {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  background: var(--surface);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 0;
+  contain: strict;
+  transform: translateZ(0);
+  will-change: opacity;
+  transition: opacity 260ms var(--ease-out);
+}
+.overview-host[data-active] {
+  opacity: 1;
+  pointer-events: auto;
+  z-index: 2;
+}
+.canvas-view-host {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  background: var(--surface);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 0;
+  contain: strict;
+  transform: translateZ(0);
+  will-change: opacity;
+  transition: opacity 260ms var(--ease-out);
+}
+.canvas-view-host[data-active] {
+  opacity: 1;
+  pointer-events: auto;
+  z-index: 2;
+}
+.markdown-view-host {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  background: var(--surface);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 0;
+  contain: strict;
+  transform: translateZ(0);
+  will-change: opacity;
+  transition: opacity 260ms var(--ease-out);
+}
+.markdown-view-host[data-active] {
+  opacity: 1;
+  pointer-events: auto;
+  z-index: 2;
+}
+.interactive-view-host {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  background: var(--surface);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 0;
+  contain: strict;
+  transform: translateZ(0);
+  will-change: opacity;
+  transition: opacity 260ms var(--ease-out);
+}
+.interactive-view-host[data-active] {
+  opacity: 1;
+  pointer-events: auto;
+  z-index: 2;
+}
+.markdown-pool {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  contain: strict;
+}
+.markdown-slot {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 0;
+  contain: strict;
+  transform: translateZ(0);
+  will-change: opacity;
+  transition: opacity 260ms var(--ease-out);
+}
+.markdown-slot[data-active] {
+  opacity: 1;
+  pointer-events: auto;
+  z-index: 1;
+}
+.content-card > .ox-settings,
+.content-card > .ai-page {
+  position: relative;
+  z-index: 3;
+  animation: view-fade-in 260ms var(--ease-out);
+}
+@keyframes view-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Claude, as a second floating card (Zen's split view). */
+.claude-slot {
+  display: flex;
+  flex: none;
+  width: var(--claude-slot-w, 0px);
+  min-height: 0;
+  overflow: hidden;
+  transition: width var(--sidebar-motion);
+}
+.claude-slot:not([data-open]):not([data-pulling]) {
+  pointer-events: none;
+}
+html[data-resizing] .claude-slot,
+.claude-slot[data-pulling] {
+  transition: none;
+}
+.split-handle {
+  position: relative;
+  flex: none;
+  width: var(--gap);
+  cursor: col-resize;
+  outline: none;
+}
+.split-handle::after {
+  content: "";
+  position: absolute;
+  top: 24px;
+  bottom: 24px;
+  left: 50%;
+  width: 3px;
+  margin-left: -1.5px;
+  border-radius: 3px;
+  background: var(--accent);
+  opacity: 0;
+  transition: opacity 140ms;
+}
+.split-handle:hover::after,
+.split-handle:focus-visible::after,
+html[data-resizing] .split-handle::after {
+  opacity: 0.5;
+}
+.claude-card {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: var(--claude-inner-w, 380px);
+  min-height: 0;
+  transform-origin: right center;
+  opacity: 0;
+  transform: translate3d(18px, 0, 0) scale(0.96);
+  will-change: transform, opacity;
+  transition:
+    transform var(--sidebar-motion),
+    opacity 220ms var(--ease-out);
+}
+.claude-slot[data-open] .claude-card,
+.claude-slot[data-pulling] .claude-card {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+.claude-slot[data-pulling] .claude-card {
+  transition: none;
+}
+
+/* Window drag region over the gap above the cards. */
+.drag-strip {
+  position: fixed;
+  z-index: 1;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: var(--gap);
+  -webkit-app-region: drag;
+  pointer-events: none;
+}
+
+/* Floating status pill (message, saving, indexing). */
+.status-pill {
+  position: absolute;
+  z-index: 5;
+  bottom: 12px;
+  left: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(420px, calc(100% - 24px));
+  height: 30px;
+  padding: 0 6px 0 12px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 999px;
+  background: var(--popover);
+  color: var(--popover-fg);
+  box-shadow: var(--popover-shadow);
+  backdrop-filter: blur(20px) saturate(1.5);
+  -webkit-backdrop-filter: blur(20px) saturate(1.5);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  animation: pill-in 220ms var(--ease-spring);
+}
+button.status-pill {
+  padding-right: 12px;
+  cursor: default;
+}
+button.status-pill:hover {
+  filter: brightness(0.97);
+}
+.status-pill-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.status-pill[data-tone="error"] {
+  color: var(--danger);
+}
+@keyframes pill-in {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+    scale: 0.96;
+  }
+}
+
+/* ---------------------------------------------------------- scroll rail */
+
+/* The scrollbar of the view in the content card (ScrollRail in App.tsx;
+   `top`, `height` and the gap come inline). It runs on the same line as the
+   Claude grip (centred 9px in from the edge) but stays unlike it: a thin,
+   faint bar that breaks where it passes the grip. */
+.scroll-rail {
+  position: absolute;
+  top: 0;
+  right: 3px;
+  z-index: 5;
+  display: flex;
+  justify-content: center;
+  width: 12px;
+  height: 0;
+  opacity: 0;
+  pointer-events: none;
+  touch-action: none;
+  transition: opacity 200ms ease-out;
+}
+.scroll-rail[data-shown] {
+  opacity: 1;
+  pointer-events: auto;
+}
+.scroll-rail[data-morphing] {
+  transition:
+    opacity 200ms ease-out,
+    top 300ms var(--ease-out),
+    height 300ms var(--ease-out);
+}
+.scroll-rail-bar {
+  width: 3px;
+  height: 100%;
+  border-radius: 999px;
+  background: color-mix(in oklch, var(--surface-fg) 16%, transparent);
+  mask-image: linear-gradient(
+    to bottom,
+    #000 var(--gap-top, -1px),
+    transparent var(--gap-top, -1px),
+    transparent var(--gap-bottom, -1px),
+    #000 var(--gap-bottom, -1px)
+  );
+  transition:
+    background-color 150ms ease-out,
+    width 150ms ease-out;
+}
+.scroll-rail[data-moving] .scroll-rail-bar {
+  background: color-mix(in oklch, var(--surface-fg) 30%, transparent);
+}
+.scroll-rail:hover .scroll-rail-bar,
+.scroll-rail:active .scroll-rail-bar {
+  width: 4px;
+  background: color-mix(in oklch, var(--surface-fg) 42%, transparent);
+}
+
+/* Views whose scrollbar is the rail above hide their own. */
+.content-card .rail-scroll {
+  scrollbar-width: none;
+}

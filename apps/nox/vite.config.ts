@@ -1,0 +1,172 @@
+import { execFileSync } from "node:child_process";
+import { resolve } from "node:path";
+import { defineConfig } from "vite";
+import tailwindcss from "@tailwindcss/postcss";
+import solid from "@solidjs/vite-plugin";
+import { devServer } from "./vite/dev";
+import { excalidraw } from "./vite/excalidraw";
+
+const packages = resolve(import.meta.dirname, "../../packages");
+/** The checked-out branch, or the short commit when HEAD is detached. */
+function gitBranch() {
+  const git = (...args: string[]) =>
+    execFileSync("git", args, {
+      cwd: import.meta.dirname,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  try {
+    const branch = git("rev-parse", "--abbrev-ref", "HEAD");
+    return branch === "HEAD" ? git("rev-parse", "--short", "HEAD") : branch;
+  } catch {
+    return "";
+  }
+}
+
+export default defineConfig({
+  base: "./",
+  define: {
+    "import.meta.env.VITE_ITONOX_BRANCH": JSON.stringify(gitBranch()),
+  },
+  plugins: [
+    // The shell is Solid 2; Excalidraw stays React, mounted as an island
+    // from `*.react.tsx` files. Solid also compiles the uncompiled `.jsx`
+    // that libraries such as @ui-sdk/solid ship under the "solid" condition.
+    solid({
+      include: [
+        /\/apps\/nox\/src\/.*\.tsx$/,
+        /\/packages\/itonox-[^/]+\/(?!node_modules\/).*\.tsx$/,
+        /\/node_modules\/.*\.jsx$/,
+      ],
+      exclude: /\.react\.tsx$/,
+    }),
+    excalidraw(),
+    ...devServer(),
+  ],
+  resolve: {
+    alias: [
+      { find: "@", replacement: resolve(import.meta.dirname, "src") },
+      {
+        find: /^@itonox\/onenote-sync$/,
+        replacement: resolve(packages, "itonox-onenote-sync/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/onenote-sync\/(.+)$/,
+        replacement: resolve(packages, "itonox-onenote-sync/src") + "/$1",
+      },
+      {
+        find: "@itonox/onenote",
+        replacement: resolve(packages, "itonox-onenote/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/agent$/,
+        replacement: resolve(packages, "itonox-agent/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/agent\/(.+)$/,
+        replacement: resolve(packages, "itonox-agent/src") + "/$1",
+      },
+      {
+        find: /^@itonox\/interactive$/,
+        replacement: resolve(packages, "itonox-interactive/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/interactive\/(.+)$/,
+        replacement: resolve(packages, "itonox-interactive/src") + "/$1",
+      },
+      {
+        find: /^@itonox\/notes$/,
+        replacement: resolve(packages, "itonox-notes/index.ts"),
+      },
+      {
+        find: /^@itonox\/notes\/(.+)$/,
+        replacement: resolve(packages, "itonox-notes") + "/$1",
+      },
+      {
+        find: /^@itonox\/library$/,
+        replacement: resolve(packages, "itonox-library/index.ts"),
+      },
+      {
+        find: /^@itonox\/library\/(.+)$/,
+        replacement: resolve(packages, "itonox-library") + "/$1",
+      },
+      {
+        find: /^@itonox\/canvas$/,
+        replacement: resolve(packages, "itonox-canvas/index.ts"),
+      },
+      {
+        find: /^@itonox\/canvas\/(.+)$/,
+        replacement: resolve(packages, "itonox-canvas") + "/$1",
+      },
+      {
+        find: /^@itonox\/core$/,
+        replacement: resolve(packages, "itonox-core/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/core\/(.+)$/,
+        replacement: resolve(packages, "itonox-core/src") + "/$1",
+      },
+      {
+        find: /^@itonox\/ui$/,
+        replacement: resolve(packages, "itonox-ui/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/ui\/(.+)$/,
+        replacement: resolve(packages, "itonox-ui/src") + "/$1",
+      },
+      {
+        find: /^@itonox\/sidebar$/,
+        replacement: resolve(packages, "itonox-sidebar/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/sidebar\/(.+)$/,
+        replacement: resolve(packages, "itonox-sidebar/src") + "/$1",
+      },
+      {
+        find: /^@itonox\/store$/,
+        replacement: resolve(packages, "itonox-store/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/store\/(.+)$/,
+        replacement: resolve(packages, "itonox-store/src") + "/$1",
+      },
+      {
+        find: /^@itonox\/workspace$/,
+        replacement: resolve(packages, "itonox-workspace/index.ts"),
+      },
+      {
+        find: /^@itonox\/workspace\/(.+)$/,
+        replacement: resolve(packages, "itonox-workspace") + "/$1",
+      },
+      {
+        find: /^@itonox\/pdf$/,
+        replacement: resolve(packages, "itonox-pdf/index.ts"),
+      },
+      {
+        find: /^@itonox\/pdf\/(.+)$/,
+        replacement: resolve(packages, "itonox-pdf") + "/$1",
+      },
+      {
+        find: /^@itonox\/tags$/,
+        replacement: resolve(packages, "itonox-tags/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/tags\/(.+)$/,
+        replacement: resolve(packages, "itonox-tags/src") + "/$1",
+      },
+    ],
+    dedupe: ["solid-js", "@solidjs/web"],
+  },
+  optimizeDeps: { exclude: ["@ui-sdk/core", "@ui-sdk/solid"] },
+  css: { postcss: { plugins: [tailwindcss()] } },
+  build: {
+    target: "chrome130",
+    outDir: "dist/renderer",
+    rolldownOptions: {
+      input: {
+        main: resolve(import.meta.dirname, "index.html"),
+        sandbox: resolve(import.meta.dirname, "sandbox.html"),
+      },
+    },
+  },
+});
