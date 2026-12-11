@@ -30,6 +30,8 @@
       "@itonox/library/*": ["./packages/itonox-library/src/*"],
       "@itonox/canvas": ["./packages/itonox-canvas/src/index.ts"],
       "@itonox/canvas/*": ["./packages/itonox-canvas/src/*"],
+      "@itonox/onenote-sync": ["./packages/itonox-onenote-sync/src/index.ts"],
+      "@itonox/onenote-sync/*": ["./packages/itonox-onenote-sync/src/*"],
       "@itonox/tags": ["./packages/itonox-tags/src/index.ts"],
       "@itonox/tags/*": ["./packages/itonox-tags/src/*"],
       "browser-fs-access": ["./node_modules/browser-fs-access/index.d.ts"]

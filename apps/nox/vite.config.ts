@@ -46,6 +46,14 @@ export default defineConfig({
     alias: [
       { find: "@", replacement: resolve(import.meta.dirname, "src") },
       {
+        find: /^@itonox\/onenote-sync$/,
+        replacement: resolve(packages, "itonox-onenote-sync/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/onenote-sync\/(.+)$/,
+        replacement: resolve(packages, "itonox-onenote-sync/src") + "/$1",
+      },
+      {
         find: "@itonox/onenote",
         replacement: resolve(packages, "itonox-onenote/src/index.ts"),
       },

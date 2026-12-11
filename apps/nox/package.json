@@ -23,6 +23,7 @@
     "@itonox/library": "0.1.0",
     "@itonox/notes": "0.1.0",
     "@itonox/onenote": "0.1.0",
+    "@itonox/onenote-sync": "0.1.0",
     "@itonox/pdf": "0.1.0",
     "@itonox/tags": "0.1.0",
     "@modelcontextprotocol/sdk": "^1.27.1",

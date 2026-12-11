@@ -102,6 +102,14 @@ export default defineConfig({
         replacement: path.resolve(__dirname, "./packages/itonox-canvas/src") + "/$1",
       },
       {
+        find: /^@itonox\/onenote-sync$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-onenote-sync/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/onenote-sync\/(.+)$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-onenote-sync/src") + "/$1",
+      },
+      {
         find: /^@itonox\/tags$/,
         replacement: path.resolve(__dirname, "./packages/itonox-tags/src/index.ts"),
       },
