@@ -411,16 +411,13 @@ export function OneNoteSyncFooter() {
     });
     return count;
   });
-  const hasUnsynced = () => {
-    const link = activeOneNote();
-    const note = app.activeNote();
-    return (
-      !!link &&
-      !!note &&
-      (unsyncedCount() > 0 ||
-        (!!link.lastSyncedAt && note.updated > link.lastSyncedAt + 1000))
-    );
-  };
+  /**
+   * Unsynced means sync has something to upload: the same diff that sync
+   * pushes. Not `note.updated` after `lastSyncedAt`: tags, titles, AI tagging
+   * and edits sync can't upload bump that too, and since a sync that uploads
+   * nothing leaves `lastSyncedAt` alone, the note stayed "Unsynced" for good.
+   */
+  const hasUnsynced = () => !!activeOneNote() && unsyncedCount() > 0;
   /**
    * Which sync the footer reports: OneNote for notes linked to a OneNote page,
    * Git for every other note. With no note open, OneNote when it's connected

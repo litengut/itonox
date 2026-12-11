@@ -38,8 +38,15 @@ type CacheData = {
   notebooks: OneNoteNotebook[];
   selectedNotebookIds: string[];
   sectionETags: Record<string, string>;
+  /**
+   * Bumped when stored eTags can no longer be trusted. Version 2: uploads
+   * stopped recording eTags, which hid OneNote edits from the next pull.
+   */
+  eTagsVersion?: number;
   lastSyncedAt?: number;
 };
+
+const ETAGS_VERSION = 2;
 
 type AuthStore = {
   read?: AuthSession;
@@ -51,6 +58,7 @@ const EMPTY_CACHE: CacheData = {
   notebooks: [],
   selectedNotebookIds: [],
   sectionETags: {},
+  eTagsVersion: ETAGS_VERSION,
 };
 
 async function readJson<T>(file: string): Promise<T | null> {
@@ -92,10 +100,16 @@ export function createOneNoteService(userData: string) {
       selectedNotebookIds: Array.isArray(raw?.selectedNotebookIds)
         ? raw.selectedNotebookIds
         : [],
+      // eTags from an older version may mark sections as pulled when they
+      // hold OneNote edits that were never imported: drop them once, so the
+      // next sync downloads every section again.
       sectionETags:
-        raw?.sectionETags && typeof raw.sectionETags === "object"
+        raw?.eTagsVersion === ETAGS_VERSION &&
+        raw.sectionETags &&
+        typeof raw.sectionETags === "object"
           ? raw.sectionETags
           : {},
+      eTagsVersion: ETAGS_VERSION,
       lastSyncedAt:
         typeof raw?.lastSyncedAt === "number" ? raw.lastSyncedAt : undefined,
     };
@@ -417,14 +431,11 @@ export function createOneNoteService(userData: string) {
       { siteUrl: req.siteUrl, folder, name },
       staged,
     );
+    // Like pushSection, leave the section's eTag unrecorded: the section was
+    // just downloaded fresh, so the upload carries any OneNote edits made since
+    // the last pull, and recording its eTag would make the next pull skip them.
     const current = await loadCache();
-    await saveCache({
-      ...current,
-      sectionETags: result.eTag
-        ? { ...current.sectionETags, [req.sectionPath]: result.eTag }
-        : current.sectionETags,
-      lastSyncedAt: Date.now(),
-    });
+    await saveCache({ ...current, lastSyncedAt: Date.now() });
     const parsedAfter = readSection(
       staged.buffer.slice(
         staged.byteOffset,
@@ -464,14 +475,11 @@ export function createOneNoteService(userData: string) {
       { siteUrl: req.siteUrl, folder, name },
       staged,
     );
+    // Like pushSection, leave the section's eTag unrecorded: the section was
+    // just downloaded fresh, so the upload carries any OneNote edits made since
+    // the last pull, and recording its eTag would make the next pull skip them.
     const current = await loadCache();
-    await saveCache({
-      ...current,
-      sectionETags: result.eTag
-        ? { ...current.sectionETags, [req.sectionPath]: result.eTag }
-        : current.sectionETags,
-      lastSyncedAt: Date.now(),
-    });
+    await saveCache({ ...current, lastSyncedAt: Date.now() });
     return {
       path: result.path,
       name,
