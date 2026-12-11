@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { diffSceneForOneNote } from "@itonox/ext-onenote-format";
+import { diffSceneForOneNote } from "../src/format";
 import { newNote, type Note } from "@itonox/notes";
 import {
   ensureOneNoteTag,
@@ -19,7 +19,7 @@ const fixtureBytes = new Uint8Array(
   fs.readFileSync(
     path.resolve(
       __dirname,
-      "../../onenote-format/tests/fixtures/fsshttpb.one",
+      "./fixtures/fsshttpb.one",
     ),
   ),
 );

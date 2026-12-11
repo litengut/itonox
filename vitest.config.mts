@@ -14,18 +14,6 @@ export default defineConfig({
         replacement: path.resolve(__dirname, "./extensions/onenote/src") + "/$1",
       },
       {
-        find: /^@itonox\/ext-onenote-format$/,
-        replacement: path.resolve(__dirname, "./extensions/onenote-format/src/index.ts"),
-      },
-      {
-        find: /^@itonox\/ext-onenote-format\/writer$/,
-        replacement: path.resolve(__dirname, "./extensions/onenote-format/src/writer/index.ts"),
-      },
-      {
-        find: /^@itonox\/ext-onenote-format\/(.+)$/,
-        replacement: path.resolve(__dirname, "./extensions/onenote-format/src") + "/$1",
-      },
-      {
         find: /^@excalidraw\/common$/,
         replacement: path.resolve(__dirname, "./packages/common/src/index.ts"),
       },

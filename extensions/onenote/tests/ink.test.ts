@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { ExcalidrawFreeDrawElement } from "@excalidraw/element/types";
 import { getFreeDrawSvgPath } from "../../../packages/element/src/freedrawPath";
-import { pageToCanvas } from "../src/canvas";
-import type { NativeObject, Revision, Store } from "../src/parser/binary";
-import { projectSection } from "../src/parser/projection";
+import { pageToCanvas } from "../src/format/canvas";
+import type { NativeObject, Revision, Store } from "../src/format/parser/binary";
+import { projectSection } from "../src/format/parser/projection";
 
 const HIMETRIC_PER_PX = 2540 / 96;
 

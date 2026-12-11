@@ -1,6 +1,6 @@
 /** @jsxImportSource @solidjs/web */
 import { itonox } from "@itonox/core/bridge";
-import { diffSceneForOneNote } from "@itonox/ext-onenote-format";
+import { diffSceneForOneNote } from "../format";
 import { Checkbox, CheckboxIndicator } from "@ui-sdk/solid/checkbox";
 import {
   Collapsible,

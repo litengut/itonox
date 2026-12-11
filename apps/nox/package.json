@@ -8,7 +8,7 @@
   "scripts": {
     "install:electron": "bun scripts/ensureElectron.ts --strict",
     "dev": "bun scripts/dev.ts",
-    "build": "bun run --cwd ../../extensions/onenote-format build:writer && vite build && bun scripts/buildDesktop.ts",
+    "build": "bun run --cwd ../../extensions/onenote build:writer && vite build && bun scripts/buildDesktop.ts",
     "start": "bun scripts/start.ts",
     "typecheck": "tsc -p tsconfig.json"
   },
@@ -21,7 +21,6 @@
     "@itonox/canvas": "0.1.0",
     "@itonox/core": "0.1.0",
     "@itonox/ext-onenote": "0.1.0",
-    "@itonox/ext-onenote-format": "0.1.0",
     "@itonox/interactive": "0.1.0",
     "@itonox/library": "0.1.0",
     "@itonox/notes": "0.1.0",

@@ -9,16 +9,16 @@ import {
   SharePointAuth,
   SharePointClient,
   type AuthSession,
-} from "@itonox/ext-onenote-format/sharepoint";
+} from "../format/sharepoint";
 import {
   pageFingerprint,
   readSection,
-} from "@itonox/ext-onenote-format/read-section";
+} from "../format/read-section";
 import {
   createPageWithOfficeImo,
   deletePageWithOfficeImo,
   mutatePageWithOfficeImo,
-} from "@itonox/ext-onenote-format/writer";
+} from "../format/writer";
 import type {
   OneNoteConfig,
   OneNoteCreatePageRequest,

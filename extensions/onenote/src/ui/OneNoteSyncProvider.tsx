@@ -1,7 +1,7 @@
 /** @jsxImportSource @solidjs/web */
 import { itonox } from "@itonox/core/bridge";
 import type { ExtensionApp, SyncProvider, SyncStatus } from "@itonox/core/extensions";
-import { diffSceneForOneNote } from "@itonox/ext-onenote-format";
+import { diffSceneForOneNote } from "../format";
 import { Button } from "@itonox/ui/Button";
 import { cn } from "@itonox/ui/cn";
 import { Icon } from "@itonox/ui/Icon";

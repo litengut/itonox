@@ -114,10 +114,10 @@ function findDotnetExecutable(): string {
 function findProjectDir(): string {
   const here = import.meta.dirname;
   const candidates = [
-    path.resolve(here, "../../officeimo-writer"),
+    path.resolve(here, "../../../officeimo-writer"),
     // From the bundled Electron main (apps/nox/dist/desktop) or apps/nox.
-    path.resolve(here, "../../../../extensions/onenote-format/officeimo-writer"),
-    path.resolve(here, "../../../extensions/onenote-format/officeimo-writer"),
+    path.resolve(here, "../../../../extensions/onenote/officeimo-writer"),
+    path.resolve(here, "../../../extensions/onenote/officeimo-writer"),
     process.env.ITONOX_OFFICEIMO_WRITER_DIR,
   ].filter((p): p is string => Boolean(p));
 
@@ -130,7 +130,7 @@ function findProjectDir(): string {
     }
   }
   throw new Error(
-    "Could not locate the OfficeIMO writer project (extensions/onenote-format/officeimo-writer).",
+    "Could not locate the OfficeIMO writer project (extensions/onenote/officeimo-writer).",
   );
 }
 

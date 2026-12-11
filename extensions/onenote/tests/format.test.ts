@@ -5,12 +5,12 @@ import {
   diffSceneForOneNote,
   extractOneNoteBaseline,
   readSection,
-} from "../src/index";
+} from "../src/format/index";
 import {
   normalizeSharePointOrigin,
   SharePointAuth,
   SharePointClient,
-} from "../src/sharepoint";
+} from "../src/format/sharepoint";
 import {
   createPageWithOfficeImo,
   mutatePageWithOfficeImo,
@@ -20,9 +20,9 @@ import {
   stageNewPage,
   stageTextBox,
   stageTextEdit,
-} from "../src/writer/index";
-import { parseSectionWithAttachments } from "../src/parser/index";
-import { readRevisionStore } from "../src/parser/revision-store";
+} from "../src/format/writer/index";
+import { parseSectionWithAttachments } from "../src/format/parser/index";
+import { readRevisionStore } from "../src/format/parser/revision-store";
 
 const fixturesDir = path.resolve(__dirname, "fixtures");
 const loadFixture = (name: string) =>

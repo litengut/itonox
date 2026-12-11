@@ -57,18 +57,6 @@ export default defineConfig({
         replacement: resolve(extensions, "onenote/src") + "/$1",
       },
       {
-        find: /^@itonox\/ext-onenote-format$/,
-        replacement: resolve(extensions, "onenote-format/src/index.ts"),
-      },
-      {
-        find: /^@itonox\/ext-onenote-format\/writer$/,
-        replacement: resolve(extensions, "onenote-format/src/writer/index.ts"),
-      },
-      {
-        find: /^@itonox\/ext-onenote-format\/(.+)$/,
-        replacement: resolve(extensions, "onenote-format/src") + "/$1",
-      },
-      {
         find: /^@itonox\/agent$/,
         replacement: resolve(packages, "itonox-agent/src/index.ts"),
       },

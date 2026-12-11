@@ -37,7 +37,7 @@ NuGet package) for constructing uploaded OneNote sections.
 
 ## API
 
-Use `@itonox/ext-onenote-format/writer` from the Electron main process:
+Use `@itonox/ext-onenote/format/writer` from the Electron main process:
 
 - `mutatePageWithOfficeImo` applies text edits, new positioned text boxes, and
   images in a single OfficeIMO load/save pass and returns the assigned

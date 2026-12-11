@@ -1,4 +1,4 @@
-import { elementSyncSignature } from "@itonox/ext-onenote-format";
+import { elementSyncSignature } from "../src/format";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import { describe, expect, it } from "vitest";
 import { newNote, type Note } from "@itonox/notes";

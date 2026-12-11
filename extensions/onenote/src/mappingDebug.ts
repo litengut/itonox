@@ -5,7 +5,7 @@
 import {
   diffSceneForOneNote,
   elementSyncSignature,
-} from "@itonox/ext-onenote-format";
+} from "./format";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type { Note } from "@itonox/notes";
 

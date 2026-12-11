@@ -8,7 +8,7 @@ import { createSignal } from "solid-js";
 import { exportToSvg } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type { BinaryFiles } from "@excalidraw/excalidraw/types";
-import { diffSceneForOneNote } from "@itonox/ext-onenote-format";
+import { diffSceneForOneNote } from "./format";
 import type { ActiveScene } from "@itonox/core/scene";
 import type { Note } from "@itonox/notes";
 import {
