@@ -420,3 +420,129 @@ describe("commitMessage", () => {
     );
   });
 });
+
+describe("createLibrary interactive note folder storage", () => {
+  it("round-trips index.jsx, node.json, state.json, and assets/", async () => {
+    const userData = await makeTempDir();
+    const library = createLibrary(userData);
+
+    const interactive: Note = {
+      id: "node-1",
+      kind: "interactive",
+      title: "Progress Board",
+      markdown: "",
+      elements: [],
+      files: {},
+      tags: ["project/alpha"],
+      updated: 1700000000000,
+      creationDate: "2023-11-14",
+      interactive: {
+        source: "export default function Board() { return <div />; }\n",
+        meta: {
+          permissions: ["notes:write"],
+          description: "Tracks alpha tasks",
+        },
+        state: { filter: "open", columns: ["todo", "done"] },
+      },
+    };
+
+    await library.saveChanges({ upserts: [interactive], removed: [] });
+
+    const dir = path.join(userData, "library", "notes", "node-1");
+    expect(await fs.readFile(path.join(dir, "index.jsx"), "utf8")).toBe(
+      interactive.interactive!.source,
+    );
+    expect(
+      JSON.parse(await fs.readFile(path.join(dir, "node.json"), "utf8")).title,
+    ).toBe("Progress Board");
+    expect(
+      JSON.parse(await fs.readFile(path.join(dir, "state.json"), "utf8")),
+    ).toEqual({ columns: ["todo", "done"], filter: "open" });
+
+    // Write an asset and verify updating the note preserves assets/.
+    const assetsAfterWrite = await library.writeAsset(
+      "node-1",
+      "logo.svg",
+      new TextEncoder().encode("<svg/>"),
+    );
+    expect(assetsAfterWrite).toEqual(["logo.svg"]);
+
+    await library.saveChanges({
+      upserts: [{ ...interactive, title: "Progress Board v2" }],
+      removed: [],
+    });
+
+    const loaded = await library.load();
+    expect(loaded).toHaveLength(1);
+    expect(loaded[0].title).toBe("Progress Board v2");
+    expect(loaded[0].interactive?.source).toBe(interactive.interactive!.source);
+    expect(loaded[0].interactive?.meta).toEqual(interactive.interactive!.meta);
+    expect(loaded[0].interactive?.state).toEqual(interactive.interactive!.state);
+    expect(loaded[0].interactive?.assets).toEqual(["logo.svg"]);
+
+    // Removing the asset updates the directory.
+    expect(await library.removeAsset("node-1", "logo.svg")).toEqual([]);
+
+    // Removing the note deletes the entire folder recursively.
+    await library.saveChanges({ upserts: [], removed: ["node-1"] });
+    expect(await library.load()).toEqual([]);
+    await expect(fs.stat(dir)).rejects.toThrow();
+  });
+
+  it("keeps interactive note folders apart from shared image assets", async () => {
+    const userData = await makeTempDir();
+    const library = createLibrary(userData);
+    const png =
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    const canvas: Note = {
+      ...makeNote("canvas-1"),
+      kind: "canvas",
+      files: {
+        img: { id: "img", dataURL: png, mimeType: "image/png", created: 1 },
+      } as unknown as Note["files"],
+    };
+    const interactive: Note = {
+      ...makeNote("node-1"),
+      kind: "interactive",
+      markdown: "",
+      interactive: { source: "export default () => null;\n", meta: {} },
+    };
+    await library.save([canvas, interactive]);
+    const loaded = await library.load();
+    expect(loaded.map((note) => note.id).sort()).toEqual(["canvas-1", "node-1"]);
+    expect(() => library.assetPath("assets", "x.png")).toThrow();
+
+    // Both count as notes for sync and commit messages.
+    expect((await library.syncStatus()).pendingIds.sort()).toEqual([
+      "canvas-1",
+      "node-1",
+    ]);
+    expect(await library.autoCommit()).toBe(2);
+    const log = execFileSync("git", ["log", "--format=%s"], {
+      cwd: path.join(userData, "library"),
+      encoding: "utf8",
+    });
+    expect(log.trim()).toBe('Add "Note canvas-1" and "Note node-1"');
+  });
+
+  it("rejects dot and parent-directory note IDs for assets and deletions", async () => {
+    const userData = await makeTempDir();
+    const library = createLibrary(userData);
+    const note = makeNote("safe-note");
+    await library.save([note]);
+
+    for (const badId of [".", "..", ".hidden"]) {
+      expect(() => library.assetPath(badId, "logo.svg")).toThrow();
+      await expect(
+        library.writeAsset(badId, "logo.svg", new TextEncoder().encode("x")),
+      ).rejects.toThrow();
+      await expect(library.removeAsset(badId, "logo.svg")).rejects.toThrow();
+      await expect(
+        library.saveChanges({ upserts: [], removed: [badId] }),
+      ).rejects.toThrow();
+    }
+
+    // Existing notes must remain untouched.
+    expect(await library.load()).toEqual([note]);
+  });
+});

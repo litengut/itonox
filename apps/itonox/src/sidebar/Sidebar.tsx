@@ -1,4 +1,5 @@
 /** @jsxImportSource @solidjs/web */
+import { itonox } from "../app/bridge";
 import {
   createMenuController,
   Menu,
@@ -229,7 +230,7 @@ export function Sidebar(props: { state: SidebarState }) {
   // compact mode, and shown again while a hidden sidebar is peeked open.
   createEffect(
     () => (collapsed() || floating()) && !peek(),
-    (hidden) => window.itonox?.setWindowButtonsVisible?.(!hidden),
+    (hidden) => itonox?.setWindowButtonsVisible?.(!hidden),
   );
 
   createEffect(modeHoverable, (isFloating) => {

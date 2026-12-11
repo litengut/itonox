@@ -1,4 +1,5 @@
 import type { ToolCall } from "./agent";
+import type { CompileRequest, CompileResult } from "./interactive/compile";
 import type { OneNoteBridge } from "./onenote/types";
 import type { SpacesState } from "./src/app/spaces";
 import type { PromptSubmission } from "./src/app/types";
@@ -83,6 +84,21 @@ export type IndexEntry = {
   tags: string[];
 };
 
+export type CaptureRect = { x: number; y: number; width: number; height: number };
+
+/** Main-process services for interactive notes. */
+export interface InteractiveBridge {
+  /** Compiles `index.jsx` into a factory module and its Tailwind CSS. */
+  compile: (request: CompileRequest) => Promise<CompileResult>;
+  /** Writes `assets/<name>` and returns the folder's asset names. */
+  writeAsset: (noteId: string, name: string, data: Uint8Array) => Promise<string[]>;
+  removeAsset: (noteId: string, name: string) => Promise<string[]>;
+  /** The ui-sdk docs bundled with `@ui-sdk/solid` (see interactive/docs.ts). */
+  docs: (topic?: string) => Promise<unknown>;
+  /** A PNG (base64) of part of the window, in CSS pixels. */
+  capture: (rect: CaptureRect) => Promise<string>;
+}
+
 export interface ItonoxBridge {
   load: () => Promise<Note[]>;
   save: (notes: Note[]) => Promise<void>;
@@ -119,6 +135,7 @@ export interface ItonoxBridge {
   ) => Promise<{ name: string; href: string }>;
   exportPdf: (request: PdfExportRequest) => Promise<PdfExportResult>;
   oneNote: OneNoteBridge;
+  interactive: InteractiveBridge;
   agent: (
     request: AgentRequest,
   ) => Promise<
@@ -139,6 +156,10 @@ export interface ItonoxBridge {
 
 declare global {
   interface Window {
-    itonox: ItonoxBridge;
+    /**
+     * Returns the bridge on the first call and null after that. The app
+     * claims it at startup (src/app/bridge.ts).
+     */
+    itonoxClaim?: () => ItonoxBridge | null;
   }
 }

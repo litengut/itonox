@@ -1,5 +1,6 @@
 /** @jsxImportSource @solidjs/web */
 import {
+  Blocks,
   Palette,
   Cloud,
   Tags,
@@ -600,7 +601,11 @@ export function LibraryPage(props: {
                         >
                           <Icon
                             icon={
-                              note().kind === "canvas" ? PenLine : FileText
+                              note().kind === "canvas"
+                                ? PenLine
+                                : note().kind === "interactive"
+                                  ? Blocks
+                                  : FileText
                             }
                             size={14}
                           />
@@ -1075,7 +1080,11 @@ export function LibraryPage(props: {
                             >
                               <Icon
                                 icon={
-                                  note().kind === "canvas" ? PenLine : FileText
+                                  note().kind === "canvas"
+                                    ? PenLine
+                                    : note().kind === "interactive"
+                                      ? Blocks
+                                      : FileText
                                 }
                                 size={14}
                                 class="row-icon"

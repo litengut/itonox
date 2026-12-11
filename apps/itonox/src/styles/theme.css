@@ -1,0 +1,108 @@
+/*
+ * Theme tokens and variants shared by the app and interactive notes: the
+ * interactive note compiler (interactive/compile.ts) builds each note's
+ * Tailwind classes against this file, so notes use the same tokens.
+ */
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Zen design language for Nox.
+ *
+ * The window is a grainy ("sandy") gradient tinted by the active space. The
+ * sidebar floats directly on it without a panel of its own, and the content
+ * sits on a rounded, softly shadowed card inset from the window edges.
+ *
+ * Components are styled with Tailwind utilities. The color tokens below are
+ * plain CSS variables (they depend on the space tint), exposed to Tailwind
+ * through `@theme inline` as `bg-surface`, `text-fg-muted`, `shadow-card`, …
+ */
+
+/* Semantic colors and shadows, resolved per element (see .live-tint). */
+@theme inline {
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-faint: var(--fg-faint);
+  --color-hover: var(--hover);
+  --color-active: var(--active);
+  --color-separator: var(--separator);
+  --color-field: var(--field);
+  --color-field-hover: var(--field-hover);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-fg: var(--accent-fg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-fg: var(--surface-fg);
+  --color-surface-muted: var(--surface-muted);
+  --color-border: var(--border);
+  --color-popover: var(--popover);
+  --color-popover-fg: var(--popover-fg);
+  --color-popover-border: var(--popover-border);
+  --color-backdrop: var(--backdrop);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-warning: var(--warning);
+  --color-success: var(--success);
+  --color-win-1: var(--win-1);
+  --color-win-2: var(--win-2);
+  --color-win-3: var(--win-3);
+
+  --shadow-active: var(--active-shadow);
+  --shadow-card: var(--card-shadow);
+  --shadow-popover: var(--popover-shadow);
+}
+
+@theme {
+  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter",
+    "Segoe UI", system-ui, sans-serif;
+  --font-sans: var(--font-ui);
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, monospace;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+
+  /* Inset of the content card from the window edges. */
+  --spacing-gap: 8px;
+  /* Height of the sidebar's top row (traffic lights). */
+  --spacing-titlebar: 44px;
+  /* Sidebar tab row height. */
+  --spacing-row: 34px;
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
+
+  --animate-fade-in: fade-in 260ms var(--ease-out);
+  --animate-fade-in-fast: fade-in 240ms var(--ease-out);
+  --animate-card-in: card-in 240ms var(--ease-out);
+  --animate-pill-in: pill-in 220ms var(--ease-spring);
+  --animate-folder-in: folder-in 160ms var(--ease-out);
+  --animate-spin-fast: spin 900ms linear infinite;
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes card-in {
+    from {
+      opacity: 0;
+      translate: 16px 0;
+    }
+  }
+  @keyframes pill-in {
+    from {
+      opacity: 0;
+      translate: 0 8px;
+      scale: 0.96;
+    }
+  }
+  @keyframes folder-in {
+    from {
+      opacity: 0;
+      translate: 0 -4px;
+    }
+  }
+}

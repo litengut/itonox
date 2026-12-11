@@ -1,3 +1,4 @@
+import { itonox } from "./bridge";
 import {
   buildPdfDocumentHtml,
   resolvePaperColor,
@@ -11,7 +12,9 @@ import {
 import { parseDataTagSettings, type DataTagSetting } from "../tags/dataTags";
 import {
   oneNoteGroupName,
+  oneNoteGroupTags,
   parseTagGroups,
+  stripOneNoteSyncTags,
   tagEntryId,
   type TagGroup,
 } from "../tags/tagGroups";
@@ -51,8 +54,10 @@ import {
   mergeAITags,
   needsIndex,
   newNote,
+  noteKindLabels,
   parseTags,
   searchNotes,
+  untitledTitles,
   type ChatMessage,
   type Conversation,
   type Note,
@@ -75,6 +80,7 @@ import {
 } from "../timeTags";
 import { loadModel, promptModels } from "../ui/models";
 import { pausePreviews } from "../views/previewCache";
+import { trustSource } from "../interactive/trust";
 import { createToolHandler } from "./agentTools";
 import { buildCommands } from "./commands";
 import {
@@ -235,7 +241,6 @@ export function createAppStore(): AppStore {
   const [libraryChat, setLibraryChatSignal] = createSignal<Conversation | undefined>(
     libraryChatNow,
   );
-  const [pinnedChat, setPinnedChat] = createSignal<string | null>(null);
   const [liveTurn, setLiveTurnSignal] = createSignal<LiveTurn | null>(null);
   const [stopping, setStopping] = createSignal(false);
   const [indexing, setIndexing] = createSignal(false);
@@ -379,7 +384,7 @@ export function createAppStore(): AppStore {
     if (!spacesLoaded) return latestSpacesSave;
     const snapshot = spacesNow;
     latestSpacesSave = latestSpacesSave
-      .then(() => window.itonox.saveSpaces(snapshot))
+      .then(() => itonox.saveSpaces(snapshot))
       .catch((error) => {
         console.error("Failed to save spaces:", error);
       });
@@ -537,7 +542,7 @@ export function createAppStore(): AppStore {
     setNotesNow(next);
     const version = ++saveVersion;
     setSaveStatus("Saving…");
-    latestSave = window.itonox
+    latestSave = itonox
       .saveChanges({ upserts, removed: [...previous.keys()] })
       .then(() => {
         if (version === saveVersion) setSaveStatus("Saved locally");
@@ -918,7 +923,7 @@ export function createAppStore(): AppStore {
       groups: tagGroupsNow,
     };
     latestTagsSave = latestTagsSave
-      .then(() => window.itonox.saveTags(snapshot))
+      .then(() => itonox.saveTags(snapshot))
       .catch((error) => {
         console.error("Failed to save tags:", error);
       });
@@ -1285,10 +1290,14 @@ export function createAppStore(): AppStore {
 
   function create(kind: Note["kind"]) {
     if (!ready()) return;
-    const created = newNote(
-      kind,
-      kind === "canvas" ? "Untitled canvas" : "Untitled note",
-    );
+    const created = newNote(kind, untitledTitles[kind]);
+    if (kind === "interactive" && created.interactive) {
+      trustSource(
+        created.id,
+        created.interactive.source,
+        created.interactive.meta.permissions,
+      );
+    }
     commit([created, ...notesNow]);
     open(created.id);
   }
@@ -1361,7 +1370,7 @@ export function createAppStore(): AppStore {
     }
     if (!target.oneNote) return;
     try {
-      await window.itonox.oneNote.deletePage({
+      await itonox.oneNote.deletePage({
         siteUrl: target.oneNote.siteUrl,
         sectionPath: target.oneNote.sectionPath,
         pageId: target.oneNote.pageId,
@@ -1576,7 +1585,7 @@ export function createAppStore(): AppStore {
 
   async function openInOneNote(target: OneNoteOpenTarget) {
     try {
-      const where = await window.itonox.oneNote.open(target);
+      const where = await itonox.oneNote.open(target);
       if (where === "web") setMessage("Opened in OneNote on the web.");
     } catch (error) {
       setMessage(readableError(error));
@@ -1627,7 +1636,7 @@ export function createAppStore(): AppStore {
       },
       maxWidthOrHeight: 4096,
     });
-    return window.itonox.publishDrawing(sectionPath, await png.arrayBuffer());
+    return itonox.publishDrawing(sectionPath, await png.arrayBuffer());
   }
 
   async function exportCanvasToPdf(
@@ -1691,7 +1700,7 @@ export function createAppStore(): AppStore {
     });
 
     const filename = `${note.title.replace(/[\\/:*?"<>|]/g, "-") || "canvas"}.pdf`;
-    return window.itonox.exportPdf({
+    return itonox.exportPdf({
       html,
       filename,
       pageWidth,
@@ -1880,33 +1889,10 @@ export function createAppStore(): AppStore {
   const setDraft = (chatId: string, text: string) =>
     setDrafts((old) => ({ ...old, [chatId]: text }));
 
-  /** The chat that follows what is shown: the open note's, else the library's. */
-  const shownChatId = (id: string | null) =>
-    id && id !== activityTabId && notesNow.some((item) => item.id === id)
-      ? id
-      : libraryChatId;
-  const chatId = createMemo(() => {
-    const running = runningChat();
-    if (running) return running;
-    const pinned = pinnedChat();
-    if (pinned && (pinned === libraryChatId || notesById().has(pinned)))
-      return pinned;
-    return activeNote()?.id ?? libraryChatId;
-  });
-  const chatNote = createMemo(() => notesById().get(chatId()));
-  const chatConversation = createMemo(() => {
-    const id = chatId();
-    return id === libraryChatId ? libraryChat() : notesById().get(id)?.conversation;
-  });
-  // Navigating by hand lets the panel follow the shown note again. Claude's
-  // own navigation happens mid-turn, so it keeps the panel on its chat.
-  createEffect(
-    () => active(),
-    () => {
-      if (runningNow === null) setPinnedChat(null);
-    },
-    { defer: true },
-  );
+  /** The Claude sidebar keeps one independent chat across all notes. */
+  const chatId = () => libraryChatId;
+  const chatNote = () => undefined as Note | undefined;
+  const chatConversation = createMemo(() => libraryChat());
   const conversationNow = (id: string) =>
     id === libraryChatId
       ? libraryChatNow
@@ -1953,7 +1939,7 @@ export function createAppStore(): AppStore {
   }
 
   /** What the user is looking at, for Claude's prompt. */
-  function describeContext(id: string) {
+  function describeContext() {
     const space = activeSpaceOf(spacesNow);
     const shown = activeNow();
     const note = notesNow.find((item) => item.id === shown);
@@ -1966,16 +1952,12 @@ export function createAppStore(): AppStore {
       : shown === activityTabId
         ? "AI activity page"
         : note
-          ? `${note.kind === "canvas" ? "Canvas" : "Markdown"} note ${describe(note)}`
+          ? `${noteKindLabels[note.kind]} note ${describe(note)}`
           : `All notes${filter() ? ` filtered by “${filter()}”` : ""}`;
-    const chatNoteNow = notesNow.find((item) => item.id === id);
     return [
       `Current view: ${view}`,
       note && settingsOpen() ? `Open note behind Settings: ${describe(note)}` : "",
       note ? "" : "Open note: none",
-      chatNoteNow && chatNoteNow.id !== note?.id
-        ? `This chat belongs to note ${describe(chatNoteNow)}, which is not the open note.`
-        : "",
       `Active space: “${space.name}” (id ${space.id}) with ${
         spaceTabIds(space).length
       } open tabs`,
@@ -2001,8 +1983,7 @@ export function createAppStore(): AppStore {
     const prompt = text.trim();
     if (!prompt || runningNow !== null) return;
     const id = chatId();
-    const note = notesNow.find((item) => item.id === id);
-    if (id !== libraryChatId && !note) return;
+    const openNote = notesNow.find((item) => item.id === activeNow());
     const started = Date.now();
     const metadata = () => {
       const steps = liveTurnNow?.steps ?? [];
@@ -2012,8 +1993,6 @@ export function createAppStore(): AppStore {
       };
     };
     setDraft(id, "");
-    // Keep the panel on this chat while Claude navigates.
-    setPinnedChat(id);
     writeRunning(id);
     writeLiveTurn({ chatId: id, steps: [], text: "" });
     const threadId = conversationNow(id)?.threadId;
@@ -2035,17 +2014,17 @@ export function createAppStore(): AppStore {
         durationMs: Date.now() - started,
         prompt: prompt.length > 160 ? prompt.slice(0, 157) + "…" : prompt,
         actions: liveTurnNow?.steps.filter((s) => s.kind === "tool").length,
-        notes: note ? [{ id, title: note.title, added: [] }] : [],
+        notes: openNote ? [{ id: openNote.id, title: openNote.title, added: [] }] : [],
         ...extra,
       });
     try {
-      const result = await window.itonox.agent({
+      const result = await itonox.agent({
         prompt,
         attachments,
         effort,
         model: chosen,
         chatId: id,
-        context: describeContext(id),
+        context: describeContext(),
         threadId,
       });
       logChat(
@@ -2084,8 +2063,6 @@ export function createAppStore(): AppStore {
         text: readableError(error),
       });
     } finally {
-      // Stay on this chat only if Claude moved the user elsewhere.
-      setPinnedChat(shownChatId(activeNow()) === id ? null : id);
       writeRunning(null);
       writeLiveTurn(null);
       setStopping(false);
@@ -2097,7 +2074,7 @@ export function createAppStore(): AppStore {
 
   function stop() {
     setStopping(true);
-    window.itonox.stopAgent();
+    itonox.stopAgent();
   }
 
   // --------------------------------------------------------------- AI index
@@ -2118,13 +2095,15 @@ export function createAppStore(): AppStore {
     indexingNow = true;
     setIndexing(true);
     setIndexProgress(`Indexing ${input.length} note${input.length === 1 ? "" : "s"}…`);
-    const vocabulary = [
-      ...new Set(notesNow.flatMap((item) => item.tags ?? [])),
-    ].filter((tag) => !tag.toLowerCase().startsWith("onenote/"));
+    const oneNoteSyncTags = oneNoteGroupTags(notesNow);
+    const vocabulary = stripOneNoteSyncTags(
+      [...new Set(notesNow.flatMap((item) => item.tags ?? []))],
+      oneNoteSyncTags,
+    );
     const started = Date.now();
     const logged: IndexLogEntry["notes"] = [];
     try {
-      const generated = await window.itonox.index(input, vocabulary);
+      const generated = await itonox.index(input, vocabulary);
       let tagged = 0;
       commit(
         notesNow.map((item) => {
@@ -2135,7 +2114,10 @@ export function createAppStore(): AppStore {
             logged.push({ id: item.id, title: item.title, added: [], skipped: true });
             return item;
           }
-          const suggested = parseTags((result.tags ?? []).join(","));
+          const suggested = stripOneNoteSyncTags(
+            parseTags((result.tags ?? []).join(",")),
+            oneNoteSyncTags,
+          );
           const tags =
             autoTag() || noteId ? mergeAITags(item, suggested) : item.tags;
           if (tags !== item.tags) tagged++;
@@ -2241,7 +2223,7 @@ export function createAppStore(): AppStore {
     clearTimeout(gitStatusTimer);
     gitStatusTimer = undefined;
     try {
-      setGitStatus(await window.itonox.gitStatus());
+      setGitStatus(await itonox.gitStatus());
     } catch {
       // Informational only; sync reports real failures.
     }
@@ -2269,7 +2251,7 @@ export function createAppStore(): AppStore {
     try {
       await latestSave;
       if (saveFailed) return;
-      const committed = await window.itonox.autoCommitGit();
+      const committed = await itonox.autoCommitGit();
       if (committed) void refreshGitStatus();
     } catch (error) {
       // Quiet by design: a missing Git install shouldn't nag on every edit.
@@ -2279,7 +2261,7 @@ export function createAppStore(): AppStore {
 
   async function showGitSettings() {
     try {
-      setGitForm(await window.itonox.gitSettings());
+      setGitForm(await itonox.gitSettings());
     } catch (error) {
       setMessage(String(error));
     }
@@ -2288,7 +2270,7 @@ export function createAppStore(): AppStore {
 
   async function saveGitSettings(settings: GitSettings) {
     try {
-      await window.itonox.configureGit(settings);
+      await itonox.configureGit(settings);
     } catch (error) {
       throw new Error(readableError(error));
     }
@@ -2320,10 +2302,10 @@ export function createAppStore(): AppStore {
       }
       await Promise.all([latestSave, latestSpacesSave, latestTagsSave]);
       if (saveFailed) {
-        await window.itonox.save(notesNow);
+        await itonox.save(notesNow);
         saveFailed = false;
       }
-      const change = await window.itonox.chooseLibraryFolder();
+      const change = await itonox.chooseLibraryFolder();
       if (change.canceled) return null;
       if (change.result === "opened") {
         // A different library: start over from its files.
@@ -2352,7 +2334,7 @@ export function createAppStore(): AppStore {
     setMessage("");
     let saved = false;
     try {
-      const settings = await window.itonox.gitSettings();
+      const settings = await itonox.gitSettings();
       if (!settings.remote) {
         setGitForm(settings);
         return;
@@ -2366,11 +2348,11 @@ export function createAppStore(): AppStore {
       }
       await Promise.all([latestSave, latestSpacesSave, latestTagsSave]);
       if (saveFailed) {
-        await window.itonox.save(notesNow);
+        await itonox.save(notesNow);
         saveFailed = false;
       }
       saved = true;
-      const result = await window.itonox.syncGit();
+      const result = await itonox.syncGit();
       if (result.spaces !== null) {
         const nextSpaces = loadSpaces(result.spaces);
         spacesNow = nextSpaces;
@@ -2386,9 +2368,9 @@ export function createAppStore(): AppStore {
         try {
           const [reloadedNotes, reloadedSpaces, reloadedTags] =
             await Promise.all([
-              window.itonox.load(),
-              window.itonox.loadSpaces(),
-              window.itonox.loadTags(),
+              itonox.load(),
+              itonox.loadSpaces(),
+              itonox.loadTags(),
             ]);
           if (reloadedSpaces !== null) {
             const nextSpaces = loadSpaces(reloadedSpaces);
@@ -2570,7 +2552,6 @@ export function createAppStore(): AppStore {
     chatNote,
     chatConversation,
     openLibraryChat: () => {
-      if (runningNow === null) setPinnedChat(libraryChatId);
       setShowClaude(true);
     },
     drafts,
@@ -2606,7 +2587,7 @@ export function createAppStore(): AppStore {
     gitForm,
     gitStatus,
     refreshGitStatus,
-    testGit: (settings: GitRemote) => window.itonox.testGit(settings),
+    testGit: (settings: GitRemote) => itonox.testGit(settings),
     showGitSettings,
     changeLibraryFolder,
     closeGitSettings,
@@ -2651,9 +2632,9 @@ export function createAppStore(): AppStore {
 
   onSettled(() => {
     Promise.all([
-      window.itonox.load(),
-      window.itonox.loadSpaces(),
-      window.itonox.loadTags(),
+      itonox.load(),
+      itonox.loadSpaces(),
+      itonox.loadTags(),
     ])
       .then(([items, savedSpaces, savedTags]) => {
         let movedToNox = false;
@@ -2700,15 +2681,15 @@ export function createAppStore(): AppStore {
         if (migrated.some((item, index) => item !== items[index])) commit(migrated);
       })
       .catch((error) => setMessage(`Could not open notes. ${error}`));
-    const unsubscribeEvents = window.itonox.onAgentEvent((event) => {
+    const unsubscribeEvents = itonox.onAgentEvent((event) => {
       if (liveTurnNow) writeLiveTurn(applyAgentEvent(liveTurnNow, event));
     });
-    const unsubscribeTools = window.itonox.onTool((call: ToolCall) => {
+    const unsubscribeTools = itonox.onTool((call: ToolCall) => {
       Promise.resolve()
         .then(() => handleTool(call))
         .then(
-          (result) => window.itonox.reply({ id: call.id, result: result ?? { ok: true } }),
-          (error) => window.itonox.reply({ id: call.id, error: readableError(error) }),
+          (result) => itonox.reply({ id: call.id, result: result ?? { ok: true } }),
+          (error) => itonox.reply({ id: call.id, error: readableError(error) }),
         );
     });
     const uninstallShortcuts = installShortcuts(store);

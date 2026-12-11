@@ -43,6 +43,20 @@ export function oneNoteGroupTags(notes: readonly Note[]) {
   return tags;
 }
 
+/** True for OneNote sync-managed tags (`onenote`, `onenote/...`, notebooks, groups, sections). */
+export function isOneNoteSyncTag(tag: string, oneNoteTags: ReadonlySet<string>) {
+  const lower = normalizeTag(tag);
+  return oneNoteTags.has(lower) || lower.startsWith("onenote/");
+}
+
+/** Remove OneNote sync-managed tags from a tag list. */
+export function stripOneNoteSyncTags(
+  tags: readonly string[],
+  oneNoteTags: ReadonlySet<string>,
+) {
+  return tags.filter((tag) => !isOneNoteSyncTag(tag, oneNoteTags));
+}
+
 /**
  * The group a tag entry is listed under: a group the user put it in, else
  * OneNote for synced tags, else none.

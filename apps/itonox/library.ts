@@ -15,10 +15,51 @@ import type {
   TagsConfig,
 } from "./bridge";
 import type { SpacesState } from "./src/app/spaces";
-import { noteDateKey, type Note } from "./src/notes";
+import {
+  interactivePermissions,
+  noteDateKey,
+  type InteractiveMeta,
+  type Note,
+} from "./src/notes";
 
 const exec = promisify(execFile);
-const filename = (id: string) => encodeURIComponent(id) + ".json";
+const filename = (id: string) => encodeURIComponent(assertNoteId(id)) + ".json";
+/** Interactive notes are folders named by their encoded ID. */
+const folderName = (id: string) => {
+  const name = encodeURIComponent(assertNoteId(id));
+  if (name === assetsDirName) throw new Error("Invalid note ID.");
+  return name;
+};
+const sourceFileName = "index.jsx";
+const metaFileName = "node.json";
+const stateFileName = "state.json";
+/** An interactive note's own files, in `notes/<id>/assets`. */
+const noteAssetsDirName = "assets";
+/** Asset file names: one level, no hidden files, no path separators. */
+const noteAssetPattern = /^[\w][\w .()-]{0,119}$/;
+
+export function assertNoteId(id: string) {
+  if (!id || id.length > 200 || id.includes("\0")) {
+    throw new Error("Invalid note ID.");
+  }
+  const encoded = encodeURIComponent(id);
+  if (encoded === "." || encoded === ".." || encoded.startsWith(".")) {
+    throw new Error("Invalid note ID.");
+  }
+  return id;
+}
+
+export function assertAssetName(name: string) {
+  if (
+    !noteAssetPattern.test(name) ||
+    name.includes("..") ||
+    name.endsWith(".tmp")
+  )
+    throw new Error(
+      "Use a plain asset file name, like chart.png (letters, digits, spaces, . _ - ( )).",
+    );
+  return name;
+}
 const spacesFileName = "spaces.json";
 const tagsFileName = "tags.json";
 const reservedNoteFiles = new Set([spacesFileName, tagsFileName]);
@@ -35,6 +76,28 @@ const tmpExclude = ":(glob,exclude)notes/**/*.tmp";
 const isNoteFile = (file: string) =>
   /^notes\/[^/]+\.json$/.test(file) &&
   !reservedNoteFiles.has(path.basename(file));
+/** Folder of an interactive note a repository path lies in, if any. */
+const interactiveFolder = (file: string) => {
+  const match = /^notes\/([^/]+)\/./.exec(file);
+  return match && match[1] !== assetsDirName && !match[1].startsWith(".")
+    ? match[1]
+    : null;
+};
+/**
+ * The file that names the note a repository path belongs to: the note's JSON
+ * file, or `node.json` of its interactive folder. Null for settings and assets.
+ */
+const noteKey = (file: string) => {
+  if (isNoteFile(file)) return file;
+  const folder = interactiveFolder(file);
+  return folder ? `notes/${folder}/${metaFileName}` : null;
+};
+/**
+ * Files a synced branch may contain: note JSON files, shared assets, and
+ * interactive note folders with their source, settings, state, and assets.
+ */
+export const syncedFilePattern =
+  /^notes\/(?:[\w.!'()%~-]+\.json|assets\/[0-9a-f]{64}\.[a-z0-9]{1,8}|(?!\.\.?\/)[\w.!'()%~-]+\/(?:index\.jsx|node\.json|state\.json|assets\/[\w][\w .()-]*))$/;
 const extensions: Record<string, string> = {
   "image/png": "png",
   "image/jpeg": "jpg",
@@ -94,7 +157,7 @@ function validateNote(
     !note ||
     typeof note.id !== "string" ||
     !note.id ||
-    !["canvas", "markdown"].includes(note.kind) ||
+    !["canvas", "markdown", "interactive"].includes(note.kind) ||
     typeof note.title !== "string" ||
     typeof note.markdown !== "string" ||
     !Array.isArray(note.elements) ||
@@ -117,6 +180,44 @@ function validateNote(
     note.creationDate = noteDateKey(note.updated);
   }
   return note;
+}
+
+function parseMeta(value: unknown): InteractiveMeta {
+  const meta = (value && typeof value === "object" ? value : {}) as Record<
+    string,
+    unknown
+  >;
+  const rawPermissions = Array.isArray(meta.permissions) ? meta.permissions : [];
+  const permissions = interactivePermissions.filter((item) =>
+    rawPermissions.includes(item),
+  );
+  return {
+    ...(typeof meta.description === "string" && {
+      description: meta.description,
+    }),
+    ...(permissions.length && { permissions }),
+  };
+}
+
+/** `node.json`: the note's fields, without what lives in other files. */
+function interactiveFiles(note: Note) {
+  const {
+    interactive,
+    markdown: _markdown,
+    elements: _elements,
+    files: _files,
+    ...fields
+  } = note;
+  return {
+    meta:
+      JSON.stringify({ ...fields, meta: interactive?.meta ?? {} }, null, 2) +
+      "\n",
+    source: interactive?.source ?? "",
+    state:
+      interactive?.state && Object.keys(interactive.state).length
+        ? JSON.stringify(interactive.state, null, 2) + "\n"
+        : null,
+  };
 }
 
 /**
@@ -363,9 +464,12 @@ export function createLibrary(
     const entries = await fs.readdir(directory, { withFileTypes: true });
     const files = entries.filter(
       (entry) =>
-        entry.name.endsWith(".json") &&
-        !reservedNoteFiles.has(entry.name) &&
-        entry.isFile(),
+        (entry.name.endsWith(".json") &&
+          !reservedNoteFiles.has(entry.name) &&
+          entry.isFile()) ||
+        (entry.isDirectory() &&
+          entry.name !== assetsDirName &&
+          !entry.name.startsWith(".")),
     );
     const notes: (Note | null)[] = new Array(files.length);
     let next = 0;
@@ -374,6 +478,10 @@ export function createLibrary(
         while (next < files.length) {
           const index = next++;
           const name = files[index].name;
+          if (files[index].isDirectory()) {
+            notes[index] = await loadInteractive(name);
+            continue;
+          }
           const file = path.join(directory, name);
           const contents = await readOptional(file);
           const stored =
@@ -395,34 +503,133 @@ export function createLibrary(
     return notes.filter((note): note is Note => note !== null);
   }
 
+  /** Reads an interactive note's folder; null when it is not one. */
+  async function loadInteractive(name: string): Promise<Note | null> {
+    const folder = path.join(directory, name);
+    const [metaText, source, stateText, assets] = await Promise.all([
+      readOptional(path.join(folder, metaFileName)),
+      readOptional(path.join(folder, sourceFileName)),
+      readOptional(path.join(folder, stateFileName)),
+      listAssetsIn(folder),
+    ]);
+    if (metaText === null) return null;
+    const fields = parseJson(metaText);
+    if (!fields || typeof fields !== "object") return null;
+    const state = stateText === null ? null : parseJson(stateText);
+    const note = validateNote({
+      ...fields,
+      kind: "interactive",
+      markdown: "",
+      elements: [],
+      files: {},
+    });
+    try {
+      if (!note || folderName(note.id) !== name) return null;
+    } catch {
+      return null;
+    }
+    delete (note as { meta?: unknown }).meta;
+    note.interactive = {
+      source: source ?? "",
+      meta: parseMeta(fields.meta),
+      ...(assets.length && { assets }),
+      ...(state &&
+        typeof state === "object" &&
+        !Array.isArray(state) && { state }),
+    };
+    return note;
+  }
+
+  async function listAssetsIn(folder: string) {
+    try {
+      const entries = await fs.readdir(path.join(folder, noteAssetsDirName), {
+        withFileTypes: true,
+      });
+      return entries
+        .filter(
+          (entry) =>
+            entry.isFile() &&
+            noteAssetPattern.test(entry.name) &&
+            !entry.name.endsWith(".tmp"),
+        )
+        .map((entry) => entry.name)
+        .sort();
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+      throw error;
+    }
+  }
+
+  async function writeNote(note: Note) {
+    if (note.kind !== "interactive") {
+      await writeAtomic(
+        path.join(directory, filename(note.id)),
+        await noteJson(note),
+      );
+      return;
+    }
+    const folder = path.join(directory, folderName(note.id));
+    await fs.mkdir(folder, { recursive: true, mode: 0o700 });
+    const files = interactiveFiles(note);
+    await writeAtomic(path.join(folder, sourceFileName), files.source);
+    if (files.state === null)
+      await fs.rm(path.join(folder, stateFileName), { force: true });
+    else await writeAtomic(path.join(folder, stateFileName), files.state);
+    // node.json last: a folder counts as a note once it exists.
+    await writeAtomic(path.join(folder, metaFileName), files.meta);
+  }
+
+  async function removeNote(id: string) {
+    await fs.rm(path.join(directory, filename(id)), { force: true });
+    if (encodeURIComponent(id) === assetsDirName) return;
+    await fs.rm(path.join(directory, folderName(id)), {
+      recursive: true,
+      force: true,
+    });
+  }
+
+  /** Absolute path of an interactive note's asset (it may not exist). */
+  function assetPath(id: string, name: string) {
+    const resolved = path.resolve(
+      directory,
+      folderName(id),
+      noteAssetsDirName,
+      assertAssetName(name),
+    );
+    const root = path.resolve(directory) + path.sep;
+    if (!resolved.startsWith(root)) throw new Error("Invalid asset path.");
+    return resolved;
+  }
+
+  async function writeAsset(id: string, name: string, data: Uint8Array) {
+    await initialize();
+    const file = assetPath(id, name);
+    await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
+    await fs.writeFile(file + ".tmp", data, { mode: 0o600 });
+    await fs.rename(file + ".tmp", file);
+    return listAssetsIn(path.join(directory, folderName(id)));
+  }
+
+  async function removeAsset(id: string, name: string) {
+    await fs.rm(assetPath(id, name), { force: true });
+    return listAssetsIn(path.join(directory, folderName(id)));
+  }
+
   async function save(notes: Note[]) {
     const current = await load();
     const byId = new Map(current.map((note) => [note.id, note]));
     for (const note of notes) {
       const json = JSON.stringify(note);
-      if (JSON.stringify(byId.get(note.id)) !== json) {
-        await writeAtomic(
-          path.join(directory, filename(note.id)),
-          await noteJson(note),
-        );
-      }
+      if (JSON.stringify(byId.get(note.id)) !== json) await writeNote(note);
       byId.delete(note.id);
     }
-    for (const id of byId.keys())
-      await fs.unlink(path.join(directory, filename(id)));
+    for (const id of byId.keys()) await removeNote(id);
   }
 
   async function saveChanges({ upserts, removed }: NoteChanges) {
     await initialize();
-    for (const note of upserts) {
-      await writeAtomic(
-        path.join(directory, filename(note.id)),
-        await noteJson(note),
-      );
-    }
-    for (const id of removed) {
-      await fs.rm(path.join(directory, filename(id)), { force: true });
-    }
+    for (const note of upserts) await writeNote(note);
+    for (const id of removed) await removeNote(id);
   }
 
   async function loadSpaces() {
@@ -533,7 +740,9 @@ export function createLibrary(
   }
 
   const syncedRef = "refs/itonox/synced";
-  const noteCount = (files: string[]) => files.filter(isNoteFile).length;
+  /** How many notes the repository paths belong to. */
+  const noteCount = (files: string[]) =>
+    new Set(files.map(noteKey).filter(Boolean)).size;
 
   let identity: string[] | undefined;
   /** Uses the user's Git identity when set, otherwise a local Nox one. */
@@ -580,11 +789,22 @@ export function createLibrary(
       });
     }
     if (!changed.length) return 0;
+    // One entry per note: an interactive note spans several files.
+    const byNote = new Map<string, ("A" | "M" | "D")[]>();
+    for (const { status, file } of changed) {
+      const key = noteKey(file) ?? file;
+      byNote.set(key, [...(byNote.get(key) ?? []), status]);
+    }
     const titled = await Promise.all(
-      changed.map(async ({ status, file }) => ({
-        status,
-        title: await titleOf(file, status === "D" ? "HEAD" : undefined),
-      })),
+      [...byNote].map(async ([file, statuses]) => {
+        const status = statuses.every((s) => s === statuses[0])
+          ? statuses[0]
+          : "M";
+        return {
+          status,
+          title: await titleOf(file, status === "D" ? "HEAD" : undefined),
+        };
+      }),
     );
     await git(
       ...(await commitIdentity()),
@@ -610,9 +830,12 @@ export function createLibrary(
   /** Note ids of repository paths that are note files. */
   const noteIds = (files: Iterable<string>) => [
     ...new Set(
-      [...files]
-        .filter(isNoteFile)
-        .map((file) => decodeURIComponent(path.basename(file, ".json"))),
+      [...files].flatMap((file) => {
+        if (isNoteFile(file))
+          return [decodeURIComponent(path.basename(file, ".json"))];
+        const folder = interactiveFolder(file);
+        return folder ? [decodeURIComponent(folder)] : [];
+      }),
     ),
   ];
 
@@ -620,8 +843,14 @@ export function createLibrary(
   async function pendingChanges(): Promise<string[]> {
     await initialize();
     if (!(await exists(path.join(repository, ".git")))) {
-      const entries = await fs.readdir(directory);
-      return noteIds(entries.map((name) => `notes/${name}`));
+      const entries = await fs.readdir(directory, { withFileTypes: true });
+      return noteIds(
+        entries.map((entry) =>
+          entry.isDirectory()
+            ? `notes/${entry.name}/${metaFileName}`
+            : `notes/${entry.name}`,
+        ),
+      );
     }
     const synced = await git("rev-parse", "--verify", "-q", syncedRef).catch(
       () => "",
@@ -690,7 +919,11 @@ export function createLibrary(
     );
     const count = String(Math.max(1, Math.min(200, Math.floor(limit))));
     const args = ["log", "-n", count, "--format=%H%x1f%ct%x1f%an%x1f%s%x1e", "HEAD"];
-    if (noteId !== undefined) args.push("--", `notes/${filename(noteId)}`);
+    if (noteId !== undefined) {
+      args.push("--", `notes/${filename(noteId)}`);
+      if (encodeURIComponent(noteId) !== assetsDirName)
+        args.push(`notes/${folderName(noteId)}`);
+    }
     return (await git(...args))
       .split("\x1e")
       .map((record) => record.trim())
@@ -749,7 +982,7 @@ export function createLibrary(
 
   /** Title of a note file in the working tree, or at `revision` when given. */
   async function titleOf(file: string, revision?: string) {
-    if (!isNoteFile(file)) return null;
+    if (!isNoteFile(file) && !interactiveFolder(file)) return null;
     const text = revision
       ? await git("show", `${revision}:${file}`).catch(() => null)
       : await readOptional(path.join(repository, file));
@@ -793,6 +1026,30 @@ export function createLibrary(
         await writeAtomic(target, text);
         await git("add", "--", file);
       };
+      // A file of an interactive note: the copy whose node.json was edited
+      // last wins, file by file. No conflict copy is made.
+      const folder = interactiveFolder(file);
+      if (folder) {
+        const updated = async (revision: string) => {
+          const text = await git(
+            "show",
+            `${revision}:notes/${folder}/${metaFileName}`,
+          ).catch(() => "");
+          const value = parseJson(text)?.updated;
+          return Number.isFinite(value) ? (value as number) : 0;
+        };
+        const [local, remote] = await Promise.all([
+          updated("HEAD"),
+          updated("FETCH_HEAD"),
+        ]);
+        const kept = remote > local ? theirs ?? ours : ours ?? theirs;
+        if (kept === null) await git("rm", "--cached", "-q", "--", file);
+        else {
+          await fs.mkdir(path.dirname(target), { recursive: true });
+          await keep(kept);
+        }
+        continue;
+      }
       // Edited on one side and deleted on the other: keep the edits.
       if (ours === null || theirs === null) {
         const kept = ours ?? theirs;
@@ -911,10 +1168,7 @@ export function createLibrary(
         const [header, file] = entry.split("\t");
         if (
           !header.startsWith("100644 blob ") ||
-          !(
-            /^notes\/[\w.!'()%~-]+\.json$/.test(file) ||
-            /^notes\/assets\/[0-9a-f]{64}\.[a-z0-9]{1,8}$/.test(file)
-          )
+          !syncedFilePattern.test(file)
         ) {
           throw new Error(
             "Use a dedicated Git branch containing only Nox note files.",
@@ -1058,6 +1312,9 @@ export function createLibrary(
     load,
     save,
     saveChanges,
+    assetPath,
+    writeAsset,
+    removeAsset,
     loadSpaces,
     saveSpaces,
     loadTags,

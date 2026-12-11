@@ -5,19 +5,29 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@ui-sdk/solid/popover";
-import { Asterisk, Check, ChevronDown, Search } from "lucide";
-import { Icon } from "../ui/Icon";
+import { Asterisk, Check, ChevronDown, Search, Sparkles, Terminal } from "lucide";
+import { Icon, type IconNode } from "../ui/Icon";
 import {
   effortKey,
   effortLevels,
+  modelInfo,
   modelKey,
   promptModels,
+  providerMeta,
+  providerOrder,
   writeSetting,
+  type AgentProvider,
   type EffortLevel,
   type PromptEffort,
   type PromptModel,
 } from "../ui/models";
 import "./claude.css";
+
+const providerIcon: Record<AgentProvider, IconNode> = {
+  claude: Asterisk,
+  antigravity: Sparkles,
+  codex: Terminal,
+};
 
 /** Model and reasoning-effort picker shown in the composer. */
 export function ModelPicker(props: {
@@ -30,19 +40,45 @@ export function ModelPicker(props: {
   const [open, setOpen] = createSignal(false);
   const [query, setQuery] = createSignal("");
 
-  const current = () =>
-    promptModels.find(({ value }) => value === props.model) ?? promptModels[0];
-  const activeEffort = () => props.effort || current().defaultEffort;
+  const current = () => modelInfo(props.model);
+  const supportedEfforts = () =>
+    effortLevels.filter(({ value }) => current().efforts.includes(value));
+  const activeEffort = () => {
+    const selected = props.effort;
+    return selected && current().efforts.includes(selected)
+      ? selected
+      : current().defaultEffort;
+  };
   const effortLabel = () =>
     effortLevels.find(({ value }) => value === activeEffort())?.label ?? "";
-  const shown = () =>
-    promptModels.filter(({ label }) =>
-      `claude ${label}`.toLowerCase().includes(query().trim().toLowerCase()),
+
+  const shown = () => {
+    const q = query().trim().toLowerCase();
+    if (!q) return [...promptModels];
+    return promptModels.filter((item) =>
+      `${providerMeta[item.provider].label} ${item.label} ${item.value}`
+        .toLowerCase()
+        .includes(q),
     );
+  };
+
+  const grouped = () =>
+    providerOrder
+      .map((provider) => ({
+        provider,
+        label: providerMeta[provider].label,
+        items: shown().filter((item) => item.provider === provider),
+      }))
+      .filter((group) => group.items.length > 0);
 
   const pickModel = (value: PromptModel) => {
+    const nextModel = modelInfo(value);
     props.onModel(value);
     writeSetting(modelKey, value);
+    if (props.effort && !nextModel.efforts.includes(props.effort)) {
+      props.onEffort("");
+      writeSetting(effortKey, "");
+    }
   };
   const pickEffort = (value: EffortLevel) => {
     const next = value === current().defaultEffort ? "" : value;
@@ -62,9 +98,14 @@ export function ModelPicker(props: {
       <PopoverTrigger
         class="model-picker-trigger"
         aria-label="Model and reasoning"
-        title="Model and reasoning"
+        title={`${providerMeta[current().provider].label} · ${current().label}`}
         disabled={props.disabled}
       >
+        <Icon
+          icon={providerIcon[current().provider]}
+          size={13}
+          class="model-picker-spark"
+        />
         <span class="model-picker-model">{current().label}</span>
         <span class="model-picker-effort">{effortLabel()}</span>
         <Icon icon={ChevronDown} size={12} />
@@ -103,32 +144,55 @@ export function ModelPicker(props: {
               }}
             />
           </label>
-          <ul role="listbox" aria-label="Models">
-            <For each={shown()}>
-              {(item) => (
-                <li>
-                  <button
-                    type="button"
-                    role="option"
-                    aria-selected={item.value === props.model ? "true" : "false"}
-                    onClick={() => pickModel(item.value)}
-                  >
-                    <Icon icon={Asterisk} size={15} class="model-picker-spark" />
-                    <span>Claude {item.label}</span>
-                    <Show when={item.value === props.model}>
-                      <Icon icon={Check} size={13} class="model-picker-check" />
-                    </Show>
-                    <kbd class="kbd">
-                      ⌘{promptModels.findIndex((m) => m.value === item.value) + 1}
-                    </kbd>
-                  </button>
-                </li>
+          <div class="model-picker-list scroll-on-move">
+            <For each={grouped()}>
+              {(group) => (
+                <div class="model-picker-group">
+                  <div class="model-picker-group-label">{group.label}</div>
+                  <ul role="listbox" aria-label={`${group.label} models`}>
+                    <For each={group.items}>
+                      {(item) => {
+                        const shortcutIndex = () =>
+                          promptModels.findIndex((m) => m.value === item.value);
+                        return (
+                          <li>
+                            <button
+                              type="button"
+                              role="option"
+                              aria-selected={
+                                item.value === props.model ? "true" : "false"
+                              }
+                              onClick={() => pickModel(item.value)}
+                            >
+                              <Icon
+                                icon={providerIcon[item.provider]}
+                                size={14}
+                                class="model-picker-spark"
+                              />
+                              <span>{item.label}</span>
+                              <Show when={item.value === props.model}>
+                                <Icon
+                                  icon={Check}
+                                  size={13}
+                                  class="model-picker-check"
+                                />
+                              </Show>
+                              <Show when={shortcutIndex() < 9}>
+                                <kbd class="kbd">⌘{shortcutIndex() + 1}</kbd>
+                              </Show>
+                            </button>
+                          </li>
+                        );
+                      }}
+                    </For>
+                  </ul>
+                </div>
               )}
             </For>
             <Show when={!shown().length}>
-              <li class="model-picker-empty">No models</li>
+              <div class="model-picker-empty">No models</div>
             </Show>
-          </ul>
+          </div>
         </div>
         <div class="model-picker-reasoning">
           <div class="model-picker-heading">
@@ -136,13 +200,15 @@ export function ModelPicker(props: {
             <span>{current().label}</span>
           </div>
           <ul role="listbox" aria-label="Reasoning effort">
-            <For each={effortLevels}>
+            <For each={supportedEfforts()}>
               {(item) => (
                 <li>
                   <button
                     type="button"
                     role="option"
-                    aria-selected={item.value === activeEffort() ? "true" : "false"}
+                    aria-selected={
+                      item.value === activeEffort() ? "true" : "false"
+                    }
                     onClick={() => pickEffort(item.value)}
                   >
                     <span>{item.label}</span>
@@ -150,7 +216,11 @@ export function ModelPicker(props: {
                       <span class="model-picker-default">Default</span>
                     </Show>
                     <Show when={item.value === activeEffort()}>
-                      <Icon icon={Check} size={13} class="model-picker-check" />
+                      <Icon
+                        icon={Check}
+                        size={13}
+                        class="model-picker-check"
+                      />
                     </Show>
                   </button>
                 </li>

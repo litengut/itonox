@@ -37,10 +37,40 @@ export type NoteAI = {
   indexedAt?: number;
 };
 
+/** Capabilities an interactive note declares in its `node.json`. */
+export type InteractivePermission = "notes:write";
+export const interactivePermissions: readonly InteractivePermission[] = [
+  "notes:write",
+];
+
+/** `node.json` settings of an interactive note, besides the note fields. */
+export type InteractiveMeta = {
+  /** One sentence about what the component does. */
+  description?: string;
+  /** Reading notes is always allowed; changing them needs `notes:write`. */
+  permissions?: InteractivePermission[];
+};
+
+/**
+ * An interactive note: a Solid component (`index.jsx`) rendered in the note
+ * view, stored as a folder with `node.json`, `state.json` and `assets/`.
+ */
+export type InteractiveNote = {
+  source: string;
+  meta: InteractiveMeta;
+  /** File names in the folder's `assets/` directory (read from disk). */
+  assets?: string[];
+  /** Values the component saved with `itonox.useState` (`state.json`). */
+  state?: Record<string, unknown>;
+};
+
+export type NoteKind = "canvas" | "markdown" | "interactive";
+export const noteKinds: readonly NoteKind[] = ["canvas", "markdown", "interactive"];
+
 export type Note = {
   id: string;
   title: string;
-  kind: "canvas" | "markdown";
+  kind: NoteKind;
   updated: number;
   creationDate?: string;
   markdown: string;
@@ -50,6 +80,8 @@ export type Note = {
   conversation?: Conversation;
   ai?: NoteAI;
   oneNote?: OneNoteLink;
+  /** Only on interactive notes. */
+  interactive?: InteractiveNote;
 };
 
 export type Conversation = { threadId?: string; messages: ChatMessage[] };
@@ -68,7 +100,35 @@ export const activityTab: Note = {
   files: {},
 };
 
-export function newNote(kind: Note["kind"], title: string): Note {
+/** The component a new interactive note starts with. */
+export const interactiveStarter = `export default function Component() {
+  const [count, setCount] = createSignal(0);
+  return (
+    <div class="flex flex-col items-start gap-3 p-6">
+      <p class="text-sm text-fg-muted">
+        Ask the assistant to turn this note into a view, a tool, or a simulation.
+      </p>
+      <Kit.Button variant="secondary" onClick={() => setCount(count() + 1)}>
+        Clicked {count()} times
+      </Kit.Button>
+    </div>
+  );
+}
+`;
+
+export const untitledTitles: Record<NoteKind, string> = {
+  canvas: "Untitled canvas",
+  markdown: "Untitled note",
+  interactive: "Untitled interactive note",
+};
+
+export const noteKindLabels: Record<NoteKind, string> = {
+  canvas: "Canvas",
+  markdown: "Markdown",
+  interactive: "Interactive",
+};
+
+export function newNote(kind: NoteKind, title: string): Note {
   const now = Date.now();
   return {
     id: crypto.randomUUID(),
@@ -79,7 +139,15 @@ export function newNote(kind: Note["kind"], title: string): Note {
     markdown: "",
     elements: [],
     files: {},
+    ...(kind === "interactive" && {
+      interactive: { source: interactiveStarter, meta: {} },
+    }),
   };
+}
+
+/** The interactive note's component source, or "" for other kinds. */
+export function interactiveSource(note: Note) {
+  return note.kind === "interactive" ? note.interactive?.source ?? "" : "";
 }
 
 export function elementText(element: ExcalidrawElement) {
@@ -96,6 +164,8 @@ export function elementText(element: ExcalidrawElement) {
 }
 
 export function preview(note: Note) {
+  if (note.kind === "interactive")
+    return note.interactive?.meta.description?.trim() ?? "";
   const source =
     note.kind === "markdown"
       ? note.markdown
@@ -116,6 +186,10 @@ function elementSearchText(element: ExcalidrawElement) {
 }
 
 function source(note: Note) {
+  if (note.kind === "interactive")
+    return [note.interactive?.meta.description, interactiveSource(note)]
+      .filter(Boolean)
+      .join("\n");
   return note.kind === "markdown"
     ? note.markdown
     : note.elements
@@ -143,7 +217,7 @@ export function indexInput(note: Note) {
 
 /** True for placeholder titles that AI may replace. */
 export function isUntitled(title: string) {
-  return !title.trim() || /^untitled( (canvas|note))?( \d+)?$/i.test(title.trim());
+  return !title.trim() || /^untitled( (canvas|note|interactive note))?( \d+)?$/i.test(title.trim());
 }
 
 export function cleanTitle(value: string) {

@@ -1,3 +1,4 @@
+import type { ItonoxBridge } from "../../bridge";
 import type { PDFExportSettings } from "@itonox/pdf/export";
 import type { OneNoteOpenTarget } from "../../onenote/links";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
@@ -456,11 +457,11 @@ export type AppStore = {
       theme: "light" | "dark";
       selectedOnly: boolean;
     },
-  ) => ReturnType<Window["itonox"]["exportPdf"]>;
+  ) => ReturnType<ItonoxBridge["exportPdf"]>;
   /** Publishes the open canvas as an image to a SharePoint section copy. */
   exportDrawingToOneNote: (
     sectionPath: string,
-  ) => ReturnType<Window["itonox"]["publishDrawing"]>;
+  ) => ReturnType<ItonoxBridge["publishDrawing"]>;
   /** Note whose OneNote delete dialog is open. */
   deleteOneNoteTarget: Accessor<Note | null>;
   closeDeleteOneNote: () => void;

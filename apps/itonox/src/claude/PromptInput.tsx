@@ -8,6 +8,8 @@ import { Button, buttonClass } from "../ui/Button";
 import {
   loadEffort,
   loadModel,
+  modelProvider,
+  providerMeta,
   type PromptEffort,
   type PromptModel,
 } from "../ui/models";
@@ -94,6 +96,7 @@ export function PromptInput(props: {
   const [dragging, setDragging] = createSignal(false);
   const [error, setError] = createSignal("");
 
+  const providerLabel = () => providerMeta[modelProvider(model())].label;
   const canSend = () =>
     !props.running && !props.blocked && !reading() && !!props.draft.trim();
 
@@ -207,8 +210,8 @@ export function PromptInput(props: {
         <Textarea
           class="claude-textarea"
           ref={(element: HTMLTextAreaElement) => props.inputRef?.(element)}
-          aria-label="Prompt Claude"
-          placeholder="Reply to Claude…"
+          aria-label={`Prompt ${providerLabel()}`}
+          placeholder={`Reply to ${providerLabel()}…`}
           rows={1}
           autoResize
           submitShortcut="enter"
@@ -268,8 +271,8 @@ export function PromptInput(props: {
                 variant="primary"
                 size="icon-sm"
                 class="claude-send"
-                aria-label="Send to Claude"
-                title="Send to Claude · Enter"
+                aria-label={`Send to ${providerLabel()}`}
+                title={`Send to ${providerLabel()} · Enter`}
                 disabled={!canSend()}
               >
                 <Icon icon={ArrowUp} size={16} />

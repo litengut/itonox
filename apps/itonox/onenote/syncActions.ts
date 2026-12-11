@@ -3,6 +3,7 @@
  * the open note or every selected notebook, and the persisted sync log.
  * The Solid panels in OneNotePanel.tsx and the app store call these.
  */
+import { itonox } from "../src/app/bridge";
 import { createSignal } from "solid-js";
 import { exportToSvg } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
@@ -243,7 +244,7 @@ export async function uploadNoteToOneNoteSection(
   if (Number.isFinite(minY) && minY < 120) offsetY = 120 - minY;
 
   try {
-    const res = await window.itonox.oneNote.createPage({
+    const res = await itonox.oneNote.createPage({
       siteUrl: section.siteUrl,
       sectionPath: section.sectionPath,
       title: note.title || "Untitled",
@@ -310,7 +311,7 @@ export async function syncSingleNote(
   if (!note?.oneNote) {
     throw new Error("This note is not linked to a OneNote page.");
   }
-  const currentState = await window.itonox.oneNote.getState();
+  const currentState = await itonox.oneNote.getState();
   if (!currentState.signedInWrite) {
     throw new Error("Enable OneNote write access in Settings first.");
   }
@@ -346,7 +347,7 @@ export async function syncSingleNote(
     scene.elements,
     scene.files,
     (els, files) => renderFallbackElementPng(els, files, scene.background),
-    (req) => window.itonox.oneNote.pushSection(req),
+    (req) => itonox.oneNote.pushSection(req),
   );
   const now = Date.now();
   ctx.onCommitNotes(
@@ -366,7 +367,7 @@ export async function syncSingleNote(
     ),
   );
   ctx.onReloadCanvas?.(note.id, true);
-  const nextState = await window.itonox.oneNote.getState();
+  const nextState = await itonox.oneNote.getState();
   const summary = `Synced "${note.title}" (${diff.textEdits.length} edits, ${diff.newTextBoxes.length} boxes, ${diff.fallbackElementIds.length} drawings).`;
   appendSyncLog("success", summary);
   ctx.onStatusMessage(summary);
@@ -403,7 +404,7 @@ async function pushLocalEdits(
     scene.elements,
     scene.files,
     (els, files) => renderFallbackElementPng(els, files, scene.background),
-    (req) => window.itonox.oneNote.pushSection(req),
+    (req) => itonox.oneNote.pushSection(req),
   );
   const pushedAt = Date.now();
   ctx.onCommitNotes(
@@ -434,7 +435,7 @@ export async function runFullOneNoteSync(
   ctx: OneNoteSyncContext,
   onProgress: (label: string) => void,
 ): Promise<{ state?: OneNoteState; summary: string; firstError?: string }> {
-  const currentState = await window.itonox.oneNote.getState();
+  const currentState = await itonox.oneNote.getState();
   const errors: string[] = [];
 
   // Upload local edits of every linked canvas before pulling. Each upload
@@ -466,7 +467,7 @@ export async function runFullOneNoteSync(
   }
 
   onProgress("Listing OneNote sections…");
-  const listed = await window.itonox.oneNote.listSyncSections();
+  const listed = await itonox.oneNote.listSyncSections();
   for (const err of listed.errors) {
     appendSyncLog("error", err);
   }
@@ -481,7 +482,7 @@ export async function runFullOneNoteSync(
     const meta = listed.sections[i]!;
     onProgress(`Syncing ${i + 1}/${listed.sections.length}: ${meta.sectionName}…`);
     try {
-      const downloaded = await window.itonox.oneNote.downloadSection(meta);
+      const downloaded = await itonox.oneNote.downloadSection(meta);
       if (downloaded.status === "unchanged") {
         skipped++;
         continue;
@@ -507,7 +508,7 @@ export async function runFullOneNoteSync(
         );
       }
       if (downloaded.section.eTag) {
-        latestState = await window.itonox.oneNote.ackSections({
+        latestState = await itonox.oneNote.ackSections({
           [downloaded.section.sectionPath]: downloaded.section.eTag,
         });
       }
@@ -519,7 +520,7 @@ export async function runFullOneNoteSync(
   }
 
   if (!latestState) {
-    latestState = await window.itonox.oneNote.ackSections({});
+    latestState = await itonox.oneNote.ackSections({});
   }
 
   const pushedPart = pushedCount

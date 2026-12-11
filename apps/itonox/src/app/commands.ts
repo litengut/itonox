@@ -2,6 +2,7 @@ import {
   ArrowDownToLine,
   ArrowLeft,
   ArrowRight,
+  Blocks,
   BookOpen,
   Briefcase,
   Camera,
@@ -44,6 +45,7 @@ import {
   X,
   type IconNode,
 } from "lucide";
+import { insertInteractiveEmbed } from "../interactive/embed";
 import { parseTags } from "../notes";
 import { tagIcons } from "../sidebarModel";
 import { getEffectiveKeys, keyComboToLabel } from "./keybindings";
@@ -286,6 +288,16 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
       run: () => app.create("markdown"),
     },
     {
+      id: "new-interactive",
+      group: "Quick actions",
+      label: "New interactive note",
+      icon: Blocks,
+      run: () => {
+        app.create("interactive");
+        app.setShowClaude(true);
+      },
+    },
+    {
       id: "import-file",
       group: "Quick actions",
       label: "Import PDF, Markdown, or Excalidraw",
@@ -460,6 +472,27 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
   }
 
   if (note?.kind === "canvas") {
+    const interactiveNotes = app
+      .notes()
+      .filter((item) => item.kind === "interactive");
+    if (interactiveNotes.length) {
+      commands.push({
+        id: "embed-interactive",
+        group: "Canvas",
+        label: "Embed interactive note",
+        icon: Blocks,
+        run: () => {},
+        options: interactiveNotes.map((item) => ({
+          group: "Canvas" as const,
+          label: item.title || "Untitled",
+          icon: Blocks,
+          run: () => {
+            const api = getApi();
+            if (api) insertInteractiveEmbed(api, item.id);
+          },
+        })),
+      });
+    }
     commands.push(
       ...canvasTools.map(({ label, type }) => ({
         group: "Canvas" as const,

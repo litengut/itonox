@@ -2,6 +2,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { newNote, type Note } from "../src/notes";
 import { runFullOneNoteSync, type OneNoteSyncContext } from "./syncActions";
 
+const bridge = vi.hoisted(() => ({ oneNote: {} as Record<string, unknown> }));
+vi.mock("../src/app/bridge", () => ({ itonox: bridge }));
+
 function linkedNote(id: string, text: string): Note {
   return {
     ...newNote("canvas", `Note ${id}`),
@@ -35,7 +38,7 @@ function linkedNote(id: string, text: string): Note {
 }
 
 afterEach(() => {
-  vi.unstubAllGlobals();
+  bridge.oneNote = {};
 });
 
 describe("runFullOneNoteSync", () => {
@@ -50,19 +53,15 @@ describe("runFullOneNoteSync", () => {
       calls.push(`push ${req.pageId}`);
       return { path: "p", name: "Roadmap.one", byteLength: 1, revision: "r2" };
     });
-    vi.stubGlobal("window", {
-      itonox: {
-        oneNote: {
-          getState: async () => ({ signedInWrite: true }),
-          pushSection,
-          listSyncSections: async () => {
-            calls.push("pull");
-            return { sections: [], errors: [] };
-          },
-          ackSections: async () => ({}),
-        },
+    bridge.oneNote = {
+      getState: async () => ({ signedInWrite: true }),
+      pushSection,
+      listSyncSections: async () => {
+        calls.push("pull");
+        return { sections: [], errors: [] };
       },
-    });
+      ackSections: async () => ({}),
+    };
     const ctx: OneNoteSyncContext = {
       getLatestNotes: () => notes,
       activeNote: notes[0],
