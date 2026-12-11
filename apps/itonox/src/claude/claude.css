@@ -2,11 +2,17 @@
 
 .claude-panel {
   display: flex;
-  flex-direction: column;
   height: 100%;
   min-height: 0;
   color: var(--surface-fg);
   font-size: 13px;
+}
+.claude-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
 }
 
 /* -------------------------------------------------------------- header */
@@ -40,8 +46,8 @@
 }
 /* ----------------------------------------------------------- chat list */
 
-.claude-panel[data-view="chats"] > .claude-thread,
-.claude-panel[data-view="chats"] > .claude-footer {
+.claude-panel[data-view="chats"] > .claude-main > .claude-thread,
+.claude-panel[data-view="chats"] > .claude-main > .claude-footer {
   display: none;
 }
 .chat-list {
@@ -955,4 +961,112 @@
 .model-picker-empty {
   padding: 6px 8px;
   color: var(--surface-muted);
+}
+
+/* --------------------------------------------------------- full screen */
+/*
+ * Claude as a dedicated chat app: chats on a rail at the left, the
+ * conversation and composer in a centered reading column.
+ */
+
+.claude-rail {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 260px;
+  min-height: 0;
+  border-right: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface-fg) 2.5%, transparent);
+  animation: claude-rail-in 260ms var(--ease-out);
+}
+@keyframes claude-rail-in {
+  from {
+    opacity: 0;
+    translate: -8px 0;
+  }
+}
+.claude-rail-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 8px 8px 8px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.claude-rail-title {
+  flex: 1;
+  color: var(--surface-muted);
+  font-size: 12px;
+  font-weight: 560;
+}
+.claude-rail-head .btn {
+  color: var(--surface-muted);
+}
+.claude-rail-head .btn:hover:not(:disabled) {
+  color: var(--surface-fg);
+}
+.claude-rail .chat-list {
+  padding-top: 8px;
+}
+
+.claude-panel[data-full] {
+  font-size: 14px;
+}
+.claude-panel[data-full] .claude-history-btn {
+  display: none;
+}
+.claude-panel[data-full] .claude-header {
+  padding-left: 18px;
+  border-bottom-color: transparent;
+}
+.claude-panel[data-full] .claude-log,
+.claude-panel[data-full] .claude-footer > * {
+  width: 100%;
+  max-width: 760px;
+  margin-inline: auto;
+  box-sizing: border-box;
+}
+.claude-panel[data-full] .claude-log {
+  gap: 28px;
+  padding: 24px 24px 32px;
+}
+.claude-panel[data-full] .claude-footer {
+  padding: 4px 24px 14px;
+}
+.claude-panel[data-full] .chat-bubble {
+  max-width: 78%;
+}
+.claude-panel[data-full] .claude-starters {
+  gap: 18px;
+}
+.claude-panel[data-full] .claude-starters h3 {
+  font-size: 22px;
+  font-weight: 600;
+  text-align: center;
+}
+.claude-panel[data-full] .claude-suggestions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.claude-panel[data-full] .claude-latest {
+  bottom: 16px;
+}
+
+/* Narrow windows: drop the rail, the history button lists the chats. */
+@media (max-width: 760px) {
+  .claude-rail {
+    display: none;
+  }
+  .claude-panel[data-full] .claude-history-btn {
+    display: inline-flex;
+  }
+  .claude-panel[data-full] .claude-suggestions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .claude-rail {
+    animation: none;
+  }
 }

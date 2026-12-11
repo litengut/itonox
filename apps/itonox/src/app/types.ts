@@ -384,6 +384,9 @@ export type AppStore = {
   // ------------------------------------------------------------- Claude
   showClaude: Accessor<boolean>;
   setShowClaude: (show: boolean) => void;
+  /** Claude takes over the content area, like a dedicated chat app. */
+  claudeFullscreen: Accessor<boolean>;
+  setClaudeFullscreen: (full: boolean) => void;
   /**
    * The conversation the Claude panel shows: the open note's, or the library
    * chat (`libraryChatId`) when no note is open. It stays on a running chat,

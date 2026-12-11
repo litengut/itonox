@@ -7,6 +7,7 @@ import { devServer } from "./vite.dev";
 import { excalidraw } from "./vite.excalidraw";
 
 const packages = resolve(import.meta.dirname, "../../packages");
+
 /** The checked-out branch, or the short commit when HEAD is detached. */
 function gitBranch() {
   const git = (...args: string[]) =>

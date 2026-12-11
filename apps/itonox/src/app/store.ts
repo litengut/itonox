@@ -241,7 +241,17 @@ export function createAppStore(): AppStore {
   const [paletteOpen, setPaletteOpen] = createSignal(false);
   const [paletteQuery, setPaletteQuery] = createSignal("");
   const [filter, setFilter] = createSignal("");
-  const [showClaude, setShowClaude] = createSignal(false);
+  const [showClaude, setShowClaudeSignal] = createSignal(false);
+  const [claudeFullscreen, setClaudeFullscreenSignal] = createSignal(false);
+  // Hiding Claude also leaves its full-screen view; entering it opens Claude.
+  const setShowClaude = (show: boolean) => {
+    setShowClaudeSignal(show);
+    if (!show) setClaudeFullscreenSignal(false);
+  };
+  const setClaudeFullscreen = (full: boolean) => {
+    if (full) setShowClaudeSignal(true);
+    setClaudeFullscreenSignal(full);
+  };
   const [drafts, setDrafts] = createSignal<Record<string, string>>({});
   const [runningChat, setRunningChat] = createSignal<string | null>(null);
   const [libraryChat, setLibraryChatSignal] = createSignal<Conversation | undefined>(
@@ -433,7 +443,8 @@ export function createAppStore(): AppStore {
     paletteOpen: [paletteOpen, setPaletteOpen],
     paletteQuery: [paletteQuery, setPaletteQuery],
     filter: [filter, setFilter],
-    showClaude: [showClaude, setShowClaude],
+    showClaude: [showClaude, setShowClaudeSignal],
+    claudeFullscreen: [claudeFullscreen, setClaudeFullscreenSignal],
     drafts: [drafts, setDrafts],
     settingsOpen: [settingsOpen, setSettingsOpen],
     settingsSection: [settingsSection, setSettingsSection],
@@ -2614,6 +2625,8 @@ export function createAppStore(): AppStore {
 
     showClaude,
     setShowClaude,
+    claudeFullscreen,
+    setClaudeFullscreen,
     chatId,
     chatNote,
     chatConversation,

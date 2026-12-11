@@ -2,7 +2,7 @@
 import { createSignal, For, Show } from "solid-js";
 import { Textarea } from "@ui-sdk/solid/textarea";
 import { FileInput, FileInputTrigger } from "@ui-sdk/solid/file-input";
-import { ArrowUp, FileText, Plus, Square, X } from "lucide";
+import { ArrowUp, FileText, Paperclip, Square, X } from "lucide";
 import { Icon } from "../ui/Icon";
 import { Button, buttonClass } from "../ui/Button";
 import {
@@ -87,6 +87,8 @@ export function PromptInput(props: {
   running: boolean;
   stopping: boolean;
   blocked: boolean;
+  /** Overrides the default "Reply to …" placeholder. */
+  placeholder?: string;
 }) {
   const [pickedFiles, setPickedFiles] = createSignal<File[]>([]);
   const [attachments, setAttachments] = createSignal<AttachedFile[]>([]);
@@ -211,7 +213,7 @@ export function PromptInput(props: {
           class="claude-textarea"
           ref={(element: HTMLTextAreaElement) => props.inputRef?.(element)}
           aria-label={`Prompt ${providerLabel()}`}
-          placeholder={`Reply to ${providerLabel()}…`}
+          placeholder={props.placeholder ?? `Reply to ${providerLabel()}…`}
           rows={1}
           autoResize
           submitShortcut="enter"
@@ -252,7 +254,7 @@ export function PromptInput(props: {
               title="Attach files, images, or PDFs"
               aria-label="Attach files"
             >
-              <Icon icon={Plus} size={16} />
+              <Icon icon={Paperclip} size={15} />
             </FileInputTrigger>
           </FileInput>
           <span class="claude-composer-spacer" />

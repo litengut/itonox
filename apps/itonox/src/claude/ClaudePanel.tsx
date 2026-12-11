@@ -20,7 +20,10 @@ import {
   History,
   Library,
   Brain,
+  Maximize2,
+  Minimize2,
   Check,
+  ChevronDown,
   ChevronRight,
   Circle,
   CircleCheck,
@@ -47,6 +50,7 @@ import {
 import type { AgentStep, ChatMessage, Note } from "../notes";
 import { libraryChatId, noteDescription } from "../notes";
 import { useApp } from "../app/context";
+import { getEffectiveKeys, keyComboToLabel } from "../app/keybindings";
 import type { PromptSubmission } from "../app/types";
 import { Icon, type IconNode } from "../ui/Icon";
 import { Button } from "../ui/Button";
@@ -233,6 +237,7 @@ function StepRow(props: { step: AgentStep }) {
 }
 
 function activityLabel(steps: AgentStep[], elapsedMs?: number) {
+  if (elapsedMs !== undefined) return `Worked for ${formatDuration(elapsedMs)}`;
   const actions = steps.filter((step) => step.kind !== "reasoning").length;
   const parts = [
     actions
@@ -302,6 +307,8 @@ function Chat(props: { chatId: string }) {
   let viewport!: HTMLDivElement;
   let log!: HTMLDivElement;
   let input: HTMLTextAreaElement | undefined;
+  let footer!: HTMLElement;
+  const [composerHeight, setComposerHeight] = createSignal(0);
   let stick = true;
   let copiedTimer: number | undefined;
 
@@ -312,6 +319,7 @@ function Chat(props: { chatId: string }) {
   const [copied, setCopied] = createSignal<number | null>(null);
   const [copyError, setCopyError] = createSignal(false);
 
+  const full = () => app.claudeFullscreen();
   const openNote = () => app.activeNote();
   const messages = () => app.chatConversation()?.messages ?? [];
   const running = () => app.runningChat() === props.chatId;
@@ -368,12 +376,44 @@ function Chat(props: { chatId: string }) {
       behavior: smooth ? "smooth" : "auto",
     });
   const focusInput = () => input?.focus({ preventScroll: true });
+  const returnToChat = () => {
+    setView("chat");
+    stick = true;
+    setAway(false);
+    requestAnimationFrame(() => {
+      toEnd();
+      focusInput();
+    });
+  };
+  const startNewChat = () => {
+    app.newChat(props.chatId);
+    setView("chat");
+    requestAnimationFrame(focusInput);
+  };
+  const shortcut = () => {
+    const combo = getEffectiveKeys(
+      "toggle-claude-fullscreen",
+      app.keybindings(),
+    )[0];
+    return combo ? keyComboToLabel(combo) : "";
+  };
+
+  // The rail lists every chat in full screen, so the popover list closes.
+  createEffect(
+    () => full(),
+    (isFull) => {
+      if (isFull && view() === "chats") setView("chat");
+    },
+    { defer: true },
+  );
 
   onSettled(() => {
     const observer = new ResizeObserver(() => {
+      setComposerHeight(footer.offsetHeight);
       if (stick) toEnd();
     });
     observer.observe(log);
+    observer.observe(footer);
     toEnd();
     focusInput();
     return () => {
@@ -397,7 +437,7 @@ function Chat(props: { chatId: string }) {
 
   // Tick the elapsed clock once a second while a turn runs.
   createEffect(
-    () => (running() ? (started() ?? 0) : null),
+    () => (running() ? started() ?? 0 : null),
     (value) => {
       if (value === null) return;
       const tick = () => setClock(Date.now());
@@ -407,24 +447,18 @@ function Chat(props: { chatId: string }) {
     },
   );
 
+  // "Working for 12s", or the running step, like T3 Code's live row.
   const liveLabel = () => {
-    const turn = live();
-    const last = turn?.steps.at(-1);
+    const last = live()?.steps.at(-1);
     const start = started();
-    return [
-      app.stopping()
-        ? "Stopping…"
-        : last?.status === "running"
-          ? `${last.label}…`
-          : turn?.steps.length
-            ? activityLabel(turn.steps)
-            : "Thinking…",
+    const elapsed =
       start !== undefined && clock() >= start + 1000
         ? formatDuration(clock() - start)
-        : "",
-    ]
-      .filter(Boolean)
-      .join(" · ");
+        : "";
+    if (app.stopping()) return "Stopping…";
+    if (last?.status === "running")
+      return [`${last.label}…`, elapsed].filter(Boolean).join(" · ");
+    return elapsed ? `Working for ${elapsed}` : "Working…";
   };
 
   const copy = async (text: string, index: number) => {
@@ -444,354 +478,405 @@ function Chat(props: { chatId: string }) {
   return (
     <section
       class="claude-panel"
-      aria-label="Claude sidebar"
+      aria-label={full() ? "Claude" : "Claude sidebar"}
       data-view={view()}
-    >
-      <header class="claude-header">
-        <Icon icon={Asterisk} size={18} class="claude-spark" />
-        <span
-          class="claude-title"
-          title={view() === "chats" ? "Chats" : chatTitle()}
-        >
-          {view() === "chats" ? "Chats" : chatTitle()}
-        </span>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          title={
-            openNote() ? "Refresh AI summary and tags" : "Index changed notes"
-          }
-          aria-label={
-            openNote() ? "Refresh AI summary and tags" : "Index changed notes"
-          }
-          disabled={app.indexing()}
-          onClick={() => void app.buildIndex(openNote()?.id)}
-        >
-          <Icon
-            icon={RefreshCw}
-            size={14}
-            class={app.indexing() ? "spin" : undefined}
-          />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          title={view() === "chats" ? "Back to chat" : "All chats"}
-          aria-label="All chats"
-          aria-pressed={view() === "chats" ? "true" : "false"}
-          onClick={() => {
-            const next = view() === "chats" ? "chat" : "chats";
-            setView(next);
-            if (next === "chat") requestAnimationFrame(focusInput);
-          }}
-        >
-          <Icon icon={History} size={14} />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          title="New chat"
-          aria-label="New chat"
-          disabled={running() || !messages().length}
-          onClick={() => {
-            app.newChat(props.chatId);
-            setView("chat");
-            requestAnimationFrame(focusInput);
-          }}
-        >
-          <Icon icon={MessageSquarePlus} size={14} />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          title="Close Claude"
-          aria-label="Close Claude"
-          onClick={() => app.setShowClaude(false)}
-        >
-          <Icon icon={X} size={14} />
-        </Button>
-      </header>
-
-      <Show when={view() === "chats"}>
-        <ChatList
-          onOpen={() => {
-            setView("chat");
-            stick = true;
-            requestAnimationFrame(() => {
-              toEnd();
-              focusInput();
-            });
-          }}
-        />
+      data-full={full() ? "" : undefined}
+        style={`--composer-h:${composerHeight()}px`}
+      >
+      <Show when={full()}>
+        <aside class="claude-rail" aria-label="Chats">
+          <div class="claude-rail-head">
+            <span class="claude-rail-title">Chats</span>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              title="New chat"
+              aria-label="New chat"
+              disabled={running() || !messages().length}
+              onClick={startNewChat}
+            >
+              <Icon icon={MessageSquarePlus} size={14} />
+            </Button>
+          </div>
+          <ChatList autoFocus={false} onOpen={returnToChat} />
+        </aside>
       </Show>
-
-      <div class="claude-thread">
-        <div
-          class="claude-viewport scroll-on-move"
-          ref={viewport}
-          role="log"
-          aria-label="Conversation"
-          onScroll={() => {
-            const gap =
-              viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
-            stick = gap < 24;
-            setAway(!stick);
+      <div class="claude-main">
+        <header
+          class="claude-header"
+          onDblClick={(event) => {
+            if ((event.target as Element).closest("button")) return;
+            app.setClaudeFullscreen(!full());
           }}
         >
-          <div class="claude-log" ref={log} data-empty={!messages().length}>
-            <Show when={!messages().length}>
-              <section class="claude-starters" aria-label="Suggested prompts">
-                <h3>
-                  {(() => {
-                    const note = openNote();
-                    return note
-                      ? `What should we do with this ${
-                          note.kind === "canvas"
-                            ? "canvas"
-                            : note.kind === "interactive"
+          <Icon icon={Asterisk} size={18} class="claude-spark" />
+          <Show when={full() && view() === "chat"}>
+            <span class="claude-crumb" title={app.activeSpace().name}>
+              {app.activeSpace().name}
+            </span>
+            <span class="claude-crumb-sep" aria-hidden="true">
+              /
+            </span>
+          </Show>
+          <span
+            class="claude-title"
+            title={view() === "chats" ? "Chats" : chatTitle()}
+          >
+            {view() === "chats" ? "Chats" : chatTitle()}
+          </span>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            title={
+              openNote() ? "Refresh AI summary and tags" : "Index changed notes"
+            }
+            aria-label={
+              openNote() ? "Refresh AI summary and tags" : "Index changed notes"
+            }
+            disabled={app.indexing()}
+            onClick={() => void app.buildIndex(openNote()?.id)}
+          >
+            <Icon
+              icon={RefreshCw}
+              size={14}
+              class={app.indexing() ? "spin" : undefined}
+            />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            class="claude-history-btn"
+            title={view() === "chats" ? "Back to chat" : "All chats"}
+            aria-label="All chats"
+            aria-pressed={view() === "chats" ? "true" : "false"}
+            onClick={() => {
+              const next = view() === "chats" ? "chat" : "chats";
+              setView(next);
+              if (next === "chat") requestAnimationFrame(focusInput);
+            }}
+          >
+            <Icon icon={History} size={14} />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            title="New chat"
+            aria-label="New chat"
+            disabled={running() || !messages().length}
+            onClick={startNewChat}
+          >
+            <Icon icon={MessageSquarePlus} size={14} />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            title={`${
+              full() ? "Exit full screen" : "Full screen"
+            } (${shortcut()})`}
+            aria-label={full() ? "Exit full screen" : "Full screen"}
+            aria-pressed={full() ? "true" : "false"}
+            onClick={() => {
+              app.setClaudeFullscreen(!full());
+              requestAnimationFrame(focusInput);
+            }}
+          >
+            <Icon icon={full() ? Minimize2 : Maximize2} size={14} />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            title="Close Claude"
+            aria-label="Close Claude"
+            onClick={() => app.setShowClaude(false)}
+          >
+            <Icon icon={X} size={14} />
+          </Button>
+        </header>
+
+        <Show when={view() === "chats"}>
+          <ChatList onOpen={returnToChat} />
+        </Show>
+
+        <div class="claude-thread">
+          <div
+            class="claude-viewport scroll-on-move"
+            ref={viewport}
+            role="log"
+            aria-label="Conversation"
+            onScroll={() => {
+              const gap =
+                viewport.scrollHeight -
+                viewport.scrollTop -
+                viewport.clientHeight;
+              stick = gap < 24;
+              setAway(!stick);
+            }}
+          >
+            <div class="claude-log" ref={log} data-empty={!messages().length}>
+              <Show when={!messages().length}>
+                <section class="claude-starters" aria-label="Suggested prompts">
+                  <h3>
+                    {(() => {
+                      const note = openNote();
+                      return note
+                        ? `What should we do with this ${
+                            note.kind === "canvas"
+                              ? "canvas"
+                              : note.kind === "interactive"
                               ? "interactive note"
                               : "note"
-                        }?`
-                      : "What should we do in your library?";
-                  })()}
-                </h3>
-                <Show
-                  when={openNote()}
-                  fallback={
-                    <div class="claude-context">
-                      <span class="claude-context-icon" aria-hidden="true">
-                        <Icon icon={Library} size={14} />
-                      </span>
-                      <div class="claude-context-body">
-                        <div class="claude-context-name">
-                          {app.notes().length} notes in {app.spaces().length}{" "}
-                          {app.spaces().length === 1 ? "space" : "spaces"}
-                        </div>
-                        <div class="claude-context-description">
-                          Find, create, open, tag, and organize your notes,
-                          spaces, and settings with Claude, Antigravity, or
-                          Codex.
+                          }?`
+                        : "What should we do in your library?";
+                    })()}
+                  </h3>
+                  <Show
+                    when={openNote()}
+                    fallback={
+                      <div class="claude-context">
+                        <span class="claude-context-icon" aria-hidden="true">
+                          <Icon icon={Library} size={14} />
+                        </span>
+                        <div class="claude-context-body">
+                          <div class="claude-context-name">
+                            {app.notes().length} notes in {app.spaces().length}{" "}
+                            {app.spaces().length === 1 ? "space" : "spaces"}
+                          </div>
+                          <div class="claude-context-description">
+                            Find, create, open, tag, and organize your notes,
+                            spaces, and settings with Claude, Antigravity, or
+                            Codex.
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  }
-                >
-                  {(note) => (
-                    <div class="claude-context" title={note().title}>
-                      <span class="claude-context-icon" aria-hidden="true">
-                        <Icon
-                          icon={
-                            note().kind === "canvas"
-                              ? PenLine
-                              : note().kind === "interactive"
+                    }
+                  >
+                    {(note) => (
+                      <div class="claude-context" title={note().title}>
+                        <span class="claude-context-icon" aria-hidden="true">
+                          <Icon
+                            icon={
+                              note().kind === "canvas"
+                                ? PenLine
+                                : note().kind === "interactive"
                                 ? Blocks
                                 : FileText
-                          }
-                          size={14}
-                        />
-                      </span>
-                      <div class="claude-context-body">
-                        <div class="claude-context-name">{note().title}</div>
-                        <div class="claude-context-description">
-                          {noteDescription(note()) ??
-                            "Ask the assistant to read, search, or edit your notes."}
-                        </div>
-                        <Show when={note().tags?.length}>
-                          <div class="claude-context-tags">
-                            <For each={note().tags?.slice(0, 6)}>
-                              {(tag) => <span>#{tag}</span>}
-                            </For>
+                            }
+                            size={14}
+                          />
+                        </span>
+                        <div class="claude-context-body">
+                          <div class="claude-context-name">{note().title}</div>
+                          <div class="claude-context-description">
+                            {noteDescription(note()) ??
+                              "Ask the assistant to read, search, or edit your notes."}
                           </div>
+                          <Show when={note().tags?.length}>
+                            <div class="claude-context-tags">
+                              <For each={note().tags?.slice(0, 6)}>
+                                {(tag) => <span>#{tag}</span>}
+                              </For>
+                            </div>
+                          </Show>
+                        </div>
+                      </div>
+                    )}
+                  </Show>
+                  <div class="claude-suggestions">
+                    <For each={suggestions()}>
+                      {([icon, label, prompt]) => (
+                        <button
+                          type="button"
+                          class="claude-suggestion"
+                          disabled={!canSend()}
+                          title={prompt}
+                          onClick={() => sendPrompt(prompt)}
+                        >
+                          <Icon icon={icon} size={14} />
+                          <span>{label}</span>
+                        </button>
+                      )}
+                    </For>
+                  </div>
+                </section>
+              </Show>
+
+              <For each={messages()}>
+                {(entry, index) => (
+                  <Show
+                    when={entry.role !== "Status"}
+                    fallback={
+                      <div class="chat-notice" role="note">
+                        <TurnActivity entry={entry} />
+                        <div class="chat-status">
+                          <Icon icon={TriangleAlert} size={13} />
+                          <Markdown text={entry.text} />
+                        </div>
+                        <Show when={isLast(index()) && lastPrompt()}>
+                          <Button
+                            variant="outline"
+                            size="xs"
+                            class="chat-retry"
+                            disabled={!canSend()}
+                            onClick={() => sendPrompt(lastPrompt()!.text)}
+                          >
+                            <Icon icon={RotateCcw} size={12} /> Retry
+                          </Button>
                         </Show>
                       </div>
-                    </div>
-                  )}
-                </Show>
-                <div class="claude-suggestions">
-                  <For each={suggestions()}>
-                    {([icon, label, prompt]) => (
-                      <button
-                        type="button"
-                        class="claude-suggestion"
-                        disabled={!canSend()}
-                        title={prompt}
-                        onClick={() => sendPrompt(prompt)}
-                      >
-                        <Icon icon={icon} size={14} />
-                        <span>{label}</span>
-                      </button>
-                    )}
-                  </For>
-                </div>
-              </section>
-            </Show>
-
-            <For each={messages()}>
-              {(entry, index) => (
-                <Show
-                  when={entry.role !== "Status"}
-                  fallback={
-                    <div class="chat-notice" role="note">
-                      <TurnActivity entry={entry} />
-                      <div class="chat-status">
-                        <Icon icon={TriangleAlert} size={13} />
-                        <Markdown text={entry.text} />
-                      </div>
-                      <Show when={isLast(index()) && lastPrompt()}>
-                        <Button
-                          variant="outline"
-                          size="xs"
-                          class="chat-retry"
-                          disabled={!canSend()}
-                          onClick={() => sendPrompt(lastPrompt()!.text)}
-                        >
-                          <Icon icon={RotateCcw} size={12} /> Retry
-                        </Button>
-                      </Show>
-                    </div>
-                  }
-                >
-                  <div class="chat-message" data-speaker={entry.role}>
-                    <Show
-                      when={entry.role === "You"}
-                      fallback={
-                        <>
-                          <TurnActivity entry={entry} />
-                          <Markdown text={entry.text} />
-                          <div class="chat-footer">
-                            <Button
-                              variant="ghost"
-                              size="icon-xs"
-                              title="Copy response"
-                              aria-label={
-                                copied() === index()
-                                  ? "Copied"
-                                  : "Copy response"
-                              }
-                              onClick={() => void copy(entry.text, index())}
-                            >
-                              <Icon
-                                icon={copied() === index() ? Check : Copy}
-                                size={13}
-                              />
-                            </Button>
-                            <Show when={isLast(index()) && lastPrompt()}>
+                    }
+                  >
+                    <div class="chat-message" data-speaker={entry.role}>
+                      <Show
+                        when={entry.role === "You"}
+                        fallback={
+                          <>
+                            <TurnActivity entry={entry} />
+                            <Markdown text={entry.text} />
+                            <div class="chat-footer">
                               <Button
                                 variant="ghost"
                                 size="icon-xs"
-                                title="Regenerate"
-                                aria-label="Regenerate response"
-                                disabled={!canSend()}
-                                onClick={() => sendPrompt(lastPrompt()!.text)}
+                                title="Copy response"
+                                aria-label={
+                                  copied() === index()
+                                    ? "Copied"
+                                    : "Copy response"
+                                }
+                                onClick={() => void copy(entry.text, index())}
                               >
-                                <Icon icon={RotateCcw} size={13} />
+                                <Icon
+                                  icon={copied() === index() ? Check : Copy}
+                                  size={13}
+                                />
                               </Button>
-                            </Show>
-                            <Show when={entry.createdAt !== undefined}>
-                              <time
-                                datetime={new Date(
-                                  entry.createdAt ?? 0,
-                                ).toISOString()}
-                              >
-                                {new Date(
-                                  entry.createdAt ?? 0,
-                                ).toLocaleTimeString(undefined, {
-                                  hour: "numeric",
-                                  minute: "2-digit",
-                                })}
-                              </time>
-                            </Show>
-                            <Show when={entry.tokens !== undefined}>
-                              <span>
-                                {(entry.tokens ?? 0).toLocaleString()} tokens
+                              <Show when={isLast(index()) && lastPrompt()}>
+                                <Button
+                                  variant="ghost"
+                                  size="icon-xs"
+                                  title="Regenerate"
+                                  aria-label="Regenerate response"
+                                  disabled={!canSend()}
+                                  onClick={() => sendPrompt(lastPrompt()!.text)}
+                                >
+                                  <Icon icon={RotateCcw} size={13} />
+                                </Button>
+                              </Show>
+                              <Show when={entry.createdAt !== undefined}>
+                                <time
+                                  datetime={new Date(
+                                    entry.createdAt ?? 0,
+                                  ).toISOString()}
+                                >
+                                  {new Date(
+                                    entry.createdAt ?? 0,
+                                  ).toLocaleTimeString(undefined, {
+                                    hour: "numeric",
+                                    minute: "2-digit",
+                                  })}
+                                </time>
+                              </Show>
+                              <Show when={entry.tokens !== undefined}>
+                                <span>
+                                  {(entry.tokens ?? 0).toLocaleString()} tokens
+                                </span>
+                              </Show>
+                            </div>
+                          </>
+                        }
+                      >
+                        <div class="chat-bubble">
+                          <For each={entry.attachmentNames}>
+                            {(name) => (
+                              <span class="chat-attachment">
+                                <Icon icon={FileText} size={11} />
+                                {name}
                               </span>
-                            </Show>
-                          </div>
-                        </>
-                      }
-                    >
-                      <div class="chat-bubble">
-                        <For each={entry.attachmentNames}>
-                          {(name) => (
-                            <span class="chat-attachment">
-                              <Icon icon={FileText} size={11} />
-                              {name}
-                            </span>
-                          )}
-                        </For>
-                        <div class="chat-bubble-text">{entry.text}</div>
-                      </div>
-                    </Show>
-                  </div>
-                </Show>
-              )}
-            </For>
+                            )}
+                          </For>
+                          <div class="chat-bubble-text">{entry.text}</div>
+                        </div>
+                      </Show>
+                    </div>
+                  </Show>
+                )}
+              </For>
 
-            <Show when={running()}>
-              <div class="chat-message chat-live" aria-live="polite">
-                <Show when={live()?.text}>
-                  <Markdown text={live()?.text ?? ""} />
-                </Show>
-                <ActivityRow
-                  running
-                  steps={live()?.steps ?? []}
-                  label={liveLabel()}
-                />
-              </div>
-            </Show>
+              <Show when={running()}>
+                <div class="chat-message chat-live" aria-live="polite">
+                  <Show when={live()?.text}>
+                    <Markdown text={live()?.text ?? ""} />
+                  </Show>
+                  <ActivityRow
+                    running
+                    steps={live()?.steps ?? []}
+                    label={liveLabel()}
+                  />
+                </div>
+              </Show>
+            </div>
           </div>
+          <Show when={away()}>
+            <button
+              type="button"
+              class="claude-latest"
+              onClick={() => {
+                stick = true;
+                setAway(false);
+                toEnd(true);
+              }}
+            >
+              <Show
+                when={full()}
+                fallback={
+                  <>
+                    <Icon icon={ArrowDown} size={12} /> Latest
+                  </>
+                }
+              >
+                <Icon icon={ChevronDown} size={14} /> Scroll to end
+              </Show>
+            </button>
+          </Show>
         </div>
-        <Show when={away()}>
-          <button
-            type="button"
-            class="claude-latest"
-            onClick={() => {
-              stick = true;
-              setAway(false);
-              toEnd(true);
-            }}
-          >
-            <Icon icon={ArrowDown} size={12} /> Latest
-          </button>
-        </Show>
-      </div>
 
-      <footer class="claude-footer">
-        <span class="sr-only" role="status">
-          {running()
-            ? app.stopping()
-              ? "Stopping…"
-              : "Claude is working."
-            : copyError()
+        <footer class="claude-footer" ref={footer}>
+          <span class="sr-only" role="status">
+            {running()
+              ? app.stopping()
+                ? "Stopping…"
+                : "Claude is working."
+              : copyError()
               ? "Could not copy the response."
               : copied() !== null
-                ? "Response copied."
-                : ""}
-        </span>
-        <Show when={unavailable()}>
-          <p class="chat-status chat-status-note" role="status">
-            {unavailable()}
+              ? "Response copied."
+              : ""}
+          </span>
+          <Show when={unavailable()}>
+            <p class="chat-status chat-status-note" role="status">
+              {unavailable()}
+            </p>
+          </Show>
+          <Show when={copyError()}>
+            <p class="chat-status chat-status-note" aria-hidden="true">
+              Could not copy the response.
+            </p>
+          </Show>
+          <PromptInput
+            inputRef={(element) => (input = element)}
+            draft={draft()}
+            onDraft={(text) => app.setDraft(props.chatId, text)}
+            onSend={send}
+            onStop={() => app.stop()}
+            running={running()}
+            stopping={app.stopping()}
+            blocked={unavailable() !== null}
+              placeholder={full() ? "Ask anything…" : undefined}
+            />
+          <p class="claude-disclaimer">
+            AI can make mistakes. Please double-check responses.
           </p>
-        </Show>
-        <Show when={copyError()}>
-          <p class="chat-status chat-status-note" aria-hidden="true">
-            Could not copy the response.
-          </p>
-        </Show>
-        <PromptInput
-          inputRef={(element) => (input = element)}
-          draft={draft()}
-          onDraft={(text) => app.setDraft(props.chatId, text)}
-          onSend={send}
-          onStop={() => app.stop()}
-          running={running()}
-          stopping={app.stopping()}
-          blocked={unavailable() !== null}
-        />
-        <p class="claude-disclaimer">
-          AI can make mistakes. Please double-check responses.
-        </p>
-      </footer>
+        </footer>
+      </div>
     </section>
   );
 }

@@ -426,3 +426,41 @@ button.status-pill:hover {
 .content-card .rail-scroll {
   scrollbar-width: none;
 }
+
+/*
+ * Full-screen Claude: the chat card takes over the content area, like a
+ * dedicated chat app. The note views stay mounted (hidden), so leaving
+ * full screen returns to them instantly with their state intact.
+ */
+.shell[data-claude-full] .content-main {
+  display: none;
+}
+.shell[data-claude-full] .claude-slot {
+  flex: 1;
+  width: auto;
+  transition: none;
+}
+.shell[data-claude-full] .split-handle {
+  display: none;
+}
+.shell[data-claude-full] .claude-slot .claude-card {
+  flex: 1;
+  width: auto;
+  margin-top: 0;
+  animation: claude-full-in 280ms var(--ease-out);
+}
+.shell:not([data-claude-full]) .content-main {
+  animation: view-fade-in 220ms var(--ease-out);
+}
+@keyframes claude-full-in {
+  from {
+    opacity: 0.6;
+    transform: scale(0.985);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell[data-claude-full] .claude-card,
+  .shell:not([data-claude-full]) .content-main {
+    animation: none;
+  }
+}

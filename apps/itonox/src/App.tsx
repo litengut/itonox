@@ -671,6 +671,7 @@ function Shell() {
       data-library={app.libraryMode() !== "closed" ? app.libraryMode() : undefined}
       data-mac={isMac ? "" : undefined}
       data-tabs={app.tabLayout()}
+      data-claude-full={app.claudeFullscreen() && claudeOpen() ? "" : undefined}
       style={`--sidebar-w:${railed() ? railWidth : app.sidebarWidth()}px;--sidebar-full-w:${app.sidebarWidth()}px`}
     >
       <div class="window-tint live-tint" aria-hidden="true" />

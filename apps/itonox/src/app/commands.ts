@@ -41,6 +41,8 @@ import {
   Sun,
   Tags,
   Trash2,
+  Maximize2,
+  Minimize2,
   Upload,
   X,
   type IconNode,
@@ -94,6 +96,7 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
   const autoIndex = app.autoIndex();
   const autoTag = app.autoTag();
   const showClaude = app.showClaude();
+  const claudeFullscreen = app.claudeFullscreen();
   const overrides = app.keybindings();
   const getApi = () => app.canvasApi();
   const keyLabel = (id: string) => {
@@ -336,6 +339,14 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
       icon: Sparkles,
       shortcutLabel: keyLabel("toggle-claude"),
       run: () => app.setShowClaude(!showClaude),
+    },
+    {
+      id: "toggle-claude-fullscreen",
+      group: "Claude",
+      label: claudeFullscreen ? "Exit full-screen Claude" : "Full-screen Claude",
+      icon: claudeFullscreen ? Minimize2 : Maximize2,
+      shortcutLabel: keyLabel("toggle-claude-fullscreen"),
+      run: () => app.setClaudeFullscreen(!claudeFullscreen),
     },
     {
       group: "Claude",
