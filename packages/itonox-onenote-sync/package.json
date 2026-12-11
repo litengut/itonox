@@ -16,7 +16,8 @@
     "./syncActions": "./src/syncActions.ts",
     "./main/service": "./src/main/service.ts",
     "./extension": "./src/extension.tsx",
-    "./ui/OneNoteDeleteDialog": "./src/ui/OneNoteDeleteDialog.tsx"
+    "./ui/OneNoteDeleteDialog": "./src/ui/OneNoteDeleteDialog.tsx",
+    "./ui/OneNoteSyncProvider": "./src/ui/OneNoteSyncProvider.tsx"
   },
   "dependencies": {
     "@excalidraw/element": "0.18.0",

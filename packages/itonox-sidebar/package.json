@@ -21,7 +21,9 @@
     "./ui/SpaceSwitcher": "./src/ui/SpaceSwitcher.tsx",
     "./ui/TabRow": "./src/ui/TabRow.tsx",
     "./ui/TabStrip": "./src/ui/TabStrip.tsx",
-    "./ui/ThemeEditorDialog": "./src/ui/ThemeEditorDialog.tsx"
+    "./ui/ThemeEditorDialog": "./src/ui/ThemeEditorDialog.tsx",
+    "./ui/SyncFooter": "./src/ui/SyncFooter.tsx",
+    "./ui/gitSyncProvider": "./src/ui/gitSyncProvider.tsx"
   },
   "dependencies": {
     "@itonox/core": "0.1.0",

@@ -13,6 +13,7 @@ import {
   oneNoteMappingOpen,
   openOneNoteMappingDebug,
 } from "./ui/OneNoteMappingDialog";
+import { createOneNoteSyncProvider } from "./ui/OneNoteSyncProvider";
 import {
   createOneNoteSettings,
   OneNoteConflictBanner,
@@ -88,6 +89,7 @@ export const oneNoteExtension = defineExtension({
       icon: Cloud,
       component: OneNoteSettingsPanel,
     });
+    ext.registerSyncProvider(createOneNoteSyncProvider(app));
     ext.registerCommands(() => oneNoteCommands(app));
     ext.registerNoteBanner(OneNoteConflictBanner);
     ext.registerDialog({ component: OneNoteDeleteDialog });

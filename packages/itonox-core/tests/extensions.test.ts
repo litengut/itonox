@@ -9,8 +9,10 @@ import {
   extensionSettingsSections,
   installExtensions,
   isExtensionEnabled,
+  pickSyncProvider,
   setExtensionEnabled,
   type ExtensionApp,
+  type SyncProvider,
 } from "../src/extensions";
 import { writePreference } from "../src/preferences";
 import { settingsSections } from "../src/settingsSections";
@@ -105,5 +107,19 @@ describe("extensions", () => {
     expect(activate).not.toHaveBeenCalled();
     expect(extensionSettingsSections()).toEqual([]);
     activate.mockRestore();
+  });
+});
+
+describe("pickSyncProvider", () => {
+  const provider = (id: string, relevance: (note: unknown) => number) =>
+    ({ id, relevance }) as unknown as SyncProvider;
+  const git = provider("git", (note) => (note ? 1 : 0));
+  const linked = provider("linked", (note) => ((note as { linked?: boolean })?.linked ? 2 : 0));
+
+  it("reports the most relevant provider, the first registered on a tie", () => {
+    expect(pickSyncProvider([git, linked], { linked: true } as never)?.id).toBe("linked");
+    expect(pickSyncProvider([git, linked], {} as never)?.id).toBe("git");
+    expect(pickSyncProvider([linked, git], undefined)?.id).toBe("linked");
+    expect(pickSyncProvider([], undefined)).toBeUndefined();
   });
 });

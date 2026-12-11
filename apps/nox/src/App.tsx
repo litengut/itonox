@@ -5,12 +5,15 @@ import {
   createEffect,
   createSignal,
   Match,
+  onCleanup,
   onSettled,
   Show,
   Switch,
 } from "solid-js";
 import { NoteBanners } from "@itonox/workspace/NoteBanners";
 import { builtinExtensions } from "./extensions";
+import { registerSyncProvider } from "@itonox/core/extensions";
+import { createGitSyncProvider } from "@itonox/sidebar/ui/gitSyncProvider";
 import { SettingsPage } from "./settings/SettingsPage";
 import { AppContext, useApp } from "@itonox/core/context";
 import { createAppStore } from "@itonox/store/store";
@@ -812,6 +815,8 @@ function Shell() {
 
 export function App() {
   const app = createAppStore({ extensions: builtinExtensions });
+  // Git is part of the app (not an extension yet); it reports in the sync footer too.
+  onCleanup(registerSyncProvider(createGitSyncProvider(app)));
   return (
     <AppContext value={app}>
       <Shell />

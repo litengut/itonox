@@ -1,9 +1,7 @@
 /** @jsxImportSource @solidjs/web */
-import { Checkbox, CheckboxIndicator } from "@ui-sdk/solid/checkbox";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { Input } from "@ui-sdk/solid/input";
 import { Switch, SwitchThumb } from "@ui-sdk/solid/switch";
-import { Check } from "lucide";
 import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
 import { Dynamic } from "@solidjs/web";
 import { useApp } from "@itonox/core/context";
@@ -18,12 +16,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@itonox/ui/Dialog";
-import { Icon } from "@itonox/ui/Icon";
 import {
   alert,
-  checkbox,
-  checkboxIndicator,
-  checkRow,
   dialogForm,
   field as fieldClass,
   fieldInput,

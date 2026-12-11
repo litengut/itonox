@@ -113,6 +113,26 @@ export type SyncProvider = {
   /** Popover body (history, log) when this provider is the one reported. */
   Details?: Component<{ close: () => void }>;
 };
+/**
+ * The provider the sync footer reports for the open note (or the library):
+ * the most relevant one, the first registered on a tie.
+ */
+export function pickSyncProvider(
+  providers: readonly SyncProvider[],
+  note: AppNote | undefined,
+): SyncProvider | undefined {
+  let best: SyncProvider | undefined;
+  let bestScore = -Infinity;
+  for (const provider of providers) {
+    const score = provider.relevance(note);
+    if (score > bestScore) {
+      best = provider;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
 const syncProviderRegistry = createRegistry<SyncProvider>();
 export const syncProviders = syncProviderRegistry.items;
 export const registerSyncProvider = syncProviderRegistry.register;
