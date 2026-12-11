@@ -1,6 +1,4 @@
 import type { SettingsSection } from "@itonox/core/settingsSections";
-import type { AppBridge as ItonoxBridge } from "@itonox/core/register";
-import type { OneNoteOpenTarget } from "@itonox/ext-onenote/links";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type {
   BinaryFiles,
@@ -11,7 +9,6 @@ import type { Conversation, Note } from "@itonox/notes";
 import type { Category, TagColor, TagIcon } from "@itonox/tags/sidebarModel";
 import type { DataTagSetting } from "@itonox/tags/dataTags";
 import type { TagGroup } from "@itonox/tags/tagGroups";
-import type { OneNoteSectionTarget } from "@itonox/ext-onenote/types";
 import type { IconNode } from "@itonox/ui/Icon";
 import type { Space, SpaceCustomTheme, SpacesState } from "@itonox/core/spaces";
 
@@ -393,16 +390,8 @@ export type AppStore = {
   /** Open Settings at `section`, or at the section last shown. */
   openSettings: (section?: SettingsSection) => void;
   closeSettings: () => void;
-  uploadToOneNote: (noteId: string, section: OneNoteSectionTarget) => Promise<void>;
-  createInOneNote: (section: OneNoteSectionTarget) => void;
   /** Asks for a title, then creates a canvas carrying `tags`. */
   createTagged: (tags: readonly string[], place: string) => void;
-  /** Open a notebook, group, section or page in OneNote (app, else web). */
-  openInOneNote: (target: OneNoteOpenTarget) => Promise<void>;
-  /** Publishes the open canvas as an image to a SharePoint section copy. */
-  exportDrawingToOneNote: (
-    sectionPath: string,
-  ) => ReturnType<ItonoxBridge["publishDrawing"]>;
   /** Note whose OneNote delete dialog is open. */
   deleteOneNoteTarget: Accessor<Note | null>;
   closeDeleteOneNote: () => void;

@@ -12,7 +12,6 @@ import {
   AppWindow,
   ArrowRightLeft,
   ArrowUpRight,
-  BookOpen,
   BookmarkPlus,
   BookmarkX,
   Check,
@@ -49,7 +48,7 @@ import {
   spaceThemeNames,
   spaceThemes,
 } from "@itonox/core/spaces";
-import { pageTarget } from "@itonox/ext-onenote/links";
+import { treeDecorators } from "../treeDecorators";
 import { activityTabId } from "@itonox/notes";
 import { normalizeTag } from "@itonox/tags/tagQuery";
 import { TagMenuItems } from "@itonox/tags/ui/TagMenu";
@@ -290,19 +289,18 @@ export function SidebarMenu(props: {
               <MenuIcon icon={AppWindow} />
               Keep note open
             </MenuItem>
-            <Show when={current().oneNote}>
-              {(link) => (
-                <MenuItem
-                  value="open-in-onenote"
-                  onSelect={() =>
-                    void app.openInOneNote(pageTarget(link(), current().title))
-                  }
-                >
-                  <MenuIcon icon={BookOpen} />
-                  Open in OneNote
+            <For
+              each={treeDecorators().flatMap(
+                (decorator) => decorator.noteActions?.(current()) ?? [],
+              )}
+            >
+              {(action) => (
+                <MenuItem value={`note-action-${action.id}`} onSelect={action.run}>
+                  <MenuIcon icon={action.icon} />
+                  {action.label}
                 </MenuItem>
               )}
-            </Show>
+            </For>
             <Show when={realNote()}>
               <MenuItem
                 value="pin-note"
@@ -387,17 +385,14 @@ export function SidebarMenu(props: {
                 <MenuIcon icon={Plus} />
                 New note in {look().label}
               </MenuItem>
-              <Show when={look().oneNote}>
-                {(target) => (
-                  <MenuItem
-                    value="open-branch-in-onenote"
-                    onSelect={() => void app.openInOneNote(target())}
-                  >
-                    <MenuIcon icon={BookOpen} />
-                    Open in OneNote
+              <For each={look().actions ?? []}>
+                {(action) => (
+                  <MenuItem value={`branch-action-${action.id}`} onSelect={action.run}>
+                    <MenuIcon icon={action.icon} />
+                    {action.label}
                   </MenuItem>
                 )}
-              </Show>
+              </For>
             </>
           );
         }}

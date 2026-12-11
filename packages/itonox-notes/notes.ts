@@ -250,16 +250,16 @@ export function needsIndex(note: Note) {
   );
 }
 
-/** Merge AI-suggested tags, skipping ones the user already removed. */
+/**
+ * Merge AI-suggested tags, skipping ones the user already removed. Callers
+ * drop tags extensions manage (sync tags) first.
+ */
 export function mergeAITags(note: Note, suggested: string[]) {
   const previous = new Set(note.ai?.tags ?? []);
   const current = note.tags ?? [];
   const have = new Set(current.map((tag) => tag.toLowerCase()));
   const added = parseTags(suggested.join(","))
-    .filter(
-      (tag) =>
-        tag !== "onenote" && !tag.startsWith("onenote/") && tag.length <= 40,
-    )
+    .filter((tag) => tag.length <= 40)
     .filter((tag) => !previous.has(tag) && !have.has(tag))
     .slice(0, 4);
   return added.length ? [...current, ...added] : current;

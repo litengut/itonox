@@ -75,6 +75,20 @@ type AppNote = AppStore extends { notes: () => readonly (infer N)[] } ? N : neve
  * What an extension may do to the app. Deliberately small: extensions read
  * notes and change them through these calls, never through store internals.
  */
+/** The app's one-field dialog. */
+export type ExtensionForm = {
+  title: string;
+  /** Field label; an empty label shows a confirmation without a field. */
+  label: string;
+  value: string;
+  detail?: string;
+  confirmLabel?: string;
+  destructive?: boolean;
+  /** Throw an Error to show its message and keep the dialog open. */
+  confirm: (value: string) => void;
+  cancel?: () => void;
+};
+
 /** Elements to create, as `convertToExcalidrawElements` takes them. */
 export type CanvasElementSkeletons = NonNullable<
   Parameters<typeof convertToExcalidrawElements>[0]
@@ -109,6 +123,10 @@ export type ExtensionApp = {
   /** Show a note changed outside the editor in its open canvas; `linksOnly` copies just customData. */
   reloadCanvas: (noteId: string, linksOnly?: boolean) => void;
   addTags: (id: string, tags: readonly string[]) => void;
+  /** Open a note in the editor; `keep` keeps its tab instead of previewing it. */
+  openNote: (id: string, elementId?: string, keep?: boolean) => void;
+  /** Ask the user for a line of text (or, with an empty label, to confirm). */
+  ask: (form: ExtensionForm) => void;
   showMessage: (text: string) => void;
   settingsOpen: () => boolean;
   openSettings: (section?: string) => void;
@@ -222,6 +240,12 @@ const savedRegistry = createRegistry<SavedListener>();
 export const savedListeners = savedRegistry.items;
 export const registerOnSaved = savedRegistry.register;
 
+/** Runs after the user tags a note (from the sidebar, a drop or a menu). */
+export type TagAddedListener = (noteId: string, tag: string) => void;
+const tagAddedRegistry = createRegistry<TagAddedListener>();
+export const tagAddedListeners = tagAddedRegistry.items;
+export const registerOnTagAdded = tagAddedRegistry.register;
+
 /** Somewhere a canvas can be exported to (the agent's export_note lists these). */
 export type ExportTarget = { id: string; label: string; run: () => void };
 const exportTargetRegistry = createRegistry<ExportTarget>();
@@ -267,6 +291,7 @@ export type ExtensionContext = {
   registerDialog: (entry: DialogEntry) => Disposer;
   registerExportTarget: (target: ExportTarget) => Disposer;
   registerOnSaved: (listener: SavedListener) => Disposer;
+  registerOnTagAdded: (listener: TagAddedListener) => Disposer;
   registerFileImporter: (importer: FileImporter) => Disposer;
 };
 
@@ -318,6 +343,7 @@ function activate(extension: Extension, app: ExtensionApp) {
       registerDialog: (entry) => track(registerDialog(entry)),
       registerExportTarget: (target) => track(registerExportTarget(target)),
       registerOnSaved: (listener) => track(registerOnSaved(listener)),
+      registerOnTagAdded: (listener) => track(registerOnTagAdded(listener)),
       registerFileImporter: (importer) => track(registerFileImporter(importer)),
     };
     const dispose = () => {

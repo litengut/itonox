@@ -3,7 +3,6 @@ import type { AppBridge } from "@itonox/core/register";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { Input } from "@ui-sdk/solid/input";
 import { createSignal, Show } from "solid-js";
-import { useApp } from "@itonox/core/context";
 import { Button, buttonClass } from "@itonox/ui/Button";
 import { alert, dialogForm, field as fieldClass, fieldInput, fieldLabel } from "@itonox/ui/styles";
 import {
@@ -23,8 +22,9 @@ const [exportOpen, setExportOpen] = createSignal(false);
 export { exportOpen as oneNoteExportOpen, setExportOpen as setOneNoteExportOpen };
 
 /** Publishes the open canvas as an image into a SharePoint section copy. */
-export function OneNoteExportDialog() {
-  const app = useApp();
+export function OneNoteExportDialog(props: {
+  exportDrawing: (sectionPath: string) => Promise<Result>;
+}) {
   const [path, setPath] = createSignal("");
   const [error, setError] = createSignal("");
   const [result, setResult] = createSignal<Result>();
@@ -41,7 +41,7 @@ export function OneNoteExportDialog() {
     setPublishing(true);
     setError("");
     try {
-      setResult(await app.exportDrawingToOneNote(section));
+      setResult(await props.exportDrawing(section));
     } catch (caught) {
       setError(
         String(caught).replace(

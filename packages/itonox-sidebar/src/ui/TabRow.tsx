@@ -74,7 +74,7 @@ export function TitleInput(props: {
 
 /**
  * An open or pinned note in a space page. Drag to reorder, drag into the
- * pinned area to pin, onto a tag or OneNote section to tag or upload.
+ * pinned area to pin, onto a tag or synced section to tag or upload.
  */
 export function TabRow(props: {
   id: string;

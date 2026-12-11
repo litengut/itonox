@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  oneNoteQuery,
+  registerDefaultQuery,
   activeSpace,
   closeInSpace,
   defaultSpaces,
@@ -103,12 +103,19 @@ describe("pruneSpaces", () => {
 });
 
 describe("loadSpaces", () => {
-  it("falls back to a default space", () => {
-    for (const raw of [null, "", "not json", "{}", '{"spaces":[]}']) {
-      const state = loadSpaces(raw);
-      expect(state.spaces).toHaveLength(1);
-      expect(activeSpace(state).queries).toEqual([oneNoteQuery]);
+  it("falls back to a default space with the registered default queries", () => {
+    const synced = { expression: "synced", name: "Synced", tree: true };
+    const dispose = registerDefaultQuery(synced);
+    try {
+      for (const raw of [null, "", "not json", "{}", '{"spaces":[]}']) {
+        const state = loadSpaces(raw);
+        expect(state.spaces).toHaveLength(1);
+        expect(activeSpace(state).queries).toEqual([synced]);
+      }
+    } finally {
+      dispose();
     }
+    expect(activeSpace(loadSpaces(null)).queries).toEqual([]);
   });
   it("repairs malformed spaces", () => {
     const raw = JSON.stringify({

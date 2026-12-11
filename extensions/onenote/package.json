@@ -34,6 +34,7 @@
     "@itonox/library": "0.1.0",
     "@itonox/notes": "0.1.0",
     "@itonox/ext-pdf": "0.1.0",
+    "@itonox/sidebar": "0.1.0",
     "@itonox/tags": "0.1.0",
     "@itonox/ui": "0.1.0",
     "@solidjs/web": "2.0.5",

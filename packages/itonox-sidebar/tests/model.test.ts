@@ -10,6 +10,7 @@ import {
   type FolderOverrides,
   type IndexedNote,
 } from "../src/model";
+import type { TreeDecorator } from "../src/treeDecorators";
 
 function note(id: string, tags: string[]): Note {
   return {
@@ -45,29 +46,27 @@ function branchTags(
 }
 
 describe("queryTree", () => {
-  it("lists OneNote pages oldest first", () => {
-    const page = (id: string, creationDate: string): Note => ({
-      ...note(id, ["onenote"]),
-      creationDate,
-      oneNote: {
-        siteUrl: "",
-        notebookId: "",
-        notebookName: "",
-        sectionPath: "",
-        sectionName: "",
-        groupPath: [],
-        pageId: id,
-        revision: "",
-        baselineText: {},
+  it("lists a source's pages in its decorator's order", () => {
+    const decorator: TreeDecorator = {
+      id: "sync",
+      order: {
+        owns: (item) => item.tags?.includes("synced") ?? false,
+        compare: (a, b) => a.creationDate.localeCompare(b.creationDate),
       },
+    };
+    const page = (id: string, creationDate: string): Note => ({
+      ...note(id, ["synced"]),
+      creationDate,
     });
-    const notes = [
-      page("new", "2026-12-01"),
-      page("old", "2025-01-01"),
-      page("mid", "2026-03-01"),
-    ];
-    const { tree } = queryTree(index(notes), "onenote");
+    const notes = [page("new", "2026-12-01"), page("old", "2025-01-01"), page("mid", "2026-03-01")];
+    const { tree } = queryTree(index(notes), "synced", undefined, undefined, [decorator]);
     expect(tree.items.map((item) => item.id)).toEqual(["old", "mid", "new"]);
+    // Without the decorator they keep their order.
+    expect(queryTree(index(notes), "synced", undefined, undefined, []).tree.items.map((item) => item.id)).toEqual([
+      "new",
+      "old",
+      "mid",
+    ]);
   });
 
   it("never turns automatic date and time tags into folders", () => {
@@ -126,32 +125,33 @@ describe("queryTree", () => {
 });
 
 describe("queryView", () => {
-  const synced = (id: string, notebookName: string, sectionName: string): Note => ({
-    ...note(id, ["onenote", notebookName.toLowerCase(), sectionName.toLowerCase()]),
-    oneNote: {
-      siteUrl: "s",
-      notebookId: "n",
-      notebookName,
-      sectionPath: "p",
-      sectionName,
-      pageId: id,
-    } as Note["oneNote"],
-  });
+  // A source whose pages carry their section as `section:<name>`, shown by name.
+  const decorator: TreeDecorator = {
+    id: "sync",
+    branch: (tag, item) => {
+      const section = item.tags?.find((value) => value.startsWith("section:"))?.slice(8);
+      return section && tag === section.toLowerCase()
+        ? { label: section, icon: [], drop: () => {} }
+        : undefined;
+    },
+  };
+  const synced = (id: string, notebook: string, section: string) =>
+    note(id, ["synced", notebook.toLowerCase(), section.toLowerCase(), `section:${section}`]);
 
-  it("names tree branches after the synced OneNote levels in any query", () => {
+  it("dresses tree branches with the decorators' looks in any query", () => {
     const notes = index([synced("a", "Mathe", "Integrale"), synced("b", "Mathe", "Ableitung")]);
-    const view = queryView(notes, "mathe", undefined, true);
+    const view = queryView(notes, "mathe", { always: new Set(), never: new Set(["section:integrale", "section:ableitung"]) }, true, undefined, [decorator]);
     const keys = new Map<string, string>();
     walkTagTree(view.tree.children, (node) => {
       keys.set(node.tag, node.key);
     });
     const section = view.looks.get(keys.get("integrale")!);
     expect(section?.label).toBe("Integrale");
-    expect(section?.section?.sectionName).toBe("Integrale");
+    expect(section?.drop).toBeTypeOf("function");
   });
 
   it("skips looks for list queries", () => {
     const notes = index([synced("a", "Mathe", "Integrale")]);
-    expect(queryView(notes, "mathe").looks.size).toBe(0);
+    expect(queryView(notes, "mathe", undefined, false, undefined, [decorator]).looks.size).toBe(0);
   });
 });

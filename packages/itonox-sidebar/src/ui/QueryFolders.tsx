@@ -158,11 +158,10 @@ function TagTreeBranch(props: {
   look: (node: TagTreeNode<Note>) => BranchLook;
   activeId: string | null;
 }) {
-  const app = useApp();
   const state = useSidebar();
   const key = () => `${queryOpenKey(props.expression)}:${props.node.key}`;
   const look = () => props.look(props.node);
-  const canDrop = () => !!look().section && !!state.draggedTab();
+  const canDrop = () => !!look().drop && !!state.draggedTab();
   return (
     <FolderRow
       open={state.treeOpen().has(key())}
@@ -187,11 +186,11 @@ function TagTreeBranch(props: {
       }}
       onDragLeave={state.leaveDropTarget}
       onDrop={(event) => {
-        const section = look().section;
+        const drop = look().drop;
         const dragged = state.draggedTab();
-        if (!section || !dragged) return;
+        if (!drop || !dragged) return;
         event.preventDefault();
-        void app.uploadToOneNote(dragged, section);
+        drop(dragged);
         state.endDrag();
       }}
     >
@@ -208,7 +207,7 @@ function TagTreeBranch(props: {
 /**
  * A search result folder: the draft query's temporary one, or a saved query.
  * Saved queries run only while open; `tree` arranges them by their own tags,
- * with branches named after their source where one is known (OneNote).
+ * with branches named after their source where one is known (a synced notebook).
  */
 export function QueryFolder(props: {
   name: string;

@@ -159,7 +159,7 @@ export function createSidebarState() {
   );
 
   // Saved queries keep their open state with the tree branches, so a query
-  // like OneNote stays open across launches. They only run while open.
+  // like a synced source stays open across launches. They only run while open.
   const queryOpen = (expression: string) =>
     treeOpen().has(queryOpenKey(expression));
   function expandQuery(expression: string, open: boolean) {
@@ -306,12 +306,13 @@ export function createSidebarState() {
     return { ...tagLook(node), ...savedView(expression, true).looks.get(node.key) };
   }
   /**
-   * New note in a tree branch: a OneNote section uploads it there; any other
-   * branch tags it with the branch's tags and what the query needs.
+   * New note in a tree branch: a branch with its own `create` (a synced
+   * section) makes it; any other branch tags it with the branch's tags and
+   * what the query needs.
    */
   function newNoteIn(expression: string, node: TagTreeNode<Note>) {
     const look = branchLook(expression, node);
-    if (look.section) return app.createInOneNote(look.section);
+    if (look.create) return look.create();
     const original = (tag: string) => categoryByTag().get(tag)?.tag ?? tag;
     app.createTagged(
       tagsMatching(expression, node.path).map(original),

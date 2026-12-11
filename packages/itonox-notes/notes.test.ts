@@ -9,6 +9,6 @@ test("AI tags merge without re-adding removed suggestions", () => {
     ai: { fingerprint: "x", terms: "", tags: ["planning"] },
   };
   expect(
-    mergeAITags(note, ["Planning", "Roadmap", "work", "onenote/x"]),
+    mergeAITags(note, ["Planning", "Roadmap", "work", "x".repeat(41)]),
   ).toEqual(["work", "roadmap"]);
 });

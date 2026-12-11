@@ -13,7 +13,6 @@ import {
 } from "@itonox/tags/tagGroups";
 import {
   convertToExcalidrawElements,
-  exportToBlob,
   exportToSvg,
   restoreElements,
   serializeAsJSON,
@@ -29,13 +28,8 @@ import type { ToolCall } from "@itonox/agent/tools";
 import { appBranch } from "@itonox/core/branch";
 import {
   ensureOneNoteTag,
-  replaceOneNoteTags,
 } from "@itonox/ext-onenote/sync";
-import { oneNoteTags } from "@itonox/ext-onenote/tags";
 import { bumpOneNoteSync } from "@itonox/ext-onenote/ui/OneNoteUI";
-import type { OneNoteOpenTarget } from "@itonox/ext-onenote/links";
-import { uploadNoteToOneNoteSection } from "@itonox/ext-onenote/syncActions";
-import type { OneNoteSectionTarget } from "@itonox/ext-onenote/types";
 import { activityTab, activityTabId, cleanTitle, indexInput, isUntitled, libraryChatId, mergeAITags, needsIndex, newNote, noteKindLabels, parseTags, untitledTitles, type ChatMessage, type Conversation, type Note } from "@itonox/notes";
 import { searchNotes } from "@itonox/tags/noteSearch";
 import {
@@ -97,6 +91,7 @@ import {
   fileImporters,
   installExtensions,
   savedListeners,
+  tagAddedListeners,
   type CanvasElementSkeletons,
   type Extension,
   type ExtensionApp,
@@ -1261,17 +1256,12 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
         ? item
         : { ...item, tags: [...tags, tag], updated: Date.now() };
     });
-    if (tag.toLowerCase().startsWith("onenote/")) {
-      const donor = notesNow.find((n) => n.oneNote && hasTag(n, tag));
-      if (donor?.oneNote)
-        void uploadToOneNote(id, {
-          siteUrl: donor.oneNote.siteUrl,
-          notebookId: donor.oneNote.notebookId,
-          notebookName: donor.oneNote.notebookName,
-          sectionPath: donor.oneNote.sectionPath,
-          sectionName: donor.oneNote.sectionName,
-          groupPath: donor.oneNote.groupPath,
-        });
+    for (const listener of tagAddedListeners()) {
+      try {
+        listener(id, tag);
+      } catch (error) {
+        console.error("Tag listener failed", error);
+      }
     }
   }
 
@@ -1498,87 +1488,6 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
       });
   }
 
-  // ---------------------------------------------------------------- OneNote
-  async function uploadToOneNote(noteId: string, section: OneNoteSectionTarget) {
-    // Read the scene first: it saves pending canvas edits into the note.
-    const scene = activeNow() === noteId && apiNow ? getActiveScene() : undefined;
-    const target = notesNow.find((item) => item.id === noteId);
-    if (!target) return;
-    setMessage(`Uploading “${target.title}” to ${section.sectionName}…`);
-    try {
-      const linked = await uploadNoteToOneNoteSection(target, section, scene);
-      // The note may have been edited during the upload: apply only the link,
-      // the OneNote tags and the stamps of elements that did not change since.
-      const source = new Map(
-        (scene?.elements ?? target.elements).map((el) => [el.id, el]),
-      );
-      const stamped = new Map(linked.elements.map((el) => [el.id, el]));
-      commit(
-        notesNow.map((item) => {
-          if (item.id !== noteId) return item;
-          const elements =
-            item.elements === target.elements
-              ? linked.elements
-              : item.elements.map((el) => {
-                  const before = source.get(el.id);
-                  const after = stamped.get(el.id);
-                  return after &&
-                    before &&
-                    before.version === el.version &&
-                    before.versionNonce === el.versionNonce
-                    ? after
-                    : el;
-                });
-          return {
-            ...item,
-            elements,
-            tags: replaceOneNoteTags(
-              item.tags,
-              oneNoteTags(
-                section.notebookName,
-                section.groupPath,
-                section.sectionName,
-              ),
-              item.oneNote,
-            ),
-            oneNote: linked.oneNote,
-            updated: Date.now(),
-          };
-        }),
-      );
-      reloadCanvas(noteId, true);
-      bumpOneNoteSync();
-      setMessage(`Uploaded “${target.title}” to ${section.sectionName}.`);
-    } catch (error) {
-      setMessage(readableError(error));
-    }
-  }
-
-  function createInOneNote(section: OneNoteSectionTarget) {
-    if (!ready()) return;
-    ask({
-      title: `New note in ${section.sectionName}`,
-      label: "Note title",
-      value: "Untitled canvas",
-      confirm: (value) => {
-        const title = value.trim() || "Untitled canvas";
-        const created = newNote("canvas", title);
-        commit([created, ...notesNow]);
-        open(created.id, undefined, true);
-        void uploadToOneNote(created.id, section);
-      },
-    });
-  }
-
-  async function openInOneNote(target: OneNoteOpenTarget) {
-    try {
-      const where = await itonox.oneNote.open(target);
-      if (where === "web") setMessage("Opened in OneNote on the web.");
-    } catch (error) {
-      setMessage(readableError(error));
-    }
-  }
-
   function createTagged(tags: readonly string[], place: string) {
     if (!ready()) return;
     ask({
@@ -1602,26 +1511,6 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   function closeSettings() {
     setSettingsOpen(false);
     if (libraryMode() === "settings") setLibraryMode("closed");
-  }
-
-  async function exportDrawingToOneNote(sectionPath: string) {
-    const note = notesNow.find((item) => item.id === activeNow());
-    if (note?.kind !== "canvas") throw new Error("Open a canvas to export.");
-    const elements = (apiNow?.getSceneElements() ?? note.elements).filter(
-      (element) => !element.isDeleted,
-    );
-    if (!elements.length)
-      throw new Error("Add something to the canvas before exporting.");
-    const png = await exportToBlob({
-      elements,
-      files: apiNow?.getFiles() ?? note.files,
-      appState: {
-        exportBackground: true,
-        viewBackgroundColor: apiNow?.getAppState().viewBackgroundColor ?? "#ffffff",
-      },
-      maxWidthOrHeight: 4096,
-    });
-    return itonox.publishDrawing(sectionPath, await png.arrayBuffer());
   }
 
   // ----------------------------------------------------------- import/export
@@ -2455,11 +2344,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     setSettingsSection,
     openSettings,
     closeSettings,
-    uploadToOneNote,
-    createInOneNote,
     createTagged,
-    openInOneNote,
-    exportDrawingToOneNote,
     deleteOneNoteTarget,
     closeDeleteOneNote: () => setDeleteOneNoteTarget(null),
     confirmDeleteOneNote,
@@ -2512,6 +2397,8 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
         return added.length ? { ...item, tags: [...(item.tags ?? []), ...added] } : item;
       }),
     showMessage: (text) => setMessage(text),
+    openNote: (id, elementId, keep) => open(id, elementId, keep),
+    ask: (form) => ask(form),
     openSettings: (section) => openSettings(section),
   };
   // Before the library loads, so the extensions' hooks and migrations run first.
