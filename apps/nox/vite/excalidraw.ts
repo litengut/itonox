@@ -34,5 +34,5 @@ export function excalidraw(): PluginOption[] {
     }),
   };
 
-  return [react({ include: /(\/packages\/.*\.[jt]sx?|\.react\.tsx)$/ }), config];
+  return [react({ include: /(\/packages\/(?!itonox-)[^/]+\/.*\.[jt]sx?|\.react\.tsx)$/ }), config];
 }

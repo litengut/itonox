@@ -35,6 +35,7 @@ export default defineConfig({
     solid({
       include: [
         /\/apps\/nox\/(src|onenote)\/.*\.tsx$/,
+        /\/packages\/itonox-[^/]+\/src\/.*\.tsx$/,
         /\/node_modules\/.*\.jsx$/,
       ],
       exclude: /\.react\.tsx$/,
@@ -96,6 +97,38 @@ export default defineConfig({
       {
         find: /^@itonox\/canvas\/(.+)$/,
         replacement: resolve(packages, "itonox-canvas/src") + "/$1",
+      },
+      {
+        find: /^@itonox\/core$/,
+        replacement: resolve(packages, "itonox-core/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/core\/(.+)$/,
+        replacement: resolve(packages, "itonox-core/src") + "/$1",
+      },
+      {
+        find: /^@itonox\/ui$/,
+        replacement: resolve(packages, "itonox-ui/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/ui\/(.+)$/,
+        replacement: resolve(packages, "itonox-ui/src") + "/$1",
+      },
+      {
+        find: /^@itonox\/sidebar$/,
+        replacement: resolve(packages, "itonox-sidebar/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/sidebar\/(.+)$/,
+        replacement: resolve(packages, "itonox-sidebar/src") + "/$1",
+      },
+      {
+        find: /^@itonox\/store$/,
+        replacement: resolve(packages, "itonox-store/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/store\/(.+)$/,
+        replacement: resolve(packages, "itonox-store/src") + "/$1",
       },
       {
         find: /^@itonox\/tags$/,

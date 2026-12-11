@@ -110,6 +110,38 @@ export default defineConfig({
         replacement: path.resolve(__dirname, "./packages/itonox-onenote-sync/src") + "/$1",
       },
       {
+        find: /^@itonox\/core$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-core/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/core\/(.+)$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-core/src") + "/$1",
+      },
+      {
+        find: /^@itonox\/ui$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-ui/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/ui\/(.+)$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-ui/src") + "/$1",
+      },
+      {
+        find: /^@itonox\/sidebar$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-sidebar/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/sidebar\/(.+)$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-sidebar/src") + "/$1",
+      },
+      {
+        find: /^@itonox\/store$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-store/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/store\/(.+)$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-store/src") + "/$1",
+      },
+      {
         find: /^@itonox\/tags$/,
         replacement: path.resolve(__dirname, "./packages/itonox-tags/src/index.ts"),
       },
