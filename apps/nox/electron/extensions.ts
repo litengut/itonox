@@ -1,5 +1,6 @@
 import type { MainExtension } from "@itonox/core/mainExtensions";
 import { gitMainExtension } from "@itonox/ext-git/main";
+import { pdfMainExtension } from "@itonox/ext-pdf/main";
 
 /** The built-in extensions' main-process halves (see src/extensions.ts for the renderer). */
-export const builtinMainExtensions: readonly MainExtension[] = [gitMainExtension];
+export const builtinMainExtensions: readonly MainExtension[] = [gitMainExtension, pdfMainExtension];

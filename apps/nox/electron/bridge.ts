@@ -21,16 +21,6 @@ import type { RendererLogEntry } from "@itonox/core/logFormat";
 export type LibraryFolderChange =
   | { canceled: true }
   | { canceled: false; path: string; result: "moved" | "opened" | "unchanged" };
-export type PdfExportRequest = {
-  html: string;
-  filename: string;
-  pageWidth: number;
-  pageHeight: number;
-  openAfterExport: boolean;
-};
-export type PdfExportResult =
-  | { canceled: true }
-  | { canceled: false; filePath: string };
 export type TagsConfig = {
   categories: Category[];
   hiddenOverviewTags: string[];
@@ -78,7 +68,6 @@ export interface ItonoxBridge {
     sectionPath: string,
     png: ArrayBuffer,
   ) => Promise<{ name: string; href: string }>;
-  exportPdf: (request: PdfExportRequest) => Promise<PdfExportResult>;
   oneNote: OneNoteBridge;
   interactive: InteractiveBridge;
   /** Built-in extensions' main-process handlers and events (`ext:<id>:<name>`). */

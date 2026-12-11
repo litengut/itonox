@@ -12,7 +12,7 @@ import type { LocalPoint } from "@excalidraw/math";
 import "@excalidraw/excalidraw/element/subtypes/markdown";
 import type { ExcalidrawElement, FileId } from "@excalidraw/element/types";
 import type { BinaryFiles, DataURL } from "@excalidraw/excalidraw/types";
-import type { PdfPage } from "@itonox/pdf";
+import type { PdfPage } from "@itonox/ext-pdf";
 import type {
   OneNoteInk,
   OneNoteObject,

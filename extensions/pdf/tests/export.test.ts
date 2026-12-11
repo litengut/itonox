@@ -10,7 +10,7 @@ import {
   resolvePaperColor,
   resolvePdfLayout,
   STANDARD_PAGE_SIZES,
-} from "./export";
+} from "../src/export";
 
 describe("PDF export layout engine", () => {
   it("resolves margins matching Obsidian Excalidraw", () => {

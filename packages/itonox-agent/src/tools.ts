@@ -614,10 +614,13 @@ export const toolDefinitions = {
   },
   export_note: {
     description:
-      "Export a note: file saves .md or .excalidraw, svg saves a canvas as SVG, pdf and onenote open the export dialog for a canvas. Opens the note.",
+      "Export a note: file saves .md or .excalidraw, svg saves a canvas as SVG. Any other format is the id of an export target from an enabled extension (such as pdf), which opens that extension's export dialog for a canvas; an unavailable format's error lists the available ones. Opens the note.",
     inputSchema: {
       noteId,
-      format: z.enum(["file", "svg", "pdf", "onenote"]),
+      format: z
+        .string()
+        .regex(/^[a-z][a-z0-9-]*$/)
+        .describe('"file", "svg", or an export target id'),
     },
   },
   index_notes: {

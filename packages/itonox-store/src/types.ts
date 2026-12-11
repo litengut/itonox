@@ -1,8 +1,5 @@
-import type { PdfImportRequest } from "@itonox/pdf/types";
-export type { PdfImportRequest };
 import type { SettingsSection } from "@itonox/core/settingsSections";
 import type { AppBridge as ItonoxBridge } from "@itonox/core/register";
-import type { PDFExportSettings } from "@itonox/pdf/export";
 import type { OneNoteOpenTarget } from "@itonox/ext-onenote/links";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type {
@@ -147,12 +144,10 @@ export type AppStore = {
   /** Add a tag (and upload to OneNote for `onenote/…` tags). */
   tagNote: (id: string, tag: string) => void;
   exportNote: (svg?: boolean) => Promise<void>;
-  /** Opens the file picker for PDF, Markdown, or Excalidraw imports. */
+  /** Opens the file picker for Markdown and Excalidraw imports, and the extensions' file importers. */
   openImport: () => void;
   /** `at` is the scene point a dropped file lands on. */
   importFile: (file?: File, at?: { x: number; y: number }) => Promise<void>;
-  pdfImport: Accessor<PdfImportRequest | null>;
-  closePdfImport: () => void;
   /** "Saved locally", "Saving…", "Save failed". */
   saveStatus: Accessor<string>;
   /** When each note was last opened, by id. */
@@ -404,14 +399,6 @@ export type AppStore = {
   createTagged: (tags: readonly string[], place: string) => void;
   /** Open a notebook, group, section or page in OneNote (app, else web). */
   openInOneNote: (target: OneNoteOpenTarget) => Promise<void>;
-  pdfExportOpen: Accessor<boolean>;
-  setPdfExportOpen: (open: boolean) => void;
-  exportCanvasToPdf: (
-    options: PDFExportSettings & {
-      theme: "light" | "dark";
-      selectedOnly: boolean;
-    },
-  ) => ReturnType<ItonoxBridge["exportPdf"]>;
   /** Publishes the open canvas as an image to a SharePoint section copy. */
   exportDrawingToOneNote: (
     sectionPath: string,

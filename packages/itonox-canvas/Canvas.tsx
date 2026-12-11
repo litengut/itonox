@@ -10,6 +10,7 @@ import { createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
+import { fileImporterFor, fileImporters } from "@itonox/core/extensions";
 import {
   insertInteractiveEmbed,
   mountInteractiveEmbed,
@@ -150,10 +151,9 @@ function CanvasSlot(props: { id: string; active: boolean }) {
   );
 
   // Excalidraw's own drop handler only understands images and scenes, so a
-  // dropped PDF would fail with "Couldn't load invalid file". Intercept it in
-  // the capture phase and hand it to the PDF importer instead.
-  const isPdf = (file: File) =>
-    file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+  // dropped file of another type (a PDF) would fail with "Couldn't load
+  // invalid file". Intercept it in the capture phase and hand it to the
+  // extension that imports it instead.
   const onDragOver = (event: DragEvent) => {
     if (!props.active || !event.dataTransfer?.types.includes(tabMime)) return;
     event.preventDefault();
@@ -180,15 +180,18 @@ function CanvasSlot(props: { id: string; active: boolean }) {
         return;
       }
     }
-    const pdf = Array.from(event.dataTransfer?.files ?? []).find(isPdf);
-    if (!pdf) return;
+    const importers = fileImporters();
+    const file = Array.from(event.dataTransfer?.files ?? []).find(
+      (item) => !!fileImporterFor(item, importers),
+    );
+    if (!file) return;
     event.preventDefault();
     event.stopPropagation();
     // Place the first page's top-left corner where the file was dropped.
     const at = api
       ? viewportCoordsToSceneCoords(event, api.getAppState())
       : undefined;
-    void app.importFile(pdf, at);
+    void app.importFile(file, at);
   };
 
   onSettled(() => {

@@ -22,7 +22,6 @@
     "@itonox/library": "0.1.0",
     "@itonox/notes": "0.1.0",
     "@itonox/ext-onenote": "0.1.0",
-    "@itonox/pdf": "0.1.0",
     "@itonox/tags": "0.1.0",
     "@itonox/ui": "0.1.0",
     "@ui-sdk/solid": "0.1.0-beta.24",

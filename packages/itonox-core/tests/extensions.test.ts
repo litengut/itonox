@@ -9,6 +9,7 @@ import {
   extensionSettingsSections,
   installExtensions,
   isExtensionEnabled,
+  fileImporterFor,
   pickSyncProvider,
   setExtensionEnabled,
   type ExtensionApp,
@@ -121,5 +122,15 @@ describe("pickSyncProvider", () => {
     expect(pickSyncProvider([git, linked], {} as never)?.id).toBe("git");
     expect(pickSyncProvider([linked, git], undefined)?.id).toBe("linked");
     expect(pickSyncProvider([], undefined)).toBeUndefined();
+  });
+});
+
+describe("fileImporterFor", () => {
+  it("matches by MIME type or name extension, case-insensitively", () => {
+    const pdf = { id: "pdf", extensions: [".pdf"], mimeTypes: ["application/pdf"], import: async () => {} };
+    const file = (name: string, type = "") => new File([], name, { type });
+    expect(fileImporterFor(file("Report.PDF"), [pdf])?.id).toBe("pdf");
+    expect(fileImporterFor(file("scan", "application/pdf"), [pdf])?.id).toBe("pdf");
+    expect(fileImporterFor(file("notes.md", "text/markdown"), [pdf])).toBeUndefined();
   });
 });

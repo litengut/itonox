@@ -58,7 +58,7 @@ function convertPage(
   pdfs?: Map<string, ArrayBuffer>,
 ) {
   return pageToCanvas(page, pdfs, async (bytes) => {
-    const { renderPdf } = await import("@itonox/pdf");
+    const { renderPdf } = await import("@itonox/ext-pdf");
     const result = await renderPdf(bytes, async (count) => ({
       pages: Array.from({ length: count }, (_, index) => index + 1),
       columns: 1,

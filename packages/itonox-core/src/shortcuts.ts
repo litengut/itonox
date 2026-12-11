@@ -20,7 +20,6 @@ export function installShortcuts(app: AppStore): () => void {
   const blocked = () =>
     !!(
       app.form() ||
-      app.pdfExportOpen() ||
       extensionDialogOpen() ||
       app.editingTag() ||
       document.querySelector('[role="dialog"][aria-modal="true"]:not(.palette)')

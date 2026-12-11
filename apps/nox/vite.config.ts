@@ -145,12 +145,12 @@ export default defineConfig({
         replacement: resolve(packages, "itonox-workspace") + "/$1",
       },
       {
-        find: /^@itonox\/pdf$/,
-        replacement: resolve(packages, "itonox-pdf/index.ts"),
+        find: /^@itonox\/ext-pdf$/,
+        replacement: resolve(extensions, "pdf/src/index.ts"),
       },
       {
-        find: /^@itonox\/pdf\/(.+)$/,
-        replacement: resolve(packages, "itonox-pdf") + "/$1",
+        find: /^@itonox\/ext-pdf\/(.+)$/,
+        replacement: resolve(extensions, "pdf/src") + "/$1",
       },
       {
         find: /^@itonox\/tags$/,

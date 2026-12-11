@@ -1,12 +1,5 @@
 import { itonox } from "@itonox/core/bridge";
 import {
-  buildPdfDocumentHtml,
-  resolvePaperColor,
-  resolvePdfLayout,
-  type PDFExportSettings,
-} from "@itonox/pdf/export";
-import { applyDarkModeFilter } from "@excalidraw/common";
-import {
   CaptureUpdateAction,
 } from "@excalidraw/element";
 import { parseDataTagSettings, type DataTagSetting } from "@itonox/tags/dataTags";
@@ -25,10 +18,9 @@ import {
   restoreElements,
   serializeAsJSON,
 } from "@excalidraw/excalidraw";
-import type { ExcalidrawElement, FileId } from "@excalidraw/element/types";
+import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type {
   BinaryFiles,
-  DataURL,
   ExcalidrawImperativeAPI,
 } from "@excalidraw/excalidraw/types";
 import { createEffect, createMemo, createSignal, onSettled } from "solid-js";
@@ -101,8 +93,11 @@ import { persistInSession, restoredFromSession } from "@itonox/core/session";
 import { installShortcuts } from "@itonox/core/shortcuts";
 import { getEffectiveKeys, keyComboToLabel } from "@itonox/core/keybindings";
 import {
+  fileImporterFor,
+  fileImporters,
   installExtensions,
   savedListeners,
+  type CanvasElementSkeletons,
   type Extension,
   type ExtensionApp,
 } from "@itonox/core/extensions";
@@ -135,7 +130,6 @@ import type {
   AppStore,
   Appearance,
   Form,
-  PdfImportRequest,
   IndexLogEntry,
   LibraryMode,
   LiveTurn,
@@ -230,7 +224,6 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   const [saveStatus, setSaveStatus] = createSignal("Saved locally");
   const [message, setMessage] = createSignal("");
   const [form, setForm] = createSignal<Form | null>(null);
-  const [pdfImport, setPdfImport] = createSignal<PdfImportRequest | null>(null);
   const [canvasApi, setCanvasApiSignal] =
     createSignal<ExcalidrawImperativeAPI | null>(null);
   const [markdownPreview, setMarkdownPreview] = createSignal(false);
@@ -257,7 +250,6 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   const [settingsSection, setSettingsSection] =
     createSignal<SettingsSection>(defaultSettingsSection);
   const [libraryMode, setLibraryMode] = createSignal<LibraryMode>("closed");
-  const [pdfExportOpen, setPdfExportOpen] = createSignal(false);
   const [deleteOneNoteTarget, setDeleteOneNoteTarget] =
     createSignal<Note | null>(null);
   const [copiedTag, setCopiedTag] = createSignal<Category | null>(null);
@@ -429,7 +421,6 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     settingsOpen: [settingsOpen, setSettingsOpen],
     settingsSection: [settingsSection, setSettingsSection],
     libraryMode: [libraryMode, setLibraryMode],
-    pdfExportOpen: [pdfExportOpen, setPdfExportOpen],
     editingTag: [editingTag, setEditingTag],
   } as const;
   const restoreSession = () => {
@@ -1633,76 +1624,6 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     return itonox.publishDrawing(sectionPath, await png.arrayBuffer());
   }
 
-  async function exportCanvasToPdf(
-    options: PDFExportSettings & {
-      theme: "light" | "dark";
-      selectedOnly: boolean;
-    },
-  ) {
-    flushCanvasChanges();
-    const note = notesNow.find((item) => item.id === activeNow());
-    if (note?.kind !== "canvas") throw new Error("Open a canvas to export.");
-    const allElements = (apiNow?.getSceneElements() ?? note.elements).filter(
-      (element) => !element.isDeleted,
-    );
-    const selectedIds = apiNow?.getAppState().selectedElementIds ?? {};
-    const elements = options.selectedOnly
-      ? allElements.filter((element) => selectedIds[element.id])
-      : allElements;
-    if (!elements.length)
-      throw new Error(
-        options.selectedOnly
-          ? "Select at least one element to export."
-          : "Add something to the canvas before exporting.",
-      );
-    const files = apiNow?.getFiles() ?? note.files;
-    const sceneBackground =
-      apiNow?.getAppState().viewBackgroundColor ?? "#ffffff";
-
-    const svg = await exportToSvg({
-      elements,
-      files,
-      exportPadding: options.padding,
-      appState: {
-        exportBackground: !options.transparent,
-        exportWithDarkMode: options.theme === "dark",
-        viewBackgroundColor: sceneBackground,
-      },
-    });
-
-    const svgWidth = parseFloat(svg.getAttribute("width") || "0");
-    const svgHeight = parseFloat(svg.getAttribute("height") || "0");
-    const layout = resolvePdfLayout(svgWidth, svgHeight, options);
-    const effectiveSceneBackground =
-      options.theme === "dark"
-        ? applyDarkModeFilter(sceneBackground)
-        : sceneBackground;
-    const backgroundColor = resolvePaperColor(
-      options.paperColor,
-      options.customPaperColor,
-      options.theme,
-      effectiveSceneBackground,
-    );
-
-    const { html, pageWidth, pageHeight } = buildPdfDocumentHtml({
-      svg,
-      pageDimensions: layout.pageDimensions,
-      margin: layout.margin,
-      scale: layout.scale,
-      alignment: options.alignment,
-      backgroundColor,
-    });
-
-    const filename = `${note.title.replace(/[\\/:*?"<>|]/g, "-") || "canvas"}.pdf`;
-    return itonox.exportPdf({
-      html,
-      filename,
-      pageWidth,
-      pageHeight,
-      openAfterExport: options.openAfterExport,
-    });
-  }
-
   // ----------------------------------------------------------- import/export
   async function exportNote(svg = false) {
     flushCanvasChanges();
@@ -1730,114 +1651,70 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     }
   }
 
+  /** See `ExtensionApp.insertCanvasElements`. */
+  function insertCanvasElements(options: {
+    title: string;
+    elements: CanvasElementSkeletons;
+    files?: BinaryFiles;
+    at?: { x: number; y: number };
+  }) {
+    flushCanvasChanges();
+    const existing = notesNow.find(
+      (item) => item.id === activeNow() && item.kind === "canvas",
+    );
+    const item = existing ?? newNote("canvas", options.title);
+    const files = { ...item.files, ...options.files };
+    const gap = 32;
+    // Without a drop point, additions go to the right of everything already
+    // on the canvas.
+    const left =
+      options.at?.x ??
+      item.elements.reduce(
+        (right, element) =>
+          element.isDeleted ? right : Math.max(right, element.x + element.width + gap),
+        0,
+      );
+    const top = options.at?.y ?? 0;
+    const elements = convertToExcalidrawElements(
+      options.elements.map((element) => ({
+        ...element,
+        x: (element.x ?? 0) + left,
+        y: (element.y ?? 0) + top,
+      })),
+    );
+    if (!elements.length) return 0;
+    const next = {
+      ...item,
+      updated: Date.now(),
+      elements: [...item.elements, ...elements],
+      files,
+    };
+    commit(
+      existing
+        ? notesNow.map((value) => (value.id === next.id ? next : value))
+        : [next, ...notesNow],
+    );
+    if (activeNow() === next.id && apiNow) {
+      keepTab(next.id);
+      apiNow.addFiles(Object.values(files));
+      apiNow.updateScene({
+        elements: next.elements,
+        captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+      });
+      if (!options.at) apiNow.scrollToContent(elements, { fitToViewport: true });
+    } else open(next.id, elements[0]?.id, true);
+    return elements.length;
+  }
+
   async function importFile(file?: File, at?: { x: number; y: number }) {
     if (!file || !ready() || importing) return;
     flushCanvasChanges();
     importing = true;
     const title = file.name.replace(/\.[^.]+$/, "");
     try {
-      if (/\.pdf$/i.test(file.name)) {
-        const target = notesNow.find(
-          (item) => item.id === activeNow() && item.kind === "canvas",
-        );
-        const [{ parseCrop, renderPdf }, bytes] = await Promise.all([
-          import("@itonox/pdf"),
-          file.arrayBuffer(),
-        ]);
-        const rendered = await renderPdf(
-          bytes,
-          (count, thumbnail) =>
-            new Promise((resolve) =>
-              setPdfImport({
-                name: file.name,
-                count,
-                thumbnail: (page) => thumbnail(page),
-                confirm: (pages, columns, crop) => {
-                  if (!pages.length) throw new Error("Choose at least one page.");
-                  if (!Number.isInteger(columns) || columns < 1)
-                    throw new Error("Columns must be a whole number from 1.");
-                  resolve({ pages, columns, crop: parseCrop(crop) });
-                },
-                cancel: () => resolve(null),
-              }),
-            ),
-        );
-        if (!rendered) return;
-        const existing = target && notesNow.find((item) => item.id === target.id);
-        const item = existing ?? newNote("canvas", title);
-        const files = { ...item.files };
-        const gap = 32;
-        // Pages are placed at twice their PDF point size so text is readable
-        // at 100% zoom.
-        const size = 2;
-        const width =
-          Math.max(...rendered.pages.map((page) => page.width)) * size + gap;
-        const height =
-          Math.max(...rendered.pages.map((page) => page.height)) * size + gap;
-        // A dropped PDF starts where it was dropped; otherwise it goes to
-        // the right of everything already on the canvas.
-        const start =
-          at?.x ??
-          item.elements.reduce(
-            (right, element) =>
-              element.isDeleted
-                ? right
-                : Math.max(right, element.x + element.width + gap),
-            0,
-          );
-        const top = at?.y ?? 0;
-        const elements = convertToExcalidrawElements(
-          rendered.pages.map((page, index) => {
-            const id = crypto.randomUUID() as FileId;
-            files[id] = {
-              id,
-              dataURL: page.image as DataURL,
-              mimeType: "image/png",
-              created: Date.now(),
-            };
-            return {
-              type: "image",
-              fileId: id,
-              width: page.width * size,
-              height: page.height * size,
-              x: start + (index % rendered.columns) * width,
-              y: top + Math.floor(index / rendered.columns) * height,
-              status: "saved",
-              locked: true,
-              customData: {
-                pdfName: file.name,
-                pdfPage: page.page,
-                pdfText: page.text,
-                pdfRotation: page.rotation,
-                // Invert the page bitmap in dark mode, like the canvas itself.
-                invertBitmapInDarkmode: true,
-              },
-            };
-          }),
-        );
-        const next = {
-          ...item,
-          updated: Date.now(),
-          elements: [...item.elements, ...elements],
-          files,
-        };
-        commit(
-          existing
-            ? notesNow.map((value) => (value.id === next.id ? next : value))
-            : [next, ...notesNow],
-        );
-        if (activeNow() === next.id && apiNow) {
-          keepTab(next.id);
-          apiNow.addFiles(Object.values(files));
-          apiNow.updateScene({
-            elements: next.elements,
-            captureUpdate: CaptureUpdateAction.IMMEDIATELY,
-          });
-          if (!at) apiNow.scrollToContent(elements, { fitToViewport: true });
-        } else open(next.id, elements[0]?.id, true);
-        setMessage(
-          `Imported ${elements.length} PDF ${elements.length === 1 ? "page" : "pages"}.`,
-        );
+      const importer = fileImporterFor(file);
+      if (importer) {
+        await importer.import(file, at);
       } else {
         const item = newNote(/\.md$/i.test(file.name) ? "markdown" : "canvas", title);
         if (item.kind === "markdown") item.markdown = await file.text();
@@ -1861,7 +1738,12 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   function openImport() {
     const input = document.createElement("input");
     input.type = "file";
-    input.accept = ".pdf,.md,.excalidraw,.json";
+    input.accept = [
+      ...fileImporters().flatMap((importer) => importer.extensions),
+      ".md",
+      ".excalidraw",
+      ".json",
+    ].join(",");
     input.hidden = true;
     input.onchange = () => {
       const file = input.files?.[0];
@@ -2563,8 +2445,6 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     form,
     ask,
     closeForm,
-    pdfImport,
-    closePdfImport: () => setPdfImport(null),
 
     syncing,
     changeLibraryFolder,
@@ -2578,9 +2458,6 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     createInOneNote,
     createTagged,
     openInOneNote,
-    pdfExportOpen,
-    setPdfExportOpen,
-    exportCanvasToPdf,
     exportDrawingToOneNote,
     deleteOneNoteTarget,
     closeDeleteOneNote: () => setDeleteOneNoteTarget(null),
@@ -2595,6 +2472,15 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     latestNotes: () => notesNow,
     activeNote: () => activeNote(),
     activeScene: () => store.getActiveScene(),
+    canvasView: () => {
+      const state = canvasApi()?.getAppState();
+      const theme = state?.theme ?? (canvasAppearance() === "dark" ? "dark" : "light");
+      return {
+        theme: theme === "dark" ? "dark" : "light",
+        selectedIds: state?.selectedElementIds ?? {},
+      };
+    },
+    insertCanvasElements,
     commitNotes: (next) => commit(next),
     reloadCanvas: (noteId, linksOnly) => store.reloadCanvas(noteId, linksOnly),
     settingsOpen: () => settingsOpen(),

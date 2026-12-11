@@ -3,8 +3,8 @@ import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { Input } from "@ui-sdk/solid/input";
 import { Check } from "lucide";
 import { createEffect, createSignal, For, Show } from "solid-js";
-import { useApp } from "@itonox/core/context";
-import type { PdfImportRequest } from "./types";
+import type { PdfState } from "../state";
+import type { PdfImportRequest } from "../types";
 import { Button, buttonClass } from "@itonox/ui/Button";
 import {
   Dialog,
@@ -30,26 +30,24 @@ import {
  * to place on the canvas can be chosen by clicking them (shift-click selects
  * a range), plus the column count and an optional crop.
  */
-export function PdfImportDialog() {
-  const app = useApp();
+export function PdfImportDialog(props: { state: PdfState }) {
   return (
     <Dialog
-      open={!!app.pdfImport()}
+      open={!!props.state.importRequest()}
       onOpenChange={(open) => {
         if (open) return;
-        app.pdfImport()?.cancel();
-        app.closePdfImport();
+        props.state.importRequest()?.cancel();
+        props.state.closeImport();
       }}
     >
-      <Show when={app.pdfImport()} keyed>
-        {(request) => <PdfImportContent request={request} />}
+      <Show when={props.state.importRequest()} keyed>
+        {(request) => <PdfImportContent request={request} close={props.state.closeImport} />}
       </Show>
     </Dialog>
   );
 }
 
-function PdfImportContent(props: { request: PdfImportRequest }) {
-  const app = useApp();
+function PdfImportContent(props: { request: PdfImportRequest; close: () => void }) {
   const request = props.request;
   const numbers = Array.from({ length: request.count }, (_, index) => index + 1);
   const [selected, setSelected] = createSignal(new Set(numbers));
@@ -120,7 +118,7 @@ function PdfImportContent(props: { request: PdfImportRequest }) {
               columns(),
               crop(),
             );
-            app.closePdfImport();
+            props.close();
           } catch (caught) {
             setError(caught instanceof Error ? caught.message : String(caught));
           }

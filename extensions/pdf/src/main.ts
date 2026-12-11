@@ -1,9 +1,10 @@
-import { BrowserWindow, dialog, shell } from "electron";
+import { BrowserWindow, dialog, shell, type WebContents } from "electron";
+import { defineMainExtension } from "@itonox/core/mainExtensions";
 import { randomUUID } from "node:crypto";
 import { unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { PdfExportRequest, PdfExportResult } from "./bridge";
+import type { PdfExportRequest, PdfExportResult } from "./types";
 
 const PDF_DPI = 96;
 
@@ -96,3 +97,16 @@ export async function exportHtmlToPdf(
     await unlink(tempPath).catch(() => {});
   }
 }
+
+/** PDF's main-process handler: `ext:pdf:export` saves a print document as a PDF. */
+export const pdfMainExtension = defineMainExtension({
+  id: "pdf",
+  activateMain(ext) {
+    ext.handle(
+      "export",
+      (sender: WebContents, request: PdfExportRequest) =>
+        exportHtmlToPdf(BrowserWindow.fromWebContents(sender), request),
+      { sender: true },
+    );
+  },
+});

@@ -705,17 +705,17 @@ export function createToolHandler(deps: ToolDeps) {
         throw new Error("Only canvases export as SVG, PDF, or to an export target.");
       if (note.kind === "canvas") await deps.waitForCanvas(note.id);
       else if (deps.activeId() !== note.id) app.open(note.id, undefined, true);
-      if (format === "pdf") {
-        app.setPdfExportOpen(true);
-        return { status: "Opened the PDF export dialog for the user." };
-      }
       const target = exportTargets().find((item) => item.id === format);
       if (target) {
         target.run();
         return { status: `Opened the ${target.label} export dialog for the user.` };
       }
-      if (format !== "svg" && format !== "file")
-        throw new Error(`Export to ${format} isn't available. Is its extension turned on?`);
+      if (format !== "svg" && format !== "file") {
+        const formats = ["file", "svg", ...exportTargets().map((item) => item.id)];
+        throw new Error(
+          `Export to ${format} isn't available (its extension may be turned off). Formats: ${formats.join(", ")}.`,
+        );
+      }
       await app.exportNote(format === "svg");
       return { status: "Saved the file to the user's downloads." };
     },

@@ -21,7 +21,6 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { publishDrawing } from "@itonox/ext-onenote/main/publish";
 import { registerOneNoteIpc } from "@itonox/ext-onenote/main/service";
-import { exportHtmlToPdf } from "./pdfExport";
 import { loadWindowState, trackWindowState } from "./windowState";
 import { activateMainExtensions, runBeforeQuit } from "./extensionHost";
 import { builtinMainExtensions } from "./extensions";
@@ -183,11 +182,6 @@ ipcMain.handle("library:choose", async (event) => {
 });
 ipcMain.handle("onenote:publish", (_, sectionPath, png) =>
   publishDrawing(sectionPath, png),
-);
-ipcMain.handle(
-  "pdf:export",
-  (event, request: Parameters<ItonoxBridge["exportPdf"]>[0]) =>
-    exportHtmlToPdf(BrowserWindow.fromWebContents(event.sender), request),
 );
 registerOneNoteIpc(ipcMain, libraryUserData, logger);
 activateMainExtensions(builtinMainExtensions, {

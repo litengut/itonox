@@ -26,11 +26,13 @@ export type MainExtensionContext = {
   /**
    * Handle `itonox.ext.invoke(id, method, ...args)`. With `queued`, the call
    * waits its turn behind note writes (for work on the library's files).
+   * With `sender`, `fn` gets the calling window's Electron `WebContents`
+   * before the arguments (e.g. to parent a dialog to that window).
    */
   handle: (
     method: string,
     fn: (...args: never[]) => unknown,
-    options?: { queued?: boolean },
+    options?: { queued?: boolean; sender?: boolean },
   ) => void;
   /** Send `payload` to the app's windows, to `itonox.ext.on(id, event)` listeners. */
   emit: (event: string, payload?: unknown) => void;

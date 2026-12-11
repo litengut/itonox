@@ -38,6 +38,6 @@ To sync, create an empty Git repository or choose a dedicated branch that contai
 
 ## Source
 
-The monorepo includes the normal Excalidraw editor from the user's `excalidraw-math/excalidraw-zsviczian` snapshot at parent commit `bf3fc5a`. Nox consumes the editor directly from workspace source. The standalone PDF port lives in `packages/itonox-pdf` and follows the page rendering and import workflow in Obsidian Excalidraw's `EmbeddedFileLoader` and `InsertPDFModal`.
+The monorepo includes the normal Excalidraw editor from the user's `excalidraw-math/excalidraw-zsviczian` snapshot at parent commit `bf3fc5a`. Nox consumes the editor directly from workspace source. The standalone PDF port lives in the built-in PDF extension (`extensions/pdf`) and follows the page rendering and import workflow in Obsidian Excalidraw's `EmbeddedFileLoader` and `InsertPDFModal`.
 
 One-node integration is reserved for a future pass.

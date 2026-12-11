@@ -1,5 +1,6 @@
 /** @jsxImportSource @solidjs/web */
 import { getCommonBounds } from "@excalidraw/excalidraw";
+import type { ExcalidrawElement } from "@excalidraw/element/types";
 import {
   ALIGNMENT_OPTIONS,
   calculateTiles,
@@ -15,7 +16,9 @@ import {
   type PDFPageAlignment,
   type PDFPageMarginString,
   type PDFPaperColorMode,
-} from "@itonox/pdf/export";
+} from "../export";
+import type { ExtensionApp } from "@itonox/core/extensions";
+import type { PdfState } from "../state";
 import { Checkbox, CheckboxIndicator } from "@ui-sdk/solid/checkbox";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import {
@@ -32,7 +35,6 @@ import {
   onCleanup,
   Show,
 } from "solid-js";
-import { useApp } from "@itonox/core/context";
 import { readPreference, writePreference } from "@itonox/core/preferences";
 import { Button, buttonClass } from "@itonox/ui/Button";
 import {
@@ -75,8 +77,9 @@ function loadSavedPdfSettings(): PDFExportSettings {
 /**
  * Obsidian Excalidraw-style PDF exporter dialog for the active canvas.
  */
-export function PdfExportDialog() {
-  const app = useApp();
+export function PdfExportDialog(props: { app: ExtensionApp; state: PdfState }) {
+  const app = props.app;
+  const state = props.state;
 
   const initial = loadSavedPdfSettings();
   const [padding, setPadding] = createSignal(initial.padding);
@@ -108,10 +111,12 @@ export function PdfExportDialog() {
   const [exporting, setExporting] = createSignal(false);
   const [error, setError] = createSignal("");
   const [savedNotice, setSavedNotice] = createSignal(false);
+  // The canvas's elements as of opening, for the size and page-count preview.
+  const [scene, setScene] = createSignal<readonly ExcalidrawElement[]>([]);
 
   // Sync theme, selection availability, and saved defaults each time dialog opens.
   createEffect(
-    () => app.pdfExportOpen(),
+    () => state.exportOpen(),
     (open) => {
       if (!open) return;
       const saved = loadSavedPdfSettings();
@@ -127,13 +132,11 @@ export function PdfExportDialog() {
       setAlignment(saved.alignment);
       setOpenAfterExport(saved.openAfterExport);
 
-      const api = app.canvasApi();
-      const currentTheme =
-        api?.getAppState().theme ??
-        (app.canvasAppearance() === "dark" ? "dark" : "light");
-      setTheme(currentTheme === "dark" ? "dark" : "light");
+      const view = app.canvasView();
+      setTheme(view.theme);
+      setScene(state.exportElements(false).elements);
 
-      const selectedIds = api?.getAppState().selectedElementIds ?? {};
+      const selectedIds = view.selectedIds;
       const selectedCount = Object.values(selectedIds).filter(Boolean).length;
       setHasSelection(selectedCount > 0);
       setSelectedOnly(false);
@@ -158,18 +161,13 @@ export function PdfExportDialog() {
 
   /** Live bounding box of elements to export (for size & page-count preview). */
   const contentBounds = createMemo(() => {
-    if (!app.pdfExportOpen()) return { width: 0, height: 0 };
-    const note = app.activeNote();
-    if (note?.kind !== "canvas") return { width: 0, height: 0 };
-    const api = app.canvasApi();
-    const allElements = (api?.getSceneElements() ?? note.elements).filter(
-      (element) => !element.isDeleted,
-    );
-    const selectedIds = api?.getAppState().selectedElementIds ?? {};
+    if (!state.exportOpen()) return { width: 0, height: 0 };
+    if (app.activeNote()?.kind !== "canvas") return { width: 0, height: 0 };
+    const selectedIds = app.canvasView().selectedIds;
     const elements =
       hasSelection() && selectedOnly()
-        ? allElements.filter((element) => selectedIds[element.id])
-        : allElements;
+        ? scene().filter((element) => selectedIds[element.id])
+        : scene();
     if (!elements.length) return { width: 0, height: 0 };
     const [minX, minY, maxX, maxY] = getCommonBounds(elements);
     return {
@@ -231,14 +229,14 @@ export function PdfExportDialog() {
     const settings = currentSettings();
     writePreference(PDF_PREF_KEY, settings);
     try {
-      const result = await app.exportCanvasToPdf({
+      const result = await state.exportCanvas({
         ...settings,
         theme: theme(),
         selectedOnly: hasSelection() && selectedOnly(),
       });
       if (!result.canceled) {
-        app.setPdfExportOpen(false);
-        app.setMessage(`Exported PDF to ${result.filePath}`);
+        state.setExportOpen(false);
+        app.showMessage(`Exported PDF to ${result.filePath}`);
       }
     } catch (caught) {
       setError(readableError(caught));
@@ -249,11 +247,11 @@ export function PdfExportDialog() {
 
   return (
     <Dialog
-      open={app.pdfExportOpen()}
+      open={state.exportOpen()}
       dismissible={!exporting()}
       onOpenChange={(open) => {
         if (!open && exporting()) return;
-        app.setPdfExportOpen(open);
+        state.setExportOpen(open);
       }}
     >
       <DialogContent class="w-[min(500px,calc(100vw-32px))]">

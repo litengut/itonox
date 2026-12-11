@@ -23,8 +23,6 @@ import {
   fieldLabel,
 } from "@itonox/ui/styles";
 import { dialogs } from "@itonox/core/extensions";
-import { PdfExportDialog } from "@itonox/pdf/PdfExportDialog";
-import { PdfImportDialog } from "@itonox/pdf/PdfImportDialog";
 import { TagCustomizeDialog } from "@itonox/tags/ui/TagCustomizeDialog";
 import { ThemeEditorDialog } from "@itonox/sidebar/ui/ThemeEditorDialog";
 
@@ -34,8 +32,6 @@ export function AppDialogs() {
     <>
       <FormDialog />
       <For each={dialogs()}>{(entry) => <Dynamic component={entry.component} />}</For>
-      <PdfExportDialog />
-      <PdfImportDialog />
       <TagCustomizeDialog />
       <ThemeEditorDialog />
     </>

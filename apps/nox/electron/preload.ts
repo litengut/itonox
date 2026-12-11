@@ -32,7 +32,6 @@ const bridge: ItonoxBridge = {
   chooseLibraryFolder: () => ipcRenderer.invoke("library:choose"),
   revealLibraryFolder: () => ipcRenderer.invoke("library:reveal"),
   publishDrawing: (path, png) => ipcRenderer.invoke("onenote:publish", path, png),
-  exportPdf: (request) => ipcRenderer.invoke("pdf:export", request),
   interactive: {
     compile: (request) => ipcRenderer.invoke("interactive:compile", request),
     writeAsset: (noteId, name, data) =>

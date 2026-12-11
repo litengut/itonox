@@ -16,6 +16,8 @@ import { itonox } from "./bridge";
 import { readPreference, writePreference } from "./preferences";
 import type { AppStore } from "./register";
 import type { ActiveScene } from "./scene";
+import type { convertToExcalidrawElements } from "@excalidraw/excalidraw";
+import type { BinaryFiles } from "@excalidraw/excalidraw/types";
 
 export type Disposer = () => void;
 
@@ -73,6 +75,11 @@ type AppNote = AppStore extends { notes: () => readonly (infer N)[] } ? N : neve
  * What an extension may do to the app. Deliberately small: extensions read
  * notes and change them through these calls, never through store internals.
  */
+/** Elements to create, as `convertToExcalidrawElements` takes them. */
+export type CanvasElementSkeletons = NonNullable<
+  Parameters<typeof convertToExcalidrawElements>[0]
+>;
+
 export type ExtensionApp = {
   /** The notes (reactive). */
   notes: () => readonly AppNote[];
@@ -81,6 +88,20 @@ export type ExtensionApp = {
   activeNote: () => AppNote | undefined;
   /** The open canvas's live scene. */
   activeScene: () => ActiveScene;
+  /** The open canvas's theme and selected element ids (reactive where the canvas is). */
+  canvasView: () => { theme: "light" | "dark"; selectedIds: Readonly<Record<string, boolean>> };
+  /**
+   * Adds elements to the open canvas, or to a new canvas titled `title` when
+   * no canvas is open, and shows them. `elements` are laid out from (0, 0):
+   * they are moved to `at`, or to the right of the canvas's content. Returns
+   * the number of elements added.
+   */
+  insertCanvasElements: (options: {
+    title: string;
+    elements: CanvasElementSkeletons;
+    files?: BinaryFiles;
+    at?: { x: number; y: number };
+  }) => number;
   /** Replace a note with `change(note)`; no-op for unknown ids. */
   updateNote: (id: string, change: (note: AppNote) => AppNote) => void;
   /** Replace the whole note list (bulk changes such as a sync) and save it. */
@@ -207,6 +228,33 @@ const exportTargetRegistry = createRegistry<ExportTarget>();
 export const exportTargets = exportTargetRegistry.items;
 export const registerExportTarget = exportTargetRegistry.register;
 
+/**
+ * Imports files of a type the app doesn't read itself (from the import
+ * command, or dropped on a canvas). `at` is the drop point in scene
+ * coordinates. Errors are shown to the user.
+ */
+export type FileImporter = {
+  id: string;
+  /** File name extensions, with the dot (".pdf"), for the file picker. */
+  extensions: readonly string[];
+  /** MIME types it reads, besides the extensions. */
+  mimeTypes?: readonly string[];
+  import: (file: File, at?: { x: number; y: number }) => Promise<void>;
+};
+const fileImporterRegistry = createRegistry<FileImporter>();
+export const fileImporters = fileImporterRegistry.items;
+export const registerFileImporter = fileImporterRegistry.register;
+
+/** The registered importer for `file`, by MIME type or name extension. */
+export function fileImporterFor(file: File, importers = fileImporters()) {
+  const name = file.name.toLowerCase();
+  return importers.find(
+    (importer) =>
+      (!!file.type && importer.mimeTypes?.includes(file.type)) ||
+      importer.extensions.some((extension) => name.endsWith(extension.toLowerCase())),
+  );
+}
+
 // ---------------------------------------------------------------- extensions
 
 export type ExtensionContext = {
@@ -219,6 +267,7 @@ export type ExtensionContext = {
   registerDialog: (entry: DialogEntry) => Disposer;
   registerExportTarget: (target: ExportTarget) => Disposer;
   registerOnSaved: (listener: SavedListener) => Disposer;
+  registerFileImporter: (importer: FileImporter) => Disposer;
 };
 
 export type Extension = {
@@ -269,6 +318,7 @@ function activate(extension: Extension, app: ExtensionApp) {
       registerDialog: (entry) => track(registerDialog(entry)),
       registerExportTarget: (target) => track(registerExportTarget(target)),
       registerOnSaved: (listener) => track(registerOnSaved(listener)),
+      registerFileImporter: (importer) => track(registerFileImporter(importer)),
     };
     const dispose = () => {
       for (const disposer of disposers.splice(0).reverse()) {

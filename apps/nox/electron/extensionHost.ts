@@ -49,9 +49,10 @@ export function activateMainExtensions(extensions: readonly MainExtension[], hos
       library: host.library,
       handle(method, fn, options) {
         const call = fn as (...args: unknown[]) => unknown;
-        ipcMain.handle(extensionChannel(extension.id, method), (_, ...args: unknown[]) =>
-          options?.queued ? host.queue(async () => call(...args)) : call(...args),
-        );
+        ipcMain.handle(extensionChannel(extension.id, method), (event, ...args: unknown[]) => {
+          if (options?.sender) args.unshift(event.sender);
+          return options?.queued ? host.queue(async () => call(...args)) : call(...args);
+        });
       },
       emit(event, payload) {
         const channel = extensionChannel(extension.id, event);
