@@ -10,22 +10,17 @@ import type {
   ExcalidrawImperativeAPI,
 } from "@excalidraw/excalidraw/types";
 import type { Accessor } from "solid-js";
-import type { AgentStep, Conversation, Note } from "@itonox/notes";
+import type { Conversation, Note } from "@itonox/notes";
 import type { Category, TagColor, TagIcon } from "@itonox/tags/sidebarModel";
 import type { DataTagSetting } from "@itonox/tags/dataTags";
 import type { TagGroup } from "@itonox/tags/tagGroups";
 import type { OneNoteSectionTarget } from "@itonox/onenote-sync/types";
-import type { AgentAttachment } from "@itonox/agent";
-import type { PromptEffort, PromptModel } from "../ui/models";
 import type { IconNode } from "@itonox/ui/Icon";
 import type { GitRemote, GitSettings, GitStatus, GitTestResult } from "../../electron/bridge";
 import type { Space, SpaceCustomTheme, SpacesState } from "@itonox/core/spaces";
 
 import type { Appearance } from "@itonox/core/register";
 export type { Appearance };
-export type TagAppearance = Partial<
-  Pick<Category, "color" | "icon" | "folder" | "parents">
->;
 
 /** A text prompt dialog (rename, add tag, confirmations). */
 export type Form = {
@@ -44,46 +39,22 @@ export type Form = {
 
 /** The PDF import page picker, open while a dropped or chosen PDF waits. */
 
-export type PromptAttachment = AgentAttachment;
+export type {
+  IndexLogEntry,
+  LiveTurn,
+  PromptAttachment,
+  PromptSubmission,
+  SavedChat,
+  TagAppearance,
+} from "@itonox/agent/ui/types";
+import type {
+  IndexLogEntry,
+  LiveTurn,
+  PromptSubmission,
+  SavedChat,
+  TagAppearance,
+} from "@itonox/agent/ui/types";
 
-export type PromptSubmission = {
-  text: string;
-  attachments: PromptAttachment[];
-  effort: PromptEffort;
-  model?: PromptModel;
-};
-
-export type LiveTurn = { chatId: string; steps: AgentStep[]; text: string };
-
-/** An earlier Claude sidebar chat, kept so it can be reopened. */
-export type SavedChat = {
-  id: string;
-  title: string;
-  /** When its last message was sent. */
-  updated: number;
-  conversation: Conversation;
-};
-
-export type IndexLogEntry = {
-  id: string;
-  at: number;
-  kind?: "index" | "chat";
-  auto: boolean;
-  model: string;
-  durationMs: number;
-  error?: string;
-  prompt?: string;
-  stopped?: boolean;
-  actions?: number;
-  tokens?: number;
-  notes: {
-    id: string;
-    title: string;
-    description?: string;
-    added: string[];
-    skipped?: boolean;
-  }[];
-};
 
 export const commandGroups = [
   "Quick actions",

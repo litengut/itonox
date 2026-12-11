@@ -7,10 +7,10 @@ import {
 import { MessageSquare, Search, Sparkles } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
-import type { IndexLogEntry } from "../app/types";
+import type { IndexLogEntry } from "./types";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
-import "./views.css";
+import "./activity.css";
 
 type JobFilter = "all" | "index" | "chat" | "error";
 const filters: [JobFilter, string][] = [

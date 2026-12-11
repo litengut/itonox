@@ -19,7 +19,7 @@ import {
   type SpaceCustomTheme,
   type SpaceTheme,
 } from "@itonox/core/spaces";
-import { spaceTint, themeTint } from "../sidebar/tint";
+import { spaceTint, themeTint } from "../tint";
 import { Dialog, DialogContent, DialogTitle } from "@itonox/ui/Dialog";
 import { Icon } from "@itonox/ui/Icon";
 

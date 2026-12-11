@@ -5,7 +5,7 @@ import { useApp } from "@itonox/core/context";
 import { Icon } from "@itonox/ui/Icon";
 import { tabMime } from "@itonox/ui/dragMime";
 import { noteIcon } from "./TabRow";
-import { useSidebar } from "./state";
+import { useSidebar } from "../state";
 
 /**
  * Essentials: tiles pinned above the space pages, shared by every space.

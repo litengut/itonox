@@ -5,7 +5,7 @@ import { useApp } from "@itonox/core/context";
 import { activityTabId, type Note } from "@itonox/notes";
 import { Icon } from "@itonox/ui/Icon";
 import { Kbd, shortcutLabel } from "@itonox/ui/Kbd";
-import { tabNote, useSidebar } from "./state";
+import { tabNote, useSidebar } from "../state";
 
 import { tabMime } from "@itonox/ui/dragMime";
 

@@ -2,8 +2,8 @@
 import { createSignal, For } from "solid-js";
 import { useApp } from "@itonox/core/context";
 import { Icon } from "@itonox/ui/Icon";
-import { spaceIconNodes } from "./model";
-import { useSidebar } from "./state";
+import { spaceIconNodes } from "../model";
+import { useSidebar } from "../state";
 
 const spaceMime = "application/x-itonox-space";
 

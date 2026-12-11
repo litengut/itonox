@@ -17,7 +17,7 @@
  * elements (the window background and the sidebar) get an inline tint, so
  * each frame restyles those instead of the whole window; any change on the
  * root restyles every element, thousands with All notes open. The tokens are
- * declared on both so each computes from its own tint. See sidebar/tint.ts.
+ * declared on both so each computes from its own tint. See packages/itonox-sidebar/src/tint.ts.
  */
 :root {
   --space-h: 275;

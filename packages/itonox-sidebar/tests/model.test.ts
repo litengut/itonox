@@ -9,7 +9,7 @@ import {
   structuralTags,
   type FolderOverrides,
   type IndexedNote,
-} from "./model";
+} from "../src/model";
 
 function note(id: string, tags: string[]): Note {
   return {

@@ -4,6 +4,35 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./model": "./src/model.ts",
+    "./state": "./src/state.ts",
+    "./tint": "./src/tint.ts",
+    "./ui/CreateSpacePage": "./src/ui/CreateSpacePage.tsx",
+    "./ui/Essentials": "./src/ui/Essentials.tsx",
+    "./ui/LibraryPage": "./src/ui/LibraryPage.tsx",
+    "./ui/QueryFolders": "./src/ui/QueryFolders.tsx",
+    "./ui/RailIcon": "./src/ui/RailIcon.tsx",
+    "./ui/SearchBox": "./src/ui/SearchBox.tsx",
+    "./ui/ShortcutsPanel": "./src/ui/ShortcutsPanel.tsx",
+    "./ui/Sidebar": "./src/ui/Sidebar.tsx",
+    "./ui/SidebarMenu": "./src/ui/SidebarMenu.tsx",
+    "./ui/SpacePage": "./src/ui/SpacePage.tsx",
+    "./ui/SpaceSwitcher": "./src/ui/SpaceSwitcher.tsx",
+    "./ui/TabRow": "./src/ui/TabRow.tsx",
+    "./ui/TabStrip": "./src/ui/TabStrip.tsx",
+    "./ui/ThemeEditorDialog": "./src/ui/ThemeEditorDialog.tsx"
+  },
+  "dependencies": {
+    "@itonox/core": "0.1.0",
+    "@itonox/notes": "0.1.0",
+    "@itonox/onenote-sync": "0.1.0",
+    "@itonox/tags": "0.1.0",
+    "@itonox/ui": "0.1.0",
+    "@solidjs/web": "2.0.5",
+    "@ui-sdk/solid": "0.1.0-beta.24",
+    "date-fns": "4.1.0",
+    "lucide": "0.554.0",
+    "solid-js": "2.0.5"
   }
 }

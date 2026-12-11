@@ -9,7 +9,7 @@ import { Blocks, ExternalLink, FileText, PenLine } from "lucide";
 import { For, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
 import { noteDescription, noteKindLabels, preview, type Note } from "@itonox/notes";
-import { DrawingPreview } from "../views/DrawingPreview";
+import { DrawingPreview } from "@itonox/canvas/DrawingPreview";
 import { Button } from "@itonox/ui/Button";
 import { cn } from "@itonox/ui/cn";
 import { isDragActive } from "@itonox/ui/DragDrop";

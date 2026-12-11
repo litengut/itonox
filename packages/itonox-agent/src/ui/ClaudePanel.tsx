@@ -47,7 +47,7 @@ import {
 import type { AgentStep, ChatMessage, Note } from "@itonox/notes";
 import { libraryChatId, noteDescription } from "@itonox/notes";
 import { useApp } from "@itonox/core/context";
-import type { PromptSubmission } from "../app/types";
+import type { PromptSubmission } from "./types";
 import { Icon, type IconNode } from "@itonox/ui/Icon";
 import { Button } from "@itonox/ui/Button";
 import { Markdown } from "@itonox/ui/Markdown";

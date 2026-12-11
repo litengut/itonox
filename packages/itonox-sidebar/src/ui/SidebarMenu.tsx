@@ -56,9 +56,9 @@ import { TagMenuItems } from "@itonox/tags/ui/TagMenu";
 import { Icon } from "@itonox/ui/Icon";
 import { ctrlAltLabel, Kbd, shortcutLabel } from "@itonox/ui/Kbd";
 import { MenuIcon } from "@itonox/ui/MenuIcon";
-import { hasTag, spaceIconNodes } from "./model";
-import { tabNote, useSidebar } from "./state";
-import { spaceTint } from "./tint";
+import { hasTag, spaceIconNodes } from "../model";
+import { tabNote, useSidebar } from "../state";
+import { spaceTint } from "../tint";
 
 /** The sidebar's context menu: what's offered depends on the row under the pointer. */
 export function SidebarMenu(props: {

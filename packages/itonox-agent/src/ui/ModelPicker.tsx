@@ -8,19 +8,17 @@ import {
 import { Asterisk, Check, ChevronDown, Search, Sparkles, Terminal } from "lucide";
 import { Icon, type IconNode } from "@itonox/ui/Icon";
 import {
-  effortKey,
   effortLevels,
   modelInfo,
-  modelKey,
   promptModels,
   providerMeta,
   providerOrder,
-  writeSetting,
   type AgentProvider,
   type EffortLevel,
   type PromptEffort,
   type PromptModel,
-} from "../ui/models";
+} from "@itonox/agent/models";
+import { effortKey, modelKey, writeSetting } from "./modelSettings";
 import "./claude.css";
 
 const providerIcon: Record<AgentProvider, IconNode> = {

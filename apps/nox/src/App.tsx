@@ -13,29 +13,29 @@ import { OneNoteConflictBanner } from "@itonox/onenote-sync/ui/OneNoteUI";
 import { SettingsPage } from "./settings/SettingsPage";
 import { AppContext, useApp } from "@itonox/core/context";
 import { createAppStore } from "./app/store";
-import { Canvas } from "./canvas/Canvas";
-import { ClaudePanel } from "./claude/ClaudePanel";
+import { Canvas } from "@itonox/canvas/Canvas";
+import { ClaudePanel } from "@itonox/agent/ui/ClaudePanel";
 import { AppDialogs } from "./dialogs/AppDialogs";
 import { CommandPalette } from "./palette/CommandPalette";
-import { Sidebar } from "./sidebar/Sidebar";
-import { createSidebarState, SidebarContext } from "./sidebar/state";
+import { Sidebar } from "@itonox/sidebar/ui/Sidebar";
+import { createSidebarState, SidebarContext } from "@itonox/sidebar/state";
 import {
   isScrollDrivingTint,
   setSpaceTint,
   spaceTint,
   transitionSpaceTint,
-} from "./sidebar/tint";
+} from "@itonox/sidebar/tint";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
 import { isMac, shortcutLabel } from "@itonox/ui/Kbd";
-import { ActivityPage } from "./views/ActivityPage";
+import { ActivityPage } from "@itonox/agent/ui/ActivityPage";
 import { InteractiveView } from "@itonox/interactive/renderer/InteractiveView";
 import { startInteractivePreload } from "@itonox/interactive/renderer/preload";
 import { NoteView } from "./views/NoteView";
 import { readPreference, writePreference } from "@itonox/core/preferences";
 import { onRail, railSourceAt, type RailSource } from "@itonox/core/scrollRail";
 import { Overview } from "./views/Overview";
-import { TabStrip } from "./tabs/TabStrip";
+import { TabStrip } from "@itonox/sidebar/ui/TabStrip";
 import "./styles/tailwind.css";
 import "./styles/zen.css";
 import "./styles/shell.css";

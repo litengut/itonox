@@ -6,14 +6,13 @@ import { ArrowUp, FileText, Plus, Square, X } from "lucide";
 import { Icon } from "@itonox/ui/Icon";
 import { Button, buttonClass } from "@itonox/ui/Button";
 import {
-  loadEffort,
-  loadModel,
   modelProvider,
   providerMeta,
   type PromptEffort,
   type PromptModel,
-} from "../ui/models";
-import type { PromptAttachment, PromptSubmission } from "../app/types";
+} from "@itonox/agent/models";
+import { loadEffort, loadModel } from "./modelSettings";
+import type { PromptAttachment, PromptSubmission } from "./types";
 import { ModelPicker } from "./ModelPicker";
 import "./claude.css";
 

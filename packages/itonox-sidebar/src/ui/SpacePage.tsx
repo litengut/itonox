@@ -6,9 +6,9 @@ import { spaceTabIds, type Space } from "@itonox/core/spaces";
 import { activityTabId } from "@itonox/notes";
 import { Icon } from "@itonox/ui/Icon";
 import { shortcutLabel } from "@itonox/ui/Kbd";
-import { spaceIconNodes } from "./model";
+import { spaceIconNodes } from "../model";
 import { QueryFolder } from "./QueryFolders";
-import { useSidebar } from "./state";
+import { useSidebar } from "../state";
 import { TabRow } from "./TabRow";
 
 /** Inline space name editor: Enter or blur saves, Escape cancels. */

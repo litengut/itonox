@@ -34,7 +34,7 @@ import { SearchBox } from "./SearchBox";
 import { SidebarMenu } from "./SidebarMenu";
 import { SpacePage } from "./SpacePage";
 import { SpaceSwitcher } from "./SpaceSwitcher";
-import { contextTargetOf, type SidebarState } from "./state";
+import { contextTargetOf, type SidebarState } from "../state";
 import {
   claimScrollTint,
   isScrollDrivingTint,
@@ -44,7 +44,7 @@ import {
   spaceTint,
   transitionSpaceTint,
   type Tint,
-} from "./tint";
+} from "../tint";
 import "./sidebar.css";
 
 const minWidth = 200;

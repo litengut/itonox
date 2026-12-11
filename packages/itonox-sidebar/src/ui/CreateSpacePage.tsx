@@ -13,8 +13,8 @@ import {
 } from "@itonox/core/spaces";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
-import { spaceIconNodes } from "./model";
-import { themeTint, transitionSpaceTint } from "./tint";
+import { spaceIconNodes } from "../model";
+import { themeTint, transitionSpaceTint } from "../tint";
 
 /**
  * Rightmost bookend page in the sidebar's scroll-snap strip (like Zen's

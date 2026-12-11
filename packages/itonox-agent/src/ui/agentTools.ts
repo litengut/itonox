@@ -21,7 +21,8 @@ import {
   type SpacesState,
 } from "@itonox/core/spaces";
 import { createCanvasTools } from "@itonox/canvas";
-import type { AppStore, TagAppearance } from "./types";
+import type { AppStore } from "@itonox/core/register";
+import type { TagAppearance } from "./types";
 
 export type ToolDeps = {
   app: AppStore;

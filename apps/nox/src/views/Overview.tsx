@@ -25,7 +25,7 @@ import { normalizeTag } from "@itonox/tags/tagQuery";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
 import { shortcutLabel } from "@itonox/ui/Kbd";
-import { DrawingPreview } from "./DrawingPreview";
+import { DrawingPreview } from "@itonox/canvas/DrawingPreview";
 import { NoteTags } from "@itonox/tags/ui/NoteTags";
 import { TimeBadge } from "./TimeBadge";
 import "./views.css";

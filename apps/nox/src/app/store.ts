@@ -62,10 +62,11 @@ import {
   recordOpened,
   today,
 } from "@itonox/tags/timeTags";
-import { loadModel, promptModels } from "../ui/models";
-import { pausePreviews } from "../views/previewCache";
+import { promptModels } from "@itonox/agent/models";
+import { loadModel } from "@itonox/agent/ui/modelSettings";
+import { pausePreviews } from "@itonox/canvas/previewCache";
 import { trustSource } from "@itonox/interactive/renderer/trust";
-import { createToolHandler } from "./agentTools";
+import { createToolHandler } from "@itonox/agent/ui/agentTools";
 import { buildCommands } from "./commands";
 import {
   appearanceKey,

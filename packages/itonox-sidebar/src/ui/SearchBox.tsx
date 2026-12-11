@@ -6,7 +6,7 @@ import { tagColorClass, tagForeground, tagIcons } from "@itonox/tags/sidebarMode
 import { Icon } from "@itonox/ui/Icon";
 import { Kbd, shortcutLabel } from "@itonox/ui/Kbd";
 import { QueryFolder } from "./QueryFolders";
-import { useSidebar } from "./state";
+import { useSidebar } from "../state";
 
 /**
  * Zen's URL bar, as the tag query search: type a tag expression, pick tag

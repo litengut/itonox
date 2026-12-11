@@ -36,7 +36,7 @@ import { PdfExportDialog } from "@itonox/pdf/PdfExportDialog";
 import { PdfImportDialog } from "@itonox/pdf/PdfImportDialog";
 import { readableError } from "@itonox/ui/errors";
 import { TagCustomizeDialog } from "@itonox/tags/ui/TagCustomizeDialog";
-import { ThemeEditorDialog } from "./ThemeEditorDialog";
+import { ThemeEditorDialog } from "@itonox/sidebar/ui/ThemeEditorDialog";
 
 /** Every app-level dialog: form prompts, Git settings, OneNote delete and export, tag customize. */
 export function AppDialogs() {

@@ -14,8 +14,8 @@ import { useApp } from "@itonox/core/context";
 import type { Note } from "@itonox/notes";
 import type { TagTree, TagTreeNode } from "@itonox/tags/tagTree";
 import { Icon, type IconNode } from "@itonox/ui/Icon";
-import { emptyTree, queryOpenKey, type BranchLook } from "./model";
-import { useSidebar } from "./state";
+import { emptyTree, queryOpenKey, type BranchLook } from "../model";
+import { useSidebar } from "../state";
 import { tabMime } from "@itonox/ui/dragMime";
 
 /** A collapsible folder row: chevron, icon, label and its children when open. */

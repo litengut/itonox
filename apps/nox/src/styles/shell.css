@@ -1,6 +1,6 @@
 /*
  * The app shell: the window grid, the floating content cards, the status pill
- * and the drag regions. The sidebar itself lives in sidebar/sidebar.css.
+ * and the drag regions. The sidebar itself lives in packages/itonox-sidebar/src/ui/sidebar.css.
  */
 
 .shell {
