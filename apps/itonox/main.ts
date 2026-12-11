@@ -123,49 +123,39 @@ function queue<T>(operation: () => Promise<T>) {
   );
   return pending;
 }
-ipcMain.handle("notes:load", () => queue(library.load));
-ipcMain.handle("notes:save", (_, notes: Parameters<ItonoxBridge["save"]>[0]) =>
-  queue(() => library.save(notes)),
-);
-ipcMain.handle(
-  "notes:save-changes",
-  (_, changes: Parameters<ItonoxBridge["saveChanges"]>[0]) =>
-    queue(() => library.saveChanges(changes)),
-);
-ipcMain.handle("spaces:load", () => queue(library.loadSpaces));
-ipcMain.handle(
-  "spaces:save",
-  (_, spaces: Parameters<ItonoxBridge["saveSpaces"]>[0]) =>
-    queue(() => library.saveSpaces(spaces)),
-);
-ipcMain.handle("tags:load", () => queue(library.loadTags));
-ipcMain.handle(
-  "tags:save",
-  (_, tags: Parameters<ItonoxBridge["saveTags"]>[0]) =>
-    queue(() => library.saveTags(tags)),
-);
+type Library = ReturnType<typeof createLibrary>;
+type LibraryMethod = {
+  [K in keyof Library]: Library[K] extends (...args: never[]) => Promise<unknown>
+    ? K
+    : never;
+}[keyof Library];
+/**
+ * Runs `library[method]` through the write queue. The method is looked up on
+ * each call, because choosing another notes folder replaces `library`.
+ */
+function handleLibrary<K extends LibraryMethod>(channel: string, method: K) {
+  ipcMain.handle(channel, (_, data: unknown) =>
+    queue(() => (library[method] as (data: unknown) => Promise<unknown>)(data)),
+  );
+}
+
+handleLibrary("notes:load", "load");
+handleLibrary("notes:save", "save");
+handleLibrary("notes:save-changes", "saveChanges");
+handleLibrary("spaces:load", "loadSpaces");
+handleLibrary("spaces:save", "saveSpaces");
+handleLibrary("tags:load", "loadTags");
+handleLibrary("tags:save", "saveTags");
 ipcMain.on("preferences:load-sync", (event) => {
   event.returnValue = library.loadPreferencesSync();
 });
-ipcMain.handle(
-  "preferences:save",
-  (_, prefs: Parameters<ItonoxBridge["savePreferences"]>[0]) =>
-    queue(() => library.savePreferences(prefs)),
-);
-ipcMain.handle("git:settings", () => queue(library.getSyncSettings));
-ipcMain.handle(
-  "git:configure",
-  (_, settings: Parameters<ItonoxBridge["configureGit"]>[0]) =>
-    queue(() => library.configure(settings)),
-);
-ipcMain.handle("git:sync", () => queue(library.sync));
-ipcMain.handle("git:status", () => queue(library.syncStatus));
-ipcMain.handle(
-  "git:log",
-  (_, options: Parameters<ItonoxBridge["gitLog"]>[0]) =>
-    queue(() => library.history(options)),
-);
-ipcMain.handle("git:auto-commit", () => queue(library.autoCommit));
+handleLibrary("preferences:save", "savePreferences");
+handleLibrary("git:settings", "getSyncSettings");
+handleLibrary("git:configure", "configure");
+handleLibrary("git:sync", "sync");
+handleLibrary("git:status", "syncStatus");
+handleLibrary("git:log", "history");
+handleLibrary("git:auto-commit", "autoCommit");
 // Network only; it reads no library files, so it skips the write queue.
 ipcMain.handle(
   "git:test",

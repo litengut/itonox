@@ -141,6 +141,10 @@ async function writeAtomic(file: string, text: string) {
   await fs.rename(file + ".tmp", file);
 }
 
+function writeJson(file: string, value: unknown) {
+  return writeAtomic(file, JSON.stringify(value, null, 2) + "\n");
+}
+
 function parseJson(text: string) {
   try {
     return JSON.parse(text);
@@ -639,7 +643,7 @@ export function createLibrary(
 
   async function saveSpaces(spaces: SpacesState) {
     await initialize();
-    await writeAtomic(spacesFile, JSON.stringify(spaces, null, 2) + "\n");
+    await writeJson(spacesFile, spaces);
   }
 
   async function loadTags() {
@@ -649,7 +653,7 @@ export function createLibrary(
 
   async function saveTags(tags: TagsConfig) {
     await initialize();
-    await writeAtomic(tagsFile, JSON.stringify(tags, null, 2) + "\n");
+    await writeJson(tagsFile, tags);
   }
 
   function loadPreferencesSync(): Preferences | null {
@@ -665,7 +669,7 @@ export function createLibrary(
 
   async function savePreferences(prefs: Preferences) {
     await fs.mkdir(userData, { recursive: true, mode: 0o700 });
-    await writeAtomic(preferencesFile, JSON.stringify(prefs, null, 2) + "\n");
+    await writeJson(preferencesFile, prefs);
   }
 
   const git = (...args: string[]) => gitIn(repository, ...args);
@@ -715,7 +719,7 @@ export function createLibrary(
     await initialize();
     await git("check-ref-format", "--branch", next.branch);
     const previous = await getSyncSettings();
-    await writeAtomic(settings, JSON.stringify(next, null, 2) + "\n");
+    await writeJson(settings, next);
     // Another remote or branch: earlier results no longer describe it.
     if (previous.remote !== next.remote || previous.branch !== next.branch) {
       await writeSyncState({ lastSyncedAt: null, lastError: null });

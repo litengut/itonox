@@ -112,14 +112,7 @@ export type OneNotePushResult = {
   mappedImages?: Record<string, string>;
 };
 
-export type OneNoteSectionTarget = {
-  siteUrl: string;
-  notebookId: string;
-  notebookName: string;
-  sectionPath: string;
-  sectionName: string;
-  groupPath: string[];
-};
+export type OneNoteSectionTarget = SyncSectionMeta;
 
 export type OneNoteCreatePageRequest = {
   siteUrl: string;

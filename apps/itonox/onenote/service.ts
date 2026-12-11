@@ -79,7 +79,31 @@ async function writeAtomic(file: string, content: string) {
   await fs.rename(tmp, file);
 }
 
-export function createOneNoteService(userData: string) {
+function toWriterTextBox(box: OneNotePushRequest["newTextBoxes"][number]) {
+  return {
+    elementId: box.id,
+    text: box.text,
+    x: box.x,
+    y: box.y,
+    width: box.width,
+    fontSize: box.fontSize,
+    markdown: box.markdown,
+  };
+}
+
+async function readPageRevision(bytes: Uint8Array, pageId: string) {
+  const { pages, pdfs } = readSection(
+    bytes.buffer.slice(
+      bytes.byteOffset,
+      bytes.byteOffset + bytes.byteLength,
+    ) as ArrayBuffer,
+    [],
+  );
+  const page = pages.find((candidate) => candidate.id === pageId);
+  return page ? pageFingerprint(page, pdfs.get(page.id)) : undefined;
+}
+
+function createOneNoteService(userData: string) {
   const cachePath = path.join(userData, "onenote-cache.json");
   const authPath = path.join(userData, "onenote-auth.json");
 
@@ -353,6 +377,31 @@ export function createOneNoteService(userData: string) {
     return getState();
   }
 
+  async function uploadSection(
+    client: SharePointClient,
+    { siteUrl, sectionPath }: Pick<SyncSectionMeta, "siteUrl" | "sectionPath">,
+    bytes: Uint8Array,
+  ) {
+    const slash = sectionPath.lastIndexOf("/");
+    const folder = sectionPath.slice(0, slash);
+    const name = sectionPath.slice(slash + 1);
+    const result = await client.uploadSection(
+      { siteUrl, folder, name },
+      bytes,
+    );
+    // The section's eTag is deliberately not recorded: the upload may include
+    // changes made in OneNote since the last pull, so the next pull must still
+    // download it. Pages whose revision matches are skipped there anyway.
+    const current = await loadCache();
+    await saveCache({ ...current, lastSyncedAt: Date.now() });
+    return {
+      path: result.path,
+      byteLength: result.byteLength,
+      name,
+      eTag: result.eTag,
+    };
+  }
+
   async function pushSection(
     req: OneNotePushRequest,
   ): Promise<OneNotePushResult> {
@@ -364,46 +413,14 @@ export function createOneNoteService(userData: string) {
     const mutated = await mutatePageWithOfficeImo(download.bytes, {
       pageId: req.pageId,
       textEdits: req.textEdits,
-      newTextBoxes: req.newTextBoxes.map((box) => ({
-        elementId: box.id,
-        text: box.text,
-        x: box.x,
-        y: box.y,
-        width: box.width,
-        fontSize: box.fontSize,
-        markdown: box.markdown,
-      })),
+      newTextBoxes: req.newTextBoxes.map(toWriterTextBox),
       images: req.images,
     });
     const staged = mutated.bytes;
-    const slash = req.sectionPath.lastIndexOf("/");
-    const folder = req.sectionPath.slice(0, slash);
-    const name = req.sectionPath.slice(slash + 1);
-    const result = await client.uploadSection(
-      { siteUrl: req.siteUrl, folder, name },
-      staged,
-    );
-    // The section's eTag is deliberately not recorded: the upload may include
-    // changes made in OneNote since the last pull, so the next pull must still
-    // download it. Pages whose revision matches are skipped there anyway.
-    const current = await loadCache();
-    await saveCache({ ...current, lastSyncedAt: Date.now() });
-    const parsedAfter = readSection(
-      staged.buffer.slice(
-        staged.byteOffset,
-        staged.byteOffset + staged.byteLength,
-      ) as ArrayBuffer,
-      [],
-    );
-    const syncedPage = parsedAfter.pages.find((p) => p.id === req.pageId);
-    const revision = syncedPage
-      ? await pageFingerprint(syncedPage, parsedAfter.pdfs.get(syncedPage.id))
-      : undefined;
+    const result = await uploadSection(client, req, staged);
+    const revision = await readPageRevision(staged, req.pageId);
     return {
-      path: result.path,
-      byteLength: result.byteLength,
-      name,
-      eTag: result.eTag,
+      ...result,
       revision,
       mappedTextBoxes: mutated.mappedTextBoxes,
       mappedImages: mutated.mappedImages,
@@ -420,47 +437,15 @@ export function createOneNoteService(userData: string) {
     }
     const created = await createPageWithOfficeImo(download.bytes, {
       title: req.title,
-      newTextBoxes: req.newTextBoxes?.map((box) => ({
-        elementId: box.id,
-        text: box.text,
-        x: box.x,
-        y: box.y,
-        width: box.width,
-        fontSize: box.fontSize,
-        markdown: box.markdown,
-      })),
+      newTextBoxes: req.newTextBoxes?.map(toWriterTextBox),
       images: req.images,
     });
     const staged = created.bytes;
-    const slash = req.sectionPath.lastIndexOf("/");
-    const folder = req.sectionPath.slice(0, slash);
-    const name = req.sectionPath.slice(slash + 1);
-    const result = await client.uploadSection(
-      { siteUrl: req.siteUrl, folder, name },
-      staged,
-    );
-    // Like pushSection, leave the section's eTag unrecorded: the section was
-    // just downloaded fresh, so the upload carries any OneNote edits made since
-    // the last pull, and recording its eTag would make the next pull skip them.
-    const current = await loadCache();
-    await saveCache({ ...current, lastSyncedAt: Date.now() });
-    const parsedAfter = readSection(
-      staged.buffer.slice(
-        staged.byteOffset,
-        staged.byteOffset + staged.byteLength,
-      ) as ArrayBuffer,
-      [],
-    );
-    const syncedPage = parsedAfter.pages.find((p) => p.id === created.pageId);
-    const revision = syncedPage
-      ? await pageFingerprint(syncedPage, parsedAfter.pdfs.get(syncedPage.id))
-      : undefined;
+    const result = await uploadSection(client, req, staged);
+    const revision = await readPageRevision(staged, created.pageId);
     return {
       pageId: created.pageId,
-      path: result.path,
-      byteLength: result.byteLength,
-      name,
-      eTag: result.eTag,
+      ...result,
       revision,
       mappedTextBoxes: created.mappedTextBoxes,
       mappedImages: created.mappedImages,
@@ -476,24 +461,12 @@ export function createOneNoteService(userData: string) {
       throw new Error("Could not download the target OneNote section.");
     }
     const staged = await deletePageWithOfficeImo(download.bytes, req.pageId);
-    const slash = req.sectionPath.lastIndexOf("/");
-    const folder = req.sectionPath.slice(0, slash);
-    const name = req.sectionPath.slice(slash + 1);
-    const result = await client.uploadSection(
-      { siteUrl: req.siteUrl, folder, name },
+    const { path, name, byteLength, eTag } = await uploadSection(
+      client,
+      req,
       staged,
     );
-    // Like pushSection, leave the section's eTag unrecorded: the section was
-    // just downloaded fresh, so the upload carries any OneNote edits made since
-    // the last pull, and recording its eTag would make the next pull skip them.
-    const current = await loadCache();
-    await saveCache({ ...current, lastSyncedAt: Date.now() });
-    return {
-      path: result.path,
-      name,
-      byteLength: result.byteLength,
-      eTag: result.eTag,
-    };
+    return { path, name, byteLength, eTag };
   }
 
   return {

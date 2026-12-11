@@ -1,5 +1,9 @@
 import { pageToCanvas } from "./canvas";
-import { pageFingerprint, readSection, type SectionContent } from "./read-section";
+import {
+  readSection,
+  sectionPageFingerprints,
+  type SectionContent,
+} from "./read-section";
 import type { SectionResponse } from "./section.worker";
 
 export { fingerprint } from "./fingerprint";
@@ -22,15 +26,9 @@ async function parseBytes(
   }
   if (typeof Worker === "undefined") {
     const content = readSection(bytes, importedPageIds);
-    const fingerprints = new Map<string, string>();
-    if (sync) {
-      for (const page of content.pages) {
-        fingerprints.set(
-          page.id,
-          await pageFingerprint(page, content.pdfs.get(page.id)),
-        );
-      }
-    }
+    const fingerprints = sync
+      ? await sectionPageFingerprints(content)
+      : new Map<string, string>();
     return { content, fingerprints };
   }
   const worker = new Worker(new URL("./section.worker.ts", import.meta.url), {

@@ -525,13 +525,31 @@ export async function mergeDownloadedSection(
   };
 }
 
-function bytesToBase64(bytes: Uint8Array): string {
+export function bytesToBase64(bytes: Uint8Array): string {
   let binary = "";
   const chunk = 0x8000;
   for (let i = 0; i < bytes.length; i += chunk) {
     binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
   }
   return btoa(binary);
+}
+
+/** Shift new content inside the OneNote page margins. */
+export function oneNotePageOffset(
+  ...groups: ReadonlyArray<readonly { x: number; y: number }[]>
+) {
+  let minX = Infinity;
+  let minY = Infinity;
+  for (const group of groups) {
+    for (const point of group) {
+      minX = Math.min(minX, point.x);
+      minY = Math.min(minY, point.y);
+    }
+  }
+  return {
+    offsetX: Number.isFinite(minX) && minX < 48 ? 48 - minX : 0,
+    offsetY: Number.isFinite(minY) && minY < 120 ? 120 - minY : 0,
+  };
 }
 
 export type RenderedFallbackPng = {
@@ -768,23 +786,9 @@ export async function pushNoteToOneNote(
     throw new Error("No local edits to publish.");
   }
 
-  // Shift coordinates into positive OneNote page space when exporting an unmapped canvas with negative coordinates.
-  let offsetX = 0;
-  let offsetY = 0;
-  if (!Object.keys(link.baselineText).length) {
-    let minX = Infinity;
-    let minY = Infinity;
-    for (const box of plan.newTextBoxes) {
-      minX = Math.min(minX, box.x);
-      minY = Math.min(minY, box.y);
-    }
-    for (const img of images) {
-      minX = Math.min(minX, img.x);
-      minY = Math.min(minY, img.y);
-    }
-    if (Number.isFinite(minX) && minX < 48) offsetX = 48 - minX;
-    if (Number.isFinite(minY) && minY < 120) offsetY = 120 - minY;
-  }
+  const { offsetX, offsetY } = Object.keys(link.baselineText).length
+    ? { offsetX: 0, offsetY: 0 }
+    : oneNotePageOffset(plan.newTextBoxes, images);
 
   const shiftedImages = images.map((img) => ({
     ...img,
