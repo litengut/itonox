@@ -7,7 +7,7 @@
 @import "../../../../packages/itonox-ui/src/theme.css";
 @import "@ui-sdk/core/layer.css";
 @source "../";
-@source "../../../../packages/itonox-*";
+@source "../../../../packages/itonox-*/**/*.{ts,tsx}";
 /* Tag colors: every Tailwind color in every shade (see sidebarModel.ts). */
 @source inline("bg-{red,orange,amber,yellow,lime,green,emerald,teal,cyan,sky,blue,indigo,violet,purple,fuchsia,pink,rose,slate,gray,zinc,neutral,stone,mauve,olive,mist,taupe}-{50,{100..900..100},950}");
 @source inline("text-{black,white}");
