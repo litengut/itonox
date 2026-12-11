@@ -28,7 +28,7 @@
   "dependencies": {
     "@itonox/core": "0.1.0",
     "@itonox/notes": "0.1.0",
-    "@itonox/onenote-sync": "0.1.0",
+    "@itonox/ext-onenote": "0.1.0",
     "@itonox/tags": "0.1.0",
     "@itonox/ui": "0.1.0",
     "@solidjs/web": "2.0.5",

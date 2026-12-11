@@ -1,6 +1,6 @@
 import { parentsFromChains } from "@itonox/tags/tagParents";
-import { oneNoteLevels } from "@itonox/onenote-sync/tags";
-import type { OneNoteLink } from "@itonox/onenote-sync/types";
+import { oneNoteLevels } from "@itonox/ext-onenote/tags";
+import type { OneNoteLink } from "@itonox/ext-onenote/types";
 
 /** Notebook > section group > section, from the synced pages' links. */
 export function oneNoteParents(

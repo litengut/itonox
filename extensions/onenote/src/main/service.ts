@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { app, clipboard, safeStorage, shell, type IpcMain } from "electron";
-import { oneNoteOpenUrls, type OneNoteOpenTarget } from "@itonox/onenote-sync/links";
+import { oneNoteOpenUrls, type OneNoteOpenTarget } from "@itonox/ext-onenote/links";
 import { formatError } from "@itonox/core/logFormat";
 import {
   describeFetchError,
@@ -9,16 +9,16 @@ import {
   SharePointAuth,
   SharePointClient,
   type AuthSession,
-} from "@itonox/onenote/sharepoint";
+} from "@itonox/ext-onenote-format/sharepoint";
 import {
   pageFingerprint,
   readSection,
-} from "@itonox/onenote/read-section";
+} from "@itonox/ext-onenote-format/read-section";
 import {
   createPageWithOfficeImo,
   deletePageWithOfficeImo,
   mutatePageWithOfficeImo,
-} from "@itonox/onenote/writer";
+} from "@itonox/ext-onenote-format/writer";
 import type {
   OneNoteConfig,
   OneNoteCreatePageRequest,
@@ -33,7 +33,7 @@ import type {
   SectionDownloadResult,
   SectionListResult,
   SyncSectionMeta,
-} from "@itonox/onenote-sync/types";
+} from "@itonox/ext-onenote/types";
 
 type CacheData = {
   config: OneNoteConfig;

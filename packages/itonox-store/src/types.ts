@@ -3,7 +3,7 @@ export type { PdfImportRequest };
 import type { SettingsSection } from "@itonox/core/settingsSections";
 import type { AppBridge as ItonoxBridge } from "@itonox/core/register";
 import type { PDFExportSettings } from "@itonox/pdf/export";
-import type { OneNoteOpenTarget } from "@itonox/onenote-sync/links";
+import type { OneNoteOpenTarget } from "@itonox/ext-onenote/links";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type {
   BinaryFiles,
@@ -14,7 +14,7 @@ import type { Conversation, Note } from "@itonox/notes";
 import type { Category, TagColor, TagIcon } from "@itonox/tags/sidebarModel";
 import type { DataTagSetting } from "@itonox/tags/dataTags";
 import type { TagGroup } from "@itonox/tags/tagGroups";
-import type { OneNoteSectionTarget } from "@itonox/onenote-sync/types";
+import type { OneNoteSectionTarget } from "@itonox/ext-onenote/types";
 import type { IconNode } from "@itonox/ui/Icon";
 import type { GitRemote, GitSettings, GitStatus, GitTestResult } from "@itonox/library/types";
 import type { Space, SpaceCustomTheme, SpacesState } from "@itonox/core/spaces";

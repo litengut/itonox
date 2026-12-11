@@ -8,7 +8,7 @@ import {
   oneNoteMapping,
   type MappingRow,
   type MappingStatus,
-} from "@itonox/onenote-sync/mappingDebug";
+} from "@itonox/ext-onenote/mappingDebug";
 import { useApp } from "@itonox/core/context";
 import { Button } from "@itonox/ui/Button";
 import { cn } from "@itonox/ui/cn";

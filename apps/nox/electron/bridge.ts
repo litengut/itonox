@@ -8,7 +8,7 @@ import type {
   ToolReply,
 } from "@itonox/agent";
 import type { CompileRequest, CompileResult } from "@itonox/interactive/compile";
-import type { OneNoteBridge } from "@itonox/onenote-sync/types";
+import type { OneNoteBridge } from "@itonox/ext-onenote/types";
 import type { SpacesState } from "@itonox/core/spaces";
 import type { indexInput, Note } from "@itonox/notes";
 import type {

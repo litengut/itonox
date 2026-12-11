@@ -8,7 +8,7 @@ import { createSignal } from "solid-js";
 import { exportToSvg } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type { BinaryFiles } from "@excalidraw/excalidraw/types";
-import { diffSceneForOneNote } from "@itonox/onenote";
+import { diffSceneForOneNote } from "@itonox/ext-onenote-format";
 import type { ActiveScene } from "@itonox/core/scene";
 import type { Note } from "@itonox/notes";
 import {
@@ -21,13 +21,13 @@ import {
   replaceOneNoteTags,
   stampSyncedElements,
   svgToHighDpiPng,
-} from "@itonox/onenote-sync/sync";
+} from "@itonox/ext-onenote/sync";
 import type {
   OneNotePushImage,
   OneNotePushRequest,
   OneNoteSectionTarget,
   OneNoteState,
-} from "@itonox/onenote-sync/types";
+} from "@itonox/ext-onenote/types";
 
 export interface OneNoteSyncContext {
   getLatestNotes: () => Note[];

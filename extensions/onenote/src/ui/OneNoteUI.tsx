@@ -1,6 +1,6 @@
 /** @jsxImportSource @solidjs/web */
 import { itonox } from "@itonox/core/bridge";
-import { diffSceneForOneNote } from "@itonox/onenote";
+import { diffSceneForOneNote } from "@itonox/ext-onenote-format";
 import { Checkbox, CheckboxIndicator } from "@ui-sdk/solid/checkbox";
 import {
   Collapsible,
@@ -40,7 +40,7 @@ import type {
   OneNotePushResult,
   OneNoteSignInStatus,
   OneNoteState,
-} from "@itonox/onenote-sync/types";
+} from "@itonox/ext-onenote/types";
 
 /** Bumped after every OneNote change, so views that read OneNote state refresh. */
 const [syncVersion, setSyncVersion] = createSignal(0);

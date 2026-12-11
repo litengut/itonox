@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ExcalidrawFreeDrawElement } from "@excalidraw/element/types";
-import { getFreeDrawSvgPath } from "../../element/src/freedrawPath";
+import { getFreeDrawSvgPath } from "../../../packages/element/src/freedrawPath";
 import { pageToCanvas } from "../src/canvas";
 import type { NativeObject, Revision, Store } from "../src/parser/binary";
 import { projectSection } from "../src/parser/projection";

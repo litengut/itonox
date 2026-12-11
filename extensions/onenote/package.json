@@ -1,5 +1,5 @@
 {
-  "name": "@itonox/onenote-sync",
+  "name": "@itonox/ext-onenote",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -17,15 +17,16 @@
     "./main/service": "./src/main/service.ts",
     "./extension": "./src/extension.tsx",
     "./ui/OneNoteDeleteDialog": "./src/ui/OneNoteDeleteDialog.tsx",
-    "./ui/OneNoteSyncProvider": "./src/ui/OneNoteSyncProvider.tsx"
+    "./ui/OneNoteSyncProvider": "./src/ui/OneNoteSyncProvider.tsx",
+    "./main/publish": "./src/main/publish.ts"
   },
   "dependencies": {
     "@excalidraw/element": "0.18.0",
     "@excalidraw/excalidraw": "0.18.0-79",
     "@itonox/core": "0.1.0",
+    "@itonox/ext-onenote-format": "0.1.0",
     "@itonox/library": "0.1.0",
     "@itonox/notes": "0.1.0",
-    "@itonox/onenote": "0.1.0",
     "@itonox/ui": "0.1.0",
     "@solidjs/web": "2.0.5",
     "@ui-sdk/solid": "0.1.0-beta.24",

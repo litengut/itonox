@@ -19,9 +19,9 @@ import {
   Sparkles,
 } from "lucide";
 import type { IconNode } from "@itonox/ui/Icon";
-import type { OneNoteSectionTarget } from "@itonox/onenote-sync/types";
-import { oneNoteLevels } from "@itonox/onenote-sync/tags";
-import { levelTarget, type OneNoteOpenTarget } from "@itonox/onenote-sync/links";
+import type { OneNoteSectionTarget } from "@itonox/ext-onenote/types";
+import { oneNoteLevels } from "@itonox/ext-onenote/tags";
+import { levelTarget, type OneNoteOpenTarget } from "@itonox/ext-onenote/links";
 import { noteCreationDate, type Note } from "@itonox/notes";
 import { isCreatedTag, normalizeTag, parseTagQuery } from "@itonox/tags/tagQuery";
 import { isTimeTag } from "@itonox/tags/timeTags";

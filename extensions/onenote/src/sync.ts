@@ -5,7 +5,7 @@ import {
   elementSyncSignature,
   extractOneNoteBaseline,
   syncOneNoteSection,
-} from "@itonox/onenote";
+} from "@itonox/ext-onenote-format";
 import { noteDateKey, type Note } from "@itonox/notes";
 import type {
   DownloadedSection,

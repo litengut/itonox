@@ -1,5 +1,5 @@
 import type { Extension } from "@itonox/core/extensions";
-import { oneNoteExtension } from "@itonox/onenote-sync/extension";
+import { oneNoteExtension } from "@itonox/ext-onenote/extension";
 
 /**
  * The built-in extensions, in the order they activate. The user turns them
