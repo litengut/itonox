@@ -40,6 +40,8 @@
       "@itonox/workspace/*": ["./packages/itonox-workspace/*"],
       "@itonox/tags": ["./packages/itonox-tags/src/index.ts"],
       "@itonox/tags/*": ["./packages/itonox-tags/src/*"],
+      "@itonox/ext-git": ["./extensions/git/src/index.ts"],
+      "@itonox/ext-git/*": ["./extensions/git/src/*"],
       "@itonox/ext-onenote": ["./extensions/onenote/src/index.ts"],
       "@itonox/ext-onenote/*": ["./extensions/onenote/src/*"],
       "browser-fs-access": ["./node_modules/browser-fs-access/index.d.ts"]

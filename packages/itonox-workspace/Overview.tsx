@@ -19,6 +19,7 @@ import {
 } from "lucide";
 import { createMemo, For, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
+import { pickSyncProvider, syncProviders } from "@itonox/core/extensions";
 import { isCardBodyClick } from "./cardClick";
 import { noteCreationDate, noteDescription, noteKindLabels, noteSummary, preview, type Note } from "@itonox/notes";
 import { normalizeTag } from "@itonox/tags/tagQuery";
@@ -46,14 +47,13 @@ function IconTip(props: { label: string; children: (p: Record<string, unknown>) 
 export function Overview() {
   const app = useApp();
   const hidden = createMemo(() => new Set(app.hiddenOverviewTags()));
+  // The library's sync (the sync footer's choice with no note open).
+  const sync = createMemo(() => pickSyncProvider(syncProviders(), undefined));
   const syncLabel = () => {
-    const status = app.gitStatus();
-    const shortcut = `(${shortcutLabel("Shift+G")})`;
-    if (status?.remote && status.lastError)
-      return `Last Git sync failed. Sync again ${shortcut}`;
-    if (status?.pending)
-      return `Sync ${status.pending} unsynced ${status.pending === 1 ? "note" : "notes"} with Git ${shortcut}`;
-    return `Sync notes with Git ${shortcut}`;
+    const provider = sync();
+    if (!provider) return "";
+    const status = provider.status();
+    return `Sync with ${provider.label} · ${status.label}`;
   };
   const toggleFilter = (query: string) =>
     app.setFilter(app.filter() === query ? "" : query);
@@ -69,27 +69,31 @@ export function Overview() {
             </p>
           </div>
           <div class="overview-actions">
-            <IconTip label={syncLabel()}>
-              {(part) => (
-                <Button
-                  {...part}
-                  variant="ghost"
-                  size="icon"
-                  class="sync-button"
-                  data-pending={app.gitStatus()?.pending ? "" : undefined}
-                  data-failed={app.gitStatus()?.lastError ? "" : undefined}
-                  aria-label={syncLabel()}
-                  disabled={!app.ready() || app.syncing()}
-                  onClick={() => void app.syncNotes()}
-                >
-                  <Icon
-                    icon={RefreshCw}
-                    size={15}
-                    class={app.syncing() ? "spin" : undefined}
-                  />
-                </Button>
+            <Show when={sync()}>
+              {(provider) => (
+                <IconTip label={syncLabel()}>
+                  {(part) => (
+                    <Button
+                      {...part}
+                      variant="ghost"
+                      size="icon"
+                      class="sync-button"
+                      data-pending={provider().status().dot === "warning" ? "" : undefined}
+                      data-failed={provider().status().dot === "danger" ? "" : undefined}
+                      aria-label={syncLabel()}
+                      disabled={!app.ready() || app.syncing() || provider().status().busy}
+                      onClick={() => void provider().sync()}
+                    >
+                      <Icon
+                        icon={RefreshCw}
+                        size={15}
+                        class={app.syncing() || provider().status().busy ? "spin" : undefined}
+                      />
+                    </Button>
+                  )}
+                </IconTip>
               )}
-            </IconTip>
+            </Show>
             <IconTip label={`Import file (${shortcutLabel("Shift+O")})`}>
               {(part) => (
                 <Button

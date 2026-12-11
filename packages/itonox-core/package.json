@@ -12,6 +12,7 @@
     "./keybindings": "./src/keybindings.ts",
     "./log": "./src/log.ts",
     "./logFormat": "./src/logFormat.ts",
+    "./mainExtensions": "./src/mainExtensions.ts",
     "./platform": "./src/platform.ts",
     "./preferences": "./src/preferences.ts",
     "./register": "./src/register.ts",

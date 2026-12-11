@@ -49,6 +49,14 @@ export default defineConfig({
     alias: [
       { find: "@", replacement: resolve(import.meta.dirname, "src") },
       {
+        find: /^@itonox\/ext-git$/,
+        replacement: resolve(extensions, "git/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/ext-git\/(.+)$/,
+        replacement: resolve(extensions, "git/src") + "/$1",
+      },
+      {
         find: /^@itonox\/ext-onenote$/,
         replacement: resolve(extensions, "onenote/src/index.ts"),
       },

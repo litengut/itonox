@@ -12,11 +12,35 @@
  */
 import { createRoot, createSignal, type Accessor, type Component } from "solid-js";
 import type { IconNode } from "@itonox/ui/Icon";
+import { itonox } from "./bridge";
 import { readPreference, writePreference } from "./preferences";
 import type { AppStore } from "./register";
 import type { ActiveScene } from "./scene";
 
 export type Disposer = () => void;
+
+// -------------------------------------------------------------- IPC bridge
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type ApiMethods = Record<string, (...args: any[]) => Promise<unknown>>;
+
+/**
+ * Calls an extension's main-process handlers (`ext.handle` in its
+ * `activateMain`) and listens to its events, over `ext:<id>:<name>` channels.
+ */
+export function extensionBridge<Api extends ApiMethods>(id: string) {
+  return {
+    invoke<K extends keyof Api & string>(
+      method: K,
+      ...args: Parameters<Api[K]>
+    ): ReturnType<Api[K]> {
+      return itonox.ext.invoke(id, method, ...args) as ReturnType<Api[K]>;
+    },
+    on<T>(event: string, listener: (payload: T) => void): Disposer {
+      return itonox.ext.on(id, event, listener as (payload: unknown) => void);
+    },
+  };
+}
 
 // ------------------------------------------------------------------ registry
 
@@ -68,6 +92,21 @@ export type ExtensionApp = {
   settingsOpen: () => boolean;
   openSettings: (section?: string) => void;
   closeSettings: () => void;
+  /** True once the library has loaded. */
+  ready: () => boolean;
+  /** True while an operation holds the library lock (editing is paused). */
+  libraryBusy: () => boolean;
+  /**
+   * Runs `task` with editing paused and every pending save written first.
+   * Resolves to undefined without running it while another operation runs.
+   */
+  withLibraryLock: <T>(task: () => Promise<T>) => Promise<T | undefined>;
+  /** Reads notes, spaces and tags from disk again, after the files changed underneath. */
+  reloadLibrary: () => Promise<void>;
+  /** Waits for pending note saves; false when the last one failed. */
+  savesSettled: () => Promise<boolean>;
+  /** The label of a shortcut's current keys (e.g. "⌘⇧G"), for a command's `shortcutLabel`. */
+  shortcutLabel: (shortcutId: string) => string | undefined;
 };
 
 // ---------------------------------------------------- core-owned registries
@@ -156,6 +195,12 @@ const dialogRegistry = createRegistry<DialogEntry>();
 export const dialogs = dialogRegistry.items;
 export const registerDialog = dialogRegistry.register;
 
+/** Called after notes were saved to disk (e.g. to schedule a commit). */
+export type SavedListener = () => void;
+const savedRegistry = createRegistry<SavedListener>();
+export const savedListeners = savedRegistry.items;
+export const registerOnSaved = savedRegistry.register;
+
 /** Somewhere a canvas can be exported to (the agent's export_note lists these). */
 export type ExportTarget = { id: string; label: string; run: () => void };
 const exportTargetRegistry = createRegistry<ExportTarget>();
@@ -173,6 +218,7 @@ export type ExtensionContext = {
   registerNoteBanner: (banner: NoteBanner) => Disposer;
   registerDialog: (entry: DialogEntry) => Disposer;
   registerExportTarget: (target: ExportTarget) => Disposer;
+  registerOnSaved: (listener: SavedListener) => Disposer;
 };
 
 export type Extension = {
@@ -222,6 +268,7 @@ function activate(extension: Extension, app: ExtensionApp) {
       registerNoteBanner: (banner) => track(registerNoteBanner(banner)),
       registerDialog: (entry) => track(registerDialog(entry)),
       registerExportTarget: (target) => track(registerExportTarget(target)),
+      registerOnSaved: (listener) => track(registerOnSaved(listener)),
     };
     const dispose = () => {
       for (const disposer of disposers.splice(0).reverse()) {

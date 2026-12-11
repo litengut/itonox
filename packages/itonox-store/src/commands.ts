@@ -11,7 +11,6 @@ import {
   FileText,
   FlaskConical,
   FolderInput,
-  GitBranch,
   Globe,
   GraduationCap,
   Heart,
@@ -31,7 +30,6 @@ import {
   Pin,
   PinOff,
   Plus,
-  RefreshCw,
   Rocket,
   ScrollText,
   Search,
@@ -219,20 +217,6 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
             app.editSpace(space.id, { name });
           },
         }),
-    },
-    {
-      id: "git-sync",
-      group: "Settings and sync",
-      label: "Sync notes with Git",
-      icon: RefreshCw,
-      shortcutLabel: keyLabel("git-sync"),
-      run: () => void app.syncNotes(),
-    },
-    {
-      group: "Settings and sync",
-      label: "Git sync settings",
-      icon: GitBranch,
-      run: () => void app.showGitSettings(),
     },
     {
       id: "open-settings",

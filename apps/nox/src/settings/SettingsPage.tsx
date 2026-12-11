@@ -16,9 +16,7 @@ import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
 import { Kbd } from "@itonox/ui/Kbd";
 import { cn } from "@itonox/ui/cn";
-import { relativeTime, fullTime } from "@itonox/ui/time";
 import {
-  alert,
   fieldInput,
   segmented,
   segmentedIndicator,
@@ -37,7 +35,6 @@ import {
   ArrowLeft,
   EyeOff,
   Folder,
-  GitBranch,
   MessageSquare,
   Moon,
   PanelLeft,
@@ -129,30 +126,6 @@ export function SettingsPage() {
     () => scroller?.scrollTo({ top: 0 }),
   );
 
-  void app.refreshGitStatus();
-  const gitDetail = () => {
-    const status = app.gitStatus();
-    if (!status?.remote)
-      return status?.autoCommit
-        ? "Committing changes locally. Add a remote to back them up."
-        : "Back up note files and conversations to a Git remote.";
-    return `${status.remote} · ${status.branch}${
-      status.autoCommit ? " · commits automatically" : ""
-    }`;
-  };
-  const gitSummary = () => {
-    const status = app.gitStatus();
-    if (!status?.remote) return "";
-    const parts = [
-      status.lastSyncedAt
-        ? `Last synced ${relativeTime(status.lastSyncedAt, Date.now())}`
-        : "Not synced yet",
-    ];
-    if (status.pending)
-      parts.push(`${status.pending} unsynced ${status.pending === 1 ? "note" : "notes"}`);
-    return parts.join(" · ");
-  };
-
   return (
     <div
       ref={scroller}
@@ -222,55 +195,6 @@ export function SettingsPage() {
           </section>
         </Show>
 
-        <Show when={showSection("git")}>
-        <section class="overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border">
-          <div class="flex flex-wrap items-center justify-between gap-3 px-[18px] py-3.5">
-            <div class="min-w-0 flex-1">
-              <SectionHead icon={GitBranch} title="Git sync" detail={gitDetail()} />
-            </div>
-            <div class="inline-flex items-center gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={!!busy() || app.syncing()}
-                onClick={() => void app.showGitSettings()}
-              >
-                {app.gitStatus()?.remote ? "Configure" : "Set up…"}
-              </Button>
-              <Show when={app.gitStatus()?.remote}>
-                <Button
-                  size="sm"
-                  disabled={!!busy() || app.syncing()}
-                  onClick={() => void app.syncNotes()}
-                >
-                  {app.syncing() ? "Syncing…" : "Sync now"}
-                </Button>
-              </Show>
-            </div>
-          </div>
-          <Show when={gitSummary() || app.gitStatus()?.lastError}>
-            <div class="flex flex-col gap-2 border-t border-separator px-[18px] py-3">
-              <Show when={gitSummary()}>
-                <p
-                  class="m-0 text-xs text-surface-muted"
-                  title={
-                    app.gitStatus()?.lastSyncedAt
-                      ? fullTime(app.gitStatus()!.lastSyncedAt!)
-                      : undefined
-                  }
-                >
-                  {gitSummary()}
-                </p>
-              </Show>
-              <Show when={app.gitStatus()?.lastError}>
-                <div class={alert("danger")} role="alert">
-                  Last sync failed: {app.gitStatus()?.lastError}
-                </div>
-              </Show>
-            </div>
-          </Show>
-        </section>
-        </Show>
 
         <Show when={showSection("storage")}>
         <section class="overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border flex flex-wrap items-center justify-between gap-3 px-[18px] py-3.5">

@@ -20,6 +20,7 @@
     "@itonox/agent": "0.1.0",
     "@itonox/canvas": "0.1.0",
     "@itonox/core": "0.1.0",
+    "@itonox/ext-git": "0.1.0",
     "@itonox/ext-onenote": "0.1.0",
     "@itonox/interactive": "0.1.0",
     "@itonox/library": "0.1.0",

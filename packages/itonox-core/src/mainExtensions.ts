@@ -1,0 +1,66 @@
+/**
+ * The main-process half of a built-in extension. `activateMain` registers
+ * IPC handlers with `ext.handle(method, fn)`; the renderer calls them with
+ * `itonox.ext.invoke(id, method, ...args)` over the `ext:<id>:<method>`
+ * channel, and `ext.emit(event, payload)` reaches `itonox.ext.on(id, event)`.
+ *
+ * Plain TypeScript (no Solid, no Electron import): the Electron main build
+ * bundles it, and the app's main process supplies the context.
+ */
+import type { createLibrary } from "@itonox/library";
+
+export type MainLibrary = ReturnType<typeof createLibrary>;
+
+export type MainLogger = {
+  info: (message: string, ...details: unknown[]) => void;
+  warn: (message: string, ...details: unknown[]) => void;
+  error: (message: string, ...details: unknown[]) => void;
+};
+
+export type MainExtensionContext = {
+  id: string;
+  /** The app's data folder (settings files, tokens). */
+  userData: string;
+  /** The open notes library; replaced when the user picks another folder. */
+  library: () => MainLibrary;
+  /**
+   * Handle `itonox.ext.invoke(id, method, ...args)`. With `queued`, the call
+   * waits its turn behind note writes (for work on the library's files).
+   */
+  handle: (
+    method: string,
+    fn: (...args: never[]) => unknown,
+    options?: { queued?: boolean },
+  ) => void;
+  /** Send `payload` to the app's windows, to `itonox.ext.on(id, event)` listeners. */
+  emit: (event: string, payload?: unknown) => void;
+  /** Whether the user has the extension turned on (Settings › Extensions). */
+  enabled: () => boolean;
+  /**
+   * Work to finish before the app quits (queued behind note writes). The app
+   * waits a few seconds at most, so it must not be essential.
+   */
+  beforeQuit: (task: () => Promise<unknown>) => void;
+  log: MainLogger;
+};
+
+export type MainExtension = {
+  id: string;
+  /** Matches the renderer half's `defaultEnabled`. Default true. */
+  defaultEnabled?: boolean;
+  activateMain: (ext: MainExtensionContext) => void;
+};
+
+export function defineMainExtension(extension: MainExtension): MainExtension {
+  return extension;
+}
+
+/** Extension ids, method and event names: lowercase words joined by dashes. */
+export const extensionNamePattern = /^[a-z][a-z0-9-]{0,63}$/;
+
+/** The IPC channel of an extension's method or event. */
+export function extensionChannel(id: string, name: string) {
+  if (!extensionNamePattern.test(id) || !extensionNamePattern.test(name))
+    throw new Error(`Invalid extension channel: ${id}:${name}`);
+  return `ext:${id}:${name}`;
+}

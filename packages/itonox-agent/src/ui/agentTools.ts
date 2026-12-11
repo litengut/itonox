@@ -1,7 +1,7 @@
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import type { ToolArgs, ToolCall, ToolName } from "@itonox/agent/tools";
 import { itonox } from "@itonox/core/bridge";
-import { exportTargets } from "@itonox/core/extensions";
+import { exportTargets, syncProviders } from "@itonox/core/extensions";
 import { insertInteractiveEmbed } from "@itonox/interactive/renderer/embed";
 import { compileSource, readDiagnostics } from "@itonox/interactive/renderer/runtime";
 import { trustSource } from "@itonox/interactive/renderer/trust";
@@ -728,7 +728,9 @@ export function createToolHandler(deps: ToolDeps) {
     },
 
     sync_git: () => {
-      deps.afterTurn(() => void app.syncNotes());
+      const git = syncProviders().find((provider) => provider.id === "git");
+      if (!git) throw new Error("Git sync is turned off in Settings › Extensions.");
+      deps.afterTurn(() => void git.sync());
       return { status: "Git sync will start when this reply finishes." };
     },
 

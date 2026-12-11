@@ -6,6 +6,14 @@ export default defineConfig({
   resolve: {
     alias: [
       {
+        find: /^@itonox\/ext-git$/,
+        replacement: path.resolve(__dirname, "./extensions/git/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/ext-git\/(.+)$/,
+        replacement: path.resolve(__dirname, "./extensions/git/src") + "/$1",
+      },
+      {
         find: /^@itonox\/ext-onenote$/,
         replacement: path.resolve(__dirname, "./extensions/onenote/src/index.ts"),
       },

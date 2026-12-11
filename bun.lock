@@ -52,6 +52,7 @@
         "@itonox/agent": "0.1.0",
         "@itonox/canvas": "0.1.0",
         "@itonox/core": "0.1.0",
+        "@itonox/ext-git": "0.1.0",
         "@itonox/ext-onenote": "0.1.0",
         "@itonox/interactive": "0.1.0",
         "@itonox/library": "0.1.0",
@@ -98,6 +99,20 @@
       "devDependencies": {
         "typescript": "^5",
         "vite": "5.0.12",
+      },
+    },
+    "extensions/git": {
+      "name": "@itonox/ext-git",
+      "version": "0.1.0",
+      "dependencies": {
+        "@itonox/core": "0.1.0",
+        "@itonox/library": "0.1.0",
+        "@itonox/notes": "0.1.0",
+        "@itonox/ui": "0.1.0",
+        "@solidjs/web": "2.0.5",
+        "@ui-sdk/solid": "0.1.0-beta.24",
+        "lucide": "0.554.0",
+        "solid-js": "2.0.5",
       },
     },
     "extensions/onenote": {
@@ -842,6 +857,8 @@
     "@itonox/canvas": ["@itonox/canvas@workspace:packages/itonox-canvas"],
 
     "@itonox/core": ["@itonox/core@workspace:packages/itonox-core"],
+
+    "@itonox/ext-git": ["@itonox/ext-git@workspace:extensions/git"],
 
     "@itonox/ext-onenote": ["@itonox/ext-onenote@workspace:extensions/onenote"],
 

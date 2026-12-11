@@ -1,6 +1,14 @@
 import { contextBridge, ipcRenderer } from "electron";
 import type { ItonoxBridge } from "./bridge";
 
+/** `ext:<id>:<name>`; names are checked so a call can't reach other channels. */
+function extensionChannel(id: string, name: string) {
+  const valid = /^[a-z][a-z0-9-]{0,63}$/;
+  if (!valid.test(id) || !valid.test(name))
+    throw new Error(`Invalid extension channel: ${id}:${name}`);
+  return `ext:${id}:${name}`;
+}
+
 function subscribe<T>(channel: string, listener: (payload: T) => void) {
   const receive = (_: Electron.IpcRendererEvent, payload: T) =>
     listener(payload);
@@ -20,13 +28,6 @@ const bridge: ItonoxBridge = {
   saveTags: (tags) => ipcRenderer.invoke("tags:save", tags),
   loadPreferencesSync: () => ipcRenderer.sendSync("preferences:load-sync"),
   savePreferences: (prefs) => ipcRenderer.invoke("preferences:save", prefs),
-  gitSettings: () => ipcRenderer.invoke("git:settings"),
-  configureGit: (settings) => ipcRenderer.invoke("git:configure", settings),
-  syncGit: () => ipcRenderer.invoke("git:sync"),
-  gitStatus: () => ipcRenderer.invoke("git:status"),
-  gitLog: (options) => ipcRenderer.invoke("git:log", options),
-  testGit: (settings) => ipcRenderer.invoke("git:test", settings),
-  autoCommitGit: () => ipcRenderer.invoke("git:auto-commit"),
   libraryFolder: () => ipcRenderer.invoke("library:location"),
   chooseLibraryFolder: () => ipcRenderer.invoke("library:choose"),
   revealLibraryFolder: () => ipcRenderer.invoke("library:reveal"),
@@ -58,6 +59,11 @@ const bridge: ItonoxBridge = {
     deletePage: (req) => ipcRenderer.invoke("onenote:delete-page", req),
     open: (target) => ipcRenderer.invoke("onenote:open", target),
     onDeviceCode: (listener) => subscribe("onenote:device-code", listener),
+  },
+  ext: {
+    invoke: (id, method, ...args) =>
+      ipcRenderer.invoke(extensionChannel(id, method), ...args),
+    on: (id, event, listener) => subscribe(extensionChannel(id, event), listener),
   },
   stopAgent: () => ipcRenderer.send("agent:stop"),
   agent: (request) => ipcRenderer.invoke("agent:run", request),

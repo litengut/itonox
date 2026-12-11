@@ -34,7 +34,6 @@ import type {
 import { createEffect, createMemo, createSignal, onSettled } from "solid-js";
 import type { Accessor } from "solid-js";
 import type { ToolCall } from "@itonox/agent/tools";
-import type { GitRemote, GitSettings, GitStatus } from "@itonox/library/types";
 import { appBranch } from "@itonox/core/branch";
 import {
   ensureOneNoteTag,
@@ -100,7 +99,13 @@ import {
 } from "@itonox/core/preferences";
 import { persistInSession, restoredFromSession } from "@itonox/core/session";
 import { installShortcuts } from "@itonox/core/shortcuts";
-import { installExtensions, type Extension, type ExtensionApp } from "@itonox/core/extensions";
+import { getEffectiveKeys, keyComboToLabel } from "@itonox/core/keybindings";
+import {
+  installExtensions,
+  savedListeners,
+  type Extension,
+  type ExtensionApp,
+} from "@itonox/core/extensions";
 import {
   activeSpace as activeSpaceOf,
   closeInSpace,
@@ -248,8 +253,6 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   const [autoTag, setAutoTagSignal] = createSignal(loadFlag(autoTagKey));
   const [indexLog, setIndexLogSignal] = createSignal(indexLogNow);
   const [syncing, setSyncing] = createSignal(false);
-  const [gitForm, setGitForm] = createSignal<GitSettings | null>(null);
-  const [gitStatus, setGitStatus] = createSignal<GitStatus | null>(null);
   const [settingsOpen, setSettingsOpen] = createSignal(false);
   const [settingsSection, setSettingsSection] =
     createSignal<SettingsSection>(defaultSettingsSection);
@@ -540,7 +543,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
       .saveChanges({ upserts, removed: [...previous.keys()] })
       .then(() => {
         if (version === saveVersion) setSaveStatus("Saved locally");
-        scheduleGitStatus();
+        for (const listener of savedListeners()) listener();
       })
       .catch((error) => {
         saveFailed = true;
@@ -2262,72 +2265,75 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     },
   );
 
-  // -------------------------------------------------------------------- Git
-  let gitStatusTimer: ReturnType<typeof setTimeout> | undefined;
-  async function refreshGitStatus() {
-    clearTimeout(gitStatusTimer);
-    gitStatusTimer = undefined;
-    try {
-      setGitStatus(await itonox.gitStatus());
-    } catch {
-      // Informational only; sync reports real failures.
+  // ------------------------------------------------- library operations
+  /** Writes every pending note, space and tag save; repairs a failed incremental save. */
+  async function writePendingSaves() {
+    // The desktop queue runs incremental writes in order. Repair partial
+    // writes with the full snapshot only when an incremental save failed.
+    if (spacesTimer !== undefined) {
+      clearTimeout(spacesTimer);
+      spacesTimer = undefined;
+      void persistSpaces();
     }
-  }
-  /** Recounts unsynced notes a moment after edits settle. */
-  function scheduleGitStatus() {
-    scheduleAutoCommit();
-    if (!gitStatus()?.remote) return;
-    clearTimeout(gitStatusTimer);
-    gitStatusTimer = setTimeout(() => void refreshGitStatus(), 3000);
-  }
-
-  // Commits run once edits pause, so a burst of typing becomes one commit.
-  const autoCommitDelay = 30_000;
-  let autoCommitTimer: ReturnType<typeof setTimeout> | undefined;
-  function scheduleAutoCommit() {
-    if (gitStatus()?.autoCommit === false) return;
-    clearTimeout(autoCommitTimer);
-    autoCommitTimer = setTimeout(() => void autoCommit(), autoCommitDelay);
-  }
-  async function autoCommit() {
-    autoCommitTimer = undefined;
-    // Sync commits on its own; try again after it if edits keep coming.
-    if (syncLock) return;
-    try {
-      await latestSave;
-      if (saveFailed) return;
-      const committed = await itonox.autoCommitGit();
-      if (committed) void refreshGitStatus();
-    } catch (error) {
-      // Quiet by design: a missing Git install shouldn't nag on every edit.
-      console.warn("Automatic Git commit failed.", error);
+    await Promise.all([latestSave, latestSpacesSave, latestTagsSave]);
+    if (saveFailed) {
+      await itonox.save(notesNow);
+      saveFailed = false;
     }
   }
 
-  async function showGitSettings() {
+  /**
+   * Runs `task` (a sync, say) with editing paused: closes the open note, writes
+   * pending saves, and locks the library until it finishes. Resolves to
+   * undefined without running it while another operation is in progress.
+   */
+  async function withLibraryLock<T>(task: () => Promise<T>): Promise<T | undefined> {
+    if (!ready() || syncLock) return undefined;
+    if (runningNow !== null || indexingNow || importing) {
+      setMessage("Wait for the current operation to finish first.");
+      return undefined;
+    }
+    flushCanvasChanges();
+    syncLock = true;
+    setSyncing(true);
+    open(null);
+    setMessage("");
     try {
-      setGitForm(await itonox.gitSettings());
-    } catch (error) {
-      setMessage(String(error));
+      await writePendingSaves();
+      return await task();
+    } finally {
+      syncLock = false;
+      setSyncing(false);
     }
   }
-  const closeGitSettings = () => setGitForm(null);
 
-  async function saveGitSettings(settings: GitSettings) {
+  /** Reads notes, spaces and tags from disk again, after something rewrote the files. */
+  async function reloadLibrary() {
     try {
-      await itonox.configureGit(settings);
+      const [reloadedNotes, reloadedSpaces, reloadedTags] = await Promise.all([
+        itonox.load(),
+        itonox.loadSpaces(),
+        itonox.loadTags(),
+      ]);
+      if (reloadedSpaces !== null) {
+        const nextSpaces = loadSpaces(reloadedSpaces);
+        spacesNow = nextSpaces;
+        setSpacesSignal(nextSpaces);
+      }
+      if (reloadedTags !== null) applyLoadedTags(reloadedTags);
+      setNotesNow(reloadedNotes);
+      setSaveStatus("Saved locally");
     } catch (error) {
-      throw new Error(readableError(error));
+      setReady(false);
+      setMessage(`Notes could not be reloaded. ${readableError(error)}`);
+      throw error;
     }
-    setGitForm(null);
-    void refreshGitStatus();
-    setMessage(
-      settings.remote.trim()
-        ? "Git settings saved. Use Sync notes with Git to sync."
-        : settings.autoCommit
-          ? "Git settings saved. Changes are committed locally."
-          : "Git sync is disabled.",
-    );
+  }
+
+  /** Waits for pending note saves; false when the last one failed. */
+  async function savesSettled() {
+    await latestSave;
+    return !saveFailed;
   }
 
   /** Saves pending edits, then moves the library to a folder the user picks. */
@@ -2366,77 +2372,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     }
   }
 
-  async function syncNotes() {
-    if (!ready() || syncLock) return;
-    if (runningNow !== null || indexingNow || importing) {
-      setMessage("Wait for the current operation to finish before syncing.");
-      return;
-    }
-    flushCanvasChanges();
-    syncLock = true;
-    setSyncing(true);
-    open(null);
-    setMessage("");
-    let saved = false;
-    try {
-      const settings = await itonox.gitSettings();
-      if (!settings.remote) {
-        setGitForm(settings);
-        return;
-      }
-      // The desktop queue runs incremental writes in order. Repair partial
-      // writes with the full snapshot only when an incremental save failed.
-      if (spacesTimer !== undefined) {
-        clearTimeout(spacesTimer);
-        spacesTimer = undefined;
-        void persistSpaces();
-      }
-      await Promise.all([latestSave, latestSpacesSave, latestTagsSave]);
-      if (saveFailed) {
-        await itonox.save(notesNow);
-        saveFailed = false;
-      }
-      saved = true;
-      const result = await itonox.syncGit();
-      if (result.spaces !== null) {
-        const nextSpaces = loadSpaces(result.spaces);
-        spacesNow = nextSpaces;
-        setSpacesSignal(nextSpaces);
-      }
-      if (result.tags !== null) applyLoadedTags(result.tags);
-      setNotesNow(result.notes);
-      setSaveStatus("Saved locally");
-      setMessage(result.message);
-    } catch (error) {
-      // A pull can succeed even if pushing fails. Reload the files before allowing edits.
-      if (saved) {
-        try {
-          const [reloadedNotes, reloadedSpaces, reloadedTags] =
-            await Promise.all([
-              itonox.load(),
-              itonox.loadSpaces(),
-              itonox.loadTags(),
-            ]);
-          if (reloadedSpaces !== null) {
-            const nextSpaces = loadSpaces(reloadedSpaces);
-            spacesNow = nextSpaces;
-            setSpacesSignal(nextSpaces);
-          }
-          if (reloadedTags !== null) applyLoadedTags(reloadedTags);
-          setNotesNow(reloadedNotes);
-        } catch (reloadError) {
-          setReady(false);
-          setMessage(`Git sync failed and notes could not be reloaded. ${reloadError}`);
-          return;
-        }
-      }
-      setMessage(readableError(error));
-    } finally {
-      syncLock = false;
-      setSyncing(false);
-      void refreshGitStatus();
-    }
-  }
+
 
   // ------------------------------------------------------- store assembly
   /** Opens a canvas if needed and waits for its live Excalidraw API. */
@@ -2631,15 +2567,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     closePdfImport: () => setPdfImport(null),
 
     syncing,
-    syncNotes,
-    gitForm,
-    gitStatus,
-    refreshGitStatus,
-    testGit: (settings: GitRemote) => itonox.testGit(settings),
-    showGitSettings,
     changeLibraryFolder,
-    closeGitSettings,
-    saveGitSettings,
 
     settingsOpen,
     settingsSection,
@@ -2671,6 +2599,15 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     reloadCanvas: (noteId, linksOnly) => store.reloadCanvas(noteId, linksOnly),
     settingsOpen: () => settingsOpen(),
     closeSettings: () => closeSettings(),
+    ready: () => ready(),
+    libraryBusy: () => syncing(),
+    withLibraryLock,
+    reloadLibrary,
+    savesSettled,
+    shortcutLabel: (shortcutId) => {
+      const first = getEffectiveKeys(shortcutId, keybindings())[0];
+      return first ? keyComboToLabel(first) : undefined;
+    },
     updateNote: (id, change) => {
       let changed = false;
       const next = notesNow.map((item) => {
@@ -2751,8 +2688,6 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
         }
         setReady(true);
         restoreSession();
-        // Pick up edits a crash or forced quit left uncommitted.
-        void refreshGitStatus().then(() => scheduleAutoCommit());
         const migrated = ensureOneNoteTag(items);
         if (migrated.some((item, index) => item !== items[index])) commit(migrated);
       })

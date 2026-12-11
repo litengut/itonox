@@ -16,7 +16,6 @@ import type { DataTagSetting } from "@itonox/tags/dataTags";
 import type { TagGroup } from "@itonox/tags/tagGroups";
 import type { OneNoteSectionTarget } from "@itonox/ext-onenote/types";
 import type { IconNode } from "@itonox/ui/Icon";
-import type { GitRemote, GitSettings, GitStatus, GitTestResult } from "@itonox/library/types";
 import type { Space, SpaceCustomTheme, SpacesState } from "@itonox/core/spaces";
 
 import type { Appearance } from "@itonox/core/register";
@@ -385,19 +384,11 @@ export type AppStore = {
   ask: (form: Form) => void;
   closeForm: () => void;
 
-  // ---------------------------------------------------------------- Git
+  // ------------------------------------------------------- library files
+  /** True while an operation (a sync) rewrites the library; editing is paused. */
   syncing: Accessor<boolean>;
-  syncNotes: () => Promise<void>;
-  gitForm: Accessor<GitSettings | null>;
-  /** Last known sync state; null until first loaded. */
-  gitStatus: Accessor<GitStatus | null>;
-  refreshGitStatus: () => Promise<void>;
-  testGit: (settings: GitRemote) => Promise<GitTestResult>;
-  showGitSettings: () => Promise<void>;
   /** Lets the user pick a new notes folder; resolves to the folder in use. */
   changeLibraryFolder: () => Promise<string | null>;
-  closeGitSettings: () => void;
-  saveGitSettings: (settings: GitSettings) => Promise<void>;
 
   // ------------------------------------------------------------ OneNote
   /** Bumped after every OneNote sync so status readers refresh. */

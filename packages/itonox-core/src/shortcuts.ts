@@ -20,7 +20,6 @@ export function installShortcuts(app: AppStore): () => void {
   const blocked = () =>
     !!(
       app.form() ||
-      app.gitForm() ||
       app.pdfExportOpen() ||
       extensionDialogOpen() ||
       app.editingTag() ||

@@ -1,8 +1,7 @@
 /** @jsxImportSource @solidjs/web */
-import { itonox } from "@itonox/core/bridge";
-import type { SyncProvider, SyncStatus } from "@itonox/core/extensions";
-import type { AppStore } from "@itonox/core/register";
-import type { GitLogEntry } from "@itonox/library/types";
+import type { ExtensionApp, SyncProvider, SyncStatus } from "@itonox/core/extensions";
+import type { GitState } from "../state";
+import type { GitLogEntry } from "../types";
 import { Button } from "@itonox/ui/Button";
 import { cn } from "@itonox/ui/cn";
 import { Icon } from "@itonox/ui/Icon";
@@ -11,13 +10,13 @@ import { formatLastSync, fullTime, relativeTime } from "@itonox/ui/time";
 import { GitBranch, RefreshCw } from "lucide";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 
-/** Git in the sidebar's sync footer. Call inside a root that owns its clock. */
-export function createGitSyncProvider(app: AppStore): SyncProvider {
+/** Git in the sidebar's sync footer. Call inside the extension's activation, which owns its clock. */
+export function createGitSyncProvider(app: ExtensionApp, state: GitState): SyncProvider {
   const [now, setNow] = createSignal(Date.now());
   const clock = setInterval(() => setNow(Date.now()), 30_000);
   onCleanup(() => clearInterval(clock));
 
-  const git = () => app.gitStatus();
+  const git = () => state.status();
   const lastSync = () => formatLastSync(git()?.lastSyncedAt ?? undefined, now());
   const noteUnsynced = () => {
     const note = app.activeNote();
@@ -27,7 +26,7 @@ export function createGitSyncProvider(app: AppStore): SyncProvider {
     !!git()?.remote && (app.activeNote() ? noteUnsynced() : !!git()?.pending);
 
   const label = () => {
-    if (app.syncing()) return "Syncing with Git…";
+    if (state.syncing()) return "Syncing with Git…";
     const status = git();
     if (!status?.remote) return app.activeNote() ? "Local note" : "Git not set up";
     if (status.lastError) return "Git sync failed";
@@ -47,9 +46,9 @@ export function createGitSyncProvider(app: AppStore): SyncProvider {
     (): SyncStatus => ({
       label: label(),
       title: title(),
-      icon: app.syncing() ? RefreshCw : GitBranch,
-      busy: app.syncing(),
-      dot: app.syncing()
+      icon: state.syncing() ? RefreshCw : GitBranch,
+      busy: state.syncing(),
+      dot: state.syncing()
         ? undefined
         : git()?.lastError
           ? "danger"
@@ -97,7 +96,7 @@ export function createGitSyncProvider(app: AppStore): SyncProvider {
                 variant="outline"
                 onClick={() => {
                   props.close();
-                  void app.showGitSettings();
+                  void state.showSettings();
                 }}
               >
                 Set up
@@ -107,13 +106,13 @@ export function createGitSyncProvider(app: AppStore): SyncProvider {
             <Button
               size="xs"
               variant={unsynced() ? "primary" : "outline"}
-              disabled={app.syncing() || !app.ready()}
+              disabled={state.syncing() || !app.ready()}
               onClick={() => {
                 props.close();
-                void app.syncNotes();
+                void state.sync();
               }}
             >
-              <Icon icon={RefreshCw} size={11} class={app.syncing() ? spin : ""} />
+              <Icon icon={RefreshCw} size={11} class={state.syncing() ? spin : ""} />
               Sync Git
             </Button>
           </Show>
@@ -132,13 +131,13 @@ export function createGitSyncProvider(app: AppStore): SyncProvider {
     let request = 0;
     createEffect(
       () =>
-        `${app.activeNote()?.id ?? ""}|${git()?.lastSyncedAt ?? ""}|${git()?.pending ?? ""}|${app.syncing()}`,
+        `${app.activeNote()?.id ?? ""}|${git()?.lastSyncedAt ?? ""}|${git()?.pending ?? ""}|${state.syncing()}`,
       () => {
         const current = ++request;
         const noteId = app.activeNote()?.id;
         setLoading(true);
-        void itonox
-          .gitLog({ noteId, limit: 40 })
+        void state
+          .log({ noteId, limit: 40 })
           .then((entries) => {
             if (current === request) setLog(entries);
           })
@@ -206,9 +205,9 @@ export function createGitSyncProvider(app: AppStore): SyncProvider {
     id: "git",
     label: "Git",
     // Every note is in Git; for the library, only once a remote is set up.
-    relevance: (note) => (note || app.gitStatus()?.remote ? 1 : 0),
+    relevance: (note) => (note || state.status()?.remote ? 1 : 0),
     status,
-    sync: () => app.syncNotes(),
+    sync: () => state.sync(),
     Actions,
     Details,
   };
