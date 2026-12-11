@@ -17,9 +17,10 @@ import {
 } from "lucide";
 import { createMemo, createSignal, For, Show, type Accessor } from "solid-js";
 import { useApp } from "../app/context";
-import { rankSearchItems, searchTerms } from "../fuzzySearch";
+import { rankSearchItems, searchTerms } from "@itonox/tags/fuzzySearch";
 import { tagColorClass, tagForeground, tagIcons, type Category } from "../sidebarModel";
-import { normalizeTag, noteTags } from "../tagQuery";
+import { normalizeTag } from "@itonox/tags/tagQuery";
+import { noteTags } from "../noteTags";
 import { Button } from "../ui/Button";
 import { cn } from "../ui/cn";
 import { Icon } from "../ui/Icon";

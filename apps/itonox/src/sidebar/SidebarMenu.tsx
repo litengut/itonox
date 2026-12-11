@@ -51,7 +51,7 @@ import {
 } from "../app/spaces";
 import { pageTarget } from "../../onenote/links";
 import { activityTabId } from "../notes";
-import { normalizeTag } from "../tagQuery";
+import { normalizeTag } from "@itonox/tags/tagQuery";
 import { TagMenuItems } from "../tags/TagMenu";
 import { Icon } from "../ui/Icon";
 import { ctrlAltLabel, Kbd, shortcutLabel } from "../ui/Kbd";

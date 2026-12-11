@@ -1,15 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { OneNoteLink } from "../onenote/types";
 import {
   buildParentTree,
   mergeParents,
-  oneNoteParents,
+  parentsFromChains,
   type ParentEntry,
-} from "./tagParents";
-import type { TagTreeNode } from "./tagTree";
-
-const link = (notebookName: string, groupPath: string[], sectionName: string) =>
-  ({ notebookName, groupPath, sectionName }) as OneNoteLink;
+} from "../src/tagParents";
+import type { TagTreeNode } from "../src/tagTree";
 
 const entry = (item: string, tags: string[], home?: string): ParentEntry<string> => ({
   item,
@@ -28,13 +24,12 @@ function shape(nodes: TagTreeNode<string>[]): Record<string, unknown> {
   );
 }
 
-describe("oneNoteParents", () => {
-  it("nests sections in groups in notebooks", () => {
-    const parents = oneNoteParents([
-      link("ALK", ["Bib"], "Orga"),
-      link("ALK", [], "Willkommen"),
-      link("MUN", [], "Willkommen"),
-      undefined,
+describe("parentsFromChains", () => {
+  it("links each tag to the one before it", () => {
+    const parents = parentsFromChains([
+      ["alk", "bib", "orga"],
+      ["alk", "willkommen"],
+      ["mun", "willkommen"],
     ]);
     expect(Object.fromEntries(parents)).toEqual({
       bib: ["alk"],
@@ -46,10 +41,10 @@ describe("oneNoteParents", () => {
 
 describe("buildParentTree", () => {
   const parents = mergeParents(
-    oneNoteParents([
-      link("ALK", ["Bib"], "Orga"),
-      link("ALK", [], "Willkommen"),
-      link("MUN", [], "Willkommen"),
+    parentsFromChains([
+      ["alk", "bib", "orga"],
+      ["alk", "willkommen"],
+      ["mun", "willkommen"],
     ]),
   );
 

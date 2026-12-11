@@ -9,8 +9,6 @@
  * a tree from tag overlap (tagTree.ts) only for notes with no such tags.
  */
 
-import { oneNoteLevels } from "../onenote/tags";
-import type { OneNoteLink } from "../onenote/types";
 import type { TagTree, TagTreeNode } from "./tagTree";
 
 /** Normalized tag -> its parent tags, most likely first. */
@@ -24,16 +22,13 @@ function add(map: Map<string, string[]>, tag: string, parent: string) {
   else if (!list.includes(parent)) list.push(parent);
 }
 
-/** Notebook > section group > section, from the synced pages' links. */
-export function oneNoteParents(
-  links: Iterable<OneNoteLink | undefined>,
+/** Parent links from root-first tag chains: each tag's parent is the one before it. */
+export function parentsFromChains(
+  chains: Iterable<readonly string[]>,
 ): Map<string, string[]> {
   const parents = new Map<string, string[]>();
-  for (const link of links) {
-    if (!link) continue;
-    const chain = [...oneNoteLevels(link).keys()];
+  for (const chain of chains)
     for (let i = 1; i < chain.length; i++) add(parents, chain[i]!, chain[i - 1]!);
-  }
   return parents;
 }
 

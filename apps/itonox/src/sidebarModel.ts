@@ -12,7 +12,8 @@ import {
   Tag,
 } from "lucide";
 import type { Note } from "./notes";
-import { creationDateTag, normalizeTag, noteTags } from "./tagQuery";
+import { normalizeTag } from "@itonox/tags/tagQuery";
+import { creationDateTag, noteTags } from "./noteTags";
 import { isTimeTag } from "./timeTags";
 
 /** Every Tailwind CSS color, in the order of https://tailwindcss.com/docs/colors. */

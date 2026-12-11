@@ -45,7 +45,7 @@ import type {
   ExcalidrawImperativeAPI,
 } from "@excalidraw/excalidraw/types";
 import { pointFrom, type LocalPoint } from "@excalidraw/math";
-import type { ToolArgs } from "../../agent";
+import type { ToolArgs } from "@itonox/agent/tools";
 import { elementText } from "../notes";
 
 type API = ExcalidrawImperativeAPI;

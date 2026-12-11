@@ -6,7 +6,7 @@ import {
 } from "@ui-sdk/solid/segmented-control";
 import { Loader, PencilLine, RotateCw, ShieldAlert, Wand } from "lucide";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
-import type { CompileResult } from "../../interactive/compile";
+import type { CompileResult } from "@itonox/interactive/compile";
 import { useApp } from "../app/context";
 import { SandboxFrame } from "../interactive/SandboxFrame";
 import {

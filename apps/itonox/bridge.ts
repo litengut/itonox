@@ -1,9 +1,16 @@
-import type { ToolCall } from "./agent";
-import type { CompileRequest, CompileResult } from "./interactive/compile";
+import type {
+  AgentEvent,
+  AgentRequest,
+  AgentStep,
+  AgentUsage,
+  IndexEntry,
+  ToolCall,
+  ToolReply,
+} from "@itonox/agent";
+import type { CompileRequest, CompileResult } from "@itonox/interactive/compile";
 import type { OneNoteBridge } from "./onenote/types";
 import type { SpacesState } from "./src/app/spaces";
-import type { PromptSubmission } from "./src/app/types";
-import type { AgentStep, indexInput, Note } from "./src/notes";
+import type { indexInput, Note } from "./src/notes";
 import type { Category } from "./src/sidebarModel";
 import type { DataTagSetting } from "./src/tags/dataTags";
 import type { TagGroup } from "./src/tags/tagGroups";
@@ -56,34 +63,7 @@ export type TagsConfig = {
   groups?: TagGroup[];
 };
 export type Preferences = Record<string, unknown>;
-export type ToolReply = { id: string; result?: unknown; error?: string };
-export type AgentRequest = {
-  prompt: string;
-  attachments?: PromptSubmission["attachments"];
-  effort?: PromptSubmission["effort"];
-  model?: PromptSubmission["model"];
-  threadId?: string;
-  /** The conversation: a note ID, or the library-wide chat ID. */
-  chatId: string;
-  /** What the user is looking at, prepended to the prompt for Claude. */
-  context?: string;
-};
-
-export type AgentUsage = { input: number; output: number };
-export type AgentEvent = {
-  chatId: string;
-  step?: AgentStep;
-  text?: string;
-  usage?: AgentUsage;
-};
-export type IndexEntry = {
-  id: string;
-  title?: string;
-  terms: string;
-  summary: string;
-  description: string;
-  tags: string[];
-};
+export type { AgentEvent, AgentRequest, AgentUsage, IndexEntry, ToolReply };
 
 export type CaptureRect = { x: number; y: number; width: number; height: number };
 
@@ -94,7 +74,7 @@ export interface InteractiveBridge {
   /** Writes `assets/<name>` and returns the folder's asset names. */
   writeAsset: (noteId: string, name: string, data: Uint8Array) => Promise<string[]>;
   removeAsset: (noteId: string, name: string) => Promise<string[]>;
-  /** The ui-sdk docs bundled with `@ui-sdk/solid` (see interactive/docs.ts). */
+  /** The ui-sdk docs bundled with `@ui-sdk/solid` (see packages/itonox-interactive/src/docs.ts). */
   docs: (topic?: string) => Promise<unknown>;
   /** A PNG (base64) of part of the window, in CSS pixels. */
   capture: (rect: CaptureRect) => Promise<string>;

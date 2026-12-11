@@ -9,7 +9,7 @@ import {
 } from "@ui-sdk/solid/autocomplete";
 import { Plus } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
-import { rankSearchItems, searchTerms } from "../fuzzySearch";
+import { rankSearchItems, searchTerms } from "@itonox/tags/fuzzySearch";
 import { parseTags } from "../notes";
 import { tagColorClass, type Category } from "../sidebarModel";
 import { Icon } from "../ui/Icon";

@@ -12,7 +12,7 @@ import {
   tagIcons,
   type Category,
 } from "../sidebarModel";
-import { normalizeTag } from "../tagQuery";
+import { normalizeTag } from "@itonox/tags/tagQuery";
 import { TagContextMenu } from "../tags/TagMenu";
 import { TagText } from "../tags/TagText";
 import { Icon } from "../ui/Icon";

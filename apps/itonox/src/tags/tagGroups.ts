@@ -1,6 +1,6 @@
 import { oneNoteLevels } from "../../onenote/tags";
 import type { Note } from "../notes";
-import { normalizeTag } from "../tagQuery";
+import { normalizeTag } from "@itonox/tags/tagQuery";
 import { splitDataTag } from "./dataTags";
 
 /**

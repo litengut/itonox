@@ -5,7 +5,7 @@ import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { render } from "@solidjs/web";
 import { Blocks, ExternalLink, Loader, RotateCw, ShieldAlert } from "lucide";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
-import type { CompileResult } from "../../interactive/compile";
+import type { CompileResult } from "@itonox/interactive/compile";
 import { AppContext, useApp } from "../app/context";
 import type { AppStore } from "../app/types";
 import { Button } from "../ui/Button";

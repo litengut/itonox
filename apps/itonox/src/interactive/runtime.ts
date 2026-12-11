@@ -6,7 +6,7 @@ import { createNodeSdk } from "./sdk";
 
 /**
  * Runs interactive notes in the app window. A note's `index.jsx` is compiled
- * in the main process into a factory module (interactive/compile.ts), loaded
+ * in the main process into a factory module (packages/itonox-interactive/src/compile.ts), loaded
  * from a blob URL, and called with the globals: the shared ones from
  * globals.ts plus per-note ones (the `itonox` SDK, a recording console, and
  * timers that stop when the note unmounts).

@@ -10,14 +10,14 @@ import type {
   AgentRequest,
   AgentUsage,
   ToolReply,
-} from "./bridge";
-import type { AgentStep } from "./src/notes";
-import type { CallTool } from "./agent";
+} from "./types";
+import type { AgentStep } from "./types";
+import type { CallTool } from "./tools";
 import {
   modelProvider,
   type AgentProvider,
   type EffortLevel,
-} from "./src/ui/models";
+} from "./models";
 
 export type TextAttachment = { name: string; text: string };
 export type BinaryAttachment = {

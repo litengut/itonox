@@ -1,6 +1,6 @@
 /*
  * Theme tokens and variants shared by the app and interactive notes: the
- * interactive note compiler (interactive/compile.ts) builds each note's
+ * interactive note compiler (packages/itonox-interactive/src/compile.ts) builds each note's
  * Tailwind classes against this file, so notes use the same tokens.
  */
 

@@ -6,16 +6,16 @@ import path from "node:path";
 import { createInterface } from "node:readline";
 import { app, type WebContents } from "electron";
 import { z } from "zod";
-import type { AgentEvent } from "./bridge";
-import type { AgentStep } from "./src/notes";
-import { agentInstructions, toolDetail, toolLabels } from "./agent";
+import type { AgentEvent } from "./types";
+import type { AgentStep } from "./types";
+import { agentInstructions, toolDetail, toolLabels } from "./tools";
 import {
   augmentedEnv,
   createAgentBridge,
   resolveBinary,
   type AgentResult,
   type ParsedAgentRequest,
-} from "./agentRunner";
+} from "./runner";
 import {
   hostedMcpServerName,
   hostedMcpUrl,

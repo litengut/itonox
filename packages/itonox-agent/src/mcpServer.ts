@@ -9,7 +9,7 @@ import {
   type CallTool,
   type ToolArgs,
   type ToolName,
-} from "./agent";
+} from "./tools";
 
 export const localMcpServerName = "itonox";
 export const hostedMcpServerName = "excalidraw_hosted";

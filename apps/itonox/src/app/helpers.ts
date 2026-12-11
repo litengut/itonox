@@ -6,7 +6,7 @@ import {
   loadTagIcon,
   type Category,
 } from "../sidebarModel";
-import { normalizeTag } from "../tagQuery";
+import { normalizeTag } from "@itonox/tags/tagQuery";
 import { readPreference, writePreference } from "./preferences";
 import type { IndexLogEntry, LiveTurn } from "./types";
 

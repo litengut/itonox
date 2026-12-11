@@ -3,7 +3,7 @@
  * time an interactive note opens (see runtime.ts). Everything here is the
  * app's own module instance: one Solid runtime, one ui-sdk, one theme.
  *
- * Documented for Claude in interactive/reference.ts; keep the two in sync.
+ * Documented for Claude in packages/itonox-interactive/src/reference.ts; keep the two in sync.
  */
 import * as Web from "@solidjs/web";
 import * as Solid from "solid-js";
@@ -54,7 +54,7 @@ const solid = Object.fromEntries(
   Object.entries(Solid).filter(([name]) => /^[A-Za-z]/.test(name) && name !== "DEV"),
 );
 
-/** The app's styled components (see interactive/reference.ts). */
+/** The app's styled components (see packages/itonox-interactive/src/reference.ts). */
 const Kit = Object.freeze({
   Button,
   buttonClass,

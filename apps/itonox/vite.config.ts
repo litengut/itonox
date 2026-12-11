@@ -125,6 +125,30 @@ export default defineConfig({
         find: "@itonox/onenote/sync-diff",
         replacement: resolve(packages, "itonox-onenote/src/sync-diff.ts"),
       },
+      {
+        find: /^@itonox\/agent$/,
+        replacement: resolve(packages, "itonox-agent/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/agent\/(.+)$/,
+        replacement: resolve(packages, "itonox-agent/src") + "/$1",
+      },
+      {
+        find: /^@itonox\/interactive$/,
+        replacement: resolve(packages, "itonox-interactive/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/interactive\/(.+)$/,
+        replacement: resolve(packages, "itonox-interactive/src") + "/$1",
+      },
+      {
+        find: /^@itonox\/tags$/,
+        replacement: resolve(packages, "itonox-tags/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/tags\/(.+)$/,
+        replacement: resolve(packages, "itonox-tags/src") + "/$1",
+      },
       ...alias,
     ],
     dedupe: ["react", "react-dom", "solid-js", "@solidjs/web"],

@@ -12,6 +12,7 @@ import type { Category, TagColor, TagIcon } from "../sidebarModel";
 import type { DataTagSetting } from "../tags/dataTags";
 import type { TagGroup } from "../tags/tagGroups";
 import type { OneNoteSectionTarget } from "../../onenote/types";
+import type { AgentAttachment } from "@itonox/agent";
 import type { PromptEffort, PromptModel } from "../ui/models";
 import type { IconNode } from "../ui/Icon";
 import type { GitRemote, GitSettings, GitStatus, GitTestResult } from "../../bridge";
@@ -48,9 +49,7 @@ export type PdfImportRequest = {
   cancel: () => void;
 };
 
-export type PromptAttachment =
-  | { name: string; text: string }
-  | { name: string; mediaType: string; data: string };
+export type PromptAttachment = AgentAttachment;
 
 export type PromptSubmission = {
   text: string;

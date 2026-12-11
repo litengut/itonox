@@ -1,0 +1,13 @@
+{
+  "name": "@itonox/tags",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./tagTree": "./src/tagTree.ts",
+    "./fuzzySearch": "./src/fuzzySearch.ts",
+    "./tagQuery": "./src/tagQuery.ts",
+    "./tagParents": "./src/tagParents.ts"
+  }
+}

@@ -4,7 +4,7 @@ import {
   normalizeTag,
   tagsMatching,
   parseTagQuery,
-} from "./tagQuery";
+} from "../src/tagQuery";
 
 describe("created tags", () => {
   it("recognizes created: tags", () => {

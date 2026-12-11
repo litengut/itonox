@@ -33,7 +33,7 @@ import { useApp } from "../app/context";
 import { libraryThemeId, spaceTabIds, spaceThemes } from "../app/spaces";
 import { spaceTint } from "./tint";
 import type { SettingsSection } from "../app/types";
-import { rankSearchItems, searchTerms } from "../fuzzySearch";
+import { rankSearchItems, searchTerms } from "@itonox/tags/fuzzySearch";
 import { activityTabId, needsIndex, type Note } from "../notes";
 import { Button } from "../ui/Button";
 import { Icon, type IconNode } from "../ui/Icon";

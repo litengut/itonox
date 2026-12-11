@@ -23,7 +23,7 @@ import type { OneNoteSectionTarget } from "../../onenote/types";
 import { oneNoteLevels } from "../../onenote/tags";
 import { levelTarget, type OneNoteOpenTarget } from "../../onenote/links";
 import { noteCreationDate, type Note } from "../notes";
-import { isCreatedTag, normalizeTag, parseTagQuery } from "../tagQuery";
+import { isCreatedTag, normalizeTag, parseTagQuery } from "@itonox/tags/tagQuery";
 import { isTimeTag } from "../timeTags";
 import {
   buildTagTree,
@@ -31,14 +31,14 @@ import {
   walkTagTree,
   type TagTree,
   type TagTreeNode,
-} from "../tagTree";
+} from "@itonox/tags/tagTree";
 import {
   buildParentTree,
   mergeTrees,
   noParents,
   parentTreeTags,
   type TagParents,
-} from "../tagParents";
+} from "@itonox/tags/tagParents";
 import type { SpaceIcon } from "../app/spaces";
 
 export type IndexedNote = {

@@ -1,5 +1,5 @@
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
-import type { ToolArgs, ToolCall, ToolName } from "../../agent";
+import type { ToolArgs, ToolCall, ToolName } from "@itonox/agent/tools";
 import { itonox } from "./bridge";
 import { insertInteractiveEmbed } from "../interactive/embed";
 import { compileSource, readDiagnostics } from "../interactive/runtime";
@@ -16,7 +16,7 @@ import {
   type Note,
 } from "../notes";
 import { tagHues, tagShades, type Category, type TagColor } from "../sidebarModel";
-import { normalizeTag } from "../tagQuery";
+import { normalizeTag } from "@itonox/tags/tagQuery";
 import {
   isOneNoteSyncTag,
   oneNoteGroupTags,

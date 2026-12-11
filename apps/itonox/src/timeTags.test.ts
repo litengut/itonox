@@ -1,7 +1,8 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import { searchNotes, type Note } from "./notes";
 import { sidebarTags } from "./sidebarModel";
-import { noteTags, parseTagQuery } from "./tagQuery";
+import { parseTagQuery } from "@itonox/tags/tagQuery";
+import { noteTags } from "./noteTags";
 import { recordOpened, timeTags } from "./timeTags";
 
 beforeEach(() => {

@@ -13,7 +13,7 @@ import { ArrowDown, ArrowUp, Blocks, FileText, PenLine, Search } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { useApp } from "../app/context";
 import { commandGroups, type LayoutCommand } from "../app/types";
-import { rankSearchItems, searchTerms } from "../fuzzySearch";
+import { rankSearchItems, searchTerms } from "@itonox/tags/fuzzySearch";
 import {
   elementText,
   noteKindLabels,

@@ -1,0 +1,19 @@
+{
+  "name": "@itonox/interactive",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./compile": "./src/compile.ts",
+    "./docs": "./src/docs.ts",
+    "./reference": "./src/reference.ts"
+  },
+  "dependencies": {
+    "@babel/core": "^8.1.5",
+    "@babel/preset-typescript": "^8.1.5",
+    "@solidjs/babel-plugin": "2.0.4",
+    "@ui-sdk/solid": "0.1.0-beta.24",
+    "tailwindcss": "4"
+  }
+}

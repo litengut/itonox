@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classCandidates, compileInteractive } from "./compile";
+import { classCandidates, compileInteractive } from "../src/compile";
 
 const globals = ["createSignal", "UI", "Icon", "Icons", "console", "itonox"];
 const theme = "@theme inline { --color-field: var(--field); }";

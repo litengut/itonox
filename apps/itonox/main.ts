@@ -210,7 +210,7 @@ const capturePart = z.object({
 ipcMain.handle(
   "interactive:compile",
   async (_, request: Parameters<ItonoxBridge["interactive"]["compile"]>[0]) => {
-    const { compileInteractive } = await import("./interactive/compile");
+    const { compileInteractive } = await import("@itonox/interactive/compile");
     return compileInteractive({
       source: z.string().max(2_000_000).parse(request?.source),
       globals: z.array(z.string().max(80)).max(4000).parse(request?.globals),
@@ -242,7 +242,7 @@ ipcMain.handle("interactive:remove-asset", (_, noteId: unknown, name: unknown) =
   ),
 );
 ipcMain.handle("interactive:docs", async (_, topic: unknown) => {
-  const { readUiDocs } = await import("./interactive/docs");
+  const { readUiDocs } = await import("@itonox/interactive/docs");
   return readUiDocs(z.string().max(80).optional().parse(topic ?? undefined));
 });
 ipcMain.handle("interactive:capture", async ({ sender }, rect: unknown) => {
@@ -269,7 +269,7 @@ ipcMain.handle(
     agentRuns.set(senderId, controller);
     sender.once("destroyed", cancel);
     try {
-      const { runAssistant } = await import("./agentRunner");
+      const { runAssistant } = await import("@itonox/agent/runner");
       return await runAssistant(sender, request, controller.signal);
     } catch (error) {
       if (controller.signal.aborted) return { stopped: true };
@@ -298,7 +298,7 @@ ipcMain.handle(
     notes: Parameters<ItonoxBridge["index"]>[0],
     vocabulary: Parameters<ItonoxBridge["index"]>[1],
   ) => {
-    const { indexNotes } = await import("./claude");
+    const { indexNotes } = await import("@itonox/agent/claude");
     return indexNotes(notes, Array.isArray(vocabulary) ? vocabulary : []);
   },
 );

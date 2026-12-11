@@ -62,6 +62,30 @@ export default defineConfig({
         replacement: path.resolve(__dirname, "./packages/itonox-onenote/src/sync-diff.ts"),
       },
       {
+        find: /^@itonox\/agent$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-agent/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/agent\/(.+)$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-agent/src") + "/$1",
+      },
+      {
+        find: /^@itonox\/interactive$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-interactive/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/interactive\/(.+)$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-interactive/src") + "/$1",
+      },
+      {
+        find: /^@itonox\/tags$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-tags/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/tags\/(.+)$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-tags/src") + "/$1",
+      },
+      {
         find: /^@itonox\/pdf$/,
         replacement: path.resolve(__dirname, "./packages/itonox-pdf/index.ts"),
       },

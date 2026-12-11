@@ -33,7 +33,7 @@ import type {
 } from "@excalidraw/excalidraw/types";
 import { createEffect, createMemo, createSignal, onSettled } from "solid-js";
 import type { Accessor } from "solid-js";
-import type { ToolCall } from "../../agent";
+import type { ToolCall } from "@itonox/agent/tools";
 import type { GitRemote, GitSettings, GitStatus } from "../../bridge";
 import { appBranch } from "../branch";
 import {
@@ -71,7 +71,7 @@ import {
   type Category,
   type TagIcon,
 } from "../sidebarModel";
-import { normalizeTag } from "../tagQuery";
+import { normalizeTag } from "@itonox/tags/tagQuery";
 import {
   lastOpenedSignal,
   openedBucketSignal,

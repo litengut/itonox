@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildTagTree, ownedTags, type TagTreeNode } from "./tagTree";
+import { buildTagTree, ownedTags, type TagTreeNode } from "../src/tagTree";
 
 const page = (title: string, ...tags: string[]) => ({ item: title, tags });
 

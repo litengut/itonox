@@ -36,7 +36,7 @@ export type CompileResult =
   | { code: string; css: string }
   | { error: string; line?: number; column?: number };
 
-/** Resolves packages next to the app, not the monorepo root (Babel 7 there). */
+/** Resolves from this package (or, once bundled, from the app that bundles it), where Babel 8 lives. */
 const require = createRequire(import.meta.url);
 
 /** Module name the Solid compiler imports its DOM helpers from. */

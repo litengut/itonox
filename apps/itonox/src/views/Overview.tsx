@@ -28,7 +28,7 @@ import {
   preview,
   type Note,
 } from "../notes";
-import { normalizeTag } from "../tagQuery";
+import { normalizeTag } from "@itonox/tags/tagQuery";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { shortcutLabel } from "../ui/Kbd";

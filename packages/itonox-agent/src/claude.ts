@@ -8,8 +8,8 @@ import {
   type SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
-import type { AgentEvent, AgentRequest, ItonoxBridge } from "./bridge";
-import type { AgentStep } from "./src/notes";
+import type { AgentEvent, AgentRequest, IndexEntry, IndexInput } from "./types";
+import type { AgentStep } from "./types";
 import {
   agentInstructions,
   toolDefinitions,
@@ -18,13 +18,13 @@ import {
   type CallTool,
   type ToolArgs,
   type ToolName,
-} from "./agent";
+} from "./tools";
 import {
   createAgentBridge,
   parseAgentRequest,
   type AgentResult,
   type ParsedAgentRequest,
-} from "./agentRunner";
+} from "./runner";
 
 const models = [
   "claude-opus-5-5",
@@ -323,10 +323,10 @@ const indexSchema = {
 
 /** Summarize, describe, and tag notes in batches with Claude. */
 export async function indexNotes(
-  notes: Parameters<ItonoxBridge["index"]>[0],
+  notes: IndexInput[],
   vocabulary: string[] = [],
-): ReturnType<ItonoxBridge["index"]> {
-  const results: Awaited<ReturnType<ItonoxBridge["index"]>> = [];
+): Promise<IndexEntry[]> {
+  const results: IndexEntry[] = [];
   for (let offset = 0; offset < notes.length; offset += 6) {
     const batch = notes.slice(offset, offset + 6);
     const controller = new AbortController();

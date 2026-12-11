@@ -12,7 +12,7 @@ import {
 import { For, Show } from "solid-js";
 import { useApp } from "../app/context";
 import type { Note } from "../notes";
-import type { TagTree, TagTreeNode } from "../tagTree";
+import type { TagTree, TagTreeNode } from "@itonox/tags/tagTree";
 import { Icon, type IconNode } from "../ui/Icon";
 import { emptyTree, queryOpenKey, type BranchLook } from "./model";
 import { useSidebar } from "./state";
