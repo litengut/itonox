@@ -87,8 +87,6 @@ export function PromptInput(props: {
   running: boolean;
   stopping: boolean;
   blocked: boolean;
-  /** Overrides the default "Reply to …" placeholder. */
-  placeholder?: string;
 }) {
   const [pickedFiles, setPickedFiles] = createSignal<File[]>([]);
   const [attachments, setAttachments] = createSignal<AttachedFile[]>([]);
@@ -213,7 +211,7 @@ export function PromptInput(props: {
           class="claude-textarea"
           ref={(element: HTMLTextAreaElement) => props.inputRef?.(element)}
           aria-label={`Prompt ${providerLabel()}`}
-          placeholder={props.placeholder ?? `Reply to ${providerLabel()}…`}
+          placeholder="Ask anything…"
           rows={1}
           autoResize
           submitShortcut="enter"

@@ -13,7 +13,6 @@ import {
   CollapsibleTrigger,
 } from "@ui-sdk/solid/collapsible";
 import {
-  ArrowDown,
   Asterisk,
   Blocks,
   FolderTree,
@@ -151,11 +150,23 @@ const kindSuggestions: Record<Note["kind"], Suggestion[]> = {
   ],
 };
 
+/** "39s", "2m 09s", "1h 05m", as T3 Code formats elapsed time. */
 function formatDuration(ms: number) {
-  const seconds = Math.floor(ms / 1000);
-  if (seconds < 1) return "less than 1s";
+  const seconds = Math.max(0, Math.floor(ms / 1000));
   const minutes = Math.floor(seconds / 60);
-  return minutes ? `${minutes}m ${seconds % 60}s` : `${seconds}s`;
+  if (!minutes) return `${seconds}s`;
+  const hours = Math.floor(minutes / 60);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return hours
+    ? `${hours}h ${pad(minutes % 60)}m`
+    : `${minutes}m ${pad(seconds % 60)}s`;
+}
+
+function clockTime(ms: number) {
+  return new Date(ms).toLocaleTimeString(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+  });
 }
 
 function stepIcon(step: AgentStep): IconNode {
@@ -251,9 +262,11 @@ function activityLabel(steps: AgentStep[], elapsedMs?: number) {
 function ActivityRow(props: {
   steps: AgentStep[];
   elapsedMs?: number;
-  running?: boolean;
-  label?: string;
-}) {
+    running?: boolean;
+    label?: string;
+    /** When the turn started; shown at the row's end on hover. */
+    time?: number;
+  }) {
   return (
     <Collapsible
       class="turn-activity"
@@ -275,7 +288,15 @@ function ActivityRow(props: {
           <Icon icon={ChevronRight} size={13} class="turn-activity-chevron" />
         </Show>
       </CollapsibleTrigger>
-      <CollapsiblePanel class="turn-activity-panel">
+            <Show when={props.time !== undefined}>
+              <time
+                class="turn-activity-time"
+                datetime={new Date(props.time ?? 0).toISOString()}
+              >
+                {clockTime(props.time ?? 0)}
+              </time>
+            </Show>
+            <CollapsiblePanel class="turn-activity-panel">
         <ul class="agent-steps">
           <For each={props.steps}>{(step) => <StepRow step={step} />}</For>
         </ul>
@@ -297,7 +318,15 @@ function TurnActivity(props: { entry: ChatMessage }) {
   );
   return (
     <Show when={props.entry.elapsedMs !== undefined}>
-      <ActivityRow steps={steps()} elapsedMs={props.entry.elapsedMs} />
+      <ActivityRow
+        steps={steps()}
+        elapsedMs={props.entry.elapsedMs}
+        time={
+          props.entry.createdAt !== undefined && props.entry.elapsedMs !== undefined
+            ? props.entry.createdAt - props.entry.elapsedMs
+            : undefined
+        }
+      />
     </Show>
   );
 }
@@ -510,7 +539,7 @@ function Chat(props: { chatId: string }) {
           }}
         >
           <Icon icon={Asterisk} size={18} class="claude-spark" />
-          <Show when={full() && view() === "chat"}>
+          <Show when={view() === "chat"}>
             <span class="claude-crumb" title={app.activeSpace().name}>
               {app.activeSpace().name}
             </span>
@@ -794,7 +823,23 @@ function Chat(props: { chatId: string }) {
                             )}
                           </For>
                           <div class="chat-bubble-text">{entry.text}</div>
-                        </div>
+                          </div>
+                          <div class="chat-user-meta">
+                            <Button
+                              variant="ghost"
+                              size="icon-xs"
+                              title="Copy message"
+                              aria-label={copied() === index() ? "Copied" : "Copy message"}
+                              onClick={() => void copy(entry.text, index())}
+                            >
+                              <Icon icon={copied() === index() ? Check : Copy} size={13} />
+                            </Button>
+                            <Show when={entry.createdAt !== undefined}>
+                              <time datetime={new Date(entry.createdAt ?? 0).toISOString()}>
+                                {clockTime(entry.createdAt ?? 0)}
+                              </time>
+                            </Show>
+                          </div>
                       </Show>
                     </div>
                   </Show>
@@ -819,21 +864,16 @@ function Chat(props: { chatId: string }) {
             <button
               type="button"
               class="claude-latest"
+              onPointerDown={(event) => event.preventDefault()}
               onClick={() => {
                 stick = true;
                 setAway(false);
                 toEnd(true);
               }}
             >
-              <Show
-                when={full()}
-                fallback={
-                  <>
-                    <Icon icon={ArrowDown} size={12} /> Latest
-                  </>
-                }
-              >
-                <Icon icon={ChevronDown} size={14} /> Scroll to end
+              <Icon icon={ChevronDown} size={14} /> Scroll to end
+              <Show when={running()}>
+                <span class="claude-latest-summary">· Working</span>
               </Show>
             </button>
           </Show>
@@ -870,7 +910,7 @@ function Chat(props: { chatId: string }) {
             running={running()}
             stopping={app.stopping()}
             blocked={unavailable() !== null}
-              placeholder={full() ? "Ask anything…" : undefined}
+              
             />
           <p class="claude-disclaimer">
             AI can make mistakes. Please double-check responses.
