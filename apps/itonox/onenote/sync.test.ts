@@ -195,6 +195,41 @@ describe("apps/itonox/onenote/sync", () => {
     expect(units[1]!.elements.map((e) => e.id)).toEqual(["other"]);
   });
 
+  it("tags read-only pages for view mode and backfills unchanged notes", async () => {
+    const first = await mergeDownloadedSection([], makeSection());
+    const editable = first.notes.find(
+      (note) => note.title === "Synthetic section",
+    )!;
+    const readOnly = first.notes.find((note) => note.id !== editable.id)!;
+    expect(editable.tags).not.toContain("view-mode");
+    expect(readOnly.tags).toContain("view-mode");
+
+    const withoutTag = first.notes.map((note) =>
+      note.id === readOnly.id
+        ? {
+            ...note,
+            tags: [
+              ...note.tags!.filter((tag) => tag !== "view-mode"),
+              "personal",
+            ],
+          }
+        : note,
+    );
+    const second = await mergeDownloadedSection(withoutTag, makeSection());
+    expect(second.unchanged).toBe(2);
+    expect(second.updated).toBe(0);
+    expect(second.notes.find((note) => note.id === readOnly.id)?.tags).toEqual([
+      "personal",
+      "onenote",
+      "work-notes",
+      "roadmap",
+      "view-mode",
+    ]);
+    expect(
+      second.notes.find((note) => note.id === editable.id)?.tags,
+    ).not.toContain("view-mode");
+  });
+
   it("maps pushed Excalidraw drawings to OneNote PNGs and preserves real elements (applying moves) on pull", () => {
     const pageId = "page-1";
     const oneNoteImgId = "{{aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa},1}";

@@ -223,12 +223,12 @@ export const toolDefinitions = {
         .describe("Search filter for All notes, e.g. #tag or words."),
       section: z
         .enum([
-          "all",
           "appearance",
           "sidebar",
           "claude",
           "onenote",
           "git",
+          "storage",
           "tags",
         ])
         .optional(),

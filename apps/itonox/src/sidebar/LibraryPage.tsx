@@ -2,22 +2,16 @@
 import {
   Blocks,
   Palette,
-  Cloud,
-  Tags,
   FileText,
   Folder,
-  GitBranch,
   Loader,
   MessageSquare,
   Moon,
-  PanelLeft,
   PenLine,
   Plus,
   Search,
   Settings,
-  SlidersHorizontal,
   Sparkles,
-  Sun,
   Trash2,
 } from "lucide";
 import {
@@ -32,7 +26,7 @@ import {
 import { useApp } from "../app/context";
 import { libraryThemeId, spaceTabIds, spaceThemes } from "../app/spaces";
 import { spaceTint } from "./tint";
-import type { SettingsSection } from "../app/types";
+import { settingsSections } from "../app/settingsSections";
 import { rankSearchItems, searchTerms } from "@itonox/tags/fuzzySearch";
 import { activityTabId, needsIndex, type Note } from "../notes";
 import { Button } from "../ui/Button";
@@ -51,22 +45,6 @@ export type LibrarySection =
   | "shortcuts"
   | "settings";
 type ActivityFilter = "all" | "chat" | "index" | "errors";
-
-const settingsEntries: {
-  id: SettingsSection;
-  label: string;
-  hint: string;
-  icon: IconNode;
-}[] = [
-  { id: "all", label: "All settings", hint: "Overview", icon: SlidersHorizontal },
-  { id: "appearance", label: "Appearance", hint: "Light or dark", icon: Sun },
-  { id: "sidebar", label: "Sidebar", hint: "Rail & compact mode", icon: PanelLeft },
-  { id: "claude", label: "Claude & AI", hint: "Indexing & tagging", icon: MessageSquare },
-  { id: "onenote", label: "OneNote sync", hint: "Notebooks & account", icon: Cloud },
-  { id: "git", label: "Git sync", hint: "Remote backup", icon: GitBranch },
-  { id: "storage", label: "Notes folder", hint: "Where notes are saved", icon: Folder },
-  { id: "tags", label: "Tags", hint: "Colors, icons & names", icon: Tags },
-];
 
 function formatDuration(ms: number) {
   if (ms < 1000) return `${ms}ms`;
@@ -178,6 +156,18 @@ export function LibraryPage(props: {
             ? "wide"
             : "compact",
         );
+      }
+    },
+  );
+
+  // Settings opened from anywhere (⌘, the palette, a menu) shows the
+  // Settings list in this drawer; Sidebar slides the drawer open.
+  createEffect(
+    () => app.settingsOpen(),
+    (open) => {
+      if (open && section() !== "settings") {
+        setSection("settings");
+        setQuery("");
       }
     },
   );
@@ -801,10 +791,10 @@ export function LibraryPage(props: {
               <div class="library-settings-nav">
                 <header class="library-panel-head">
                   <h2>Settings</h2>
-                  <p>Pick a section to open in the main view.</p>
+                  <p>Pick a section to change it.</p>
                 </header>
                 <div class="library-settings-list scroll-on-move">
-                  <For each={settingsEntries}>
+                  <For each={settingsSections}>
                     {(entry) => {
                       const active = () =>
                         app.settingsOpen() && app.settingsSection() === entry.id;

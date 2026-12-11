@@ -1,9 +1,11 @@
-@import "@ui-sdk/core/layer.css";
-@layer theme, base, components, utilities;
+/* ui-sdk's layer goes first so every other style wins over it. Its sheet is
+   imported last: Vite inlines it, and its rules must not precede an @import. */
+@layer ui-sdk, theme, base, components, utilities;
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/preflight.css" layer(base);
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 @import "./theme.css";
+@import "@ui-sdk/core/layer.css";
 @source "../";
 @source "../../onenote";
 /* Tag colors: every Tailwind color in every shade (see sidebarModel.ts). */

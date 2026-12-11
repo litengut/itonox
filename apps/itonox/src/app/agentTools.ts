@@ -317,7 +317,7 @@ export function createToolHandler(deps: ToolDeps) {
         app.open(null);
         if (filter !== undefined) app.setFilter(filter);
       } else if (view === "activity") app.showActivity();
-      else app.openSettings(false, section ?? "all");
+      else app.openSettings(false, section);
       return { view };
     },
 

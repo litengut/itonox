@@ -39,6 +39,7 @@
     "zod": "^4.1.13"
   },
   "devDependencies": {
+    "@solidjs/vite-plugin": "3.0.1",
     "@tailwindcss/postcss": "4",
     "electron": "^39.2.6"
   }

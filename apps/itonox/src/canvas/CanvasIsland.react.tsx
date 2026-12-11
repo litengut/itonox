@@ -82,12 +82,14 @@ const validateEmbeddable = (link: string) =>
 export function CanvasIsland({
   note,
   appearance,
+  viewModeEnabled,
   onApi,
   onChange,
   mountInteractiveEmbed,
 }: {
   note: CanvasIslandNote;
   appearance: "light" | "dark";
+  viewModeEnabled: boolean;
   onApi: (api: ExcalidrawImperativeAPI) => void;
   onChange: (
     elements: readonly ExcalidrawElement[],
@@ -161,6 +163,7 @@ export function CanvasIsland({
   return (
     <Excalidraw
       theme={appearance}
+      viewModeEnabled={viewModeEnabled}
       initialData={initialData}
       excalidrawAPI={handleApi}
       onChange={handleChange}
