@@ -55,6 +55,7 @@
         "@itonox/library": "0.1.0",
         "@itonox/notes": "0.1.0",
         "@itonox/onenote": "0.1.0",
+        "@itonox/onenote-sync": "0.1.0",
         "@itonox/pdf": "0.1.0",
         "@itonox/tags": "0.1.0",
         "@modelcontextprotocol/sdk": "^1.27.1",
@@ -262,6 +263,16 @@
         "@excalidraw/excalidraw": "0.18.0-79",
         "@excalidraw/math": "0.18.0",
         "@itonox/pdf": "0.1.0",
+      },
+    },
+    "packages/itonox-onenote-sync": {
+      "name": "@itonox/onenote-sync",
+      "version": "0.1.0",
+      "dependencies": {
+        "@excalidraw/element": "0.18.0",
+        "@excalidraw/excalidraw": "0.18.0-79",
+        "@itonox/notes": "0.1.0",
+        "@itonox/onenote": "0.1.0",
       },
     },
     "packages/itonox-pdf": {
@@ -703,6 +714,8 @@
     "@itonox/notes": ["@itonox/notes@workspace:packages/itonox-notes"],
 
     "@itonox/onenote": ["@itonox/onenote@workspace:packages/itonox-onenote"],
+
+    "@itonox/onenote-sync": ["@itonox/onenote-sync@workspace:packages/itonox-onenote-sync"],
 
     "@itonox/pdf": ["@itonox/pdf@workspace:packages/itonox-pdf"],
 

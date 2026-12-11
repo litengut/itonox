@@ -1,6 +1,6 @@
 import type { ItonoxBridge } from "../../electron/bridge";
 import type { PDFExportSettings } from "@itonox/pdf/export";
-import type { OneNoteOpenTarget } from "../../onenote/links";
+import type { OneNoteOpenTarget } from "@itonox/onenote-sync/links";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type {
   BinaryFiles,
@@ -11,7 +11,7 @@ import type { AgentStep, Conversation, Note } from "@itonox/notes";
 import type { Category, TagColor, TagIcon } from "../sidebarModel";
 import type { DataTagSetting } from "../tags/dataTags";
 import type { TagGroup } from "../tags/tagGroups";
-import type { OneNoteSectionTarget } from "../../onenote/types";
+import type { OneNoteSectionTarget } from "@itonox/onenote-sync/types";
 import type { AgentAttachment } from "@itonox/agent";
 import type { PromptEffort, PromptModel } from "../ui/models";
 import type { IconNode } from "../ui/Icon";

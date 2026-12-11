@@ -78,14 +78,14 @@ import {
   type OneNoteSyncContext,
 } from "./syncActions";
 import { relativeTime, fullTime } from "../src/views/time";
-import { pushNoteToOneNote } from "./sync";
+import { pushNoteToOneNote } from "@itonox/onenote-sync/sync";
 import type { SyncLogEntry } from "./syncActions";
 import type {
   OneNoteConfig,
   OneNotePushResult,
   OneNoteSignInStatus,
   OneNoteState,
-} from "./types";
+} from "@itonox/onenote-sync/types";
 
 const dotColor: Record<SyncLogEntry["level"], string> = {
   info: "bg-fg-faint",

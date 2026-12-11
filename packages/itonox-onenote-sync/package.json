@@ -1,0 +1,20 @@
+{
+  "name": "@itonox/onenote-sync",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./types": "./src/types.ts",
+    "./links": "./src/links.ts",
+    "./tags": "./src/tags.ts",
+    "./sync": "./src/sync.ts",
+    "./mappingDebug": "./src/mappingDebug.ts"
+  },
+  "dependencies": {
+    "@excalidraw/element": "0.18.0",
+    "@excalidraw/excalidraw": "0.18.0-79",
+    "@itonox/notes": "0.1.0",
+    "@itonox/onenote": "0.1.0"
+  }
+}

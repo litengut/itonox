@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { levelTarget, oneNoteOpenUrls, pageTarget } from "./links";
-import type { OneNoteLink } from "./types";
+import { levelTarget, oneNoteOpenUrls, pageTarget } from "../src/links";
+import type { OneNoteLink } from "../src/types";
 
 const link = {
   siteUrl: "https://contoso.sharepoint.com/sites/Mathe",

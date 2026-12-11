@@ -21,13 +21,13 @@ import {
   replaceOneNoteTags,
   stampSyncedElements,
   svgToHighDpiPng,
-} from "./sync";
+} from "@itonox/onenote-sync/sync";
 import type {
   OneNotePushImage,
   OneNotePushRequest,
   OneNoteSectionTarget,
   OneNoteState,
-} from "./types";
+} from "@itonox/onenote-sync/types";
 
 export interface OneNoteSyncContext {
   getLatestNotes: () => Note[];

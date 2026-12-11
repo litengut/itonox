@@ -12,14 +12,14 @@ import {
   reconcilePulledCanvas,
   replaceOneNoteTags,
   stampSyncedElements,
-} from "./sync";
-import type { DownloadedSection } from "./types";
+} from "../src/sync";
+import type { DownloadedSection } from "../src/types";
 
 const fixtureBytes = new Uint8Array(
   fs.readFileSync(
     path.resolve(
       __dirname,
-      "../../../packages/itonox-onenote/tests/fixtures/fsshttpb.one",
+      "../../itonox-onenote/tests/fixtures/fsshttpb.one",
     ),
   ),
 );

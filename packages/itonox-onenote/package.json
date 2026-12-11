@@ -9,6 +9,9 @@
   "exports": {
     ".": "./src/index.ts",
     "./sharepoint": "./src/sharepoint.ts",
+    "./read-section": "./src/read-section.ts",
+    "./read-section": "./src/read-section.ts",
+    "./read-section": "./src/read-section.ts",
     "./writer": "./src/writer/index.ts",
     "./sync-diff": "./src/sync-diff.ts"
   },

@@ -49,7 +49,7 @@ import {
   spaceThemeNames,
   spaceThemes,
 } from "../app/spaces";
-import { pageTarget } from "../../onenote/links";
+import { pageTarget } from "@itonox/onenote-sync/links";
 import { activityTabId } from "@itonox/notes";
 import { normalizeTag } from "@itonox/tags/tagQuery";
 import { TagMenuItems } from "../tags/TagMenu";

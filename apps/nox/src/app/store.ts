@@ -39,11 +39,11 @@ import { appBranch } from "../branch";
 import {
   ensureOneNoteTag,
   replaceOneNoteTags,
-} from "../../onenote/sync";
-import { oneNoteTags } from "../../onenote/tags";
-import type { OneNoteOpenTarget } from "../../onenote/links";
+} from "@itonox/onenote-sync/sync";
+import { oneNoteTags } from "@itonox/onenote-sync/tags";
+import type { OneNoteOpenTarget } from "@itonox/onenote-sync/links";
 import { uploadNoteToOneNoteSection } from "../../onenote/syncActions";
-import type { OneNoteSectionTarget } from "../../onenote/types";
+import type { OneNoteSectionTarget } from "@itonox/onenote-sync/types";
 import { activityTab, activityTabId, cleanTitle, indexInput, isUntitled, libraryChatId, mergeAITags, needsIndex, newNote, noteKindLabels, parseTags, untitledTitles, type ChatMessage, type Conversation, type Note } from "@itonox/notes";
 import { searchNotes } from "../notes";
 import {
