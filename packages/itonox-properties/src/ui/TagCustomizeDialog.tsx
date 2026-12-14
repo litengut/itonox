@@ -2,6 +2,7 @@
 import { createMemo, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
 import { TagEditor } from "./TagEditor";
+import { resetTagLook } from "../tagOptions";
 import { Button } from "@itonox/ui/Button";
 import { readTags } from "@itonox/properties/model";
 import {
@@ -18,10 +19,10 @@ export function TagCustomizeDialog() {
   const app = useApp();
   const editing = createMemo(() => {
     const name = app.editingTag();
-    return name ? app.categories().find((category) => category.tag === name) : undefined;
+    return name ? app.tagOptions().find((tag) => tag.name === name) : undefined;
   });
   const used = createMemo(() => {
-    const tag = editing()?.tag.toLowerCase();
+    const tag = editing()?.name.toLowerCase();
     return (
       !!tag &&
       app.notes().some((note) => readTags(note).some((item) => item.toLowerCase() === tag))
@@ -41,23 +42,21 @@ export function TagCustomizeDialog() {
             <DialogHeader>
               <DialogTitle>Customize tag</DialogTitle>
               <DialogDescription>
-                Choose how {tag().tag} looks and behaves.
+                Choose how {tag().name} looks and behaves.
               </DialogDescription>
             </DialogHeader>
             <TagEditor tag={tag()} />
             <DialogFooter>
-              <Show when={!tag().automatic}>
-                <Button
-                  variant="ghost"
-                  class="me-auto"
-                  onClick={() => {
-                    app.removeCategory(tag().tag);
-                    app.setEditingTag(null);
-                  }}
-                >
-                  {used() ? "Reset tag appearance" : "Remove tag"}
-                </Button>
-              </Show>
+              <Button
+                variant="ghost"
+                class="me-auto"
+                onClick={() => {
+                  resetTagLook(app, tag().name);
+                  app.setEditingTag(null);
+                }}
+              >
+                {used() ? "Reset tag appearance" : "Remove tag"}
+              </Button>
               <Button
                 variant="ghost"
                 onClick={() => {

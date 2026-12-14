@@ -12,7 +12,7 @@ import {
   tagQueryTerm,
   valuesMatching,
 } from "@itonox/properties/tagQuery";
-import type { Category } from "@itonox/properties/sidebarModel";
+import type { TagColor, TagIcon } from "@itonox/properties/sidebarModel";
 import { tagIcons } from "@itonox/properties/sidebarModel";
 import { Folder } from "lucide";
 import {
@@ -29,6 +29,15 @@ import {
 } from "./model";
 
 /** What the pointer was over when a context menu opened. */
+/** A tag or property filter offered as a chip under the search box. */
+export type FilterChoice = {
+  tag: string;
+  color: TagColor;
+  icon: TagIcon;
+  /** Property filters are not tags: they cannot be dropped on or tagged. */
+  automatic?: boolean;
+};
+
 export type ContextTarget = {
   expression?: string;
   tag?: string;
@@ -165,7 +174,9 @@ export function createSidebarState() {
       : "";
   };
   const filterChoices = createMemo(() => {
-    const choices: Category[] = [...app.categories()];
+    const choices: FilterChoice[] = app
+      .tagOptions()
+      .map(({ name, color, icon }) => ({ tag: name, color, icon }));
     const seen = new Set(choices.map(item => normalizeTag(item.tag)));
     for (const def of propertyDefinitions()) {
       if (def.id === "tags") continue;
@@ -303,9 +314,9 @@ export function createSidebarState() {
     return queryViews().get(viewKey(expression, tree)) ?? emptyView;
   }
   function tagLook(node: QueryTreeNode<Note>): BranchLook {
-    const category: Category | undefined = app.categoriesByName().get(node.tag);
+    const category = app.tagOptionsByName().get(node.tag);
     return {
-      label: category?.tag ?? node.tag,
+      label: category?.name ?? node.tag,
       icon: category ? tagIcons[category.icon] : Folder,
     };
   }
@@ -331,7 +342,7 @@ export function createSidebarState() {
       tags: inPath ? [] : node.path,
       properties: look.initial,
     });
-    const original = (tag: string) => app.categoriesByName().get(tag)?.tag ?? tag;
+    const original = (tag: string) => app.tagOptionsByName().get(tag)?.name ?? tag;
     const initial = inPath ? { ...properties, path: node.path.join("/") } : properties;
     app.createTagged(
       tags.map(original),

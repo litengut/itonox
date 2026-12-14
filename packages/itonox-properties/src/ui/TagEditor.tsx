@@ -2,7 +2,8 @@
 import { Check } from "lucide";
 import { For, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
-import { tagIcons, type Category } from "@itonox/properties/sidebarModel";
+import { tagIcons, type SidebarTag } from "@itonox/properties/sidebarModel";
+import { setTagLook } from "../tagOptions";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
 import { TagColorPicker } from "./TagMenu";
@@ -11,13 +12,13 @@ import { TagColorPicker } from "./TagMenu";
  * A tag's color and icon. Shared by the Customize tag dialog
  * and the Tags section of Settings; changes apply right away.
  */
-export function TagEditor(props: { tag: Category }) {
+export function TagEditor(props: { tag: SidebarTag }) {
   const app = useApp();
   return (
     <>
       <TagColorPicker
         value={props.tag.color}
-        onPick={(color) => app.setTagAppearance(props.tag.tag, { color })}
+        onPick={(color) => setTagLook(app, props.tag.name, { color })}
       />
       <div class="flex flex-wrap gap-1.5" role="group" aria-label="Tag icons">
         <For each={app.tagIconNames}>
@@ -26,7 +27,7 @@ export function TagEditor(props: { tag: Category }) {
               variant={props.tag.icon === name ? "secondary" : "outline"}
               size="sm"
               aria-pressed={props.tag.icon === name ? "true" : "false"}
-              onClick={() => app.setTagAppearance(props.tag.tag, { icon: name })}
+              onClick={() => setTagLook(app, props.tag.name, { icon: name })}
             >
               <Icon icon={tagIcons[name]} size={14} />
               {name}

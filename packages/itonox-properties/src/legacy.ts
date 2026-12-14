@@ -1,7 +1,62 @@
 import type { Note } from "@itonox/notes";
-import type { Category } from "@itonox/properties/sidebarModel";
+import {
+  defaultTagColor,
+  loadTagColor,
+  loadTagIcon,
+  type TagColor,
+  type TagIcon,
+} from "@itonox/properties/sidebarModel";
 import { isChoice, readTags, withTags } from "./model";
 import type { PropertyDefinition, PropertyOption, PropertyValues } from "./types";
+
+/** The sidebar's saved tag looks, before they moved onto the tags property's options. */
+export type Category = { tag: string; color: TagColor; icon: TagIcon };
+
+export function parseCategories(categories: unknown): Category[] {
+  if (!Array.isArray(categories)) return [];
+  return categories.flatMap((entry) => {
+    if (typeof entry === "string")
+      return { tag: entry, color: defaultTagColor(entry), icon: "Tag" as const };
+    // Older versions also stored automatic filter chips; those are not tags.
+    if (typeof entry?.tag !== "string" || entry.automatic) return [];
+    return {
+      tag: entry.tag,
+      color: loadTagColor(entry.color) ?? defaultTagColor(entry.tag),
+      icon: loadTagIcon(entry.icon),
+    };
+  });
+}
+
+/** Categories of a library that predates properties.json. */
+export function loadSavedCategories(): Category[] {
+  try {
+    return parseCategories(JSON.parse(localStorage.getItem("itonox-sidebar-categories") ?? "[]"));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The one-time move of saved categories onto the tags property: each becomes an
+ * option keyed by the tag name with its color and icon. Saved tag groups, parents
+ * and folder flags are dropped.
+ */
+export function categoriesToTagOptions(
+  definitions: PropertyDefinition[],
+  categories: Category[],
+): PropertyDefinition[] {
+  if (!categories.length) return definitions;
+  return definitions.map((def) => {
+    if (def.id !== "tags") return def;
+    const options = [...(def.options ?? [])];
+    for (const { tag, color, icon } of categories) {
+      const index = options.findIndex((o) => o.name.toLowerCase() === tag.toLowerCase());
+      if (index < 0) options.push({ id: tag, name: tag, color, icon });
+      else options[index] = { ...options[index]!, color, icon };
+    }
+    return { ...def, options };
+  });
+}
 
 export type LegacyNote = Note & { tags?: string[] };
 
@@ -112,7 +167,7 @@ export function legacyAdapter(
       if (Array.isArray(settings))
         for (const item of settings)
           if (typeof item?.key === "string" && item.key.trim()) choice(item.key.trim().toLowerCase());
-      for (const category of categories) if (!category.automatic) resolve(category.tag);
+      for (const category of categories) resolve(category.tag);
     },
     definitions: () => [...definitions.values()],
   };

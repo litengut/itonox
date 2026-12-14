@@ -16,7 +16,7 @@ A definition belongs to the library. Each note has its own value for that defini
 | Select, multi-select | `Planning`, `["Red", "Blue"]` | Choose one option or several. |
 | Array | `["Sam", "Jo", "Sam"]` | Ordered items of one scalar type. Duplicates are allowed. Drag a handle or focus it and press ↑ or ↓. |
 
-**Created**, **Modified** and **Last opened** are automatic. Last opened is device-local. **Tags** is a built-in multi-select with free tag names. Use `work/design` to group related tags. Use **Customize tag** to change its appearance. Hiding a tag from All notes and removing it from notes are separate operations. **Delete all notes with tag** deletes the matching notes themselves.
+**Created**, **Modified** and **Last opened** are automatic. Last opened is device-local. **Tags** is a built-in multi-select with free tag names. Use `work/design` to group related tags. Use **Customize tag** to change a tag's color and icon; they are saved as that tag's option on the Tags property. Hiding a tag from All notes and removing it from notes are separate operations. **Delete all notes with tag** deletes the matching notes themselves.
 
 ## Filter notes
 

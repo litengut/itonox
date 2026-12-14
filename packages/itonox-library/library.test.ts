@@ -74,9 +74,6 @@ describe("createLibrary spaces storage", () => {
     const tags = {
       version: 2 as const,
       definitions: [],
-      categories: [
-        { tag: "work", color: "sky-500" as const, icon: "Tag" as const },
-      ],
       hiddenOverviewTags: ["onenote", "archive"],
     };
     await library.savePropertyConfig(tags);

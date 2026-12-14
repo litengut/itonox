@@ -1,11 +1,6 @@
 import type { AgentAttachment } from "@itonox/agent";
 import type { PromptEffort, PromptModel } from "@itonox/agent/models";
-import type { Category } from "@itonox/properties/sidebarModel";
 import type { AgentStep, Conversation } from "@itonox/notes";
-
-export type TagAppearance = Partial<
-  Pick<Category, "color" | "icon">
->;
 
 export type PromptAttachment = AgentAttachment;
 

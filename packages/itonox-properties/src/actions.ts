@@ -1,5 +1,6 @@
 import type { Note } from "@itonox/notes";
 import type { AppStore } from "@itonox/core/register";
+import { isTagsDefinition } from "./edit";
 import {
   convertValue,
   isChoice,
@@ -90,13 +91,17 @@ export function propertyActions(host: {
 
   function addPropertyOption(id: string, name: string) {
     const def = host.definitions().find((item) => item.id === id);
-    if (!def || !isChoice(def) || def.builtIn || !name.trim()) return null;
+    if (!def || !isChoice(def) || (def.builtIn && !isTagsDefinition(def)) || !name.trim()) return null;
     const options = def.options ?? [];
     const existing = options.find(
       (o) => o.name.toLowerCase() === name.trim().toLowerCase(),
     );
     if (existing) return existing;
-    const option: PropertyOption = { id: crypto.randomUUID(), name: name.trim() };
+    // Tag values are names, so a tag option's ID is its name.
+    const option: PropertyOption = {
+      id: isTagsDefinition(def) ? name.trim() : crypto.randomUUID(),
+      name: name.trim(),
+    };
     return saveProperty({ ...def, options: [...options, option] }) ? option : null;
   }
 

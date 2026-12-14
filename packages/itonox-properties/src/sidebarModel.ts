@@ -14,6 +14,7 @@ import {
 import type { Note } from "@itonox/notes";
 import { normalizeTag } from "@itonox/properties/tagQuery";
 import { readTags } from "@itonox/properties/model";
+import type { PropertyOption } from "./types";
 
 /** Every Tailwind CSS color, in the order of https://tailwindcss.com/docs/colors. */
 export const tagHues = [
@@ -80,12 +81,8 @@ export function loadTagIcon(value: unknown): TagIcon {
   return iconPalette.find((icon) => icon === value) ?? "Tag";
 }
 
-export type Category = {
-  tag: string;
-  color: TagColor;
-  icon: TagIcon;
-  automatic?: boolean;
-};
+/** A tag as listed in the UI: its saved option, with the default look filled in. */
+export type SidebarTag = PropertyOption & { color: TagColor; icon: TagIcon };
 export const tagPalette: TagColor[] = tagHues.flatMap((hue) =>
   tagShades.map((shade): TagColor => `${hue}-${shade}`),
 );
@@ -139,17 +136,29 @@ export function tagColorValue(color: TagColor) {
   return `var(--color-${color})`;
 }
 
-export function sidebarTags(notes: Note[], saved: Category[]): Category[] {
-  const tags = new Map<string, Category>();
-  for (const item of saved)
-    if (!item.automatic) tags.set(normalizeTag(item.tag), item);
+/** The look of a tag: its option's color and icon, else the deterministic default. */
+export function tagLook(tag: string, options: readonly PropertyOption[]): SidebarTag {
+  const key = normalizeTag(tag);
+  const option = options.find((item) => normalizeTag(item.name) === key);
+  return {
+    id: option?.id ?? tag,
+    name: option?.name ?? tag,
+    color: option?.color ?? defaultTagColor(tag),
+    icon: option?.icon ?? "Tag",
+  };
+}
+
+/** Every tag of the library: the tags property's options plus the tags notes use. */
+export function sidebarTags(notes: Note[], options: readonly PropertyOption[]): SidebarTag[] {
+  const tags = new Map<string, SidebarTag>();
+  for (const option of options) tags.set(normalizeTag(option.name), tagLook(option.name, options));
   for (const note of notes) {
     for (const tag of readTags(note)) {
       const key = normalizeTag(tag);
-      if (!tags.has(key)) tags.set(key, { tag, color: defaultTagColor(tag), icon: "Tag" });
+      if (!tags.has(key)) tags.set(key, tagLook(tag, options));
     }
   }
-  return [...tags.values()].sort((a, b) => a.tag.localeCompare(b.tag));
+  return [...tags.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** Tags whose badges are hidden on note cards in the All notes view. */
@@ -176,3 +185,6 @@ export function loadHiddenOverviewTags(): string[] {
   }
 }
 
+
+/** A change to a tag's color and/or icon. */
+export type TagAppearance = Partial<Pick<SidebarTag, "color" | "icon">>;

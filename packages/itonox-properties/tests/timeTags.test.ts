@@ -55,7 +55,7 @@ test("opened:today works as a property filter and stays out of Tags", () => {
   expect(match!(new Set(["mathe"]), otherNote)).toBe(false);
 
   const tag = sidebarTags([openedNote, otherNote], []).find(
-    ({ tag }) => tag === "opened:today",
+    ({ name }) => name === "opened:today",
   );
   expect(tag).toBeUndefined();
 });

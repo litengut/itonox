@@ -7,11 +7,11 @@ import { useApp } from "@itonox/core/context";
 import type { Note } from "@itonox/notes";
 import { readTags } from "@itonox/properties/model";
 import {
-  defaultTagColor,
   tagColorClass,
   tagForeground,
   tagIcons,
-  type Category,
+  tagLook,
+  type SidebarTag,
 } from "@itonox/properties/sidebarModel";
 import { normalizeTag } from "@itonox/properties/tagQuery";
 import { TagContextMenu } from "./TagMenu";
@@ -53,12 +53,8 @@ export function NoteTags(props: {
     <div class={props.class ?? "note-card-tags"}>
       <For each={visibleTags()}>
         {(tag) => {
-          const category = (): Category =>
-            app.categoriesByName().get(normalizeTag(tag)) ?? {
-              tag,
-              color: defaultTagColor(tag),
-              icon: "Tag",
-            };
+          const category = (): SidebarTag =>
+            app.tagOptionsByName().get(normalizeTag(tag)) ?? tagLook(tag, []);
           const active = () => props.isFilterActive?.(tag) ?? false;
           return (
             <span class="note-card-tag">
@@ -117,7 +113,7 @@ export function NoteTags(props: {
       {props.children}
       <Show when={props.showAdd !== false}>
         <AddTagInput
-          categories={app.categories()}
+          tags={app.tagOptions()}
           noteTags={noteTags()}
           disabled={!app.ready()}
           onAdd={(tag) => app.tagNote(props.note.id, tag)}

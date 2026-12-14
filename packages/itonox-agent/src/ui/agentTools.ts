@@ -23,9 +23,11 @@ import { searchNotes } from "@itonox/properties/noteSearch";
 import {
   tagHues,
   tagShades,
-  type Category,
+  type TagAppearance,
   type TagColor,
+  type TagIcon,
 } from "@itonox/properties/sidebarModel";
+import { setTagLook } from "@itonox/properties/tagOptions";
 import { normalizeTag, parseTagQuery } from "@itonox/properties/tagQuery";
 import {
   asList,
@@ -54,7 +56,6 @@ import {
 } from "@itonox/core/spaces";
 import { createCanvasTools } from "./canvasTools";
 import type { AppStore } from "@itonox/core/register";
-import type { TagAppearance } from "./types";
 
 export type ToolDeps = {
   app: AppStore;
@@ -276,17 +277,13 @@ export function createToolHandler(deps: ToolDeps) {
         }
     const options =
       def.id === "tags"
-        ? app
-            .categories()
-            .filter((category) => !category.automatic)
-            .map((category) => ({
-              name: category.tag,
-              color: category.color,
-              icon: category.icon,
-              notes: all.filter((note) => hasTagOrChild(note, category.tag))
+        ? app.tagOptions().map((tag) => ({
+              name: tag.name,
+              color: tag.color,
+              icon: tag.icon,
+              notes: all.filter((note) => hasTagOrChild(note, tag.name))
                 .length,
-              hiddenOnCards:
-                hidden.has(normalizeTag(category.tag)) || undefined,
+              hiddenOnCards: hidden.has(normalizeTag(tag.name)) || undefined,
             }))
         : def.options?.map((option) => ({
             id: option.id,
@@ -358,9 +355,9 @@ export function createToolHandler(deps: ToolDeps) {
     });
   }
 
-  function categoryOf(tag: string) {
+  function tagOf(tag: string) {
     const key = normalizeTag(tag);
-    return app.categories().find((item) => normalizeTag(item.tag) === key);
+    return app.tagOptions().find((item) => normalizeTag(item.name) === key);
   }
 
   const handlers: Handlers = {
@@ -724,30 +721,25 @@ export function createToolHandler(deps: ToolDeps) {
       checkLook(color, icon);
       const def = writableProperty(propertyId);
       if (def.id === "tags") {
-        const category = categoryOf(option);
+        const existing = tagOf(option);
         if (action === "delete") {
-          if (!category) throw new Error(`No tag named “${option}”.`);
-          app.deleteTag(category.tag);
+          if (!existing) throw new Error(`No tag named “${option}”.`);
+          app.deleteTag(existing.name);
           return {
-            status: `Asked the user to confirm deleting “${category.tag}” in a dialog.`,
+            status: `Asked the user to confirm deleting “${existing.name}” in a dialog.`,
           };
         }
         const look: TagAppearance = {
           ...(color && { color: color as TagColor }),
-          ...(icon && { icon: icon as Category["icon"] }),
+          ...(icon && { icon: icon as TagIcon }),
         };
-        if (category?.automatic)
-          throw new Error(
-            `“${category.tag}” is automatic and can't be changed.`,
-          );
-        if (category) {
-          if (Object.keys(look).length)
-            app.setTagAppearance(category.tag, look);
+        if (existing) {
+          if (Object.keys(look).length) setTagLook(app, existing.name, look);
         } else app.addTag(option, look);
-        let tag = category?.tag ?? parseTags(option)[0] ?? option;
+        let tag = existing?.name ?? parseTags(option)[0] ?? option;
         if (hiddenOnCards !== undefined) setHiddenOnCards(tag, hiddenOnCards);
         if (newName) tag = app.renameTagTo(tag, newName);
-        return { property: "tags", option: tag, added: !category };
+        return { property: "tags", option: tag, added: !existing };
       }
       if (!isChoice(def))
         throw new Error(
@@ -783,7 +775,7 @@ export function createToolHandler(deps: ToolDeps) {
                 ...item,
                 ...(newName?.trim() && { name: newName.trim() }),
                 ...(color && { color: color as TagColor }),
-                ...(icon && { icon: icon as Category["icon"] }),
+                ...(icon && { icon: icon as TagIcon }),
               }
             : item,
         );

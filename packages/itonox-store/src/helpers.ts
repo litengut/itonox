@@ -1,18 +1,10 @@
 import type { AgentEvent } from "@itonox/agent/types";
-import {
-  defaultTagColor,
-  loadTagColor,
-  loadTagIcon,
-  type Category,
-} from "@itonox/properties/sidebarModel";
-import { normalizeTag } from "@itonox/properties/tagQuery";
 import { readPreference, writePreference } from "@itonox/core/preferences";
 import type { IndexLogEntry, LiveTurn } from "./types";
 
 export const autoIndexKey = "autoIndex";
 export const autoTagKey = "autoTag";
 export const indexLogKey = "indexLog";
-export const categoryKey = "itonox-sidebar-categories";
 export const appearanceKey = "appearance";
 export const sidebarModeKey = "sidebarMode";
 export const sidebarWidthKey = "sidebarWidth";
@@ -58,28 +50,6 @@ export function applyAgentEvent(turn: LiveTurn, event: AgentEvent): LiveTurn {
       ? [...turn.steps, step]
       : turn.steps.map((item, i) => (i === index ? step : item));
   return { ...turn, steps };
-}
-
-export function parseCategories(categories: unknown): Category[] {
-  if (!Array.isArray(categories)) return [];
-  return categories.flatMap((entry) => {
-    if (typeof entry === "string")
-      return { tag: entry, color: defaultTagColor(entry), icon: "Tag" as const };
-    if (typeof entry?.tag !== "string") return [];
-    return {
-      tag: entry.tag,
-      color: loadTagColor(entry.color) ?? defaultTagColor(entry.tag),
-      icon: loadTagIcon(entry.icon),
-    };
-  });
-}
-
-export function loadCategories(): Category[] {
-  try {
-    return parseCategories(JSON.parse(readStorage(categoryKey) ?? "[]"));
-  } catch {
-    return [];
-  }
 }
 
 export function clampSidebarWidth(width: number) {

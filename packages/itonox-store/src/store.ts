@@ -10,23 +10,25 @@ import {
 } from "@itonox/properties/model";
 import { propertyActions } from "@itonox/properties/actions";
 import {
+  categoriesToTagOptions,
   legacyAdapter,
+  loadSavedCategories,
+  parseCategories,
   plainCategories,
   type LegacyNote,
 } from "@itonox/properties/legacy";
 import type {
   PropertyDefinition,
-  PropertyOption,
   PropertyValues,
 } from "@itonox/properties/types";
 import type { PropertyConfig, PropertyMigration } from "@itonox/library/types";
 import { itonox } from "@itonox/core/bridge";
 import { CaptureUpdateAction } from "@excalidraw/element";
 import {
-  parseTagGroups,
-  tagEntryId,
-  type TagGroup,
-} from "@itonox/properties/tagGroups";
+  withRenamedTagOption,
+  withTagOption,
+  withoutTagOption,
+} from "@itonox/properties/tagOptions";
 import {
   convertToExcalidrawElements,
   exportToSvg,
@@ -63,12 +65,11 @@ import {
 } from "@itonox/notes";
 import { searchNotes } from "@itonox/properties/noteSearch";
 import {
-  defaultTagColor,
   loadHiddenOverviewTags,
   parseHiddenOverviewTags,
   sidebarTags,
   tagIcons,
-  type Category,
+  type SidebarTag,
   type TagIcon,
 } from "@itonox/properties/sidebarModel";
 import { normalizeTag } from "@itonox/properties/tagQuery";
@@ -94,11 +95,9 @@ import {
   clampSidebarWidth,
   download,
   indexLogKey,
-  loadCategories,
   loadFlag,
   loadIndexLog,
   loadSidebarWidth,
-  parseCategories,
   saveFlag,
   sidebarCollapsedKey,
   sidebarCollapsedStyleKey,
@@ -232,11 +231,9 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   let latestSave: Promise<void> = Promise.resolve();
   let saveFailed = false;
   let closedTabs: string[] = [];
-  let categoriesNow = loadCategories();
   let hiddenOverviewTagsNow = loadHiddenOverviewTags();
   let definitionsNow = builtIns;
   let propertySaveFailed = false;
-  let tagGroupsNow: TagGroup[] = [];
   let propertiesLoaded = false;
   let latestPropertySave: Promise<void> = Promise.resolve();
   let indexLogNow = loadIndexLog();
@@ -290,12 +287,11 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     defaultSettingsSection,
   );
   const [libraryMode, setLibraryMode] = createSignal<LibraryMode>("closed");
-  const [copiedTag, setCopiedTag] = createSignal<Category | null>(null);
+  const [copiedTag, setCopiedTag] = createSignal<SidebarTag | null>(null);
   const [editingTag, setEditingTag] = createSignal<string | null>(null);
   const [editingThemeSpaceId, setEditingThemeSpaceId] = createSignal<
     string | null
   >(null);
-  const [categoriesSignal, setCategoriesSignal] = createSignal(categoriesNow);
   const [hiddenOverviewTags, setHiddenOverviewTagsSignal] = createSignal(
     hiddenOverviewTagsNow,
   );
@@ -957,32 +953,27 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   };
 
   // ------------------------------------------------------------------- tags
-  const sameCategory = (a: Category, b: Category) =>
-    a.tag === b.tag &&
-    a.color === b.color &&
-    a.icon === b.icon &&
-    a.automatic === b.automatic;
-  const categories = createMemo<Category[]>((prev) => {
-    const next = sidebarTags(notes(), categoriesSignal());
+  const sameTag = (a: SidebarTag, b: SidebarTag) =>
+    a.name === b.name && a.color === b.color && a.icon === b.icon;
+  const tagOptions = createMemo<SidebarTag[]>((prev) => {
+    const next = sidebarTags(notes(), propertyDefinition("tags")?.options ?? []);
     if (
       prev &&
       prev.length === next.length &&
-      prev.every((item, i) => sameCategory(item, next[i]!))
+      prev.every((item, i) => sameTag(item, next[i]!))
     ) {
       return prev;
     }
     return next;
   });
-  const categoriesByName = createMemo(
-    () => new Map(categories().map((item) => [normalizeTag(item.tag), item])),
+  const tagOptionsByName = createMemo(
+    () => new Map(tagOptions().map((item) => [normalizeTag(item.name), item])),
   );
   function propertyConfig(): PropertyConfig {
     return {
       version: 2,
       definitions: definitionsNow,
-      categories: categoriesNow,
       hiddenOverviewTags: hiddenOverviewTagsNow,
-      groups: tagGroupsNow,
     };
   }
   function persistPropertyConfig() {
@@ -1005,6 +996,9 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     type SavedConfig = Partial<Omit<PropertyConfig, "version">> & {
       version?: number;
       dataTags?: unknown;
+      /** Saved before tag looks moved onto the tags property's options. */
+      categories?: unknown;
+      groups?: unknown;
     };
     const config: SavedConfig = raw === null ? {} : JSON.parse(raw);
     if (
@@ -1016,27 +1010,30 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
         config.version !== 2)
     )
       throw new Error("Unrecognized library properties format.");
-    categoriesNow =
-      config.categories !== undefined
-        ? parseCategories(config.categories)
-        : loadCategories();
+    // Saved categories and groups are read once, merged into the tags
+    // property's options below, and dropped from the saved config.
+    const legacyConfig = config.categories !== undefined || config.groups !== undefined;
+    let categories = parseCategories(
+      config.categories !== undefined || config.definitions
+        ? config.categories
+        : loadSavedCategories(),
+    );
     hiddenOverviewTagsNow =
       config.hiddenOverviewTags !== undefined
         ? parseHiddenOverviewTags(config.hiddenOverviewTags)
         : loadHiddenOverviewTags();
-    tagGroupsNow = parseTagGroups(config.groups);
     definitionsNow = loadDefinitions(config.definitions);
     let adapter: ReturnType<typeof legacyAdapter> | undefined;
     const upgradeCatalog = config.version !== 2;
     if (upgradeCatalog) {
-      adapter = legacyAdapter(definitionsNow, categoriesNow, config.dataTags);
+      adapter = legacyAdapter(definitionsNow, categories, config.dataTags);
       if (!config.definitions) adapter.importSettings();
     }
     const migration: PropertyMigration["notes"] = [];
     const next = items.map((note) => {
       let converted = removeLegacyOneNoteTags(note);
       if (upgradeCatalog || converted.tags) {
-        adapter ??= legacyAdapter(definitionsNow, categoriesNow);
+        adapter ??= legacyAdapter(definitionsNow, categories);
         converted = adapter.importTags(converted, upgradeCatalog);
       }
       if (converted === note) return note;
@@ -1050,22 +1047,15 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
       return converted;
     });
     if (adapter) definitionsNow = adapter.definitions();
-    if (config.version !== 2) {
-      categoriesNow = plainCategories(categoriesNow, definitionsNow, next);
-      tagGroupsNow = tagGroupsNow.map((group) => ({
-        ...group,
-        members: group.members.filter((id) => !id.startsWith("data:")),
-      }));
-    }
-    if (migration.length || config.version !== 2 || !config.definitions)
+    if (config.version !== 2) categories = plainCategories(categories, definitionsNow, next);
+    definitionsNow = categoriesToTagOptions(definitionsNow, categories);
+    if (migration.length || config.version !== 2 || !config.definitions || legacyConfig)
       await itonox.migrateProperties({
         config: propertyConfig(),
         notes: migration,
       });
     publishDefinitions(definitionsNow);
-    setCategoriesSignal(categoriesNow);
     setHiddenOverviewTagsSignal(hiddenOverviewTagsNow);
-    setTagGroupsSignal(tagGroupsNow);
     return next;
   }
 
@@ -1085,147 +1075,6 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     error: setMessage,
   });
 
-  // Tags is an ordinary multi-select whose options are the library's tags.
-  // An option's ID is the tag name itself, so stored values stay readable.
-  const tagOptions = createMemo<PropertyOption[]>(() =>
-    categories()
-      .filter((category) => !category.automatic)
-      .map((category) => ({
-        id: category.tag,
-        name: category.tag,
-        color: category.color,
-        icon: category.icon,
-      })),
-  );
-  let definitionsView:
-    | {
-        defs: PropertyDefinition[];
-        options: PropertyOption[];
-        value: PropertyDefinition[];
-      }
-    | undefined;
-  function definitionsWithTags() {
-    const defs = propertyDefinitions();
-    const options = tagOptions();
-    if (definitionsView?.defs !== defs || definitionsView.options !== options)
-      definitionsView = {
-        defs,
-        options,
-        value: defs.map((def) =>
-          def.id === "tags" ? { ...def, options } : def,
-        ),
-      };
-    return definitionsView.value;
-  }
-  let tagsView: { def: PropertyDefinition; options: PropertyOption[]; value: PropertyDefinition } | undefined;
-  function definitionWithTags(id: string) {
-    const def = propertyDefinition(id);
-    if (!def || id !== "tags") return def;
-    const options = tagOptions();
-    if (tagsView?.def !== def || tagsView.options !== options)
-      tagsView = { def, options, value: { ...def, options } };
-    return tagsView.value;
-  }
-  function saveProperty(def: PropertyDefinition) {
-    if (def.id !== "tags") return properties.saveProperty(def);
-    // Tag looks live in the tag settings; only the definition's own fields save here.
-    const { options: _options, ...rest } = def;
-    return properties.saveProperty(rest);
-  }
-  function addPropertyOption(id: string, name: string): PropertyOption | null {
-    if (id !== "tags") return properties.addPropertyOption(id, name);
-    const [tag] = parseTags(name);
-    if (!tag) return null;
-    return (
-      tagOptions().find(
-        (option) => option.name.toLowerCase() === tag.toLowerCase(),
-      ) ?? {
-        id: tag,
-        name: tag,
-      }
-    );
-  }
-  const [tagGroups, setTagGroupsSignal] = createSignal(tagGroupsNow);
-  function writeTagGroups(next: TagGroup[]) {
-    tagGroupsNow = next;
-    setTagGroupsSignal(next);
-    void persistPropertyConfig();
-  }
-  function checkGroupName(name: string, except?: string) {
-    const trimmed = name.trim();
-    if (!trimmed) throw new Error("Enter a group name.");
-    const lower = trimmed.toLowerCase();
-    if (
-      tagGroupsNow.some(
-        (item) => item.id !== except && item.name.toLowerCase() === lower,
-      )
-    )
-      throw new Error(`A group named “${trimmed}” already exists.`);
-    return trimmed;
-  }
-  function addTagGroup(members: string[] = []) {
-    ask({
-      title: "New tag group",
-      label: "Group name",
-      value: "",
-      confirmLabel: "Create",
-      confirm: (value) => {
-        const name = checkGroupName(value);
-        writeTagGroups([
-          ...tagGroupsNow.map((item) => ({
-            ...item,
-            members: item.members.filter((id) => !members.includes(id)),
-          })),
-          { id: crypto.randomUUID(), name, members },
-        ]);
-      },
-    });
-  }
-  function renameTagGroup(id: string) {
-    const group = tagGroupsNow.find((item) => item.id === id);
-    if (!group) return;
-    ask({
-      title: "Rename tag group",
-      label: "Group name",
-      value: group.name,
-      confirmLabel: "Rename",
-      confirm: (value) => {
-        const name = checkGroupName(value, id);
-        writeTagGroups(
-          tagGroupsNow.map((item) =>
-            item.id === id ? { ...item, name } : item,
-          ),
-        );
-      },
-    });
-  }
-  const deleteTagGroup = (id: string) =>
-    writeTagGroups(tagGroupsNow.filter((item) => item.id !== id));
-  function setTagGroup(entryId: string, groupId: string | null) {
-    writeTagGroups(
-      tagGroupsNow.map((item) => {
-        const members = item.members.filter((id) => id !== entryId);
-        if (item.id === groupId) members.push(entryId);
-        return members.length === item.members.length &&
-          members.every((id, i) => id === item.members[i])
-          ? item
-          : { ...item, members };
-      }),
-    );
-  }
-  function moveTagGroup(id: string, offset: number) {
-    const index = tagGroupsNow.findIndex((item) => item.id === id);
-    const target = index + offset;
-    if (index < 0 || target < 0 || target >= tagGroupsNow.length) return;
-    const next = [...tagGroupsNow];
-    [next[index], next[target]] = [next[target]!, next[index]!];
-    writeTagGroups(next);
-  }
-  function writeCategories(next: Category[]) {
-    categoriesNow = next;
-    setCategoriesSignal(next);
-    void persistPropertyConfig();
-  }
   const showingOverview = () =>
     !settingsOpen() && !showingActivity() && !activeNote();
   const overviewResults = createMemo<
@@ -1249,7 +1098,14 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   }
   const closeForm = () => setForm(null);
 
-  function addCategory() {
+  /** Replaces the tags property's options. Tag looks live only there. */
+  function writeTagOptions(change: (def: PropertyDefinition) => PropertyDefinition) {
+    saveDefinitions(
+      definitionsNow.map((def) => (def.id === "tags" ? change(def) : def)),
+    );
+  }
+
+  function promptAddTag() {
     ask({
       title: "Add tag",
       label: "Tag name",
@@ -1265,35 +1121,9 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   function addTag(value: string, look?: TagAppearance) {
     const [tag] = parseTags(value);
     if (!tag) throw new Error("Enter a tag name.");
-    if (
-      [...categoriesNow, ...categories()].some(
-        (item) => item.tag.toLowerCase() === tag.toLowerCase(),
-      )
-    )
-      throw new Error("This tag is already in the sidebar.");
-    const category: Category = {
-      tag,
-      icon: "Tag",
-      color: defaultTagColor(tag),
-      ...look,
-    };
-    writeCategories([...categoriesNow, category]);
-  }
-
-  const removeCategory = (tag: string) =>
-    writeCategories(categoriesNow.filter((item) => item.tag !== tag));
-
-  function setTagAppearance(tag: string, appearanceChange: TagAppearance) {
-    const category = categories().find((item) => item.tag === tag);
-    if (!category) return;
-    const { color, icon } = category;
-    writeCategories(
-      categoriesNow.some((item) => item.tag === tag)
-        ? categoriesNow.map((item) =>
-            item.tag === tag ? { ...item, ...appearanceChange } : item,
-          )
-        : [...categoriesNow, { tag, color, icon, ...appearanceChange }],
-    );
+    if (tagOptions().some((item) => item.name.toLowerCase() === tag.toLowerCase()))
+      throw new Error("This tag already exists.");
+    writeTagOptions((def) => withTagOption(def, tag, look));
   }
 
   function deleteTag(tag: string) {
@@ -1329,9 +1159,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
             ),
           );
         }
-        writeCategories(
-          categoriesNow.filter((item) => normalizeTag(item.tag) !== key),
-        );
+        writeTagOptions((def) => withoutTagOption(def, tag));
         if (editingTag()?.toLowerCase() === key) setEditingTag(null);
         if (filter().toLowerCase() === `#${key}`) setFilter("");
       },
@@ -1340,21 +1168,18 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
 
   /** Renames a tag on every note and the sidebar, keeping its look. Returns the new name. */
   function renameTagTo(tag: string, value: string) {
-    const category =
-      categoriesNow.find(
-        (item) => item.tag.toLowerCase() === tag.toLowerCase(),
-      ) ??
-      categories().find((item) => item.tag.toLowerCase() === tag.toLowerCase());
-    if (!category) throw new Error(`No tag named “${tag}”.`);
-    if (category.automatic) throw new Error(`“${tag}” is an automatic tag.`);
-    tag = category.tag;
+    const existing = tagOptions().find(
+      (item) => item.name.toLowerCase() === tag.toLowerCase(),
+    );
+    if (!existing) throw new Error(`No tag named “${tag}”.`);
+    tag = existing.name;
     const [next] = parseTags(value);
     if (!next) throw new Error("Enter a tag name.");
     if (value.includes(",")) throw new Error("Enter one tag name.");
     const key = tag.toLowerCase();
     const nextKey = next.toLowerCase();
     if (nextKey === key) return tag;
-    if (categories().some((item) => item.tag.toLowerCase() === nextKey))
+    if (tagOptions().some((item) => item.name.toLowerCase() === nextKey))
       throw new Error(`A tag named “${next}” already exists.`);
     if (notesNow.some((item) => hasTag(item, tag))) {
       const updated = Date.now();
@@ -1374,38 +1199,14 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
         ),
       );
     }
-    // Save the look under the new name, so a default color stays put.
-    const { color, icon } = category;
+    // The option moves to the new name with its look, so a default color stays put.
     const oldTag = normalizeTag(tag);
     const newTag = normalizeTag(next);
-    writeCategories([
-      ...categoriesNow
-        .filter((item) => item.tag.toLowerCase() !== key),
-      {
-        tag: next,
-        color,
-        icon,
-      },
-    ]);
+    writeTagOptions((def) => withRenamedTagOption(def, tag, next));
     const hidden = hiddenOverviewTagsNow;
     if (hidden.includes(oldTag))
       setHiddenOverviewTags(
         hidden.map((item) => (item === oldTag ? newTag : item)),
-      );
-    const from = tagEntryId(tag);
-    const to = tagEntryId(next);
-    if (from !== to)
-      writeTagGroups(
-        tagGroupsNow.map((item) =>
-          item.members.includes(from)
-            ? {
-                ...item,
-                members: [
-                  ...new Set(item.members.map((id) => (id === from ? to : id))),
-                ],
-              }
-            : item,
-        ),
       );
     if (editingTag()?.toLowerCase() === key) setEditingTag(next);
     if (filter().toLowerCase() === `#${key}`) setFilter(`#${next}`);
@@ -1414,8 +1215,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
 
   /** Asks for a new name; renames the tag on every note and keeps its look. */
   function renameTag(tag: string, onRenamed?: (tag: string) => void) {
-    const category = categories().find((item) => item.tag === tag);
-    if (!category || category.automatic) return;
+    if (!tagOptionsByName().has(normalizeTag(tag))) return;
     ask({
       title: "Rename tag",
       label: "New tag name",
@@ -2479,21 +2279,11 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     resetAllKeybindings,
 
     ...properties,
-    propertyDefinitions: definitionsWithTags,
-    propertyDefinition: definitionWithTags,
-    saveProperty,
-    addPropertyOption,
-    categories,
-    categoriesByName,
-    tagGroups,
-    addTagGroup,
-    renameTagGroup,
-    deleteTagGroup,
-    setTagGroup,
-    moveTagGroup,
-    addCategory,
-    removeCategory,
-    setTagAppearance,
+    propertyDefinitions,
+    propertyDefinition,
+    tagOptions,
+    tagOptionsByName,
+    promptAddTag,
     deleteTag,
     renameTag,
     renameTagTo,

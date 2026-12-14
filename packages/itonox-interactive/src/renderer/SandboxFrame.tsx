@@ -300,8 +300,8 @@ export function SandboxFrame(props: {
   const meta = () => ({
     definitions: props.app.propertyDefinitions(),
     tags: props.app
-      .categories()
-      .map(({ tag, color, icon }) => ({ tag, color, icon })),
+      .tagOptions()
+      .map(({ name, color, icon }) => ({ tag: name, color, icon })),
     appearance: props.app.appearance(),
   });
   /** The copy of each note the sandbox has. */

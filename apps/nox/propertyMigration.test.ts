@@ -15,7 +15,7 @@ test("backup, resume and reload property migrations for every storage format", a
       ...newNote(kind, kind),
       tags: ["work", "stage:done"],
     }));
-    const settings = { categories: [], hiddenOverviewTags: ["work"] };
+    const settings = { hiddenOverviewTags: ["work"] };
     await fs.mkdir(path.join(root, "library", "notes"), { recursive: true });
     await fs.writeFile(path.join(root, "library", "notes", "tags.json"), JSON.stringify(settings));
     expect(JSON.parse((await library.loadPropertyConfig())!)).toEqual(settings);
@@ -78,7 +78,7 @@ test("upgrades v1 tag values once and preserves typed selections and other field
         options: [{ id: "open", name: "Open" }, { id: "done", name: "Done" }] },
     ]);
     const file = path.join(root, "library", "notes", "properties.json");
-    const settings = { categories: [], hiddenOverviewTags: [] };
+    const settings = { hiddenOverviewTags: [] };
     await fs.writeFile(file, JSON.stringify({ ...settings, version: 1, definitions: adapter.definitions() }));
     expect(adapter.importTags(note)).toBe(note);
     const converted = adapter.importTags(note, true);

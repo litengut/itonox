@@ -11,12 +11,12 @@ import { Plus } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { rankSearchItems, searchTerms } from "@itonox/properties/fuzzySearch";
 import { parseTags } from "@itonox/notes";
-import { tagColorClass, type Category } from "../sidebarModel";
+import { tagColorClass, type SidebarTag } from "../sidebarModel";
 import { Icon } from "@itonox/ui/Icon";
 
 /** Active autocomplete editor, mounted only while a card is adding a tag. */
 function AddTagEditor(props: {
-  categories: Category[];
+  tags: SidebarTag[];
   noteTags: readonly string[];
   onAdd: (tag: string) => void;
   onClose: () => void;
@@ -30,12 +30,10 @@ function AddTagEditor(props: {
     () => new Set(props.noteTags.map((tag) => tag.toLowerCase())),
   );
   const available = createMemo(() =>
-    props.categories.filter(
-      ({ tag, automatic }) => !automatic && !have().has(tag.toLowerCase()),
-    ),
+    props.tags.filter(({ name }) => !have().has(name.toLowerCase())),
   );
   const suggestions = createMemo(() =>
-    rankSearchItems(available(), searchTerms(text()), ({ tag }) => tag).slice(
+    rankSearchItems(available(), searchTerms(text()), ({ name }) => name).slice(
       0,
       8,
     ),
@@ -46,15 +44,15 @@ function AddTagEditor(props: {
     return (
       !!value &&
       !have().has(value) &&
-      !props.categories.some(({ tag }) => tag.toLowerCase() === value)
+      !props.tags.some(({ name }) => name.toLowerCase() === value)
     );
   });
 
   const add = (value: string) => {
-    const existing = props.categories.find(
-      ({ tag }) => tag.toLowerCase() === value.trim().toLowerCase(),
+    const existing = props.tags.find(
+      ({ name }) => name.toLowerCase() === value.trim().toLowerCase(),
     );
-    const tag = existing?.tag ?? parseTags(value)[0];
+    const tag = existing?.name ?? parseTags(value)[0];
     if (tag && !have().has(tag.toLowerCase())) props.onAdd(tag);
     props.onClose();
   };
@@ -86,10 +84,10 @@ function AddTagEditor(props: {
         onKeyDown={(event: KeyboardEvent) => {
           if (event.key === "Tab" && !event.shiftKey) {
             const highlighted = controller.getHighlighted();
-            const match = available().find(({ tag }) => tag === highlighted);
-            if (match && match.tag !== text()) {
+            const match = available().find(({ name }) => name === highlighted);
+            if (match && match.name !== text()) {
               event.preventDefault();
-              setText(match.tag);
+              setText(match.name);
             }
           } else if (event.key === "Escape" && !controller.isOpen()) {
             props.onClose();
@@ -107,11 +105,11 @@ function AddTagEditor(props: {
       />
       <AutocompleteContent class="note-add-tag-popup" align="start">
         <AutocompleteList>
-          <For each={suggestions()} keyed={(item) => item.tag}>
+          <For each={suggestions()} keyed={(item) => item.name}>
             {(item) => (
-              <AutocompleteItem value={item().tag} class="note-add-tag-option">
+              <AutocompleteItem value={item().name} class="note-add-tag-option">
                 <span class={`note-tag-dot ${tagColorClass(item().color)}`} />
-                {item().tag}
+                {item().name}
               </AutocompleteItem>
             )}
           </For>
@@ -137,7 +135,7 @@ function AddTagEditor(props: {
  * name that matches nothing creates a new tag.
  */
 export function AddTagInput(props: {
-  categories: Category[];
+  tags: SidebarTag[];
   noteTags: readonly string[];
   disabled?: boolean;
   onAdd: (tag: string) => void;
@@ -161,7 +159,7 @@ export function AddTagInput(props: {
       }
     >
       <AddTagEditor
-        categories={props.categories}
+        tags={props.tags}
         noteTags={props.noteTags}
         onAdd={props.onAdd}
         onClose={() => setEditing(false)}

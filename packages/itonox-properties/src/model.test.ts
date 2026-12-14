@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { applyNoteChange, noteInfo } from "@itonox/interactive/renderer/sdk";
 import { newNote, type Note } from "@itonox/notes";
 import { propertyActions } from "./actions";
-import { legacyAdapter, plainCategories } from "./legacy";
+import { categoriesToTagOptions, legacyAdapter, parseCategories, plainCategories } from "./legacy";
+import { defaultTagColor } from "./sidebarModel";
 import { groupByProperty, matchPropertyTerm, parsePropertyTerm, termValue } from "./query";
 import {
   builtIns,
@@ -70,6 +71,33 @@ describe("property values", () => {
     const category = { tag: "project:one", icon: "Star", color: "red-400" } as const;
     expect(plainCategories([category], defs, [note])).toEqual([]);
     expect(plainCategories([category], defs, [updated])).toEqual([category]);
+  });
+
+  it("moves saved categories onto the tags options once, ignoring groups and automatic chips", () => {
+    const categories = parseCategories([
+      "plain",
+      { tag: "Work", color: "Sky", icon: "Star", parents: ["x"], folder: true },
+      { tag: "has:due", automatic: true },
+      { tag: "ideas", color: "red-400", icon: "bogus" },
+    ]);
+    expect(categories.map((c) => c.tag)).toEqual(["plain", "Work", "ideas"]);
+    const stored = loadDefinitions(
+      JSON.parse(
+        JSON.stringify(
+          categoriesToTagOptions(builtIns, [
+            ...categories,
+            { tag: "work", color: "red-500", icon: "Flag" },
+          ]),
+        ),
+      ),
+    );
+    const tags = stored.find((def) => def.id === "tags")!;
+    expect(tags.options).toEqual([
+      { id: "plain", name: "plain", color: defaultTagColor("plain"), icon: "Tag" },
+      { id: "Work", name: "Work", color: "red-500", icon: "Flag" },
+      { id: "ideas", name: "ideas", color: "red-400", icon: "Tag" },
+    ]);
+    expect(categoriesToTagOptions(builtIns, [])).toBe(builtIns);
   });
 
   it("uses stable option ids and rejects destructive conversions across the library", () => {

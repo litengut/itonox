@@ -68,7 +68,7 @@ export function CommandPalette() {
   const tags = createMemo(() => {
     if (!app.paletteOpen()) return new Map();
     return new Map(
-      app.categories().map((category) => [tagSearchName(category.tag), category]),
+      app.tagOptions().map((tag) => [tagSearchName(tag.name), tag]),
     );
   });
 

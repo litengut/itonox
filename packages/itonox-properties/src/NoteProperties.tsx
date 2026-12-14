@@ -234,7 +234,9 @@ function OptionPicker(props: {
   let chosen: string | null = null;
 
   const available = createMemo(() =>
-    (props.def.options ?? []).filter((option) => !props.exclude.includes(option.id)),
+    (isTagsDefinition(props.def) ? app.tagOptions() : props.def.options ?? []).filter(
+      (option) => !props.exclude.includes(option.id),
+    ),
   );
   const suggestions = createMemo(() =>
     rankSearchItems(available(), searchTerms(text()), (option) => option.name).slice(0, 8),

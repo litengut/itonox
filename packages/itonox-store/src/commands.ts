@@ -95,7 +95,7 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
   const appearance = app.appearance();
   const spaces = app.spaces();
   const space = app.activeSpace();
-  const categories = app.categories();
+  const tags = app.tagOptions();
   const compact = app.sidebarMode() === "compact";
   const autoIndex = app.autoIndex();
   const autoTag = app.autoTag();
@@ -158,7 +158,7 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
       label: "Add tag",
       icon: Plus,
       shortcutLabel: keyLabel("add-tag"),
-      run: app.addCategory,
+      run: app.promptAddTag,
     },
     {
       id: "reopen-tab",
@@ -576,13 +576,13 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
     });
   }
 
-  if (categories.length)
+  if (tags.length)
     commands.push({
       group: "Tags",
       label: "Customize tag",
       icon: PenLine,
       run: () => {},
-      options: categories.map(({ tag, color, icon }) => ({
+      options: tags.map(({ name: tag, color, icon }) => ({
         group: "Tags" as const,
         label: tag,
         icon: tagIcons[icon],
@@ -596,8 +596,8 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
 
   // One pass over the notes, and only once they have loaded.
   const usage = app.ready() ? tagUsageCounts(app.notes()) : new Map<string, number>();
-  const tagged = categories
-    .map((category) => ({ ...category, count: usage.get(normalizeTag(category.tag)) ?? 0 }))
+  const tagged = tags
+    .map((item) => ({ ...item, tag: item.name, count: usage.get(normalizeTag(item.name)) ?? 0 }))
     .filter(({ count }) => count > 0);
   if (tagged.length)
     commands.push({
@@ -616,8 +616,7 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
 
   if (note && app.ready()) {
     const noteTags = new Set(readTags(note).map(normalizeTag));
-    for (const { tag, automatic } of categories) {
-      if (automatic) continue;
+    for (const { name: tag } of tags) {
       const has = noteTags.has(normalizeTag(tag));
       commands.push({
         group: "Tags",

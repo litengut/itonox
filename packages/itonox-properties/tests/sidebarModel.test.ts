@@ -38,10 +38,10 @@ test("gives each tag a stable accent color unless one was chosen", () => {
   expect(defaultTagColor("work")).toMatch(/-500$/);
   const tags = sidebarTags(
     [note(["work", "home"])],
-    [{ tag: "home", color: "stone-700", icon: "Tag" }],
+    [{ id: "home", name: "home", color: "stone-700", icon: "Tag" }],
   );
-  expect(tags.find((item) => item.tag === "work")?.color).toBe(
+  expect(tags.find((item) => item.name === "work")?.color).toBe(
     defaultTagColor("work"),
   );
-  expect(tags.find((item) => item.tag === "home")?.color).toBe("stone-700");
+  expect(tags.find((item) => item.name === "home")?.color).toBe("stone-700");
 });

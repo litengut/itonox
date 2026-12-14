@@ -22,6 +22,7 @@ import { For, onSettled, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { useApp } from "@itonox/core/context";
 import { readTags } from "@itonox/properties/model";
+import { setTagLook } from "../tagOptions";
 import {
   tagColorClass,
   tagColorName,
@@ -29,7 +30,7 @@ import {
   tagHues,
   tagPalette,
   tagShades,
-  type Category,
+  type SidebarTag,
   type TagColor,
 } from "@itonox/properties/sidebarModel";
 import { createMenuController } from "@ui-sdk/solid/menu";
@@ -159,7 +160,7 @@ export function TagColorPicker(props: {
  * `onDone` closes the menu after a color is picked from the grid.
  */
 export function TagMenuItems(props: {
-  tag: Category;
+  tag: SidebarTag;
   onDone: () => void;
   /** In tag settings: leave out "Properties settings…" and offer deleting the tag's notes. */
   inSettings?: boolean;
@@ -169,7 +170,7 @@ export function TagMenuItems(props: {
     app
       .notes()
       .filter((note) =>
-        readTags(note).some((value) => value.toLowerCase() === props.tag.tag.toLowerCase()),
+        readTags(note).some((value) => value.toLowerCase() === props.tag.name.toLowerCase()),
       ).length;
   return (
     <>
@@ -177,7 +178,7 @@ export function TagMenuItems(props: {
         value="copy-tag"
         onSelect={() => {
           app.setCopiedTag(props.tag);
-          void navigator.clipboard?.writeText(props.tag.tag).catch(() => {});
+          void navigator.clipboard?.writeText(props.tag.name).catch(() => {});
         }}
       >
         <MenuIcon icon={Copy} />
@@ -193,7 +194,7 @@ export function TagMenuItems(props: {
         onSelect={() => {
           const copied = app.copiedTag();
           if (!copied) return;
-          app.setTagAppearance(props.tag.tag, {
+          setTagLook(app, props.tag.name, {
             color: copied.color,
             icon: copied.icon,
           });
@@ -216,7 +217,7 @@ export function TagMenuItems(props: {
             value={props.tag.color}
             autoFocus
             onPick={(color) => {
-              app.setTagAppearance(props.tag.tag, { color });
+              setTagLook(app, props.tag.name, { color });
               props.onDone();
             }}
           />
@@ -224,7 +225,7 @@ export function TagMenuItems(props: {
       </MenuSub>
       <MenuItem
         value="customize-tag"
-        onSelect={() => app.setEditingTag(props.tag.tag)}
+        onSelect={() => app.setEditingTag(props.tag.name)}
       >
         <MenuIcon icon={SlidersHorizontal} />
         Customize tag…
@@ -238,24 +239,20 @@ export function TagMenuItems(props: {
           Properties settings…
         </MenuItem>
       </Show>
-      <Show when={!props.tag.automatic || (props.inSettings && noteCount() > 0)}>
-        <MenuSeparator />
-      </Show>
-      <Show when={!props.tag.automatic}>
-        <MenuItem
-          value="delete-tag"
-          destructive
-          onSelect={() => app.deleteTag(props.tag.tag)}
-        >
-          <MenuIcon icon={Trash2} />
-          Delete tag…
-        </MenuItem>
-      </Show>
+      <MenuSeparator />
+      <MenuItem
+        value="delete-tag"
+        destructive
+        onSelect={() => app.deleteTag(props.tag.name)}
+      >
+        <MenuIcon icon={Trash2} />
+        Delete tag…
+      </MenuItem>
       <Show when={props.inSettings && noteCount() > 0}>
         <MenuItem
           value="delete-tag-notes"
           destructive
-          onSelect={() => app.deleteNotesWithTag(props.tag.tag)}
+          onSelect={() => app.deleteNotesWithTag(props.tag.name)}
         >
           <MenuIcon icon={Trash2} />
           Delete {noteCount() === 1 ? "1 note" : `all ${noteCount()} notes`} with tag…
@@ -273,7 +270,7 @@ export function TagMenuItems(props: {
  *   <TagContextMenu tag={tag} trigger={(p) => <button {...p}>#{tag.tag}</button>} />
  */
 export function TagContextMenu(props: {
-  tag: Category;
+  tag: SidebarTag;
   trigger: (props: Record<string, unknown>) => JSX.Element;
   items?: JSX.Element;
   /** In tag settings: leave out "Properties settings…" and offer deleting the tag's notes. */

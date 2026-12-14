@@ -14,8 +14,7 @@ import type {
   ScalarType,
 } from "@itonox/properties/types";
 import type { Conversation, Note } from "@itonox/notes";
-import type { Category, TagColor, TagIcon } from "@itonox/properties/sidebarModel";
-import type { TagGroup } from "@itonox/properties/tagGroups";
+import type { SidebarTag, TagAppearance, TagColor, TagIcon } from "@itonox/properties/sidebarModel";
 import type { IconNode } from "@itonox/ui/Icon";
 import type { Space, SpaceCustomTheme, SpacesState } from "@itonox/core/spaces";
 
@@ -43,14 +42,13 @@ export type {
   PromptAttachment,
   PromptSubmission,
   SavedChat,
-  TagAppearance,
 } from "@itonox/agent/ui/types";
+export type { TagAppearance };
 import type {
   IndexLogEntry,
   LiveTurn,
   PromptSubmission,
   SavedChat,
-  TagAppearance,
 } from "@itonox/agent/ui/types";
 
 export const commandGroups = [
@@ -255,7 +253,6 @@ export type AppStore = {
   resetAllKeybindings: () => void;
 
   // --------------------------------------------------------------- tags
-  /** Tags shown in the sidebar and suggestions, with their colors and icons. */
   propertyDefinitions: Accessor<PropertyDefinition[]>;
   /** One property definition by id, tracking only that property. */
   propertyDefinition: (id: string) => PropertyDefinition | undefined;
@@ -272,31 +269,21 @@ export type AppStore = {
     value: PropertyValue | undefined,
   ) => boolean;
   addPropertyOption: (id: string, name: string) => PropertyOption | null;
-  categories: Accessor<Category[]>;
-  categoriesByName: Accessor<Map<string, Category>>;
-  /** User-made tag groups, in order. */
-  tagGroups: Accessor<TagGroup[]>;
-  /** Asks for a name; `members` (tag entry ids) move into the new group. */
-  addTagGroup: (members?: string[]) => void;
-  renameTagGroup: (id: string) => void;
-  /** Its tags become ungrouped. */
-  deleteTagGroup: (id: string) => void;
-  /** Moves a tag entry (see `tagEntryId`) into a group, or out with null. */
-  setTagGroup: (entryId: string, groupId: string | null) => void;
-  moveTagGroup: (id: string, offset: number) => void;
-  addCategory: () => void;
-  removeCategory: (tag: string) => void;
-  setTagAppearance: (tag: string, appearance: TagAppearance) => void;
+  /** Every tag, from the tags property's options and the notes, with its look. */
+  tagOptions: Accessor<SidebarTag[]>;
+  tagOptionsByName: Accessor<Map<string, SidebarTag>>;
+  /** Asks for a name, then adds the tag to the tags property. */
+  promptAddTag: () => void;
   /** Asks first; removes the tag from every note and the sidebar. */
   deleteTag: (tag: string) => void;
   /** Asks for a new name; renames the tag on every note and the sidebar. */
   renameTag: (tag: string, onRenamed?: (tag: string) => void) => void;
   /** Renames a tag without asking. Throws a readable Error. Returns the new name. */
   renameTagTo: (tag: string, value: string) => string;
-  /** Adds a tag to the sidebar without asking. Throws if it is already there. */
+  /** Adds a tag option without asking. Throws if it is already there. */
   addTag: (tag: string, appearance?: TagAppearance) => void;
-  copiedTag: Accessor<Category | null>;
-  setCopiedTag: (tag: Category | null) => void;
+  copiedTag: Accessor<SidebarTag | null>;
+  setCopiedTag: (tag: SidebarTag | null) => void;
   /** Tag whose customize dialog is open. */
   editingTag: Accessor<string | null>;
   setEditingTag: (tag: string | null) => void;
