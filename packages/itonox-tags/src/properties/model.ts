@@ -40,6 +40,26 @@ export const builtIns: PropertyDefinition[] = [
 const [catalog, setCatalog] = createSignal(builtIns);
 let current = builtIns;
 
+// Rebuild alongside the catalog so a create followed by a write in the same
+// Solid batch sees the new definition. Stable keys take priority over labels.
+function indexDefinitions(definitions: PropertyDefinition[]) {
+  const ids = new Map(definitions.map((def) => [def.id, def]));
+  const names = new Map(definitions.map((def) => [propertyKey(def.name), def]));
+  for (const def of definitions) names.set(propertyKey(def.key), def);
+  return { ids, names };
+}
+
+let index = indexDefinitions(current);
+
+export function propertyById(id: string) {
+  catalog();
+  return index.ids.get(id);
+}
+
+export function resolveProperty(ref: string) {
+  return propertyById(ref.trim()) ?? index.names.get(propertyKey(ref));
+}
+
 export function propertyDefinitions() {
   // Solid batches signal writes. Commands can create and assign in one tick.
   catalog();
@@ -48,6 +68,7 @@ export function propertyDefinitions() {
 
 export function publishDefinitions(definitions: PropertyDefinition[]) {
   current = definitions;
+  index = indexDefinitions(definitions);
   setCatalog(definitions);
 }
 
@@ -172,6 +193,26 @@ function validScalar(type: ScalarType, value: Scalar) {
     }
   }
   return type === "text";
+}
+
+/** Infer only types that can store the entire first write without conversion. */
+export function inferPropertyType(
+  value: unknown,
+): { type: ScalarType | "array"; itemType?: ScalarType } | undefined {
+  const items = Array.isArray(value) ? value : [value];
+  let type: ScalarType;
+  if (items.every((item) => typeof item === "string")) {
+    if (items.length && items.every((item) => validScalar("date", item))) type = "date";
+    else if (
+      items.length &&
+      items.every((item) => /^https?:\/\//i.test(item) && validScalar("url", item))
+    )
+      type = "url";
+    else type = "text";
+  } else if (items.every((item) => validScalar("number", item))) type = "number";
+  else if (items.every((item) => validScalar("checkbox", item))) type = "checkbox";
+  else return undefined;
+  return Array.isArray(value) ? { type: "array", itemType: type } : { type };
 }
 
 export function validValue(def: PropertyDefinition, value: PropertyValue | undefined) {

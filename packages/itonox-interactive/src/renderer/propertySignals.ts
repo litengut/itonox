@@ -1,8 +1,5 @@
 import { createSignal, untrack, type Accessor } from "solid-js";
-import {
-  propertyDefinitions,
-  propertyKey,
-} from "@itonox/tags/properties/model";
+import { resolveProperty, propertyKey } from "@itonox/tags/properties/model";
 
 /**
  * A note's properties inside the sandbox, one signal per property: reading
@@ -21,7 +18,7 @@ const same = (a: unknown, b: unknown) =>
   a === b || JSON.stringify(a) === JSON.stringify(b);
 
 export function createPropertySignals(
-  send: (key: string, value: unknown) => void,
+  send: (ref: string, value: unknown) => void,
 ) {
   let latest: Record<string, unknown> = {};
   const slots = new Map<string, Slot>();
@@ -30,7 +27,10 @@ export function createPropertySignals(
   const slot = (key: string) => {
     let found = slots.get(key);
     if (!found) {
-      const [get, set] = createSignal<unknown>(latest[key], { equals: same });
+      const [get, set] = createSignal<unknown>(
+        Object.hasOwn(latest, key) ? latest[key] : undefined,
+        { equals: same },
+      );
       found = { get, set: (value) => set(() => value) };
       slots.set(key, found);
     }
@@ -38,32 +38,28 @@ export function createPropertySignals(
   };
 
   /** The property's key: blocks may also use its display name or ID. */
-  const keyOf = (name: string) => {
-    const lower = name.trim().toLowerCase();
-    if (lower in latest || lower === "title") return lower;
-    const def = propertyDefinitions().find(
-      (item) =>
-        item.id === name ||
-        item.key === lower ||
-        item.name.toLowerCase() === lower,
-    );
-    // A new property: the host adds it under this key.
-    return def?.key ?? propertyKey(name);
+  const knownKey = (name: string) => {
+    const key = propertyKey(name);
+    if (Object.hasOwn(latest, key) || key === "title") return key;
+    return resolveProperty(name)?.key;
   };
 
-  const read = (name: string) => slot(keyOf(name)).get();
+  const read = (name: string) =>
+    slot(knownKey(name) ?? propertyKey(name)).get();
 
   const write = (name: string, value: unknown) => {
-    const key = keyOf(name);
+    const key = knownKey(name);
     const next = value === undefined || value === "" ? null : value;
-    slot(key).set(next ?? undefined);
-    send(key, next);
+    // Use the future stable key locally, but let the host keep the user's label.
+    slot(key ?? propertyKey(name)).set(next ?? undefined);
+    send(key ?? name.trim(), next);
   };
 
   /** New values from the host: only the properties that changed update. */
   const receive = (values: Record<string, unknown>) => {
     latest = values;
-    for (const [key, item] of slots) item.set(values[key]);
+    for (const [key, item] of slots)
+      item.set(Object.hasOwn(values, key) ? values[key] : undefined);
     setKeys(Object.keys(values));
   };
 

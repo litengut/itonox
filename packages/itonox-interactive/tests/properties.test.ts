@@ -2,11 +2,14 @@ import { afterEach, describe, expect, it } from "vitest";
 import { newNote, type Note } from "@itonox/notes";
 import {
   builtIns,
+  propertyDefinitions,
   publishDefinitions,
   withTags,
 } from "@itonox/tags/properties/model";
 import type { PropertyDefinition } from "@itonox/tags/properties/types";
-import { createNotePropertySource } from "../src/properties";
+import { propertyActions } from "@itonox/tags/properties/actions";
+import { createPropertySignals } from "../src/renderer/propertySignals";
+import { createNotePropertySource, inferPropertyType } from "../src/properties";
 
 const rating: PropertyDefinition = {
   id: "p-rating",
@@ -78,5 +81,73 @@ describe("note property source", () => {
       /can't be changed/,
     );
     expect(() => source.set("mood", 1)).toThrow(/no property named mood/);
+  });
+});
+
+describe("component-created properties", () => {
+  it("shares definitions across notes and keeps labels, keys and values distinct", () => {
+    publishDefinitions(builtIns);
+    let notes = [newNote("markdown", "First"), newNote("markdown", "Second")];
+    const update = (id: string, edit: (note: Note) => Note) => {
+      notes = notes.map((note) => (note.id === id ? edit(note) : note));
+    };
+    const actions = propertyActions({
+      locked: () => false,
+      notes: () => notes,
+      definitions: propertyDefinitions,
+      save: publishDefinitions,
+      commit: (next) => {
+        notes = next;
+      },
+      update,
+      error: (message) => {
+        throw new Error(message);
+      },
+    });
+    const [first, second] = notes.map(({ id }) =>
+      createNotePropertySource(
+        () => notes.find((note) => note.id === id),
+        (edit) => update(id, edit),
+        actions.createProperty,
+      ),
+    );
+    const signals = createPropertySignals(first.set);
+    const [goal, setGoal] = signals.use<number>("Reading Goal");
+    setGoal(12);
+    expect(goal()).toBe(12);
+    signals.receive(first.values());
+    expect(goal()).toBe(12);
+    const def = propertyDefinitions().at(-1)!;
+    expect(def).toMatchObject({
+      name: "Reading Goal",
+      key: "reading-goal",
+      type: "number",
+    });
+    expect(second.get(def.id)).toBeUndefined();
+    expect(actions.saveProperty({ ...def, name: "Annual Target" })).toBe(true);
+    expect(second.resolve("Reading Goal")?.id).toBe(def.id);
+    expect(second.resolve("annual-target")?.id).toBe(def.id);
+    second.set(" ANNUAL   target ", 8);
+    expect(first.get(def.id)).toBe(12);
+    expect(second.get(def.id)).toBe(8);
+    expect(propertyDefinitions()).toHaveLength(builtIns.length + 1);
+    first.dispose();
+    second.dispose();
+  });
+
+  it("infers only types that fit the whole value", () => {
+    expect(inferPropertyType("2026-02-29")).toEqual({ type: "text" });
+    expect(inferPropertyType("2028-02-29")).toEqual({ type: "date" });
+    expect(inferPropertyType("https://example.com")).toEqual({ type: "url" });
+    expect(inferPropertyType(["2026-01-01", "later"])).toEqual({
+      type: "array",
+      itemType: "text",
+    });
+    expect(inferPropertyType([false, true])).toEqual({
+      type: "array",
+      itemType: "checkbox",
+    });
+    expect(inferPropertyType([1, false])).toBeUndefined();
+    expect(inferPropertyType(Infinity)).toBeUndefined();
   });
 });

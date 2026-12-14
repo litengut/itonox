@@ -1,9 +1,12 @@
 import { createEffect, createRoot, untrack } from "solid-js";
 import type { Note } from "@itonox/notes";
 import {
+  inferPropertyType,
   isChoice,
+  propertyById,
   propertyDefinitions,
   readProperty,
+  resolveProperty,
   validValue,
   withProperty,
 } from "@itonox/tags/properties/model";
@@ -84,8 +87,10 @@ export function propertyList(): PropertyDef[] {
   return [titleDef, ...propertyDefinitions().map(toDef)];
 }
 
-function definition(id: string) {
-  return propertyDefinitions().find((def) => def.id === id);
+function resolve(ref: string) {
+  if (ref.trim().toLowerCase() === "title") return titleDef;
+  const def = resolveProperty(ref);
+  return def && toDef(def);
 }
 
 /** Choice values are stored as option IDs; blocks and Markdown see names. */
@@ -112,7 +117,7 @@ function stored(def: PropertyDefinition, value: unknown): unknown {
 export function readNoteProperty(note: Note | undefined, id: string) {
   if (!note) return undefined;
   if (id === "title") return note.title;
-  const def = definition(id);
+  const def = propertyById(id);
   return def ? display(def, readProperty(note, def)) : undefined;
 }
 
@@ -121,7 +126,8 @@ export function notePropertyValues(
   note: Note | undefined,
 ): Record<string, unknown> {
   if (!note) return {};
-  const values: Record<string, unknown> = { title: note.title };
+  const values: Record<string, unknown> = Object.create(null);
+  values.title = note.title;
   for (const def of propertyDefinitions())
     values[def.key] = display(def, readProperty(note, def));
   return values;
@@ -139,16 +145,6 @@ export function formatPropertyValue(value: unknown, def?: PropertyDef): string {
 export const propertyReference = /\{\{\s*([A-Za-z_][\w.-]*)\s*\}\}/g;
 
 export class PropertyWriteError extends Error {}
-
-function resolveIn(list: readonly PropertyDef[], ref: string) {
-  const name = ref.trim();
-  const lower = name.toLowerCase();
-  return (
-    list.find((def) => def.id === name) ??
-    list.find((def) => def.name.toLowerCase() === lower) ??
-    list.find((def) => def.label.toLowerCase() === lower)
-  );
-}
 
 const typeHint = (def: PropertyDefinition) =>
   def.type === "array"
@@ -170,32 +166,7 @@ export type CreateProperty = (
   itemType?: ScalarType,
 ) => PropertyDefinition | null;
 
-function scalarType(value: unknown): ScalarType | undefined {
-  if (typeof value === "boolean") return "checkbox";
-  if (typeof value === "number")
-    return Number.isFinite(value) ? "number" : undefined;
-  if (typeof value !== "string") return undefined;
-  if (/^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(+new Date(value)))
-    return "date";
-  if (/^https?:\/\/\S+$/.test(value)) return "url";
-  return "text";
-}
-
-/**
- * The type a new property gets from the first value a block writes to it:
- * `true` → checkbox, `4` → number, `"2026-12-31"` → date, a link → url,
- * other text → text, a list → a list of the first item's type.
- */
-export function inferPropertyType(
-  value: unknown,
-): { type: PropertyType; itemType?: ScalarType } | undefined {
-  if (!Array.isArray(value)) {
-    const type = scalarType(value);
-    return type && { type };
-  }
-  const itemType = value.length ? scalarType(value[0]) : "text";
-  return itemType && { type: "array", itemType };
-}
+export { inferPropertyType };
 
 /**
  * A note's properties, read through `read` and written through `write`
@@ -225,7 +196,7 @@ export function createNotePropertySource(
   });
   const source: PropertySource & { dispose: () => void } = {
     list: propertyList,
-    resolve: (ref) => resolveIn(propertyList(), ref),
+    resolve,
     get: (id) => readNoteProperty(read(), id),
     values: () => notePropertyValues(read()),
     subscribe(listener) {
@@ -233,9 +204,9 @@ export function createNotePropertySource(
       return () => listeners.delete(listener);
     },
     set(ref, value) {
-      const found = resolveIn(propertyList(), ref) ?? added(ref, value);
+      const found = resolve(ref) ?? added(ref, value);
       if (!found) return;
-      const def = definition(found.id);
+      const def = propertyById(found.id);
       if (!def || found.readOnly)
         throw new PropertyWriteError(
           `${found.label} can't be changed from a block.`,
@@ -265,27 +236,19 @@ export function createNotePropertySource(
         `There's no property named ${ref}. Add it under Settings → Properties, or from the note's Properties panel.`,
       );
     if (!create || !write) throw missing();
+    if (!read()) throw new PropertyWriteError("This note no longer exists.");
     const inferred = inferPropertyType(value);
     if (!inferred)
       throw new PropertyWriteError(
         `Can't add a property ${ref} for ${JSON.stringify(
           value,
-        )}: use text, a number, true/false, a date like "2026-12-31", or a list of those.`,
-      );
-    const probe = {
-      id: "",
-      key: "",
-      name: ref,
-      ...inferred,
-    } as PropertyDefinition;
-    if (!validValue(probe, value as PropertyValue))
-      throw new PropertyWriteError(
-        `Can't add a property ${ref} for ${JSON.stringify(
-          value,
-        )}: a list's items must all be the same type.`,
+        )}: use text, a number, true/false, a date like "2026-12-31", or a list of one type.`,
       );
     const def = create(ref.trim(), inferred.type, inferred.itemType);
-    if (!def) throw missing();
+    if (!def)
+      throw new PropertyWriteError(
+        `Couldn't create “${ref}”. Check the property name and whether the library is writable.`,
+      );
     return toDef(def);
   }
 
