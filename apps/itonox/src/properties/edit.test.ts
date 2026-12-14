@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parsePropertyTerm } from "./query";
 import {
   cardBadges,
+  findOption,
   moveItem,
   parseScalar,
   propertyFilterTerm,
@@ -85,4 +86,18 @@ describe("cardBadges", () => {
       ["—", undefined, true],
     ]);
   });
+});
+
+it("findOption matches tag options by name without case", () => {
+  const tags: PropertyDefinition = {
+    id: "tags",
+    key: "tags",
+    name: "Tags",
+    type: "multi-select",
+    builtIn: true,
+    options: [{ id: "Work", name: "Work" }],
+  };
+  expect(findOption(tags, "Work")?.name).toBe("Work");
+  expect(findOption(tags, "work")?.name).toBe("Work");
+  expect(findOption(tags, "home")).toBeUndefined();
 });

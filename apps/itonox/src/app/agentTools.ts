@@ -78,7 +78,7 @@ function readableProperties(note: Note, defs: readonly PropertyDefinition[]) {
     const name = (item: Scalar) =>
       def.options?.find((option) => option.id === item)?.name ?? item;
     values[def.key] =
-      isChoice(def) && def.id !== "tags"
+      isChoice(def)
         ? Array.isArray(value)
           ? value.map(name)
           : name(value)

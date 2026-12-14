@@ -38,6 +38,7 @@ import {
   findOption,
   findOptionByName,
   isEditable,
+  isTagsDefinition,
   isEmptyValue,
   moveItem,
   parseScalar,
@@ -311,7 +312,7 @@ function OptionPicker(props: {
           <Show when={canCreate()}>
             <AutocompleteItem value={`create:${typed()}`} label={typed()}>
               <Icon icon={Plus} size={12} />
-              Create option “{typed()}”
+              Create {isTagsDefinition(props.def) ? "tag" : "option"} “{typed()}”
             </AutocompleteItem>
           </Show>
         </AutocompleteList>
@@ -548,14 +549,21 @@ function PropertyRow(props: {
   };
 
   return (
-    <div class="property-row" data-type={props.def.type}>
-      <span
-        class="property-name"
-        title={`${props.def.name} · ${describeType(props.def.type, props.def.itemType)}`}
-      >
-        <Icon icon={propertyIcon(props.def)} size={12} />
-        <span class="property-name-text">{props.def.name}</span>
-      </span>
+    <div
+      class="property-row"
+      data-type={props.def.type}
+      data-tags={isTagsDefinition(props.def) ? "" : undefined}
+    >
+      {/* Tags render as a bare chip strip, without the property name. */}
+      <Show when={!isTagsDefinition(props.def)}>
+        <span
+          class="property-name"
+          title={`${props.def.name} · ${describeType(props.def.type, props.def.itemType)}`}
+        >
+          <Icon icon={propertyIcon(props.def)} size={12} />
+          <span class="property-name-text">{props.def.name}</span>
+        </span>
+      </Show>
       <span class="property-value">
         <Show
           when={props.def.type === "select" || props.def.type === "multi-select"}

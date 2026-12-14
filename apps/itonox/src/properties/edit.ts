@@ -108,7 +108,11 @@ export function propertyFilterTerm(key: string, value: string): string {
 }
 
 export function findOption(def: PropertyDefinition, id: Scalar) {
-  return def.options?.find((option) => option.id === id);
+  const exact = def.options?.find((option) => option.id === id);
+  if (exact || typeof id !== "string") return exact;
+  // Tag options use the tag name as ID, and tags match without case.
+  const lower = id.toLowerCase();
+  return def.options?.find((option) => option.id.toLowerCase() === lower);
 }
 
 export function findOptionByName(def: PropertyDefinition, name: string) {
@@ -122,9 +126,8 @@ export const isTagsDefinition = (def: PropertyDefinition) =>
 export const isSelectType = (type: PropertyType) =>
   type === "select" || type === "multi-select";
 
-/** Custom definitions whose values the editor can change (not tags, not automatic). */
-export const isEditable = (def: PropertyDefinition) =>
-  !isTagsDefinition(def) && def.type !== "automatic";
+/** Definitions whose values the editor can change: everything but automatic ones. */
+export const isEditable = (def: PropertyDefinition) => def.type !== "automatic";
 
 export type PropertyBadge = {
   key: string;

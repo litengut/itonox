@@ -19,6 +19,8 @@ export const builtIns: PropertyDefinition[] = [
     icon: "Tag",
     builtIn: true,
     showOnCard: true,
+    // A note always shows its tags row, so tags can be added in place.
+    hideWhenEmpty: false,
   },
   ...["Created", "Modified", "Opened"].map(
     (name): PropertyDefinition => ({

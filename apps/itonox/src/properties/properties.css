@@ -362,3 +362,8 @@
   width: min(320px, calc(100vw - 32px));
   padding: 8px;
 }
+
+/* Tags show as a bare chip strip across the name and value columns. */
+.property-row[data-tags] {
+  grid-template-columns: minmax(0, 1fr) 20px;
+}

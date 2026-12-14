@@ -4,7 +4,7 @@ import { legacyAdapter, plainCategories, type LegacyNote } from "../properties/l
 import {
   builtIns, loadDefinitions, propertyDefinitions, publishDefinitions, readTags, withTags,
 } from "../properties/model";
-import type { PropertyDefinition, PropertyValues } from "../properties/types";
+import type { PropertyDefinition, PropertyOption, PropertyValues } from "../properties/types";
 import { itonox } from "./bridge";
 import {
   buildPdfDocumentHtml,
@@ -1024,6 +1024,48 @@ export function createAppStore(): AppStore {
     save: saveDefinitions,
     commit, update, error: setMessage,
   });
+
+  // Tags is an ordinary multi-select whose options are the library's tags.
+  // An option's ID is the tag name itself, so stored values stay readable.
+  const tagOptions = createMemo<PropertyOption[]>(() =>
+    categories()
+      .filter((category) => !category.automatic)
+      .map((category) => ({
+        id: category.tag,
+        name: category.tag,
+        color: category.color,
+        icon: category.icon,
+      })),
+  );
+  let definitionsView: { defs: PropertyDefinition[]; options: PropertyOption[]; value: PropertyDefinition[] } | undefined;
+  function definitionsWithTags() {
+    const defs = propertyDefinitions();
+    const options = tagOptions();
+    if (definitionsView?.defs !== defs || definitionsView.options !== options)
+      definitionsView = {
+        defs,
+        options,
+        value: defs.map((def) => (def.id === "tags" ? { ...def, options } : def)),
+      };
+    return definitionsView.value;
+  }
+  function saveProperty(def: PropertyDefinition) {
+    if (def.id !== "tags") return properties.saveProperty(def);
+    // Tag looks live in the tag settings; only the definition's own fields save here.
+    const { options: _options, ...rest } = def;
+    return properties.saveProperty(rest);
+  }
+  function addPropertyOption(id: string, name: string): PropertyOption | null {
+    if (id !== "tags") return properties.addPropertyOption(id, name);
+    const [tag] = parseTags(name);
+    if (!tag) return null;
+    return (
+      tagOptions().find((option) => option.name.toLowerCase() === tag.toLowerCase()) ?? {
+        id: tag,
+        name: tag,
+      }
+    );
+  }
   const [tagGroups, setTagGroupsSignal] = createSignal(tagGroupsNow);
   function writeTagGroups(next: TagGroup[]) {
     tagGroupsNow = next;
@@ -2598,8 +2640,10 @@ export function createAppStore(): AppStore {
     resetKeybinding,
     resetAllKeybindings,
 
-    propertyDefinitions,
     ...properties,
+    propertyDefinitions: definitionsWithTags,
+    saveProperty,
+    addPropertyOption,
     categories,
     categoriesByName,
     tagGroups,
