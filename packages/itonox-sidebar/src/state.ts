@@ -98,13 +98,6 @@ export function createSidebarState() {
   // ------------------------------------------------------------- notes
   let lastOpenedBucket = -1;
   let lastToday = "";
-  const sameTags = (a?: readonly string[], b?: readonly string[]) => {
-    if (a === b) return true;
-    const len = a?.length ?? 0;
-    if (len !== (b?.length ?? 0)) return false;
-    for (let i = 0; i < len; i++) if (a![i] !== b![i]) return false;
-    return true;
-  };
   const sameSidebarMeta = (a: Note, b: Note) =>
     a === b ||
     (a.id === b.id &&
@@ -113,7 +106,6 @@ export function createSidebarState() {
       a.creationDate === b.creationDate &&
       a.oneNote === b.oneNote &&
       a.properties === b.properties &&
-      sameTags(a.ai?.tags, b.ai?.tags) &&
       isSameDay(a.updated, b.updated));
 
   const indexed = createMemo<IndexedNote[]>((prev) => {

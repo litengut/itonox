@@ -1,0 +1,34 @@
+/** @jsxImportSource @solidjs/web */
+import { Component } from "lucide";
+import { defineExtension } from "@itonox/core/extensions";
+import { ComponentLibraryDialog } from "./components/ComponentLibrary";
+import { provideComponentNotes } from "./components/library";
+import { componentLibraryRequest, openComponentLibrary } from "./components/open";
+
+/**
+ * Interactive notes and `solid` blocks use library components: interactive
+ * notes marked as components. This hands the library the app's notes and adds
+ * the component library dialog and its command.
+ */
+export const interactiveExtension = defineExtension({
+  id: "interactive",
+  name: "Component library",
+  description:
+    "Reusable components for interactive notes and solid blocks, edited in the component library.",
+  activate(ext, app) {
+    ext.track(provideComponentNotes(app.notes));
+    ext.registerCommands(() => [
+      {
+        id: "component-library",
+        group: "Workspace" as const,
+        label: "Component library",
+        icon: Component,
+        run: () => openComponentLibrary(),
+      },
+    ]);
+    ext.registerDialog({
+      component: ComponentLibraryDialog,
+      open: () => !!componentLibraryRequest(),
+    });
+  },
+});

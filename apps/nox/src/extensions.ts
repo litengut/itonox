@@ -1,4 +1,5 @@
 import type { Extension } from "@itonox/core/extensions";
+import { interactiveExtension } from "@itonox/interactive/extension";
 import { gitExtension } from "@itonox/ext-git/extension";
 import { oneNoteExtension } from "@itonox/ext-onenote/extension";
 import { pdfExtension } from "@itonox/ext-pdf/extension";
@@ -9,6 +10,7 @@ import { pdfExtension } from "@itonox/ext-pdf/extension";
  * names them.
  */
 export const builtinExtensions: readonly Extension[] = [
+  interactiveExtension,
   gitExtension,
   oneNoteExtension,
   pdfExtension,

@@ -1,4 +1,4 @@
-import { needsIndex, noteDateKey, noteDescription, noteKindLabels, noteKinds, noteSummary, type Note } from "@itonox/notes";
+import { indexStatus, noteDateKey, noteKindLabels, noteKinds, type Note } from "@itonox/notes";
 import { registerDerivedProperty } from "@itonox/properties/model";
 import { lastActivityAt } from "@itonox/properties/sorting";
 import type { PropertyDefinition, PropertyValue } from "@itonox/properties/types";
@@ -21,11 +21,6 @@ export function attachmentCount(note: Note): number {
   return fileIds.size + assets;
 }
 
-function aiIndexStatus(note: Note) {
-  if (needsIndex(note)) return note.ai ? "stale" : "pending";
-  return note.ai ? "indexed" : undefined;
-}
-
 type Field = Omit<PropertyDefinition, "key">;
 type Reader = (note: Note) => PropertyValue | undefined;
 
@@ -34,18 +29,14 @@ export function registerNoteProperties() {
     [typeProperty, note => note.kind],
     [attachmentsProperty, note => attachmentCount(note) || undefined],
     [{ id: "last-activity", name: "Last activity", type: "date" }, note => noteDateKey(lastActivityAt(note))],
-    [{ id: "ai-description", name: "AI description", type: "text" }, noteDescription],
-    [{ id: "ai-summary", name: "AI summary", type: "text" }, noteSummary],
-    [{ id: "ai-indexed", name: "AI indexed", type: "date" },
-      note => note.ai?.indexedAt ? noteDateKey(note.ai.indexedAt) : undefined],
     [{
-      id: "ai-status", name: "AI status", type: "select",
+      id: "ai-status", name: "AI status", type: "select", source: "managed",
       options: [
         { id: "indexed", name: "Indexed", color: "emerald-500" },
         { id: "stale", name: "Outdated", color: "amber-500" },
         { id: "pending", name: "Not indexed", color: "gray-400" },
       ],
-    }, aiIndexStatus],
+    }, indexStatus],
   ];
   return registerFields(fields);
 }

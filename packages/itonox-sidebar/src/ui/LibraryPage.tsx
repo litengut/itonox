@@ -27,7 +27,7 @@ import { libraryThemeId, spaceTabIds, spaceThemes } from "@itonox/core/spaces";
 import { spaceTint } from "../tint";
 import { settingsSections } from "@itonox/core/settingsSections";
 import { rankSearchItems, searchTerms } from "@itonox/properties/fuzzySearch";
-import { activityTabId, needsIndex, type Note } from "@itonox/notes";
+import { activityTabId, indexStatus, needsIndex, type Note } from "@itonox/notes";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
 import { relativeTime } from "@itonox/ui/time";
@@ -202,7 +202,7 @@ export function LibraryPage(props: {
     let indexed = 0;
     let pending = 0;
     for (const note of notes) {
-      if (note.ai?.indexedAt) indexed++;
+      if (indexStatus(note) === "indexed") indexed++;
       if (needsIndex(note)) pending++;
     }
     let chats = 0;

@@ -11,7 +11,6 @@
     "./NotePreview": "./NotePreview.tsx",
     "./cardClick": "./cardClick.ts",
     "./views.css": "./views.css",
-    "./ComponentLibrary": "./ComponentLibrary.tsx",
     "./NoteBanners": "./NoteBanners.tsx"
   },
   "dependencies": {

@@ -12,173 +12,151 @@ import type { InteractivePermission } from "@itonox/notes";
  * sync, another device, a file edited on disk) wait for the user to review
  * them. Approvals live in this device's preferences, never in the synced
  * library, so a sync can't approve its own code.
+ *
+ * Saved approvals are SHA-256 digests (`crypto.subtle`, which is async).
+ * `isTrusted` stays synchronous: approvals made this session match the
+ * source itself, and a saved approval's digest is computed in the background
+ * the first time it is asked about (`isTrusted` is false until then and
+ * re-runs in reactive scopes once the digest is ready).
  */
 
 const key = "interactiveTrust";
 const limit = 2000;
 const encoder = new TextEncoder();
 
-// Standard SHA-256 round constants.
-const K = new Uint32Array([
-  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1,
-  0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3,
-  0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786,
-  0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147,
-  0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,
-  0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
-  0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a,
-  0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
-  0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
-]);
-
-/** Synchronous pure-JS SHA-256 (FIPS 180-4) returning a lowercase hex digest. */
-export function sha256Hex(input: string): string {
-  const bytes = encoder.encode(input);
-  const bitLen = bytes.length * 8;
-  const paddedLen = Math.ceil((bytes.length + 9) / 64) * 64;
-  const padded = new Uint8Array(paddedLen);
-  padded.set(bytes);
-  padded[bytes.length] = 0x80;
-  const view = new DataView(padded.buffer);
-  view.setUint32(paddedLen - 8, Math.floor(bitLen / 0x100000000), false);
-  view.setUint32(paddedLen - 4, bitLen >>> 0, false);
-
-  let h0 = 0x6a09e667;
-  let h1 = 0xbb67ae85;
-  let h2 = 0x3c6ef372;
-  let h3 = 0xa54ff53a;
-  let h4 = 0x510e527f;
-  let h5 = 0x9b05688c;
-  let h6 = 0x1f83d9ab;
-  let h7 = 0x5be0cd19;
-
-  const w = new Uint32Array(64);
-  for (let offset = 0; offset < paddedLen; offset += 64) {
-    for (let i = 0; i < 16; i++) w[i] = view.getUint32(offset + i * 4, false);
-    for (let i = 16; i < 64; i++) {
-      const s0 =
-        ((w[i - 15] >>> 7) | (w[i - 15] << 25)) ^
-        ((w[i - 15] >>> 18) | (w[i - 15] << 14)) ^
-        (w[i - 15] >>> 3);
-      const s1 =
-        ((w[i - 2] >>> 17) | (w[i - 2] << 15)) ^
-        ((w[i - 2] >>> 19) | (w[i - 2] << 13)) ^
-        (w[i - 2] >>> 10);
-      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
-    }
-
-    let a = h0;
-    let b = h1;
-    let c = h2;
-    let d = h3;
-    let e = h4;
-    let f = h5;
-    let g = h6;
-    let h = h7;
-
-    for (let i = 0; i < 64; i++) {
-      const S1 =
-        ((e >>> 6) | (e << 26)) ^
-        ((e >>> 11) | (e << 21)) ^
-        ((e >>> 25) | (e << 7));
-      const ch = (e & f) ^ (~e & g);
-      const temp1 = (h + S1 + ch + K[i] + w[i]) >>> 0;
-      const S0 =
-        ((a >>> 2) | (a << 30)) ^
-        ((a >>> 13) | (a << 19)) ^
-        ((a >>> 22) | (a << 10));
-      const maj = (a & b) ^ (a & c) ^ (b & c);
-      const temp2 = (S0 + maj) >>> 0;
-
-      h = g;
-      g = f;
-      f = e;
-      e = (d + temp1) >>> 0;
-      d = c;
-      c = b;
-      b = a;
-      a = (temp1 + temp2) >>> 0;
-    }
-
-    h0 = (h0 + a) >>> 0;
-    h1 = (h1 + b) >>> 0;
-    h2 = (h2 + c) >>> 0;
-    h3 = (h3 + d) >>> 0;
-    h4 = (h4 + e) >>> 0;
-    h5 = (h5 + f) >>> 0;
-    h6 = (h6 + g) >>> 0;
-    h7 = (h7 + h) >>> 0;
-  }
-
-  return [h0, h1, h2, h3, h4, h5, h6, h7]
-    .map((word) => word.toString(16).padStart(8, "0"))
-    .join("");
-}
-
 function normalizePermissions(permissions?: readonly InteractivePermission[]) {
   if (!permissions?.length) return "";
   return [...new Set(permissions)].sort().join(",");
 }
 
-/** Legacy FNV-1a hash from before SHA-256 trust migration. */
-function legacySourceHash(source: string) {
-  let hash = 2166136261;
-  for (let index = 0; index < source.length; index++)
-    hash = Math.imul(hash ^ source.charCodeAt(index), 16777619);
-  return (hash >>> 0).toString(36) + ":" + source.length.toString(36);
-}
-
-/** SHA-256 digest binding a note's source and its effective permissions. */
-export function sourceHash(
+const approvalText = (
   source: string,
   permissions?: readonly InteractivePermission[],
-) {
-  return sha256Hex(`v2\0${normalizePermissions(permissions)}\0${source}`);
-}
+) => `v2\0${normalizePermissions(permissions)}\0${source}`;
+
+const sha256 = async (text: string) =>
+  Array.from(
+    new Uint8Array(
+      await crypto.subtle.digest("SHA-256", encoder.encode(text)),
+    ),
+    (byte) => byte.toString(16).padStart(2, "0"),
+  ).join("");
+
+/** SHA-256 digest binding a note's source and its effective permissions. */
+export const sourceHash = (
+  source: string,
+  permissions?: readonly InteractivePermission[],
+) => sha256(approvalText(source, permissions));
 
 const [approved, setApproved] = createSignal<Record<string, string>>(
   readPreference<Record<string, string>>(key) ?? {},
 );
 
 /**
- * Every approval of this session, not only the latest per note. A `solid`
- * block keeps running its previous code while the user types new code (which
- * replaces the saved approval) until they run it.
+ * Every approval of this session, not only the latest per note, keyed by the
+ * approved text. A `solid` block keeps running its previous code while the
+ * user types new code (which replaces the saved approval) until they run it.
  */
 const [sessionApproved, setSessionApproved] = createSignal<ReadonlySet<string>>(
   new Set(),
 );
+
+/** Digests computed for saved approvals, by approved text. */
+const digests = new Map<string, string>();
+const pending = new Set<string>();
+const [digested, setDigested] = createSignal(0);
+
+async function digest(text: string) {
+  const known = digests.get(text);
+  if (known !== undefined) return known;
+  const hash = await sha256(text);
+  if (digests.size > limit) digests.clear();
+  digests.set(text, hash);
+  pending.delete(text);
+  setDigested((count) => count + 1);
+  return hash;
+}
+
+function digestOf(text: string) {
+  const known = digests.get(text);
+  if (known === undefined && !pending.has(text)) {
+    pending.add(text);
+    void digest(text);
+  }
+  return known;
+}
+
+const sessionKey = (noteId: string, text: string) => noteId + "\0" + text;
 
 export function isTrusted(
   noteId: string,
   source: string,
   permissions?: readonly InteractivePermission[],
 ) {
-  if (sessionApproved().has(noteId + "\0" + sourceHash(source, permissions)))
-    return true;
+  digested();
+  const text = approvalText(source, permissions);
+  if (sessionApproved().has(sessionKey(noteId, text))) return true;
   const saved = approved()[noteId];
-  if (!saved) return false;
-  if (saved === sourceHash(source, permissions)) return true;
-  // Keep previously approved read-only notes working across the hash upgrade.
-  if (!permissions?.length && saved === legacySourceHash(source)) return true;
-  return false;
+  return !!saved && saved === digestOf(text);
 }
+
+/**
+ * Whether an approval saved by an earlier session is still being checked
+ * against `source` (its digest is being computed). Until then `isTrusted` is
+ * false, so views should neither run the code nor ask for approval yet.
+ */
+export function trustPending(
+  noteId: string,
+  source: string,
+  permissions?: readonly InteractivePermission[],
+) {
+  digested();
+  const text = approvalText(source, permissions);
+  return (
+    !sessionApproved().has(sessionKey(noteId, text)) &&
+    noteId in approved() &&
+    digestOf(text) === undefined
+  );
+}
+
+/**
+ * Like `isTrusted`, for code that needs the answer for approvals saved by an
+ * earlier session at once: waits for the digest.
+ */
+export async function isTrustedNow(
+  noteId: string,
+  source: string,
+  permissions?: readonly InteractivePermission[],
+) {
+  const text = approvalText(source, permissions);
+  if (sessionApproved().has(sessionKey(noteId, text))) return true;
+  const saved = approved()[noteId];
+  return !!saved && saved === (await digest(text));
+}
+
+/** Whether an approval saved by an earlier session exists for `noteId`. */
+export const hasSavedApproval = (noteId: string) => noteId in approved();
+
+let saving: Promise<unknown> = Promise.resolve();
 
 export function trustSource(
   noteId: string,
   source: string,
   permissions?: readonly InteractivePermission[],
 ) {
-  const hash = sourceHash(source, permissions);
-  const session = noteId + "\0" + hash;
+  const text = approvalText(source, permissions);
+  const session = sessionKey(noteId, text);
   if (!sessionApproved().has(session))
     setSessionApproved((set) => new Set(set).add(session));
-  if (approved()[noteId] === hash) return;
-  const entries = Object.entries({ ...approved(), [noteId]: hash });
-  // Oldest approvals go first once there are many notes.
-  const next = Object.fromEntries(entries.slice(-limit));
-  setApproved(next);
-  writePreference(key, next);
+  // Saved in order, once the digest is ready.
+  saving = saving.then(async () => {
+    const hash = await sourceHash(source, permissions);
+    if (approved()[noteId] === hash) return;
+    const entries = Object.entries({ ...approved(), [noteId]: hash });
+    // Oldest approvals go first once there are many notes.
+    const next = Object.fromEntries(entries.slice(-limit));
+    setApproved(next);
+    writePreference(key, next);
+  });
+  return saving;
 }

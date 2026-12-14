@@ -1,27 +1,30 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { isTrusted, sha256Hex, sourceHash, trustSource } from "../src/renderer/trust";
+import { isTrusted, sourceHash, trustSource } from "../src/renderer/trust";
 
 describe("interactive trust", () => {
-  it("computes standard SHA-256 digests", () => {
-    for (const sample of ["", "hello", "export default () => <div />;\n".repeat(20)]) {
-      expect(sha256Hex(sample)).toBe(
-        createHash("sha256").update(sample).digest("hex"),
-      );
-    }
-  });
-
-  it("binds approval to both source and effective permissions", () => {
+  it("binds approval to both source and effective permissions", async () => {
     const id = "note-trust-test";
     const source = "export default () => <div>Hi</div>;";
-    trustSource(id, source, []);
+    await trustSource(id, source, []);
     expect(isTrusted(id, source, [])).toBe(true);
     expect(isTrusted(id, source, undefined)).toBe(true);
     expect(isTrusted(id, source, ["notes:write"])).toBe(false);
-    expect(sourceHash(source, [])).not.toBe(sourceHash(source, ["notes:write"]));
+    expect(await sourceHash(source, [])).not.toBe(
+      await sourceHash(source, ["notes:write"]),
+    );
 
-    trustSource(id, source, ["notes:write"]);
+    await trustSource(id, source, ["notes:write"]);
     expect(isTrusted(id, source, ["notes:write"])).toBe(true);
     expect(isTrusted(id, source + " ", ["notes:write"])).toBe(false);
+  });
+
+  it("hashes the versioned approval text with SHA-256", async () => {
+    const source = "export default () => <div />;\n";
+    expect(await sourceHash(source, ["notes:write"])).toBe(
+      createHash("sha256")
+        .update(`v2\0notes:write\0${source}`)
+        .digest("hex"),
+    );
   });
 });

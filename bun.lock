@@ -326,6 +326,10 @@
       "dependencies": {
         "@babel/core": "^8.1.5",
         "@babel/preset-typescript": "^8.1.5",
+        "@codemirror/commands": "6.11.2",
+        "@codemirror/lang-javascript": "6.2.5",
+        "@codemirror/language": "6.13.1",
+        "@codemirror/view": "6.44.3",
         "@excalidraw/element": "0.18.0",
         "@excalidraw/excalidraw": "0.18.0-79",
         "@itonox/core": "0.1.0",

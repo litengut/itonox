@@ -2,8 +2,6 @@ import type { Note } from "@itonox/notes";
 
 export type NoteChanges = { upserts: Note[]; removed: string[] };
 export type Preferences = Record<string, unknown>;
-/** A component as stored: its source and the raw text of `component.json`. */
-export type StoredComponent = { name: string; source: string; json: string };
 export type PropertyMigration = {
   config: PropertyConfig;
   notes: (Pick<Note, "id" | "kind" | "properties"> & { tags?: string[]; previousProperties?: Note["properties"] })[];

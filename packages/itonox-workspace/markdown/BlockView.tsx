@@ -32,7 +32,7 @@ import {
 } from "@itonox/interactive/renderer/runtime";
 import { resetBlockState } from "@itonox/interactive/renderer/state";
 import { approveBlock } from "@itonox/interactive/blocks/approvals";
-import { isTrusted } from "@itonox/interactive/renderer/trust";
+import { isTrusted, trustPending } from "@itonox/interactive/renderer/trust";
 import { Icon } from "@itonox/ui/Icon";
 import {
   Menu,
@@ -63,10 +63,11 @@ function BlockView(props: BlockViewProps) {
   const key = host.key;
   onCleanup(listenForBlockEdit(host.el, () => props.actions.edit(key)));
   const scope = blockScope(props.noteId, key);
-  const { pendingComponents, trusted, approve } = createRunTrust(
+  const { pendingComponents, trusted, checking, approve } = createRunTrust(
     host.runSource,
     () => isTrusted(scope, host.runSource()),
     () => approveBlock(props.noteId, key, untrack(host.runSource)),
+    () => trustPending(scope, host.runSource()),
   );
   const { building, compiled, compileError } = createBuild(() => ({
     scope,
@@ -199,7 +200,7 @@ function BlockView(props: BlockViewProps) {
         </div>
       </Show>
 
-      <Show when={host.runSource().trim() && !trusted()}>
+      <Show when={host.runSource().trim() && !trusted() && !checking()}>
         <div class="flex flex-col gap-2 rounded-md border border-border bg-surface-2 p-3 text-[13px]">
           <div class="flex items-center gap-2 font-semibold">
             <Icon icon={ShieldAlert} size={15} class="text-warning" />

@@ -17,7 +17,7 @@ For the JSX implementation, see the [SDK note finder](interactive-sdk.md). Follo
 | --- | --- |
 | Open menu or unsaved input | Solid signal for the current render |
 | Filter or zoom remembered on one device | `itonox.useLocalState` |
-| Board columns or saved presets | `itonox.useSyncedState` with JSON values |
+| Board columns or saved presets | `itonox.useSyncedState`, saved as a property of the note |
 | Status, priority or due date shared with the notebook | [Note properties](properties.md) |
 | Image or data file bundled with this view | `itonox.assets()` and `itonox.asset(name)` |
 

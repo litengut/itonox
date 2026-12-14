@@ -150,6 +150,9 @@ describe("property values", () => {
     expect(loadDefinitions([]).map((d: PropertyDefinition) => d.id)).toEqual([
       "tags",
       "path",
+      "summary",
+      "description",
+      "terms",
       "created",
       "modified",
       "opened",

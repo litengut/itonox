@@ -154,9 +154,6 @@ const libraryChannels = {
   "notes:load": "load",
   "notes:save": "save",
   "notes:save-changes": "saveChanges",
-  "components:load": "loadComponents",
-  "components:save": "saveComponent",
-  "components:remove": "removeComponent",
   "spaces:load": "loadSpaces",
   "spaces:save": "saveSpaces",
   "properties:migrate": "migrateProperties",
@@ -308,12 +305,26 @@ ipcMain.on("agent:stop", ({ sender }) => agentRuns.get(sender.id)?.abort());
 ipcMain.handle(
   "agent:index",
   async (
-    _,
+    { sender },
     notes: Parameters<ItonoxBridge["index"]>[0],
     vocabulary: Parameters<ItonoxBridge["index"]>[1],
+    model: Parameters<ItonoxBridge["index"]>[2],
   ) => {
-    const { indexNotes } = await import("@itonox/agent/claude");
-    return indexNotes(notes, Array.isArray(vocabulary) ? vocabulary : []);
+    const { indexNotes } = await import("@itonox/agent/indexing");
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    sender.once("destroyed", cancel);
+    try {
+      return await indexNotes(
+        sender,
+        notes,
+        Array.isArray(vocabulary) ? vocabulary : [],
+        model,
+        controller.signal,
+      );
+    } finally {
+      sender.removeListener("destroyed", cancel);
+    }
   },
 );
 

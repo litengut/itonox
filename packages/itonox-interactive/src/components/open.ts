@@ -1,8 +1,8 @@
 import { createSignal } from "solid-js";
 
 /**
- * Opens the component library dialog (mounted once by the app shell), on a
- * component when `name` is given.
+ * Opens the component library dialog (registered by the interactive
+ * extension), on a component when `name` is given.
  */
 const [libraryOpen, setLibraryOpen] = createSignal<{ name?: string } | null>(
   null,

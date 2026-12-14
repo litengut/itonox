@@ -42,7 +42,12 @@ export type ParsedAgentRequest = {
   provider: AgentProvider;
   threadId?: string;
   chatId: string;
+  /** Instructions of a one-off run with no tools or saved session (indexing). */
+  system?: string;
 };
+
+/** Chat ID of indexing runs; their progress is not sent to the sidebar. */
+export const indexChatId = "index";
 
 export type AgentResult = {
   text: string;
@@ -173,7 +178,8 @@ export function createAgentBridge(
     });
 
   const emit = (event: Omit<AgentEvent, "chatId">) => {
-    if (!sender.isDestroyed()) sender.send("agent:event", { chatId, ...event });
+    if (chatId !== indexChatId && !sender.isDestroyed())
+      sender.send("agent:event", { chatId, ...event });
   };
 
   const cleanup = (endReason: string) => {
@@ -241,7 +247,14 @@ export async function runAssistant(
   request: AgentRequest,
   signal: AbortSignal,
 ): Promise<AgentResult> {
-  const parsed = parseAgentRequest(request);
+  return runParsed(sender, parseAgentRequest(request), signal);
+}
+
+export async function runParsed(
+  sender: WebContents,
+  parsed: ParsedAgentRequest,
+  signal: AbortSignal,
+): Promise<AgentResult> {
   if (parsed.provider === "antigravity") {
     const { runAntigravityAssistant } = await import("./antigravity");
     return runAntigravityAssistant(sender, parsed, signal);

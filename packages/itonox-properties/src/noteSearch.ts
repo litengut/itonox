@@ -1,5 +1,5 @@
 import type { ExcalidrawElement } from "@excalidraw/element/types";
-import { elementSearchText, noteSource, noteFingerprint, tagSearchName, type Note } from "@itonox/notes";
+import { elementSearchText, needsIndex, noteSource, tagSearchName, type Note } from "@itonox/notes";
 import { indexSearchText, scoreSearchTerm, searchTerms } from "@itonox/properties/fuzzySearch";
 
 import { propertyDefinitions, readTags } from "@itonox/properties/model";
@@ -13,15 +13,16 @@ import type { PropertyDefinition } from "@itonox/properties/types";
 
 function indexNote(note: Note) {
   const body = noteSource(note);
-  const ai = note.ai;
   return {
     title: indexSearchText(note.title),
     body: indexSearchText(body),
     tags: indexSearchText(readTags(note).join("\n")),
     ai: indexSearchText(
-      ai && ai.fingerprint === noteFingerprint(note.title, body)
-        ? [ai.description, ai.terms, ai.summary].filter(Boolean).join("\n")
-        : "",
+      needsIndex(note)
+        ? ""
+        : [note.properties?.description, note.properties?.terms, note.properties?.summary]
+            .filter(Boolean)
+            .join("\n"),
     ),
   };
 }

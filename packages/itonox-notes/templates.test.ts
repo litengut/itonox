@@ -9,8 +9,7 @@ const template: Note = withTags(
     markdown:
       '# {{title}}\n\nCreated {{created}}\n\n```solid id="agenda"\n<Agenda items={3} />\n```\n',
     blocks: { agenda: { done: [1, 2] } },
-    ai: { fingerprint: "x", terms: "meeting" },
-    properties: { "p-rating": 3 },
+    properties: { "p-rating": 3, summary: "Weekly sync", "ai-fingerprint": "x" },
   },
   ["Template", "work"],
 );
@@ -39,7 +38,7 @@ describe("templates", () => {
     expect(created.properties?.["p-rating"]).toBe(3);
     expect(created.properties).not.toBe(template.properties);
     expect(created.blocks).toBeUndefined();
-    expect(created.ai).toBeUndefined();
+    expect(created.properties).toEqual({ "p-rating": 3, tags: ["work"] });
     expect(created.updated).toBeGreaterThanOrEqual(template.updated);
   });
 

@@ -1,6 +1,6 @@
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import { expect, test } from "vitest";
-import { indexInput, type Note } from "@itonox/notes";
+import { type Note } from "@itonox/notes";
 import { searchNotes } from "@itonox/properties/noteSearch";
 
 function note(id: string, fields: Partial<Note> = {}): Note {
@@ -63,14 +63,11 @@ test("keeps explicit filters exact and only searches current AI metadata", () =>
     markdown: "Workshop",
     properties: { tags: ["work/launch"] },
   });
-  const indexed = {
-    ...original,
-    ai: {
-      fingerprint: indexInput(original).fingerprint,
-      terms: "onboarding",
-      summary: "Training materials",
-    },
-  };
+  const indexed = withAIIndex(
+    original,
+    { terms: "onboarding", summary: "Training materials", description: "" },
+    [],
+  );
   expect(
     searchNotes([indexed], "onboadring #launch created:2026-12-05"),
   ).toHaveLength(1);
@@ -84,29 +81,17 @@ test("keeps explicit filters exact and only searches current AI metadata", () =>
   ).toHaveLength(0);
 });
 
-import { mergeAITags, needsIndex, newNote } from "@itonox/notes";
-
-test("AI tags merge without re-adding removed suggestions", () => {
-  const note = {
-    ...newNote("markdown", "Plan"),
-    markdown: "roadmap",
-    properties: { tags: ["work"] },
-    ai: { fingerprint: "x", terms: "", tags: ["planning"] },
-  };
-  expect(
-    mergeAITags(note, ["Planning", "Roadmap", "work"]),
-  ).toEqual(["work", "roadmap"]);
-});
+import { needsIndex, newNote, withAIIndex } from "@itonox/notes";
 
 test("AI descriptions are searchable and stale notes need indexing", () => {
   const base = newNote("canvas", "Sketch");
-  const ai = { terms: "", description: "Kubernetes cluster topology" };
-  const fresh = {
-    ...base,
-    ai: { ...ai, fingerprint: indexInput(base).fingerprint },
-  };
+  const fresh = withAIIndex(
+    base,
+    { terms: "", summary: "", description: "Kubernetes cluster topology" },
+    [],
+  );
   expect(needsIndex(fresh)).toBe(false);
   expect(searchNotes([fresh], "kubernetes")).toHaveLength(1);
-  expect(needsIndex({ ...base, ai: { ...ai, fingerprint: "old" } })).toBe(true);
+  expect(needsIndex({ ...fresh, title: "Renamed" })).toBe(true);
   expect(needsIndex(newNote("canvas", "Empty"))).toBe(false);
 });

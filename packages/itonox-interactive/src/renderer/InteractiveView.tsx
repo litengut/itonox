@@ -20,7 +20,7 @@ import { createAppNoteProperties } from "../properties";
 import { SandboxFrame } from "./SandboxFrame";
 import { NoteProperties } from "@itonox/properties/NoteProperties";
 import { clearRuntimeError, readDiagnostics } from "./runtime";
-import { isTrusted, trustSource } from "./trust";
+import { isTrusted, trustPending, trustSource } from "./trust";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
 import { NoteTags } from "@itonox/properties/ui/NoteTags";
@@ -64,10 +64,11 @@ function InteractivePane(props: { id: string }) {
   const properties = createAppNoteProperties(app, id);
   const source = createMemo(() => note()?.interactive?.source ?? "");
   const permissions = createMemo(() => note()?.interactive?.meta.permissions);
-  const { pendingComponents, trusted, approve } = createRunTrust(
+  const { pendingComponents, trusted, checking, approve } = createRunTrust(
     source,
     () => isTrusted(id, source(), permissions()),
     () => trustSource(id, source(), permissions()),
+    () => trustPending(id, source(), permissions()),
   );
   const writes = () => !!permissions()?.includes("notes:write");
   const [mode, setMode] = createSignal<"run" | "source">("run");
@@ -160,7 +161,7 @@ function InteractivePane(props: { id: string }) {
         data-interactive-root={id}
         hidden={mode() === "source"}
       >
-        <Show when={!trusted()}>
+        <Show when={!trusted() && !checking()}>
           <div class="interactive-review">
             <div class="flex items-center gap-2 text-[15px] font-semibold">
               <Icon icon={ShieldAlert} size={17} class="text-warning" />

@@ -1,5 +1,5 @@
 import { hasTag, readTags, withTags } from "@itonox/properties/model";
-import { newNote, untitledTitles, type Note } from "./notes";
+import { aiPropertyKeys, newNote, untitledTitles, type Note } from "./notes";
 
 /**
  * Templates are ordinary notes tagged `template`. Creating a note from one
@@ -30,12 +30,12 @@ export function noteFromTemplate(
   const tags = readTags(template).filter(
     (tag) => tag.toLowerCase() !== templateTag,
   );
-  // The template's property values are the new note's defaults.
+  // The template's property values are the new note's defaults, minus its AI index.
+  const properties = structuredClone(template.properties);
+  for (const key of aiPropertyKeys) delete properties?.[key];
   const note: Note = {
     ...created,
-    ...(template.properties && {
-      properties: structuredClone(template.properties),
-    }),
+    ...(properties && { properties }),
     markdown: template.markdown,
     elements: structuredClone(template.elements) as Note["elements"],
     files: structuredClone(template.files),

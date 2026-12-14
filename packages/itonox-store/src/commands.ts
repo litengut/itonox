@@ -11,7 +11,6 @@ import {
   Camera,
   Code,
   Command as CommandIcon,
-  Component,
   Copy,
   FileText,
   FlaskConical,
@@ -53,7 +52,6 @@ import {
 import { commandFactories } from "@itonox/core/extensions";
 import { insertInteractiveEmbed } from "@itonox/interactive/renderer/embed";
 import { isTemplate, setTemplate } from "@itonox/notes";
-import { openComponentLibrary } from "@itonox/interactive/components/open";
 import { tagIcons } from "@itonox/properties/sidebarModel";
 import { getEffectiveKeys, keyComboToLabel } from "@itonox/core/keybindings";
 import type { SpaceIcon } from "@itonox/core/spaces";
@@ -302,13 +300,6 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
           icon: Copy,
           run: () => app.createFromTemplate(item.id),
         })),
-    },
-    {
-      id: "component-library",
-      group: "Workspace",
-      label: "Component library",
-      icon: Component,
-      run: () => openComponentLibrary(),
     },
     {
       id: "import-file",

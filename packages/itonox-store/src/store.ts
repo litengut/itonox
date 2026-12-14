@@ -44,7 +44,7 @@ import { createEffect, createMemo, createSignal, onSettled } from "solid-js";
 import type { Accessor } from "solid-js";
 import type { ToolCall } from "@itonox/agent/tools";
 import { appBranch } from "@itonox/core/branch";
-import { removeLegacyOneNoteTags } from "@itonox/properties/legacy";
+import { aiToProperties, removeLegacyOneNoteTags } from "@itonox/properties/legacy";
 import {
   activityTab,
   activityTabId,
@@ -53,6 +53,7 @@ import {
   isUntitled,
   libraryChatId,
   mergeAITags,
+  withAIIndex,
   needsIndex,
   newNote,
   noteDateKey,
@@ -79,12 +80,12 @@ import {
   recordOpened,
   today,
 } from "@itonox/properties/timeTags";
-import { promptModels } from "@itonox/agent/models";
+import { indexingModelLabel, promptModels } from "@itonox/agent/models";
 import { loadModel } from "@itonox/agent/ui/modelSettings";
 import { pausePreviews } from "@itonox/canvas/previewCache";
 import { trustSource } from "@itonox/interactive/renderer/trust";
 import { copyApprovals } from "@itonox/interactive/blocks/approvals";
-import { reloadComponents } from "@itonox/interactive/components/library";
+import { migrateSyncedState } from "@itonox/interactive/syncedState";
 import { createToolHandler } from "@itonox/agent/ui/agentTools";
 import { buildCommands } from "./commands";
 import {
@@ -1031,7 +1032,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     }
     const migration: PropertyMigration["notes"] = [];
     const next = items.map((note) => {
-      let converted = removeLegacyOneNoteTags(note);
+      let converted = aiToProperties(removeLegacyOneNoteTags(note));
       if (upgradeCatalog || converted.tags) {
         adapter ??= legacyAdapter(definitionsNow, categories);
         converted = adapter.importTags(converted, upgradeCatalog);
@@ -1057,6 +1058,15 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     publishDefinitions(definitionsNow);
     setHiddenOverviewTagsSignal(hiddenOverviewTagsNow);
     return next;
+  }
+
+  /** Once: state that interactive notes and blocks saved before it became properties. */
+  function moveSyncedStateToProperties() {
+    const moved = migrateSyncedState(notesNow, definitionsNow);
+    if (!moved) return;
+    if (moved.definitions.length !== definitionsNow.length)
+      saveDefinitions(moved.definitions);
+    commit(moved.notes);
   }
 
   function saveDefinitions(next: PropertyDefinition[]) {
@@ -1271,7 +1281,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     const template = notesNow.find((item) => item.id === templateId);
     if (!template) return;
     const created = noteFromTemplate(template);
-    copyApprovals(template, created);
+    void copyApprovals(template, created);
     commit([created, ...notesNow]);
     open(created.id);
   }
@@ -1929,9 +1939,11 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     );
     const vocabulary = [...new Set(notesNow.flatMap(readTags))];
     const started = Date.now();
+    const chosen = loadModel();
+    const modelLabel = indexingModelLabel(chosen);
     const logged: IndexLogEntry["notes"] = [];
     try {
-      const generated = await itonox.index(input, vocabulary);
+      const generated = await itonox.index(input, vocabulary, chosen);
       let tagged = 0;
       commit(
         notesNow.map((item) => {
@@ -1967,25 +1979,15 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
             description: result.description.trim(),
             added: tags.filter((tag) => !current.includes(tag)),
           });
-          return {
-            ...withTags(renamed, tags),
-            ai: {
-              // Title is hashed into the fingerprint; use the renamed note so it isn't re-indexed.
-              fingerprint: indexInput(renamed).fingerprint,
-              terms: result.terms,
-              summary: result.summary.trim(),
-              description: result.description.trim(),
-              tags: [...new Set([...(item.ai?.tags ?? []), ...suggested])],
-              indexedAt: Date.now(),
-            },
-          };
+          // Title is hashed into the fingerprint; index the renamed note so it isn't re-indexed.
+          return withAIIndex(withTags(renamed, tags), result, suggested);
         }),
       );
       indexBackoff = 0;
       logIndex({
         at: started,
         auto,
-        model: "Haiku 5.5",
+        model: modelLabel,
         durationMs: Date.now() - started,
         notes: logged,
       });
@@ -2000,7 +2002,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
       logIndex({
         at: started,
         auto,
-        model: "Haiku 5.5",
+        model: modelLabel,
         durationMs: Date.now() - started,
         error: readableError(error),
         notes: input.map(({ id, title }) => ({ id, title, added: [] })),
@@ -2114,7 +2116,6 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
         setSpacesSignal(nextSpaces);
       }
       setNotesNow(await loadProperties(reloadedNotes, reloadedProperties));
-      void reloadComponents();
       setSaveStatus("Saved locally");
     } catch (error) {
       setReady(false);
@@ -2483,6 +2484,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
           void persistSpaces();
         }
         setReady(true);
+        moveSyncedStateToProperties();
         restoreSession();
       })
       .catch((error) => setMessage(`Could not open notes. ${error}`));

@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Note } from "@itonox/notes";
 import { solidFence } from "../src/blocks/fence";
 import {
-  componentJson,
+  componentFromNote,
   componentNameProblem,
   findComponentUsages,
   missingComponent,
-  parseComponentJson,
   referencedComponents,
   usesComponent,
   type ComponentFile,
@@ -17,6 +17,7 @@ import {
 } from "../src/renderer/runtime";
 
 const component = (name: string, source: string): ComponentFile => ({
+  id: name,
   name,
   source,
   meta: {},
@@ -33,26 +34,37 @@ describe("component model", () => {
     expect(componentNameProblem("Show")).toMatch(/built-in/);
   });
 
-  it("round-trips component.json and drops invalid props", () => {
-    const file: ComponentFile = {
+  it("reads a component from a marked interactive note", () => {
+    const note = (title: string, meta: object): Note => ({
+      id: "n",
+      title,
+      kind: "interactive",
+      updated: 42,
+      markdown: "",
+      elements: [],
+      files: {},
+      interactive: { source: "export default () => null;", meta },
+    });
+    expect(
+      componentFromNote(
+        note("Meter", {
+          description: "A meter",
+          component: { props: [{ name: "value", type: "number" }] },
+        }),
+      ),
+    ).toEqual({
+      id: "n",
       name: "Meter",
-      source: "",
+      source: "export default () => null;",
       updated: 42,
       meta: {
         description: "A meter",
-        props: [{ name: "value", type: "number", default: "0" }],
+        props: [{ name: "value", type: "number" }],
       },
-    };
-    expect(parseComponentJson(componentJson(file))).toEqual({
-      meta: file.meta,
-      updated: 42,
     });
-    expect(
-      parseComponentJson(
-        '{"props":[{"name":"ok"},{"name":"1bad"},null,{"type":"x"}]}',
-      ),
-    ).toEqual({ meta: { props: [{ name: "ok" }] }, updated: 0 });
-    expect(parseComponentJson("not json")).toEqual({ meta: {}, updated: 0 });
+    expect(componentFromNote(note("Meter", {}))).toBeNull();
+    expect(componentFromNote(note("not a name", { component: {} }))).toBeNull();
+    expect(componentFromNote(note("Show", { component: {} }))).toBeNull();
   });
 
   it("finds the components a source uses, with theirs first, despite cycles", () => {
@@ -99,7 +111,7 @@ describe("component model", () => {
   });
 
   it("finds usages in blocks, interactive notes and other components", () => {
-    const notes = [
+    const notes: Parameters<typeof findComponentUsages>[1][number][] = [
       {
         id: "n1",
         title: "Budget",
@@ -118,11 +130,30 @@ describe("component model", () => {
       },
       { id: "n3", title: "Other", kind: "markdown", markdown: "<MeterBig />" },
     ];
-    const components = [component("Gauge", "export default () => <Meter />;")];
-    expect(findComponentUsages("Meter", notes, components)).toEqual([
+    notes.push({
+      id: "n4",
+      title: "Gauge",
+      kind: "interactive",
+      markdown: "",
+      interactive: {
+        source: "export default () => <Meter />;",
+        meta: { component: {} },
+      },
+    });
+    notes.push({
+      id: "n5",
+      title: "Meter",
+      kind: "interactive",
+      markdown: "",
+      interactive: {
+        source: "export default () => <Meter />;",
+        meta: { component: {} },
+      },
+    });
+    expect(findComponentUsages("Meter", notes)).toEqual([
       { noteId: "n1", title: "Budget", kind: "block", block: "m" },
       { noteId: "n2", title: "Dashboard", kind: "interactive" },
-      { noteId: "Gauge", title: "Gauge", kind: "component" },
+      { noteId: "n4", title: "Gauge", kind: "component" },
     ]);
     expect(usesComponent("<MeterBig />", "Meter")).toBe(false);
   });

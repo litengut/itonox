@@ -154,7 +154,9 @@ export async function runAntigravityAssistant(
     .catch(antigravityModels[0])
     .parse(parsed.model);
   const bridge = createAgentBridge(sender, parsed.chatId, signal);
-  const mcpServer = await startItonoxMcpServer(bridge.call);
+  const mcpServer = parsed.system
+    ? undefined
+    : await startItonoxMcpServer(bridge.call);
 
   const agyBin = resolveBinary("agy");
   let child: ChildProcessWithoutNullStreams | null = null;
@@ -435,10 +437,12 @@ export async function runAntigravityAssistant(
       spawnError,
     ]);
 
-    const mcpServers = [
-      { type: "http", name: localMcpServerName, url: mcpServer.url, headers: [] },
-      { type: "http", name: hostedMcpServerName, url: hostedMcpUrl, headers: [] },
-    ];
+    const mcpServers = mcpServer
+      ? [
+          { type: "http", name: localMcpServerName, url: mcpServer.url, headers: [] },
+          { type: "http", name: hostedMcpServerName, url: hostedMcpUrl, headers: [] },
+        ]
+      : [];
     const cwd = app.getPath("userData");
     const resumeId = resumeSessionId(parsed, sessionPrefix);
 
@@ -465,7 +469,7 @@ export async function runAntigravityAssistant(
         mcpServers,
         _meta: {
           antigravity: {
-            systemPrompt: { append: agentInstructions },
+            systemPrompt: { append: parsed.system ?? agentInstructions },
           },
         },
       });
@@ -555,7 +559,7 @@ export async function runAntigravityAssistant(
     if (child && !child.killed) {
       child.kill("SIGTERM");
     }
-    await mcpServer.close();
+    await mcpServer?.close();
     bridge.cleanup("Antigravity turn ended.");
   }
 }

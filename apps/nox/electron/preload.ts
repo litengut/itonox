@@ -25,11 +25,6 @@ const bridge: ItonoxBridge = {
   libraryFolder: () => ipcRenderer.invoke("library:location"),
   chooseLibraryFolder: () => ipcRenderer.invoke("library:choose"),
   revealLibraryFolder: () => ipcRenderer.invoke("library:reveal"),
-  components: {
-    load: () => ipcRenderer.invoke("components:load"),
-    save: (component) => ipcRenderer.invoke("components:save", component),
-    remove: (name) => ipcRenderer.invoke("components:remove", name),
-  },
   interactive: {
     compile: (request) => ipcRenderer.invoke("interactive:compile", request),
     writeAsset: (noteId, name, data) =>
@@ -47,8 +42,8 @@ const bridge: ItonoxBridge = {
   },
   stopAgent: () => ipcRenderer.send("agent:stop"),
   agent: (request) => ipcRenderer.invoke("agent:run", request),
-  index: (notes, vocabulary) =>
-    ipcRenderer.invoke("agent:index", notes, vocabulary),
+  index: (notes, vocabulary, model) =>
+    ipcRenderer.invoke("agent:index", notes, vocabulary, model),
   onAgentEvent: (listener) => subscribe("agent:event", listener),
   onTool: (listener) => subscribe("agent:tool", listener),
   reply: (reply) => ipcRenderer.send("agent:reply", reply),

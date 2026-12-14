@@ -335,39 +335,65 @@ describe("createLibrary interactive note folder storage", () => {
   });
 });
 
-describe("component library storage", () => {
-  const meter = {
-    name: "Meter",
-    source: "export default (props) => <progress value={props.value} />;\n",
-    json: '{\n  "name": "Meter",\n  "updated": 1\n}\n',
-  };
-
-  it("stores components as notes/components/<Name>/ files, apart from notes", async () => {
+describe("component migration", () => {
+  it("moves notes/components/<Name>/ folders into component notes once", async () => {
     const userData = await makeTempDir();
     const library = createLibrary(userData);
     await library.save([makeNote("one")]);
-    await library.saveComponent(meter);
     const dir = path.join(userData, "library", "notes", "components", "Meter");
-    expect(await fs.readFile(path.join(dir, "index.jsx"), "utf8")).toBe(
-      meter.source,
+    await fs.mkdir(dir, { recursive: true });
+    const source = "export default (props) => <progress value={props.value} />;\n";
+    await fs.writeFile(path.join(dir, "index.jsx"), source);
+    await fs.writeFile(
+      path.join(dir, "component.json"),
+      JSON.stringify({
+        name: "Meter",
+        description: "A meter",
+        props: [{ name: "value", type: "number" }, { name: "1bad" }],
+        updated: 7,
+      }),
     );
-    expect(await fs.readFile(path.join(dir, "component.json"), "utf8")).toBe(
-      meter.json,
-    );
-    expect(await library.loadComponents()).toEqual([meter]);
-    // The components folder is not a note.
-    expect((await library.load()).map((note) => note.id)).toEqual(["one"]);
 
-    await library.removeComponent("Meter");
-    expect(await library.loadComponents()).toEqual([]);
+    const loaded = await library.load();
+    const meter = loaded.find((note) => note.id === "component-Meter")!;
+    expect(meter).toMatchObject({ title: "Meter", kind: "interactive", updated: 7 });
+    expect(meter.interactive).toEqual({
+      source,
+      meta: {
+        description: "A meter",
+        component: { props: [{ name: "value", type: "number" }] },
+      },
+    });
+    await expect(fs.stat(dir)).rejects.toThrow();
+
+    // The migrated note is stored like any interactive note and loads again.
+    const again = await library.load();
+    expect(again.map((note) => note.id).sort()).toEqual(["component-Meter", "one"]);
+    expect(again.find((note) => note.id === "component-Meter")!.interactive).toEqual(
+      meter.interactive,
+    );
   });
 
-  it("rejects names that aren't component names", async () => {
+  it("leaves an existing note alone when its legacy folder is still around", async () => {
+    const userData = await makeTempDir();
+    const library = createLibrary(userData);
+    await library.save([
+      {
+        ...makeNote("component-Meter"),
+        kind: "interactive",
+        interactive: { source: "// mine\n", meta: { component: {} } },
+      },
+    ]);
+    const dir = path.join(userData, "library", "notes", "components", "Meter");
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(dir, "index.jsx"), "// old\n");
+    const [note] = await library.load();
+    expect(note.interactive?.source).toBe("// mine\n");
+    await expect(fs.stat(dir)).rejects.toThrow();
+  });
+
+  it("rejects a note named like the components folder", async () => {
     const library = createLibrary(await makeTempDir());
-    for (const name of ["../x", "meter", "Me/ter", ""])
-      await expect(library.saveComponent({ ...meter, name })).rejects.toThrow(
-        "Invalid component name.",
-      );
     await expect(
       library.saveChanges({
         upserts: [{ ...makeNote("components"), kind: "interactive" }],

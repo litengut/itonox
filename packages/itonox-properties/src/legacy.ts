@@ -1,4 +1,4 @@
-import type { Note } from "@itonox/notes";
+import { aiFingerprintKey, aiSuggestedKey, type Note } from "@itonox/notes";
 import {
   defaultTagColor,
   loadTagColor,
@@ -58,7 +58,36 @@ export function categoriesToTagOptions(
   });
 }
 
-export type LegacyNote = Note & { tags?: string[] };
+/** The AI index as notes stored it before it became properties. */
+type LegacyAI = {
+  fingerprint: string;
+  terms?: string;
+  summary?: string;
+  description?: string;
+  tags?: string[];
+};
+export type LegacyNote = Note & { tags?: string[]; ai?: LegacyAI };
+
+/**
+ * The one-time move of a note's `ai` blob onto properties (summary, description,
+ * terms and the hidden index keys). Notes whose index predates descriptions
+ * stay unindexed, so they are indexed again.
+ */
+export function aiToProperties(note: LegacyNote): LegacyNote {
+  if (!note.ai) return note;
+  const { ai, ...rest } = note;
+  const values: Record<string, string | string[]> = {
+    summary: ai.summary ?? "",
+    description: ai.description ?? "",
+    terms: ai.terms ?? "",
+  };
+  const properties = { ...rest.properties };
+  for (const [key, value] of Object.entries(values))
+    if (value && properties[key] === undefined) properties[key] = value;
+  if (ai.description !== undefined) properties[aiFingerprintKey] = ai.fingerprint;
+  if (ai.tags?.length) properties[aiSuggestedKey] = ai.tags;
+  return { ...rest, properties };
+}
 
 // Old sync wrote a root marker and a slug per level. Require the marker so
 // ordinary user tags matching a section survive subsequent library loads.

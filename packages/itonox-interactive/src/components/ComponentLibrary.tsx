@@ -21,22 +21,14 @@ import {
   Show,
 } from "solid-js";
 import { useApp } from "@itonox/core/context";
-import {
-  componentList,
-  componentsByName,
-  removeComponent,
-  saveComponent,
-} from "@itonox/interactive/components/library";
+import { componentList, saveComponent } from "./library";
 import {
   componentNameProblem,
   componentStarter,
   findComponentUsages,
   type ComponentProp,
-} from "@itonox/interactive/components/model";
-import {
-  closeComponentLibrary,
-  componentLibraryRequest,
-} from "@itonox/interactive/components/open";
+} from "./model";
+import { closeComponentLibrary, componentLibraryRequest } from "./open";
 import { Button, buttonClass } from "@itonox/ui/Button";
 import {
   Dialog,
@@ -147,13 +139,12 @@ export function ComponentLibraryDialog() {
   const [props, setProps] = createSignal<ComponentProp[]>([]);
   const [source, setSource] = createSignal("");
   const [error, setError] = createSignal("");
-  const [saving, setSaving] = createSignal(false);
 
-  const load = (componentName: string | null) => {
-    const component = componentName
-      ? componentsByName().get(componentName)
+  const load = (id: string | null) => {
+    const component = id
+      ? componentList().find((item) => item.id === id)
       : undefined;
-    setSelected(component?.name ?? null);
+    setSelected(component?.id ?? null);
     setName(component?.name ?? "");
     setDescription(component?.meta.description ?? "");
     setProps(component?.meta.props ?? []);
@@ -163,23 +154,25 @@ export function ComponentLibraryDialog() {
 
   createEffect(componentLibraryRequest, (request) => {
     if (!request) return;
-    load(request.name ?? componentList()[0]?.name ?? null);
+    load(
+      (request.name
+        ? componentList().find((item) => item.name === request.name)
+        : componentList()[0]
+      )?.id ?? null,
+    );
   });
 
   const usages = createMemo(() => {
-    const current = selected();
-    return current
-      ? findComponentUsages(current, app.notes(), componentList())
-      : [];
+    const current = componentList().find((item) => item.id === selected());
+    return current ? findComponentUsages(current.name, app.notes()) : [];
   });
   const nameProblem = () => (name() ? componentNameProblem(name()) : null);
 
-  async function save() {
-    if (saving()) return;
-    setSaving(true);
+  function save() {
     setError("");
     try {
-      const saved = await saveComponent(
+      const saved = saveComponent(
+        app,
         {
           name: name().trim(),
           source: source(),
@@ -201,15 +194,13 @@ export function ComponentLibraryDialog() {
         },
         selected() ?? undefined,
       );
-      setSelected(saved.name);
+      setSelected(saved.id);
     } catch (caught) {
       setError(readableError(caught));
-    } finally {
-      setSaving(false);
     }
   }
 
-  async function remove() {
+  function remove() {
     const current = selected();
     if (!current) return;
     const count = usages().length;
@@ -222,12 +213,9 @@ export function ComponentLibraryDialog() {
       )
     )
       return;
-    try {
-      await removeComponent(current);
-      load(componentList()[0]?.name ?? null);
-    } catch (caught) {
-      setError(readableError(caught));
-    }
+    // The app asks to delete the note; the library then shows another.
+    app.deleteNote(current);
+    load(componentList().find((item) => item.id !== current)?.id ?? null);
   }
 
   return (
@@ -256,9 +244,9 @@ export function ComponentLibraryDialog() {
                   type="button"
                   class={[
                     "flex flex-none items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] hover:bg-hover",
-                    { "bg-active font-medium": selected() === component.name },
+                    { "bg-active font-medium": selected() === component.id },
                   ]}
-                  onClick={() => load(component.name)}
+                  onClick={() => load(component.id)}
                 >
                   <Icon
                     icon={Component}
@@ -286,7 +274,7 @@ export function ComponentLibraryDialog() {
             class="flex min-w-0 flex-1 flex-col gap-3"
             onSubmit={(event) => {
               event.preventDefault();
-              void save();
+              save();
             }}
           >
             <div class="flex flex-col gap-3 sm:flex-row">
@@ -344,7 +332,7 @@ export function ComponentLibraryDialog() {
             </div>
 
             <div class="flex flex-col gap-1.5">
-              <span class={fieldLabel}>Source (index.jsx)</span>
+              <span class={fieldLabel}>Source</span>
               <SourceEditor value={source()} onChange={setSource} />
             </div>
 
@@ -395,7 +383,7 @@ export function ComponentLibraryDialog() {
                 <Button
                   type="button"
                   variant="secondary"
-                  onClick={() => void remove()}
+                  onClick={remove}
                 >
                   <Icon icon={Trash2} size={14} /> Delete
                 </Button>
@@ -405,7 +393,7 @@ export function ComponentLibraryDialog() {
               <Button
                 type="submit"
                 variant="primary"
-                disabled={saving() || !name() || !!nameProblem()}
+                disabled={!name() || !!nameProblem()}
               >
                 {selected() ? "Save" : "Create"}
               </Button>

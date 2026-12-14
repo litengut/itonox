@@ -1,12 +1,12 @@
 # Component library
 
-Use a library component when several notes need the same control or visualization. Editing its implementation updates every reference. A [template](templates.md) instead copies a starting layout into a new note. You can use both together.
+A library component is an interactive note marked as a component: its title is the component name and its source is the component. Use one when several notes need the same control or visualization. Editing its implementation updates every reference. A [template](templates.md) instead copies a starting layout into a new note. You can use both together.
 
 ## Make a progress bar
 
 1. Open the command palette and select **Component library → New component**. Enter `ProgressBar` and a short description.
 2. Select **Add prop**. Set its name to `value`, type to `number` and default expression to `0`.
-3. Paste this into **Source (index.jsx)** and select **Create**.
+3. Paste this into **Source** and select **Create**.
 
 ```jsx
 export default function ProgressBar(props) {
@@ -39,6 +39,8 @@ Live mode treats an inline item as a unit for selection and deletion. Copying an
 
 Names start with an uppercase letter, contain only letters and digits, and have a maximum length of 64. Use a unique name and avoid built-ins like `Kit`, `Show` or `Icon`. Components can use other library components.
 
-Open **Component library**, select the item, inspect **Used in**, then **Save** an edit. Renaming moves the component folder and leaves old references in place. Update those references explicitly. Deleting a component can also break its uses. Follow **Open component** from a block error to fix the shared source.
+Open **Component library**, select the item, inspect **Used in**, then **Save** an edit. Renaming changes the note's title and leaves old references in place. Update those references explicitly. Deleting a component can also break its uses. Follow **Open component** from a block error to fix the shared source.
 
-Nox stores the source in `notes/components/<Name>/index.jsx` and metadata in `component.json`. Git sync carries these files with the library. A Markdown export alone contains the reference, so another library needs the component definition too.
+A component is an ordinary interactive note, so it also appears in the sidebar and search, opens like any note, syncs with Git like any note, and is deleted like one. Its `node.json` holds `meta.component` (the marker, with the props) and `meta.description`. A Markdown export alone contains the reference, so another library needs the component note too.
+
+Earlier versions stored components in `notes/components/<Name>/index.jsx` and `component.json`. Nox moves those folders into notes (IDs `component-<Name>`) the first time it loads the library. Approvals saved by versions that predate SHA-256 hashes are not honored, so such code asks for approval once more.

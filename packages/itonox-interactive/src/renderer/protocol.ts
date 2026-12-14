@@ -10,8 +10,6 @@ export type SandboxSnapshot = {
   tags: TagSummary[];
   appearance: Appearance;
   localState?: Record<string, unknown>;
-  /** Synced state of the rendered scope (a block's, or the note's state.json). */
-  syncedState?: Record<string, unknown>;
 };
 
 export type NodeAction =
@@ -25,7 +23,6 @@ export type NodeAction =
       markdown?: string;
     }
   | { type: "open"; id: string }
-  | { type: "state"; key: string; json: string }
   | { type: "local"; key: string; json: string }
   /** `setProperty(name, value)` from the code. */
   | { type: "property"; revision: number; id: string; json: string };

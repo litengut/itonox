@@ -10,6 +10,7 @@
     "./models": "./src/models.ts",
     "./runner": "./src/runner.ts",
     "./mcpServer": "./src/mcpServer.ts",
+    "./indexing": "./src/indexing.ts",
     "./claude": "./src/claude.ts",
     "./codex": "./src/codex.ts",
     "./antigravity": "./src/antigravity.ts",

@@ -16,9 +16,8 @@ import type { indexInput, Note } from "@itonox/notes";
 import type {
   NoteChanges,
   Preferences,
-  StoredComponent,
 } from "@itonox/library/types";
-export type { NoteChanges, Preferences, StoredComponent };
+export type { NoteChanges, Preferences };
 import type { PropertyConfig, PropertyMigration } from "@itonox/library/types";
 import type { RendererLogEntry } from "@itonox/core/logFormat";
 
@@ -60,13 +59,6 @@ export interface ExtensionBridge {
   ) => () => void;
 }
 
-/** The component library's files (`notes/components/<Name>/`). */
-export interface ComponentsBridge {
-  load: () => Promise<StoredComponent[]>;
-  save: (component: StoredComponent) => Promise<void>;
-  remove: (name: string) => Promise<void>;
-}
-
 export interface ItonoxBridge {
   load: () => Promise<Note[]>;
   save: (notes: Note[]) => Promise<void>;
@@ -84,7 +76,6 @@ export interface ItonoxBridge {
   chooseLibraryFolder: () => Promise<LibraryFolderChange>;
   revealLibraryFolder: () => Promise<string>;
   interactive: InteractiveBridge;
-  components: ComponentsBridge;
   /** Built-in extensions' main-process handlers and events (`ext:<id>:<name>`). */
   ext: ExtensionBridge;
   agent: (
@@ -98,6 +89,8 @@ export interface ItonoxBridge {
   index: (
     notes: ReturnType<typeof indexInput>[],
     vocabulary: string[],
+    /** The chat's selected model; indexing uses its provider's cheap model. */
+    model?: string,
   ) => Promise<IndexEntry[]>;
   onTool: (listener: (call: ToolCall) => void) => () => void;
   reply: (reply: ToolReply) => void;

@@ -30,6 +30,22 @@ export const builtIns: PropertyDefinition[] = [
     builtIn: true,
     hideWhenEmpty: true,
   },
+  // Written by the AI indexer; plain text the user can correct.
+  ...[
+    ["summary", "Summary"],
+    ["description", "Description"],
+    ["terms", "Search terms"],
+  ].map(
+    ([id, name]): PropertyDefinition => ({
+      id,
+      key: id,
+      name,
+      type: "text",
+      icon: "Idea",
+      builtIn: true,
+      hideWhenEmpty: true,
+    }),
+  ),
   ...["Created", "Modified", "Opened"].map(
     (name): PropertyDefinition => ({
       id: name.toLowerCase(),
