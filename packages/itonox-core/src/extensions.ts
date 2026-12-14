@@ -241,12 +241,6 @@ const savedRegistry = createRegistry<SavedListener>();
 export const savedListeners = savedRegistry.items;
 export const registerOnSaved = savedRegistry.register;
 
-/** Runs after the user tags a note (from the sidebar, a drop or a menu). */
-export type TagAddedListener = (noteId: string, tag: string) => void;
-const tagAddedRegistry = createRegistry<TagAddedListener>();
-export const tagAddedListeners = tagAddedRegistry.items;
-export const registerOnTagAdded = tagAddedRegistry.register;
-
 /** Somewhere a canvas can be exported to (the agent's export_note lists these). */
 export type ExportTarget = { id: string; label: string; run: () => void };
 const exportTargetRegistry = createRegistry<ExportTarget>();
@@ -292,7 +286,6 @@ export type ExtensionContext = {
   registerDialog: (entry: DialogEntry) => Disposer;
   registerExportTarget: (target: ExportTarget) => Disposer;
   registerOnSaved: (listener: SavedListener) => Disposer;
-  registerOnTagAdded: (listener: TagAddedListener) => Disposer;
   registerFileImporter: (importer: FileImporter) => Disposer;
 };
 
@@ -346,7 +339,6 @@ function activate(extension: Extension, app: ExtensionApp) {
       registerDialog: (entry) => track(registerDialog(entry)),
       registerExportTarget: (target) => track(registerExportTarget(target)),
       registerOnSaved: (listener) => track(registerOnSaved(listener)),
-      registerOnTagAdded: (listener) => track(registerOnTagAdded(listener)),
       registerFileImporter: (importer) => track(registerFileImporter(importer)),
     };
     const dispose = () => {

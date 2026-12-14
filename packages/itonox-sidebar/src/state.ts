@@ -16,7 +16,7 @@ import type { Category } from "@itonox/tags/sidebarModel";
 import { tagIcons } from "@itonox/tags/sidebarModel";
 import { Folder } from "lucide";
 import { walkTagTree, type TagTreeNode } from "@itonox/tags/tagTree";
-import { mergeParents, tagParentSources, type TagParents } from "@itonox/tags/tagParents";
+import { type TagParents } from "@itonox/tags/tagParents";
 import {
   groupedView,
   loadTreeOpen,
@@ -269,18 +269,13 @@ export function createSidebarState() {
     }
     return { always, never };
   });
-  /**
-   * Tag parents for tree queries: the ones set in tag settings first, then
-   * the ones extensions derive (a sync's notebook > section). Kept stable
-   * while the relations are unchanged.
-   */
+  /** Tag parents for tree queries, set in tag settings. Kept stable while unchanged. */
   let lastParentsKey = "";
   const tagParents = createMemo<TagParents>((prev) => {
     const own = new Map<string, string[]>();
     for (const { tag, parents } of app.categories())
       if (parents?.length) own.set(normalizeTag(tag), parents);
-    const items = indexed().map(({ item }) => item);
-    const next = mergeParents(own, ...tagParentSources().map((source) => source.parents(items)));
+    const next = own;
     const key = JSON.stringify([...next]);
     if (prev && key === lastParentsKey) return prev;
     lastParentsKey = key;

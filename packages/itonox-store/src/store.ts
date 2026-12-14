@@ -23,10 +23,7 @@ import type { PropertyConfig, PropertyMigration } from "@itonox/library/types";
 import { itonox } from "@itonox/core/bridge";
 import { CaptureUpdateAction } from "@excalidraw/element";
 import {
-  managedTagGroups,
-  managedTags,
   parseTagGroups,
-  stripManagedTags,
   tagEntryId,
   type TagGroup,
 } from "@itonox/tags/tagGroups";
@@ -128,7 +125,6 @@ import {
   fileImporters,
   installExtensions,
   savedListeners,
-  tagAddedListeners,
   type CanvasElementSkeletons,
   type Extension,
   type ExtensionApp,
@@ -1165,7 +1161,6 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     if (!trimmed) throw new Error("Enter a group name.");
     const lower = trimmed.toLowerCase();
     if (
-      managedTagGroups().some((group) => group.name.toLowerCase() === lower) ||
       tagGroupsNow.some(
         (item) => item.id !== except && item.name.toLowerCase() === lower,
       )
@@ -1469,13 +1464,6 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
 
   function tagNote(id: string, tag: string) {
     editTag(id, tag, false);
-    for (const listener of tagAddedListeners()) {
-      try {
-        listener(id, tag);
-      } catch (error) {
-        console.error("Tag listener failed", error);
-      }
-    }
   }
 
   function create(kind: Note["kind"]) {
@@ -2187,12 +2175,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     setIndexProgress(
       `Indexing ${input.length} note${input.length === 1 ? "" : "s"}…`,
     );
-    // The AI neither sees nor suggests tags an extension manages (sync tags).
-    const managed = managedTags(notesNow);
-    const vocabulary = stripManagedTags(
-      [...new Set(notesNow.flatMap(readTags))],
-      managed,
-    );
+    const vocabulary = [...new Set(notesNow.flatMap(readTags))];
     const started = Date.now();
     const logged: IndexLogEntry["notes"] = [];
     try {
@@ -2215,10 +2198,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
             });
             return item;
           }
-          const suggested = stripManagedTags(
-            parseTags((result.tags ?? []).join(",")),
-            managed,
-          );
+          const suggested = parseTags((result.tags ?? []).join(","));
           const current = readTags(item);
           const tags =
             autoTag() || noteId ? mergeAITags(item, suggested) : current;

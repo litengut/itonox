@@ -13,7 +13,6 @@ import {
 } from "lucide";
 import type { Note } from "@itonox/notes";
 import { normalizeTag } from "@itonox/tags/tagQuery";
-import { managedTagGroups } from "./tagGroups";
 import { readTags } from "@itonox/tags/properties/model";
 
 /** Every Tailwind CSS color, in the order of https://tailwindcss.com/docs/colors. */
@@ -165,9 +164,8 @@ export function sidebarTags(notes: Note[], saved: Category[]): Category[] {
 
 /** Tags whose badges are hidden on note cards in the All notes view. */
 export const hiddenOverviewTagsKey = "itonox-hidden-overview-tags";
-/** The managed tag groups' tags hidden on cards until the user changes the setting. */
-export function defaultHiddenOverviewTags() {
-  return managedTagGroups().flatMap((group) => group.hiddenOnCards ?? []);
+export function defaultHiddenOverviewTags(): string[] {
+  return [];
 }
 
 export function parseHiddenOverviewTags(value: unknown): string[] {

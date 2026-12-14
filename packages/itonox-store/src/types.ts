@@ -145,7 +145,7 @@ export type AppStore = {
   deleteNotesWithTag: (tag: string) => void;
   /** Add the tag if missing, remove it if present. */
   toggleTag: (id: string, tag: string) => void;
-  /** Add a tag (and upload to OneNote for `onenote/…` tags). */
+  /** Add a tag. */
   tagNote: (id: string, tag: string) => void;
   exportNote: (svg?: boolean) => Promise<void>;
   /** Opens the file picker for Markdown and Excalidraw imports, and the extensions' file importers. */
@@ -278,7 +278,7 @@ export type AppStore = {
   addPropertyOption: (id: string, name: string) => PropertyOption | null;
   categories: Accessor<Category[]>;
   categoriesByName: Accessor<Map<string, Category>>;
-  /** User-made tag groups, in order (the OneNote group is built in). */
+  /** User-made tag groups, in order. */
   tagGroups: Accessor<TagGroup[]>;
   /** Asks for a name; `members` (tag entry ids) move into the new group. */
   addTagGroup: (members?: string[]) => void;

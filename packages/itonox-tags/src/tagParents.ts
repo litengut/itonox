@@ -1,16 +1,13 @@
 /**
  * Tag parents: an explicit hierarchy on top of flat tags. A tag may name one
  * or more parent tags; a note with the tag sits under whichever parent it also
- * carries (so `welcome` can live in every notebook). Parents come from tag
- * settings and from extensions (`registerTagParents`), such as a sync that
- * knows where each synced page lives.
+ * carries (so `welcome` can live in every notebook). Parents are set in tag
+ * settings.
  *
  * Tree queries place notes by these parents first and fall back to inferring
  * a tree from tag overlap (tagTree.ts) only for notes with no such tags.
  */
 
-import { createRegistry } from "@itonox/core/extensions";
-import type { Note } from "@itonox/notes";
 import type { TagTree, TagTreeNode } from "./tagTree";
 
 /** Normalized tag -> its parent tags, most likely first. */
@@ -23,17 +20,6 @@ function add(map: Map<string, string[]>, tag: string, parent: string) {
   if (!list) map.set(tag, [parent]);
   else if (!list.includes(parent)) list.push(parent);
 }
-
-/** Tag parents an extension derives from the notes (after the ones set in tag settings). */
-export type TagParentSource = {
-  id: string;
-  /** Shown as "From <label>: …" in the tag editor. */
-  label: string;
-  parents: (notes: readonly Note[]) => ReadonlyMap<string, readonly string[]>;
-};
-const tagParentRegistry = createRegistry<TagParentSource>();
-export const tagParentSources = tagParentRegistry.items;
-export const registerTagParents = tagParentRegistry.register;
 
 /** Parent links from root-first tag chains: each tag's parent is the one before it. */
 export function parentsFromChains(
@@ -59,8 +45,6 @@ export type ParentEntry<T> = {
   item: T;
   /** The note's normalized tags. */
   tags: ReadonlySet<string>;
-  /** Where the note really lives (a synced page's section), if known. */
-  home?: string;
 };
 
 /**
@@ -114,10 +98,7 @@ export function buildParentTree<T>(
       rest.push(entry);
       continue;
     }
-    const paths =
-      entry.home && inTree(entry.home)
-        ? [pathTo(entry.home, entry.tags)]
-        : own.map((tag) => pathTo(tag, entry.tags));
+    const paths = own.map((tag) => pathTo(tag, entry.tags));
     // Keep only the deepest places: drop a path that another one extends.
     const leaves = paths.filter(
       (path, index) =>

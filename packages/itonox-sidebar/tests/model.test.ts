@@ -126,34 +126,34 @@ describe("queryTree", () => {
 });
 
 describe("queryView", () => {
-  // A source whose pages carry their section as `section:<name>`, shown by name.
+  // A source that places its pages by their own path, not by tags.
   const decorator: TreeDecorator = {
     id: "sync",
-    branch: (tag, item) => {
-      const section = readTags(item).find((value) => value.startsWith("section:"))?.slice(8);
-      return section && tag === section.toLowerCase()
-        ? { label: section, icon: [], drop: () => {} }
-        : undefined;
+    path: (item) => {
+      const where = (item as Note & { where?: string[] }).where;
+      return where?.map((label, depth) => ({
+        key: where.slice(0, depth + 1).join("/"),
+        label,
+        icon: [],
+        drop: () => {},
+      }));
     },
   };
-  const synced = (id: string, notebook: string, section: string) =>
-    note(id, ["synced", notebook.toLowerCase(), section.toLowerCase(), `section:${section}`]);
+  const synced = (id: string, ...where: string[]) => ({ ...note(id, ["synced"]), where }) as Note;
 
-  it("dresses tree branches with the decorators' looks in any query", () => {
-    const notes = index([synced("a", "Mathe", "Integrale"), synced("b", "Mathe", "Ableitung")]);
-    const view = queryView(notes, "mathe", { always: new Set(), never: new Set(["section:integrale", "section:ableitung"]) }, true, undefined, [decorator]);
-    const keys = new Map<string, string>();
-    walkTagTree(view.tree.children, (node) => {
-      keys.set(node.tag, node.key);
-    });
-    const section = view.looks.get(keys.get("integrale")!);
-    expect(section?.label).toBe("Integrale");
-    expect(section?.drop).toBeTypeOf("function");
+  it("places a source's notes by its path, with the source's looks", () => {
+    const notes = index([synced("a", "Mathe", "Integrale"), synced("b", "Mathe", "Ableitung"), note("c", ["synced", "x"])]);
+    const view = queryView(notes, "synced", undefined, true, undefined, [decorator]);
+    const [mathe] = view.tree.children;
+    expect(view.looks.get(mathe!.key)?.label).toBe("Mathe");
+    expect(mathe!.children.map((node) => view.looks.get(node.key)?.label)).toEqual(["Ableitung", "Integrale"]);
+    expect(mathe!.children[1]!.items.map((item) => item.id)).toEqual(["a"]);
+    expect(view.looks.get(mathe!.children[1]!.key)?.drop).toBeTypeOf("function");
   });
 
   it("skips looks for list queries", () => {
     const notes = index([synced("a", "Mathe", "Integrale")]);
-    expect(queryView(notes, "mathe", undefined, false, undefined, [decorator]).looks.size).toBe(0);
+    expect(queryView(notes, "synced", undefined, false, undefined, [decorator]).looks.size).toBe(0);
   });
 });
 

@@ -25,7 +25,6 @@ import { readTags } from "@itonox/tags/properties/model";
 import {
   buildTagTree,
   ownedTags,
-  walkTagTree,
   type TagTree,
   type TagTreeNode,
 } from "@itonox/tags/tagTree";
@@ -162,7 +161,6 @@ export function queryTree(
     rest.map((entry) => ({
       item: entry,
       tags: entry.tags,
-      home: homeOf(entry.item, decorators),
     })),
     parents,
     terms,
@@ -183,14 +181,6 @@ export function queryTree(
   const tree = mergeTrees(mapTree(declared.tree, ({ item }) => item), inferred);
   tree.children.unshift(...roots);
   return { results, tree: sourceOrder(tree, decorators), looks };
-}
-
-function homeOf(note: Note, decorators: readonly TreeDecorator[]) {
-  for (const decorator of decorators) {
-    const home = decorator.home?.(note);
-    if (home) return home;
-  }
-  return undefined;
 }
 
 /**
@@ -223,31 +213,6 @@ function mapTree<A, B>(tree: TagTree<A>, map: (item: A) => B): TagTree<B> {
   return { children: tree.children.map(node), items: tree.items.map(map) };
 }
 
-/**
- * How branches of a query tree look beyond their tag: a branch whose tag
- * stands for a location of a synced source takes the look its decorator
- * gives (name, icon, drop and menu actions). Any query shown as a tree gets
- * this; the tree itself is plain tags.
- */
-export function branchLooks(
-  tree: TagTree<Note>,
-  decorators: readonly TreeDecorator[] = treeDecorators(),
-) {
-  const looks = new Map<string, Partial<BranchLook>>();
-  const decorating = decorators.filter((decorator) => decorator.branch);
-  if (!decorating.length) return looks;
-  walkTagTree(tree.children, (node) => {
-    for (const item of node.all)
-      for (const decorator of decorating) {
-        const look = decorator.branch!(node.tag, item);
-        if (!look) continue;
-        looks.set(node.key, look);
-        return;
-      }
-  });
-  return looks;
-}
-
 /** A saved query and everything shown for it while open. */
 export type QueryView = ReturnType<typeof queryTree> & {
   looks: Map<string, Partial<BranchLook>>;
@@ -262,9 +227,7 @@ export function queryView(
   decorators: readonly TreeDecorator[] = treeDecorators(),
 ): QueryView {
   const shown = queryTree(indexed, expression, folders, parents, decorators);
-  if (tree)
-    for (const [key, look] of branchLooks(shown.tree, decorators)) shown.looks.set(key, look);
-  return shown;
+  return tree ? shown : { ...shown, looks: new Map() };
 }
 
 /**

@@ -28,9 +28,6 @@ import {
 } from "@itonox/tags/sidebarModel";
 import { normalizeTag, parseTagQuery } from "@itonox/tags/tagQuery";
 import {
-  managedTags,
-  managingGroup,
-  stripManagedTags,
 } from "@itonox/tags/tagGroups";
 import {
   asList,
@@ -224,10 +221,8 @@ export function createToolHandler(deps: ToolDeps) {
       : def.type === "url"
       ? "an http(s) link"
       : "text";
-  /** Tag names, respecting the owning extension. */
-  function cleanTags(note: Note | undefined, values: readonly Scalar[]) {
-    const parsed = parseTags(values.map(String).join(","));
-    return stripManagedTags(parsed, managedTags(notes()), note);
+  function cleanTags(values: readonly Scalar[]) {
+    return parseTags(values.map(String).join(","));
   }
   /** An option ID for an ID or name; a new name becomes an option. */
   function choiceId(def: PropertyDefinition, item: Scalar, create = true) {
@@ -250,7 +245,7 @@ export function createToolHandler(deps: ToolDeps) {
   ): PropertyValue | undefined {
     if (value === null || value === undefined) return undefined;
     let next: PropertyValue;
-    if (def.id === "tags") next = cleanTags(note, asList(value));
+    if (def.id === "tags") next = cleanTags(asList(value));
     else if (def.type === "select") {
       if (Array.isArray(value))
         throw new Error(`${def.name} takes ${expected(def)}.`);
@@ -282,7 +277,6 @@ export function createToolHandler(deps: ToolDeps) {
           const key = String(item).toLowerCase();
           counts.set(key, (counts.get(key) ?? 0) + 1);
         }
-    const managed = managedTags(def.id === "tags" ? all : []);
     const options =
       def.id === "tags"
         ? app
@@ -295,7 +289,6 @@ export function createToolHandler(deps: ToolDeps) {
               folder: category.folder,
               notes: all.filter((note) => hasTagOrChild(note, category.tag))
                 .length,
-              managedBy: managingGroup(category.tag, managed)?.name,
               hiddenOnCards:
                 hidden.has(normalizeTag(category.tag)) || undefined,
             }))
@@ -634,7 +627,7 @@ export function createToolHandler(deps: ToolDeps) {
         );
         const added =
           def.id === "tags"
-            ? cleanTags(item, add).filter(
+            ? cleanTags(add).filter(
                 (tag) => !kept.some((value) => same(value, tag)),
               )
             : def.type === "multi-select"
