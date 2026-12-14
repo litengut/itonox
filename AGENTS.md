@@ -1,5 +1,10 @@
 # Agent instructions
 
+## Commits
+
+- Commit your work when you reach a natural checkpoint, such as a completed fix or a self-contained part of a larger task. Use a clear, descriptive commit message.
+- Review the diff before committing and include only your own changes for the task. Leave unrelated staged and unstaged changes untouched.
+
 ## Testing: do not run vitest by default
 
 - **Do not run vitest** (`bun run test`, `bun test`, `bun run test:app`, `vitest`, `npx vitest`, `test:all`, `test:coverage`, etc.) after every change.
