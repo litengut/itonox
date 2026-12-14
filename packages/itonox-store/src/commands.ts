@@ -1,4 +1,6 @@
 import { readTags } from "@itonox/tags/properties/model";
+import { noteCountLabel, tagUsageCounts } from "@itonox/tags/properties/optionUsage";
+import { normalizeTag } from "@itonox/tags/tagQuery";
 import {
   ArrowDownToLine,
   ArrowLeft,
@@ -552,16 +554,12 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
       })),
     });
 
-  const notes = app.notes();
+  // One pass over the notes, and only once they have loaded.
+  const usage = app.ready() ? tagUsageCounts(app.notes()) : new Map<string, number>();
   const tagged = categories
-    .map((category) => ({
-      ...category,
-      count: notes.filter((item) =>
-        readTags(item).some((value) => value.toLowerCase() === category.tag.toLowerCase()),
-      ).length,
-    }))
+    .map((category) => ({ ...category, count: usage.get(normalizeTag(category.tag)) ?? 0 }))
     .filter(({ count }) => count > 0);
-  if (tagged.length && app.ready())
+  if (tagged.length)
     commands.push({
       group: "Tags",
       label: "Delete all notes with tag",
@@ -569,19 +567,18 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
       run: () => {},
       options: tagged.map(({ tag, color, icon, count }) => ({
         group: "Tags" as const,
-        label: `${tag} (${count} ${count === 1 ? "note" : "notes"})`,
+        label: `${tag} (${noteCountLabel(count)})`,
         icon: tagIcons[icon],
         color,
         run: () => app.deleteNotesWithTag(tag),
       })),
     });
 
-  if (note && app.ready())
+  if (note && app.ready()) {
+    const noteTags = new Set(readTags(note).map(normalizeTag));
     for (const { tag, automatic } of categories) {
       if (automatic) continue;
-      const has = readTags(note).some(
-        (value) => value.toLowerCase() === tag.toLowerCase(),
-      );
+      const has = noteTags.has(normalizeTag(tag));
       commands.push({
         group: "Tags",
         label: has ? `Remove tag from note: ${tag}` : `Add tag to note: ${tag}`,
@@ -589,6 +586,7 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
         run: () => app.toggleTag(note.id, tag),
       });
     }
+  }
 
   if (app.message())
     commands.push({
