@@ -1,47 +1,15 @@
-import { noteKindLabels, noteKinds, type Note } from "@itonox/notes";
+import { needsIndex, noteDateKey, noteDescription, noteKindLabels, noteKinds, noteSummary, type Note } from "@itonox/notes";
 import { registerDerivedProperty } from "@itonox/tags/properties/model";
-import type { PropertyDefinition } from "@itonox/tags/properties/types";
+import { lastActivityAt } from "@itonox/tags/properties/sorting";
+import type { PropertyDefinition, PropertyValue } from "@itonox/tags/properties/types";
+import type { AppStore } from "./types";
 
-/**
- * Computed properties read from data every note already has: its kind
- * (`type:canvas`) and how many files it holds (`attachments:>0`). Nothing is
- * written to notes, so custom fields stay as they are.
- */
-export const typeProperty: PropertyDefinition = {
-  id: "type",
-  key: "type",
-  name: "Type",
-  type: "select",
-  // Option ids are the note kinds, so `type:canvas` matches by id or name.
-  options: noteKinds.map((kind) => ({ id: kind, name: noteKindLabels[kind] })),
-  icon: "Folder",
-  builtIn: true,
-  source: "computed",
-  showOnCard: false,
-  hideWhenEmpty: true,
-};
+export const typeProperty = {
+  id: "type", name: "Type", type: "select",
+  options: noteKinds.map(id => ({ id, name: noteKindLabels[id] })),
+} as const;
+export const attachmentsProperty = { id: "attachments", name: "Attachments", type: "number" } as const;
 
-export const attachmentsProperty: PropertyDefinition = {
-  id: "attachments",
-  key: "attachments",
-  name: "Attachments",
-  type: "number",
-  icon: "Book",
-  builtIn: true,
-  source: "computed",
-  showOnCard: false,
-  hideWhenEmpty: true,
-};
-
-export function noteType(note: Note): string | undefined {
-  return noteKinds.includes(note.kind) ? note.kind : undefined;
-}
-
-/**
- * Files a note holds: canvas files that a live element still references (a
- * deleted image keeps its file until the next save, so it is not counted),
- * and an interactive note's `assets/`.
- */
 export function attachmentCount(note: Note): number {
   const fileIds = new Set<string>();
   for (const element of note.elements ?? []) {
@@ -53,20 +21,64 @@ export function attachmentCount(note: Note): number {
   return fileIds.size + assets;
 }
 
-/** Registers the `type` and `attachments` properties; returns a disposer. */
-export function registerNoteProperties(): () => void {
-  // Notes are replaced on every change, so counts can be cached per object.
-  const counts = new WeakMap<Note, number>();
-  const disposers = [
-    registerDerivedProperty(typeProperty, noteType),
-    registerDerivedProperty(attachmentsProperty, (note) => {
-      let count = counts.get(note);
-      if (count === undefined) counts.set(note, (count = attachmentCount(note)));
-      // No value when there is nothing, so the row hides like other empty ones.
-      return count || undefined;
-    }),
+function aiIndexStatus(note: Note) {
+  if (needsIndex(note)) return note.ai ? "stale" : "pending";
+  return note.ai ? "indexed" : undefined;
+}
+
+type Field = Omit<PropertyDefinition, "key">;
+type Reader = (note: Note) => PropertyValue | undefined;
+
+export function registerNoteProperties() {
+  const fields: [Field, Reader][] = [
+    [typeProperty, note => note.kind],
+    [attachmentsProperty, note => attachmentCount(note) || undefined],
+    [{ id: "last-activity", name: "Last activity", type: "date" }, note => noteDateKey(lastActivityAt(note))],
+    [{ id: "ai-description", name: "AI description", type: "text" }, noteDescription],
+    [{ id: "ai-summary", name: "AI summary", type: "text" }, noteSummary],
+    [{ id: "ai-indexed", name: "AI indexed", type: "date" },
+      note => note.ai?.indexedAt ? noteDateKey(note.ai.indexedAt) : undefined],
+    [{
+      id: "ai-status", name: "AI status", type: "select",
+      options: [
+        { id: "indexed", name: "Indexed", color: "emerald-500" },
+        { id: "stale", name: "Outdated", color: "amber-500" },
+        { id: "pending", name: "Not indexed", color: "gray-400" },
+      ],
+    }, aiIndexStatus],
   ];
-  return () => {
-    for (const dispose of disposers.splice(0)) dispose();
-  };
+  return registerFields(fields);
+}
+
+export function registerWorkspaceProperties(app: Pick<AppStore, "spacesState">) {
+  // Spaces are replaced on change. Build the reverse lookup once per snapshot.
+  const membership = new WeakMap<ReturnType<AppStore["spacesState"]>, Map<string, Set<string>>>();
+  function pinnedIn(note: Note) {
+    const state = app.spacesState();
+    let index = membership.get(state);
+    if (!index) {
+      index = new Map();
+      for (const space of state.spaces) {
+        for (const id of space.pinned) {
+          if (!index.has(id)) index.set(id, new Set());
+          index.get(id)!.add(space.name);
+        }
+      }
+      membership.set(state, index);
+    }
+    const names = index.get(note.id);
+    return names && [...names];
+  }
+  return registerFields([
+    [{ id: "essential", name: "Essentials", type: "checkbox", source: "virtual" },
+      note => app.spacesState().essentials.includes(note.id)],
+    [{ id: "pinned-in", name: "Pinned in", type: "array", itemType: "text", source: "virtual" }, pinnedIn],
+  ]);
+}
+
+function registerFields(fields: [Field, Reader][]) {
+  const disposers = fields.map(([field, read]) => registerDerivedProperty({
+    key: field.id, builtIn: true, showOnCard: false, hideWhenEmpty: true, ...field,
+  }, read));
+  return () => disposers.forEach(dispose => dispose());
 }

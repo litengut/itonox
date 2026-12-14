@@ -6,9 +6,7 @@ import {
   TooltipTrigger,
 } from "@ui-sdk/solid/tooltip";
 import {
-  Eye,
   FileText,
-  History,
   LayoutGrid,
   Plus,
   RefreshCw,
@@ -21,20 +19,13 @@ import { createMemo, For, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
 import { pickSyncProvider, syncProviders } from "@itonox/core/extensions";
 import { isCardBodyClick } from "./cardClick";
-import { noteCreationDate, noteDescription, noteKindLabels, noteSummary, preview, type Note } from "@itonox/notes";
-import { normalizeTag } from "@itonox/tags/tagQuery";
+import { noteKindLabels } from "@itonox/notes";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
 import { shortcutLabel } from "@itonox/ui/Kbd";
 import { DrawingPreview } from "@itonox/canvas/DrawingPreview";
-import { NoteTags } from "@itonox/tags/ui/NoteTags";
-import { readTags } from "@itonox/tags/properties/model";
-import { PropertyBadges } from "@itonox/tags/properties/PropertyBadges";
-import { TimeBadge } from "./TimeBadge";
+import { CardMetadata } from "./CardMetadata";
 import "./views.css";
-
-const hasDrawing = (note: Note) =>
-  note.kind === "canvas" && note.elements.some((element) => !element.isDeleted);
 
 function IconTip(props: { label: string; children: (p: Record<string, unknown>) => any }) {
   return (
@@ -57,8 +48,6 @@ export function Overview() {
     const status = provider.status();
     return `Sync with ${provider.label} · ${status.label}`;
   };
-  const showOnCard = (id: string) =>
-    app.propertyDefinitions().find(def => def.id === id)?.showOnCard === true;
   const toggleFilter = (query: string) =>
     app.setFilter(app.filter() === query ? "" : query);
 
@@ -221,64 +210,12 @@ export function Overview() {
                         {noteKindLabels[note().kind]}
                       </span>
                     </div>
-                    <p
-                      class="note-card-description"
-                      title={noteSummary(note()) || undefined}
-                    >
-                      {noteDescription(note()) ||
-                        preview(note()) ||
-                        (hasDrawing(note()) ? "Canvas drawing" : "Empty note")}
-                    </p>
-                    <NoteTags
+                    <CardMetadata
                       note={note()}
-                      tags={
-                        showOnCard("tags")
-                          ? readTags(note()).filter(
-                              (tag) => !hidden().has(normalizeTag(tag)),
-                            )
-                          : []
-                      }
-                      onTagClick={(tag) => toggleFilter(`#${tag}`)}
-                      isFilterActive={(tag) => app.filter() === `#${tag}`}
-                    />
-                    <PropertyBadges
-                      note={note()}
+                      hiddenTags={hidden()}
                       isActive={(term) => app.filter() === term}
                       onFilter={toggleFilter}
                     />
-                    <div class="note-card-meta">
-                      <Show when={showOnCard("created")}>
-                      <button
-                        type="button"
-                        class="note-badge note-date"
-                        aria-label={`Filter by creation date ${noteCreationDate(note())}`}
-                        aria-pressed={
-                          app.filter() === `created:${noteCreationDate(note())}`
-                            ? "true"
-                            : "false"
-                        }
-                        onClick={() =>
-                          toggleFilter(`created:${noteCreationDate(note())}`)
-                        }
-                      >
-                        <time datetime={noteCreationDate(note())}>
-                          {noteCreationDate(note())}
-                        </time>
-                      </button>
-                      </Show>
-                      <Show when={showOnCard("modified")}>
-                      <TimeBadge
-                        label="Modified"
-                        icon={History}
-                        value={note().updated}
-                      />
-                      </Show>
-                      <Show when={showOnCard("opened") && app.lastOpened()[note().id]}>
-                        {(opened) => (
-                          <TimeBadge label="Opened" icon={Eye} value={opened()} />
-                        )}
-                      </Show>
-                    </div>
                   </div>
                 </article>
               );

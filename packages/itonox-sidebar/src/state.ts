@@ -138,12 +138,27 @@ export function createSidebarState() {
     });
   });
 
+  // The structural index deliberately ignores edits within the same day.
+  // Derived readers (e.g. attachments and AI status) need the latest content.
+  const currentIndex = createMemo(() => {
+    const byId = new Map(app.notes().map(note => [note.id, note]));
+    return indexed().map(entry => {
+      const item = byId.get(entry.item.id);
+      return item && item !== entry.item ? { ...entry, item } : entry;
+    });
+  });
+  const usesDerived = (query: ReturnType<typeof parseTagQuery>) =>
+    query.atoms.some(atom => atom.property?.def.source);
+
   // ------------------------------------------------------------ search
   const parsed = createMemo(() => parseTagQuery(query()));
   const draft = () => query().trim();
   const results = createMemo(() => {
-    const { match } = parsed();
-    return match ? indexed().filter(({ tags, item }) => match(tags, item)) : [];
+    const query = parsed();
+    const { match } = query;
+    if (!match) return [];
+    const entries = usesDerived(query) ? currentIndex() : indexed();
+    return entries.filter(({ tags, item }) => match(tags, item));
   });
   const canSave = () =>
     !!draft() &&
@@ -319,13 +334,16 @@ export function createSidebarState() {
       if (!queryOpen(expression)) continue;
       const key = viewKey(expression, tree);
       const group = groupedBy(expression);
-      const old = reuse ? prev?.get(key) : undefined;
+      // Virtual values can change without any note or definition changing.
+      const dynamic = group?.source || usesDerived(parseTagQuery(expression, definitions));
+      const entries = dynamic ? currentIndex() : notes;
+      const old = reuse && !dynamic ? prev?.get(key) : undefined;
       next.set(
         key,
         old ??
           (group
-            ? groupedView(notes, expression, group)
-            : queryView(notes, expression, overrides, tree, parents)),
+            ? groupedView(entries, expression, group)
+            : queryView(entries, expression, overrides, tree, parents)),
       );
     }
     return next;

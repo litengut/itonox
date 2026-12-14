@@ -16,7 +16,7 @@ import {
   stripManagedTags,
 } from "@itonox/tags/tagGroups";
 import { asList, findOptionByName, isEmptyValue } from "@itonox/tags/properties/edit";
-import { isChoice, readProperty, readTags, validValue, withProperty } from "@itonox/tags/properties/model";
+import { isChoice, isReadOnlyProperty, readProperty, readTags, validValue, withProperty } from "@itonox/tags/properties/model";
 import type { PropertyDefinition, PropertyValue, Scalar } from "@itonox/tags/properties/types";
 import {
   activeSpace as activeSpaceOf,
@@ -163,7 +163,7 @@ export function createToolHandler(deps: ToolDeps) {
   }
   function writableProperty(ref: string) {
     const def = propertyOf(ref);
-    if (def.type === "automatic") throw new Error(`${def.name} is set automatically.`);
+    if (isReadOnlyProperty(def)) throw new Error(`${def.name} is set automatically.`);
     return def;
   }
   const expected = (def: PropertyDefinition) =>
@@ -268,6 +268,7 @@ export function createToolHandler(deps: ToolDeps) {
       type: def.type,
       itemType: def.itemType,
       builtIn: def.builtIn,
+      readOnly: isReadOnlyProperty(def),
       icon: def.icon,
       showOnCard: !!def.showOnCard,
       hideWhenEmpty: def.hideWhenEmpty,
@@ -594,6 +595,7 @@ export function createToolHandler(deps: ToolDeps) {
         return { property: describeProperty(propertyOf(created.id), notes()) };
       }
       const def = propertyOf(propertyId);
+      if (def.source) throw new Error(`${def.name} is managed automatically.`);
       if (action === "delete") {
         if (def.builtIn) throw new Error(`${def.name} is built in and can't be deleted.`);
         app.ask({
@@ -629,7 +631,7 @@ export function createToolHandler(deps: ToolDeps) {
 
     manage_property_option: ({ propertyId, option, action, newName, color, icon, folder, hiddenOnCards }) => {
       checkLook(color, icon);
-      const def = propertyOf(propertyId);
+      const def = writableProperty(propertyId);
       if (def.id === "tags") {
         const category = categoryOf(option);
         if (action === "delete") {

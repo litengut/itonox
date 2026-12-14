@@ -61,6 +61,8 @@ export function propertyActions(host: {
       name: input.name.trim(),
       builtIn: before.builtIn,
     };
+    // Derived properties are runtime-only; a stored property never becomes one.
+    delete def.source;
     if (before.builtIn) def.name = before.name;
     if (!isChoice(def)) delete def.options;
     if (def.type !== "array") delete def.itemType;

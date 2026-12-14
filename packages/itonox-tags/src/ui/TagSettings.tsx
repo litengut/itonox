@@ -14,14 +14,21 @@ import {
 import { createMemo, createSignal, For, Show, type Accessor } from "solid-js";
 import { useApp } from "@itonox/core/context";
 import { rankSearchItems, searchTerms } from "@itonox/tags/fuzzySearch";
-import { tagColorClass, tagForeground, tagIcons, type Category } from "@itonox/tags/sidebarModel";
-import { readTags } from "@itonox/tags/properties/model";
+import type { Category } from "@itonox/tags/sidebarModel";
 import { normalizeTag } from "@itonox/tags/tagQuery";
 import { Button } from "@itonox/ui/Button";
 import { cn } from "@itonox/ui/cn";
 import { Icon } from "@itonox/ui/Icon";
-import { fieldInput, switchRoot, switchThumb, tagIcon } from "@itonox/ui/styles";
-import { optionRow } from "@itonox/tags/properties/PropertySettingsEditor";
+import { fieldInput, switchRoot, switchThumb } from "@itonox/ui/styles";
+import {
+  OptionSwatch,
+  optionRow,
+  rowHint,
+  rowTitle,
+  UsageCount,
+  useShowNotes,
+} from "../properties/OptionControls";
+import { tagFilter, tagUsageCounts } from "../properties/optionUsage";
 import { TagEditor } from "./TagEditor";
 import {
   managedTags,
@@ -52,24 +59,25 @@ type Section = {
 /**
  * The tag manager inside the built-in Tags property: every tag with its note
  * count and an inline editor for appearance, group, parents and card
- * visibility. `query` comes from the surrounding search box.
+ * visibility. `query` comes from the surrounding search box. Shares its
+ * swatches, usage counts and Show notes action with select options.
  */
 export function TagSettings(props: {
   query?: string;
-  /** Adds a Show notes button that filters All notes by the tag. */
-  onShowNotes?: (tag: string) => void;
+  /**
+   * Shows notes with the tag. Defaults to filtering All notes by it and
+   * closing the open note; pass one to also close the Library.
+   */
+  onShowNotes?: (filter: string) => void;
 }) {
   const app = useApp();
   const query = () => props.query ?? "";
   const [open, setOpen] = createSignal<string | null>(null);
+  const filterNotes = useShowNotes(() => props.onShowNotes);
+  const showNotes = (tag: string) =>
+    filterNotes(tagFilter(tag));
 
-  const counts = createMemo(() => {
-    const counts = new Map<string, number>();
-    for (const note of app.notes())
-      for (const tag of new Set(readTags(note).map(normalizeTag)))
-        counts.set(tag, (counts.get(tag) ?? 0) + 1);
-    return counts;
-  });
+  const counts = createMemo(() => tagUsageCounts(app.notes()));
   const hidden = createMemo(() => new Set(app.hiddenOverviewTags()));
   const filtering = () => searchTerms(query()).length > 0;
   const tags = createMemo(() => {
@@ -202,7 +210,7 @@ export function TagSettings(props: {
                           expanded={open() === tag().tag}
                           onToggle={() => toggle(tag().tag)}
                           onRenamed={(name) => setOpen(name)}
-                          onShowNotes={props.onShowNotes}
+                          onShowNotes={showNotes}
                         />
                       )}
                     </For>
@@ -235,8 +243,8 @@ function GroupPicker(props: { entryId: string; managedBy?: string }) {
   return (
     <label class={optionRow}>
       <span>
-        <span class="m-0 text-[13px] font-medium">Group</span>
-        <span class="mt-0.5 mb-0 block text-xs text-surface-muted">
+        <span class={rowTitle}>Group</span>
+        <span class={rowHint}>
           Where this tag is listed in Tags settings.
         </span>
       </span>
@@ -261,10 +269,6 @@ function GroupPicker(props: { entryId: string; managedBy?: string }) {
   );
 }
 
-function noteCount(count: number) {
-  return `${count} ${count === 1 ? "note" : "notes"}`;
-}
-
 /** One tag: a summary row that opens its editor. */
 function TagRow(props: {
   tag: Accessor<Category>;
@@ -275,7 +279,7 @@ function TagRow(props: {
   expanded: boolean;
   onToggle: () => void;
   onRenamed: (tag: string) => void;
-  onShowNotes?: (tag: string) => void;
+  onShowNotes: (tag: string) => void;
 }) {
   const app = useApp();
   const tag = () => props.tag();
@@ -298,9 +302,7 @@ function TagRow(props: {
             aria-expanded={props.expanded ? "true" : "false"}
             onClick={() => props.onToggle()}
           >
-            <span class={cn(tagIcon, tagColorClass(tag().color), tagForeground(tag().color))}>
-              <Icon icon={tagIcons[tag().icon]} size={12} />
-            </span>
+            <OptionSwatch color={tag().color} icon={tag().icon} />
             <span class="min-w-0 truncate text-[13px]">{tag().tag}</span>
             <span class="me-auto flex flex-wrap gap-1">
               <Show when={tag().automatic}>
@@ -315,21 +317,17 @@ function TagRow(props: {
                 <span class={badge}>Hidden on cards</span>
               </Show>
             </span>
-            <span class="flex-none text-xs text-surface-muted tabular-nums">
-              {noteCount(props.count)}
-            </span>
+            <UsageCount count={props.count} />
             <Icon icon={ChevronRight} size={14} class={chevron} />
           </button>
         )}
         items={
           <>
-            <Show when={props.onShowNotes}>
-              {(show) => (
-                <MenuItem value="show-notes" onSelect={() => show()(tag().tag)}>
-                  <MenuIcon icon={Search} />
-                  Show notes
-                </MenuItem>
-              )}
+            <Show when={props.count > 0}>
+              <MenuItem value="show-notes" onSelect={() => props.onShowNotes(tag().tag)}>
+                <MenuIcon icon={Search} />
+                Show notes
+              </MenuItem>
             </Show>
             <Show when={!tag().automatic}>
               <MenuItem
@@ -340,7 +338,7 @@ function TagRow(props: {
                 Rename…
               </MenuItem>
             </Show>
-            <Show when={props.onShowNotes || (!tag().automatic)}>
+            <Show when={props.count > 0 || !tag().automatic}>
               <MenuSeparator />
             </Show>
           </>
@@ -352,8 +350,8 @@ function TagRow(props: {
           <GroupPicker entryId={tagEntryId(tag().tag)} managedBy={props.managedBy} />
           <label class={optionRow}>
             <span>
-              <span class="m-0 text-[13px] font-medium">Hide on note cards</span>
-              <span class="mt-0.5 mb-0 block text-xs text-surface-muted">
+              <span class={rowTitle}>Hide on note cards</span>
+              <span class={rowHint}>
                 Leave this tag's badge off cards in the All notes view.
               </span>
             </span>
@@ -362,14 +360,16 @@ function TagRow(props: {
             </Switch>
           </label>
           <div class="flex flex-wrap gap-1.5">
-            <Show when={props.onShowNotes}>
-              {(show) => (
-                <Button size="sm" variant="outline" onClick={() => show()(tag().tag)}>
-                  <Icon icon={Search} size={13} />
-                  Show notes
-                </Button>
-              )}
-            </Show>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!props.count}
+              title={props.count ? undefined : "No notes use this tag yet"}
+              onClick={() => props.onShowNotes(tag().tag)}
+            >
+              <Icon icon={Search} size={13} />
+              Show notes
+            </Button>
             <Show when={!tag().automatic}>
               <Button
                 size="sm"

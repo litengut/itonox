@@ -1,3 +1,4 @@
+import { registerNoteProperties, registerWorkspaceProperties } from "./noteProperties";
 import { builtIns, loadDefinitions, propertyDefinitions, publishDefinitions, readTags, withTags } from "@itonox/tags/properties/model";
 import { propertyActions } from "@itonox/tags/properties/actions";
 import { legacyAdapter, plainCategories, type LegacyNote } from "@itonox/tags/properties/legacy";
@@ -2475,6 +2476,10 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     openSettings: (section) => openSettings(section),
   };
   // Before the library loads, so the extensions' hooks and migrations run first.
+  const disposeProperties = [
+    registerNoteProperties(),
+    registerWorkspaceProperties(store),
+  ];
   const uninstallExtensions = installExtensions(options.extensions ?? [], extensionApp);
 
   const handleTool = createToolHandler({
@@ -2565,6 +2570,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
       window.removeEventListener("beforeunload", flushBeforeUnload);
       flushBeforeUnload();
       uninstallExtensions();
+      for (const dispose of disposeProperties) dispose();
     };
   });
 

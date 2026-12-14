@@ -3,9 +3,13 @@ import { applyNoteChange, noteInfo } from "@itonox/interactive/renderer/sdk";
 import { newNote, type Note } from "@itonox/notes";
 import { propertyActions } from "./actions";
 import { legacyAdapter, plainCategories } from "./legacy";
+import { groupByProperty, matchPropertyTerm, parsePropertyTerm, termValue } from "./query";
 import {
   builtIns,
+  isReadOnlyProperty,
   loadDefinitions,
+  propertyDefinitions,
+  registerDerivedProperty,
   readTags,
   publishDefinitions,
   readProperty,
@@ -121,5 +125,59 @@ describe("property values", () => {
       "modified",
       "opened",
     ]);
+  });
+});
+
+describe("derived properties", () => {
+  const words: PropertyDefinition = {
+    id: "words",
+    key: "words",
+    name: "Words",
+    type: "number",
+    builtIn: true,
+  };
+
+  it("reads, filters and groups like typed values but can't be written or stored", () => {
+    const app = fixture();
+    const [one, two] = app.notes() as [Note, Note];
+    const unregister = registerDerivedProperty(words, (note) =>
+      note.id === one.id ? 12 : note.id === two.id ? ("bad" as never) : undefined,
+    );
+    const def = propertyDefinitions().find((d) => d.id === "words")!;
+    expect(def.source).toBe("computed");
+    expect(isReadOnlyProperty(def)).toBe(true);
+    expect(readProperty(one, def)).toBe(12);
+    expect(readProperty(two, def)).toBeUndefined(); // wrong type reads as empty
+    const term = parsePropertyTerm("words:>10")!;
+    expect(matchPropertyTerm(term, one)).toBe(true);
+    expect(matchPropertyTerm(term, two)).toBe(false);
+    expect(termValue(parsePropertyTerm("words:12")!)).toBeUndefined();
+    const groups = groupByProperty(app.notes(), def);
+    expect(groups[0]).toMatchObject({ key: "12", items: [one] });
+    expect(groups[0]!.initial).toBeUndefined();
+
+    expect(app.setProperty(one.id, "words", 3)).toBe(false);
+    expect(app.saveProperty({ ...def, name: "Count" })).toBe(false);
+    expect(app.createProperty("Words", "text")).toBeNull();
+    const created = app.createProperty("Deadline", "date")!;
+    expect(app.defs().some((d) => d.id === "words")).toBe(false);
+    expect(propertyDefinitions().map((d) => d.id)).toContain(created.id);
+    expect(propertyDefinitions().map((d) => d.id)).toContain("words");
+    expect(loadDefinitions([{ ...def }]).some((d) => d.id === "words")).toBe(false);
+
+    unregister();
+    unregister();
+    expect(propertyDefinitions().some((d) => d.id === "words")).toBe(false);
+  });
+
+  it("rejects built-in ids and automatic types; re-registering replaces", () => {
+    expect(() => registerDerivedProperty({ ...words, id: "tags", key: "tags" }, () => 1)).toThrow();
+    expect(() => registerDerivedProperty({ ...words, type: "automatic" }, () => 1)).toThrow();
+    const first = registerDerivedProperty(words, () => 1);
+    const second = registerDerivedProperty({ ...words, name: "Word count" }, () => 2);
+    first();
+    expect(propertyDefinitions().find((d) => d.id === "words")?.name).toBe("Word count");
+    second();
+    expect(propertyDefinitions().some((d) => d.id === "words")).toBe(false);
   });
 });

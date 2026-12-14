@@ -3,7 +3,7 @@ import { createEffect, onCleanup, untrack } from "solid-js";
 import { registerRailFrame, reportRail, type RailSource } from "@itonox/core/scrollRail";
 import type { AppStore } from "@itonox/core/register";
 import { newNote, parseTags, untitledTitles, type Note } from "@itonox/notes";
-import { withTags } from "@itonox/tags/properties/model";
+import { readProperty, withTags } from "@itonox/tags/properties/model";
 import {
   sandboxConnectType,
   type HostToSandbox,
@@ -15,6 +15,7 @@ import {
   recordDiagnosticLog,
   reportRuntimeError,
 } from "./runtime";
+import type { PropertyDefinition } from "@itonox/tags/properties/types";
 import { applyNoteChange } from "./sdk";
 import {
   flushInteractiveState,
@@ -98,8 +99,20 @@ function stripNoteForSandbox(note: Note): Note {
   return stripped;
 }
 
-function toSandboxNotes(notes: Note[]): Note[] {
-  return notes.map(stripNoteForSandbox);
+// Readers live in the host. Send only their values on the stripped copies,
+// never the reader functions, OneNote links or the original file payloads.
+function toSandboxNotes(notes: Note[], definitions: PropertyDefinition[]): Note[] {
+  const derived = definitions.filter(def => def.source);
+  return notes.map(note => {
+    const stripped = stripNoteForSandbox(note);
+    if (!derived.length) return stripped;
+    const properties = { ...stripped.properties };
+    for (const def of derived) {
+      const value = readProperty(note, def);
+      if (value !== undefined) properties[def.id] = value;
+    }
+    return { ...stripped, properties };
+  });
 }
 
 function executeAction(app: AppStore, noteId: string, action: NodeAction) {
@@ -190,7 +203,7 @@ export function SandboxFrame(props: {
   let ready = false;
 
   const snapshot = () => ({
-    notes: toSandboxNotes(props.app.notes()),
+    notes: toSandboxNotes(props.app.notes(), props.app.propertyDefinitions()),
     definitions: props.app.propertyDefinitions(),
     tags: props.app
       .categories()

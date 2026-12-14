@@ -1,0 +1,145 @@
+/** @jsxImportSource @solidjs/web */
+import { Ban, Search } from "lucide";
+import { createSignal, For, Show } from "solid-js";
+import { useApp } from "@itonox/core/context";
+import {
+  iconPalette,
+  tagColorClass,
+  tagForeground,
+  tagIcons,
+  type TagColor,
+  type TagIcon,
+} from "@itonox/tags/sidebarModel";
+import { TagColorPicker } from "@itonox/tags/ui/TagMenu";
+import { Button } from "@itonox/ui/Button";
+import { cn } from "@itonox/ui/cn";
+import { Icon } from "@itonox/ui/Icon";
+import { Popover, PopoverContent, PopoverTrigger } from "@itonox/ui/Popover";
+import { tagIcon } from "@itonox/ui/styles";
+import { noteCountLabel } from "./optionUsage";
+
+/**
+ * Pieces shared by the tag manager and the select / multi-select option
+ * editor, so both list their choices the same way.
+ */
+
+export const optionRow =
+  "flex items-center justify-between gap-3 rounded-sm px-3 py-2.5 inset-ring inset-ring-border";
+export const rowTitle = "m-0 text-[13px] font-medium";
+export const rowHint = "mt-0.5 mb-0 block text-xs text-surface-muted";
+
+/**
+ * Shows notes matching an All notes filter. Without a handler from the
+ * parent it filters and closes the open note; the parent's handler can also
+ * close whatever surface the settings sit in (the Library).
+ */
+export function useShowNotes(handler: () => ((filter: string) => void) | undefined) {
+  const app = useApp();
+  return (filter: string) => {
+    const custom = handler();
+    if (custom) return custom(filter);
+    app.setFilter(filter);
+    app.open(null);
+  };
+}
+
+const swatchClass = (color: TagColor | undefined) =>
+  color
+    ? [tagColorClass(color), tagForeground(color)]
+    : "bg-field text-surface-muted inset-ring inset-ring-border";
+
+/** A choice's color and icon. Uncolored options get a neutral outline. */
+export function OptionSwatch(props: { color?: TagColor; icon?: TagIcon; class?: string }) {
+  return (
+    <span class={cn(tagIcon, swatchClass(props.color), props.class)} aria-hidden="true">
+      <Icon icon={tagIcons[props.icon ?? "Tag"]} size={12} />
+    </span>
+  );
+}
+
+/** “3 notes”, right-aligned in a choice row. */
+export function UsageCount(props: { count: number }) {
+  return (
+    <span class="flex-none text-xs text-surface-muted tabular-nums">
+      {noteCountLabel(props.count)}
+    </span>
+  );
+}
+
+/** Compact Show notes action for a choice row. */
+export function ShowNotesButton(props: { name: string; count: number; onClick: () => void }) {
+  return (
+    <Button
+      size="icon-xs"
+      variant="ghost"
+      aria-label={`Show notes with ${props.name}`}
+      title={props.count ? "Show notes" : "No notes use this yet"}
+      disabled={!props.count}
+      onClick={() => props.onClick()}
+    >
+      <Icon icon={Search} size={12} />
+    </Button>
+  );
+}
+
+/** A swatch that opens a color and icon picker for an option. */
+export function OptionAppearance(props: {
+  name: string;
+  color?: TagColor;
+  icon?: TagIcon;
+  onColor: (color: TagColor | undefined) => void;
+  onIcon: (icon: TagIcon | undefined) => void;
+}) {
+  const [open, setOpen] = createSignal(false);
+  const current = () => props.icon ?? "Tag";
+  return (
+    <Popover open={open()} onOpenChange={setOpen}>
+      <PopoverTrigger
+        class={cn(tagIcon, "size-[22px] cursor-default rounded-[6px] p-0", swatchClass(props.color))}
+        aria-label={`Color and icon of ${props.name}`}
+        title="Color and icon"
+      >
+        <Icon icon={tagIcons[current()]} size={12} />
+      </PopoverTrigger>
+      <PopoverContent
+        class="flex w-auto flex-col gap-2.5 p-2.5"
+        side="bottom"
+        align="start"
+        sideOffset={6}
+      >
+        <TagColorPicker
+          value={props.color ?? "gray-500"}
+          autoFocus
+          onPick={(next) => props.onColor(next)}
+        />
+        <div class="flex flex-wrap items-center gap-1" role="group" aria-label="Option icon">
+          <For each={iconPalette}>
+            {(name) => (
+              <Button
+                size="icon-xs"
+                variant={current() === name ? "secondary" : "ghost"}
+                aria-pressed={current() === name ? "true" : "false"}
+                aria-label={name}
+                title={name}
+                onClick={() => props.onIcon(name === "Tag" ? undefined : name)}
+              >
+                <Icon icon={tagIcons[name]} size={12} />
+              </Button>
+            )}
+          </For>
+          <Show when={props.color}>
+            <Button
+              size="xs"
+              variant="ghost"
+              class="ms-auto"
+              onClick={() => props.onColor(undefined)}
+            >
+              <Icon icon={Ban} size={11} />
+              No color
+            </Button>
+          </Show>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}

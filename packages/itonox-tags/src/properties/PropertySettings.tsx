@@ -8,7 +8,7 @@ import { Button } from "@itonox/ui/Button";
 import { cn } from "@itonox/ui/cn";
 import { Icon } from "@itonox/ui/Icon";
 import { alert, fieldInput, fieldLabel, tagIcon } from "@itonox/ui/styles";
-import { readProperty } from "./model";
+import { isDerivedProperty, readProperty } from "./model";
 import { PropertyEditor } from "./PropertySettingsEditor";
 import { isEmptyValue, isSelectType } from "./edit";
 import {
@@ -42,8 +42,7 @@ export function PropertySettings(props: {
   /** Inside the Library drawer: no card or heading; the drawer filters through `query`. */
   embedded?: boolean;
   query?: string;
-  /** Adds a Show notes action to each tag. */
-  onShowTagNotes?: (tag: string) => void;
+  onShowNotes?: (filter: string) => void;
 }) {
   const app = useApp();
   const [open, setOpen] = createSignal<string | null>(null);
@@ -67,8 +66,10 @@ export function PropertySettings(props: {
   const visible = createMemo(() =>
     defs().filter((def) => def.id === "tags" || matchesQuery(def, query())),
   );
-  const builtIns = () => visible().filter((def) => def.builtIn);
-  const custom = () => visible().filter((def) => !def.builtIn);
+  // Derived properties come from the app, so they list with the built-ins.
+  const fixed = (def: PropertyDefinition) => !!def.builtIn || isDerivedProperty(def);
+  const builtIns = () => visible().filter(fixed);
+  const custom = () => visible().filter((def) => !fixed(def));
 
   const isOpen = (id: string) => open() === id || (id === "tags" && filtering());
   const toggle = (id: string) => setOpen(open() === id ? null : id);
@@ -80,10 +81,10 @@ export function PropertySettings(props: {
       expanded={isOpen(def().id)}
       onToggle={() => toggle(def().id)}
     >
-      <Show when={def().id === "tags"} fallback={<PropertyEditor def={def()} />}>
+      <Show when={def().id === "tags"} fallback={<PropertyEditor def={def()} onShowNotes={props.onShowNotes} />}>
         <div class="flex flex-col gap-2 px-1 pt-1 pb-2">
-          <PropertyEditor def={def()} />
-          <TagSettings query={props.query} onShowNotes={props.onShowTagNotes} />
+          <PropertyEditor def={def()} onShowNotes={props.onShowNotes} />
+          <TagSettings query={props.query} onShowNotes={props.onShowNotes} />
         </div>
       </Show>
     </PropertyRow>

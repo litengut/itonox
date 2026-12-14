@@ -48,10 +48,10 @@ import {
 } from "lucide";
 import { commandFactories } from "@itonox/core/extensions";
 import { insertInteractiveEmbed } from "@itonox/interactive/renderer/embed";
-import { parseTags } from "@itonox/notes";
 import { tagIcons } from "@itonox/tags/sidebarModel";
 import { getEffectiveKeys, keyComboToLabel } from "@itonox/core/keybindings";
 import type { SpaceIcon } from "@itonox/core/spaces";
+import { buildPropertyCommands } from "./propertyCommands";
 import { type AppStore, type LayoutCommand } from "./types";
 
 /** The Lucide icon for each icon a space can use. */
@@ -405,22 +405,6 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
       },
       {
         group: "Current note",
-        label: "Edit note tags",
-        icon: Tags,
-        run: () =>
-          app.ask({
-            title: "Edit tags",
-            label: "Tags",
-            detail: "Separate tags with commas. Removing a tag here only removes it from this note.",
-            confirmLabel: "Save tags",
-            value: readTags(note).join(", "),
-            confirm: (value) => {
-              app.setProperty(note.id, "tags", parseTags(value));
-            },
-          }),
-      },
-      {
-        group: "Current note",
         label: "Rename note",
         icon: PenLine,
         run: () =>
@@ -463,6 +447,9 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
           })),
       });
   }
+
+  // Edit, clear and filter by properties (tags included) via picker options.
+  commands.push(...buildPropertyCommands(app, note ?? undefined));
 
   if (note?.kind === "canvas") {
     const interactiveNotes = app

@@ -1,3 +1,4 @@
+import { isDerivedProperty, isReadOnlyProperty } from "./model";
 import type {
   PropertyDefinition,
   PropertyOption,
@@ -126,8 +127,8 @@ export const isTagsDefinition = (def: PropertyDefinition) =>
 export const isSelectType = (type: PropertyType) =>
   type === "select" || type === "multi-select";
 
-/** Definitions whose values the editor can change: everything but automatic ones. */
-export const isEditable = (def: PropertyDefinition) => def.type !== "automatic";
+/** Definitions whose values the editor can change: not automatic or derived ones. */
+export const isEditable = (def: PropertyDefinition) => !isReadOnlyProperty(def);
 
 export type PropertyBadge = {
   key: string;
@@ -148,7 +149,10 @@ export function cardBadges(
 ): PropertyBadge[] {
   const badges: PropertyBadge[] = [];
   for (const def of defs) {
-    if (!def.showOnCard || def.builtIn || def.type === "automatic") continue;
+    // Tags and the automatic dates have their own place on cards; derived
+    // properties show here like custom ones.
+    if (!def.showOnCard || def.type === "automatic") continue;
+    if (def.builtIn && !isDerivedProperty(def)) continue;
     const items = asList(read(def)).filter((item) => !isEmptyValue(item));
     if (!items.length) {
       if (def.hideWhenEmpty === false)

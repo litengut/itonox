@@ -12,7 +12,7 @@ import {
 import type { IconNode } from "@itonox/ui/Icon";
 import { tagIcons } from "@itonox/tags/sidebarModel";
 import type { Note } from "@itonox/notes";
-import { propertyText, readProperty } from "./model";
+import { isReadOnlyProperty, propertyText, readProperty } from "./model";
 import type { PropertyDefinition, PropertyOption, PropertyType, ScalarType } from "./types";
 
 /*
@@ -123,11 +123,11 @@ export function parseChoiceKey(key: string): TypeChoice {
  * - single values become options of a select (and back to text);
  * - select ↔ multi-select, and a single value ↔ a list of the same kind;
  * - a multi-select or list can be flattened to a list of text.
- * Built-in and automatic properties never convert.
+ * Built-in, automatic and derived properties never convert.
  */
 export function compatibleTypes(def: PropertyDefinition): TypeChoice[] {
   const current: TypeChoice = { type: def.type, itemType: def.itemType };
-  if (def.builtIn || def.type === "automatic") return [current];
+  if (def.builtIn || isReadOnlyProperty(def)) return [current];
   const out: TypeChoice[] = [current];
   const add = (choice: TypeChoice) => {
     if (!out.some((item) => choiceKey(item) === choiceKey(choice))) out.push(choice);

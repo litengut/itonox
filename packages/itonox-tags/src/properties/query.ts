@@ -2,6 +2,7 @@ import type { Note } from "@itonox/notes";
 import { inTimeBucket, timeBuckets } from "@itonox/tags/timeTags";
 import {
   isChoice,
+  isReadOnlyProperty,
   propertyDefinitions,
   propertyText,
   readProperty,
@@ -211,12 +212,12 @@ export function matchPropertyTerm(
 /**
  * The value a new note needs to match a term: equality on an editable
  * property (`project:alpha` gives the option's id, `priority:3` gives 3).
- * Comparisons, presence checks and automatic properties give none.
+ * Comparisons, presence checks and automatic or derived properties give none.
  */
 export function termValue(term: PropertyTerm): PropertyValue | undefined {
   if (term.kind !== "compare" || term.op !== "=") return undefined;
   const { def, value } = term;
-  if (def.builtIn) return undefined;
+  if (def.builtIn || isReadOnlyProperty(def)) return undefined;
   const lower = value.toLowerCase();
   const type = itemType(def);
   let item: Scalar | undefined = value;
@@ -233,7 +234,7 @@ export type PropertyGroup = {
   /** Stable within the property: an option id, a day, or the value's text. */
   key: string;
   label: string;
-  /** The value a new note in this group gets; none for automatic properties. */
+  /** The value a new note in this group gets; none for read-only properties. */
   initial?: PropertyValue;
   items: Note[];
 };
@@ -254,6 +255,7 @@ export function groupByProperty(
   const groups = new Map<string, PropertyGroup>();
   const empty: Note[] = [];
   const many = def.type === "array" || def.type === "multi-select";
+  const writable = !isReadOnlyProperty(def);
   for (const note of notes) {
     const value = read(note, def);
     let items = scalars(value);
@@ -278,7 +280,7 @@ export function groupByProperty(
         group = {
           key,
           label: label || key,
-          ...(def.type !== "automatic" && { initial: many ? [shown] : shown }),
+          ...(writable && { initial: many ? [shown] : shown }),
           items: [],
         };
         groups.set(key, group);

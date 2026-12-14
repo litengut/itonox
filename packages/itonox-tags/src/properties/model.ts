@@ -37,7 +37,16 @@ export const builtIns: PropertyDefinition[] = [
   ),
 ];
 
+type DerivedEntry = {
+  def: PropertyDefinition;
+  read: (note: Note) => PropertyValue | undefined;
+};
+
+/** Runtime-registered read-only properties, by id. Never persisted. */
+const derived = new Map<string, DerivedEntry>();
 const [catalog, setCatalog] = createSignal(builtIns);
+/** The stored (persisted) catalog, as the store last published it. */
+let stored = builtIns;
 let current = builtIns;
 
 export function propertyDefinitions() {
@@ -46,9 +55,101 @@ export function propertyDefinitions() {
   return current;
 }
 
+/** Keep custom fields and their saved queries intact when a new built-in
+ * has the same name. Only the runtime field gets an alternate query key. */
 export function publishDefinitions(definitions: PropertyDefinition[]) {
-  current = definitions;
-  setCatalog(definitions);
+  stored = definitions;
+  refreshCatalog();
+}
+
+function refreshCatalog() {
+  const used = new Set(stored.flatMap(def => [def.key, propertyKey(def.name)]));
+  current = [...stored];
+  for (const { def } of derived.values()) {
+    if (stored.some(item => item.id === def.id)) continue;
+    let { key, name } = def;
+    while (used.has(key) || used.has(propertyKey(name))) {
+      key = "system-" + key;
+      name = "System " + name;
+    }
+    used.add(key);
+    used.add(propertyKey(name));
+    current.push(key === def.key ? def : { ...def, key, name });
+  }
+  setCatalog(current);
+}
+
+/** A runtime-registered derived property (or a stale copy of one). */
+export const isDerivedProperty = (def: PropertyDefinition) =>
+  !!def.source || (derived.has(def.id) && !stored.some(item => item.id === def.id));
+
+/** Properties whose values the app sets: automatic dates and derived ones. */
+export const isReadOnlyProperty = (def: PropertyDefinition) =>
+  def.type === "automatic" || isDerivedProperty(def);
+
+/**
+ * Registers a read-only property whose value `read` derives from a note. It
+ * behaves like any typed property in queries, grouping, badges and the
+ * Properties panel, but can't be set, converted, renamed or deleted, and
+ * neither it nor its values are written to properties.json or notes.
+ *
+ * `def.type` must be a normal type (not "automatic"); `read` returns a value
+ * of that type, or undefined. Values that don't fit the type read as empty.
+ * Registering an id again replaces the earlier registration. Returns a
+ * function that unregisters it (a no-op once replaced or already removed).
+ */
+export function registerDerivedProperty(
+  def: PropertyDefinition,
+  read: (note: Note) => PropertyValue | undefined,
+): () => void {
+  if (
+    typeof def?.id !== "string" ||
+    !def.id ||
+    typeof def.key !== "string" ||
+    !def.key ||
+    typeof def.name !== "string" ||
+    !def.name.trim() ||
+    typeof read !== "function"
+  )
+    throw new Error("A derived property needs an id, key, name and reader.");
+  if (!types.includes(def.type))
+    throw new Error(`Derived property “${def.id}” needs a normal type, not ${def.type}.`);
+  if (def.type === "array" && !scalars.includes(def.itemType!))
+    throw new Error(`Derived array property “${def.id}” needs an item type.`);
+  if (builtIns.some((item) => item.id === def.id || item.key === def.key))
+    throw new Error(`“${def.id}” is a built-in property.`);
+  const clash = [...derived.values()].find(
+    (entry) => entry.def.id !== def.id && entry.def.key === def.key,
+  );
+  if (clash) throw new Error(`Derived property key “${def.key}” is taken by “${clash.def.id}”.`);
+  const entry: DerivedEntry = {
+    def: {
+      ...def,
+      builtIn: true,
+      name: def.name.trim(),
+      source: def.source ?? "computed",
+      ...(def.options && { options: def.options.map((option) => ({ ...option })) }),
+    },
+    read,
+  };
+  if (def.type !== "array") delete entry.def.itemType;
+  derived.set(def.id, entry);
+  refreshCatalog();
+  return () => {
+    if (derived.get(def.id) !== entry) return;
+    derived.delete(def.id);
+    refreshCatalog();
+  };
+}
+
+function readDerived(entry: DerivedEntry, note: Note) {
+  try {
+    const value = entry.read(note);
+    return value !== undefined && typedValue(entry.def, value) ? value : undefined;
+  } catch (error) {
+    console.error(`Couldn't read derived property “${entry.def.id}”.`, error);
+    return undefined;
+  }
 }
 
 export const isChoice = (def: PropertyDefinition) =>
@@ -58,6 +159,8 @@ export function readProperty(
   note: Note,
   def: PropertyDefinition,
 ): PropertyValue | undefined {
+  const entry = derived.get(def.id);
+  if (entry && isDerivedProperty(def)) return readDerived(entry, note);
   switch (def.id) {
     case "created":
       return noteCreationDate(note);
@@ -102,6 +205,7 @@ export function validDefinition(def: PropertyDefinition, all: PropertyDefinition
   if (builtin) return builtin.type === def.type && builtin.key === def.key;
   if (
     def.builtIn ||
+    isDerivedProperty(def) ||
     !types.includes(def.type) ||
     (def.type === "array" && !scalars.includes(def.itemType!))
   )
@@ -110,7 +214,7 @@ export function validDefinition(def: PropertyDefinition, all: PropertyDefinition
     [name, def.key].some(
       (key) =>
         ((!legacy || key !== def.key) && /^(?:has|date)$|\.length$/i.test(key)) ||
-        all.some(
+        [...all, ...current.filter(item => item.source)].some(
           (item) =>
             item.id !== def.id && (item.key === key || propertyKey(item.name) === key),
         ),
@@ -144,6 +248,8 @@ export function loadDefinitions(raw: unknown): PropertyDefinition[] {
     )
       throw new Error("Invalid property definition. Check properties.json.");
     const fixed = builtIns.find((item) => item.id === def.id);
+    // Derived properties are registered at runtime, never stored; drop stale copies.
+    if (!fixed && (def.builtIn || def.source !== undefined)) continue;
     byId.set(
       def.id,
       fixed ? { ...fixed, ...def, builtIn: true, type: fixed.type, key: fixed.key } : def,
@@ -174,9 +280,15 @@ function validScalar(type: ScalarType, value: Scalar) {
   return type === "text";
 }
 
+/** Whether a value may be written to a property: never to read-only ones. */
 export function validValue(def: PropertyDefinition, value: PropertyValue | undefined) {
+  if (isReadOnlyProperty(def)) return false;
+  return value === undefined || typedValue(def, value);
+}
+
+/** Whether a value fits a property's type (and its options). */
+function typedValue(def: PropertyDefinition, value: PropertyValue) {
   if (def.type === "automatic") return false;
-  if (value === undefined) return true;
   if (def.type === "array")
     return Array.isArray(value) && value.every((item) => validScalar(def.itemType!, item));
   const option = (item: Scalar) =>

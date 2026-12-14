@@ -9,6 +9,7 @@ import { Icon } from "@itonox/ui/Icon";
 import { cardBadges, type PropertyBadge } from "./edit";
 import { propertyText, readProperty } from "./model";
 import { propertyIcon } from "./propertySettingsModel";
+import type { PropertyDefinition } from "./types";
 import "./properties.css";
 
 function Badge(props: {
@@ -59,6 +60,8 @@ function Badge(props: {
  */
 export function PropertyBadges(props: {
   note: Note;
+  /** Definitions to consider; defaults to the whole catalog. */
+  definitions?: readonly PropertyDefinition[];
   max?: number;
   isActive: (term: string) => boolean;
   onFilter: (term: string) => void;
@@ -66,7 +69,7 @@ export function PropertyBadges(props: {
   const app = useApp();
   const badges = createMemo(() =>
     cardBadges(
-      app.propertyDefinitions(),
+      props.definitions ?? app.propertyDefinitions(),
       (def) => readProperty(props.note, def),
       propertyText,
     ),

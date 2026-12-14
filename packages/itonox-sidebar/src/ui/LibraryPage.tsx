@@ -31,7 +31,6 @@ import { activityTabId, needsIndex, type Note } from "@itonox/notes";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
 import { relativeTime } from "@itonox/ui/time";
-import { TagSettings } from "@itonox/tags/ui/TagSettings";
 import { spaceIconNodes } from "../model";
 import { PropertySettings } from "@itonox/tags/properties/PropertySettings";
 import {
@@ -184,6 +183,7 @@ export function LibraryPage(props: {
 
   const recentGroups = createMemo(() => {
     if (!visible() || section() !== "recent") return [];
+    app.today(); // Regroup at local midnight even if the drawer stays open.
     const opened = app.lastOpened();
     const activity = (note: Note) => lastActivityAt(note, opened);
     const sorted = sortByProperty(app.notes(), activity);
@@ -1116,8 +1116,8 @@ export function LibraryPage(props: {
                   <PropertySettings
                     embedded
                     query={query()}
-                    onShowTagNotes={(tag) => {
-                      app.setFilter(`#${tag}`);
+                    onShowNotes={(filter) => {
+                      app.setFilter(filter);
                       app.open(null);
                       props.onReturnToSpace();
                     }}

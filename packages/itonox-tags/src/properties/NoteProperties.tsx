@@ -757,8 +757,9 @@ export function NoteProperties(props: {
   const [message, setMessage] = createSignal("");
 
   const editable = createMemo(() => app.propertyDefinitions().filter(isEditable));
+  // Automatic dates and derived properties: shown, never edited.
   const automatic = createMemo(() =>
-    app.propertyDefinitions().filter((def) => def.type === "automatic"),
+    app.propertyDefinitions().filter((def) => !isEditable(def)),
   );
   const filled = createMemo(() =>
     editable().filter((def) => !isEmptyValue(readProperty(props.note, def))),
