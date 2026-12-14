@@ -4,6 +4,7 @@ import {
   selectCharBackward,
   undo,
 } from "@codemirror/commands";
+import { CompletionContext } from "@codemirror/autocomplete";
 import { EditorView } from "@codemirror/view";
 import {
   inlineComponent,
@@ -22,6 +23,7 @@ import {
   insertComponent,
   runBlockAtCursor,
   solidBlocks,
+  solidCompletions,
 } from "./blocks";
 import { createEditor } from "./editor";
 import { focus } from "./live";
@@ -293,4 +295,25 @@ test("inline previews stay in paragraphs and code examples stay inert", () => {
   article.innerHTML = renderPreview(text);
   expect(article.querySelectorAll("p > span[data-solid-slot]")).toHaveLength(2);
   expect(article.querySelector("code")?.textContent).toBe(token);
+});
+
+test("property completions follow the names in the Solid signal pair", async () => {
+  const complete = solidCompletions(properties);
+  const options = async (suffix: string) => {
+    const code =
+      'const [score, change] = itonox.useProperty("rating");\n' + suffix;
+    const { editor } = mount(solidFence(code, "stars"), true);
+    const state = editor.view.state;
+    const pos = state.doc.toString().indexOf(code) + code.length;
+    const result = await complete(new CompletionContext(state, pos, false));
+    return result?.options.map((option) => option.label);
+  };
+  expect(await options("score.")).toEqual(["shared", "previewing"]);
+  expect(await options("change.pr")).toEqual(["preview", "commit", "cancel"]);
+  expect(await options("setProperty.")).toEqual([
+    "preview",
+    "commit",
+    "cancel",
+  ]);
+  expect(await options("setCount.")).toBeUndefined();
 });

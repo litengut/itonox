@@ -119,9 +119,25 @@ Interactive notes have properties, setProperty and itonox.useProperty for their 
 Blocks have the same globals as interactive notes, with state scoped to the note and block id (useSyncedState is saved in the note, useLocalState on this device), no notes:write permission, plus:
 - properties: the note's properties as a reactive read-only object, by key: properties.title, properties.tags, properties.created, properties.modified, plus every property defined in the library (properties.rating, properties.status…). Select values read as option names. Markdown text can show the same values with {{rating}}.
 - setProperty(name, value): changes a property of this note by key or name. The value must fit the property's type (number, text, checkbox true/false, "YYYY-MM-DD" date, select option name, or an array); null clears it. A property the library doesn't have yet is added, typed from the first value (number, text, checkbox, date, url, or a list of one of those); errors show in the block.
-- itonox.useProperty(name) → [get, set], a signal pair for one property: const [rating, setRating] = itonox.useProperty("rating"); setRating(r => (r ?? 0) + 1). Each property is its own signal, so code reading rating only re-runs when rating changes. Hard writes (the default) show at once and reach every block of the note, the note's interactive view and canvas embeds, the Properties panel and {{rating}} in the text; a write the property rejects is undone and its error shown.
-- Soft writes are local previews. setRating.soft(4) changes rating() and properties.rating only in this block or interactive view, without saving or creating a library property. setRating.commit() publishes the preview once. setRating.cancel() restores the latest shared value, including changes made elsewhere during preview. Both do nothing without a preview. setRating(value) replaces any preview with a hard write. Both setters support updater functions and null to clear.
-- The equivalent global calls are setProperty.soft("rating", 4), setProperty.commit("rating"), setProperty.cancel("rating") and setProperty("rating", 4). For hover, preview on pointer enter and cancel on leave. On click, set the chosen value directly so touch and keyboard work too. For a slider, preview on input and commit on change. Previews disappear when the block reloads.
+- const [rating, setRating] = itonox.useProperty("rating") gives you a Solid signal pair. Each property updates independently.
+- rating() is the value to display. rating.shared() reads the note value under any preview. rating.previewing() is true during a preview, even for a preview of null. All three are reactive.
+- setRating(value) publishes to this note, including other blocks, canvas embeds, the Properties panel and {{rating}}. The change appears immediately. Rejected writes roll back and show an error.
+- setRating.preview(value) updates only this block's rating() and properties.rating. It never saves or creates a property. Both setters accept a value, null to clear, or an updater of the displayed value.
+- setRating.commit() publishes the preview once. setRating.cancel() restores the latest shared value. Both do nothing without a preview. Reloading discards previews.
+- Global equivalents: setProperty.preview("rating", 4), setProperty.commit("rating"), setProperty.cancel("rating"). The older .soft spelling still works.
+
+For hover, display the preview and compare clicks with the shared value. A click works even without a preceding hover, including keyboard activation.
+
+\`\`\`jsx
+const [rating, setRating] = itonox.useProperty("rating");
+<button onPointerEnter={() => setRating.preview(5)}
+        onPointerLeave={setRating.cancel}
+        onClick={() => setRating(rating.shared() === 5 ? null : 5)}>
+  {rating() === 5 ? "★" : "☆"} 5 stars
+</button>
+\`\`\`
+
+For sliders, preview on input, commit on change, and cancel on Escape.
 
 ## Component library
 

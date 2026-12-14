@@ -369,10 +369,10 @@ export function createNodeSdk(host: AppStore | SandboxSdkHost, noteId: string) {
       return [value, set];
     },
     /**
-     * One property of this note as a signal pair: `[get, set]`. Every block,
-     * the note's Properties panel and {{name}} references share the value.
-     * `set(null)` clears it. Use `set.soft(value)` to preview locally, then
-     * `set.commit()` to publish or `set.cancel()` to restore the shared value.
+     * `get()` displays the local preview or the shared value. `get.shared()`
+     * ignores previews and `get.previewing()` tracks whether one is active.
+     * `set(value)` publishes immediately. Use `set.preview(value)` for a local
+     * edit, then `set.commit()` to publish it or `set.cancel()` to discard it.
      */
     useProperty<T = unknown>(name: string) {
       if (!sandbox?.useProperty)

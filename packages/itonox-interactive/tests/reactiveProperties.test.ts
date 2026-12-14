@@ -178,3 +178,79 @@ test("soft clear, hard replacement, rejection and reload keep their scopes", () 
   expect(rating()).toBe(3);
   expect(send).toHaveBeenCalledTimes(2);
 });
+
+test("hover previews do not change the click target or notify shared readers", () => {
+  const send = vi.fn();
+  const frame = createPropertySignals(send);
+  frame.receive({ rating: 2 });
+  const [rating, setRating] = frame.use<number>("rating");
+  const shared: unknown[] = [];
+  const visible: unknown[] = [];
+  const active: boolean[] = [];
+  const dispose = createRoot((dispose) => {
+    createEffect(rating.shared, (n) => {
+      shared.push(n);
+    });
+    createEffect(rating, (n) => {
+      visible.push(n);
+    });
+    createEffect(rating.previewing, (yes) => {
+      active.push(yes);
+    });
+    return dispose;
+  });
+  const click = (n: number) => setRating(rating.shared() === n ? null : n);
+  try {
+    flush();
+    for (const n of [3, 4, 5]) {
+      setRating.preview(n);
+      flush();
+    }
+    expect(visible).toEqual([2, 3, 4, 5]);
+    expect(shared).toEqual([2]);
+    expect(active).toEqual([false, true]);
+    expect(send).not.toHaveBeenCalled();
+    click(5);
+    setRating.cancel();
+    flush();
+    expect(shared).toEqual([2, 5]);
+    expect(visible).toEqual([2, 3, 4, 5]);
+    expect(active).toEqual([false, true, false]);
+    click(5);
+    flush();
+    expect(send.mock.calls).toEqual([
+      ["rating", 5, 1],
+      ["rating", null, 2],
+    ]);
+    expect(rating()).toBeUndefined();
+  } finally {
+    dispose();
+  }
+});
+
+test("shared edits are observable under a preview, including a preview of clear", () => {
+  const send = vi.fn();
+  const frame = createPropertySignals(send);
+  frame.receive({ rating: 1 });
+  const [rating, setRating] = frame.use<number>("rating");
+  frame.write.preview("rating", null);
+  flush();
+  expect(rating.previewing()).toBe(true);
+  expect(rating()).toBeUndefined();
+  expect(rating.shared()).toBe(1);
+  frame.receive({ rating: 3 }, true);
+  flush();
+  expect(rating.shared()).toBe(3);
+  expect(rating()).toBeUndefined();
+  setRating.cancel();
+  flush();
+  expect(rating()).toBe(3);
+  expect(rating.previewing()).toBe(false);
+  expect(send).not.toHaveBeenCalled();
+  setRating.preview(4);
+  setRating.commit();
+  flush();
+  expect(rating.shared()).toBe(4);
+  expect(rating.previewing()).toBe(false);
+  expect(send.mock.calls).toEqual([["rating", 4, 1]]);
+});

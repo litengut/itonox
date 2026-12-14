@@ -1,9 +1,9 @@
 import { sameProperty } from "../propertyValue";
-import { createSignal, type Accessor, type Setter } from "solid-js";
+import { createSignal } from "solid-js";
 import { resolveProperty, propertyKey } from "@itonox/tags/properties/model";
 
 /**
- * A note's properties inside the sandbox, one signal per property: reading
+ * A note's properties inside the sandbox. Reading
  * `properties.rating` (or `itonox.useProperty("rating")`) only re-runs when
  * rating changes.
  *
@@ -14,14 +14,57 @@ import { resolveProperty, propertyKey } from "@itonox/tags/properties/model";
  * write the host rejected.
  */
 
-type Slot = {
-  get: Accessor<unknown>;
-  set: Setter<unknown>;
-  revision: number;
-  shared: unknown;
-  preview?: { value: unknown; ref: string };
-};
+// Keep each read independent. Moving between stars only changes the visible
+// value. A remote edit during hover only changes the underlying shared value.
+function createSlot(initial: unknown) {
+  const [get, set] = createSignal<unknown>(initial, { equals: sameProperty });
+  const [shared, setShared] = createSignal<unknown>(initial, {
+    equals: sameProperty,
+  });
+  const [previewing, setPreviewing] = createSignal(false);
+  // Commands can run together before Solid flushes the signal reads.
+  let current = initial;
+  let draft: { value: unknown; ref: string } | undefined;
 
+  function updateShared(value: unknown) {
+    current = value;
+    setShared(() => value);
+  }
+
+  function endPreview() {
+    if (!draft) return;
+    draft = undefined;
+    setPreviewing(false);
+  }
+
+  return {
+    get,
+    set,
+    shared,
+    previewing,
+    revision: 0,
+    preview(ref: string, value: unknown) {
+      if (!draft) setPreviewing(true);
+      draft = { ref, value };
+    },
+    pending: () => draft,
+    cancel() {
+      if (!draft) return;
+      endPreview();
+      set(() => current);
+    },
+    accept(value: unknown) {
+      updateShared(value);
+      if (!draft) set(() => value);
+    },
+    publish(value: unknown) {
+      endPreview();
+      updateShared(value);
+    },
+  };
+}
+
+type Slot = ReturnType<typeof createSlot>;
 type Update<T> = T | null | ((previous: T | undefined) => T | null);
 
 export function createPropertySignals(
@@ -35,11 +78,7 @@ export function createPropertySignals(
   const slot = (key: string) => {
     let found = slots.get(key);
     if (!found) {
-      const shared = Object.hasOwn(latest, key) ? latest[key] : undefined;
-      const [get, set] = createSignal<unknown>(shared, {
-        equals: sameProperty,
-      });
-      found = { get, set, revision: 0, shared };
+      found = createSlot(Object.hasOwn(latest, key) ? latest[key] : undefined);
       slots.set(key, found);
     }
     return found;
@@ -52,12 +91,11 @@ export function createPropertySignals(
     return resolveProperty(name)?.key;
   };
 
-  const read = (name: string) =>
-    slot(knownKey(name) ?? propertyKey(name)).get();
+  const fieldFor = (name: string) => slot(knownKey(name) ?? propertyKey(name));
+  const read = (name: string) => fieldFor(name).get();
 
   function publish(field: Slot, ref: string, value: unknown) {
-    field.preview = undefined;
-    field.shared = value;
+    field.publish(value);
     field.revision = ++revision;
     send(ref, value ?? null, revision);
   }
@@ -77,21 +115,24 @@ export function createPropertySignals(
       next = compute(previous as T | undefined);
       return next === null || next === "" ? undefined : next;
     });
-    if (soft) field.preview = { value, ref };
+    if (soft) field.preview(ref, value);
     else publish(field, ref, value);
     return next;
   }
 
   function commit(name: string) {
     const field = slots.get(knownKey(name) ?? propertyKey(name));
-    if (field?.preview) publish(field, field.preview.ref, field.preview.value);
+    const draft = field?.pending();
+    if (field && draft) publish(field, draft.ref, draft.value);
   }
 
   function cancel(name: string) {
     const field = slots.get(knownKey(name) ?? propertyKey(name));
-    if (!field?.preview) return;
-    field.preview = undefined;
-    field.set(() => field.shared);
+    field?.cancel();
+  }
+
+  function preview(name: string, value: unknown) {
+    update(String(name), () => value, true);
   }
 
   const write = Object.assign(
@@ -99,9 +140,8 @@ export function createPropertySignals(
       update(String(name), () => value, false);
     },
     {
-      soft(name: string, value: unknown) {
-        update(String(name), () => value, true);
-      },
+      preview,
+      soft: preview,
       commit,
       cancel,
     },
@@ -117,8 +157,7 @@ export function createPropertySignals(
   ) => {
     function accept(key: string, field: Slot) {
       if (field.revision > acknowledged) return;
-      field.shared = Object.hasOwn(values, key) ? values[key] : undefined;
-      if (!field.preview) field.set(() => field.shared);
+      field.accept(Object.hasOwn(values, key) ? values[key] : undefined);
     }
     if (partial) {
       for (const key of Object.keys(values)) {
@@ -165,16 +204,22 @@ export function createPropertySignals(
           : () => value,
         soft,
       );
+    const get = Object.assign(() => read(name) as T | undefined, {
+      shared: () => fieldFor(name).shared() as T | undefined,
+      previewing: () => fieldFor(name).previewing(),
+    });
+    const preview = (value: Update<T>) => apply(value, true);
     const set = Object.assign((value: Update<T>) => apply(value, false), {
-      soft: (value: Update<T>) => apply(value, true),
+      preview,
+      soft: preview,
       commit: () => commit(name),
       cancel: () => cancel(name),
     });
-    return [() => read(name) as T | undefined, set] as const;
+    return [get, set] as const;
   };
 
   function reset(values: Record<string, unknown>) {
-    for (const field of slots.values()) field.preview = undefined;
+    for (const field of slots.values()) field.cancel();
     receive(values);
   }
 

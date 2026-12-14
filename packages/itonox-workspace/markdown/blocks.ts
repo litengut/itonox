@@ -435,10 +435,57 @@ export function solidSlashCommands(): Completion[] {
   ];
 }
 
-/**
- * Completions inside a block's code: library components after `<`, their
- * props inside the tag, and property names after `properties.`.
- */
+const propertyReaders: Completion[] = [
+  {
+    label: "shared",
+    type: "method",
+    detail: "()",
+    info: "Read the note value, ignoring the local preview.",
+  },
+  {
+    label: "previewing",
+    type: "method",
+    detail: "()",
+    info: "Is there a local preview?",
+  },
+];
+
+function propertyWriters(global: boolean): Completion[] {
+  return [
+    {
+      label: "preview",
+      type: "method",
+      detail: global ? "(name, value)" : "(value)",
+      info: "Show a value only in this block.",
+    },
+    {
+      label: "commit",
+      type: "method",
+      detail: global ? "(name)" : "()",
+      info: "Save the current preview to the note.",
+    },
+    {
+      label: "cancel",
+      type: "method",
+      detail: global ? "(name)" : "()",
+      info: "Discard the preview and show the latest shared value.",
+    },
+  ];
+}
+
+// Match the local names in a useProperty pair, without suggesting preview
+// methods on ordinary Solid signals or unrelated objects.
+function propertyMethods(before: string, receiver: string) {
+  if (receiver === "setProperty") return propertyWriters(true);
+  const pairs =
+    /\b(?:const|let|var)\s*\[\s*([\w$]*)\s*,\s*([\w$]*)\s*\]\s*=\s*itonox\.useProperty\s*\(/g;
+  for (const [, get, set] of before.matchAll(pairs)) {
+    if (get === receiver) return propertyReaders;
+    if (set === receiver) return propertyWriters(false);
+  }
+}
+
+/** Completions inside a block for note properties and library components. */
 export function solidCompletions(properties: PropertySource): CompletionSource {
   return (context) => {
     const { state, pos } = context;
@@ -451,11 +498,22 @@ export function solidCompletions(properties: PropertySource): CompletionSource {
     if (!fence) return null;
     const before = state.sliceDoc(fence.codeFrom, pos);
 
-    const property = /\bproperties\.([\w$]*)$/.exec(before);
-    if (property)
+    const member = /(?:^|[^\w$.])([\w$]+)\.([\w$]*)$/.exec(before);
+    if (member && member[1] !== "properties") {
+      const options = propertyMethods(before, member[1]);
+      if (options)
+        return { from: pos - member[2].length, validFor: /^[\w$]*$/, options };
+    }
+
+    const argument =
+      /\b(?:itonox\.useProperty|setProperty(?:\.(?:preview|soft|commit|cancel))?)\(\s*["']([\w$-]*)$/.exec(
+        before,
+      );
+    const prefix = member?.[1] === "properties" ? member[2] : argument?.[1];
+    if (prefix !== undefined)
       return {
-        from: pos - property[1].length,
-        validFor: /^[\w$]*$/,
+        from: pos - prefix.length,
+        validFor: argument ? /^[\w$-]*$/ : /^[\w$]*$/,
         options: properties.list().map((def) => ({
           label: def.name,
           detail: def.type,
