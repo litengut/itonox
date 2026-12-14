@@ -251,16 +251,16 @@ ipcMain.handle(
       ),
     ),
 );
-ipcMain.handle("interactive:docs", async (_, topic: unknown) => {
-  const { readUiDocs } = await import("@itonox/interactive/docs");
-  return readUiDocs(
-    z
-      .string()
-      .max(80)
-      .optional()
-      .parse(topic ?? undefined),
-  );
-});
+ipcMain.handle(
+  "interactive:docs",
+  async (_, topic: unknown, query: unknown) => {
+    const { readUiDocs } = await import("@itonox/interactive/docs");
+    return readUiDocs(
+      z.string().max(80).optional().parse(topic ?? undefined),
+      z.string().max(160).optional().parse(query ?? undefined),
+    );
+  },
+);
 ipcMain.handle("interactive:capture", async ({ sender }, rect: unknown) => {
   const { x, y, width, height } = capturePart.parse(rect);
   const image = await sender.capturePage({

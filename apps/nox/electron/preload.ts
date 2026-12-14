@@ -44,7 +44,7 @@ const bridge: ItonoxBridge = {
       ipcRenderer.invoke("interactive:write-asset", noteId, name, data),
     removeAsset: (noteId, name) =>
       ipcRenderer.invoke("interactive:remove-asset", noteId, name),
-    docs: (topic) => ipcRenderer.invoke("interactive:docs", topic),
+    docs: (topic, query) => ipcRenderer.invoke("interactive:docs", topic, query),
     capture: (rect) => ipcRenderer.invoke("interactive:capture", rect),
   },
   oneNote: {

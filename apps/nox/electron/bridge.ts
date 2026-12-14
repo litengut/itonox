@@ -46,8 +46,8 @@ export interface InteractiveBridge {
     data: Uint8Array,
   ) => Promise<string[]>;
   removeAsset: (noteId: string, name: string) => Promise<string[]>;
-  /** The ui-sdk docs bundled with `@ui-sdk/solid` (see packages/itonox-interactive/src/docs.ts). */
-  docs: (topic?: string) => Promise<unknown>;
+  /** Bundled Nox handbook and UI SDK documentation. */
+  docs: (topic?: string, query?: string) => Promise<unknown>;
   /** A PNG (base64) of part of the window, in CSS pixels. */
   capture: (rect: CaptureRect) => Promise<string>;
 }

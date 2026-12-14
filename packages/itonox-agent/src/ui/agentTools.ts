@@ -1185,7 +1185,7 @@ export function createToolHandler(deps: ToolDeps) {
       return { ran: command.label };
     },
 
-    interactive_docs: ({ topic }) => itonox.interactive.docs(topic),
+    interactive_docs: ({ topic, query }) => itonox.interactive.docs(topic, query),
 
     create_interactive_note: async ({
       title,
