@@ -40,6 +40,11 @@ export type HostToSandbox =
       type: "snapshot";
       snapshot: Omit<SandboxSnapshot, "localState">;
     }
+  | {
+      /** Same notes in the same order as last sent; `notes` holds only the changed ones. */
+      type: "patch";
+      snapshot: Omit<SandboxSnapshot, "localState">;
+    }
   | { type: "scroll"; to?: number; by?: number };
 
 /**

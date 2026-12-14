@@ -151,6 +151,8 @@ export type SandboxSdkHost = {
   tags: Accessor<TagSummary[]>;
   appearance: Accessor<Appearance>;
   dispatch: (action: NodeAction) => void;
+  /** Shows a change right away; the host's next snapshot replaces it. */
+  apply: (note: Note) => void;
   localState: Record<string, unknown>;
 };
 
@@ -242,7 +244,10 @@ export function createNodeSdk(host: AppStore | SandboxSdkHost, noteId: string) {
       if (!note) throw new Error(`No note has the ID ${id}.`);
       const next = applyNoteChange(note, change ?? {});
       if (next !== note) {
-        if (sandbox) sandbox.dispatch({ type: "update", id, change: change ?? {} });
+        if (sandbox) {
+          sandbox.apply(next);
+          sandbox.dispatch({ type: "update", id, change: change ?? {} });
+        }
         else app!.update(id, () => next);
       }
       return noteInfo(next);

@@ -220,7 +220,13 @@ type MountedSpec = {
 };
 
 function SandboxApp() {
-  const [notes, setNotes] = createSignal<Note[]>([]);
+  // Written from widget code too (optimistic updates), which may run in owned scopes.
+  const [notes, setNotes] = createSignal<Note[]>([], { ownedWrite: true });
+  const replaceNotes = (changed: Note[]) => {
+    if (!changed.length) return;
+    const byId = new Map(changed.map((note) => [note.id, note]));
+    setNotes((list) => list.map((note) => byId.get(note.id) ?? note));
+  };
   const [tags, setTags] = createSignal<TagSummary[]>([]);
   const [appearance, setAppearance] = createSignal<Appearance>("dark");
   const [mounted, setMounted] = createSignal<MountedSpec | null>(null);
@@ -254,9 +260,10 @@ function SandboxApp() {
       rail?.scroll(message.to, message.by);
       return;
     }
-    if (message.type === "snapshot") {
+    if (message.type === "snapshot" || message.type === "patch") {
       publishDefinitions(message.snapshot.definitions);
-      setNotes(message.snapshot.notes);
+      if (message.type === "patch") replaceNotes(message.snapshot.notes);
+      else setNotes(message.snapshot.notes);
       setTags(message.snapshot.tags);
       setAppearance(message.snapshot.appearance);
       return;
@@ -287,6 +294,7 @@ function SandboxApp() {
                     tags,
                     appearance,
                     dispatch,
+                    apply: (note: Note) => replaceNotes([note]),
                     localState,
                   },
                   noteId,

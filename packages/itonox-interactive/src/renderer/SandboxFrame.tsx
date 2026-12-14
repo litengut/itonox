@@ -99,6 +99,9 @@ function stripNoteForSandbox(note: Note): Note {
   return stripped;
 }
 
+/** The last copy with derived values per note, reused while those values are unchanged. */
+const derivedNotes = new WeakMap<Note, { json: string; note: Note }>();
+
 // Readers live in the host. Send only their values on the stripped copies,
 // never the reader functions, OneNote links or the original file payloads.
 function toSandboxNotes(notes: Note[], definitions: PropertyDefinition[]): Note[] {
@@ -111,7 +114,13 @@ function toSandboxNotes(notes: Note[], definitions: PropertyDefinition[]): Note[
       const value = readProperty(note, def);
       if (value !== undefined) properties[def.id] = value;
     }
-    return { ...stripped, properties };
+    // Readers may depend on more than the note, so compare values, not the note.
+    const json = JSON.stringify(properties);
+    const cached = derivedNotes.get(stripped);
+    if (cached?.json === json) return cached.note;
+    const next = { ...stripped, properties };
+    derivedNotes.set(stripped, { json, note: next });
+    return next;
   });
 }
 
@@ -201,6 +210,8 @@ export function SandboxFrame(props: {
   let iframe: HTMLIFrameElement | undefined;
   let port: MessagePort | null = null;
   let ready = false;
+  /** The notes the sandbox has, so later snapshots send only what changed. */
+  let sent: Note[] = [];
 
   const snapshot = () => ({
     notes: toSandboxNotes(props.app.notes(), props.app.propertyDefinitions()),
@@ -212,7 +223,9 @@ export function SandboxFrame(props: {
   });
 
   const post = (message: HostToSandbox) => {
-    if (ready && port) port.postMessage(message);
+    if (!ready || !port) return false;
+    port.postMessage(message);
+    return true;
   };
 
   // Last scroll report from the sandbox; scrolling is relayed over the port.
@@ -234,17 +247,19 @@ export function SandboxFrame(props: {
   };
 
   const sendRender = () => {
-    post({
+    const current = untrack(snapshot);
+    const posted = post({
       type: "render",
       rail: props.rail,
       noteId: props.noteId,
       code: props.code,
       css: props.css,
       snapshot: {
-        ...untrack(snapshot),
+        ...current,
         localState: readInteractiveLocalState(props.noteId),
       },
     });
+    if (posted) sent = current.notes;
   };
 
   const connect = () => {
@@ -286,8 +301,19 @@ export function SandboxFrame(props: {
     },
   );
 
+  // Cloning the whole library for every edit is slow, so when the notes
+  // and their order are unchanged, send only the notes that changed.
   createEffect(snapshot, (next) => {
-    post({ type: "snapshot", snapshot: next });
+    const sameOrder =
+      next.notes.length === sent.length &&
+      next.notes.every((note, i) => note.id === sent[i].id);
+    const posted = sameOrder
+      ? post({
+          type: "patch",
+          snapshot: { ...next, notes: next.notes.filter((note, i) => note !== sent[i]) },
+        })
+      : post({ type: "snapshot", snapshot: next });
+    if (posted) sent = next.notes;
   });
 
   onCleanup(() => {
