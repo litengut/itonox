@@ -4,6 +4,7 @@ import {
   componentJson,
   componentNameProblem,
   findComponentUsages,
+  missingComponent,
   parseComponentJson,
   referencedComponents,
   usesComponent,
@@ -71,6 +72,30 @@ describe("component model", () => {
       "Box",
       "Card",
     ]);
+  });
+
+  it("reports a tag no one defines, suggesting the library name", () => {
+    const library = libraryOf(
+      component("Rating", "export default function StarRating(props) {}"),
+    );
+    const globals = ["For", "Show", "Kit"];
+    expect(
+      missingComponent('<StarRating property="rating" />', library, globals),
+    ).toEqual({ name: "StarRating", line: 1, suggestion: "Rating" });
+    expect(missingComponent("<div />\n<Nope />", library, globals)).toEqual({
+      name: "Nope",
+      line: 2,
+    });
+    // Library components, globals, member tags and local names are fine.
+    for (const source of [
+      "<Rating />",
+      "<For each={[]}>{() => <Show when>x</Show>}</For>",
+      "<Kit.Button>x</Kit.Button>",
+      "function Row() { return <li />; }\n<ul><Row /></ul>",
+      "const { Item } = props;\n<Item />",
+      "type Item = {};\nconst [list] = createSignal<Item>([]);",
+    ])
+      expect(missingComponent(source, library, globals)).toBeUndefined();
   });
 
   it("finds usages in blocks, interactive notes and other components", () => {

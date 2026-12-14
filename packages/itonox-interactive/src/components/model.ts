@@ -163,6 +163,46 @@ export function referencedComponents(
   return order;
 }
 
+/**
+ * The first JSX tag in `source` that names a component nobody defines: not
+ * in the library, not a global, and not declared in the code itself. When a
+ * library component's code declares that name (`export default function
+ * StarRating` saved as `Rating`), `suggestion` is the library name to use.
+ */
+export function missingComponent(
+  source: string,
+  library: ReadonlyMap<string, ComponentFile>,
+  globals: Iterable<string>,
+): { name: string; line: number; suggestion?: string } | undefined {
+  const known = new Set(globals);
+  const declared = new RegExp(
+    String.raw`\b(?:function\*?|class|const|let|var|type|interface)\s+([A-Z][A-Za-z0-9]*)\b`,
+    "g",
+  );
+  for (const match of source.matchAll(declared)) known.add(match[1]);
+  // JSX tags only: `createSignal<Item>(…)` is a type argument, not a tag.
+  // Destructured or parameter names: `{ Item }`, `(Row) =>`.
+  for (const match of source.matchAll(
+    /[{(,]\s*([A-Z][A-Za-z0-9]*)\s*(?=[,}):=])/g,
+  ))
+    known.add(match[1]);
+  for (const match of source.matchAll(
+    /(?<![\w$.)\]])<([A-Z][A-Za-z0-9]*)(?=[\s/>])/g,
+  )) {
+    const name = match[1];
+    if (library.has(name) || known.has(name)) continue;
+    const line = source.slice(0, match.index).split("\n").length;
+    const declares = new RegExp(
+      String.raw`\b(?:function|class|const)\s+${name}\b`,
+    );
+    const suggestion = [...library.values()].find((component) =>
+      declares.test(component.source),
+    )?.name;
+    return { name, line, ...(suggestion && { suggestion }) };
+  }
+  return undefined;
+}
+
 /** Where a component's name appears as a JSX tag: `<Name` followed by space, `/` or `>`. */
 export function usesComponent(source: string, name: string) {
   return new RegExp(`<${name}(?=[\\s/>])`).test(source);

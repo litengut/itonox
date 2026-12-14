@@ -8,8 +8,10 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  getOwner,
   onCleanup,
   onSettled,
+  runWithOwner,
   Show,
 } from "solid-js";
 import { ChevronDown } from "lucide";
@@ -143,6 +145,10 @@ export function MarkdownNote(props: { id: string; active: boolean }) {
   };
   const editorLayer = document.createElement("div");
   editorLayer.className = layerClass;
+  // Blocks can mount while CodeMirror updates inside an effect callback,
+  // where Solid has no owner and refuses to create a root. Mount them under
+  // this note instead, so they also go away with it.
+  const owner = getOwner();
   const manager = new BlockManager({
     app,
     noteId: props.id,
@@ -156,7 +162,8 @@ export function MarkdownNote(props: { id: string; active: boolean }) {
       queueMicrotask(() =>
         editor?.view.dispatch({ effects: setBlockErrors.of(errors) }),
       ),
-    mount: mountBlock,
+    mount: (host, blockProps) =>
+      runWithOwner(owner, () => mountBlock(host, blockProps)),
   });
   onCleanup(() => {
     cancelAnimationFrame(previewFrame);

@@ -5,6 +5,7 @@ import themeCss from "@itonox/ui/theme.css?raw";
 import { createNodeSdk } from "./sdk";
 import {
   capitalizedNames,
+  missingComponent,
   referencedComponents,
   type ComponentFile,
 } from "../components/model";
@@ -333,6 +334,20 @@ export async function compileBundle(
   library: ReadonlyMap<string, ComponentFile>,
 ): Promise<Bundle | BundleError> {
   const names = referencedComponents(source, library);
+  // The test compiler has no UI globals to check names against.
+  const missing = compileOverride
+    ? undefined
+    : missingComponent(source, library, (await loadGlobals()).globalNames);
+  if (missing) {
+    const result: BundleError = {
+      error: missing.suggestion
+        ? `There's no ${missing.name} component. Did you mean <${missing.suggestion} />? The library names it ${missing.suggestion}.`
+        : `There's no ${missing.name} component. Create it in the component library, or check the name.`,
+      line: missing.line,
+    };
+    recordCompile(scope, result);
+    return result;
+  }
   const [main, ...parts] = await Promise.all([
     compileCached(source, mode, componentGlobals(source, library)),
     ...names.map((name) => {
