@@ -18,12 +18,12 @@ import { componentsByName } from "../components/library";
 import { createBuild, createRunTrust } from "./build";
 import { createAppNoteProperties } from "../properties";
 import { SandboxFrame } from "./SandboxFrame";
-import { NoteProperties } from "@itonox/tags/properties/NoteProperties";
+import { NoteProperties } from "@itonox/properties/NoteProperties";
 import { clearRuntimeError, readDiagnostics } from "./runtime";
 import { isTrusted, trustSource } from "./trust";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
-import { NoteTags } from "@itonox/tags/ui/NoteTags";
+import { NoteTags } from "@itonox/properties/ui/NoteTags";
 
 function ErrorPanel(props: {
   title: string;

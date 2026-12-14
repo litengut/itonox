@@ -51,13 +51,13 @@ import {
 } from "@itonox/core/spaces";
 import { treeDecorators } from "../treeDecorators";
 import { activityTabId } from "@itonox/notes";
-import { normalizeTag } from "@itonox/tags/tagQuery";
-import { TagMenuItems } from "@itonox/tags/ui/TagMenu";
+import { normalizeTag } from "@itonox/properties/tagQuery";
+import { TagMenuItems } from "@itonox/properties/ui/TagMenu";
 import { Icon } from "@itonox/ui/Icon";
 import { ctrlAltLabel, Kbd, shortcutLabel } from "@itonox/ui/Kbd";
 import { MenuIcon } from "@itonox/ui/MenuIcon";
 import { spaceIconNodes } from "../model";
-import { hasTag } from "@itonox/tags/properties/model";
+import { hasTag } from "@itonox/properties/model";
 import { tabNote, useSidebar } from "../state";
 import { spaceTint } from "../tint";
 

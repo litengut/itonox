@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { newNote, type Note } from "./notes";
-import { readTags, withTags } from "@itonox/tags/properties/model";
+import { readTags, withTags } from "@itonox/properties/model";
 import { isTemplate, noteFromTemplate, setTemplate } from "./templates";
 
 const template: Note = withTags(

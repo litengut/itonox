@@ -5,9 +5,9 @@ import {
   propertyDefinitions,
   publishDefinitions,
   withTags,
-} from "@itonox/tags/properties/model";
-import type { PropertyDefinition } from "@itonox/tags/properties/types";
-import { propertyActions } from "@itonox/tags/properties/actions";
+} from "@itonox/properties/model";
+import type { PropertyDefinition } from "@itonox/properties/types";
+import { propertyActions } from "@itonox/properties/actions";
 import { createPropertySignals } from "../src/renderer/propertySignals";
 import { createNotePropertySource, inferPropertyType } from "../src/properties";
 

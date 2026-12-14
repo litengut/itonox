@@ -1,6 +1,6 @@
-import { readTags } from "@itonox/tags/properties/model";
-import { noteCountLabel, tagUsageCounts } from "@itonox/tags/properties/optionUsage";
-import { normalizeTag } from "@itonox/tags/tagQuery";
+import { readTags } from "@itonox/properties/model";
+import { noteCountLabel, tagUsageCounts } from "@itonox/properties/optionUsage";
+import { normalizeTag } from "@itonox/properties/tagQuery";
 import {
   ArrowDownToLine,
   ArrowLeft,
@@ -54,7 +54,7 @@ import { commandFactories } from "@itonox/core/extensions";
 import { insertInteractiveEmbed } from "@itonox/interactive/renderer/embed";
 import { isTemplate, setTemplate } from "@itonox/notes";
 import { openComponentLibrary } from "@itonox/interactive/components/open";
-import { tagIcons } from "@itonox/tags/sidebarModel";
+import { tagIcons } from "@itonox/properties/sidebarModel";
 import { getEffectiveKeys, keyComboToLabel } from "@itonox/core/keybindings";
 import type { SpaceIcon } from "@itonox/core/spaces";
 import { buildPropertyCommands } from "./propertyCommands";

@@ -19,19 +19,19 @@ import {
   preview,
   type Note,
 } from "@itonox/notes";
-import { searchNotes } from "@itonox/tags/noteSearch";
+import { searchNotes } from "@itonox/properties/noteSearch";
 import {
   tagHues,
   tagShades,
   type Category,
   type TagColor,
-} from "@itonox/tags/sidebarModel";
-import { normalizeTag, parseTagQuery } from "@itonox/tags/tagQuery";
+} from "@itonox/properties/sidebarModel";
+import { normalizeTag, parseTagQuery } from "@itonox/properties/tagQuery";
 import {
   asList,
   findOptionByName,
   isEmptyValue,
-} from "@itonox/tags/properties/edit";
+} from "@itonox/properties/edit";
 import {
   isChoice,
   isReadOnlyProperty,
@@ -39,12 +39,12 @@ import {
   readTags,
   validValue,
   withProperty,
-} from "@itonox/tags/properties/model";
+} from "@itonox/properties/model";
 import type {
   PropertyDefinition,
   PropertyValue,
   Scalar,
-} from "@itonox/tags/properties/types";
+} from "@itonox/properties/types";
 import {
   activeSpace as activeSpaceOf,
   spaceIcons,

@@ -34,7 +34,7 @@
     "@excalidraw/excalidraw": "0.18.0-79",
     "@itonox/core": "0.1.0",
     "@itonox/notes": "0.1.0",
-    "@itonox/tags": "0.1.0",
+    "@itonox/properties": "0.1.0",
     "@itonox/ui": "0.1.0",
     "@solidjs/babel-plugin": "2.0.4",
     "@solidjs/web": "2.0.5",

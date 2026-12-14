@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Note } from "@itonox/notes";
-import { normalizeTag } from "@itonox/tags/tagQuery";
-import { walkTagTree } from "@itonox/tags/tagTree";
-import { readTags } from "@itonox/tags/properties/model";
+import { normalizeTag } from "@itonox/properties/tagQuery";
+import { walkTagTree } from "@itonox/properties/tagTree";
+import { readTags } from "@itonox/properties/model";
 import {
   groupedView,
   queryTree,

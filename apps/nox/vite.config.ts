@@ -145,12 +145,12 @@ export default defineConfig({
         replacement: resolve(extensions, "pdf/src") + "/$1",
       },
       {
-        find: /^@itonox\/tags$/,
-        replacement: resolve(packages, "itonox-tags/src/index.ts"),
+        find: /^@itonox\/properties$/,
+        replacement: resolve(packages, "itonox-properties/src/index.ts"),
       },
       {
-        find: /^@itonox\/tags\/(.+)$/,
-        replacement: resolve(packages, "itonox-tags/src") + "/$1",
+        find: /^@itonox\/properties\/(.+)$/,
+        replacement: resolve(packages, "itonox-properties/src") + "/$1",
       },
     ],
     dedupe: ["solid-js", "@solidjs/web"],

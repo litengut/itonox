@@ -4,8 +4,8 @@ import {
   loadTagColor,
   loadTagIcon,
   type Category,
-} from "@itonox/tags/sidebarModel";
-import { normalizeTag } from "@itonox/tags/tagQuery";
+} from "@itonox/properties/sidebarModel";
+import { normalizeTag } from "@itonox/properties/tagQuery";
 import { readPreference, writePreference } from "@itonox/core/preferences";
 import type { IndexLogEntry, LiveTurn } from "./types";
 

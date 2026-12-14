@@ -1,7 +1,7 @@
 import { needsIndex, noteDateKey, noteDescription, noteKindLabels, noteKinds, noteSummary, type Note } from "@itonox/notes";
-import { registerDerivedProperty } from "@itonox/tags/properties/model";
-import { lastActivityAt } from "@itonox/tags/properties/sorting";
-import type { PropertyDefinition, PropertyValue } from "@itonox/tags/properties/types";
+import { registerDerivedProperty } from "@itonox/properties/model";
+import { lastActivityAt } from "@itonox/properties/sorting";
+import type { PropertyDefinition, PropertyValue } from "@itonox/properties/types";
 import type { AppStore } from "./types";
 
 export const typeProperty = {

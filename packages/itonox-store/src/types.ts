@@ -12,10 +12,10 @@ import type {
   PropertyValue,
   PropertyValues,
   ScalarType,
-} from "@itonox/tags/properties/types";
+} from "@itonox/properties/types";
 import type { Conversation, Note } from "@itonox/notes";
-import type { Category, TagColor, TagIcon } from "@itonox/tags/sidebarModel";
-import type { TagGroup } from "@itonox/tags/tagGroups";
+import type { Category, TagColor, TagIcon } from "@itonox/properties/sidebarModel";
+import type { TagGroup } from "@itonox/properties/tagGroups";
 import type { IconNode } from "@itonox/ui/Icon";
 import type { Space, SpaceCustomTheme, SpacesState } from "@itonox/core/spaces";
 

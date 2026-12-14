@@ -1,8 +1,8 @@
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type { BinaryFiles } from "@excalidraw/excalidraw/types";
 import type { OneNoteLink } from "./oneNoteLink";
-import { readTags } from "@itonox/tags/properties/model";
-import type { PropertyValues } from "@itonox/tags/properties/types";
+import { readTags } from "@itonox/properties/model";
+import type { PropertyValues } from "@itonox/properties/types";
 
 /** One step of an agent turn (tool call, reasoning, plan…), saved with chat messages. */
 export type AgentStep = {

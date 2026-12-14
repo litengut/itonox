@@ -13,9 +13,9 @@ import { ArrowDown, ArrowUp, Blocks, FileText, PenLine, Search } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
 import { commandGroups, type LayoutCommand } from "../types";
-import { rankSearchItems, searchTerms } from "@itonox/tags/fuzzySearch";
+import { rankSearchItems, searchTerms } from "@itonox/properties/fuzzySearch";
 import { elementText, noteKindLabels, preview, tagSearchName } from "@itonox/notes";
-import { searchNotes } from "@itonox/tags/noteSearch";
+import { searchNotes } from "@itonox/properties/noteSearch";
 import {
   defaultTagColor,
   tagColorClass,
@@ -23,7 +23,7 @@ import {
   tagForeground,
   tagIcons,
   type TagIcon,
-} from "@itonox/tags/sidebarModel";
+} from "@itonox/properties/sidebarModel";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@itonox/ui/Dialog";
 import { Icon } from "@itonox/ui/Icon";
 import { cn } from "@itonox/ui/cn";

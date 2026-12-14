@@ -1,5 +1,5 @@
 /** @jsxImportSource @solidjs/web */
-import { publishDefinitions } from "@itonox/tags/properties/model";
+import { publishDefinitions } from "@itonox/properties/model";
 import { Dynamic, render } from "@solidjs/web";
 import {
   createEffect,

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { builtIns, publishDefinitions } from "@itonox/tags/properties/model";
+import { builtIns, publishDefinitions } from "@itonox/properties/model";
 import { createPropertySignals } from "../src/renderer/propertySignals";
 
 afterEach(() => publishDefinitions(builtIns));

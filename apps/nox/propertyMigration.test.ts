@@ -4,8 +4,8 @@ import path from "node:path";
 import { expect, test } from "vitest";
 import { createLibrary } from "@itonox/library";
 import { newNote } from "@itonox/notes";
-import { legacyAdapter } from "@itonox/tags/properties/legacy";
-import { builtIns, readTags } from "@itonox/tags/properties/model";
+import { legacyAdapter } from "@itonox/properties/legacy";
+import { builtIns, readTags } from "@itonox/properties/model";
 
 test("backup, resume and reload property migrations for every storage format", async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "itonox-properties-"));

@@ -1,6 +1,6 @@
 import { noteDateKey, type Note } from "@itonox/notes";
-import { registerDerivedProperty } from "@itonox/tags/properties/model";
-import type { PropertyDefinition, PropertyValue } from "@itonox/tags/properties/types";
+import { registerDerivedProperty } from "@itonox/properties/model";
+import type { PropertyDefinition, PropertyValue } from "@itonox/properties/types";
 import { unsyncedChangeCount } from "./sync";
 
 import { oneNotePath } from "./links";

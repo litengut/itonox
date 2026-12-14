@@ -3,7 +3,7 @@ import { createEffect, createMemo, createSignal, mapArray, onCleanup, untrack } 
 import { registerRailFrame, reportRail, type RailSource } from "@itonox/core/scrollRail";
 import type { AppStore } from "@itonox/core/register";
 import { newNote, parseTags, untitledTitles, type Note } from "@itonox/notes";
-import { readProperty, withTags } from "@itonox/tags/properties/model";
+import { readProperty, withTags } from "@itonox/properties/model";
 import {
   sandboxConnectType,
   type HostToSandbox,
@@ -15,7 +15,7 @@ import {
   recordDiagnosticLog,
   reportRuntimeError,
 } from "./runtime";
-import type { PropertyDefinition } from "@itonox/tags/properties/types";
+import type { PropertyDefinition } from "@itonox/properties/types";
 import type { PropertySource } from "../properties";
 import { applyNoteChange } from "./sdk";
 import {

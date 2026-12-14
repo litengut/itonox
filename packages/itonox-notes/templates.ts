@@ -1,4 +1,4 @@
-import { hasTag, readTags, withTags } from "@itonox/tags/properties/model";
+import { hasTag, readTags, withTags } from "@itonox/properties/model";
 import { newNote, untitledTitles, type Note } from "./notes";
 
 /**

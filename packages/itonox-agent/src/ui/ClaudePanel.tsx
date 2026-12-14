@@ -54,7 +54,7 @@ import type { PromptSubmission } from "./types";
 import { Icon, type IconNode } from "@itonox/ui/Icon";
 import { Button } from "@itonox/ui/Button";
 import { Markdown } from "@itonox/ui/Markdown";
-import { readTags } from "@itonox/tags/properties/model";
+import { readTags } from "@itonox/properties/model";
 import { ChatList } from "./ChatList";
 import { PromptInput } from "./PromptInput";
 import "./claude.css";

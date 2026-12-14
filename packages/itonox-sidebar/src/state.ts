@@ -1,22 +1,22 @@
 import { isSameDay } from "date-fns";
 import { createContext, createMemo, createSignal, useContext } from "solid-js";
 import { useApp } from "@itonox/core/context";
-import { rankSearchItems, searchTerms } from "@itonox/tags/fuzzySearch";
-import { timeBuckets } from "@itonox/tags/timeTags";
+import { rankSearchItems, searchTerms } from "@itonox/properties/fuzzySearch";
+import { timeBuckets } from "@itonox/properties/timeTags";
 import { activityTab, activityTabId, type Note } from "@itonox/notes";
-import { propertyEquality } from "@itonox/tags/properties/edit";
-import { propertyDefinition, propertyDefinitions, readTags } from "@itonox/tags/properties/model";
+import { propertyEquality } from "@itonox/properties/edit";
+import { propertyDefinition, propertyDefinitions, readTags } from "@itonox/properties/model";
 import {
   normalizeTag,
   parseTagQuery,
   tagQueryTerm,
   valuesMatching,
-} from "@itonox/tags/tagQuery";
-import type { Category } from "@itonox/tags/sidebarModel";
-import { tagIcons } from "@itonox/tags/sidebarModel";
+} from "@itonox/properties/tagQuery";
+import type { Category } from "@itonox/properties/sidebarModel";
+import { tagIcons } from "@itonox/properties/sidebarModel";
 import { Folder } from "lucide";
-import { walkTagTree, type TagTreeNode } from "@itonox/tags/tagTree";
-import { type TagParents } from "@itonox/tags/tagParents";
+import { walkTagTree, type TagTreeNode } from "@itonox/properties/tagTree";
+import { type TagParents } from "@itonox/properties/tagParents";
 import {
   groupedView,
   loadTreeOpen,

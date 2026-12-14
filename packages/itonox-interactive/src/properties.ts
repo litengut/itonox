@@ -20,20 +20,20 @@ import {
   resolveProperty,
   validValue,
   withProperty,
-} from "@itonox/tags/properties/model";
+} from "@itonox/properties/model";
 import type {
   PropertyDefinition,
   PropertyType,
   PropertyValue,
   Scalar,
   ScalarType,
-} from "@itonox/tags/properties/types";
+} from "@itonox/properties/types";
 
 /**
  * Properties: a note's data and reactive variables. `{{rating}}` in Markdown
  * and `properties.rating` / `setProperty("rating", 4)` in `solid` blocks all
  * go through `PropertySource`, backed by the library's typed property system
- * (`@itonox/tags/properties`), plus the note's title.
+ * (`@itonox/properties/properties`), plus the note's title.
  *
  * Properties are referenced by their key (the stable query name, like
  * `rating` or `due-date`) or display name; internally everything resolves to

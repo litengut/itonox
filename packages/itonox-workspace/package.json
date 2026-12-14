@@ -27,7 +27,7 @@
     "@itonox/core": "0.1.0",
     "@itonox/interactive": "0.1.0",
     "@itonox/notes": "0.1.0",
-    "@itonox/tags": "0.1.0",
+    "@itonox/properties": "0.1.0",
     "@itonox/ui": "0.1.0",
     "@lezer/highlight": "1.2.5",
     "@lezer/markdown": "1.8.3",

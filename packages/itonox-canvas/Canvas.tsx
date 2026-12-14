@@ -22,10 +22,10 @@ import { tabMime } from "@itonox/ui/dragMime";
 import { cn } from "@itonox/ui/cn";
 import { Popover, PopoverContent, PopoverTrigger } from "@itonox/ui/Popover";
 import { fadeLayer } from "@itonox/ui/styles";
-import { NoteTags } from "@itonox/tags/ui/NoteTags";
-import { isEditable, isEmptyValue } from "@itonox/tags/properties/edit";
-import { hasTag, readProperty, readTags } from "@itonox/tags/properties/model";
-import { NoteProperties } from "@itonox/tags/properties/NoteProperties";
+import { NoteTags } from "@itonox/properties/ui/NoteTags";
+import { isEditable, isEmptyValue } from "@itonox/properties/edit";
+import { hasTag, readProperty, readTags } from "@itonox/properties/model";
+import { NoteProperties } from "@itonox/properties/NoteProperties";
 import { CanvasIsland } from "./CanvasIsland.react";
 
 /** Minimum number of recently viewed canvases to keep warm in memory. */

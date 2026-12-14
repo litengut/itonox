@@ -20,25 +20,25 @@ import type { IconNode } from "@itonox/ui/Icon";
 import type { Note } from "@itonox/notes";
 import { treeDecorators, type BranchLook, type TreeDecorator } from "./treeDecorators";
 export type { BranchLook } from "./treeDecorators";
-import { normalizeTag, parseTagQuery } from "@itonox/tags/tagQuery";
-import { readTags } from "@itonox/tags/properties/model";
+import { normalizeTag, parseTagQuery } from "@itonox/properties/tagQuery";
+import { readTags } from "@itonox/properties/model";
 import {
   buildTagTree,
   ownedTags,
   type TagTree,
   type TagTreeNode,
-} from "@itonox/tags/tagTree";
+} from "@itonox/properties/tagTree";
 import {
   buildParentTree,
   mergeTrees,
   noParents,
   parentTreeTags,
   type TagParents,
-} from "@itonox/tags/tagParents";
+} from "@itonox/properties/tagParents";
 import type { SpaceIcon } from "@itonox/core/spaces";
-import { tagIcons } from "@itonox/tags/sidebarModel";
-import { emptyGroupKey, groupByProperty } from "@itonox/tags/properties/query";
-import type { PropertyDefinition } from "@itonox/tags/properties/types";
+import { tagIcons } from "@itonox/properties/sidebarModel";
+import { emptyGroupKey, groupByProperty } from "@itonox/properties/query";
+import type { PropertyDefinition } from "@itonox/properties/types";
 
 export type IndexedNote = {
   item: Note;

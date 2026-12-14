@@ -21,7 +21,7 @@ import {
   type ShortcutCategory,
   type ShortcutDefinition,
 } from "@itonox/core/keybindings";
-import { searchTerms } from "@itonox/tags/fuzzySearch";
+import { searchTerms } from "@itonox/properties/fuzzySearch";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
 

@@ -11,11 +11,11 @@ import {
   validValue,
   withProperty,
   withTags,
-} from "@itonox/tags/properties/model";
+} from "@itonox/properties/model";
 import type {
   PropertyValue,
   PropertyValues,
-} from "@itonox/tags/properties/types";
+} from "@itonox/properties/types";
 import type { Appearance } from "@itonox/core/register";
 import type { UseProperty } from "./propertySignals";
 import type { NodeAction, TagSummary } from "./protocol";

@@ -16,7 +16,7 @@ import { isDragActive } from "@itonox/ui/DragDrop";
 import { Icon } from "@itonox/ui/Icon";
 import { Markdown } from "@itonox/ui/Markdown";
 import { popupSurface } from "@itonox/ui/styles";
-import { readTags } from "@itonox/tags/properties/model";
+import { readTags } from "@itonox/properties/model";
 
 function noteKindIcon(kind: Note["kind"]) {
   return kind === "canvas"

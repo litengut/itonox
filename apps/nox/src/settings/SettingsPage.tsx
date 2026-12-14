@@ -11,7 +11,7 @@ import {
 } from "@itonox/core/extensions";
 import { readableError } from "@itonox/ui/errors";
 import { Dynamic } from "@solidjs/web";
-import { PropertySettings } from "@itonox/tags/properties/PropertySettings";
+import { PropertySettings } from "@itonox/properties/PropertySettings";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
 import { Kbd } from "@itonox/ui/Kbd";

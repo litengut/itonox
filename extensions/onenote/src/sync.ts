@@ -7,7 +7,7 @@ import {
   syncOneNoteSection,
 } from "./format";
 import { noteDateKey, type Note } from "@itonox/notes";
-import { hasTag, readTags, withTags } from "@itonox/tags/properties/model";
+import { hasTag, readTags, withTags } from "@itonox/properties/model";
 import type {
   DownloadedSection,
   OneNotePushImage,

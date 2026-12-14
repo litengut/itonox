@@ -23,7 +23,7 @@ import {
   fieldLabel,
 } from "@itonox/ui/styles";
 import { dialogs } from "@itonox/core/extensions";
-import { TagCustomizeDialog } from "@itonox/tags/ui/TagCustomizeDialog";
+import { TagCustomizeDialog } from "@itonox/properties/ui/TagCustomizeDialog";
 import { ThemeEditorDialog } from "@itonox/sidebar/ui/ThemeEditorDialog";
 import { ComponentLibraryDialog } from "@itonox/workspace/ComponentLibrary";
 

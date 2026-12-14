@@ -7,18 +7,18 @@ import {
   publishDefinitions,
   readTags,
   withTags,
-} from "@itonox/tags/properties/model";
-import { propertyActions } from "@itonox/tags/properties/actions";
+} from "@itonox/properties/model";
+import { propertyActions } from "@itonox/properties/actions";
 import {
   legacyAdapter,
   plainCategories,
   type LegacyNote,
-} from "@itonox/tags/properties/legacy";
+} from "@itonox/properties/legacy";
 import type {
   PropertyDefinition,
   PropertyOption,
   PropertyValues,
-} from "@itonox/tags/properties/types";
+} from "@itonox/properties/types";
 import type { PropertyConfig, PropertyMigration } from "@itonox/library/types";
 import { itonox } from "@itonox/core/bridge";
 import { CaptureUpdateAction } from "@excalidraw/element";
@@ -26,7 +26,7 @@ import {
   parseTagGroups,
   tagEntryId,
   type TagGroup,
-} from "@itonox/tags/tagGroups";
+} from "@itonox/properties/tagGroups";
 import {
   convertToExcalidrawElements,
   exportToSvg,
@@ -42,7 +42,7 @@ import { createEffect, createMemo, createSignal, onSettled } from "solid-js";
 import type { Accessor } from "solid-js";
 import type { ToolCall } from "@itonox/agent/tools";
 import { appBranch } from "@itonox/core/branch";
-import { removeLegacyOneNoteTags } from "@itonox/tags/properties/legacy";
+import { removeLegacyOneNoteTags } from "@itonox/properties/legacy";
 import {
   activityTab,
   activityTabId,
@@ -61,7 +61,7 @@ import {
   type Conversation,
   type Note,
 } from "@itonox/notes";
-import { searchNotes } from "@itonox/tags/noteSearch";
+import { searchNotes } from "@itonox/properties/noteSearch";
 import {
   defaultTagColor,
   loadHiddenOverviewTags,
@@ -70,14 +70,14 @@ import {
   tagIcons,
   type Category,
   type TagIcon,
-} from "@itonox/tags/sidebarModel";
-import { normalizeTag } from "@itonox/tags/tagQuery";
+} from "@itonox/properties/sidebarModel";
+import { normalizeTag } from "@itonox/properties/tagQuery";
 import {
   lastOpenedSignal,
   openedBucketSignal,
   recordOpened,
   today,
-} from "@itonox/tags/timeTags";
+} from "@itonox/properties/timeTags";
 import { promptModels } from "@itonox/agent/models";
 import { loadModel } from "@itonox/agent/ui/modelSettings";
 import { pausePreviews } from "@itonox/canvas/previewCache";
@@ -107,7 +107,7 @@ import {
   keybindingsKey,
   sidebarWidthKey,
 } from "./helpers";
-import { hasTag } from "@itonox/tags/properties/model";
+import { hasTag } from "@itonox/properties/model";
 import { readableError } from "@itonox/ui/errors";
 import {
   flushPreferences,
