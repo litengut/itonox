@@ -978,17 +978,20 @@ export function createAppStore(): AppStore {
     tagGroupsNow = parseTagGroups(config.groups);
     definitionsNow = loadDefinitions(config.definitions);
     let adapter: ReturnType<typeof legacyAdapter> | undefined;
-    if (!config.definitions) {
+    const upgradeCatalog = config.version !== 2;
+    if (upgradeCatalog) {
       adapter = legacyAdapter(definitionsNow, categoriesNow, config.dataTags);
-      adapter.importSettings();
+      if (!config.definitions) adapter.importSettings();
     }
     const migration: PropertyMigration["notes"] = [];
     const next = items.map(note => {
-      if (note.properties || !note.tags) return note;
+      if (!upgradeCatalog && !note.tags) return note;
       adapter ??= legacyAdapter(definitionsNow, categoriesNow);
-      const converted = adapter.importTags(note);
+      const converted = adapter.importTags(note, upgradeCatalog);
+      if (converted === note) return note;
       migration.push({
-        id: note.id, kind: note.kind, tags: note.tags, properties: converted.properties,
+        id: note.id, kind: note.kind, tags: note.tags,
+        previousProperties: note.properties, properties: converted.properties,
       });
       return converted;
     });

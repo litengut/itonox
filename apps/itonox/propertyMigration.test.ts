@@ -55,3 +55,46 @@ test("backup, resume and reload property migrations for every storage format", a
     await fs.rm(root, { force: true, recursive: true });
   }
 });
+
+test("upgrades v1 tag values once and preserves typed selections and other fields", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "itonox-v1-"));
+  try {
+    const library = createLibrary(root);
+    const note = {
+      ...newNote("markdown", "Plan"),
+      properties: {
+        tags: ["work", "project:alpha", "project:beta", "stage:done"],
+        project: ["a"],
+        stage: "open",
+        score: 0,
+      },
+    };
+    await library.save([note]);
+    const adapter = legacyAdapter([
+      ...builtIns,
+      { id: "project", key: "project", name: "Project", type: "multi-select",
+        options: [{ id: "a", name: "Alpha" }] },
+      { id: "stage", key: "stage", name: "Stage", type: "select",
+        options: [{ id: "open", name: "Open" }, { id: "done", name: "Done" }] },
+    ]);
+    const file = path.join(root, "library", "notes", "properties.json");
+    const settings = { categories: [], hiddenOverviewTags: [] };
+    await fs.writeFile(file, JSON.stringify({ ...settings, version: 1, definitions: adapter.definitions() }));
+    expect(adapter.importTags(note)).toBe(note);
+    const converted = adapter.importTags(note, true);
+    expect(note.properties.project).toEqual(["a"]);
+    expect(converted.properties).toEqual({
+      tags: ["work", "stage:done"], project: ["a", "value:beta"], stage: "open", score: 0,
+    });
+    const migration = {
+      config: { ...settings, version: 2 as const, definitions: adapter.definitions() },
+      notes: [{ ...converted, previousProperties: note.properties }],
+    };
+    await library.migrateProperties(migration);
+    await library.migrateProperties(migration);
+    expect(await library.load()).toEqual([converted]);
+    expect(JSON.parse((await library.loadPropertyConfig())!)).toEqual(migration.config);
+  } finally {
+    await fs.rm(root, { force: true, recursive: true });
+  }
+});

@@ -57,28 +57,34 @@ export function legacyAdapter(
     }
     return { def, option };
   }
-  function importTags(note: LegacyNote): Note {
-    if (note.properties || !note.tags) return note;
+  function importTags(note: LegacyNote, upgradeCatalog = false): Note {
     const { tags, ...fields } = note;
-    const properties: PropertyValues = {};
-    const plain: string[] = [];
+    const existing = readTags(note);
+    if (!tags && !(upgradeCatalog && existing.some(tag => tag.includes(":")))) return note;
+    const properties: PropertyValues = { ...note.properties };
+    const plain = upgradeCatalog ? [] : [...existing];
+    const inputs = upgradeCatalog ? [...existing, ...(tags ?? [])] : tags ?? [];
     const levels = note.oneNote && oneNoteLevels(note.oneNote);
-    for (const tag of tags) {
+    for (const tag of new Set(inputs)) {
       const match = levels?.has(tag.toLowerCase()) ? undefined : resolve(tag);
       if (!match) {
         plain.push(tag);
         continue;
       }
       const { def, option } = match;
-      if (def.type === "select") properties[def.id] = option.id;
-      else {
-        const previous = properties[def.id];
-        const ids = Array.isArray(previous) ? previous : [];
+      const previous = properties[def.id];
+      if (def.type === "select") {
+        if (previous === undefined) properties[def.id] = option.id;
+        else if (previous !== option.id) plain.push(tag);
+      } else {
+        const ids = Array.isArray(previous) ? [...previous] : [];
         if (!ids.includes(option.id)) ids.push(option.id);
         properties[def.id] = ids;
       }
     }
+    if (!tags && plain.length === existing.length) return note;
     if (plain.length) properties.tags = plain;
+    else delete properties.tags;
     return { ...fields, properties };
   }
   return {

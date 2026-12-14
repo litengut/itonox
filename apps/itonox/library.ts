@@ -678,9 +678,11 @@ export function createLibrary(
       const original = await fs.readFile(file, "utf8");
       const stored = JSON.parse(original);
       if (stored.id !== note.id || !note.properties) throw new Error("Invalid note migration.");
-      if (stored.properties) continue;
-      if (JSON.stringify(stored.tags) !== JSON.stringify(note.tags))
-        throw new Error("Tags changed during migration. Reopen the library.");
+      const current = JSON.stringify(stored.properties);
+      if (!stored.tags && current === JSON.stringify(note.properties)) continue;
+      if (current !== JSON.stringify(note.previousProperties) ||
+          JSON.stringify(stored.tags) !== JSON.stringify(note.tags))
+        throw new Error("Properties changed during migration. Reopen the library.");
       const copy = path.join(backup, relative);
       await fs.mkdir(path.dirname(copy), { recursive: true, mode: 0o700 });
       await writeAtomic(copy, original);
@@ -694,7 +696,11 @@ export function createLibrary(
       await fs.mkdir(backup, { recursive: true, mode: 0o700 });
       await writeAtomic(path.join(backup, path.basename(source)), raw);
     }
-    await savePropertyConfig(config);
+    // Keep v1 until nested legacy tags have been converted. After an interruption
+    // the next load must still scan properties.tags, even without top-level tags.
+    const upgrading = notes.some(note => note.previousProperties && !note.tags);
+    if (upgrading) await writeJson(propertiesFile, { ...config, version: 1 });
+    else await savePropertyConfig(config);
     for (const { file, copy, properties } of changes) {
       const original = await fs.readFile(copy, "utf8");
       if (original !== await fs.readFile(file, "utf8"))
@@ -702,6 +708,7 @@ export function createLibrary(
       const { tags, ...fields } = JSON.parse(original);
       await writeJson(file, { ...fields, properties });
     }
+    if (upgrading) await savePropertyConfig(config);
   }
 
   function loadPreferencesSync(): Preferences | null {
