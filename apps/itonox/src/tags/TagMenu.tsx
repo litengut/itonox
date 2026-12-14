@@ -160,7 +160,7 @@ export function TagColorPicker(props: {
 export function TagMenuItems(props: {
   tag: Category;
   onDone: () => void;
-  /** In tag settings: leave out "Tag settings…" and offer deleting the tag's notes. */
+  /** In tag settings: leave out "Properties settings…" and offer deleting the tag's notes. */
   inSettings?: boolean;
 }) {
   const app = useApp();
@@ -234,7 +234,7 @@ export function TagMenuItems(props: {
           onSelect={() => app.openSettings(false, "tags")}
         >
           <MenuIcon icon={Tags} />
-          Tag settings…
+          Properties settings…
         </MenuItem>
       </Show>
       <Show when={!props.tag.automatic || (props.inSettings && noteCount() > 0)}>
@@ -275,7 +275,7 @@ export function TagContextMenu(props: {
   tag: Category;
   trigger: (props: Record<string, unknown>) => JSX.Element;
   items?: JSX.Element;
-  /** In tag settings: leave out "Tag settings…" and offer deleting the tag's notes. */
+  /** In tag settings: leave out "Properties settings…" and offer deleting the tag's notes. */
   inSettings?: boolean;
 }) {
   const menu = createMenuController();

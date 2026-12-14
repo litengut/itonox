@@ -8,7 +8,13 @@
  */
 
 
-export type SavedQuery = { expression: string; name: string; tree?: boolean };
+export type SavedQuery = {
+  expression: string;
+  name: string;
+  tree?: boolean;
+  /** Property id the query's notes are grouped by, shown as branches. */
+  groupBy?: string;
+};
 
 /** The synced OneNote notebooks: every synced page carries the `onenote` tag. */
 export const oneNoteQuery: SavedQuery = {

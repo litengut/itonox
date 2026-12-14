@@ -121,7 +121,7 @@ export function PromptInput(props: {
   return (
     <form
       class="composer"
-      aria-label="Claude prompt"
+      aria-label={`${providerLabel()} prompt`}
       onSubmit={(event) => {
         event.preventDefault();
         if (!canSend()) return;
@@ -211,7 +211,7 @@ export function PromptInput(props: {
           class="claude-textarea"
           ref={(element: HTMLTextAreaElement) => props.inputRef?.(element)}
           aria-label={`Prompt ${providerLabel()}`}
-          placeholder="Ask anything…"
+          placeholder="Ask about your notes or describe a change…"
           rows={1}
           autoResize
           submitShortcut="enter"

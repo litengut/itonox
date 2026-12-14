@@ -33,6 +33,7 @@ import { Button } from "../ui/Button";
 import { Icon, type IconNode } from "../ui/Icon";
 import { relativeTime } from "../views/time";
 import { TagSettings } from "../tags/TagSettings";
+import { PropertySettings } from "../properties/PropertySettings";
 import { spaceIconNodes } from "./model";
 import { RailIcon } from "./RailIcon";
 import { ShortcutsPanel } from "./ShortcutsPanel";
@@ -385,7 +386,7 @@ export function LibraryPage(props: {
               }}
             >
               <RailIcon name="tags" />
-              <span>Tags</span>
+              <span>Properties</span>
             </button>
             <button
               type="button"
@@ -1104,7 +1105,7 @@ export function LibraryPage(props: {
               />
             </Match>
 
-            {/* ------------------------------ TAGS */}
+            {/* ------------------------------ PROPERTIES (tags inside) */}
             <Match when={section() === "tags"}>
               <div class="zen-library-panel">
                 <div class="library-search">
@@ -1112,8 +1113,8 @@ export function LibraryPage(props: {
                   <input
                     type="search"
                     class="search-input"
-                    placeholder="Filter tags…"
-                    aria-label="Filter tags"
+                    placeholder="Filter properties and tags…"
+                    aria-label="Filter properties and tags"
                     value={query()}
                     onInput={(event) => setQuery(event.currentTarget.value)}
                     onKeyDown={(event) => {
@@ -1128,14 +1129,20 @@ export function LibraryPage(props: {
                   />
                 </div>
                 <div class="min-h-0 flex-1 overflow-y-auto pb-3 scroll-on-move">
-                  <TagSettings
+                  <PropertySettings
                     embedded
                     query={query()}
-                    onShowNotes={(tag) => {
-                      app.setFilter(`#${tag}`);
-                      app.open(null);
-                      props.onReturnToSpace();
-                    }}
+                    tags={({ query }) => (
+                      <TagSettings
+                        embedded
+                        query={query}
+                        onShowNotes={(tag) => {
+                          app.setFilter(`#${tag}`);
+                          app.open(null);
+                          props.onReturnToSpace();
+                        }}
+                      />
+                    )}
                   />
                 </div>
               </div>

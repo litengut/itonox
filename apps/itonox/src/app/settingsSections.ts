@@ -4,8 +4,8 @@ import {
   GitBranch,
   MessageSquare,
   PanelLeft,
+  SlidersHorizontal,
   Sun,
-  Tags,
 } from "lucide";
 import type { IconNode } from "../ui/Icon";
 import type { SettingsSection } from "./types";
@@ -65,11 +65,13 @@ export const settingsSections: readonly SettingsSectionInfo[] = [
     icon: Folder,
   },
   {
+    // Kept as "tags" so saved sessions and the command palette still land here.
     id: "tags",
-    label: "Tags",
-    hint: "Colors, icons & names",
-    description: "Customize tag colors, icons and names, and hide tags from cards.",
-    icon: Tags,
+    label: "Properties",
+    hint: "Tags, fields & options",
+    description:
+      "Manage tags, property types, options, colors and visibility on note cards.",
+    icon: SlidersHorizontal,
   },
 ];
 

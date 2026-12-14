@@ -40,6 +40,9 @@ import {
   type TagParents,
 } from "../tagParents";
 import type { SpaceIcon } from "../app/spaces";
+import { tagIcons } from "../sidebarModel";
+import { emptyGroupKey, groupByProperty } from "../properties/query";
+import type { PropertyDefinition, PropertyValues } from "../properties/types";
 
 export type IndexedNote = {
   item: Note;
@@ -122,7 +125,7 @@ export function queryTree(
 ) {
   const { match, terms } = parseTagQuery(expression);
   if (!match) return { results: [] as IndexedNote[], tree: emptyTree };
-  const matched = indexed.map(({ tags }) => match(tags));
+  const matched = indexed.map(({ tags, item }) => match(tags, item));
   const facets = ownedTags(indexed, (index) => matched[index]!, terms);
   // Automatic tags (creation date, modified:…, opened:…) filter notes but
   // never become folders in the tree.
@@ -190,6 +193,7 @@ function mapTree<A, B>(tree: TagTree<A>, map: (item: A) => B): TagTree<B> {
 
 /** How a tag tree branch looks and what can be dropped on it. */
 export type BranchLook = {
+  initial?: PropertyValues;
   label: string;
   icon: IconNode;
   /** Dropping a note here uploads it to this OneNote section. */
@@ -254,6 +258,42 @@ export function queryView(
 ): QueryView {
   const shown = queryTree(indexed, expression, folders, parents);
   return { ...shown, looks: tree ? branchLooks(shown.tree) : new Map() };
+}
+
+/**
+ * A saved query grouped by one property: a branch per value, in the
+ * property's order, then one for notes without a value. New notes inherit
+ * their branch's editable value.
+ */
+export function groupedView(
+  indexed: readonly IndexedNote[],
+  expression: string,
+  def: PropertyDefinition,
+): QueryView {
+  const { match } = parseTagQuery(expression);
+  if (!match) return { results: [], tree: emptyTree, looks: new Map() };
+  const results = indexed.filter(({ tags, item }) => match(tags, item));
+  const looks = new Map<string, Partial<BranchLook>>();
+  const children = groupByProperty(
+    results.map(({ item }) => item),
+    def,
+  ).map((group): TagTreeNode<Note> => {
+    const key = `${def.id}=${group.key}`;
+    looks.set(key, {
+      label: group.label,
+      ...(group.initial !== undefined && { initial: { [def.id]: group.initial } }),
+      ...(def.icon && group.key !== emptyGroupKey && { icon: tagIcons[def.icon] }),
+    });
+    return {
+      key,
+      tag: group.tag ?? `${def.key}:${group.label}`.toLowerCase(),
+      path: group.tag ? [group.tag] : [],
+      children: [],
+      items: group.items,
+      all: group.items,
+    };
+  });
+  return { results, tree: { children, items: [] }, looks };
 }
 
 import { readPreference, writePreference } from "../app/preferences";

@@ -227,7 +227,7 @@ function GitDialog() {
             <DialogTitle>Git sync</DialogTitle>
             <DialogDescription>
               Use a dedicated Git branch. Sync sends your note files, including
-              embedded files and saved Claude conversations, to this remote.
+              embedded files and saved AI conversations, to this remote.
               When a note changed in both places, both versions are kept.
             </DialogDescription>
           </DialogHeader>
@@ -350,19 +350,19 @@ function DeleteOneNoteDialog() {
         {(target) => (
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Permanently delete OneNote page?</DialogTitle>
+              <DialogTitle>Where do you want to delete this page?</DialogTitle>
               <DialogDescription>
                 “{target().title}” in {target().oneNote!.notebookName} /{" "}
-                {target().oneNote!.sectionName}
+                {target().oneNote!.sectionName}. If you remove only the local
+                copy, the page will return on the next OneNote sync.
               </DialogDescription>
             </DialogHeader>
             <div class={dialogForm}>
               <div class={alert("danger")} role="alert">
                 <span>
-                  <strong>You should not delete this unless you are sure.</strong>{" "}
-                  Deleting a page from OneNote directly rewrites the{" "}
-                  <code>.one</code> section file on SharePoint, skips OneNote’s
-                  recycle bin, and is <strong>permanent and irreversible</strong>.
+                  <strong>Deleting from OneNote is permanent.</strong>{" "}
+                  This removes the local copy and rewrites the <code>.one</code>{" "}
+                  section file on SharePoint, bypassing OneNote’s recycle bin.
                 </span>
               </div>
               <label class={checkRow}>
@@ -377,8 +377,7 @@ function DeleteOneNoteDialog() {
                   </CheckboxIndicator>
                 </Checkbox>
                 <span>
-                  I understand that deleting this page from OneNote is
-                  irreversible and cannot be undone.
+                  I understand that I can’t undo deletion from OneNote.
                 </span>
               </label>
               <Show when={error()}>
@@ -386,7 +385,7 @@ function DeleteOneNoteDialog() {
                   {error()}
                 </div>
               </Show>
-              <DialogFooter>
+              <DialogFooter class="flex-wrap">
                 <DialogClose class={buttonClass("secondary")} disabled={busy()}>
                   Cancel
                 </DialogClose>
@@ -395,7 +394,7 @@ function DeleteOneNoteDialog() {
                   disabled={busy()}
                   onClick={() => void confirm(false)}
                 >
-                  Local copy only
+                  Remove local copy
                 </Button>
                 <Button
                   variant="destructive"

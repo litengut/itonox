@@ -58,23 +58,23 @@ import { ChatList } from "./ChatList";
 import { PromptInput } from "./PromptInput";
 import "./claude.css";
 
-type Suggestion = readonly [IconNode, string, string];
+type Suggestion = readonly [icon: IconNode, label: string, prompt: string, mode?: "draft"];
 
 const commonSuggestions: Suggestion[] = [
   [
     ListTree,
     "Summarize this note",
-    "Read the current note and summarize its main points.",
+    "Summarize this note in chat. Start with the main idea, then list key points and any decisions or open questions the note records.",
   ],
   [
     Tags,
-    "Tag this note",
-    "Read the current note and set 2-4 fitting tags. Reuse tags from related notes where possible.",
+    "Add topic tags",
+    "Read this note and add up to three missing topic tags. Reuse existing tags where they fit, keep all current tags and properties, and skip it if the topic is unclear.",
   ],
   [
     Search,
     "Find related notes",
-    "Search my other notes for anything related to this one and explain how they connect.",
+    "Read this note and find up to five other notes that share a specific idea, project or question. Give each title and explain the connection in one sentence. Skip weak matches.",
   ],
 ];
 
@@ -82,27 +82,29 @@ const librarySuggestions: Suggestion[] = [
   [
     Search,
     "Find notes about…",
-    "Search my notes for the topic I describe next and list the best matches with a one-line summary each. Topic: ",
+    "Rank up to five matches and explain each in one sentence. Find my notes about ",
+    "draft",
   ],
   [
     Tags,
     "Tag untagged notes",
-    "Find my notes that have no tags, read them, and give each 1-3 fitting tags. Reuse existing tags where possible.",
+    "Find all untagged notes and read each one. Add one to three relevant topic tags, reusing existing tags where possible. Skip empty or unclear notes. Tell me how many you tagged and how many you skipped.",
   ],
   [
     FolderTree,
-    "Organize my tags",
-    "Look at my tags and how they are used. Suggest merges, renames, and tag folders that would organize my library better, then ask before applying them.",
+    "Suggest tag cleanup",
+    "Review how I use tags. Suggest the most useful merges, renames or tag folders, with examples and a reason for each. Leave sync tags and properties alone. Wait for my approval before making changes.",
   ],
   [
     FilePlus,
-    "Start a new note",
-    "Create a new Markdown note for what I describe next, with a fitting title and tags, and open it: ",
+    "Start a new note…",
+    "Create and open a Markdown note with a short title, clear sections and relevant topic tags. The note should cover ",
+    "draft",
   ],
   [
     ListTree,
-    "What did I work on recently?",
-    "List the notes I updated most recently and summarize what each one is about.",
+    "Show recent notes",
+    "List the five most recently updated notes, newest first. Include each title, last update and a one-line summary of the content. Don't guess what changed.",
   ],
 ];
 
@@ -110,42 +112,42 @@ const kindSuggestions: Record<Note["kind"], Suggestion[]> = {
   canvas: [
     [
       Shapes,
-      "Turn this into a diagram",
-      "Read the canvas and add a clean, labeled diagram that organizes its ideas. Place it beside the existing content.",
+      "Add a diagram",
+      "Turn the selected ideas, or the whole canvas if nothing is selected, into a labeled diagram beside the originals. Show only relationships supported by the content. Keep the originals in place and check the layout.",
     ],
     [
       Sigma,
-      "Explain the math",
-      "Find the formulas on this canvas and add a short Markdown explanation next to them.",
+      "Annotate the math",
+      "Find the formulas in the selection or, if nothing is selected, on this canvas. Add a short Markdown explanation of each distinct formula beside it. Preserve the originals and flag any unclear notation in chat.",
     ],
     [
       ListChecks,
       "Suggest next steps",
-      "Read the current note and suggest practical next steps.",
+      "Read this canvas and suggest up to three practical next steps in chat. Say which part of the drawing each step addresses and what it would accomplish.",
     ],
   ],
   markdown: [
     [
       WandSparkles,
       "Continue writing",
-      "Read the note and append a natural continuation in the same style.",
+      "Read this note and append one short passage that picks up where it ends. Match its language, voice and formatting. Avoid repeating earlier points or inventing facts.",
     ],
     [
       ListChecks,
-      "Extract action items",
-      "Read the note and append a checklist of the action items it contains.",
+      "Append a checklist",
+      "Append a Markdown checklist of unfinished actions explicitly mentioned in this note. Include owners and deadlines only where stated. Skip tasks already on a checklist. If there's nothing to add, leave the note unchanged.",
     ],
   ],
   interactive: [
     [
       Blocks,
       "Build a live view",
-      "Read this interactive note and turn it into a clean, interactive view using my notes.",
+      "Build a live view in this interactive note that fits its purpose. Use my actual notes, add a useful filter and handle empty results. Keep existing features and saved state. If the note is blank, start with a searchable list of recent notes. Leave the other notes unchanged.",
     ],
     [
       WandSparkles,
       "Improve the layout",
-      "Inspect this interactive note with read_interactive_note and take_screenshot, then polish its layout and styling.",
+      "Inspect this interactive note and its rendered layout. Improve spacing, contrast and readability at narrow and wide sizes. Preserve behavior, permissions and saved state, then check the rendered result for clipping or errors.",
     ],
   ],
 };
@@ -380,9 +382,8 @@ function Chat(props: { chatId: string }) {
   };
   const draft = () => app.drafts()[props.chatId] ?? "";
 
-  const sendPrompt = (text: string) => {
-    // Prompts ending in a colon or ellipsis wait for the user to finish them.
-    if (/(: |…)$/.test(text)) {
+  const sendPrompt = (text: string, mode?: "draft") => {
+    if (mode === "draft") {
       app.setDraft(props.chatId, text);
       requestAnimationFrame(() => {
         if (!input) return;
@@ -712,13 +713,13 @@ function Chat(props: { chatId: string }) {
                   </Show>
                   <div class="claude-suggestions">
                     <For each={suggestions()}>
-                      {([icon, label, prompt]) => (
+                      {([icon, label, prompt, mode]) => (
                         <button
                           type="button"
                           class="claude-suggestion"
                           disabled={!canSend()}
                           title={prompt}
-                          onClick={() => sendPrompt(prompt)}
+                          onClick={() => sendPrompt(prompt, mode)}
                         >
                           <Icon icon={icon} size={14} />
                           <span>{label}</span>

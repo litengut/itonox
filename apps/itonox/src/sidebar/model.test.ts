@@ -3,6 +3,7 @@ import type { Note } from "../notes";
 import { noteTags, normalizeTag } from "../tagQuery";
 import { walkTagTree } from "../tagTree";
 import {
+  groupedView,
   queryTree,
   queryView,
   structuralTags,
@@ -152,5 +153,36 @@ describe("queryView", () => {
   it("skips looks for list queries", () => {
     const notes = index([synced("a", "Mathe", "Integrale")]);
     expect(queryView(notes, "mathe").looks.size).toBe(0);
+  });
+});
+
+describe("groupedView", () => {
+  it("groups a saved query's results by a property", () => {
+    const def = {
+      id: "p-stage",
+      key: "stage",
+      name: "Stage",
+      type: "select" as const,
+      options: [
+        { id: "s1", name: "Draft" },
+        { id: "s2", name: "Done" },
+      ],
+    };
+    const a = { ...note("a", ["work"]), properties: { "p-stage": "s2" } };
+    const b = { ...note("b", ["work"]), properties: { "p-stage": "s1" } };
+    const c = note("c", ["work"]);
+    const view = groupedView(index([a, b, c, note("d", ["home"])]), "work", def);
+    expect(view.results.map(({ item }) => item.id)).toEqual(["a", "b", "c"]);
+    expect(
+      view.tree.children.map((node) => [
+        view.looks.get(node.key)?.label,
+        node.path,
+        node.items.map(({ id }) => id),
+      ]),
+    ).toEqual([
+      ["Draft", ["stage:draft"], ["b"]],
+      ["Done", ["stage:done"], ["a"]],
+      ["No Stage", [], ["c"]],
+    ]);
   });
 });

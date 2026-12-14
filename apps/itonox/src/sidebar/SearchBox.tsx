@@ -85,17 +85,17 @@ export function SearchBox() {
       <Show
         when={state.draft() && (state.partial() || state.expectsOperand())}
       >
-        <div class="chips" aria-label="Tag suggestions">
+        <div class="chips" aria-label="Tag and property filters">
           <For each={state.suggestions()} keyed={(category) => category.tag}>
             {(category) => (
                 <button
                   type="button"
                   class="chip"
-                  data-sidebar-tag={category().tag}
+                  data-sidebar-tag={category().automatic ? undefined : category().tag}
                   data-drop-target={
                     state.dropTarget() === `tag:${category().tag}` ? "" : undefined
                   }
-                  aria-label={`Use tag ${category().tag}`}
+                  aria-label={`Use filter ${category().tag}`}
                   title={category().tag}
                   // Keep the focus (and the caret) in the search field.
                   onMouseDown={(event) => event.preventDefault()}

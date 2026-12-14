@@ -1,10 +1,11 @@
 /** @jsxImportSource @solidjs/web */
 import { MenuItem, MenuSeparator } from "@ui-sdk/solid/menu";
 import { Filter, FilterX, X } from "lucide";
-import { For, Show } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { useApp } from "../app/context";
 import type { Note } from "../notes";
+import { plainTags, projectedTagKeys } from "../properties/edit";
 import {
   defaultTagColor,
   tagColorClass,
@@ -22,6 +23,8 @@ import { AddTagInput } from "./AddTagInput";
 /**
  * Editable tag strip for a note: colored tag pills with context menus,
  * hover-to-remove buttons, and an inline `+` autocomplete input to add tags.
+ * `key:value` tags projected from select properties are left to the property
+ * editor so they don't show twice.
  */
 export function NoteTags(props: {
   note: Note;
@@ -38,7 +41,10 @@ export function NoteTags(props: {
   children?: JSX.Element;
 }) {
   const app = useApp();
-  const visibleTags = () => props.tags ?? props.note.tags ?? [];
+  const projected = createMemo(() => projectedTagKeys(app.propertyDefinitions()));
+  const visibleTags = createMemo(() =>
+    plainTags(props.tags ?? props.note.tags ?? [], projected()),
+  );
   const handleTagClick = (tag: string) => {
     if (props.onTagClick) {
       props.onTagClick(tag);
@@ -118,7 +124,9 @@ export function NoteTags(props: {
       {props.children}
       <Show when={props.showAdd !== false}>
         <AddTagInput
-          categories={app.categories()}
+          categories={app
+            .categories()
+            .filter((category) => plainTags([category.tag], projected()).length)}
           noteTags={props.note.tags ?? []}
           disabled={!app.ready()}
           onAdd={(tag) => app.tagNote(props.note.id, tag)}

@@ -83,6 +83,7 @@ function stripNoteForSandbox(note: Note): Note {
     elements: textElements as unknown as Note["elements"],
     files: {},
     ...(note.tags && { tags: note.tags }),
+    ...(note.properties && { properties: note.properties }),
     ...(note.ai && { ai: note.ai }),
     ...(note.interactive && {
       interactive: {
@@ -193,6 +194,7 @@ export function SandboxFrame(props: {
 
   const snapshot = () => ({
     notes: toSandboxNotes(props.app.notes()),
+    definitions: props.app.propertyDefinitions(),
     tags: props.app
       .categories()
       .map(({ tag, color, icon }) => ({ tag, color, icon })),

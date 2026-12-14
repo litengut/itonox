@@ -37,6 +37,7 @@ import { TagText } from "./TagText";
 import { TagContextMenu } from "./TagMenu";
 import { MenuItem, MenuSeparator } from "../ui/Menu";
 import { MenuIcon } from "../ui/MenuIcon";
+import { PropertySettings } from "../properties/PropertySettings";
 
 const badge =
   "rounded-full bg-field-hover px-[7px] py-px text-[11px] whitespace-nowrap text-surface-muted";
@@ -73,21 +74,34 @@ type Entry =
       automatic: boolean;
     };
 
-/**
- * The Tags card in Settings: every tag with its note count and an inline
- * editor. Data tags (`name:value`) are grouped under their name, with
- * display and folder settings that apply to every value.
- */
-export function TagSettings(props: {
+type TagSettingsProps = {
   /**
-   * Inside the Library drawer: no card or heading, and the drawer's own
-   * search box filters through `query`.
+   * Inside the Library drawer or the Tags property: no card or heading, and
+   * the surrounding search box filters through `query`.
    */
   embedded?: boolean;
   query?: string;
   /** Adds a Show notes button that filters All notes by the tag. */
   onShowNotes?: (tag: string) => void;
-}) {
+};
+
+/**
+ * Settings → Properties. On its own (the Settings page) this is the whole
+ * Properties card, with this tag manager inside the built-in Tags property;
+ * embedded, it is just the tag manager.
+ */
+export function TagSettings(props: TagSettingsProps) {
+  if (props.embedded) return <TagManager {...props} />;
+  return <PropertySettings tags={({ query }) => <TagManager embedded query={query} />} />;
+}
+
+/**
+ * Every tag with its note count and an inline editor. Data tags
+ * (`name:value`) are grouped under their name, with display and folder
+ * settings that apply to every value — unless a select property owns the
+ * name, which then holds those settings.
+ */
+function TagManager(props: TagSettingsProps) {
   const app = useApp();
   const [localQuery, setQuery] = createSignal("");
   const query = () => props.query ?? localQuery();
@@ -397,6 +411,8 @@ function TagRow(props: {
   oneNote?: boolean;
   /** Inside a data tag group, which picks the group for every value. */
   grouped?: boolean;
+  /** An option of a property: renamed and deleted under Properties. */
+  managed?: boolean;
   expanded: boolean;
   onToggle: () => void;
   onRenamed: (tag: string) => void;
@@ -456,7 +472,7 @@ function TagRow(props: {
                 </MenuItem>
               )}
             </Show>
-            <Show when={!tag().automatic}>
+            <Show when={!tag().automatic && !props.managed}>
               <MenuItem
                 value="rename-tag"
                 onSelect={() => app.renameTag(tag().tag, props.onRenamed)}
@@ -465,7 +481,7 @@ function TagRow(props: {
                 Rename…
               </MenuItem>
             </Show>
-            <Show when={props.onShowNotes || !tag().automatic}>
+            <Show when={props.onShowNotes || (!tag().automatic && !props.managed)}>
               <MenuSeparator />
             </Show>
           </>
@@ -497,7 +513,7 @@ function TagRow(props: {
                 </Button>
               )}
             </Show>
-            <Show when={!tag().automatic}>
+            <Show when={!tag().automatic && !props.managed}>
               <Button
                 size="sm"
                 variant="outline"
@@ -551,8 +567,11 @@ function DataTagRow(props: {
   const [openValue, setOpenValue] = createSignal<string | null>(null);
   const [showAll, setShowAll] = createSignal(false);
   const group = () => props.group();
+  /** A custom select property whose options project as these tags. */
+  const property = () =>
+    app.propertyDefinitions().find((def) => !def.builtIn && def.key === group().key);
   const setting = () => app.dataTagSettingsByKey().get(group().key);
-  const display = () => setting()?.display ?? "full";
+  const display = () => property()?.display ?? setting()?.display ?? "full";
   const sample = () => group().values[0]!;
   const values = () =>
     showAll() || props.filtering ? group().values : group().values.slice(0, valuePreview);
@@ -576,6 +595,9 @@ function DataTagRow(props: {
         </span>
         <span class="me-auto flex flex-wrap gap-1">
           <span class={badge}>{valueCount()}</span>
+          <Show when={property()}>
+            {(def) => <span class={badge}>Property: {def().name}</span>}
+          </Show>
           <Show when={group().automatic}>
             <span class={badge}>Automatic</span>
           </Show>
@@ -595,6 +617,16 @@ function DataTagRow(props: {
       </button>
       <Show when={props.expanded}>
         <div class="flex flex-col gap-3 px-2.5 pt-1.5 pb-3">
+          <Show when={property()}>
+            {(def) => (
+              <p class="m-0 rounded-sm bg-field-hover px-3 py-2 text-xs text-surface-muted">
+                These values are the options of the {def().name} property. Its display,
+                folder and option names are set under Properties; colors, icons and
+                parent tags of each value stay here.
+              </p>
+            )}
+          </Show>
+          <Show when={!property()}>
           <ChoiceRow
             label="Display"
             hint={`How ${group().key}:… tags read on note cards and in the sidebar.`}
@@ -633,6 +665,7 @@ function DataTagRow(props: {
               onPick={(folder) => app.setDataTagSetting(group().key, { folder })}
             />
           </Show>
+          </Show>
           <GroupPicker entryId={group().id} oneNote={false} />
           <div>
             <p class="m-0 px-1 pb-1 text-xs font-medium text-surface-muted">Values</p>
@@ -643,6 +676,7 @@ function DataTagRow(props: {
                     tag={value}
                     label={splitDataTag(value().tag)?.value}
                     grouped
+                    managed={!!property()}
                     count={props.counts.get(normalizeTag(value().tag)) ?? 0}
                     hidden={props.hidden}
                     expanded={openValue() === value().tag}

@@ -5,6 +5,8 @@ import {
   untrack,
   type Accessor,
 } from "solid-js";
+import { propertyDefinitions, projectTags, validValue, withProperty } from "../properties/model";
+import type { PropertyValue, PropertyValues } from "../properties/types";
 import type { Appearance, AppStore } from "../app/types";
 import type { NodeAction, TagSummary } from "./protocol";
 import {
@@ -25,6 +27,7 @@ export type NoteInfo = {
   title: string;
   kind: Note["kind"];
   tags: string[];
+  properties: PropertyValues;
   created: string;
   updated: number;
   description?: string;
@@ -38,6 +41,7 @@ export type NoteChange = {
   tags?: string[];
   addTags?: string[];
   removeTags?: string[];
+  properties?: Record<string, PropertyValue | null>;
 };
 
 /** Note → info, cached per note object so unchanged notes keep identity. */
@@ -51,6 +55,11 @@ export function noteInfo(note: Note): NoteInfo {
       title: note.title,
       kind: note.kind,
       tags: Object.freeze([...(note.tags ?? [])]) as string[],
+      properties: Object.freeze(Object.fromEntries(
+        Object.entries(note.properties ?? {}).map(([id, value]) => [
+          id, Array.isArray(value) ? Object.freeze([...value]) : value,
+        ]),
+      )) as PropertyValues,
       created: noteCreationDate(note),
       updated: note.updated,
       ...(noteDescription(note) && { description: noteDescription(note) }),
@@ -71,7 +80,7 @@ export function queryNotes(notes: Note[], query = "") {
 
 /** Applies an SDK note change; throws a readable Error for invalid ones. */
 export function applyNoteChange(note: Note, change: NoteChange): Note {
-  const next: Note = { ...note };
+  let next: Note = { ...note };
   if (change.title !== undefined) {
     const title = String(change.title).trim().slice(0, 80);
     if (!title) throw new Error("A note's title can't be empty.");
@@ -94,7 +103,20 @@ export function applyNoteChange(note: Note, change: NoteChange): Note {
     );
     next.tags = [...kept, ...added];
   }
+  if (change.properties) {
+    if (change.tags || change.addTags || change.removeTags)
+      throw new Error("Change tags and custom properties in separate calls.");
+    const definitions = propertyDefinitions();
+    for (const [id, value] of Object.entries(change.properties)) {
+      const def = definitions.find(item => item.id === id);
+      if (!def || def.builtIn || !validValue(def, value ?? undefined))
+        throw new Error(`Invalid value for custom property ${id}.`);
+      next = withProperty(next, id, value ?? undefined);
+    }
+    next = projectTags(next, definitions);
+  }
   const changed =
+    JSON.stringify(next.properties) !== JSON.stringify(note.properties) ||
     next.title !== note.title ||
     next.markdown !== note.markdown ||
     JSON.stringify(next.tags ?? []) !== JSON.stringify(note.tags ?? []);
@@ -202,6 +224,9 @@ export function createNodeSdk(host: AppStore | SandboxSdkHost, noteId: string) {
     getNote(id: string) {
       const note = latestNotes().find((item) => item.id === id);
       return note && noteInfo(note);
+    },
+    propertyDefinitions() {
+      return structuredClone(propertyDefinitions());
     },
     tags() {
       return sandbox

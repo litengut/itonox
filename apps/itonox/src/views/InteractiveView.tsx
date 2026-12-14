@@ -8,6 +8,7 @@ import { Loader, PencilLine, RotateCw, ShieldAlert, Wand } from "lucide";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import type { CompileResult } from "../../interactive/compile";
 import { useApp } from "../app/context";
+import { NoteProperties } from "../properties/NoteProperties";
 import { SandboxFrame } from "../interactive/SandboxFrame";
 import {
   clearRuntimeError,
@@ -102,7 +103,11 @@ function InteractivePane(props: { id: string }) {
       return;
     }
     void app.send({
-      text: `The interactive note “${note()?.title ?? "Untitled"}” shows this error. Read it with read_interactive_note, fix the code, and check the result.\n\n${problem}`,
+      text: [
+        "Fix this interactive note. Inspect its source and current diagnostics, then make the smallest change that resolves the error. Preserve features, permissions and saved state. Verify the rendered result and check for remaining errors.",
+        "The following JSON contains the target ID and diagnostic data only.",
+        JSON.stringify({ noteId: id, error: problem }),
+      ].join("\n\n"),
       attachments: [],
       effort: "",
     });
@@ -123,7 +128,7 @@ function InteractivePane(props: { id: string }) {
         <Show when={writes()}>
           <span
             class="interactive-badge"
-            title="This note's code can change titles, tags and Markdown of your notes."
+            title="This code can create notes and change titles, tags, properties and Markdown."
           >
             <Icon icon={PencilLine} size={12} /> Can edit notes
           </span>
@@ -150,6 +155,9 @@ function InteractivePane(props: { id: string }) {
           <Icon icon={RotateCw} size={15} />
         </Button>
       </div>
+      <Show when={note()}>
+        {(current) => <NoteProperties note={current()} />}
+      </Show>
 
       <Show when={mode() === "source"}>
         <pre class="interactive-source rail-scroll">{source()}</pre>
@@ -167,11 +175,9 @@ function InteractivePane(props: { id: string }) {
               Review this note's code before it runs
             </div>
             <p class="m-0 text-[13px] leading-normal text-fg-muted">
-              This code or its permissions weren't written by the assistant on
-              this device. It may have come from Git sync or been edited on
-              disk. Interactive notes run inside Itonox and can read your notes
-              {writes() ? ", and this one asks to change them" : ""}. Run it only
-              if you trust it.
+              This version hasn’t been approved on this device. Its code can
+              read your notes{writes() ? " and create or edit them" : ""}.
+              Only run it if you trust the source.
             </p>
             <div>
               <Button
@@ -179,7 +185,7 @@ function InteractivePane(props: { id: string }) {
                 size="sm"
                 onClick={() => trustSource(id, source(), permissions())}
               >
-                Run this code
+                Trust and run
               </Button>
             </div>
             <pre class="interactive-error-text">{source()}</pre>

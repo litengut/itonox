@@ -3,6 +3,7 @@ import { createContext, createMemo, createSignal, useContext } from "solid-js";
 import { useApp } from "../app/context";
 import { rankSearchItems, searchTerms } from "../fuzzySearch";
 import { activityTab, activityTabId, type Note } from "../notes";
+import { propertyDefinitions } from "../properties/model";
 import {
   normalizeTag,
   noteTags,
@@ -17,6 +18,7 @@ import { dataTagText, splitDataTag } from "../tags/dataTags";
 import { walkTagTree, type TagTreeNode } from "../tagTree";
 import { mergeParents, oneNoteParents, type TagParents } from "../tagParents";
 import {
+  groupedView,
   loadTreeOpen,
   queryOpenKey,
   queryView,
@@ -103,6 +105,7 @@ export function createSidebarState() {
       a.kind === b.kind &&
       a.creationDate === b.creationDate &&
       a.oneNote === b.oneNote &&
+      a.properties === b.properties &&
       sameTags(a.tags, b.tags) &&
       sameTags(a.ai?.tags, b.ai?.tags) &&
       isSameDay(a.updated, b.updated));
@@ -140,7 +143,7 @@ export function createSidebarState() {
   const draft = () => query().trim();
   const results = createMemo(() => {
     const { match } = parsed();
-    return match ? indexed().filter(({ tags }) => match(tags)) : [];
+    return match ? indexed().filter(({ tags, item }) => match(tags, item)) : [];
   });
   const canSave = () =>
     !!draft() &&
@@ -150,12 +153,28 @@ export function createSidebarState() {
   const partial = () => {
     const term = query().match(/[^\s&|!()"#]+$/)?.[0] ?? "";
     return term &&
-      !app.categories().some(({ tag }) => tag.toLowerCase() === term.toLowerCase())
+      !filterChoices().some(({ tag }) => tag.toLowerCase() === term.toLowerCase())
       ? term
       : "";
   };
+  const filterChoices = createMemo(() => {
+    const choices: Category[] = [...app.categories()];
+    const seen = new Set(choices.map(item => normalizeTag(item.tag)));
+    for (const def of propertyDefinitions()) {
+      if (def.builtIn) continue;
+      const terms = [`has:${def.key}`, `${def.key}:empty`];
+      if (def.type === "array") terms.push(`${def.key}.length:>0`);
+      if (def.type === "checkbox") terms.push(`${def.key}:true`, `${def.key}:false`);
+      for (const tag of terms) {
+        if (seen.has(tag)) continue;
+        choices.push({ tag, icon: def.icon ?? "Search", color: "slate-500", automatic: true });
+        seen.add(tag);
+      }
+    }
+    return choices;
+  });
   const suggestions = createMemo(() =>
-    rankSearchItems(app.categories(), searchTerms(partial()), ({ tag }) => tag),
+    rankSearchItems(filterChoices(), searchTerms(partial()), ({ tag }) => tag),
   );
 
   // Saved queries keep their open state with the tree branches, so a query
@@ -264,9 +283,30 @@ export function createSidebarState() {
     return next;
   });
 
+  /** The property a saved query is grouped by, if it still exists. */
+  function groupedBy(expression: string) {
+    const id = app
+      .savedQueries()
+      .find((item) => item.expression === expression)?.groupBy;
+    return id ? propertyDefinitions().find((def) => def.id === id) : undefined;
+  }
+  function setGroupBy(expression: string, id: string | undefined) {
+    app.setSavedQueries((items) =>
+      items.map((item) =>
+        item.expression === expression ? { ...item, groupBy: id } : item,
+      ),
+    );
+    if (id) expandQuery(expression, true);
+  }
+  const viewKey = (expression: string, tree: boolean | undefined) => {
+    const group = groupedBy(expression);
+    return `${group ? `group=${group.id}` : tree ? "tree" : "list"}:${expression}`;
+  };
+
   let lastIndexed: readonly IndexedNote[] | undefined;
   let lastFolders: FolderOverrides | undefined;
   let lastParents: TagParents | undefined;
+  let lastDefinitions: unknown;
   /**
    * What each open saved query shows. A view is reused until the notes or
    * folder settings change, so opening one query doesn't rerun the others.
@@ -275,23 +315,36 @@ export function createSidebarState() {
     const notes = indexed();
     const overrides = folders();
     const parents = tagParents();
+    const definitions = propertyDefinitions();
     const reuse =
-      notes === lastIndexed && overrides === lastFolders && parents === lastParents;
+      notes === lastIndexed &&
+      overrides === lastFolders &&
+      parents === lastParents &&
+      definitions === lastDefinitions;
     lastIndexed = notes;
     lastFolders = overrides;
     lastParents = parents;
+    lastDefinitions = definitions;
     const next = new Map<string, QueryView>();
     for (const { expression, tree } of app.savedQueries()) {
       if (!queryOpen(expression)) continue;
-      const key = `${tree ? "tree" : "list"}:${expression}`;
+      const key = viewKey(expression, tree);
+      const group = groupedBy(expression);
       const old = reuse ? prev?.get(key) : undefined;
-      next.set(key, old ?? queryView(notes, expression, overrides, tree, parents));
+      next.set(
+        key,
+        old ??
+          (group
+            ? groupedView(notes, expression, group)
+            : queryView(notes, expression, overrides, tree, parents)),
+      );
     }
     return next;
   });
   const emptyView = queryView([], "");
+  /** What an open saved query shows; a grouped query is always a tree. */
   function savedView(expression: string, tree = false) {
-    return queryViews().get(`${tree ? "tree" : "list"}:${expression}`) ?? emptyView;
+    return queryViews().get(viewKey(expression, tree)) ?? emptyView;
   }
   const categoryByTag = createMemo(
     () => new Map(app.categories().map((item) => [normalizeTag(item.tag), item])),
@@ -318,6 +371,7 @@ export function createSidebarState() {
     app.createTagged(
       tagsMatching(expression, node.path).map(original),
       look.label,
+      look.initial,
     );
   }
   /** The tree branch under a context menu row. */
@@ -390,6 +444,8 @@ export function createSidebarState() {
     folders,
     tagParents,
     savedView,
+    groupedBy,
+    setGroupBy,
     tagLook,
     branchLook,
     branchNode,

@@ -28,6 +28,7 @@ import {
   preview,
   type Note,
 } from "../notes";
+import { PropertyBadges } from "../properties/PropertyBadges";
 import { normalizeTag } from "../tagQuery";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
@@ -62,6 +63,8 @@ export function Overview() {
       return `Sync ${status.pending} unsynced ${status.pending === 1 ? "note" : "notes"} with Git ${shortcut}`;
     return `Sync notes with Git ${shortcut}`;
   };
+  const showOnCard = (id: string) =>
+    app.propertyDefinitions().find(def => def.id === id)?.showOnCard === true;
   const toggleFilter = (query: string) =>
     app.setFilter(app.filter() === query ? "" : query);
 
@@ -149,7 +152,7 @@ export function Overview() {
             value={app.filter()}
             onValueChange={(value: string) => app.setFilter(value)}
             aria-label="Filter notes"
-            placeholder="Filter notes, #tags or created:2026-01-01"
+            placeholder="Search notes, #tags or properties like status:done"
           />
           <Show when={app.filter()}>
             <button
@@ -230,13 +233,24 @@ export function Overview() {
                     </p>
                     <NoteTags
                       note={note()}
-                      tags={(note().tags ?? []).filter(
-                        (tag) => !hidden().has(normalizeTag(tag)),
-                      )}
+                      tags={
+                        showOnCard("tags")
+                          ? (note().tags ?? []).filter(
+                              (tag) => !hidden().has(normalizeTag(tag)),
+                            )
+                          : []
+                      }
                       onTagClick={(tag) => toggleFilter(`#${tag}`)}
                       isFilterActive={(tag) => app.filter() === `#${tag}`}
                     />
+                    <PropertyBadges
+                      note={note()}
+                      hidden={hidden()}
+                      isActive={(term) => app.filter() === term}
+                      onFilter={toggleFilter}
+                    />
                     <div class="note-card-meta">
+                      <Show when={showOnCard("created")}>
                       <button
                         type="button"
                         class="note-badge note-date"
@@ -254,12 +268,15 @@ export function Overview() {
                           {noteCreationDate(note())}
                         </time>
                       </button>
+                      </Show>
+                      <Show when={showOnCard("modified")}>
                       <TimeBadge
                         label="Modified"
                         icon={History}
                         value={note().updated}
                       />
-                      <Show when={app.lastOpened()[note().id]}>
+                      </Show>
+                      <Show when={showOnCard("opened") && app.lastOpened()[note().id]}>
                         {(opened) => (
                           <TimeBadge label="Opened" icon={Eye} value={opened()} />
                         )}

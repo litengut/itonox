@@ -208,7 +208,8 @@ function TagTreeBranch(props: {
 /**
  * A search result folder: the draft query's temporary one, or a saved query.
  * Saved queries run only while open; `tree` arranges them by their own tags,
- * with branches named after their source where one is known (OneNote).
+ * with branches named after their source where one is known (OneNote). A
+ * query grouped by a property shows a branch per value instead.
  */
 export function QueryFolder(props: {
   name: string;
@@ -242,7 +243,7 @@ export function QueryFolder(props: {
       attrs={{ "data-sidebar-query": props.saved ? props.expression : undefined }}
     >
       <Show
-        when={props.tree && props.saved}
+        when={props.saved && (props.tree || state.groupedBy(props.expression))}
         fallback={
           <For each={shown().results} keyed={({ item }) => item.id}>
             {(entry) => (

@@ -10,6 +10,7 @@ import type { Accessor } from "solid-js";
 import type { AgentStep, Conversation, Note } from "../notes";
 import type { Category, TagColor, TagIcon } from "../sidebarModel";
 import type { DataTagSetting } from "../tags/dataTags";
+import type { PropertyDefinition, PropertyOption, PropertyType, PropertyValue, PropertyValues, ScalarType } from "../properties/types";
 import type { TagGroup } from "../tags/tagGroups";
 import type { OneNoteSectionTarget } from "../../onenote/types";
 import type { PromptEffort, PromptModel } from "../ui/models";
@@ -308,6 +309,12 @@ export type AppStore = {
 
   // --------------------------------------------------------------- tags
   /** Tags shown in the sidebar and suggestions, with their colors and icons. */
+  propertyDefinitions: Accessor<PropertyDefinition[]>;
+  createProperty: (name: string, type: PropertyType, itemType?: ScalarType) => PropertyDefinition | null;
+  saveProperty: (def: PropertyDefinition) => boolean;
+  deleteProperty: (id: string) => void;
+  setProperty: (noteId: string, id: string, value: PropertyValue | undefined) => boolean;
+  addPropertyOption: (id: string, name: string) => PropertyOption | null;
   categories: Accessor<Category[]>;
   categoriesByName: Accessor<Map<string, Category>>;
   /** Display and folder settings of `name:value` tags, one per name. */
@@ -468,7 +475,7 @@ export type AppStore = {
   uploadToOneNote: (noteId: string, section: OneNoteSectionTarget) => Promise<void>;
   createInOneNote: (section: OneNoteSectionTarget) => void;
   /** Asks for a title, then creates a canvas carrying `tags`. */
-  createTagged: (tags: readonly string[], place: string) => void;
+  createTagged: (tags: readonly string[], place: string, initial?: PropertyValues) => void;
   /** Open a notebook, group, section or page in OneNote (app, else web). */
   openInOneNote: (target: OneNoteOpenTarget) => Promise<void>;
   oneNoteExportOpen: Accessor<boolean>;

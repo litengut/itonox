@@ -18,6 +18,7 @@ import {
   Check,
   ChevronRight,
   ClipboardPaste,
+  Group,
   LayoutGrid,
   List,
   ListTree,
@@ -51,6 +52,7 @@ import {
 } from "../app/spaces";
 import { pageTarget } from "../../onenote/links";
 import { activityTabId } from "../notes";
+import { propertyDefinitions } from "../properties/model";
 import { normalizeTag } from "../tagQuery";
 import { TagMenuItems } from "../tags/TagMenu";
 import { Icon } from "../ui/Icon";
@@ -234,15 +236,47 @@ export function SidebarMenu(props: {
                 app.setSavedQueries((items) =>
                   items.map((item) =>
                     item.expression === expression
-                      ? { ...item, tree: !item.tree }
+                      ? { ...item, groupBy: undefined, tree: item.groupBy ? false : !item.tree }
                       : item,
                   ),
                 );
               }}
             >
-              <MenuIcon icon={current().tree ? List : ListTree} />
-              {current().tree ? "Show as list" : "Show as tree"}
+              <MenuIcon icon={current().groupBy || current().tree ? List : ListTree} />
+              {current().groupBy || current().tree ? "Show as list" : "Show as tree"}
             </MenuItem>
+            <MenuSub>
+              <MenuSubTrigger>
+                <MenuIcon icon={Group} />
+                Group by
+                <Icon icon={ChevronRight} size={14} class="menu-chevron" />
+              </MenuSubTrigger>
+              <MenuSubContent>
+                <MenuItem
+                  value="group-by-none"
+                  onSelect={() => state.setGroupBy(current().expression, undefined)}
+                >
+                  No grouping
+                  <Show when={!state.groupedBy(current().expression)}>
+                    <Icon icon={Check} size={13} class="menu-chevron" />
+                  </Show>
+                </MenuItem>
+                <MenuSeparator />
+                <For each={propertyDefinitions()}>
+                  {(def) => (
+                    <MenuItem
+                      value={`group-by-${def.id}`}
+                      onSelect={() => state.setGroupBy(current().expression, def.id)}
+                    >
+                      {def.name}
+                      <Show when={state.groupedBy(current().expression)?.id === def.id}>
+                        <Icon icon={Check} size={13} class="menu-chevron" />
+                      </Show>
+                    </MenuItem>
+                  )}
+                </For>
+              </MenuSubContent>
+            </MenuSub>
             <MenuItem
               value="combine-and"
               disabled={!state.draft() || !state.parsed().match}

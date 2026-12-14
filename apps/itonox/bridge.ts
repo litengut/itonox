@@ -49,7 +49,13 @@ export type PdfExportResult =
   | { canceled: true }
   | { canceled: false; filePath: string };
 export type NoteChanges = { upserts: Note[]; removed: string[] };
+export type PropertyMigration = {
+  config: TagsConfig;
+  notes: Pick<Note, "id" | "kind" | "tags" | "properties">[];
+};
 export type TagsConfig = {
+  version?: 1;
+  definitions?: import("./src/properties/types").PropertyDefinition[];
   categories: Category[];
   hiddenOverviewTags: string[];
   dataTags?: DataTagSetting[];
@@ -65,7 +71,7 @@ export type AgentRequest = {
   threadId?: string;
   /** The conversation: a note ID, or the library-wide chat ID. */
   chatId: string;
-  /** What the user is looking at, prepended to the prompt for Claude. */
+  /** JSON snapshot of the view when the user sent the request. */
   context?: string;
 };
 
@@ -106,6 +112,7 @@ export interface ItonoxBridge {
   saveChanges: (changes: NoteChanges) => Promise<void>;
   loadSpaces: () => Promise<string | null>;
   saveSpaces: (spaces: SpacesState) => Promise<void>;
+  migrateProperties: (migration: PropertyMigration) => Promise<void>;
   loadTags: () => Promise<string | null>;
   saveTags: (tags: TagsConfig) => Promise<void>;
   loadPreferencesSync: () => Preferences | null;

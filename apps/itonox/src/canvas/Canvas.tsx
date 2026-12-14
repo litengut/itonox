@@ -15,6 +15,11 @@ import {
   mountInteractiveEmbed,
 } from "../interactive/embed";
 import type { Note } from "../notes";
+import { isEditable, isEmptyValue, plainTags, projectedTagKeys } from "../properties/edit";
+import { readProperty } from "../properties/model";
+import { NoteProperties } from "../properties/NoteProperties";
+import { Icon } from "../ui/Icon";
+import { SlidersHorizontal } from "lucide";
 import { tabMime } from "../sidebar/TabRow";
 import { cn } from "../ui/cn";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/Popover";
@@ -225,17 +230,26 @@ const maxInlineCanvasTags = 3;
 /**
  * Floating bottom-center tag island for Excalidraw notes, aligned with
  * Excalidraw's own bottom controls. Stays a single compact row (up to 3 tags)
- * and opens a popover upward when a note carries more.
+ * and opens a popover upward when a note carries more. A properties button
+ * opens the note's property editor in a popover.
  */
 function CanvasTags(props: { note: Note }) {
-  const allTags = () => props.note.tags ?? [];
+  const app = useApp();
+  const allTags = createMemo(() =>
+    plainTags(props.note.tags ?? [], projectedTagKeys(app.propertyDefinitions())),
+  );
+  const propertyCount = () =>
+    app
+      .propertyDefinitions()
+      .filter((def) => isEditable(def) && !isEmptyValue(readProperty(props.note, def)))
+      .length;
   const inlineTags = () => allTags().slice(0, maxInlineCanvasTags);
   const overflowCount = () => Math.max(0, allTags().length - maxInlineCanvasTags);
 
   return (
     <div
       class="canvas-tags-bar"
-      data-empty={allTags().length === 0 ? "" : undefined}
+      data-empty={allTags().length === 0 && !propertyCount() ? "" : undefined}
       onKeyDown={(event) => event.stopPropagation()}
       onWheel={(event) => event.stopPropagation()}
     >
@@ -267,6 +281,31 @@ function CanvasTags(props: { note: Note }) {
           </Popover>
         </Show>
       </NoteTags>
+      <Popover>
+        <PopoverTrigger
+          render={(part) => (
+            <button
+              {...part}
+              type="button"
+              class="note-badge canvas-properties-trigger"
+              aria-label={`Properties${propertyCount() ? `, ${propertyCount()} set` : ""}`}
+              title="Properties"
+            >
+              <Icon icon={SlidersHorizontal} size={11} />
+              <Show when={propertyCount()}>{propertyCount()}</Show>
+            </button>
+          )}
+        />
+        <PopoverContent
+          side="top"
+          sideOffset={8}
+          class="canvas-properties-popover"
+          onKeyDown={(event: KeyboardEvent) => event.stopPropagation()}
+          onWheel={(event: WheelEvent) => event.stopPropagation()}
+        >
+          <NoteProperties note={props.note} expanded />
+        </PopoverContent>
+      </Popover>
     </div>
   );
 }

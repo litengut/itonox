@@ -1,3 +1,10 @@
+import type { TagsConfig, PropertyMigration } from "../../bridge";
+import { propertyActions } from "../properties/actions";
+import { legacyAdapter } from "../properties/legacy";
+import {
+  builtIns, isChoice, loadDefinitions, optionTag, projectTags, propertyDefinitions, publishDefinitions, storedNote, withProperty,
+} from "../properties/model";
+import type { PropertyDefinition, PropertyValues } from "../properties/types";
 import { itonox } from "./bridge";
 import {
   buildPdfDocumentHtml,
@@ -9,7 +16,7 @@ import { applyDarkModeFilter } from "@excalidraw/common";
 import {
   CaptureUpdateAction,
 } from "@excalidraw/element";
-import { parseDataTagSettings, type DataTagSetting } from "../tags/dataTags";
+import { parseDataTagSettings, splitDataTag, type DataTagSetting } from "../tags/dataTags";
 import {
   oneNoteGroupName,
   oneNoteGroupTags,
@@ -54,7 +61,7 @@ import {
   mergeAITags,
   needsIndex,
   newNote,
-  noteKindLabels,
+  noteDateKey,
   parseTags,
   searchNotes,
   untitledTitles,
@@ -216,7 +223,8 @@ export function createAppStore(): AppStore {
   let closedTabs: string[] = [];
   let categoriesNow = loadCategories();
   let hiddenOverviewTagsNow = loadHiddenOverviewTags();
-  let dataTagsNow: DataTagSetting[] = [];
+  let definitionsNow = builtIns;
+  let propertySaveFailed = false;
   let tagGroupsNow: TagGroup[] = [];
   let tagsLoaded = false;
   let latestTagsSave: Promise<void> = Promise.resolve();
@@ -553,6 +561,18 @@ export function createAppStore(): AppStore {
   function commit(next: Note[]) {
     if (syncLock) return;
     const previous = new Map(notesNow.map((item) => [item.id, item]));
+    let adapter: ReturnType<typeof legacyAdapter> | undefined;
+    next = next.map(item => {
+      const prev = previous.get(item.id);
+      if (item === prev) return item;
+      if (item.properties && (prev || !item.tags) && item.properties !== prev?.properties)
+        return projectTags(item, definitionsNow);
+      if (prev && item.tags === prev.tags) return item;
+      adapter ??= legacyAdapter(definitionsNow, categoriesNow);
+      return adapter.importTags(item);
+    });
+    const updatedDefinitions = adapter?.definitions();
+    if (updatedDefinitions && updatedDefinitions !== definitionsNow) saveDefinitions(updatedDefinitions);
     const upserts = next.filter((item) => {
       const changed = previous.get(item.id) !== item;
       previous.delete(item.id);
@@ -561,8 +581,10 @@ export function createAppStore(): AppStore {
     setNotesNow(next);
     const version = ++saveVersion;
     setSaveStatus("Saving…");
-    latestSave = itonox
-      .saveChanges({ upserts, removed: [...previous.keys()] })
+    latestSave = latestTagsSave.then(() => {
+      if (propertySaveFailed) throw new Error("Could not save property definitions.");
+      return itonox.saveChanges({ upserts: upserts.map(storedNote), removed: [...previous.keys()] });
+    })
       .then(() => {
         if (version === saveVersion) setSaveStatus("Saved locally");
         scheduleGitStatus();
@@ -738,8 +760,8 @@ export function createAppStore(): AppStore {
       title: "Delete space",
       label: "",
       value: "",
-      detail: `Delete the space “${space.name}”? Its tabs and folders are removed; your notes are kept.`,
-      confirmLabel: "Delete",
+      detail: `Deleting “${space.name}” removes its tabs, pins and folders. Your notes stay in the library.`,
+      confirmLabel: "Delete space",
       destructive: true,
       confirm: () => {
         writeSpaces((current) => {
@@ -933,69 +955,121 @@ export function createAppStore(): AppStore {
   const categoriesByName = createMemo(
     () => new Map(categories().map((item) => [normalizeTag(item.tag), item])),
   );
-  const persistTags = () => {
-    if (!tagsLoaded) return latestTagsSave;
-    const snapshot = {
+  function propertyConfig(): TagsConfig {
+    return {
+      version: 1,
+      definitions: definitionsNow,
       categories: categoriesNow,
       hiddenOverviewTags: hiddenOverviewTagsNow,
-      dataTags: dataTagsNow,
       groups: tagGroupsNow,
     };
-    latestTagsSave = latestTagsSave
-      .then(() => itonox.saveTags(snapshot))
-      .catch((error) => {
-        console.error("Failed to save tags:", error);
-      });
-    return latestTagsSave;
-  };
-  function applyLoadedTags(raw: string) {
-    try {
-      const parsed: unknown = JSON.parse(raw);
-      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return;
-      const value = parsed as {
-        categories?: unknown;
-        hiddenOverviewTags?: unknown;
-        dataTags?: unknown;
-        groups?: unknown;
-      };
-      if (value.categories !== undefined) {
-        categoriesNow = parseCategories(value.categories);
-        setCategoriesSignal(categoriesNow);
-      }
-      if (value.hiddenOverviewTags !== undefined) {
-        hiddenOverviewTagsNow = parseHiddenOverviewTags(value.hiddenOverviewTags);
-        setHiddenOverviewTagsSignal(hiddenOverviewTagsNow);
-      }
-      if (value.dataTags !== undefined) {
-        dataTagsNow = parseDataTagSettings(value.dataTags);
-        setDataTagsSignal(dataTagsNow);
-      }
-      if (value.groups !== undefined) {
-        tagGroupsNow = parseTagGroups(value.groups);
-        setTagGroupsSignal(tagGroupsNow);
-      }
-    } catch {}
   }
-  const [dataTagSettings, setDataTagsSignal] = createSignal(dataTagsNow);
+  function persistTags() {
+    if (!tagsLoaded) return latestTagsSave;
+    const snapshot = propertyConfig();
+    latestTagsSave = latestTagsSave.then(() => itonox.saveTags(snapshot)).then(() => {
+      propertySaveFailed = false;
+      scheduleGitStatus();
+    }).catch(error => {
+      propertySaveFailed = true;
+      setMessage(`Could not save properties. ${readableError(error)}`);
+    });
+    return latestTagsSave;
+  }
+
+  async function loadProperties(items: Note[], raw: string | null) {
+    const config: Partial<TagsConfig> = raw === null ? {} : JSON.parse(raw);
+    if (!config || typeof config !== "object" || Array.isArray(config) ||
+        (config.version !== undefined && config.version !== 1))
+      throw new Error("Unrecognized library properties format.");
+    categoriesNow = config.categories !== undefined ? parseCategories(config.categories) : loadCategories();
+    hiddenOverviewTagsNow = config.hiddenOverviewTags !== undefined
+      ? parseHiddenOverviewTags(config.hiddenOverviewTags) : loadHiddenOverviewTags();
+    tagGroupsNow = parseTagGroups(config.groups);
+    const initial = loadDefinitions(config.definitions);
+    const adapter = legacyAdapter(initial, categoriesNow, parseDataTagSettings(config.dataTags));
+    if (!config.definitions) adapter.importSettings();
+    const migration: PropertyMigration["notes"] = [];
+    const next = items.map(note => {
+      if (note.properties) return projectTags(note, initial);
+      const converted = adapter.importTags(note);
+      if (note.tags !== undefined) migration.push({
+        id: note.id, kind: note.kind, tags: note.tags, properties: converted.properties,
+      });
+      return converted;
+    });
+    definitionsNow = adapter.definitions();
+    if (migration.length || !config.definitions || definitionsNow !== initial)
+      await itonox.migrateProperties({ config: propertyConfig(), notes: migration });
+    publishDefinitions(definitionsNow);
+    setCategoriesSignal(categoriesNow);
+    setHiddenOverviewTagsSignal(hiddenOverviewTagsNow);
+    setTagGroupsSignal(tagGroupsNow);
+    return next;
+  }
+
+  const dataTagSettings = createMemo(() => propertyDefinitions()
+    .filter(def => !def.builtIn && isChoice(def))
+    .map(({ key, display, folder }) => ({ key, display, folder })));
   const dataTagSettingsByKey = createMemo(
     () => new Map(dataTagSettings().map((item) => [item.key, item])),
   );
-  function setDataTagSetting(
-    key: string,
-    change: Partial<Omit<DataTagSetting, "key">>,
-  ) {
-    const name = key.toLowerCase();
-    const current = dataTagsNow.find((item) => item.key === name) ?? { key: name };
-    const next: DataTagSetting = { ...current, ...change };
-    for (const field of ["display", "folder"] as const)
-      if (next[field] === undefined) delete next[field];
-    dataTagsNow = [
-      ...dataTagsNow.filter((item) => item.key !== name),
-      ...(next.display || next.folder !== undefined ? [next] : []),
-    ];
-    setDataTagsSignal(dataTagsNow);
+  function setDataTagSetting(key: string, change: Partial<Omit<DataTagSetting, "key">>) {
+    const def = definitionsNow.find(item => item.key === key.toLowerCase());
+    if (def) properties.saveProperty({ ...def, ...change });
+  }
+
+  function saveDefinitions(next: PropertyDefinition[], before?: PropertyDefinition, after?: PropertyDefinition) {
+    if (before && isChoice(before) && !before.builtIn) {
+      const replacements = new Map<string, string | undefined>();
+      for (const option of before.options ?? []) {
+        const updated = after?.options?.find(o => o.id === option.id);
+        replacements.set(optionTag(before, option).toLowerCase(),
+          after && updated ? optionTag(after, updated) : undefined);
+      }
+      const rename = (tag: string) => replacements.has(tag.toLowerCase())
+        ? replacements.get(tag.toLowerCase()) : tag;
+      const remap = (tags: string[]) => tags.flatMap(tag => rename(tag)?.toLowerCase() ?? []);
+      categoriesNow = categoriesNow.flatMap(item => {
+        const tag = rename(item.tag);
+        if (!tag) return [];
+        const option = after?.options?.find(o => optionTag(after, o).toLowerCase() === tag.toLowerCase());
+        return [{ ...item, tag, color: option?.color ?? item.color, icon: option?.icon ?? item.icon,
+          ...(item.parents && { parents: remap(item.parents) }) }];
+      });
+      hiddenOverviewTagsNow = remap(hiddenOverviewTagsNow);
+      setHiddenOverviewTagsSignal(hiddenOverviewTagsNow);
+      if (!after || !isChoice(after)) {
+        tagGroupsNow = tagGroupsNow.map(group => ({
+          ...group, members: group.members.filter(id => id !== "data:" + before.key),
+        }));
+        setTagGroupsSignal(tagGroupsNow);
+      }
+    }
+    if (after && !after.builtIn && isChoice(after)) {
+      const known = new Set(categoriesNow.map(item => normalizeTag(item.tag)));
+      for (const option of after.options ?? []) {
+        const tag = optionTag(after, option);
+        if (!known.has(normalizeTag(tag))) {
+          categoriesNow = [...categoriesNow, {
+            tag, color: option.color ?? defaultTagColor(tag), icon: option.icon ?? after.icon ?? "Tag",
+          }];
+        }
+      }
+    }
+    setCategoriesSignal(categoriesNow);
+    definitionsNow = next;
+    publishDefinitions(next);
     void persistTags();
   }
+
+  const properties = propertyActions({
+    locked: () => !loaded || syncLock,
+    notes: () => notesNow,
+    definitions: () => definitionsNow,
+    save: saveDefinitions,
+    commit, update, refresh: setNotesNow, error: setMessage,
+  });
   const [tagGroups, setTagGroupsSignal] = createSignal(tagGroupsNow);
   function writeTagGroups(next: TagGroup[]) {
     tagGroupsNow = next;
@@ -1035,7 +1109,7 @@ export function createAppStore(): AppStore {
     const group = tagGroupsNow.find((item) => item.id === id);
     if (!group) return;
     ask({
-      title: "Rename group",
+      title: "Rename tag group",
       label: "Group name",
       value: group.name,
       confirmLabel: "Rename",
@@ -1101,13 +1175,21 @@ export function createAppStore(): AppStore {
     ask({
       title: "Add tag",
       label: "Tag name",
-      detail: "Use name:value for a tag with data, such as project:alpha.",
+      detail: "Use a slash to nest tags, as in projects/alpha.",
       value: "",
       confirm: (value) => {
         if (value.includes(",")) throw new Error("Enter one tag name.");
         addTag(value);
       },
     });
+  }
+
+  function optionForTag(tag: string) {
+    const parts = splitDataTag(tag);
+    if (!parts) return;
+    const def = definitionsNow.find(item => !item.builtIn && item.key === parts.key && isChoice(item));
+    const option = def?.options?.find(item => normalizeTag(item.name) === normalizeTag(parts.value));
+    if (def && option) return { def, option };
   }
 
   function addTag(value: string, look?: TagAppearance) {
@@ -1119,10 +1201,18 @@ export function createAppStore(): AppStore {
       )
     )
       throw new Error("This tag is already in the sidebar.");
-    writeCategories([
-      ...categoriesNow,
-      { tag, icon: "Tag", color: defaultTagColor(tag), ...look },
-    ]);
+    const category: Category = { tag, icon: "Tag", color: defaultTagColor(tag), ...look };
+    if (splitDataTag(tag)) {
+      const adapter = legacyAdapter(definitionsNow, [category]);
+      adapter.importSettings();
+      const next = adapter.definitions();
+      if (next !== definitionsNow) {
+        categoriesNow = [...categoriesNow, category];
+        saveDefinitions(next);
+        return;
+      }
+    }
+    writeCategories([...categoriesNow, category]);
   }
 
   const removeCategory = (tag: string) =>
@@ -1132,6 +1222,16 @@ export function createAppStore(): AppStore {
     const category = categories().find((item) => item.tag === tag);
     if (!category) return;
     const { color, icon } = category;
+    const match = optionForTag(tag);
+    if (match && (appearanceChange.color || appearanceChange.icon)) {
+      const options = match.def.options!.map(option => option === match.option ? {
+        ...option,
+        color: appearanceChange.color ?? color,
+        icon: appearanceChange.icon ?? icon,
+      } : option);
+      if (!properties.saveProperty({ ...match.def, options })) return;
+      if (!("parents" in appearanceChange) && !("folder" in appearanceChange)) return;
+    }
     writeCategories(
       categoriesNow.some((item) => item.tag === tag)
         ? categoriesNow.map((item) =>
@@ -1144,14 +1244,17 @@ export function createAppStore(): AppStore {
   function deleteTag(tag: string) {
     const key = tag.toLowerCase();
     const count = notesNow.filter((item) => hasTag(item, tag)).length;
+    const option = optionForTag(tag);
     ask({
-      title: "Delete tag",
+      title: option ? "Delete property option" : "Delete tag",
       label: "",
       value: "",
-      detail: count
-        ? `Remove “${tag}” from ${count} ${count === 1 ? "note" : "notes"} and the sidebar? The ${count === 1 ? "note is" : "notes are"} kept.`
-        : `Remove “${tag}” from the sidebar?`,
-      confirmLabel: "Delete",
+      detail: option
+        ? `Remove “${option.option.name}” from the “${option.def.name}” property and every note using this option? Your notes stay in the library.`
+        : count
+          ? `Remove “${tag}” from the sidebar and ${count} ${count === 1 ? "note" : "notes"}? Your notes stay in the library.`
+          : `Remove “${tag}” from the sidebar?`,
+      confirmLabel: option ? "Delete option" : "Delete tag",
       destructive: true,
       confirm: () => {
         if (count) {
@@ -1168,9 +1271,12 @@ export function createAppStore(): AppStore {
             ),
           );
         }
-        writeCategories(
-          categoriesNow.filter((item) => item.tag.toLowerCase() !== key),
-        );
+        const match = optionForTag(tag);
+        if (match) {
+          properties.saveProperty({
+            ...match.def, options: match.def.options!.filter(item => item !== match.option),
+          });
+        } else writeCategories(categoriesNow.filter(item => normalizeTag(item.tag) !== key));
         if (editingTag()?.toLowerCase() === key) setEditingTag(null);
         if (filter().toLowerCase() === `#${key}`) setFilter("");
       },
@@ -1194,6 +1300,17 @@ export function createAppStore(): AppStore {
     if (nextKey === key) return tag;
     if (categories().some((item) => item.tag.toLowerCase() === nextKey))
       throw new Error(`A tag named “${next}” already exists.`);
+    const match = optionForTag(tag);
+    if (match) {
+      const renamed = splitDataTag(next);
+      if (renamed?.key !== match.def.key) throw new Error("Rename the option inside its property.");
+      const options = match.def.options!.map(option =>
+        option === match.option ? { ...option, name: renamed.value } : option);
+      if (!properties.saveProperty({ ...match.def, options })) throw new Error("Could not rename the property option.");
+      if (editingTag()?.toLowerCase() === key) setEditingTag(next);
+      if (filter().toLowerCase() === `#${key}`) setFilter(`#${next}`);
+      return next;
+    }
     if (notesNow.some((item) => hasTag(item, tag))) {
       const updated = Date.now();
       commit(
@@ -1262,7 +1379,8 @@ export function createAppStore(): AppStore {
     if (!category || category.automatic) return;
     ask({
       title: "Rename tag",
-      label: "Tag name",
+      label: "New tag name",
+      detail: "This changes the tag in the sidebar and on every note that uses it.",
       value: tag,
       confirmLabel: "Rename",
       confirm: (value) => {
@@ -1272,27 +1390,49 @@ export function createAppStore(): AppStore {
     });
   }
 
-  function toggleTag(id: string, tag: string) {
+  /**
+   * Adds or removes a tag through the built-in Tags property. A `key:value`
+   * entry for a defined property goes through the legacy import, which turns
+   * it into that property's option.
+   */
+  function editTag(id: string, tag: string, remove: boolean | "toggle") {
+    const key = tag.toLowerCase();
     update(id, (item) => {
-      const tags = item.tags ?? [];
-      const remaining = tags.filter(
-        (value) => value.toLowerCase() !== tag.toLowerCase(),
-      );
+      const has = (item.tags ?? []).some((value) => value.toLowerCase() === key);
+      const removing = remove === "toggle" ? has : remove;
+      if (removing ? !has : has) return item;
+      const data = splitDataTag(tag);
+      const property =
+        !!data && definitionsNow.some((def) => !def.builtIn && def.key === data.key);
+      if (!item.properties || property) {
+        const tags = item.tags ?? [];
+        return {
+          ...item,
+          tags: removing
+            ? tags.filter((value) => value.toLowerCase() !== key)
+            : [...tags, tag],
+          updated: Date.now(),
+        };
+      }
+      const current = Array.isArray(item.properties.tags)
+        ? item.properties.tags.map(String)
+        : [];
+      const next = removing
+        ? current.filter((value) => value.toLowerCase() !== key)
+        : [...current, tag];
       return {
-        ...item,
-        tags: remaining.length < tags.length ? remaining : [...tags, tag],
+        ...withProperty(item, "tags", next.length ? next : undefined),
         updated: Date.now(),
       };
     });
   }
 
+  function toggleTag(id: string, tag: string) {
+    editTag(id, tag, "toggle");
+  }
+
   function tagNote(id: string, tag: string) {
-    update(id, (item) => {
-      const tags = item.tags ?? [];
-      return tags.some((value) => value.toLowerCase() === tag.toLowerCase())
-        ? item
-        : { ...item, tags: [...tags, tag], updated: Date.now() };
-    });
+    editTag(id, tag, false);
     if (tag.toLowerCase().startsWith("onenote/")) {
       const donor = notesNow.find((n) => n.oneNote && hasTag(n, tag));
       if (donor?.oneNote)
@@ -1338,7 +1478,7 @@ export function createAppStore(): AppStore {
     const count = targets.length;
     const oneNote = targets.filter((item) => item.oneNote).length;
     ask({
-      title: "Delete notes with tag",
+      title: count === 1 ? "Delete tagged note" : "Delete tagged notes",
       label: "",
       value: "",
       detail:
@@ -1370,7 +1510,7 @@ export function createAppStore(): AppStore {
       label: "",
       value: "",
       detail: `Delete “${target.title}” from this device?`,
-      confirmLabel: "Delete",
+      confirmLabel: "Delete note",
       destructive: true,
       confirm: () => removeNoteLocally(target),
     });
@@ -1589,8 +1729,10 @@ export function createAppStore(): AppStore {
   function createInOneNote(section: OneNoteSectionTarget) {
     if (!ready()) return;
     ask({
-      title: `New note in ${section.sectionName}`,
-      label: "Note title",
+      title: `New canvas in ${section.sectionName}`,
+      detail: "Nox will create the canvas here and upload it to this OneNote section.",
+      label: "Canvas title",
+      confirmLabel: "Create and upload",
       value: "Untitled canvas",
       confirm: (value) => {
         const title = value.trim() || "Untitled canvas";
@@ -1611,15 +1753,16 @@ export function createAppStore(): AppStore {
     }
   }
 
-  function createTagged(tags: readonly string[], place: string) {
+  function createTagged(tags: readonly string[], place: string, initial?: PropertyValues) {
     if (!ready()) return;
     ask({
-      title: `New note in ${place}`,
-      label: "Note title",
+      title: `New canvas in ${place}`,
+      label: "Canvas title",
+      confirmLabel: "Create canvas",
       value: "Untitled canvas",
       confirm: (value) => {
         const title = value.trim() || "Untitled canvas";
-        const created = { ...newNote("canvas", title), tags: [...tags] };
+        const created = { ...newNote("canvas", title), tags: [...tags], properties: initial };
         commit([created, ...notesNow]);
         open(created.id, undefined, true);
       },
@@ -2014,33 +2157,29 @@ export function createAppStore(): AppStore {
     writeChatHistory(chatHistoryNow.filter((item) => item.id !== savedId));
   }
 
-  /** What the user is looking at, for Claude's prompt. */
+  /** Snapshot the target before tools can change the active tab. */
   function describeContext() {
     const space = activeSpaceOf(spacesNow);
     const shown = activeNow();
     const note = notesNow.find((item) => item.id === shown);
-    const describe = (item: Note) =>
-      `“${item.title}” (id ${item.id}, ${item.kind}${
-        item.tags?.length ? `, tags: ${item.tags.join(", ")}` : ""
-      })`;
     const view = settingsOpen()
-      ? `Settings (${settingsSection()})`
+      ? "settings"
       : shown === activityTabId
-        ? "AI activity page"
+        ? "activity"
         : note
-          ? `${noteKindLabels[note.kind]} note ${describe(note)}`
-          : `All notes${filter() ? ` filtered by “${filter()}”` : ""}`;
-    return [
-      `Current view: ${view}`,
-      note && settingsOpen() ? `Open note behind Settings: ${describe(note)}` : "",
-      note ? "" : "Open note: none",
-      `Active space: “${space.name}” (id ${space.id}) with ${
-        spaceTabIds(space).length
-      } open tabs`,
-      `Library: ${notesNow.length} notes`,
-    ]
-      .filter(Boolean)
-      .join("\n");
+          ? "note"
+          : "all_notes";
+    return JSON.stringify({
+      localDate: noteDateKey(Date.now()),
+      view,
+      settingsSection: view === "settings" ? settingsSection() : undefined,
+      filter: view === "all_notes" ? filter() : undefined,
+      openNote: note
+        ? { id: note.id, kind: note.kind, title: note.title, tags: note.tags ?? [] }
+        : null,
+      activeSpace: { id: space.id, name: space.name, openTabs: spaceTabIds(space).length },
+      noteCount: notesNow.length,
+    });
   }
 
   function logIndex(entry: Omit<IndexLogEntry, "id">) {
@@ -2174,7 +2313,7 @@ export function createAppStore(): AppStore {
     setIndexProgress(`Indexing ${input.length} note${input.length === 1 ? "" : "s"}…`);
     const oneNoteSyncTags = oneNoteGroupTags(notesNow);
     const vocabulary = stripOneNoteSyncTags(
-      [...new Set(notesNow.flatMap((item) => item.tags ?? []))],
+      [...new Set(notesNow.flatMap((item) => item.tags ?? []))].filter(tag => !tag.includes(":")),
       oneNoteSyncTags,
     );
     const started = Date.now();
@@ -2192,7 +2331,7 @@ export function createAppStore(): AppStore {
             return item;
           }
           const suggested = stripOneNoteSyncTags(
-            parseTags((result.tags ?? []).join(",")),
+            parseTags((result.tags ?? []).join(",")).filter(tag => !tag.includes(":")),
             oneNoteSyncTags,
           );
           const tags =
@@ -2327,7 +2466,7 @@ export function createAppStore(): AppStore {
     if (syncLock) return;
     try {
       await latestSave;
-      if (saveFailed) return;
+      if (saveFailed || propertySaveFailed) return;
       const committed = await itonox.autoCommitGit();
       if (committed) void refreshGitStatus();
     } catch (error) {
@@ -2378,8 +2517,10 @@ export function createAppStore(): AppStore {
         void persistSpaces();
       }
       await Promise.all([latestSave, latestSpacesSave, latestTagsSave]);
+      if (propertySaveFailed) await itonox.saveTags(propertyConfig());
+      propertySaveFailed = false;
       if (saveFailed) {
-        await itonox.save(notesNow);
+        await itonox.save(notesNow.map(storedNote));
         saveFailed = false;
       }
       const change = await itonox.chooseLibraryFolder();
@@ -2424,8 +2565,10 @@ export function createAppStore(): AppStore {
         void persistSpaces();
       }
       await Promise.all([latestSave, latestSpacesSave, latestTagsSave]);
+      if (propertySaveFailed) await itonox.saveTags(propertyConfig());
+      propertySaveFailed = false;
       if (saveFailed) {
-        await itonox.save(notesNow);
+        await itonox.save(notesNow.map(storedNote));
         saveFailed = false;
       }
       saved = true;
@@ -2435,8 +2578,7 @@ export function createAppStore(): AppStore {
         spacesNow = nextSpaces;
         setSpacesSignal(nextSpaces);
       }
-      if (result.tags !== null) applyLoadedTags(result.tags);
-      setNotesNow(result.notes);
+      setNotesNow(await loadProperties(result.notes, result.tags));
       setSaveStatus("Saved locally");
       setMessage(result.message);
     } catch (error) {
@@ -2454,8 +2596,7 @@ export function createAppStore(): AppStore {
             spacesNow = nextSpaces;
             setSpacesSignal(nextSpaces);
           }
-          if (reloadedTags !== null) applyLoadedTags(reloadedTags);
-          setNotesNow(reloadedNotes);
+          setNotesNow(await loadProperties(reloadedNotes, reloadedTags));
         } catch (reloadError) {
           setReady(false);
           setMessage(`Git sync failed and notes could not be reloaded. ${reloadError}`);
@@ -2577,6 +2718,8 @@ export function createAppStore(): AppStore {
     resetKeybinding,
     resetAllKeybindings,
 
+    propertyDefinitions,
+    ...properties,
     categories,
     categoriesByName,
     dataTagSettings,
@@ -2719,7 +2862,7 @@ export function createAppStore(): AppStore {
       itonox.loadSpaces(),
       itonox.loadTags(),
     ])
-      .then(([items, savedSpaces, savedTags]) => {
+      .then(async ([rawNotes, savedSpaces, savedTags]) => {
         let movedToNox = false;
         if (savedSpaces !== null) {
           let nextSpaces = loadSpaces(savedSpaces);
@@ -2740,7 +2883,7 @@ export function createAppStore(): AppStore {
           spacesNow = nextSpaces;
           setSpacesSignal(nextSpaces);
         }
-        if (savedTags !== null) applyLoadedTags(savedTags);
+        const items = await loadProperties(rawNotes, savedTags);
         spacesLoaded = true;
         tagsLoaded = true;
         loaded = true;
@@ -2752,9 +2895,6 @@ export function createAppStore(): AppStore {
           clearTimeout(spacesTimer);
           spacesTimer = undefined;
           void persistSpaces();
-        }
-        if (savedTags === null) {
-          void persistTags();
         }
         setReady(true);
         restoreSession();

@@ -509,22 +509,14 @@ export async function runAntigravityAssistant(
     }
 
     const promptBlocks: Record<string, unknown>[] = [];
-    const skippedPdfs: string[] = [];
     for (const file of parsed.binaryAttachments) {
-      if (file.mediaType === "application/pdf") {
-        skippedPdfs.push(file.name);
-        continue;
-      }
       promptBlocks.push({
         type: "image",
         mimeType: file.mediaType,
         data: file.data,
       });
     }
-    const promptText = skippedPdfs.length
-      ? `${parsed.promptText}\n\nNote: PDF attachments (${skippedPdfs.join(", ")}) could not be sent to Antigravity. Let the user know if you need their contents.`
-      : parsed.promptText;
-    promptBlocks.push({ type: "text", text: promptText });
+    promptBlocks.push({ type: "text", text: parsed.promptText });
 
     const response = await rpc<AcpPromptResponse>("session/prompt", {
       sessionId: activeSessionId,

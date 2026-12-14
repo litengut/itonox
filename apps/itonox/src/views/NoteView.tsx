@@ -8,6 +8,7 @@ import { Textarea } from "@ui-sdk/solid/textarea";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { OneNoteConflictBanner } from "../../onenote/OneNoteUI";
 import { useApp } from "../app/context";
+import { NoteProperties } from "../properties/NoteProperties";
 import { Markdown } from "../ui/Markdown";
 import { NoteTags } from "./NoteTags";
 import "./views.css";
@@ -38,6 +39,9 @@ function MarkdownNote(props: { id: string }) {
           <SegmentedControlItem value="preview">Preview</SegmentedControlItem>
         </SegmentedControl>
       </div>
+      <Show when={note()}>
+        {(current) => <NoteProperties note={current()} />}
+      </Show>
       <Show
         when={app.markdownPreview()}
         fallback={

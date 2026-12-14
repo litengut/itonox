@@ -1,4 +1,5 @@
 /** @jsxImportSource @solidjs/web */
+import { publishDefinitions } from "../properties/model";
 import "../styles/tailwind.css";
 import "../styles/theme.css";
 import { Dynamic, render } from "@solidjs/web";
@@ -256,6 +257,7 @@ function SandboxApp() {
       return;
     }
     if (message.type === "snapshot") {
+      publishDefinitions(message.snapshot.definitions);
       setNotes(message.snapshot.notes);
       setTags(message.snapshot.tags);
       setAppearance(message.snapshot.appearance);
@@ -265,6 +267,7 @@ function SandboxApp() {
       const seq = ++renderSeq;
       currentNoteId = message.noteId;
       if (message.rail && !rail) rail = startSandboxRail(post);
+      publishDefinitions(message.snapshot.definitions);
       setNotes(message.snapshot.notes);
       setTags(message.snapshot.tags);
       setAppearance(message.snapshot.appearance);

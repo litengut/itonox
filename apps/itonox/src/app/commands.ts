@@ -248,7 +248,7 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
     },
     {
       group: "Settings and sync",
-      label: "Tag settings",
+      label: "Properties settings",
       icon: Tags,
       run: () => app.openSettings(false, "tags"),
     },
@@ -455,10 +455,12 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
           app.ask({
             title: "Edit tags",
             label: "Tags",
-            detail: "Separate tags with commas.",
-            value: (note.tags ?? []).join(", "),
-            confirm: (value) =>
-              app.update(note.id, (item) => ({ ...item, tags: parseTags(value) })),
+            detail: "Separate tags with commas. Removing a tag here only removes it from this note.",
+            confirmLabel: "Save tags",
+            value: (Array.isArray(note.properties?.tags) ? note.properties.tags : note.tags ?? []).join(", "),
+            confirm: (value) => {
+              app.setProperty(note.id, "tags", parseTags(value));
+            },
           }),
       },
       {

@@ -6,6 +6,7 @@ export type TagSummary = { tag: string; color?: string; icon?: string };
 
 export type SandboxSnapshot = {
   notes: Note[];
+  definitions: import("../properties/types").PropertyDefinition[];
   tags: TagSummary[];
   appearance: Appearance;
   localState?: Record<string, unknown>;

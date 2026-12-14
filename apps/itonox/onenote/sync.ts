@@ -440,6 +440,7 @@ export async function mergeDownloadedSection(
       updated: Date.now(),
       creationDate,
       markdown: existing?.markdown ?? "",
+      properties: existing?.properties,
       tags: replaceOneNoteTags(existing?.tags, pageTags, existing?.oneNote),
       elements: reconciled.elements,
       files: reconciled.files,
@@ -494,7 +495,11 @@ export async function mergeDownloadedSection(
         ...merged,
         id: existingConflict?.id ?? crypto.randomUUID(),
         title: `${merged.title} (OneNote conflict)`,
-        tags: [...new Set([...pageTags, "onenote-conflict"])],
+        properties: existingConflict?.properties,
+        tags: [...new Set([
+          ...replaceOneNoteTags(existingConflict?.tags, pageTags, existingConflict?.oneNote),
+          "onenote-conflict",
+        ])],
         conversation: undefined,
         oneNote: {
           ...merged.oneNote!,

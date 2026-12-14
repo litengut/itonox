@@ -12,6 +12,7 @@ import type {
   GitTestResult,
   NoteChanges,
   Preferences,
+  PropertyMigration,
   TagsConfig,
 } from "./bridge";
 import type { SpacesState } from "./src/app/spaces";
@@ -62,7 +63,8 @@ export function assertAssetName(name: string) {
 }
 const spacesFileName = "spaces.json";
 const tagsFileName = "tags.json";
-const reservedNoteFiles = new Set([spacesFileName, tagsFileName]);
+const propertiesFileName = "properties.json";
+const reservedNoteFiles = new Set([spacesFileName, tagsFileName, propertiesFileName]);
 /**
  * Images and other binary files of notes live in `notes/assets`, named by the
  * SHA-256 of their contents, instead of inline base64 in the note JSON. Note
@@ -353,6 +355,7 @@ export function createLibrary(
   const assetCache = new Map<string, string>();
   const spacesFile = path.join(directory, spacesFileName);
   const tagsFile = path.join(directory, tagsFileName);
+  const propertiesFile = path.join(directory, propertiesFileName);
   const preferencesFile = path.join(userData, "preferences.json");
   const settings = path.join(userData, "git-sync.json");
   const syncStateFile = path.join(userData, "git-sync-state.json");
@@ -566,6 +569,7 @@ export function createLibrary(
 
   async function writeNote(note: Note) {
     if (note.kind !== "interactive") {
+      if (reservedNoteFiles.has(filename(note.id).toLowerCase())) throw new Error("Reserved note ID.");
       await writeAtomic(
         path.join(directory, filename(note.id)),
         await noteJson(note),
@@ -584,7 +588,8 @@ export function createLibrary(
   }
 
   async function removeNote(id: string) {
-    await fs.rm(path.join(directory, filename(id)), { force: true });
+    if (!reservedNoteFiles.has(filename(id).toLowerCase()))
+      await fs.rm(path.join(directory, filename(id)), { force: true });
     if (encodeURIComponent(id) === assetsDirName) return;
     await fs.rm(path.join(directory, folderName(id)), {
       recursive: true,
@@ -648,12 +653,55 @@ export function createLibrary(
 
   async function loadTags() {
     await initialize();
-    return readOptional(tagsFile);
+    const raw = await readOptional(propertiesFile);
+    if (raw !== null && !Array.isArray(parseJson(raw)?.definitions))
+      throw new Error("Cannot read properties.json. Check the file before reopening the library.");
+    return raw ?? readOptional(tagsFile);
   }
 
   async function saveTags(tags: TagsConfig) {
     await initialize();
-    await writeJson(tagsFile, tags);
+    await writeJson(tags.definitions ? propertiesFile : tagsFile, tags);
+  }
+
+  async function migrateProperties({ config, notes }: PropertyMigration) {
+    await initialize();
+    if (!config.definitions || config.version !== 1) throw new Error("Missing property definitions.");
+    const backup = path.join(userData, "property-backups", randomUUID());
+    const changes: { file: string; copy: string; properties: Note["properties"] }[] = [];
+    for (const note of notes) {
+      const relative = note.kind === "interactive"
+        ? path.join(folderName(note.id), metaFileName)
+        : filename(note.id);
+      if (reservedNoteFiles.has(relative.toLowerCase())) throw new Error("Invalid note ID.");
+      const file = path.join(directory, relative);
+      const original = await fs.readFile(file, "utf8");
+      const stored = JSON.parse(original);
+      if (stored.id !== note.id || !note.properties) throw new Error("Invalid note migration.");
+      if (stored.properties) continue;
+      if (JSON.stringify(stored.tags) !== JSON.stringify(note.tags))
+        throw new Error("Tags changed during migration. Reopen the library.");
+      const copy = path.join(backup, relative);
+      await fs.mkdir(path.dirname(copy), { recursive: true, mode: 0o700 });
+      await writeAtomic(copy, original);
+      changes.push({ file, copy, properties: note.properties });
+    }
+    // Back up every affected file before replacing the first. Writing the
+    // catalog first lets interrupted upgrades resume from remaining legacy notes.
+    for (const source of [tagsFile, propertiesFile]) {
+      const raw = await readOptional(source);
+      if (raw === null) continue;
+      await fs.mkdir(backup, { recursive: true, mode: 0o700 });
+      await writeAtomic(path.join(backup, path.basename(source)), raw);
+    }
+    await saveTags(config);
+    for (const { file, copy, properties } of changes) {
+      const original = await fs.readFile(copy, "utf8");
+      if (original !== await fs.readFile(file, "utf8"))
+        throw new Error("A note changed during migration. Reopen the library.");
+      const { tags, ...fields } = JSON.parse(original);
+      await writeJson(file, { ...fields, properties });
+    }
   }
 
   function loadPreferencesSync(): Preferences | null {
@@ -1061,6 +1109,25 @@ export function createLibrary(
         else await keep(kept);
         continue;
       }
+      if (name === propertiesFileName) {
+        const local: TagsConfig = JSON.parse(ours);
+        const remote: TagsConfig = JSON.parse(theirs);
+        if (!local.definitions || !remote.definitions || local.version !== 1 || remote.version !== 1)
+          throw new Error("Cannot merge incompatible property definitions.");
+        // Keep local settings on a conflict, but retain IDs used by remote notes.
+        const merged = new Map(local.definitions.map(def => [def.id, def]));
+        for (const def of remote.definitions) {
+          const current = merged.get(def.id);
+          if (!current) merged.set(def.id, def);
+          else if (current.type === def.type && def.options) {
+            const ids = new Set(current.options?.map(option => option.id));
+            const extra = def.options.filter(option => !ids.has(option.id));
+            if (extra.length) current.options = [...(current.options ?? []), ...extra];
+          }
+        }
+        await keep(JSON.stringify({ ...local, definitions: [...merged.values()] }, null, 2) + "\n");
+        continue;
+      }
       if (reservedNoteFiles.has(name)) {
         await keep(ours);
         continue;
@@ -1323,6 +1390,7 @@ export function createLibrary(
     saveSpaces,
     loadTags,
     saveTags,
+    migrateProperties,
     loadPreferencesSync,
     savePreferences,
     getSyncSettings,

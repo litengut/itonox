@@ -16,6 +16,7 @@ const bridge: ItonoxBridge = {
   saveChanges: (changes) => ipcRenderer.invoke("notes:save-changes", changes),
   loadSpaces: () => ipcRenderer.invoke("spaces:load"),
   saveSpaces: (spaces) => ipcRenderer.invoke("spaces:save", spaces),
+  migrateProperties: (migration) => ipcRenderer.invoke("properties:migrate", migration),
   loadTags: () => ipcRenderer.invoke("tags:load"),
   saveTags: (tags) => ipcRenderer.invoke("tags:save", tags),
   loadPreferencesSync: () => ipcRenderer.sendSync("preferences:load-sync"),

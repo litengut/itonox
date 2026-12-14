@@ -3,7 +3,14 @@ import type { BinaryFiles } from "@excalidraw/excalidraw/types";
 import type { OneNoteLink } from "../onenote/types";
 
 import { indexSearchText, scoreSearchTerm, searchTerms } from "./fuzzySearch";
-import { isTimeTag, timeTags } from "./timeTags";
+import { propertyDefinitions } from "./properties/model";
+import {
+  matchPropertyTerm,
+  parsePropertyTerm,
+  type PropertyTerm,
+} from "./properties/query";
+import type { PropertyDefinition, PropertyValues } from "./properties/types";
+import { isTimeTag, timeBuckets, timeTags } from "./timeTags";
 
 export type AgentStep = {
   id: string;
@@ -74,6 +81,8 @@ export type Note = {
   updated: number;
   creationDate?: string;
   markdown: string;
+  properties?: PropertyValues;
+  // Compatibility projection for tag queries and older integrations.
   tags?: string[];
   elements: readonly ExcalidrawElement[];
   files: BinaryFiles;
@@ -214,6 +223,7 @@ export function indexInput(note: Note) {
   const body = source(note);
   return {
     id: note.id,
+    kind: note.kind,
     fingerprint: fingerprint(note.title, body),
     title: note.title,
     body: body.slice(0, 18000),
@@ -324,25 +334,54 @@ const elementIndexes = new WeakMap<
   ReturnType<typeof indexSearchText>
 >();
 
-export function searchNotes(notes: Note[], query: string) {
-  const filters = query.toLowerCase().match(/\S+/g) ?? [];
-  const tags = filters
-    .filter((term) => term.startsWith("#"))
-    .map((term) => term.slice(1));
+// Whole quoted terms, terms ending in a quoted value (`status:"in progress"`),
+// then plain words.
+const searchTokenPattern =
+  /"(?:[^"\\]|\\.)*"|[^\s"]+(?:"(?:[^"\\]|\\.)*")?|"/g;
+
+function unquoteTerm(term: string) {
+  const parts = /^([^"]*)("(?:[^"\\]|\\.)*")$/.exec(term);
+  if (!parts) return term;
+  try {
+    return parts[1]! + JSON.parse(parts[2]!);
+  } catch {
+    return term.replace(/"/g, "");
+  }
+}
+
+export function searchNotes(
+  notes: Note[],
+  query: string,
+  definitions?: readonly PropertyDefinition[],
+) {
+  const tags: string[] = [];
+  const dates: string[] = [];
+  const times: string[] = [];
+  const properties: { term: PropertyTerm; tag: string }[] = [];
+  const words: string[] = [];
   // `date:` is the older name of the `created:` filter.
-  const createdPrefix = /^(?:created|date):/;
-  const dates = filters
-    .filter((term) => createdPrefix.test(term))
-    .map((term) => term.replace(createdPrefix, ""));
-  const times = filters.filter(isTimeTag);
-  const terms = searchTerms(
-    filters
-      .filter(
-        (term) =>
-          !term.startsWith("#") && !createdPrefix.test(term) && !isTimeTag(term),
-      )
-      .join(" "),
-  );
+  const datePrefix = /^(?:created|date):/;
+  const plainDate = /^(?:date:.*|created:\d{4}-\d{2}-\d{2})$/;
+  let defs = definitions;
+  for (const raw of query.match(searchTokenPattern) ?? []) {
+    const term = unquoteTerm(raw);
+    const lower = term.toLowerCase();
+    if (lower.startsWith("#")) tags.push(lower.slice(1));
+    else if (plainDate.test(lower)) dates.push(lower.replace(datePrefix, ""));
+    else if (
+      isTimeTag(lower) &&
+      (timeBuckets as readonly string[]).includes(lower.replace(/^\w+:/, ""))
+    )
+      times.push(lower);
+    else {
+      const property = term.includes(":")
+        ? parsePropertyTerm(term, (defs ??= propertyDefinitions()))
+        : null;
+      if (property) properties.push({ term: property, tag: lower });
+      else words.push(term);
+    }
+  }
+  const terms = searchTerms(words.join(" "));
   const now = Date.now();
 
   return notes
@@ -355,6 +394,11 @@ export function searchNotes(notes: Note[], query: string) {
           note.tags?.some(
             (tag) => tag.toLowerCase() === name || tagSearchName(tag) === name,
           ),
+        ) ||
+        !properties.every(
+          ({ term, tag }) =>
+            note.tags?.some((own) => own.toLowerCase() === tag) ||
+            matchPropertyTerm(term, note, undefined, now),
         )
       )
         return [];
