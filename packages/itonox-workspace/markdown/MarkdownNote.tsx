@@ -71,7 +71,9 @@ export function MarkdownNote(props: { id: string; active: boolean }) {
     else app.setMessage(`No note named “${title}” was found.`);
   };
 
-  const properties = createNotePropertySource(note);
+  const properties = createNotePropertySource(note, (edit) =>
+    app.update(props.id, (item) => ({ ...edit(item), updated: Date.now() })),
+  );
   onCleanup(properties.dispose);
 
   // The block toolbar edits the text through the editor, which exists (hidden)

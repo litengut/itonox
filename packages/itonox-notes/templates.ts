@@ -30,10 +30,12 @@ export function noteFromTemplate(
   const tags = readTags(template).filter(
     (tag) => tag.toLowerCase() !== templateTag,
   );
-  // TODO(property-system): apply the template's property defaults to the new
-  // note once typed properties are on main.
+  // The template's property values are the new note's defaults.
   const note: Note = {
     ...created,
+    ...(template.properties && {
+      properties: structuredClone(template.properties),
+    }),
     markdown: template.markdown,
     elements: structuredClone(template.elements) as Note["elements"],
     files: structuredClone(template.files),
@@ -44,5 +46,5 @@ export function noteFromTemplate(
       },
     }),
   };
-  return tags.length ? withTags(note, tags) : note;
+  return withTags(note, tags);
 }

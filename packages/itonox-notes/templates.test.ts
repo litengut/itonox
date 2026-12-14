@@ -10,6 +10,7 @@ const template: Note = withTags(
       '# {{title}}\n\nCreated {{created}}\n\n```solid id="agenda"\n<Agenda items={3} />\n```\n',
     blocks: { agenda: { done: [1, 2] } },
     ai: { fingerprint: "x", terms: "meeting" },
+    properties: { "p-rating": 3 },
   },
   ["Template", "work"],
 );
@@ -34,6 +35,9 @@ describe("templates", () => {
     // Property references are copied as written: they read the new note's values.
     expect(created.markdown).toBe(template.markdown);
     expect(readTags(created)).toEqual(["work"]);
+    // Property values are the new note's defaults, as a copy.
+    expect(created.properties?.["p-rating"]).toBe(3);
+    expect(created.properties).not.toBe(template.properties);
     expect(created.blocks).toBeUndefined();
     expect(created.ai).toBeUndefined();
     expect(created.updated).toBeGreaterThanOrEqual(template.updated);
