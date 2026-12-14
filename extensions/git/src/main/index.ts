@@ -22,7 +22,7 @@ export const gitMainExtension = defineMainExtension({
       status: () => git().syncStatus(),
       log: (options) => git().history(options),
       test: (settings) => git().testRemote(settings),
-      autoCommit: () => git().autoCommit(),
+      "auto-commit": () => git().autoCommit(),
     };
     // Commit the last edits before quitting so local history has them; never
     // while Git is turned off.

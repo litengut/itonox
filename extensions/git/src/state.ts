@@ -56,7 +56,7 @@ export function createGitState(app: ExtensionApp) {
     if (app.libraryBusy()) return;
     try {
       if (!(await app.savesSettled())) return;
-      const committed = await gitApi.invoke("autoCommit");
+      const committed = await gitApi.invoke("auto-commit");
       if (committed) void refreshStatus();
     } catch (error) {
       // Quiet by design: a missing Git install shouldn't nag on every edit.

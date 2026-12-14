@@ -36,5 +36,5 @@ export type GitApi = {
   status: () => Promise<GitStatus>;
   log: (options?: { noteId?: string; limit?: number }) => Promise<GitLogEntry[]>;
   test: (settings: GitRemote) => Promise<GitTestResult>;
-  autoCommit: () => Promise<number>;
+  "auto-commit": () => Promise<number>;
 };

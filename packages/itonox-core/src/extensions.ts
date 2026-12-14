@@ -48,7 +48,8 @@ export function extensionBridge<Api extends ApiMethods>(id: string) {
 
 /** A reactive list that `register` adds to and whose disposer removes the entry again. */
 export function createRegistry<T>() {
-  const [items, setItems] = createSignal<readonly T[]>([], { equals: false });
+  // App setup and teardown register and dispose entries inside Solid owners.
+  const [items, setItems] = createSignal<readonly T[]>([], { ownedWrite: true });
   function register(item: T): Disposer {
     // Wrap so registering the same value twice yields two removable entries.
     const entry = { item };
@@ -322,7 +323,9 @@ type Active = { dispose: Disposer };
 let installed: readonly Extension[] = [];
 let installedApp: ExtensionApp | undefined;
 const active = new Map<string, Active>();
-const [enabledState, setEnabledState] = createSignal<Record<string, boolean>>({});
+const [enabledState, setEnabledState] = createSignal<Record<string, boolean>>({}, {
+  ownedWrite: true,
+});
 
 function activate(extension: Extension, app: ExtensionApp) {
   if (active.has(extension.id)) return;
@@ -386,9 +389,10 @@ export function isExtensionEnabled(extension: Extension) {
 export function installExtensions(extensions: readonly Extension[], app: ExtensionApp): Disposer {
   installed = extensions;
   installedApp = app;
-  setEnabledState(readEnabled());
+  const enabled = readEnabled();
+  setEnabledState(enabled);
   for (const extension of extensions)
-    if (isExtensionEnabled(extension)) activate(extension, app);
+    if (enabled[extension.id] ?? extension.defaultEnabled ?? true) activate(extension, app);
   return () => {
     for (const id of [...active.keys()]) deactivate(id);
     installed = [];
