@@ -14,6 +14,7 @@ import {
 import { AppContext } from "@itonox/core/context";
 import type { Appearance, AppStore } from "@itonox/core/register";
 import type { Note } from "@itonox/notes";
+import { listenForBlockEdit } from "./blockEdit";
 import { shared, web } from "./globals";
 import {
   sandboxConnectType,
@@ -99,23 +100,8 @@ function reportError(noteId: string, error: unknown) {
   post({ type: "error", noteId, message: describeError(error) });
 }
 
-// Cmd-click (Ctrl-click off macOS) on a block asks the editor to open its
-// code; the click itself doesn't reach the block's own handlers.
-const editModifier = /Mac|iPhone|iPad/.test(navigator.platform)
-  ? "metaKey"
-  : "ctrlKey";
 let isBlock = false;
-for (const type of ["pointerdown", "mousedown", "click"] as const)
-  window.addEventListener(
-    type,
-    (event) => {
-      if (!isBlock || !event[editModifier]) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      if (type === "pointerdown") post({ type: "edit" });
-    },
-    true,
-  );
+listenForBlockEdit(window, () => post({ type: "edit" }), () => isBlock);
 
 window.addEventListener("error", (event) => {
   if (currentNoteId) reportError(currentNoteId, event.error ?? event.message);

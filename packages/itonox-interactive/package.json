@@ -14,6 +14,7 @@
     "./components/model": "./src/components/model.ts",
     "./components/library": "./src/components/library.ts",
     "./components/open": "./src/components/open.ts",
+    "./renderer/blockEdit": "./src/renderer/blockEdit.ts",
     "./renderer/build": "./src/renderer/build.ts",
     "./renderer/SandboxFrame": "./src/renderer/SandboxFrame.tsx",
     "./renderer/embed": "./src/renderer/embed.tsx",

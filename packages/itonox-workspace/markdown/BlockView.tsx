@@ -28,6 +28,7 @@ import {
   createBuild,
   untrustedComponents,
 } from "@itonox/interactive/renderer/build";
+import { listenForBlockEdit } from "@itonox/interactive/renderer/blockEdit";
 import { SandboxFrame } from "@itonox/interactive/renderer/SandboxFrame";
 import {
   clearRuntimeError,
@@ -64,6 +65,7 @@ const toolButton =
 function BlockView(props: BlockViewProps) {
   const { host } = props;
   const key = host.key;
+  onCleanup(listenForBlockEdit(host.el, () => props.actions.edit(key)));
   const scope = blockScope(props.noteId, key);
   const pendingComponents = createMemo(() =>
     untrustedComponents(host.runSource()),
@@ -110,14 +112,6 @@ function BlockView(props: BlockViewProps) {
         { "outline outline-1 outline-border": host.editing() },
       ]}
       style={{ "min-height": `${minHeight}px` }}
-      // Cmd/Ctrl-click on the block's frame (outside its output) opens the code.
-      onPointerDown={(event) => {
-        const mac = /Mac|iPhone|iPad/.test(navigator.platform);
-        if (!(mac ? event.metaKey : event.ctrlKey)) return;
-        if ((event.target as Element).closest("[role=toolbar]")) return;
-        event.preventDefault();
-        props.actions.edit(key);
-      }}
     >
       <div
         class="absolute right-1 top-1 z-10 flex items-center gap-0.5 rounded-md border border-border bg-surface p-0.5 opacity-0 shadow-sm transition-opacity focus-within:opacity-100 group-hover:opacity-100"
