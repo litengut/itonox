@@ -99,28 +99,43 @@ function stripNoteForSandbox(note: Note): Note {
   return stripped;
 }
 
-/** The last copy with derived values per note, reused while those values are unchanged. */
-const derivedNotes = new WeakMap<Note, { json: string; note: Note }>();
+type DerivedCopy = {
+  /** The derived definitions this copy was built with. */
+  defs: readonly PropertyDefinition[];
+  /** Values of readers that depend on more than the note, as JSON. */
+  live: string;
+  note: Note;
+};
+/** The last copy with derived values per note, reused while those values hold. */
+const derivedNotes = new WeakMap<Note, DerivedCopy>();
+
+const sameDefs = (a: readonly PropertyDefinition[], b: readonly PropertyDefinition[]) =>
+  a.length === b.length && a.every((def, i) => def === b[i]);
 
 // Readers live in the host. Send only their values on the stripped copies,
 // never the reader functions, OneNote links or the original file payloads.
 function toSandboxNotes(notes: Note[], definitions: PropertyDefinition[]): Note[] {
   const derived = definitions.filter(def => def.source);
+  if (!derived.length) return notes.map(stripNoteForSandbox);
+  // "computed" readers depend only on the note, so a note keeps its copy until
+  // it changes. Other readers can depend on app state and are read every time.
+  const live = derived.filter(def => def.source !== "computed");
   return notes.map(note => {
+    const liveValues = live.map(def => readProperty(note, def));
+    const liveJson = JSON.stringify(liveValues);
+    const cached = derivedNotes.get(note);
+    if (cached && cached.live === liveJson && sameDefs(cached.defs, derived))
+      return cached.note;
     const stripped = stripNoteForSandbox(note);
-    if (!derived.length) return stripped;
     const properties = { ...stripped.properties };
     for (const def of derived) {
-      const value = readProperty(note, def);
+      const index = live.indexOf(def);
+      const value = index < 0 ? readProperty(note, def) : liveValues[index];
       if (value !== undefined) properties[def.id] = value;
     }
-    // Readers may depend on more than the note, so compare values, not the note.
-    const json = JSON.stringify(properties);
-    const cached = derivedNotes.get(stripped);
-    if (cached?.json === json) return cached.note;
-    const next = { ...stripped, properties };
-    derivedNotes.set(stripped, { json, note: next });
-    return next;
+    const copy = { ...stripped, properties };
+    derivedNotes.set(note, { defs: derived, live: liveJson, note: copy });
+    return copy;
   });
 }
 

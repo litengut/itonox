@@ -167,7 +167,8 @@ function isSandboxHost(host: AppStore | SandboxSdkHost): host is SandboxSdkHost 
 export function createNodeSdk(host: AppStore | SandboxSdkHost, noteId: string) {
   const sandbox = isSandboxHost(host) ? host : null;
   const app = sandbox ? null : (host as AppStore);
-  const self = () => host.notesById().get(noteId);
+  // Memoized by identity: reruns only when this note changes, not any note.
+  const self = createMemo(() => host.notesById().get(noteId));
   const permissions = () => self()?.interactive?.meta.permissions ?? [];
   const require = (permission: InteractivePermission) => {
     if (!untrack(permissions).includes(permission))
@@ -216,9 +217,12 @@ export function createNodeSdk(host: AppStore | SandboxSdkHost, noteId: string) {
       );
     },
     useNote(id: string | (() => string)): Accessor<NoteInfo | undefined> {
+      const note = createMemo(() =>
+        host.notesById().get(typeof id === "function" ? id() : id),
+      );
       return createMemo(() => {
-        const note = host.notesById().get(typeof id === "function" ? id() : id);
-        return note && noteInfo(note);
+        const current = note();
+        return current && noteInfo(current);
       });
     },
     getNotes(query?: string) {
