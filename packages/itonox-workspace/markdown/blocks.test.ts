@@ -4,6 +4,8 @@ import type { PropertySource } from "@itonox/interactive/properties";
 import type { AppStore } from "@itonox/core/register";
 import { BlockManager, type Host } from "./blockManager";
 import {
+  editingBlock,
+  openBlock,
   blockByKey,
   fencesField,
   insertSolidBlock,
@@ -148,7 +150,7 @@ test("the block being edited keeps its last code until it runs", () => {
   // jsdom sends no focus events: set the editor's focus state directly.
   editor.view.dispatch({
     selection: { anchor: fence.codeFrom },
-    effects: focus.of(true),
+    effects: [focus.of(true), openBlock.of("meter")],
   });
   const at = editor.view.state.doc.toString().indexOf("3");
   editor.view.dispatch({
@@ -166,6 +168,30 @@ test("the block being edited keeps its last code until it runs", () => {
   const reload = host.reload();
   runBlockAtCursor(manager)(editor.view);
   expect(host.reload()).toBe(reload + 1);
+});
+
+test("Live opens a block's code only when asked, and closes it once the cursor leaves", () => {
+  const text = note(solidFence("<Meter value={3} />", "meter"));
+  const { editor } = mount(text);
+  const fence = blockByKey(editor.view.state, "meter")!;
+  // A click or the cursor moving onto the block doesn't open it.
+  editor.view.dispatch({
+    selection: { anchor: fence.codeFrom },
+    effects: focus.of(true),
+  });
+  expect(editingBlock(editor.view.state)).toBeUndefined();
+  expect(editor.view.dom.querySelector(".md-solid-slot")).not.toBeNull();
+  // The Edit button or Cmd-click opens it.
+  editor.view.dispatch({ effects: openBlock.of("meter") });
+  expect(editingBlock(editor.view.state)?.key).toBe("meter");
+  // Moving inside keeps it open; leaving closes it.
+  editor.view.dispatch({ selection: { anchor: fence.codeFrom + 2 } });
+  expect(editingBlock(editor.view.state)?.key).toBe("meter");
+  editor.view.dispatch({ selection: { anchor: 0 } });
+  expect(editingBlock(editor.view.state)).toBeUndefined();
+  // Source mode still follows the cursor.
+  editor.view.dispatch({ selection: { anchor: fence.codeFrom } });
+  expect(editingBlock(editor.view.state, false)?.key).toBe("meter");
 });
 
 test("removing a block disposes it; blocks are keyed by id", () => {
@@ -188,6 +214,8 @@ test("inserting a block puts the cursor in its code", () => {
     /^Text\n\n```solid id="b[a-z0-9]+"\n\n```$/,
   );
   expect(editor.view.state.selection.main.head).toBe(fence.codeFrom);
+  // A new block opens, so its code shows in Live mode.
+  expect(editingBlock(editor.view.state)?.key).toBe(fence.key);
 });
 
 test("the preview renders blocks as slots and property references as spans", () => {

@@ -37,8 +37,11 @@ function InteractiveEmbed(props: { noteId: string }) {
   const id = props.noteId;
   const note = () => app.notesById().get(id);
   // Properties of this note: shared with its blocks, embeds and Properties panel.
-  const properties = createNotePropertySource(note, (edit) =>
-    app.update(id, (item) => ({ ...edit(item), updated: Date.now() })),
+  const properties = createNotePropertySource(
+    note,
+    (edit) =>
+      app.update(id, (item) => ({ ...edit(item), updated: Date.now() })),
+    app.createProperty,
   );
   onCleanup(properties.dispose);
   const exists = () => note()?.kind === "interactive";

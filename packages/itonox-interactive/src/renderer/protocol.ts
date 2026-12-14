@@ -82,6 +82,8 @@ export type SandboxToHost =
   | { type: "action"; noteId: string; action: NodeAction }
   /** Content height in fit mode. */
   | { type: "size"; height: number }
+  /** Cmd-click (Ctrl-click off macOS) in a `solid` block: open its code. */
+  | { type: "edit" }
   | RailReport;
 
 export const sandboxConnectType = "itonox-sandbox-connect";

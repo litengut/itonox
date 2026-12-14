@@ -1,5 +1,8 @@
 import { createSignal, untrack, type Accessor } from "solid-js";
-import { propertyDefinitions } from "@itonox/tags/properties/model";
+import {
+  propertyDefinitions,
+  propertyKey,
+} from "@itonox/tags/properties/model";
 
 /**
  * A note's properties inside the sandbox, one signal per property: reading
@@ -44,7 +47,8 @@ export function createPropertySignals(
         item.key === lower ||
         item.name.toLowerCase() === lower,
     );
-    return def?.key ?? name;
+    // A new property: the host adds it under this key.
+    return def?.key ?? propertyKey(name);
   };
 
   const read = (name: string) => slot(keyOf(name)).get();

@@ -46,13 +46,38 @@ const errorsField = StateField.define<ReadonlyMap<string, BlockError>>({
   },
 });
 
-/** The block whose code holds the cursor, while the editor has focus. */
-export function editingBlock(state: EditorState) {
+/**
+ * Opens a block's code in Live mode (the Edit button, Cmd/Ctrl-click, a new
+ * block). Clicking or moving the cursor next to a block never opens it.
+ */
+export const openBlock = StateEffect.define<string | null>();
+
+/** The block opened in Live mode; closes once the cursor leaves it. */
+export const openBlockField = StateField.define<string | null>({
+  create: () => null,
+  update(open, tr) {
+    for (const effect of tr.effects)
+      if (effect.is(openBlock)) open = effect.value;
+    if (open === null || !(tr.selection || tr.docChanged)) return open;
+    const fence = tr.state.field(fencesField).find((item) => item.key === open);
+    const { from, to } = tr.state.selection.main;
+    return fence && from <= fence.to && to >= fence.from ? open : null;
+  },
+});
+
+/**
+ * The block being edited. Live: the one opened with `openBlock`. Source: the
+ * one whose code holds the cursor, while the editor has focus.
+ */
+export function editingBlock(state: EditorState, live = true) {
+  const fences = state.field(fencesField);
+  if (live) {
+    const open = state.field(openBlockField, false);
+    return open ? fences.find((fence) => fence.key === open) : undefined;
+  }
   if (!state.field(focused, false)) return undefined;
   const { from, to } = state.selection.main;
-  return state
-    .field(fencesField)
-    .find((fence) => from <= fence.to && to >= fence.from);
+  return fences.find((fence) => from <= fence.to && to >= fence.from);
 }
 
 /** The block a position is in (fences included). */
@@ -111,11 +136,11 @@ class ErrorWidget extends WidgetType {
  */
 function blockDecorations(manager: BlockManager, live: boolean) {
   return EditorView.decorations.compute(
-    [fencesField, errorsField, focused, "selection"],
+    [fencesField, errorsField, openBlockField, focused, "selection"],
     (state) => {
       const ranges: Range<Decoration>[] = [];
       const errors = state.field(errorsField);
-      const editing = editingBlock(state);
+      const editing = editingBlock(state, live);
       for (const fence of state.field(fencesField)) {
         if (live && fence !== editing) {
           ranges.push(
@@ -198,14 +223,20 @@ function blockLayout(
 }
 
 /** Tells the manager about the blocks and which one is being edited. */
-function blockSync(manager: BlockManager) {
+function blockSync(manager: BlockManager, live: boolean) {
   return ViewPlugin.define((view) => {
     const sync = (state: EditorState) =>
-      manager.sync(state.field(fencesField), editingBlock(state)?.key);
+      manager.sync(state.field(fencesField), editingBlock(state, live)?.key);
     sync(view.state);
     return {
       update(update) {
-        if (update.docChanged || update.selectionSet || update.focusChanged)
+        if (
+          update.docChanged ||
+          update.selectionSet ||
+          update.focusChanged ||
+          update.startState.field(openBlockField) !==
+            update.state.field(openBlockField)
+        )
           sync(update.state);
       },
     };
@@ -219,12 +250,13 @@ export function solidBlocks(
 ) {
   return {
     /** For every mode. */
-    base: [fencesField, errorsField, blockSync(manager)],
+    base: [fencesField, errorsField, openBlockField],
     live: [
       blockDecorations(manager, true),
       blockLayout(manager, layer, active),
+      blockSync(manager, true),
     ],
-    source: blockDecorations(manager, false),
+    source: [blockDecorations(manager, false), blockSync(manager, false)],
   };
 }
 
@@ -271,6 +303,7 @@ export function insertSolidBlock(
       insert: prefix + opening + body + "```" + suffix,
     },
     selection: EditorSelection.cursor(cursor),
+    effects: openBlock.of(id),
     userEvent: "input.solid",
     scrollIntoView: true,
   });

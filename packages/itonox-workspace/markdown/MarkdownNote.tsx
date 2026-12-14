@@ -37,6 +37,7 @@ import { BlockManager, type BlockActions } from "./blockManager";
 import { mountBlock } from "./BlockView";
 import {
   blockByKey,
+  openBlock,
   fencesField,
   runBlockAtCursor,
   setBlockErrors,
@@ -69,8 +70,11 @@ export function MarkdownNote(props: { id: string; active: boolean }) {
     else app.setMessage(`No note named “${title}” was found.`);
   };
 
-  const properties = createNotePropertySource(note, (edit) =>
-    app.update(props.id, (item) => ({ ...edit(item), updated: Date.now() })),
+  const properties = createNotePropertySource(
+    note,
+    (edit) =>
+      app.update(props.id, (item) => ({ ...edit(item), updated: Date.now() })),
+    app.createProperty,
   );
   onCleanup(properties.dispose);
 
@@ -91,6 +95,7 @@ export function MarkdownNote(props: { id: string; active: boolean }) {
       editor.view.focus();
       editor.view.dispatch({
         selection: { anchor: Math.min(target, doc.length) },
+        effects: openBlock.of(key),
         scrollIntoView: true,
       });
     },

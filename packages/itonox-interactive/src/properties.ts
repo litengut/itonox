@@ -12,6 +12,7 @@ import type {
   PropertyType,
   PropertyValue,
   Scalar,
+  ScalarType,
 } from "@itonox/tags/properties/types";
 
 /**
@@ -162,14 +163,50 @@ const typeHint = (def: PropertyDefinition) =>
     ? 'a date like "2026-12-31"'
     : `a ${def.type}`;
 
+/** Creates a library property (`AppStore.createProperty`). */
+export type CreateProperty = (
+  name: string,
+  type: PropertyType,
+  itemType?: ScalarType,
+) => PropertyDefinition | null;
+
+function scalarType(value: unknown): ScalarType | undefined {
+  if (typeof value === "boolean") return "checkbox";
+  if (typeof value === "number")
+    return Number.isFinite(value) ? "number" : undefined;
+  if (typeof value !== "string") return undefined;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(+new Date(value)))
+    return "date";
+  if (/^https?:\/\/\S+$/.test(value)) return "url";
+  return "text";
+}
+
+/**
+ * The type a new property gets from the first value a block writes to it:
+ * `true` → checkbox, `4` → number, `"2026-12-31"` → date, a link → url,
+ * other text → text, a list → a list of the first item's type.
+ */
+export function inferPropertyType(
+  value: unknown,
+): { type: PropertyType; itemType?: ScalarType } | undefined {
+  if (!Array.isArray(value)) {
+    const type = scalarType(value);
+    return type && { type };
+  }
+  const itemType = value.length ? scalarType(value[0]) : "text";
+  return itemType && { type: "array", itemType };
+}
+
 /**
  * A note's properties, read through `read` and written through `write`
- * (which applies an edit to the note). Call inside a reactive owner, or call
- * `dispose` when done.
+ * (which applies an edit to the note). With `create`, writing a property the
+ * library doesn't have yet adds it, typed from the value. Call inside a
+ * reactive owner, or call `dispose` when done.
  */
 export function createNotePropertySource(
   read: () => Note | undefined,
   write?: (edit: (note: Note) => Note) => void,
+  create?: CreateProperty,
 ) {
   const listeners = new Set<() => void>();
   const dispose = createRoot((dispose) => {
@@ -196,11 +233,8 @@ export function createNotePropertySource(
       return () => listeners.delete(listener);
     },
     set(ref, value) {
-      const found = resolveIn(propertyList(), ref);
-      if (!found)
-        throw new PropertyWriteError(
-          `There's no property named ${ref}. Add it under Settings → Properties, or from the note's Properties panel.`,
-        );
+      const found = resolveIn(propertyList(), ref) ?? added(ref, value);
+      if (!found) return;
       const def = definition(found.id);
       if (!def || found.readOnly)
         throw new PropertyWriteError(
@@ -219,6 +253,42 @@ export function createNotePropertySource(
     },
     dispose,
   };
+
+  /**
+   * Adds a missing property to the library so a block can write it; nothing
+   * to add when the block clears it.
+   */
+  function added(ref: string, value: unknown): PropertyDef | undefined {
+    if (value === null || value === undefined || value === "") return;
+    const missing = () =>
+      new PropertyWriteError(
+        `There's no property named ${ref}. Add it under Settings → Properties, or from the note's Properties panel.`,
+      );
+    if (!create || !write) throw missing();
+    const inferred = inferPropertyType(value);
+    if (!inferred)
+      throw new PropertyWriteError(
+        `Can't add a property ${ref} for ${JSON.stringify(
+          value,
+        )}: use text, a number, true/false, a date like "2026-12-31", or a list of those.`,
+      );
+    const probe = {
+      id: "",
+      key: "",
+      name: ref,
+      ...inferred,
+    } as PropertyDefinition;
+    if (!validValue(probe, value as PropertyValue))
+      throw new PropertyWriteError(
+        `Can't add a property ${ref} for ${JSON.stringify(
+          value,
+        )}: a list's items must all be the same type.`,
+      );
+    const def = create(ref.trim(), inferred.type, inferred.itemType);
+    if (!def) throw missing();
+    return toDef(def);
+  }
+
   return source;
 }
 

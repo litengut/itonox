@@ -99,6 +99,24 @@ function reportError(noteId: string, error: unknown) {
   post({ type: "error", noteId, message: describeError(error) });
 }
 
+// Cmd-click (Ctrl-click off macOS) on a block asks the editor to open its
+// code; the click itself doesn't reach the block's own handlers.
+const editModifier = /Mac|iPhone|iPad/.test(navigator.platform)
+  ? "metaKey"
+  : "ctrlKey";
+let isBlock = false;
+for (const type of ["pointerdown", "mousedown", "click"] as const)
+  window.addEventListener(
+    type,
+    (event) => {
+      if (!isBlock || !event[editModifier]) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (type === "pointerdown") post({ type: "edit" });
+    },
+    true,
+  );
+
 window.addEventListener("error", (event) => {
   if (currentNoteId) reportError(currentNoteId, event.error ?? event.message);
 });
@@ -337,6 +355,7 @@ function SandboxApp() {
       syncedState = message.snapshot.syncedState;
       properties.receive(message.properties ?? {});
       const root = document.getElementById("root");
+      isBlock = message.blockId !== undefined;
       if (message.fit && root) fitToContent(root);
 
       const componentCode = Object.entries(message.components ?? {});

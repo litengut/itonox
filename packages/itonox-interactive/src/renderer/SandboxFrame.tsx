@@ -244,6 +244,8 @@ export function SandboxFrame(props: {
   /** Values of the `properties` global, and `setProperty`. */
   properties?: PropertySource;
   onSize?: (height: number) => void;
+  /** Cmd/Ctrl-click inside a `solid` block. */
+  onEdit?: () => void;
   /** Wait this long before sending note changes (blocks: many frames per note). */
   snapshotDelay?: number;
 }) {
@@ -336,6 +338,8 @@ export function SandboxFrame(props: {
         reportRuntimeError(scope(), msg.message);
       } else if (msg.type === "log") {
         recordDiagnosticLog(scope(), msg.level, msg.text);
+      } else if (msg.type === "edit") {
+        props.onEdit?.();
       } else if (msg.type === "size") {
         if (props.fit) setFitHeight(Math.max(1, msg.height));
         props.onSize?.(msg.height);

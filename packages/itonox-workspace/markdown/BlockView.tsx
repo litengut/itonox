@@ -110,6 +110,14 @@ function BlockView(props: BlockViewProps) {
         { "outline outline-1 outline-border": host.editing() },
       ]}
       style={{ "min-height": `${minHeight}px` }}
+      // Cmd/Ctrl-click on the block's frame (outside its output) opens the code.
+      onPointerDown={(event) => {
+        const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+        if (!(mac ? event.metaKey : event.ctrlKey)) return;
+        if ((event.target as Element).closest("[role=toolbar]")) return;
+        event.preventDefault();
+        props.actions.edit(key);
+      }}
     >
       <div
         class="absolute right-1 top-1 z-10 flex items-center gap-0.5 rounded-md border border-border bg-surface p-0.5 opacity-0 shadow-sm transition-opacity focus-within:opacity-100 group-hover:opacity-100"
@@ -301,6 +309,7 @@ function BlockView(props: BlockViewProps) {
             css={current().css}
             components={current().components}
             properties={props.properties}
+            onEdit={() => props.actions.edit(key)}
             title="Solid block"
             fit
             snapshotDelay={250}
