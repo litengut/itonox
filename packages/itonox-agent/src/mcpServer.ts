@@ -15,6 +15,42 @@ export const localMcpServerName = "itonox";
 export const hostedMcpServerName = "excalidraw_hosted";
 export const hostedMcpUrl = "https://mcp.excalidraw.com/mcp";
 
+/** Turns a tool call into MCP result content (shared by the Claude SDK server and the HTTP one). */
+export async function callToolForMcp(call: CallTool, name: ToolName, args: unknown) {
+  try {
+    const result = await call(name, args as ToolArgs[ToolName]);
+    // Screenshots come back as an image the agent can inspect.
+    if (result && typeof result === "object" && "__image" in result) {
+      const { __image: image, ...rest } = result as {
+        __image: { data: string; mimeType: string };
+      };
+      return {
+        content: [
+          {
+            type: "image" as const,
+            data: z.string().max(12 * 1024 * 1024).parse(image.data),
+            mimeType: z.enum(["image/png", "image/jpeg"]).parse(image.mimeType),
+          },
+          { type: "text" as const, text: JSON.stringify(rest) },
+        ],
+      };
+    }
+    return {
+      content: [{ type: "text" as const, text: JSON.stringify(result) }],
+    };
+  } catch (error) {
+    return {
+      isError: true,
+      content: [
+        {
+          type: "text" as const,
+          text: error instanceof Error ? error.message : String(error),
+        },
+      ],
+    };
+  }
+}
+
 function buildMcpServer(call: CallTool) {
   const server = new McpServer({
     name: localMcpServerName,
@@ -22,42 +58,9 @@ function buildMcpServer(call: CallTool) {
   });
   for (const name of Object.keys(toolDefinitions) as ToolName[]) {
     const def = toolDefinitions[name];
-    server.tool(name, def.description, def.inputSchema, async (args: unknown) => {
-      try {
-        const result = await call(name, args as ToolArgs[ToolName]);
-        // Screenshots come back as an image the agent can inspect.
-        if (result && typeof result === "object" && "__image" in result) {
-          const { __image: image, ...rest } = result as {
-            __image: { data: string; mimeType: string };
-          };
-          return {
-            content: [
-              {
-                type: "image" as const,
-                data: z.string().max(12 * 1024 * 1024).parse(image.data),
-                mimeType: z
-                  .enum(["image/png", "image/jpeg"])
-                  .parse(image.mimeType),
-              },
-              { type: "text" as const, text: JSON.stringify(rest) },
-            ],
-          };
-        }
-        return {
-          content: [{ type: "text" as const, text: JSON.stringify(result) }],
-        };
-      } catch (error) {
-        return {
-          isError: true,
-          content: [
-            {
-              type: "text" as const,
-              text: error instanceof Error ? error.message : String(error),
-            },
-          ],
-        };
-      }
-    });
+    server.tool(name, def.description, def.inputSchema, (args: unknown) =>
+      callToolForMcp(call, name, args),
+    );
   }
   return server;
 }

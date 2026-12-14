@@ -336,12 +336,10 @@ function materialize(revision: Revision, store: Store) {
 export function projectSection(
   format: SectionSnapshot["format"],
   store: Store,
-  imported: ReadonlySet<string>,
 ) {
   const snapshot: SectionSnapshot = { format, pages: [] };
   const payloads = new Map<string, Map<string, Uint8Array>>();
-  const positions = new Map<string, number>();
-  let skipped = 0;
+  const seen = new Set<string>();
   let section: ReturnType<typeof materialize> | undefined;
   // Root roles and page-series references define presentation order.
   for (const revision of store.current.values()) {
@@ -357,19 +355,15 @@ export function projectSection(
     for (const id of refs(series, CHILD_SPACES)) {
       const revision = store.current.get(id);
       if (!revision) continue;
-      const result = projectPage(id, materialize(revision, store), store, imported.has(id));
+      const result = projectPage(id, materialize(revision, store), store);
       if (!result) continue;
-      requireIdentity(!positions.has(id));
-      positions.set(id, positions.size);
-      if ("skipped" in result) {
-        skipped++;
-        continue;
-      }
+      requireIdentity(!seen.has(id));
+      seen.add(id);
       snapshot.pages.push(result.page);
       payloads.set(id, result.payloads);
     }
   }
-  return { snapshot, payloads, positions, skipped };
+  return { snapshot, payloads };
 }
 
 function requireIdentity(condition: unknown): asserts condition {
@@ -383,7 +377,6 @@ function projectPage(
   id: string,
   space: ReturnType<typeof materialize>,
   store: Store,
-  skip: boolean,
 ) {
   const manifest = space.root(1);
   if (manifest?.jcid !== 0x60037) return;
@@ -398,9 +391,7 @@ function projectPage(
     data(metadata, 0x1c001de9)
   )
     return;
-  if (skip) return { skipped: true };
   const readOnly = pageNode.properties.get(0x08001cde) === true;
-  const level = data(metadata, 0x14001dff);
   const managementGuid = data(metadata, 0x1c001c30);
   const creation = data(metadata, 0x18001c65);
   const createdTicks =
@@ -416,7 +407,6 @@ function projectPage(
   const page: PageSnapshot = {
     id,
     title: string(metadata, 0x1c001cf3) ?? string(pageNode, 0x1c001d3c) ?? "",
-    level: Math.max(1, level ? new Cursor(level).u32() - 1 : 0),
     ...(createdTicks > 0n
       ? {
           createdAt: new Date(

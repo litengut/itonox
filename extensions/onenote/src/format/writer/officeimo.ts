@@ -69,7 +69,7 @@ export function readSectionForWriting(bytes: Uint8Array) {
   if (bytes.length > maxWriterSectionBytes) {
     throw new Error("The OneNote section exceeds 32 MiB.");
   }
-  return parseSectionWithAttachments(bytes, new Set()).snapshot;
+  return parseSectionWithAttachments(bytes).snapshot;
 }
 
 const DEFAULT_INVOKE_TIMEOUT_MS = 60_000;

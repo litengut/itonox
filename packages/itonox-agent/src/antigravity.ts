@@ -18,12 +18,9 @@ import {
   localMcpServerName,
   startItonoxMcpServer,
 } from "./mcpServer";
+import { providerModelIds } from "./models";
 
-const antigravityModels = [
-  "gemini-4-neon",
-  "gemini-4-carbon",
-  "gemini-4-hydrogen",
-] as const;
+const antigravityModels = providerModelIds("antigravity");
 const sessionPrefix = "antigravity:";
 
 type JsonRpcMessage = {

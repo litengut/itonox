@@ -261,7 +261,7 @@ export function SandboxFrame(props: {
   code: string;
   css: string;
   title?: string;
-  /** Let the Claude handle act as this note's scrollbar (app/scrollRail.ts). */
+  /** Let the Claude handle act as this note's scrollbar (packages/itonox-core/src/scrollRail.ts). */
   rail?: boolean;
   /** Renders a `solid` block of note `noteId`. */
   blockId?: string;

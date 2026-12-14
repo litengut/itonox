@@ -74,7 +74,6 @@ export interface PageSnapshot {
   displayDate?: string;
   createdAt?: string;
   modifiedAt?: string;
-  level: number;
   linkId?: string;
   readOnly?: boolean;
   objects: OneNoteObject[];
@@ -91,7 +90,6 @@ export interface SectionSnapshot {
 
 export function parseSectionWithAttachments(
   bytes: Uint8Array,
-  imported: ReadonlySet<string>,
 ) {
   if (!bytes.length) throw new Error("Cannot parse an empty OneNote section.");
   if (bytes.length > 512 * 1024 * 1024) {
@@ -104,8 +102,8 @@ export function parseSectionWithAttachments(
   header.take(32);
   const marker = header.guid();
   if (marker === "638de92f-a6d4-4bc1-9a36-b3fc2511a5b7") {
-    return projectSection("fsshttpb", readFsshttpb(bytes), imported);
+    return projectSection("fsshttpb", readFsshttpb(bytes));
   }
   requireValid(marker === "109add3f-911b-49f5-a5d0-1791edc8aed8");
-  return projectSection("revision-store", readRevisionStore(bytes), imported);
+  return projectSection("revision-store", readRevisionStore(bytes));
 }

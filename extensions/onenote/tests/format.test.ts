@@ -64,7 +64,7 @@ describe("@itonox/onenote codec and writer", () => {
   it("parses fsshttpb and revision-store .one fixtures", () => {
     for (const name of ["fsshttpb.one", "revision-store.one"]) {
       const bytes = loadFixture(name);
-      const parsed = readSection(bytes.buffer.slice(0), []);
+      const parsed = readSection(bytes.buffer.slice(0));
       expect(parsed.pages).toHaveLength(2);
       expect(parsed.pages[0]?.title).toBe("Synthetic section");
       expect(parsed.pages[1]?.readOnly).toBe(true);
@@ -343,7 +343,7 @@ describe("@itonox/onenote codec and writer", () => {
         },
       ],
     });
-    const parsed = parseSectionWithAttachments(replaced.bytes, new Set());
+    const parsed = parseSectionWithAttachments(replaced.bytes);
     const page = parsed.snapshot.pages.find((p) => p.id === created.pageId)!;
     expect(page.visuals).toHaveLength(1);
     const visual = page.visuals![0]!;

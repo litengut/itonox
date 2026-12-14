@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { app, clipboard, safeStorage, shell, type IpcMain } from "electron";
 import { oneNoteOpenUrls, type OneNoteOpenTarget } from "@itonox/ext-onenote/links";
+import { writeAtomic } from "@itonox/library/library";
 import { formatError } from "@itonox/core/logFormat";
 import {
   describeFetchError,
@@ -71,13 +72,6 @@ async function readJson<T>(file: string): Promise<T | null> {
   }
 }
 
-async function writeAtomic(file: string, content: string) {
-  await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
-  const tmp = `${file}.tmp`;
-  await fs.writeFile(tmp, content, { mode: 0o600 });
-  await fs.rename(tmp, file);
-}
-
 function toWriterTextBox(box: OneNotePushRequest["newTextBoxes"][number]) {
   return {
     elementId: box.id,
@@ -96,7 +90,6 @@ async function readPageRevision(bytes: Uint8Array, pageId: string) {
       bytes.byteOffset,
       bytes.byteOffset + bytes.byteLength,
     ) as ArrayBuffer,
-    [],
   );
   const page = pages.find((candidate) => candidate.id === pageId);
   return page ? pageFingerprint(page, pdfs.get(page.id)) : undefined;

@@ -69,10 +69,6 @@ export default defineConfig({
         replacement: resolve(packages, "itonox-agent/src") + "/$1",
       },
       {
-        find: /^@itonox\/interactive$/,
-        replacement: resolve(packages, "itonox-interactive/src/index.ts"),
-      },
-      {
         find: /^@itonox\/interactive\/(.+)$/,
         replacement: resolve(packages, "itonox-interactive/src") + "/$1",
       },

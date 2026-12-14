@@ -268,7 +268,7 @@ export function MarkdownNote(props: { id: string; active: boolean }) {
       )) {
         const def = properties.resolve(span.dataset.prop!);
         span.textContent = def
-          ? formatPropertyValue(values[def.name], def) || "—"
+          ? formatPropertyValue(values[def.name]) || "—"
           : `{{${span.dataset.prop}}}`;
         span.classList.toggle("text-danger", !def);
       }

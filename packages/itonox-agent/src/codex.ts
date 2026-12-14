@@ -22,14 +22,9 @@ import {
   localMcpServerName,
   startItonoxMcpServer,
 } from "./mcpServer";
+import { providerModelIds } from "./models";
 
-const codexModels = [
-  "gpt-6.2-sol",
-  "gpt-6.2-astra",
-  "gpt-6.1-terra",
-  "gpt-6-sol",
-  "gpt-6-luna",
-] as const;
+const codexModels = providerModelIds("codex");
 const sessionPrefix = "codex:";
 
 const mimeExtension: Record<string, string> = {

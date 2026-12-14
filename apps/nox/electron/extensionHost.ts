@@ -23,15 +23,16 @@ function enabledIn(library: MainLibrary, extension: MainExtension) {
   } catch {}
   const value =
     saved && typeof saved === "object" ? (saved as Record<string, unknown>)[extension.id] : undefined;
-  return typeof value === "boolean" ? value : (extension.defaultEnabled ?? true);
+  return typeof value === "boolean" ? value : true;
 }
 
+const quitLimitMs = 5000;
 const quitTasks: (() => Promise<unknown>)[] = [];
 
-/** Runs the extensions' before-quit work through the write queue, bounded by `limitMs`. */
-export function runBeforeQuit(queue: Host["queue"], limitMs = 5000) {
+/** Runs the extensions' before-quit work through the write queue, bounded to 5 seconds. */
+export function runBeforeQuit(queue: Host["queue"]) {
   const all = Promise.all(quitTasks.map((task) => queue(task).catch(() => {})));
-  const limit = new Promise((resolve) => setTimeout(resolve, limitMs));
+  const limit = new Promise((resolve) => setTimeout(resolve, quitLimitMs));
   return Promise.race([all, limit]);
 }
 

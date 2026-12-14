@@ -161,6 +161,7 @@ export async function readOptional(file: string) {
 }
 
 export async function writeAtomic(file: string, text: string) {
+  await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
   await fs.writeFile(file + ".tmp", text, { mode: 0o600 });
   await fs.rename(file + ".tmp", file);
 }

@@ -14,6 +14,7 @@ import type {
 import type { AgentStep } from "./types";
 import type { CallTool } from "./tools";
 import {
+  defaultModel,
   modelProvider,
   type AgentProvider,
   type EffortLevel,
@@ -87,7 +88,7 @@ export function parseAgentRequest(request: AgentRequest): ParsedAgentRequest {
     .enum(["low", "medium", "high", "xhigh", "max"])
     .optional()
     .parse(request.effort || undefined);
-  const model = request.model ?? "claude-opus-5-5";
+  const model = request.model ?? defaultModel;
   const provider = modelProvider(model);
 
   // Describe only the files delivered by this provider. The two CLI

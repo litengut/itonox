@@ -1,4 +1,5 @@
 import { createSignal } from "solid-js";
+import { describeError } from "./diagnostics";
 import { itonox } from "@itonox/core/bridge";
 import themeCss from "@itonox/ui/theme.css?raw";
 import {
@@ -92,19 +93,6 @@ export function clearRuntimeError(noteId: string) {
     delete entry.runtimeError;
     entry.mountedAt = Date.now();
   });
-}
-
-export function describeError(error: unknown) {
-  if (error instanceof Error) {
-    const frames = (error.stack ?? "")
-      .split("\n")
-      .slice(1)
-      .filter((line) => line.includes("blob:"))
-      .slice(0, 4)
-      .map((line) => line.trim().replace(/blob:[^)\s]+/g, "index.js"));
-    return [`${error.name}: ${error.message}`, ...frames].join("\n");
-  }
-  return String(error);
 }
 
 // --------------------------------------------------------------- compiling

@@ -4,10 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
     "./compile": "./src/compile.ts",
     "./docs": "./src/docs.ts",
-    "./reference": "./src/reference.ts",
     "./properties": "./src/properties.ts",
     "./blocks/fence": "./src/blocks/fence.ts",
     "./blocks/approvals": "./src/blocks/approvals.ts",

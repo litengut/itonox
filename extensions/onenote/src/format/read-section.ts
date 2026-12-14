@@ -5,8 +5,6 @@ import type { PageSnapshot } from "./parser";
 export type SectionContent = {
   pages: PageSnapshot[];
   pdfs: Map<PageSnapshot["id"], Map<string, ArrayBuffer>>;
-  positions: Map<string, number>;
-  skipped: number;
 };
 
 export async function pageFingerprint(
@@ -31,15 +29,10 @@ export async function sectionPageFingerprints({ pages, pdfs }: SectionContent) {
   return fingerprints;
 }
 
-export function readSection(
-  bytes: ArrayBuffer,
-  importedPageIds: string[],
-): SectionContent {
-  const { snapshot, payloads, positions, skipped } =
-    parseSectionWithAttachments(
-      new Uint8Array(bytes),
-      new Set(importedPageIds),
-    );
+export function readSection(bytes: ArrayBuffer): SectionContent {
+  const { snapshot, payloads } = parseSectionWithAttachments(
+    new Uint8Array(bytes),
+  );
   const { pages } = snapshot;
   const pdfs: SectionContent["pdfs"] = new Map();
   for (const page of pages) {
@@ -56,5 +49,5 @@ export function readSection(
     }
     if (attachments.size) pdfs.set(page.id, attachments);
   }
-  return { pages, pdfs, positions, skipped };
+  return { pages, pdfs };
 }

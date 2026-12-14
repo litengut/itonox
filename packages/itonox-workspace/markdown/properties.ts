@@ -55,7 +55,7 @@ class PropertyValue extends WidgetType {
           () => {
             const def = this.properties.resolve(this.name);
             return def
-              ? formatPropertyValue(this.properties.get(def.id), def)
+              ? formatPropertyValue(this.properties.get(def.id))
               : undefined;
           },
           (text) => {
@@ -142,7 +142,7 @@ export function propertyCompletions(
       validFor: /^[\w.-]*$/,
       options: properties.list().map((def) => ({
         label: def.name,
-        detail: formatPropertyValue(properties.get(def.id), def) || def.type,
+        detail: formatPropertyValue(properties.get(def.id)) || def.type,
         info: def.description,
         type: "property",
         apply(view: EditorView, _: unknown, from: number, to: number) {

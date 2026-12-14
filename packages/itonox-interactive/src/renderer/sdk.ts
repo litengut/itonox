@@ -16,7 +16,7 @@ import type {
   PropertyValue,
   PropertyValues,
 } from "@itonox/tags/properties/types";
-import type { Appearance, AppStore } from "@itonox/core/register";
+import type { Appearance } from "@itonox/core/register";
 import type { UseProperty } from "./propertySignals";
 import type { NodeAction, TagSummary } from "./protocol";
 import { canonicalJson } from "./state";
@@ -147,14 +147,6 @@ export function applyNoteChange(note: Note, change: NoteChange): Note {
   return changed ? { ...next, updated: Date.now() } : note;
 }
 
-const stateDelay = 1000;
-/** state.json stays small: it syncs with Git like the rest of the note. */
-const maxStateBytes = 64 * 1024;
-
-function localStateKey(noteId: string, key: string) {
-  return `itonox-interactive:${noteId}:${key}`;
-}
-
 export type SandboxSdkHost = {
   notes: Accessor<Note[]>;
   notesById: Accessor<Map<string, Note>>;
@@ -169,27 +161,16 @@ export type SandboxSdkHost = {
   /** Saved synced state of a `solid` block (blocks don't use state.json). */
   syncedState?: Record<string, unknown>;
   /** One property of the note as a signal pair (see propertySignals.ts). */
-  useProperty?: UseProperty;
+  useProperty: UseProperty;
 };
-
-function isSandboxHost(
-  host: AppStore | SandboxSdkHost,
-): host is SandboxSdkHost {
-  return "dispatch" in host;
-}
 
 /**
  * The `itonox` global of one interactive note. Create it inside the note's
  * reactive owner: accessors and saved state clean up with it.
  */
-export function createNodeSdk(host: AppStore | SandboxSdkHost, noteId: string) {
-  const sandbox = isSandboxHost(host) ? host : null;
-  const app = sandbox ? null : (host as AppStore);
-  // Tracks only this note: a per-note signal in the sandbox, a memo by
-  // identity over the app's notes otherwise.
-  const noteById = (id: string) =>
-    sandbox ? sandbox.note(id) : app!.notesById().get(id);
-  const self = sandbox ? () => sandbox.note(noteId) : createMemo(() => noteById(noteId));
+export function createNodeSdk(host: SandboxSdkHost, noteId: string) {
+  // Tracks only this note: a per-note signal in the sandbox.
+  const self = () => host.note(noteId);
   const permissions = () => self()?.interactive?.meta.permissions ?? [];
   const require = (permission: InteractivePermission) => {
     if (!untrack(permissions).includes(permission))
@@ -202,34 +183,7 @@ export function createNodeSdk(host: AppStore | SandboxSdkHost, noteId: string) {
   const controller = new AbortController();
   onCleanup(() => controller.abort());
 
-  // Synced state: written to state.json a moment after the last change (host mode).
-  const pending = new Map<string, string>();
-  let stateTimer: ReturnType<typeof setTimeout> | undefined;
-  function flushState() {
-    clearTimeout(stateTimer);
-    stateTimer = undefined;
-    if (!pending.size || !app) return;
-    const values = Object.fromEntries(
-      [...pending].map(([key, json]) => [key, JSON.parse(json) as unknown]),
-    );
-    pending.clear();
-    app.update(noteId, (note) => {
-      if (!note.interactive) return note;
-      const current = note.interactive.state ?? {};
-      const state = { ...current, ...values };
-      if (canonicalJson(state) === canonicalJson(current)) return note;
-      if (canonicalJson(state).length > maxStateBytes) {
-        console.warn(
-          "Interactive note state is over 64 KB; keep large data in notes or assets.",
-        );
-        return note;
-      }
-      return { ...note, interactive: { ...note.interactive, state } };
-    });
-  }
-  onCleanup(flushState);
-
-  const latestNotes = () => (app ? app.latestNotes() : untrack(host.notes));
+  const latestNotes = () => untrack(host.notes);
 
   const sdk = {
     useNotes(query?: string | (() => string)): Accessor<NoteInfo[]> {
@@ -238,7 +192,7 @@ export function createNodeSdk(host: AppStore | SandboxSdkHost, noteId: string) {
       );
     },
     useNote(id: string | (() => string)): Accessor<NoteInfo | undefined> {
-      const note = createMemo(() => noteById(typeof id === "function" ? id() : id));
+      const note = createMemo(() => host.note(typeof id === "function" ? id() : id));
       return createMemo(() => {
         const current = note();
         return current && noteInfo(current);
@@ -255,11 +209,7 @@ export function createNodeSdk(host: AppStore | SandboxSdkHost, noteId: string) {
       return structuredClone(propertyDefinitions());
     },
     tags() {
-      return sandbox
-        ? sandbox.tags()
-        : app!
-            .categories()
-            .map(({ tag, color, icon }) => ({ tag, color, icon }));
+      return host.tags();
     },
     updateNote(id: string, change: NoteChange) {
       require("notes:write");
@@ -267,11 +217,8 @@ export function createNodeSdk(host: AppStore | SandboxSdkHost, noteId: string) {
       if (!note) throw new Error(`No note has the ID ${id}.`);
       const next = applyNoteChange(note, change ?? {});
       if (next !== note) {
-        if (sandbox) {
-          sandbox.apply(next);
-          sandbox.dispatch({ type: "update", id, change: change ?? {} });
-        }
-        else app!.update(id, () => next);
+        host.apply(next);
+        host.dispatch({ type: "update", id, change: change ?? {} });
       }
       return noteInfo(next);
     },
@@ -301,27 +248,22 @@ export function createNodeSdk(host: AppStore | SandboxSdkHost, noteId: string) {
         },
         tags,
       );
-      if (sandbox) {
-        sandbox.dispatch({
-          type: "create",
-          id: created.id,
-          kind,
-          title: created.title,
-          ...(tags.length && { tags }),
-          ...(options.markdown !== undefined && {
-            markdown: String(options.markdown),
-          }),
-        });
-      } else {
-        app!.commit([created, ...app!.latestNotes()]);
-      }
+      host.dispatch({
+        type: "create",
+        id: created.id,
+        kind,
+        title: created.title,
+        ...(tags.length && { tags }),
+        ...(options.markdown !== undefined && {
+          markdown: String(options.markdown),
+        }),
+      });
       return created.id;
     },
     openNote(id: string) {
       if (!latestNotes().some((item) => item.id === id))
         throw new Error(`No note has the ID ${id}.`);
-      if (sandbox) sandbox.dispatch({ type: "open", id });
-      else app!.open(id, undefined, true);
+      host.dispatch({ type: "open", id });
     },
     self: createMemo(() => {
       const note = self();
@@ -341,7 +283,7 @@ export function createNodeSdk(host: AppStore | SandboxSdkHost, noteId: string) {
       key: string,
       initial: T,
     ): [Accessor<T>, (value: T | ((previous: T) => T)) => T] {
-      const saved = sandbox?.syncedState ?? untrack(self)?.interactive?.state;
+      const saved = host.syncedState ?? untrack(self)?.interactive?.state;
       const [value, setValue] = createSignal<T>(
         (saved && key in saved ? (saved[key] as T) : initial) as Exclude<
           T,
@@ -355,14 +297,8 @@ export function createNodeSdk(host: AppStore | SandboxSdkHost, noteId: string) {
             : next;
         setValue(() => resolved);
         const json = canonicalJson(resolved);
-        if (sandbox) {
-          if (sandbox.syncedState) sandbox.syncedState[key] = resolved;
-          sandbox.dispatch({ type: "state", key, json });
-        } else {
-          pending.set(key, json);
-          clearTimeout(stateTimer);
-          stateTimer = setTimeout(flushState, stateDelay);
-        }
+        if (host.syncedState) host.syncedState[key] = resolved;
+        host.dispatch({ type: "state", key, json });
         return resolved;
       };
       return [value, set];
@@ -374,9 +310,7 @@ export function createNodeSdk(host: AppStore | SandboxSdkHost, noteId: string) {
      * edit, then `set.commit()` to publish it or `set.cancel()` to discard it.
      */
     useProperty<T = unknown>(name: string) {
-      if (!sandbox?.useProperty)
-        throw new Error("Properties aren't available here.");
-      return sandbox.useProperty<T>(name);
+      return host.useProperty<T>(name);
     },
     /**
      * Like createSignal, saved on this device only (not synced). For view
@@ -386,16 +320,8 @@ export function createNodeSdk(host: AppStore | SandboxSdkHost, noteId: string) {
       key: string,
       initial: T,
     ): [Accessor<T>, (value: T | ((previous: T) => T)) => T] {
-      const storageKey = localStateKey(noteId, key);
-      let saved: T = initial;
-      if (sandbox) {
-        if (key in sandbox.localState) saved = sandbox.localState[key] as T;
-      } else {
-        try {
-          const raw = localStorage.getItem(storageKey);
-          if (raw !== null) saved = JSON.parse(raw) as T;
-        } catch {}
-      }
+      const saved: T =
+        key in host.localState ? (host.localState[key] as T) : initial;
       const [value, setValue] = createSignal<T>(saved as Exclude<T, Function>);
       const set = (next: T | ((previous: T) => T)) => {
         const resolved =
@@ -404,14 +330,8 @@ export function createNodeSdk(host: AppStore | SandboxSdkHost, noteId: string) {
             : next;
         setValue(() => resolved);
         const json = JSON.stringify(resolved ?? null);
-        if (sandbox) {
-          sandbox.localState[key] = resolved;
-          sandbox.dispatch({ type: "local", key, json });
-        } else {
-          try {
-            localStorage.setItem(storageKey, json);
-          } catch {}
-        }
+        host.localState[key] = resolved;
+        host.dispatch({ type: "local", key, json });
         return resolved;
       };
       return [value, set];

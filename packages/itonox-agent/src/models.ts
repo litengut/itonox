@@ -134,6 +134,21 @@ export const promptModels = [
 ] as const;
 export type PromptModel = typeof promptModels[number]["value"];
 
+export const defaultModel: PromptModel = promptModels[0].value;
+/** Cheap model used for background note indexing. */
+export const indexingModel: PromptModel = "claude-haiku-5-5";
+export const indexingModelLabel = modelInfo(indexingModel).label;
+
+/** A provider's model ids as a non-empty tuple, ready for `z.enum`. */
+export function providerModelIds(
+  provider: AgentProvider,
+): [PromptModel, ...PromptModel[]] {
+  const ids = promptModels
+    .filter((model) => model.provider === provider)
+    .map(({ value }) => value);
+  return ids as [PromptModel, ...PromptModel[]];
+}
+
 export function modelInfo(model?: string): PromptModelInfo {
   return (
     promptModels.find(({ value }) => value === model) ?? promptModels[0]

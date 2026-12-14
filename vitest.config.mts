@@ -71,10 +71,6 @@ export default defineConfig({
         replacement: path.resolve(__dirname, "./packages/itonox-agent/src") + "/$1",
       },
       {
-        find: /^@itonox\/interactive$/,
-        replacement: path.resolve(__dirname, "./packages/itonox-interactive/src/index.ts"),
-      },
-      {
         find: /^@itonox\/interactive\/(.+)$/,
         replacement: path.resolve(__dirname, "./packages/itonox-interactive/src") + "/$1",
       },

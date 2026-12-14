@@ -145,7 +145,7 @@ export function notePropertyValues(
   return values;
 }
 
-export function formatPropertyValue(value: unknown, def?: PropertyDef): string {
+export function formatPropertyValue(value: unknown): string {
   if (value === undefined || value === null) return "";
   if (Array.isArray(value))
     return value.map((item) => formatPropertyValue(item)).join(", ");
