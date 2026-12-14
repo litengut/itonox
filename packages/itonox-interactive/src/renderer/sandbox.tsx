@@ -16,6 +16,7 @@ import {
 import { AppContext } from "@itonox/core/context";
 import type { Appearance, AppStore } from "@itonox/core/register";
 import type { Note } from "@itonox/notes";
+import { listenForBlockEdit } from "./blockEdit";
 import { shared, web } from "./globals";
 import {
   sandboxConnectType,
@@ -26,6 +27,7 @@ import {
 } from "./protocol";
 import { startSandboxRail } from "./sandboxRail";
 import { createNodeSdk } from "./sdk";
+import { createPropertySignals } from "./propertySignals";
 
 type Factory = (
   globals: Record<string, unknown>,
@@ -79,7 +81,9 @@ function createLoopGuard() {
     if (now - start > loopBudgetMs) {
       start = 0;
       throw new Error(
-        `A loop ran for more than ${loopBudgetMs / 1000} seconds without yielding, so Nox stopped it.`,
+        `A loop ran for more than ${
+          loopBudgetMs / 1000
+        } seconds without yielding, so Nox stopped it.`,
       );
     }
   };
@@ -97,6 +101,13 @@ function reportError(noteId: string, error: unknown) {
   if (!noteId) return;
   post({ type: "error", noteId, message: describeError(error) });
 }
+
+let isBlock = false;
+listenForBlockEdit(
+  window,
+  () => post({ type: "edit" }),
+  () => isBlock,
+);
 
 window.addEventListener("error", (event) => {
   if (currentNoteId) reportError(currentNoteId, event.error ?? event.message);
@@ -221,6 +232,62 @@ type MountedSpec = {
   component: Component;
 };
 
+/**
+ * Library components as globals: each name is a wrapper that builds the
+ * component from its factory on first use, inside the block or note that
+ * renders it, so components can use each other (even recursively).
+ */
+function createComponentScope(
+  factories: Map<string, Factory>,
+  globals: Record<string, unknown>,
+) {
+  const built = new Map<string, Component<Record<string, unknown>>>();
+  const scope: Record<string, Component<Record<string, unknown>>> = {};
+  for (const name of factories.keys()) {
+    scope[name] = (props) => {
+      let component = built.get(name);
+      if (!component) {
+        const made = factories.get(name)!(
+          { ...globals, ...scope },
+          web,
+          createLoopGuard(),
+        );
+        if (typeof made !== "function")
+          throw new Error(
+            `The ${name} component's default export must be a component function.`,
+          );
+        built.set(
+          name,
+          (component = made as Component<Record<string, unknown>>),
+        );
+      }
+      return component(props);
+    };
+  }
+  return scope;
+}
+
+/** In fit mode the frame takes its content's height, reported to the host. */
+let sizeObserver: ResizeObserver | null = null;
+function reportSize(root: HTMLElement) {
+  const { width, height } = root.getBoundingClientRect();
+  post({
+    type: "size",
+    width: Math.ceil(width),
+    height: Math.ceil(height),
+  });
+}
+function fitToContent(root: HTMLElement, inline: boolean) {
+  root.style.width = inline ? "max-content" : "100%";
+  if (sizeObserver) return;
+  for (const element of [document.documentElement, document.body, root]) {
+    element.style.height = "auto";
+    element.style.overflow = "hidden";
+  }
+  sizeObserver = new ResizeObserver(() => reportSize(root));
+  sizeObserver.observe(root);
+}
+
 function SandboxApp() {
   // One signal per note, plus the note order. A change to one note only
   // reruns what reads that note; lists rebuild only when they read them all.
@@ -251,7 +318,11 @@ function SandboxApp() {
   const [tags, setTags] = createSignal<TagSummary[]>([]);
   const [appearance, setAppearance] = createSignal<Appearance>("dark");
   const [mounted, setMounted] = createSignal<MountedSpec | null>(null);
+  const properties = createPropertySignals((id, value, revision) =>
+    dispatch({ type: "property", revision, id, json: JSON.stringify(value) }),
+  );
   let localState: Record<string, unknown> = {};
+  let syncedState: Record<string, unknown> | undefined;
   let renderSeq = 0;
 
   const notesById = createMemo(
@@ -281,6 +352,10 @@ function SandboxApp() {
       rail?.scroll(message.to, message.by);
       return;
     }
+    if (message.type === "properties") {
+      properties.receive(message.values, message.partial, message.acknowledged);
+      return;
+    }
     if (message.type === "patch") {
       if (message.definitions) publishDefinitions(message.definitions);
       if (message.tags) setTags(message.tags);
@@ -299,31 +374,53 @@ function SandboxApp() {
       setTags(message.snapshot.tags);
       setAppearance(message.snapshot.appearance);
       localState = message.snapshot.localState ?? {};
+      syncedState = message.snapshot.syncedState;
+      properties.reset(message.properties ?? {});
+      const root = document.getElementById("root");
+      isBlock = message.blockId !== undefined;
+      if (message.fit && root) fitToContent(root, message.fit === "inline");
 
-      void loadFactory(message.noteId, message.code)
-        .then((factory) => {
+      const componentCode = Object.entries(message.components ?? {});
+      void Promise.all([
+        loadFactory(message.noteId, message.code),
+        ...componentCode.map(([name, code]) =>
+          loadFactory("component:" + name, code).then(
+            (factory) => [name, factory] as const,
+          ),
+        ),
+      ])
+        .then(([factory, ...components]) => {
           if (seq !== renderSeq) return;
           const noteId = message.noteId;
           const component: Component = (props: Record<string, unknown>) => {
-            const inner = factory(
-              {
-                ...shared,
-                ...createScopedTimers(noteId),
-                itonox: createNodeSdk(
-                  {
-                    notes,
-                    notesById,
-                    tags,
-                    appearance,
-                    dispatch,
-                    note,
-                    apply: setNote,
-                    localState,
-                  },
-                  noteId,
-                ),
-                console: createConsole(noteId),
-              },
+            const globals: Record<string, unknown> = {
+              ...shared,
+              ...createScopedTimers(noteId),
+              itonox: createNodeSdk(
+                {
+                  notes,
+                  notesById,
+                  tags,
+                  appearance,
+                  dispatch,
+                  note,
+                  apply: setNote,
+                  localState,
+                  syncedState,
+                  useProperty: properties.use,
+                },
+                noteId,
+              ),
+              console: createConsole(noteId),
+              properties: properties.proxy,
+              setProperty: properties.write,
+            };
+            const library = createComponentScope(
+              new Map(components as (readonly [string, Factory])[]),
+              globals,
+            );
+            const inner = (factory as Factory)(
+              { ...globals, ...library },
               web,
               createLoopGuard(),
             );
@@ -332,7 +429,13 @@ function SandboxApp() {
                 "index.jsx's default export must be a component function.",
               );
             }
-            onSettled(() => post({ type: "mounted", noteId }));
+            onSettled(() => {
+              if (seq !== renderSeq) return;
+              // Chromium can defer ResizeObserver in a collapsed frame. Send
+              // the first measurement directly, including after a reconnect.
+              if (message.fit && root) reportSize(root);
+              post({ type: "mounted", noteId });
+            });
             return inner(props);
           };
           setMounted({
@@ -368,6 +471,8 @@ function SandboxApp() {
 
   window.addEventListener("message", onConnect);
   onCleanup(() => {
+    sizeObserver?.disconnect();
+    sizeObserver = null;
     window.removeEventListener("message", onConnect);
     port?.close();
     port = null;

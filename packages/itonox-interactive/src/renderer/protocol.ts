@@ -10,6 +10,8 @@ export type SandboxSnapshot = {
   tags: TagSummary[];
   appearance: Appearance;
   localState?: Record<string, unknown>;
+  /** Synced state of the rendered scope (a block's, or the note's state.json). */
+  syncedState?: Record<string, unknown>;
 };
 
 export type NodeAction =
@@ -24,7 +26,9 @@ export type NodeAction =
     }
   | { type: "open"; id: string }
   | { type: "state"; key: string; json: string }
-  | { type: "local"; key: string; json: string };
+  | { type: "local"; key: string; json: string }
+  /** `setProperty(name, value)` from the code. */
+  | { type: "property"; revision: number; id: string; json: string };
 
 export type HostToSandbox =
   | {
@@ -35,6 +39,20 @@ export type HostToSandbox =
       snapshot: SandboxSnapshot;
       /** Report the main scroller and hide its scrollbar (see app/scrollRail.ts). */
       rail?: boolean;
+      /** The `solid` block this frame renders, inside note `noteId`. */
+      blockId?: string;
+      /** Size the frame to its content: the sandbox reports `size`. */
+      fit?: boolean | "inline";
+      /** Compiled library components the code uses, by name. */
+      components?: Record<string, string>;
+      /** Property values by name (the `properties` global). */
+      properties?: Record<string, unknown>;
+    }
+  | {
+      type: "properties";
+      acknowledged: number;
+      values: Record<string, unknown>;
+      partial?: boolean;
     }
   | ({
       /**
@@ -72,6 +90,10 @@ export type SandboxToHost =
       text: string;
     }
   | { type: "action"; noteId: string; action: NodeAction }
+  /** Content height in fit mode. */
+  | { type: "size"; height: number; width: number }
+  /** Cmd-click (Ctrl-click off macOS) in a `solid` block: open its code. */
+  | { type: "edit" }
   | RailReport;
 
 export const sandboxConnectType = "itonox-sandbox-connect";

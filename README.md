@@ -2,6 +2,8 @@
 
 Nox is an Electron notebook built around editable Excalidraw canvases, with standalone Markdown notes and a flat All Notes overview.
 
+Open the [Nox handbook](docs/README.md) for feature guides, keyboard shortcuts and working Solid examples. The built-in assistant can read and search the same guides.
+
 ## Run locally
 
 Use Node.js 22 or later and Bun to install dependencies, build, and launch Nox. Electron runs the desktop window.
@@ -23,9 +25,11 @@ The interface follows the Zen browser's design: a floating sidebar and content c
 - **Tabs** open as a preview when you single-click a note, and stay when you edit them or double-click. Drag tabs to reorder them, pin them, or move them to another space from their context menu. **⌘[** and **⌘]** go back and forward.
 - **Compact sidebar** (Settings or the toggle at the top left) hides the sidebar until you move the pointer to the window's left edge.
 
-Nox opens to **All notes**, a flat grid with drawing previews for canvases and text previews for Markdown notes. Open a note to use the full window. Open the command palette with **⌘K** on macOS or **Ctrl+K** on Windows and Linux to return to **All notes**, rename the current note, find notes, jump to matching canvas elements, or switch canvas tools. Nox saves notes in Electron’s local user-data directory.
+Nox opens to **All notes**, a flat grid with drawing previews for canvases and text previews for Markdown notes. Open a note to use the full window. Open the command palette with **⌘K** on macOS or **Ctrl+K** on Windows and Linux to return to **All notes**, rename the current note, find notes, jump to matching canvas elements, or switch canvas tools. See [Storage and sync](docs/sync.md) for the active notes folder.
 
+- **Markdown notes** open in Live mode. Click formatted text to edit its markup, fold sections with the chevrons, or use Source to see every marker. Type `/` at the start of a line to insert a block and `[[` to link a note by title. Use ⌘-click to follow a link while editing, ⌘Enter to check a task, and ⌘⇧P to switch between editing and Preview. On Windows and Linux use Ctrl in place of ⌘.
 - **Properties** are shared across the library. Manage them under **Settings → Properties**, or expand **Properties** on a note and choose **Add property**. Tags is a built-in multi-select. Adding a tag such as `project:alpha` keeps it literal. Use the Project property to assign an option, and search for `#project:alpha` to match the literal tag. Created, Modified and Last opened are read-only. Last opened stays on this device.
+- **[Property previews in Solid blocks](docs/property-previews.md)** let you try a value locally before saving it. The guide includes a star rating and a slider you can paste into a note.
 - **Arrays** keep the order of their text, number, date, checkbox or URL values, including duplicates. Drag a handle or focus it and press ↑ or ↓ to reorder items.
 - **Property search** supports queries like `#work`, `status:"In progress"`, `has:deadline`, `scores:>90`, `authors.length:>2` and `resources:empty`. Combine conditions in the sidebar with `&`, `|`, `!` and parentheses. Use **Group by** on a saved query to organize its results by property.
 - **Existing libraries** upgrade on first open. Plain tags stay in Tags and `name:value` entries become multi-select properties. Nox backs up affected note metadata and settings under `property-backups` in the app data folder before writing the new format. Definitions live in `notes/properties.json`. Use the updated app on every device that syncs the library.

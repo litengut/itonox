@@ -8,6 +8,9 @@ import {
   exists,
   filename,
   folderName,
+  componentMetaFileName,
+  componentOf,
+  componentsDirName,
   interactiveFolder,
   isNoteFile,
   metaFileName,
@@ -101,7 +104,14 @@ export function commitMessage(
  * with a remote branch. Settings and sync state live in `userData`.
  */
 export function createGitSync(userData: string, library: Library) {
-  const { repository, directory, assetsDir, initialize, pruneAssets, referencedAssets } = library;
+  const {
+    repository,
+    directory,
+    assetsDir,
+    initialize,
+    pruneAssets,
+    referencedAssets,
+  } = library;
   const { load } = library;
   const settings = path.join(userData, "git-sync.json");
   const syncStateFile = path.join(userData, "git-sync-state.json");
@@ -193,12 +203,7 @@ export function createGitSync(userData: string, library: Library) {
       ]);
       identity = [];
     } catch {
-      identity = [
-        "-c",
-        "user.name=Nox",
-        "-c",
-        "user.email=itonox@localhost",
-      ];
+      identity = ["-c", "user.name=Nox", "-c", "user.email=itonox@localhost"];
     }
     return identity;
   }
@@ -342,7 +347,9 @@ export function createGitSync(userData: string, library: Library) {
   }: { noteId?: string; limit?: number } = {}): Promise<GitLogEntry[]> {
     await initialize();
     if (!(await exists(path.join(repository, ".git")))) return [];
-    const head = await git("rev-parse", "--verify", "-q", "HEAD").catch(() => "");
+    const head = await git("rev-parse", "--verify", "-q", "HEAD").catch(
+      () => "",
+    );
     if (!head) return [];
     const synced = await git("rev-parse", "--verify", "-q", syncedRef).catch(
       () => "",
@@ -356,7 +363,13 @@ export function createGitSync(userData: string, library: Library) {
         .filter(Boolean),
     );
     const count = String(Math.max(1, Math.min(200, Math.floor(limit))));
-    const args = ["log", "-n", count, "--format=%H%x1f%ct%x1f%an%x1f%s%x1e", "HEAD"];
+    const args = [
+      "log",
+      "-n",
+      count,
+      "--format=%H%x1f%ct%x1f%an%x1f%s%x1e",
+      "HEAD",
+    ];
     if (noteId !== undefined) {
       args.push("--", `notes/${filename(noteId)}`);
       if (encodeURIComponent(noteId) !== assetsDirName)
@@ -420,6 +433,8 @@ export function createGitSync(userData: string, library: Library) {
 
   /** Title of a note file in the working tree, or at `revision` when given. */
   async function titleOf(file: string, revision?: string) {
+    const component = componentOf(file);
+    if (component) return `${component} component`;
     if (!isNoteFile(file) && !interactiveFolder(file)) return null;
     const text = revision
       ? await git("show", `${revision}:${file}`).catch(() => null)
@@ -464,6 +479,29 @@ export function createGitSync(userData: string, library: Library) {
         await writeAtomic(target, text);
         await git("add", "--", file);
       };
+      // A component file: the copy whose component.json was edited last wins.
+      const component = componentOf(file);
+      if (component) {
+        const updated = async (revision: string) => {
+          const text = await git(
+            "show",
+            `${revision}:notes/${componentsDirName}/${component}/${componentMetaFileName}`,
+          ).catch(() => "");
+          const value = parseJson(text)?.updated;
+          return Number.isFinite(value) ? (value as number) : 0;
+        };
+        const [local, remote] = await Promise.all([
+          updated("HEAD"),
+          updated("FETCH_HEAD"),
+        ]);
+        const kept = remote > local ? theirs ?? ours : ours ?? theirs;
+        if (kept === null) await git("rm", "--cached", "-q", "--", file);
+        else {
+          await fs.mkdir(path.dirname(target), { recursive: true });
+          await keep(kept);
+        }
+        continue;
+      }
       // A file of an interactive note: the copy whose node.json was edited
       // last wins, file by file. No conflict copy is made.
       const folder = interactiveFolder(file);
@@ -498,22 +536,39 @@ export function createGitSync(userData: string, library: Library) {
       if (name === propertiesFileName) {
         const local: PropertyConfig = JSON.parse(ours);
         const remote: PropertyConfig = JSON.parse(theirs);
-        if (!local.definitions || !remote.definitions || local.version !== 2 || remote.version !== 2)
+        if (
+          !local.definitions ||
+          !remote.definitions ||
+          local.version !== 2 ||
+          remote.version !== 2
+        )
           throw new Error("Cannot merge incompatible property definitions.");
         // Keep local settings on a conflict, but retain IDs used by remote notes.
-        const merged = new Map(local.definitions.map(def => [def.id, def]));
+        const merged = new Map(local.definitions.map((def) => [def.id, def]));
         for (const def of remote.definitions) {
           const current = merged.get(def.id);
           if (!current) merged.set(def.id, def);
-          else if (current.type !== def.type || current.itemType !== def.itemType)
-            throw new Error(`Conflicting types for property “${def.name}”. Resolve the type before syncing.`);
+          else if (
+            current.type !== def.type ||
+            current.itemType !== def.itemType
+          )
+            throw new Error(
+              `Conflicting types for property “${def.name}”. Resolve the type before syncing.`,
+            );
           else if (def.options) {
-            const ids = new Set(current.options?.map(option => option.id));
-            const extra = def.options.filter(option => !ids.has(option.id));
-            if (extra.length) current.options = [...(current.options ?? []), ...extra];
+            const ids = new Set(current.options?.map((option) => option.id));
+            const extra = def.options.filter((option) => !ids.has(option.id));
+            if (extra.length)
+              current.options = [...(current.options ?? []), ...extra];
           }
         }
-        await keep(JSON.stringify({ ...local, definitions: [...merged.values()] }, null, 2) + "\n");
+        await keep(
+          JSON.stringify(
+            { ...local, definitions: [...merged.values()] },
+            null,
+            2,
+          ) + "\n",
+        );
         continue;
       }
       if (reservedNoteFiles.has(name)) {

@@ -11,6 +11,8 @@ import {
   Camera,
   Code,
   Command as CommandIcon,
+  Component,
+  Copy,
   FileText,
   FlaskConical,
   FolderInput,
@@ -50,6 +52,8 @@ import {
 } from "lucide";
 import { commandFactories } from "@itonox/core/extensions";
 import { insertInteractiveEmbed } from "@itonox/interactive/renderer/embed";
+import { isTemplate, setTemplate } from "@itonox/notes";
+import { openComponentLibrary } from "@itonox/interactive/components/open";
 import { tagIcons } from "@itonox/tags/sidebarModel";
 import { getEffectiveKeys, keyComboToLabel } from "@itonox/core/keybindings";
 import type { SpaceIcon } from "@itonox/core/spaces";
@@ -230,7 +234,8 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
       label: "Settings",
       icon: Settings,
       shortcutLabel: keyLabel("open-settings"),
-      run: () => (app.settingsOpen() ? app.closeSettings() : app.openSettings()),
+      run: () =>
+        app.settingsOpen() ? app.closeSettings() : app.openSettings(),
     },
     {
       group: "Settings and sync",
@@ -283,6 +288,29 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
       },
     },
     {
+      id: "new-from-template",
+      group: "Quick actions",
+      label: "New note from template",
+      icon: Copy,
+      run: () => {},
+      options: app
+        .notes()
+        .filter(isTemplate)
+        .map((item) => ({
+          group: "Quick actions" as const,
+          label: item.title || "Untitled",
+          icon: Copy,
+          run: () => app.createFromTemplate(item.id),
+        })),
+    },
+    {
+      id: "component-library",
+      group: "Workspace",
+      label: "Component library",
+      icon: Component,
+      run: () => openComponentLibrary(),
+    },
+    {
       id: "import-file",
       group: "Quick actions",
       label: "Import PDF, Markdown, or Excalidraw",
@@ -301,7 +329,9 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
     {
       id: "toggle-claude-fullscreen",
       group: "Claude",
-      label: claudeFullscreen ? "Exit full-screen Claude" : "Full-screen Claude",
+      label: claudeFullscreen
+        ? "Exit full-screen Claude"
+        : "Full-screen Claude",
       icon: claudeFullscreen ? Minimize2 : Maximize2,
       shortcutLabel: keyLabel("toggle-claude-fullscreen"),
       run: () => app.setClaudeFullscreen(!claudeFullscreen),
@@ -398,6 +428,16 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
         label: essential ? "Remove from Essentials" : "Add to Essentials",
         icon: Star,
         run: () => app.toggleEssential(note.id),
+      },
+      {
+        group: "Current note",
+        label: isTemplate(note) ? "Stop using as template" : "Use as template",
+        icon: Copy,
+        run: () =>
+          app.update(note.id, (item) => ({
+            ...setTemplate(item, !isTemplate(item)),
+            updated: Date.now(),
+          })),
       },
       {
         group: "Current note",

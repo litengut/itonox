@@ -65,7 +65,11 @@ export type InteractiveNote = {
 };
 
 export type NoteKind = "canvas" | "markdown" | "interactive";
-export const noteKinds: readonly NoteKind[] = ["canvas", "markdown", "interactive"];
+export const noteKinds: readonly NoteKind[] = [
+  "canvas",
+  "markdown",
+  "interactive",
+];
 
 export type Note = {
   id: string;
@@ -83,6 +87,11 @@ export type Note = {
   oneNote?: OneNoteLink;
   /** Only on interactive notes. */
   interactive?: InteractiveNote;
+  /**
+   * Synced state of the note's `solid` blocks (`itonox.useSyncedState`),
+   * by block id. Markdown notes only.
+   */
+  blocks?: Record<string, Record<string, unknown>>;
 };
 
 export type Conversation = {
@@ -224,7 +233,10 @@ export function indexInput(note: Note) {
 
 /** True for placeholder titles that AI may replace. */
 export function isUntitled(title: string) {
-  return !title.trim() || /^untitled( (canvas|note|interactive note))?( \d+)?$/i.test(title.trim());
+  return (
+    !title.trim() ||
+    /^untitled( (canvas|note|interactive note))?( \d+)?$/i.test(title.trim())
+  );
 }
 
 export function cleanTitle(value: string) {

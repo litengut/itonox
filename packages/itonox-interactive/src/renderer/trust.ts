@@ -5,15 +5,17 @@ import type { InteractivePermission } from "@itonox/notes";
 /**
  * Which interactive note code (and permissions) this device has approved to run.
  *
- * Code an assistant writes in this app, and the starter code of new notes, is
- * trusted automatically. Code or permissions that arrive any other way (Git
+ * Interactive note code an assistant writes in this app, and the starter code
+ * of new notes, is trusted automatically. `solid` blocks in Markdown notes are
+ * approved only when the user writes them or runs them after review (see
+ * blocks/approvals). Code or permissions that arrive any other way (Git
  * sync, another device, a file edited on disk) wait for the user to review
  * them. Approvals live in this device's preferences, never in the synced
  * library, so a sync can't approve its own code.
  */
 
 const key = "interactiveTrust";
-const limit = 500;
+const limit = 2000;
 const encoder = new TextEncoder();
 
 // Standard SHA-256 round constants.
@@ -140,11 +142,22 @@ const [approved, setApproved] = createSignal<Record<string, string>>(
   readPreference<Record<string, string>>(key) ?? {},
 );
 
+/**
+ * Every approval of this session, not only the latest per note. A `solid`
+ * block keeps running its previous code while the user types new code (which
+ * replaces the saved approval) until they run it.
+ */
+const [sessionApproved, setSessionApproved] = createSignal<ReadonlySet<string>>(
+  new Set(),
+);
+
 export function isTrusted(
   noteId: string,
   source: string,
   permissions?: readonly InteractivePermission[],
 ) {
+  if (sessionApproved().has(noteId + "\0" + sourceHash(source, permissions)))
+    return true;
   const saved = approved()[noteId];
   if (!saved) return false;
   if (saved === sourceHash(source, permissions)) return true;
@@ -159,6 +172,9 @@ export function trustSource(
   permissions?: readonly InteractivePermission[],
 ) {
   const hash = sourceHash(source, permissions);
+  const session = noteId + "\0" + hash;
+  if (!sessionApproved().has(session))
+    setSessionApproved((set) => new Set(set).add(session));
   if (approved()[noteId] === hash) return;
   const entries = Object.entries({ ...approved(), [noteId]: hash });
   // Oldest approvals go first once there are many notes.

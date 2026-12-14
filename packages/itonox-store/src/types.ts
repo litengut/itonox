@@ -5,7 +5,14 @@ import type {
   ExcalidrawImperativeAPI,
 } from "@excalidraw/excalidraw/types";
 import type { Accessor } from "solid-js";
-import type { PropertyDefinition, PropertyOption, PropertyType, PropertyValue, PropertyValues, ScalarType } from "@itonox/tags/properties/types";
+import type {
+  PropertyDefinition,
+  PropertyOption,
+  PropertyType,
+  PropertyValue,
+  PropertyValues,
+  ScalarType,
+} from "@itonox/tags/properties/types";
 import type { Conversation, Note } from "@itonox/notes";
 import type { Category, TagColor, TagIcon } from "@itonox/tags/sidebarModel";
 import type { TagGroup } from "@itonox/tags/tagGroups";
@@ -48,7 +55,6 @@ import type {
   TagAppearance,
 } from "@itonox/agent/ui/types";
 
-
 export const commandGroups = [
   "Quick actions",
   "Current note",
@@ -63,7 +69,7 @@ export const commandGroups = [
 export type LayoutCommand = {
   /** Optional stable ID for keybinding lookup/overrides. */
   id?: string;
-  group: (typeof commandGroups)[number];
+  group: typeof commandGroups[number];
   label: string;
   icon: IconNode;
   run: () => void;
@@ -93,7 +99,6 @@ export type SidebarCollapsedStyle = "rail" | "hidden";
  * browser-style strip above the content with only tags in the sidebar.
  */
 export type TabLayout = "vertical" | "horizontal";
-
 
 /** Whether the sidebar's leftmost Library drawer is open, and in which layout. */
 export type LibraryMode = "closed" | "compact" | "wide" | "settings";
@@ -131,6 +136,8 @@ export type AppStore = {
   commit: (next: Note[]) => void;
   update: (id: string, change: (note: Note) => Note) => void;
   create: (kind: Note["kind"]) => void;
+  /** A new note with a copy of a template note's content. */
+  createFromTemplate: (templateId: string) => void;
   renameNote: (id: string, title: string) => void;
   /** Asks first; OneNote pages get the OneNote delete dialog. */
   deleteNote: (id: string) => void;
@@ -221,7 +228,9 @@ export type AppStore = {
   goForward: () => void;
   /** Saved tag queries (folders) of the active space. */
   savedQueries: Accessor<Space["queries"]>;
-  setSavedQueries: (change: (queries: Space["queries"]) => Space["queries"]) => void;
+  setSavedQueries: (
+    change: (queries: Space["queries"]) => Space["queries"],
+  ) => void;
 
   // ------------------------------------------------------------ sidebar
   sidebarMode: Accessor<SidebarMode>;
@@ -254,10 +263,18 @@ export type AppStore = {
   propertyDefinitions: Accessor<PropertyDefinition[]>;
   /** One property definition by id, tracking only that property. */
   propertyDefinition: (id: string) => PropertyDefinition | undefined;
-  createProperty: (name: string, type: PropertyType, itemType?: ScalarType) => PropertyDefinition | null;
+  createProperty: (
+    name: string,
+    type: PropertyType,
+    itemType?: ScalarType,
+  ) => PropertyDefinition | null;
   saveProperty: (def: PropertyDefinition) => boolean;
   deleteProperty: (id: string) => void;
-  setProperty: (noteId: string, id: string, value: PropertyValue | undefined) => boolean;
+  setProperty: (
+    noteId: string,
+    id: string,
+    value: PropertyValue | undefined,
+  ) => boolean;
   addPropertyOption: (id: string, name: string) => PropertyOption | null;
   categories: Accessor<Category[]>;
   categoriesByName: Accessor<Map<string, Category>>;
@@ -394,7 +411,11 @@ export type AppStore = {
   openSettings: (section?: SettingsSection) => void;
   closeSettings: () => void;
   /** Asks for a title, then creates a canvas carrying `tags`. */
-  createTagged: (tags: readonly string[], place: string, initial?: PropertyValues) => void;
+  createTagged: (
+    tags: readonly string[],
+    place: string,
+    initial?: PropertyValues,
+  ) => void;
   /** Note whose OneNote delete dialog is open. */
   deleteOneNoteTarget: Accessor<Note | null>;
   closeDeleteOneNote: () => void;

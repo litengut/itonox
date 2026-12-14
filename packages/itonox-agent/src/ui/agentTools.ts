@@ -4,20 +4,52 @@ import { itonox } from "@itonox/core/bridge";
 import { exportTargets, syncProviders } from "@itonox/core/extensions";
 import { settingsSections } from "@itonox/core/settingsSections";
 import { insertInteractiveEmbed } from "@itonox/interactive/renderer/embed";
-import { compileSource, readDiagnostics } from "@itonox/interactive/renderer/runtime";
+import {
+  compileSource,
+  readDiagnostics,
+} from "@itonox/interactive/renderer/runtime";
 import { trustSource } from "@itonox/interactive/renderer/trust";
-import { activityTabId, cleanTitle, elementText, newNote, noteDescription, parseTags, preview, type Note } from "@itonox/notes";
+import {
+  activityTabId,
+  cleanTitle,
+  elementText,
+  newNote,
+  noteDescription,
+  parseTags,
+  preview,
+  type Note,
+} from "@itonox/notes";
 import { searchNotes } from "@itonox/tags/noteSearch";
-import { tagHues, tagShades, type Category, type TagColor } from "@itonox/tags/sidebarModel";
+import {
+  tagHues,
+  tagShades,
+  type Category,
+  type TagColor,
+} from "@itonox/tags/sidebarModel";
 import { normalizeTag, parseTagQuery } from "@itonox/tags/tagQuery";
 import {
   managedTags,
   managingGroup,
   stripManagedTags,
 } from "@itonox/tags/tagGroups";
-import { asList, findOptionByName, isEmptyValue } from "@itonox/tags/properties/edit";
-import { isChoice, isReadOnlyProperty, readProperty, readTags, validValue, withProperty } from "@itonox/tags/properties/model";
-import type { PropertyDefinition, PropertyValue, Scalar } from "@itonox/tags/properties/types";
+import {
+  asList,
+  findOptionByName,
+  isEmptyValue,
+} from "@itonox/tags/properties/edit";
+import {
+  isChoice,
+  isReadOnlyProperty,
+  readProperty,
+  readTags,
+  validValue,
+  withProperty,
+} from "@itonox/tags/properties/model";
+import type {
+  PropertyDefinition,
+  PropertyValue,
+  Scalar,
+} from "@itonox/tags/properties/types";
 import {
   activeSpace as activeSpaceOf,
   spaceIcons,
@@ -71,12 +103,11 @@ function readableProperties(note: Note, defs: readonly PropertyDefinition[]) {
     if (value === undefined || isEmptyValue(value)) continue;
     const name = (item: Scalar) =>
       def.options?.find((option) => option.id === item)?.name ?? item;
-    values[def.key] =
-      isChoice(def)
-        ? Array.isArray(value)
-          ? value.map(name)
-          : name(value)
-        : value;
+    values[def.key] = isChoice(def)
+      ? Array.isArray(value)
+        ? value.map(name)
+        : name(value)
+      : value;
   }
   return values;
 }
@@ -124,15 +155,17 @@ export function createToolHandler(deps: ToolDeps) {
   function interactiveNote(id?: string) {
     const note = noteOf(id);
     if (note.kind !== "interactive" || !note.interactive)
-      throw new Error(`That note is a ${note.kind} note, not an interactive note.`);
+      throw new Error(
+        `That note is a ${note.kind} note, not an interactive note.`,
+      );
     return note;
   }
   const setMarkdown = (id: string, change: (text: string) => string) =>
-    app.update(id, (item) => ({
-      ...item,
-      markdown: change(item.markdown),
-      updated: Date.now(),
-    }));
+    app.update(id, (item) => {
+      // Solid blocks the assistant writes wait for the user's approval.
+      const markdown = change(item.markdown);
+      return { ...item, markdown, updated: Date.now() };
+    });
   const canvas = (id?: string) => deps.waitForCanvas(noteOf(id).id);
   function spaceOf(id: string) {
     const space = deps.spaces().spaces.find((item) => item.id === id);
@@ -142,7 +175,9 @@ export function createToolHandler(deps: ToolDeps) {
   function spaceIcon(icon: string | undefined) {
     if (icon === undefined) return undefined;
     if (!(spaceIcons as readonly string[]).includes(icon))
-      throw new Error(`Unknown space icon. Use one of: ${spaceIcons.join(", ")}.`);
+      throw new Error(
+        `Unknown space icon. Use one of: ${spaceIcons.join(", ")}.`,
+      );
     return icon as SpaceIcon;
   }
   const definitions = () => app.propertyDefinitions();
@@ -154,10 +189,15 @@ export function createToolHandler(deps: ToolDeps) {
     const key = (ref ?? "").trim().toLowerCase();
     const def =
       defs.find((item) => item.id === ref) ??
-      defs.find((item) => item.key.toLowerCase() === key || item.name.toLowerCase() === key);
+      defs.find(
+        (item) =>
+          item.key.toLowerCase() === key || item.name.toLowerCase() === key,
+      );
     if (!def)
       throw new Error(
-        `No property “${ref ?? ""}”. Properties: ${defs.map((item) => item.key).join(", ")}.`,
+        `No property “${ref ?? ""}”. Properties: ${defs
+          .map((item) => item.key)
+          .join(", ")}.`,
       );
     return def;
   }
@@ -170,20 +210,20 @@ export function createToolHandler(deps: ToolDeps) {
     def.id === "tags"
       ? "an array of tag names"
       : def.type === "array"
-        ? `an array of ${def.itemType} values`
-        : def.type === "multi-select"
-          ? "an array of option IDs or names"
-          : def.type === "select"
-            ? "one option ID or name"
-            : def.type === "date"
-              ? "a YYYY-MM-DD date"
-              : def.type === "checkbox"
-                ? "true or false"
-                : def.type === "number"
-                  ? "a number"
-                  : def.type === "url"
-                    ? "an http(s) link"
-                    : "text";
+      ? `an array of ${def.itemType} values`
+      : def.type === "multi-select"
+      ? "an array of option IDs or names"
+      : def.type === "select"
+      ? "one option ID or name"
+      : def.type === "date"
+      ? "a YYYY-MM-DD date"
+      : def.type === "checkbox"
+      ? "true or false"
+      : def.type === "number"
+      ? "a number"
+      : def.type === "url"
+      ? "an http(s) link"
+      : "text";
   /** Tag names, respecting the owning extension. */
   function cleanTags(note: Note | undefined, values: readonly Scalar[]) {
     const parsed = parseTags(values.map(String).join(","));
@@ -191,13 +231,15 @@ export function createToolHandler(deps: ToolDeps) {
   }
   /** An option ID for an ID or name; a new name becomes an option. */
   function choiceId(def: PropertyDefinition, item: Scalar, create = true) {
-    if (typeof item !== "string") throw new Error(`${def.name} takes ${expected(def)}.`);
+    if (typeof item !== "string")
+      throw new Error(`${def.name} takes ${expected(def)}.`);
     const current = propertyOf(def.id);
     const option =
       current.options?.find((o) => o.id === item) ??
       findOptionByName(current, item) ??
       (create ? app.addPropertyOption(def.id, item) : null);
-    if (!option && create) throw new Error(`Could not add “${item}” to ${def.name}.`);
+    if (!option && create)
+      throw new Error(`Could not add “${item}” to ${def.name}.`);
     return option?.id;
   }
   /** Turns an agent's value into the stored form for `def`. */
@@ -210,7 +252,8 @@ export function createToolHandler(deps: ToolDeps) {
     let next: PropertyValue;
     if (def.id === "tags") next = cleanTags(note, asList(value));
     else if (def.type === "select") {
-      if (Array.isArray(value)) throw new Error(`${def.name} takes ${expected(def)}.`);
+      if (Array.isArray(value))
+        throw new Error(`${def.name} takes ${expected(def)}.`);
       next = choiceId(def, value)!;
     } else if (def.type === "multi-select")
       next = [...new Set(asList(value).map((item) => choiceId(def, item)!))];
@@ -250,9 +293,11 @@ export function createToolHandler(deps: ToolDeps) {
               color: category.color,
               icon: category.icon,
               folder: category.folder,
-              notes: all.filter((note) => hasTagOrChild(note, category.tag)).length,
+              notes: all.filter((note) => hasTagOrChild(note, category.tag))
+                .length,
               managedBy: managingGroup(category.tag, managed)?.name,
-              hiddenOnCards: hidden.has(normalizeTag(category.tag)) || undefined,
+              hiddenOnCards:
+                hidden.has(normalizeTag(category.tag)) || undefined,
             }))
         : def.options?.map((option) => ({
             id: option.id,
@@ -278,10 +323,17 @@ export function createToolHandler(deps: ToolDeps) {
   function checkLook(color?: string, icon?: string) {
     if (color !== undefined && !tagColorPattern.test(color))
       throw new Error(
-        `Use a color like sky-500: hues ${tagHues.join(", ")}; shades ${tagShades.join(", ")}.`,
+        `Use a color like sky-500: hues ${tagHues.join(
+          ", ",
+        )}; shades ${tagShades.join(", ")}.`,
       );
-    if (icon !== undefined && !(app.tagIconNames as readonly string[]).includes(icon))
-      throw new Error(`Unknown icon. Use one of: ${app.tagIconNames.join(", ")}.`);
+    if (
+      icon !== undefined &&
+      !(app.tagIconNames as readonly string[]).includes(icon)
+    )
+      throw new Error(
+        `Unknown icon. Use one of: ${app.tagIconNames.join(", ")}.`,
+      );
   }
   function setHiddenOnCards(tag: string, hide: boolean) {
     const key = normalizeTag(tag);
@@ -295,11 +347,19 @@ export function createToolHandler(deps: ToolDeps) {
     let changed = false;
     const next = notes().map((note) => {
       const value = note.properties?.[id];
-      if (value !== optionId && !(Array.isArray(value) && value.includes(optionId)))
+      if (
+        value !== optionId &&
+        !(Array.isArray(value) && value.includes(optionId))
+      )
         return note;
       changed = true;
-      const kept = Array.isArray(value) ? value.filter((item) => item !== optionId) : [];
-      return { ...withProperty(note, id, kept.length ? kept : undefined), updated };
+      const kept = Array.isArray(value)
+        ? value.filter((item) => item !== optionId)
+        : [];
+      return {
+        ...withProperty(note, id, kept.length ? kept : undefined),
+        updated,
+      };
     });
     if (changed) app.commit(next);
     const def = propertyOf(id);
@@ -324,18 +384,19 @@ export function createToolHandler(deps: ToolDeps) {
         id === activityTabId
           ? { id, title: "AI activity" }
           : byId.has(id)
-            ? { id, title: byId.get(id)!.title, kind: byId.get(id)!.kind }
-            : [];
+          ? { id, title: byId.get(id)!.title, kind: byId.get(id)!.kind }
+          : [];
       const active = deps.activeId();
-      const open = active && active !== activityTabId ? byId.get(active) : undefined;
+      const open =
+        active && active !== activityTabId ? byId.get(active) : undefined;
       return {
         view: deps.settingsOpen()
           ? "settings"
           : active === activityTabId
-            ? "activity"
-            : open
-              ? "note"
-              : "all_notes",
+          ? "activity"
+          : open
+          ? "note"
+          : "all_notes",
         openNote: open ? brief(open) : null,
         allNotesFilter: app.filter(),
         noteCount: all.length,
@@ -370,7 +431,9 @@ export function createToolHandler(deps: ToolDeps) {
         },
         validValues: {
           icons: app.tagIconNames,
-          colors: `<hue>-<shade>; hues: ${tagHues.join(", ")}; shades: ${tagShades.join(", ")}`,
+          colors: `<hue>-<shade>; hues: ${tagHues.join(
+            ", ",
+          )}; shades: ${tagShades.join(", ")}`,
           spaceIcons,
         },
       };
@@ -452,8 +515,8 @@ export function createToolHandler(deps: ToolDeps) {
                           (e.customData?.mathOnly === undefined
                             ? undefined
                             : e.customData.mathOnly
-                              ? "math"
-                              : "mixed"),
+                            ? "math"
+                            : "mixed"),
                       }
                     : undefined,
                 x: e.x,
@@ -468,12 +531,12 @@ export function createToolHandler(deps: ToolDeps) {
               ? offset + 16000
               : null
             : item.kind === "interactive"
-              ? (item.interactive?.source.length ?? 0) > offset + 16000
-                ? offset + 16000
-                : null
-              : elements.length > offset + 100
-                ? offset + 100
-                : null,
+            ? (item.interactive?.source.length ?? 0) > offset + 16000
+              ? offset + 16000
+              : null
+            : elements.length > offset + 100
+            ? offset + 100
+            : null,
       };
     },
 
@@ -491,7 +554,11 @@ export function createToolHandler(deps: ToolDeps) {
       else {
         const ids = settingsSections().map((item) => item.id);
         if (section && !ids.includes(section))
-          throw new Error(`No settings section “${section}” (its extension may be off). Sections: ${ids.join(", ")}.`);
+          throw new Error(
+            `No settings section “${section}” (its extension may be off). Sections: ${ids.join(
+              ", ",
+            )}.`,
+          );
         app.openSettings(section);
       }
       return { view };
@@ -530,7 +597,9 @@ export function createToolHandler(deps: ToolDeps) {
       const def = writableProperty(propertyId);
       const stored = storedValue(def, note, value);
       if (!app.setProperty(note.id, def.id, stored))
-        throw new Error(`Could not set ${def.name}. It takes ${expected(def)}.`);
+        throw new Error(
+          `Could not set ${def.name}. It takes ${expected(def)}.`,
+        );
       const saved = notes().find((item) => item.id === note.id) ?? note;
       return {
         property: def.key,
@@ -542,7 +611,8 @@ export function createToolHandler(deps: ToolDeps) {
       const def = writableProperty(propertyId);
       if (def.type !== "multi-select" && def.type !== "array")
         throw new Error(`${def.name} holds one value. Use set_property.`);
-      if (!add.length && !remove.length) throw new Error("Pass values to add or remove.");
+      if (!add.length && !remove.length)
+        throw new Error("Pass values to add or remove.");
       const ids = new Set(
         (noteIds?.length ? noteIds : [undefined]).map((id) => noteOf(id).id),
       );
@@ -559,13 +629,19 @@ export function createToolHandler(deps: ToolDeps) {
       const next = notes().map((item) => {
         if (!ids.has(item.id)) return item;
         const current = asList(readProperty(item, def));
-        const kept = current.filter((value) => !removed.some((r) => same(r, value)));
+        const kept = current.filter(
+          (value) => !removed.some((r) => same(r, value)),
+        );
         const added =
           def.id === "tags"
-            ? cleanTags(item, add).filter((tag) => !kept.some((value) => same(value, tag)))
+            ? cleanTags(item, add).filter(
+                (tag) => !kept.some((value) => same(value, tag)),
+              )
             : def.type === "multi-select"
-              ? add.map((value) => choiceId(def, value)!).filter((id) => !kept.includes(id))
-              : add;
+            ? add
+                .map((value) => choiceId(def, value)!)
+                .filter((id) => !kept.includes(id))
+            : add;
         const values = [...kept, ...added];
         if (JSON.stringify(values) === JSON.stringify(current)) return item;
         const stored = values.length ? values : undefined;
@@ -578,7 +654,15 @@ export function createToolHandler(deps: ToolDeps) {
       return { property: def.key, notes: ids.size, changed };
     },
 
-    manage_property: ({ action, propertyId, name, type, itemType, icon, ...look }) => {
+    manage_property: ({
+      action,
+      propertyId,
+      name,
+      type,
+      itemType,
+      icon,
+      ...look
+    }) => {
       checkLook(undefined, icon);
       const settings = Object.fromEntries(
         Object.entries(look).filter(([, value]) => value !== undefined),
@@ -591,13 +675,18 @@ export function createToolHandler(deps: ToolDeps) {
             `Could not create “${name}”. Names must be unique and can't use : & | ! ( ) " # ,`,
           );
         if (icon || Object.keys(settings).length)
-          app.saveProperty({ ...propertyOf(created.id), ...(icon && { icon: icon as PropertyDefinition["icon"] }), ...settings });
+          app.saveProperty({
+            ...propertyOf(created.id),
+            ...(icon && { icon: icon as PropertyDefinition["icon"] }),
+            ...settings,
+          });
         return { property: describeProperty(propertyOf(created.id), notes()) };
       }
       const def = propertyOf(propertyId);
       if (def.source) throw new Error(`${def.name} is managed automatically.`);
       if (action === "delete") {
-        if (def.builtIn) throw new Error(`${def.name} is built in and can't be deleted.`);
+        if (def.builtIn)
+          throw new Error(`${def.name} is built in and can't be deleted.`);
         app.ask({
           title: `Delete ${def.name}?`,
           label: "",
@@ -612,13 +701,18 @@ export function createToolHandler(deps: ToolDeps) {
         };
       }
       if (def.builtIn && (name || type || itemType))
-        throw new Error(`${def.name} is built in. Only its icon and card settings can change.`);
+        throw new Error(
+          `${def.name} is built in. Only its icon and card settings can change.`,
+        );
       const next: PropertyDefinition = {
         ...def,
         ...(name?.trim() && { name: name.trim() }),
         ...(type && { type }),
         ...(itemType && { itemType }),
-        ...(type && type !== def.type && (type === "select" || type === "multi-select") && !def.options && { options: [] }),
+        ...(type &&
+          type !== def.type &&
+          (type === "select" || type === "multi-select") &&
+          !def.options && { options: [] }),
         ...(icon && { icon: icon as PropertyDefinition["icon"] }),
         ...settings,
       };
@@ -629,7 +723,16 @@ export function createToolHandler(deps: ToolDeps) {
       return { property: describeProperty(propertyOf(def.id), notes()) };
     },
 
-    manage_property_option: ({ propertyId, option, action, newName, color, icon, folder, hiddenOnCards }) => {
+    manage_property_option: ({
+      propertyId,
+      option,
+      action,
+      newName,
+      color,
+      icon,
+      folder,
+      hiddenOnCards,
+    }) => {
       checkLook(color, icon);
       const def = writableProperty(propertyId);
       if (def.id === "tags") {
@@ -637,7 +740,9 @@ export function createToolHandler(deps: ToolDeps) {
         if (action === "delete") {
           if (!category) throw new Error(`No tag named “${option}”.`);
           app.deleteTag(category.tag);
-          return { status: `Asked the user to confirm deleting “${category.tag}” in a dialog.` };
+          return {
+            status: `Asked the user to confirm deleting “${category.tag}” in a dialog.`,
+          };
         }
         const look: TagAppearance = {
           ...(color && { color: color as TagColor }),
@@ -645,9 +750,12 @@ export function createToolHandler(deps: ToolDeps) {
           ...(folder !== undefined && { folder }),
         };
         if (category?.automatic)
-          throw new Error(`“${category.tag}” is automatic and can't be changed.`);
+          throw new Error(
+            `“${category.tag}” is automatic and can't be changed.`,
+          );
         if (category) {
-          if (Object.keys(look).length) app.setTagAppearance(category.tag, look);
+          if (Object.keys(look).length)
+            app.setTagAppearance(category.tag, look);
         } else app.addTag(option, look);
         let tag = category?.tag ?? parseTags(option)[0] ?? option;
         if (hiddenOnCards !== undefined) setHiddenOnCards(tag, hiddenOnCards);
@@ -655,11 +763,14 @@ export function createToolHandler(deps: ToolDeps) {
         return { property: "tags", option: tag, added: !category };
       }
       if (!isChoice(def))
-        throw new Error(`${def.name} has no options. Only Tags, select and multi-select do.`);
+        throw new Error(
+          `${def.name} has no options. Only Tags, select and multi-select do.`,
+        );
       if (folder !== undefined || hiddenOnCards !== undefined)
         throw new Error("folder and hiddenOnCards apply only to tags.");
       const found =
-        def.options?.find((item) => item.id === option) ?? findOptionByName(def, option);
+        def.options?.find((item) => item.id === option) ??
+        findOptionByName(def, option);
       if (action === "delete") {
         if (!found) throw new Error(`${def.name} has no option “${option}”.`);
         app.ask({
@@ -671,7 +782,9 @@ export function createToolHandler(deps: ToolDeps) {
           destructive: true,
           confirm: () => deleteOption(def.id, found.id),
         });
-        return { status: `Asked the user to confirm deleting “${found.name}” in a dialog.` };
+        return {
+          status: `Asked the user to confirm deleting “${found.name}” in a dialog.`,
+        };
       }
       const target = found ?? app.addPropertyOption(def.id, option);
       if (!target) throw new Error(`Could not add “${option}” to ${def.name}.`);
@@ -688,10 +801,18 @@ export function createToolHandler(deps: ToolDeps) {
             : item,
         );
         if (!app.saveProperty({ ...current, options }))
-          throw new Error(`Could not update “${target.name}”. Option names must be unique.`);
+          throw new Error(
+            `Could not update “${target.name}”. Option names must be unique.`,
+          );
       }
-      const saved = propertyOf(def.id).options?.find((item) => item.id === target.id) ?? target;
-      return { property: def.key, option: { id: saved.id, name: saved.name }, added: !found };
+      const saved =
+        propertyOf(def.id).options?.find((item) => item.id === target.id) ??
+        target;
+      return {
+        property: def.key,
+        option: { id: saved.id, name: saved.name },
+        added: !found,
+      };
     },
 
     delete_note: ({ noteId }) => {
@@ -704,16 +825,23 @@ export function createToolHandler(deps: ToolDeps) {
 
     append_markdown: ({ noteId, text }) => {
       const note = markdownNote(noteId);
-      setMarkdown(note.id, (value) => [value, text].filter(Boolean).join("\n\n"));
+      setMarkdown(note.id, (value) =>
+        [value, text].filter(Boolean).join("\n\n"),
+      );
       return { changed: true };
     },
 
     edit_markdown: ({ noteId, find, replace, all }) => {
       const note = markdownNote(noteId);
       const count = note.markdown.split(find).length - 1;
-      if (!count) throw new Error("That text is not in the note. Read it again and copy the passage exactly.");
+      if (!count)
+        throw new Error(
+          "That text is not in the note. Read it again and copy the passage exactly.",
+        );
       if (count > 1 && !all)
-        throw new Error(`That text occurs ${count} times. Include more context, or set all to true.`);
+        throw new Error(
+          `That text occurs ${count} times. Include more context, or set all to true.`,
+        );
       setMarkdown(note.id, (value) => value.split(find).join(replace));
       return { replaced: all ? count : 1 };
     },
@@ -751,7 +879,8 @@ export function createToolHandler(deps: ToolDeps) {
     create_mermaid_diagram: async ({ noteId, mermaid, x, y }) =>
       canvasTools.mermaid(await canvas(noteId), mermaid, { x, y }),
 
-    create_table: async (args) => canvasTools.table(await canvas(args.noteId), args),
+    create_table: async (args) =>
+      canvasTools.table(await canvas(args.noteId), args),
 
     create_chart: async (args) => {
       for (const entry of args.series)
@@ -823,12 +952,18 @@ export function createToolHandler(deps: ToolDeps) {
     focus_canvas: async ({ noteId, ids }) => {
       const instance = await canvas(noteId);
       if (!ids?.length) {
-        instance.scrollToContent(undefined, { fitToViewport: true, animate: true });
+        instance.scrollToContent(undefined, {
+          fitToViewport: true,
+          animate: true,
+        });
         return { focused: "all content" };
       }
       const wanted = new Set(ids);
-      const targets = instance.getSceneElements().filter((element) => wanted.has(element.id));
-      if (!targets.length) throw new Error("None of those elements are on the canvas.");
+      const targets = instance
+        .getSceneElements()
+        .filter((element) => wanted.has(element.id));
+      if (!targets.length)
+        throw new Error("None of those elements are on the canvas.");
       instance.scrollToContent(targets, { fitToViewport: true, animate: true });
       instance.updateScene({
         appState: {
@@ -897,10 +1032,11 @@ export function createToolHandler(deps: ToolDeps) {
       const note = noteOf(noteId);
       const target = spaceOf(spaceId);
       const state = deps.spaces();
-      const holds = (space: (typeof state.spaces)[number]) =>
+      const holds = (space: typeof state.spaces[number]) =>
         space.pinned.includes(note.id) || spaceTabIds(space).includes(note.id);
       const from =
-        [activeSpaceOf(state), ...state.spaces].find(holds) ?? activeSpaceOf(state);
+        [activeSpaceOf(state), ...state.spaces].find(holds) ??
+        activeSpaceOf(state);
       if (from.id !== target.id)
         app.moveTabBetweenSpaces(note.id, from.id, target.id);
       if (follow) app.switchSpace(target.id);
@@ -911,19 +1047,28 @@ export function createToolHandler(deps: ToolDeps) {
       const queries = activeSpaceOf(deps.spaces()).queries;
       const existing = queries.find((item) => item.expression === expression);
       if (action === "add") {
-        if (existing) throw new Error("A folder with that expression already exists.");
+        if (existing)
+          throw new Error("A folder with that expression already exists.");
         app.setSavedQueries((items) => [
           ...items,
-          { expression, name: name?.trim() || expression, ...(tree && { tree }) },
+          {
+            expression,
+            name: name?.trim() || expression,
+            ...(tree && { tree }),
+          },
         ]);
         return { added: name?.trim() || expression };
       }
       if (!existing)
         throw new Error(
-          `No folder has that expression. Folders: ${queries.map((item) => item.expression).join(", ") || "none"}.`,
+          `No folder has that expression. Folders: ${
+            queries.map((item) => item.expression).join(", ") || "none"
+          }.`,
         );
       if (action === "remove")
-        app.setSavedQueries((items) => items.filter((item) => item !== existing));
+        app.setSavedQueries((items) =>
+          items.filter((item) => item !== existing),
+        );
       else
         app.setSavedQueries((items) =>
           items.map((item) =>
@@ -945,7 +1090,8 @@ export function createToolHandler(deps: ToolDeps) {
       const flipped = app.canvasAppearance() !== appearance;
       if (args.appearance) app.setAppearance(args.appearance);
       if (args.canvasTheme) {
-        const wantFlipped = args.canvasTheme !== (args.appearance ?? appearance);
+        const wantFlipped =
+          args.canvasTheme !== (args.appearance ?? appearance);
         if (wantFlipped !== flipped) app.toggleCanvasTheme();
       }
       if (args.sidebarMode) app.setSidebarMode(args.sidebarMode);
@@ -955,25 +1101,36 @@ export function createToolHandler(deps: ToolDeps) {
       if (args.tabLayout) app.setTabLayout(args.tabLayout);
       if (args.autoIndex !== undefined) app.setAutoIndex(args.autoIndex);
       if (args.autoTag !== undefined) app.setAutoTag(args.autoTag);
-      if (args.markdownPreview !== undefined) app.setMarkdownPreview(args.markdownPreview);
+      if (args.markdownPreview !== undefined)
+        app.setMarkdownPreview(args.markdownPreview);
       return { changed: Object.keys(args) };
     },
 
     export_note: async ({ noteId, format }) => {
       const note = noteOf(noteId);
       if (format !== "file" && note.kind !== "canvas")
-        throw new Error("Only canvases export as SVG, PDF, or to an export target.");
+        throw new Error(
+          "Only canvases export as SVG, PDF, or to an export target.",
+        );
       if (note.kind === "canvas") await deps.waitForCanvas(note.id);
       else if (deps.activeId() !== note.id) app.open(note.id, undefined, true);
       const target = exportTargets().find((item) => item.id === format);
       if (target) {
         target.run();
-        return { status: `Opened the ${target.label} export dialog for the user.` };
+        return {
+          status: `Opened the ${target.label} export dialog for the user.`,
+        };
       }
       if (format !== "svg" && format !== "file") {
-        const formats = ["file", "svg", ...exportTargets().map((item) => item.id)];
+        const formats = [
+          "file",
+          "svg",
+          ...exportTargets().map((item) => item.id),
+        ];
         throw new Error(
-          `Export to ${format} isn't available (its extension may be turned off). Formats: ${formats.join(", ")}.`,
+          `Export to ${format} isn't available (its extension may be turned off). Formats: ${formats.join(
+            ", ",
+          )}.`,
         );
       }
       await app.exportNote(format === "svg");
@@ -989,7 +1146,8 @@ export function createToolHandler(deps: ToolDeps) {
 
     sync_git: () => {
       const git = syncProviders().find((provider) => provider.id === "git");
-      if (!git) throw new Error("Git sync is turned off in Settings › Extensions.");
+      if (!git)
+        throw new Error("Git sync is turned off in Settings › Extensions.");
       deps.afterTurn(() => void git.sync());
       return { status: "Git sync will start when this reply finishes." };
     },
@@ -1008,15 +1166,20 @@ export function createToolHandler(deps: ToolDeps) {
         list.find((item) => item.label.toLowerCase() === wanted.toLowerCase());
       const command = find(commands, label);
       if (!command)
-        throw new Error("No command has that label right now. Call list_commands.");
+        throw new Error(
+          "No command has that label right now. Call list_commands.",
+        );
       if (command.id === "git-sync") return handlers.sync_git({});
       if (command.options) {
         if (!option)
           throw new Error(
-            `Choose an option: ${command.options.map((item) => item.label).join("; ")}.`,
+            `Choose an option: ${command.options
+              .map((item) => item.label)
+              .join("; ")}.`,
           );
         const choice = find(command.options, option);
-        if (!choice) throw new Error("That option is not available for this command.");
+        if (!choice)
+          throw new Error("That option is not available for this command.");
         choice.run();
         return { ran: `${command.label} › ${choice.label}` };
       }
@@ -1024,7 +1187,7 @@ export function createToolHandler(deps: ToolDeps) {
       return { ran: command.label };
     },
 
-    interactive_docs: ({ topic }) => itonox.interactive.docs(topic),
+    interactive_docs: ({ topic, query }) => itonox.interactive.docs(topic, query),
 
     create_interactive_note: async ({
       title,

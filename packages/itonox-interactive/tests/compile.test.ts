@@ -32,7 +32,9 @@ describe("compileInteractive", () => {
       `export default function View() { const [n] = createSignal(1); return n(); }`,
     );
     if (!("code" in result)) throw new Error(result.error);
-    expect(result.code).toContain("export default function __itonoxNode(__g, __web, __guard)");
+    expect(result.code).toContain(
+      "export default function __itonoxNode(__g, __web, __guard)",
+    );
     expect(result.code).toMatch(/const \{\s*createSignal\s*\} = __g/);
     expect(result.code).not.toContain("Icons");
     const { component } = await instantiate(result.code, {
@@ -118,7 +120,7 @@ describe("compileInteractive", () => {
     expect(result.css).toContain("calc(100% - 2px)");
   });
 
-  it("fixes Solid's boolean draggable shorthand to draggable=\"true\"", async () => {
+  it('fixes Solid\'s boolean draggable shorthand to draggable="true"', async () => {
     const result = await compile(
       `export default () => <><div draggable /><div draggable={true} /><div draggable="true" /></>;`,
     );
@@ -133,5 +135,79 @@ describe("classCandidates", () => {
     expect(classCandidates(`class={cn("p-2", on && "bg-field")}`)).toEqual(
       expect.arrayContaining(["p-2", "bg-field"]),
     );
+  });
+});
+
+describe("compileInteractive in block mode", () => {
+  const block = (source: string) =>
+    compileInteractive({ source, globals, theme, mode: "block" });
+
+  it("returns a bare expression from a generated component", async () => {
+    const result = await block("1 + 2");
+    if (!("code" in result)) throw new Error(result.error);
+    const { component } = await instantiate(result.code, {});
+    expect((component as () => number)()).toBe(3);
+  });
+
+  it("runs statements and returns the last expression", async () => {
+    const result = await block(
+      "const [n] = createSignal(4);\nfunction twice(x) { return x * 2; }\ntwice(n())",
+    );
+    if (!("code" in result)) throw new Error(result.error);
+    const { component } = await instantiate(result.code, {
+      createSignal: (value: number) => [() => value],
+    });
+    expect((component as () => number)()).toBe(8);
+  });
+
+  it("accepts a top-level return", async () => {
+    const result = await block(
+      "const n = 2;\nif (n > 5) return 0;\nreturn n * 3;",
+    );
+    if (!("code" in result)) throw new Error(result.error);
+    expect(
+      ((await instantiate(result.code, {})).component as () => number)(),
+    ).toBe(6);
+    const module = await block("return 1;\nexport default () => 5;");
+    expect("error" in module).toBe(true);
+  });
+
+  it("renders nothing when the block ends in a statement, and keeps default exports", async () => {
+    const empty = await block("const x = 1;");
+    if (!("code" in empty)) throw new Error(empty.error);
+    expect(
+      ((await instantiate(empty.code, {})).component as () => unknown)(),
+    ).toBeNull();
+    const module = await block("export default () => 5;");
+    if (!("code" in module)) throw new Error(module.error);
+    expect(
+      ((await instantiate(module.code, {})).component as () => number)(),
+    ).toBe(5);
+  });
+
+  it("compiles JSX with component globals", async () => {
+    const result = await compileInteractive({
+      source: "<ProgressBar value={3} />",
+      globals: [...globals, "ProgressBar"],
+      theme,
+      mode: "block",
+    });
+    if (!("code" in result)) throw new Error(result.error);
+    expect(result.code).toMatch(/ProgressBar\s*\} = __g/);
+  });
+
+  it("reports errors at the block's own line", async () => {
+    const result = await block("const a = 1;\n\nconst b = ;\n<div />");
+    expect("error" in result && result.line).toBe(3);
+    const imported = await block('import x from "y";\n<div />');
+    expect("error" in imported && imported.error).toMatch(/can't import/);
+  });
+
+  it("caches modules and blocks apart", async () => {
+    const source = "export default () => 1;";
+    const module = await compile(source);
+    const asBlock = await block(source);
+    expect(module).toEqual(asBlock);
+    expect(module).not.toBe(asBlock);
   });
 });

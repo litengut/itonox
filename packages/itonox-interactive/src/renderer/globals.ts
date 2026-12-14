@@ -3,7 +3,7 @@
  * time an interactive note opens (see runtime.ts). Everything here is the
  * app's own module instance: one Solid runtime, one ui-sdk, one theme.
  *
- * Documented for Claude in packages/itonox-interactive/src/reference.ts; keep the two in sync.
+ * Documented for Claude in docs/interactive-sdk.md; keep the two in sync.
  */
 import * as Web from "@solidjs/web";
 import * as Solid from "solid-js";
@@ -50,20 +50,26 @@ import {
 import * as styles from "@itonox/ui/styles";
 
 /** Solid's public API, without its internal `$`-prefixed and DEV exports. */
-type PreviewComponents = { NotePreview: Component<any>; NotePreviewCard: Component<any> };
+type PreviewComponents = {
+  NotePreview: Component<any>;
+  NotePreviewCard: Component<any>;
+};
 let previews: PreviewComponents | undefined;
 /** The shell provides its note previews (they depend on canvas code that depends on this package). */
 export function provideNotePreview(components: PreviewComponents) {
   previews = components;
 }
 const NotePreview: Component<any> = (props) => previews!.NotePreview(props);
-const NotePreviewCard: Component<any> = (props) => previews!.NotePreviewCard(props);
+const NotePreviewCard: Component<any> = (props) =>
+  previews!.NotePreviewCard(props);
 
 const solid = Object.fromEntries(
-  Object.entries(Solid).filter(([name]) => /^[A-Za-z]/.test(name) && name !== "DEV"),
+  Object.entries(Solid).filter(
+    ([name]) => /^[A-Za-z]/.test(name) && name !== "DEV",
+  ),
 );
 
-/** The app's styled components (see packages/itonox-interactive/src/reference.ts). */
+/** The app's styled components (see docs/interactive-sdk.md). */
 const Kit = Object.freeze({
   Button,
   buttonClass,
@@ -123,6 +129,8 @@ export const shared: Record<string, unknown> = Object.freeze({
 /** Globals each note gets its own copy of (see runtime.ts). */
 export const perNote = [
   "itonox",
+  "properties",
+  "setProperty",
   "console",
   "setTimeout",
   "clearTimeout",

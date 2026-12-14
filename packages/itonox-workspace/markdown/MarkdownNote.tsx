@@ -1,0 +1,369 @@
+/** @jsxImportSource @solidjs/web */
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from "@ui-sdk/solid/segmented-control";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+  onSettled,
+  Show,
+} from "solid-js";
+import { ChevronDown } from "lucide";
+import { useApp } from "@itonox/core/context";
+import {
+  blockScope,
+  inlineComponent,
+  findSolidFences,
+  newBlockId,
+  parseFenceInfo,
+} from "@itonox/interactive/blocks/fence";
+import {
+  createNotePropertySource,
+  formatPropertyValue,
+} from "@itonox/interactive/properties";
+import {
+  approveLocalEdit,
+  rememberUntrustedBlocks,
+} from "@itonox/interactive/blocks/approvals";
+import { isTrusted, trustSource } from "@itonox/interactive/renderer/trust";
+import { NoteProperties } from "@itonox/tags/properties/NoteProperties";
+import { NoteTags } from "@itonox/tags/ui/NoteTags";
+import { Icon } from "@itonox/ui/Icon";
+import { Popover, PopoverContent, PopoverTrigger } from "@itonox/ui/Popover";
+import { BlockManager, type BlockActions } from "./blockManager";
+import { mountBlock } from "./BlockView";
+import {
+  blockByKey,
+  openBlock,
+  fencesField,
+  runBlockAtCursor,
+  setBlockErrors,
+  solidBlocks,
+  solidCompletions,
+  solidSlashCommands,
+} from "./blocks";
+import { FormatBar } from "./FormatBar";
+import { createEditor, withMarkdown, type ToolbarState } from "./editor";
+import { propertyCompletions, propertyValues } from "./properties";
+import { renderPreview, resolveNote } from "./syntax";
+import "./editor.css";
+
+const layerClass = "pointer-events-none absolute left-0 top-0 z-[3] h-0 w-0";
+
+export function MarkdownNote(props: { id: string; active: boolean }) {
+  const app = useApp();
+  const note = () => app.notesById().get(props.id);
+  const title = () => note()?.title || "Untitled";
+  const [source, setSource] = createSignal(false);
+  const [tools, setTools] = createSignal<ToolbarState>();
+  const previewing = () => app.markdownPreview() && props.active;
+  let host!: HTMLDivElement;
+  let previewRoot!: HTMLElement;
+  let previewLayer!: HTMLDivElement;
+  let editor: ReturnType<typeof createEditor> | undefined;
+  const openNote = (title: string) => {
+    const target = resolveNote(app.latestNotes(), title);
+    if (target) app.open(target.id);
+    else app.setMessage(`No note named “${title}” was found.`);
+  };
+
+  const properties = createNotePropertySource(
+    note,
+    (edit) =>
+      app.update(props.id, (item) => ({ ...edit(item), updated: Date.now() })),
+    app.createProperty,
+  );
+  onCleanup(properties.dispose);
+
+  // The block toolbar edits the text through the editor, which exists (hidden)
+  // in Preview too.
+  const fenceOf = (key: string) =>
+    editor ? blockByKey(editor.view.state, key) : undefined;
+  const actions: BlockActions = {
+    edit(key, line) {
+      const fence = fenceOf(key);
+      if (!editor || !fence) return;
+      if (app.markdownPreview()) app.setMarkdownPreview(false);
+      const { doc } = editor.view.state;
+      const target =
+        !fence.inline && line !== undefined && fence.line + line <= doc.lines
+          ? doc.line(fence.line + line).from
+          : fence.codeFrom;
+      editor.view.focus();
+      editor.view.dispatch({
+        selection: { anchor: Math.min(target, doc.length) },
+        effects: openBlock.of(key),
+        scrollIntoView: true,
+      });
+    },
+    copy(key) {
+      const fence = fenceOf(key);
+      if (fence && editor)
+        void navigator.clipboard.writeText(
+          editor.view.state.sliceDoc(fence.from, fence.to),
+        );
+    },
+    duplicate(key) {
+      const fence = fenceOf(key);
+      if (!fence || !editor) return;
+      const { state } = editor.view;
+      const keys = state.field(fencesField).map((item) => item.key);
+      const info = parseFenceInfo(fence.info);
+      const text = fence.inline
+        ? inlineComponent(fence.source, newBlockId(keys))
+        : state.sliceDoc(fence.from, fence.to).replace(
+            /^([ ]{0,3}(?:`{3,}|~{3,}))[^\n]*/,
+            (_, marker: string) =>
+              `${marker}solid id="${newBlockId(keys)}"` +
+              Object.entries(info.attrs)
+                .filter(([name]) => name !== "id")
+                .map(([name, value]) => ` ${name}="${value}"`)
+                .join(""),
+          );
+      // A copy of approved code may run; a copy of unapproved code waits too.
+      const copy = findSolidFences(text)[0];
+      if (copy && isTrusted(blockScope(props.id, fence.key), fence.source))
+        trustSource(blockScope(props.id, copy.key), copy.source);
+      editor.view.dispatch({
+        changes: {
+          from: fence.to,
+          insert: fence.inline ? text : "\n\n" + text,
+        },
+        userEvent: "input.solid",
+      });
+    },
+    remove(key) {
+      const fence = fenceOf(key);
+      if (!fence || !editor) return;
+      const { doc } = editor.view.state;
+      editor.view.dispatch({
+        changes: {
+          from: fence.from,
+          to: fence.inline ? fence.to : Math.min(doc.length, fence.to + 1),
+        },
+        userEvent: "delete.solid",
+      });
+    },
+  };
+
+  let previewFrame = 0;
+  const layoutPreview = () => {
+    cancelAnimationFrame(previewFrame);
+    previewFrame = requestAnimationFrame(() => {
+      if (previewing()) manager.layout(previewRoot, previewLayer);
+    });
+  };
+  const editorLayer = document.createElement("div");
+  editorLayer.className = layerClass;
+  const manager = new BlockManager({
+    app,
+    noteId: props.id,
+    properties,
+    actions,
+    onHeight: () => {
+      const view = editor?.view;
+      view?.requestMeasure({
+        key: editorLayer,
+        read: () => null,
+        write: () => {
+          if (!previewing() && !source())
+            manager.layout(view.contentDOM, editorLayer);
+        },
+      });
+      layoutPreview();
+    },
+    onErrors: (errors) =>
+      queueMicrotask(() =>
+        editor?.view.dispatch({ effects: setBlockErrors.of(errors) }),
+      ),
+    // CodeMirror can create a block while it updates inside a Solid effect,
+    // where Solid refuses to start a new root (and, under an owner, to write
+    // signals). Mount on the next microtask instead, outside any effect.
+    mount: (host, blockProps) => {
+      let dispose: (() => void) | undefined;
+      let cancelled = false;
+      queueMicrotask(() => {
+        if (!cancelled) dispose = mountBlock(host, blockProps);
+      });
+      return () => {
+        cancelled = true;
+        dispose?.();
+      };
+    },
+  });
+  onCleanup(() => {
+    cancelAnimationFrame(previewFrame);
+    manager.dispose();
+  });
+  const blocks = solidBlocks(manager, editorLayer, () => !previewing());
+
+  // The text as last seen: code the user writes in a local edit is approved to run.
+  let known = note()?.markdown ?? "";
+  createEffect(
+    () => ({ text: note()?.markdown ?? "", source: source() }),
+    ({ text, source }) => {
+      if (!editor) {
+        editor = createEditor(host, {
+          text,
+          source,
+          notes: app.latestNotes,
+          openNote,
+          toolbar: setTools,
+          extensions: blocks.base,
+          live: [blocks.live, propertyValues(properties)],
+          sourceMode: blocks.source,
+          keys: [{ key: "Mod-Enter", run: runBlockAtCursor(manager) }],
+          completions: [
+            solidCompletions(properties),
+            propertyCompletions(properties),
+          ],
+          slash: solidSlashCommands,
+          save: (markdown) => {
+            approveLocalEdit(props.id, known, markdown);
+            known = markdown;
+            app.update(props.id, (latest) => withMarkdown(latest, markdown));
+          },
+        });
+      } else {
+        editor.setText(text);
+        editor.setSource(source);
+      }
+      known = text;
+      rememberUntrustedBlocks(props.id, text);
+    },
+  );
+  let reading = false;
+  createEffect(
+    () => ({ active: props.active, preview: app.markdownPreview() }),
+    ({ active, preview }) => {
+      if (active && !preview) {
+        // Lay the blocks out over the editor again.
+        editor?.view.dispatch({});
+        editor?.view.requestMeasure();
+        if (reading) editor?.view.focus();
+      }
+      reading = active && preview;
+    },
+  );
+  onCleanup(() => editor?.view.destroy());
+
+  const previewHtml = createMemo(() =>
+    previewing() ? renderPreview(note()?.markdown ?? "") : "",
+  );
+  // Property values in the preview, and the blocks over their slots.
+  createEffect(
+    () =>
+      previewing()
+        ? { html: previewHtml(), values: properties.values() }
+        : null,
+    (preview) => {
+      if (!preview) return manager.hide(previewLayer);
+      const { values } = preview;
+      for (const span of previewRoot.querySelectorAll<HTMLElement>(
+        "[data-prop]",
+      )) {
+        const def = properties.resolve(span.dataset.prop!);
+        span.textContent = def
+          ? formatPropertyValue(values[def.name], def) || "—"
+          : `{{${span.dataset.prop}}}`;
+        span.classList.toggle("text-danger", !def);
+      }
+      layoutPreview();
+    },
+  );
+  onSettled(() => {
+    const observer = new ResizeObserver(layoutPreview);
+    observer.observe(previewRoot);
+    return () => observer.disconnect();
+  });
+
+  return (
+    <>
+      <div class="markdown-toolbar md-topbar">
+        <Popover>
+          <PopoverTrigger
+            render={(part) => (
+              <button
+                {...part}
+                type="button"
+                class="md-title"
+                title={title() + " · Edit tags"}
+                aria-label={`Edit tags for ${title()}`}
+              >
+                <span class="markdown-toolbar-title">{title()}</span>
+                <Icon icon={ChevronDown} size={13} />
+              </button>
+            )}
+          />
+          <PopoverContent align="start" sideOffset={7} class="md-tags">
+            <Show when={note()}>
+              {(current) => (
+                <NoteTags note={current()} class="note-toolbar-tags" />
+              )}
+            </Show>
+          </PopoverContent>
+        </Popover>
+        <Show when={!app.markdownPreview()}>
+          <FormatBar
+            state={tools()}
+            run={(command) => {
+              if (!editor) return;
+              editor.view.focus();
+              command(editor.view);
+            }}
+          />
+        </Show>
+        <SegmentedControl
+          class="markdown-mode"
+          aria-label="Markdown mode"
+          value={
+            app.markdownPreview() ? "preview" : source() ? "source" : "live"
+          }
+          onValueChange={(value: string | null) => {
+            if (!value) return;
+            if (value !== "preview") setSource(value === "source");
+            app.setMarkdownPreview(value === "preview");
+          }}
+        >
+          <SegmentedControlIndicator />
+          <SegmentedControlItem value="live">Live</SegmentedControlItem>
+          <SegmentedControlItem value="source">Source</SegmentedControlItem>
+          <SegmentedControlItem value="preview">Preview</SegmentedControlItem>
+        </SegmentedControl>
+      </div>
+      <Show when={note()}>
+        {(current) => <NoteProperties note={current()} />}
+      </Show>
+      <div
+        class="md-writing"
+        hidden={app.markdownPreview()}
+        inert={app.syncing()}
+        data-source={source() ? "" : undefined}
+      >
+        <div class="md-editor" ref={host} />
+      </div>
+      <div
+        class="markdown-scroll rail-scroll relative"
+        hidden={!previewing()}
+        onScroll={layoutPreview}
+      >
+        <article
+          ref={previewRoot}
+          class="markdown-article markdown-content"
+          onClick={(event) => {
+            const note = (event.target as Element).closest<HTMLElement>(
+              "button[data-note]",
+            )?.dataset.note;
+            if (note) openNote(note);
+          }}
+          innerHTML={previewHtml()}
+        />
+        <div ref={previewLayer} class={layerClass} />
+      </div>
+    </>
+  );
+}

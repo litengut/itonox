@@ -33,13 +33,18 @@ const bridge: ItonoxBridge = {
   chooseLibraryFolder: () => ipcRenderer.invoke("library:choose"),
   revealLibraryFolder: () => ipcRenderer.invoke("library:reveal"),
   publishDrawing: (path, png) => ipcRenderer.invoke("onenote:publish", path, png),
+  components: {
+    load: () => ipcRenderer.invoke("components:load"),
+    save: (component) => ipcRenderer.invoke("components:save", component),
+    remove: (name) => ipcRenderer.invoke("components:remove", name),
+  },
   interactive: {
     compile: (request) => ipcRenderer.invoke("interactive:compile", request),
     writeAsset: (noteId, name, data) =>
       ipcRenderer.invoke("interactive:write-asset", noteId, name, data),
     removeAsset: (noteId, name) =>
       ipcRenderer.invoke("interactive:remove-asset", noteId, name),
-    docs: (topic) => ipcRenderer.invoke("interactive:docs", topic),
+    docs: (topic, query) => ipcRenderer.invoke("interactive:docs", topic, query),
     capture: (rect) => ipcRenderer.invoke("interactive:capture", rect),
   },
   oneNote: {
@@ -72,7 +77,8 @@ const bridge: ItonoxBridge = {
   onAgentEvent: (listener) => subscribe("agent:event", listener),
   onTool: (listener) => subscribe("agent:tool", listener),
   reply: (reply) => ipcRenderer.send("agent:reply", reply),
-  setWindowButtonsVisible: (visible) => ipcRenderer.send("window:buttons", visible),
+  setWindowButtonsVisible: (visible) =>
+    ipcRenderer.send("window:buttons", visible),
   log: (entry) => ipcRenderer.send("log:write", entry),
   revealLogs: () => ipcRenderer.invoke("logs:reveal"),
 };

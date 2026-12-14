@@ -48,6 +48,19 @@ const derived = new Map<string, DerivedEntry>();
 let stored = builtIns;
 let current = builtIns;
 const currentById = new Map(builtIns.map((def) => [def.id, def]));
+let currentByName = indexNames(builtIns);
+
+// Stable keys take priority over display names.
+function indexNames(definitions: PropertyDefinition[]) {
+  const names = new Map(definitions.map((def) => [propertyKey(def.name), def]));
+  for (const def of definitions) names.set(propertyKey(def.key), def);
+  return names;
+}
+
+export function resolveProperty(ref: string) {
+  catalog();
+  return currentById.get(ref.trim()) ?? currentByName.get(propertyKey(ref));
+}
 
 // Registries: the store and extensions register derived properties while
 // running inside a component (e.g. createAppStore in <App>), hence ownedWrite.
@@ -114,6 +127,7 @@ function refreshCatalog() {
   );
   if (next.length === current.length && next.every((def, i) => def === current[i])) return;
   current = next;
+  currentByName = indexNames(next);
   currentById.clear();
   for (const [id, def] of nextById) currentById.set(id, def);
   for (const id of changed) signals.get(id)?.[1](() => currentById.get(id));
@@ -322,6 +336,26 @@ function validScalar(type: ScalarType, value: Scalar) {
     }
   }
   return type === "text";
+}
+
+/** Infer only types that can store the entire first write without conversion. */
+export function inferPropertyType(
+  value: unknown,
+): { type: ScalarType | "array"; itemType?: ScalarType } | undefined {
+  const items = Array.isArray(value) ? value : [value];
+  let type: ScalarType;
+  if (items.every((item) => typeof item === "string")) {
+    if (items.length && items.every((item) => validScalar("date", item))) type = "date";
+    else if (
+      items.length &&
+      items.every((item) => /^https?:\/\//i.test(item) && validScalar("url", item))
+    )
+      type = "url";
+    else type = "text";
+  } else if (items.every((item) => validScalar("number", item))) type = "number";
+  else if (items.every((item) => validScalar("checkbox", item))) type = "checkbox";
+  else return undefined;
+  return Array.isArray(value) ? { type: "array", itemType: type } : { type };
 }
 
 /** Whether a value may be written to a property: never to read-only ones. */

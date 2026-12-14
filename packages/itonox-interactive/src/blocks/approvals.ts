@@ -1,0 +1,66 @@
+import type { Note } from "@itonox/notes";
+import { isTrusted, trustSource } from "../renderer/trust";
+import { blockScope, blocksToApprove, findSolidFences } from "./fence";
+
+/**
+ * Code approved to run in `from` stays approved in `to`, a copy of it (a
+ * note created from a template). Code that wasn't approved stays unapproved.
+ */
+export function copyApprovals(from: Note, to: Note) {
+  if (
+    from.interactive &&
+    to.interactive &&
+    isTrusted(
+      from.id,
+      from.interactive.source,
+      from.interactive.meta.permissions,
+    )
+  )
+    trustSource(to.id, to.interactive.source, to.interactive.meta.permissions);
+  for (const fence of findSolidFences(to.markdown))
+    if (isTrusted(blockScope(from.id, fence.key), fence.source))
+      trustSource(blockScope(to.id, fence.key), fence.source);
+}
+
+/**
+ * Block code this session saw without an approval (synced, written by the
+ * assistant, or typed into such code). A local edit never approves it, so
+ * undoing a deletion or pasting a cut block can't make it run.
+ */
+const untrustedSeen = new Set<string>();
+
+/** Remembers every unapproved block of a note's Markdown. */
+export function rememberUntrustedBlocks(noteId: string, markdown: string) {
+  for (const fence of findSolidFences(markdown))
+    if (
+      fence.source.trim() &&
+      !isTrusted(blockScope(noteId, fence.key), fence.source)
+    )
+      untrustedSeen.add(fence.source);
+}
+
+/** The user approved this code after reviewing it. */
+export function approveBlock(noteId: string, key: string, source: string) {
+  untrustedSeen.delete(source);
+  trustSource(blockScope(noteId, key), source);
+}
+
+/**
+ * Approves the blocks the user wrote in a local edit from `before` to
+ * `after` (see blocksToApprove), then remembers the ones left unapproved.
+ */
+export function approveLocalEdit(
+  noteId: string,
+  before: string,
+  after: string,
+) {
+  for (const fence of blocksToApprove(before, after, {
+    trusted: (fence) => isTrusted(blockScope(noteId, fence.key), fence.source),
+    seenUntrusted: (source) => {
+      for (const seen of untrustedSeen) if (source.includes(seen)) return true;
+      return false;
+    },
+  }))
+    trustSource(blockScope(noteId, fence.key), fence.source);
+  rememberUntrustedBlocks(noteId, after);
+}

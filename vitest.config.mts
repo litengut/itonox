@@ -5,6 +5,11 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   resolve: {
     alias: [
+      // Vite's equivalent of the desktop bundler's Markdown text imports.
+      {
+        find: /^\.\.\/\.\.\/\.\.\/docs\/([\w-]+\.md)$/,
+        replacement: path.resolve(__dirname, "docs/$1") + "?raw",
+      },
       {
         find: /^@itonox\/ext-git$/,
         replacement: path.resolve(__dirname, "./extensions/git/src/index.ts"),

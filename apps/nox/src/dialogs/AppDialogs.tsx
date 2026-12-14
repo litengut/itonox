@@ -25,15 +25,19 @@ import {
 import { dialogs } from "@itonox/core/extensions";
 import { TagCustomizeDialog } from "@itonox/tags/ui/TagCustomizeDialog";
 import { ThemeEditorDialog } from "@itonox/sidebar/ui/ThemeEditorDialog";
+import { ComponentLibraryDialog } from "@itonox/workspace/ComponentLibrary";
 
 /** Every app-level dialog: form prompts, PDF, tag customize, and the extensions' dialogs. */
 export function AppDialogs() {
   return (
     <>
       <FormDialog />
-      <For each={dialogs()}>{(entry) => <Dynamic component={entry.component} />}</For>
+      <For each={dialogs()}>
+        {(entry) => <Dynamic component={entry.component} />}
+      </For>
       <TagCustomizeDialog />
       <ThemeEditorDialog />
+      <ComponentLibraryDialog />
     </>
   );
 }
@@ -89,7 +93,9 @@ function FormDialog() {
     >
       <Show when={app.form()} keyed>
         {(form) => (
-          <DialogContent initialFocus={form.label ? "#itonox-form-field" : "auto"}>
+          <DialogContent
+            initialFocus={form.label ? "#itonox-form-field" : "auto"}
+          >
             <DialogHeader>
               <DialogTitle>{form.title}</DialogTitle>
               <Show when={form.detail}>
@@ -117,7 +123,9 @@ function FormDialog() {
                 </div>
               </Show>
               <DialogFooter>
-                <DialogClose class={buttonClass("secondary")}>Cancel</DialogClose>
+                <DialogClose class={buttonClass("secondary")}>
+                  Cancel
+                </DialogClose>
                 <Button
                   type="submit"
                   variant={form.destructive ? "destructive" : "primary"}

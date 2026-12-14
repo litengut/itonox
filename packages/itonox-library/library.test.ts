@@ -2,7 +2,6 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createLibrary, moveLibrary } from "./library";
 import type { Note } from "@itonox/notes";
@@ -43,7 +42,10 @@ describe("createLibrary spaces storage", () => {
 
     expect(await library.loadSpaces()).toBeNull();
 
-    const spaces = { spaces: [{ id: "work", name: "Work", expression: "work" }], active: "work" };
+    const spaces = {
+      spaces: [{ id: "work", name: "Work", expression: "work" }],
+      active: "work",
+    };
     await library.saveSpaces(spaces);
 
     const spacesPath = path.join(userData, "library", "notes", "spaces.json");
@@ -273,7 +275,9 @@ describe("createLibrary interactive note folder storage", () => {
     expect(loaded[0].title).toBe("Progress Board v2");
     expect(loaded[0].interactive?.source).toBe(interactive.interactive!.source);
     expect(loaded[0].interactive?.meta).toEqual(interactive.interactive!.meta);
-    expect(loaded[0].interactive?.state).toEqual(interactive.interactive!.state);
+    expect(loaded[0].interactive?.state).toEqual(
+      interactive.interactive!.state,
+    );
     expect(loaded[0].interactive?.assets).toEqual(["logo.svg"]);
 
     // Removing the asset updates the directory.
@@ -305,9 +309,11 @@ describe("createLibrary interactive note folder storage", () => {
     };
     await library.save([canvas, interactive]);
     const loaded = await library.load();
-    expect(loaded.map((note) => note.id).sort()).toEqual(["canvas-1", "node-1"]);
+    expect(loaded.map((note) => note.id).sort()).toEqual([
+      "canvas-1",
+      "node-1",
+    ]);
     expect(() => library.assetPath("assets", "x.png")).toThrow();
-
   });
 
   it("rejects dot and parent-directory note IDs for assets and deletions", async () => {
@@ -329,5 +335,47 @@ describe("createLibrary interactive note folder storage", () => {
 
     // Existing notes must remain untouched.
     expect(await library.load()).toEqual([note]);
+  });
+});
+
+describe("component library storage", () => {
+  const meter = {
+    name: "Meter",
+    source: "export default (props) => <progress value={props.value} />;\n",
+    json: '{\n  "name": "Meter",\n  "updated": 1\n}\n',
+  };
+
+  it("stores components as notes/components/<Name>/ files, apart from notes", async () => {
+    const userData = await makeTempDir();
+    const library = createLibrary(userData);
+    await library.save([makeNote("one")]);
+    await library.saveComponent(meter);
+    const dir = path.join(userData, "library", "notes", "components", "Meter");
+    expect(await fs.readFile(path.join(dir, "index.jsx"), "utf8")).toBe(
+      meter.source,
+    );
+    expect(await fs.readFile(path.join(dir, "component.json"), "utf8")).toBe(
+      meter.json,
+    );
+    expect(await library.loadComponents()).toEqual([meter]);
+    // The components folder is not a note.
+    expect((await library.load()).map((note) => note.id)).toEqual(["one"]);
+
+    await library.removeComponent("Meter");
+    expect(await library.loadComponents()).toEqual([]);
+  });
+
+  it("rejects names that aren't component names", async () => {
+    const library = createLibrary(await makeTempDir());
+    for (const name of ["../x", "meter", "Me/ter", ""])
+      await expect(library.saveComponent({ ...meter, name })).rejects.toThrow(
+        "Invalid component name.",
+      );
+    await expect(
+      library.saveChanges({
+        upserts: [{ ...makeNote("components"), kind: "interactive" }],
+        removed: [],
+      }),
+    ).rejects.toThrow("Invalid note ID.");
   });
 });
