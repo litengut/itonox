@@ -9,7 +9,6 @@ import {
 } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 import type { AgentEvent, IndexEntry, IndexInput } from "./types";
-import type { AgentStep } from "./types";
 import {
   agentInstructions,
   toolDefinitions,
@@ -20,6 +19,8 @@ import {
 } from "./tools";
 import {
   createAgentBridge,
+  createStepTracker,
+  resumeSessionId,
   type AgentResult,
   type ParsedAgentRequest,
 } from "./runner";
@@ -106,9 +107,7 @@ export async function runClaudeAssistant(
   const timeout = setTimeout(abort, 300000);
 
   // Sessions saved before the Claude sidebar (no session prefix) start fresh.
-  const resume = parsed.threadId?.startsWith(sessionPrefix)
-    ? parsed.threadId.slice(sessionPrefix.length)
-    : undefined;
+  const resume = resumeSessionId(parsed, sessionPrefix);
 
   try {
     const run = query({
@@ -143,11 +142,7 @@ export async function runClaudeAssistant(
       },
     });
 
-    const steps = new Map<string, AgentStep>();
-    const putStep = (step: AgentStep) => {
-      steps.set(step.id, step);
-      bridge.emit({ step });
-    };
+    const { steps, putStep } = createStepTracker(bridge);
     let liveText = "";
     let text = "";
     let sessionId: string | undefined;

@@ -185,6 +185,23 @@ export function createAgentBridge(
   return { call, emit, cleanup };
 }
 
+/** Session id for resuming a thread saved by this provider; other prefixes start fresh. */
+export function resumeSessionId(parsed: ParsedAgentRequest, prefix: string) {
+  return parsed.threadId?.startsWith(prefix)
+    ? parsed.threadId.slice(prefix.length)
+    : undefined;
+}
+
+/** Track steps by id and push each update to the sidebar. */
+export function createStepTracker(bridge: AgentBridge) {
+  const steps = new Map<string, AgentStep>();
+  const putStep = (step: AgentStep) => {
+    steps.set(step.id, step);
+    bridge.emit({ step });
+  };
+  return { steps, putStep };
+}
+
 /** Standard CLI search directories (important for packaged macOS Electron apps). */
 export function extraBinDirs(): string[] {
   const home = os.homedir();
