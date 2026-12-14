@@ -159,13 +159,14 @@ export function completions(
     ) {
       if (/^(FencedCode|CodeBlock|InlineCode)$/.test(node.name)) return null;
     }
-    if (slash)
+    if (slash) {
+      const options = before.trimStart().startsWith("/")
+        ? [...blocks, ...slashCommands()]
+        : slashCommands().filter((option) => option.type === "class");
+      if (!options.length) return null;
       return {
         from: pos - slash[1].length,
-        options: (before.trimStart().startsWith("/")
-          ? [...blocks, ...slashCommands()]
-          : slashCommands().filter((option) => option.type === "class")
-        ).map((option) => ({
+        options: options.map((option) => ({
           ...option,
           apply(view, completion, from, to) {
             if (typeof option.apply === "function")
@@ -173,6 +174,7 @@ export function completions(
           },
         })),
       };
+    }
     return {
       from: pos - link![1].length,
       validFor: /^[^\[\]\n|]*$/,
