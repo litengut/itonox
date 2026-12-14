@@ -79,9 +79,8 @@ function refreshCatalog() {
   setCatalog(current);
 }
 
-/** A runtime-registered derived property (or a stale copy of one). */
-export const isDerivedProperty = (def: PropertyDefinition) =>
-  !!def.source || (derived.has(def.id) && !stored.some(item => item.id === def.id));
+/** A runtime-registered derived property. Stored definitions never carry a source. */
+export const isDerivedProperty = (def: PropertyDefinition) => def.source !== undefined;
 
 /** Properties whose values the app sets: automatic dates and derived ones. */
 export const isReadOnlyProperty = (def: PropertyDefinition) =>
@@ -214,7 +213,7 @@ export function validDefinition(def: PropertyDefinition, all: PropertyDefinition
     [name, def.key].some(
       (key) =>
         ((!legacy || key !== def.key) && /^(?:has|date)$|\.length$/i.test(key)) ||
-        [...all, ...current.filter(item => item.source)].some(
+        [...all, ...current.filter(isDerivedProperty)].some(
           (item) =>
             item.id !== def.id && (item.key === key || propertyKey(item.name) === key),
         ),
