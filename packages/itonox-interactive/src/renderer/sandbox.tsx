@@ -264,12 +264,15 @@ function createComponentScope(
 /** In fit mode the frame takes its content's height, reported to the host. */
 let sizeObserver: ResizeObserver | null = null;
 function reportSize(root: HTMLElement) {
+  const { width, height } = root.getBoundingClientRect();
   post({
     type: "size",
-    height: Math.ceil(root.getBoundingClientRect().height),
+    width: Math.ceil(width),
+    height: Math.ceil(height),
   });
 }
-function fitToContent(root: HTMLElement) {
+function fitToContent(root: HTMLElement, inline: boolean) {
+  root.style.width = inline ? "max-content" : "100%";
   if (sizeObserver) return;
   for (const element of [document.documentElement, document.body, root]) {
     element.style.height = "auto";
@@ -342,7 +345,7 @@ function SandboxApp() {
       properties.receive(message.properties ?? {});
       const root = document.getElementById("root");
       isBlock = message.blockId !== undefined;
-      if (message.fit && root) fitToContent(root);
+      if (message.fit && root) fitToContent(root, message.fit === "inline");
 
       const componentCode = Object.entries(message.components ?? {});
       void Promise.all([

@@ -29,6 +29,9 @@ export type Host = {
   setReload: Setter<number>;
   editing: Accessor<boolean>;
   setEditing: Setter<boolean>;
+  inline: boolean;
+  width: number;
+  slot?: HTMLElement;
   height: number;
 };
 
@@ -40,6 +43,7 @@ export type BlockViewProps = {
   properties: PropertySource;
   actions: BlockActions;
   run: () => void;
+  onWidth: (width: number) => void;
   onError: (error: BlockError | null) => void;
 };
 
@@ -83,10 +87,7 @@ export class BlockManager {
       if (height === host.height) continue;
       host.height = height;
       changed = true;
-      for (const slot of document.querySelectorAll<HTMLElement>(
-        `[data-solid-slot="${CSS.escape(host.key)}"]`,
-      ))
-        slot.style.height = `${height}px`;
+      if (host.slot) host.slot.style.height = `${height}px`;
     }
     if (changed) this.options.onHeight();
   });
@@ -106,6 +107,10 @@ export class BlockManager {
     },
   ) {}
 
+  widthOf(key: string) {
+    return this.hosts.get(key)?.width ?? 240;
+  }
+
   heightOf(key: string) {
     return this.hosts.get(key)?.height ?? minHeight;
   }
@@ -120,7 +125,11 @@ export class BlockManager {
     for (const fence of fences) {
       keys.add(fence.key);
       let host = this.hosts.get(fence.key);
-      if (!host) host = this.create(fence.key, fence.source);
+      if (host && host.inline !== !!fence.inline) {
+        host.dispose();
+        host = undefined;
+      }
+      if (!host) host = this.create(fence.key, fence.source, !!fence.inline);
       host.setDocSource(fence.source);
       host.setEditing(fence.key === editing);
       if (fence.key !== editing) host.setRunSource(fence.source);
@@ -155,6 +164,8 @@ export class BlockManager {
     )) {
       const host = this.hosts.get(slot.dataset.solidSlot!);
       if (!host || placed.some(([item]) => item === host)) continue;
+      host.slot = slot;
+      if (host.inline) slot.style.width = `${host.width}px`;
       placed.push([host, slot.getBoundingClientRect()]);
       if (slot.style.height !== `${host.height}px`)
         slot.style.height = `${host.height}px`;
@@ -204,7 +215,7 @@ export class BlockManager {
     this.options.onErrors(new Map(this.errors));
   }
 
-  private create(key: string, source: string) {
+  private create(key: string, source: string, inline: boolean) {
     const el = document.createElement("div");
     el.className = "pointer-events-auto absolute left-0 top-0";
     el.style.display = "none";
@@ -228,6 +239,8 @@ export class BlockManager {
       setReload,
       editing,
       setEditing,
+      inline,
+      width: 240,
       height: minHeight,
     };
     const dispose = this.options.mount(host, {
@@ -237,6 +250,18 @@ export class BlockManager {
       properties: this.options.properties,
       actions: this.options.actions,
       run: () => this.run(key),
+      onWidth: (width) => {
+        if (
+          !inline ||
+          !Number.isFinite(width) ||
+          width <= 0 ||
+          width === host.width
+        )
+          return;
+        host.width = width;
+        if (host.slot) host.slot.style.width = `${width}px`;
+        this.options.onHeight();
+      },
       onError: (error) => this.setError(key, error),
     });
     host.dispose = () => {

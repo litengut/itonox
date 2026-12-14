@@ -238,12 +238,12 @@ export function SandboxFrame(props: {
   /** Diagnostics and local state id (defaults to `noteId`). */
   scope?: string;
   /** Size the frame to its content instead of filling its parent. */
-  fit?: boolean;
+  fit?: boolean | "inline";
   /** Compiled library components the code uses, by name. */
   components?: Record<string, string>;
   /** Values of the `properties` global, and `setProperty`. */
   properties?: PropertySource;
-  onSize?: (height: number) => void;
+  onSize?: (height: number, width: number) => void;
   /** Cmd/Ctrl-click inside a `solid` block. */
   onEdit?: () => void;
   /** Wait this long before sending note changes (blocks: many frames per note). */
@@ -306,7 +306,7 @@ export function SandboxFrame(props: {
       code: props.code,
       css: props.css,
       ...(props.blockId !== undefined && { blockId: props.blockId }),
-      ...(props.fit && { fit: true }),
+      ...(props.fit && { fit: props.fit }),
       ...(props.components && { components: props.components }),
       ...(props.properties && {
         properties: untrack(() => props.properties!.values()),
@@ -342,7 +342,7 @@ export function SandboxFrame(props: {
         props.onEdit?.();
       } else if (msg.type === "size") {
         if (props.fit) setFitHeight(Math.max(1, msg.height));
-        props.onSize?.(msg.height);
+        props.onSize?.(msg.height, msg.width);
       } else if (msg.type === "action") {
         executeAction(props.app, props.noteId, msg.action, {
           scope: scope(),

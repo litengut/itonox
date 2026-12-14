@@ -241,9 +241,8 @@ export function ComponentLibraryDialog() {
         <DialogHeader>
           <DialogTitle>Component library</DialogTitle>
           <DialogDescription>
-            Reusable Solid components. Use one by name in a Solid block or an
-            interactive note, like {"<ProgressBar value={3} />"}. Editing a
-            component updates every use.
+            Type / in a Markdown note and choose a component to insert it
+            inline. Editing a component updates every use.
           </DialogDescription>
         </DialogHeader>
         <div class="flex min-h-0 flex-col gap-3 sm:flex-row">

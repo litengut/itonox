@@ -15,6 +15,7 @@ import {
 } from "@codemirror/view";
 import {
   findSolidFences,
+  inlineComponent,
   newBlockId,
   solidFence,
   type SolidFence,
@@ -93,14 +94,27 @@ export function blockByKey(state: EditorState, key: string) {
 
 /** The space a running block takes in the text; the block is drawn over it. */
 class SlotWidget extends WidgetType {
-  constructor(readonly key: string, readonly manager: BlockManager) {
+  constructor(
+    readonly key: string,
+    readonly manager: BlockManager,
+    readonly inline = false,
+  ) {
     super();
   }
   eq(other: SlotWidget) {
-    return other.key === this.key && other.manager === this.manager;
+    return (
+      other.inline === this.inline &&
+      other.key === this.key &&
+      other.manager === this.manager
+    );
   }
   toDOM() {
-    const slot = document.createElement("div");
+    const slot = document.createElement(this.inline ? "span" : "div");
+    if (this.inline) {
+      slot.style.cssText =
+        "display:inline-block;vertical-align:middle;max-width:100%";
+      slot.style.width = `${this.manager.widthOf(this.key)}px`;
+    }
     slot.dataset.solidSlot = this.key;
     slot.className = "md-solid-slot";
     slot.style.height = `${this.manager.heightOf(this.key)}px`;
@@ -145,21 +159,24 @@ function blockDecorations(manager: BlockManager, live: boolean) {
         if (live && fence !== editing) {
           ranges.push(
             Decoration.replace({
-              widget: new SlotWidget(fence.key, manager),
-              block: true,
+              widget: new SlotWidget(fence.key, manager, fence.inline),
+              block: !fence.inline,
             }).range(fence.from, fence.to),
           );
           continue;
         }
         const error = errors.get(fence.key);
         const lineNumber =
-          error?.line !== undefined ? fence.line + error.line : undefined;
+          error?.line !== undefined
+            ? fence.line + error.line - (fence.inline ? 1 : 0)
+            : undefined;
         if (
           error &&
           lineNumber !== undefined &&
           lineNumber <= state.doc.lines &&
-          state.doc.line(lineNumber).to <=
-            Math.max(fence.codeTo, fence.codeFrom)
+          (fence.inline ||
+            state.doc.line(lineNumber).to <=
+              Math.max(fence.codeTo, fence.codeFrom))
         ) {
           const line = state.doc.line(lineNumber);
           ranges.push(
@@ -176,8 +193,8 @@ function blockDecorations(manager: BlockManager, live: boolean) {
         if (live)
           ranges.push(
             Decoration.widget({
-              widget: new SlotWidget(fence.key, manager),
-              block: true,
+              widget: new SlotWidget(fence.key, manager, fence.inline),
+              block: !fence.inline,
               side: 1,
             }).range(fence.to),
           );
@@ -225,8 +242,22 @@ function blockLayout(
 /** Tells the manager about the blocks and which one is being edited. */
 function blockSync(manager: BlockManager, live: boolean) {
   return ViewPlugin.define((view) => {
-    const sync = (state: EditorState) =>
-      manager.sync(state.field(fencesField), editingBlock(state, live)?.key);
+    const sync = (state: EditorState) => {
+      const fences = state.field(fencesField);
+      const editing = editingBlock(state, live)?.key;
+      manager.sync(fences, editing);
+      for (const fence of fences) {
+        if (!fence.inline) continue;
+        const selected =
+          live &&
+          editing !== fence.key &&
+          state.selection.ranges.some(
+            (range) => range.from <= fence.from && range.to >= fence.to,
+          );
+        const host = manager.hosts.get(fence.key);
+        if (host) host.el.style.outline = selected ? "2px solid Highlight" : "";
+      }
+    };
     sync(view.state);
     return {
       update(update) {
@@ -243,6 +274,26 @@ function blockSync(manager: BlockManager, live: boolean) {
   });
 }
 
+/** Copies need independent state. A cut leaves its id available for the move. */
+const pasteComponents = EditorView.clipboardInputFilter.of((text, state) => {
+  if (!text.includes("{{solid:")) return text;
+  const taken = new Set(state.field(fencesField).map((fence) => fence.key));
+  let result = "",
+    start = 0;
+  for (const fence of findSolidFences(text)) {
+    if (!fence.inline || !fence.id) continue;
+    let id = fence.id;
+    if (taken.has(id)) {
+      id = newBlockId(taken);
+      result +=
+        text.slice(start, fence.from) + inlineComponent(fence.source, id);
+      start = fence.to;
+    }
+    taken.add(id);
+  }
+  return result + text.slice(start);
+});
+
 export function solidBlocks(
   manager: BlockManager,
   layer: HTMLElement,
@@ -253,6 +304,16 @@ export function solidBlocks(
     base: [fencesField, errorsField, openBlockField],
     live: [
       blockDecorations(manager, true),
+      pasteComponents,
+      EditorView.atomicRanges.of(({ state }) => {
+        const open = state.field(openBlockField);
+        return Decoration.set(
+          state
+            .field(fencesField)
+            .filter((fence) => fence.inline && fence.key !== open)
+            .map((fence) => Decoration.replace({}).range(fence.from, fence.to)),
+        );
+      }),
       blockLayout(manager, layer, active),
       blockSync(manager, true),
     ],
@@ -314,6 +375,26 @@ export function insertSolidBlock(
 export const insertSolidBlockCommand: Command = (view) =>
   insertSolidBlock(view);
 
+/** Replace only the selected text or slash command, leaving prose intact. */
+export function insertComponent(
+  view: EditorView,
+  source: string,
+  range: { from: number; to: number } = view.state.selection.main,
+) {
+  const { from, to } = range;
+  const id = newBlockId(
+    view.state.field(fencesField).map((fence) => fence.key),
+  );
+  const insert = inlineComponent(source, id);
+  view.dispatch({
+    changes: { from, to, insert },
+    selection: EditorSelection.cursor(from + insert.length),
+    userEvent: "input.complete",
+    scrollIntoView: true,
+  });
+  view.focus();
+}
+
 /** Example use of a component, with its documented props. */
 export function componentExample(name: string) {
   const props = componentsByName().get(name)?.meta.props ?? [];
@@ -346,7 +427,7 @@ export function solidSlashCommands(): Completion[] {
       detail: component.meta.description ?? "component",
       type: "class",
       apply: (view: EditorView, _: Completion, from: number, to: number) =>
-        void insertSolidBlock(view, componentExample(component.name), {
+        void insertComponent(view, componentExample(component.name), {
           from,
           to,
         }),

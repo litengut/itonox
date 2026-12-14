@@ -42,7 +42,7 @@ export type HostToSandbox =
       /** The `solid` block this frame renders, inside note `noteId`. */
       blockId?: string;
       /** Size the frame to its content: the sandbox reports `size`. */
-      fit?: boolean;
+      fit?: boolean | "inline";
       /** Compiled library components the code uses, by name. */
       components?: Record<string, string>;
       /** Property values by name (the `properties` global). */
@@ -81,7 +81,7 @@ export type SandboxToHost =
     }
   | { type: "action"; noteId: string; action: NodeAction }
   /** Content height in fit mode. */
-  | { type: "size"; height: number }
+  | { type: "size"; height: number; width: number }
   /** Cmd-click (Ctrl-click off macOS) in a `solid` block: open its code. */
   | { type: "edit" }
   | RailReport;

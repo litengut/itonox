@@ -16,6 +16,7 @@ import { ChevronDown } from "lucide";
 import { useApp } from "@itonox/core/context";
 import {
   blockScope,
+  inlineComponent,
   findSolidFences,
   newBlockId,
   parseFenceInfo,
@@ -89,7 +90,7 @@ export function MarkdownNote(props: { id: string; active: boolean }) {
       if (app.markdownPreview()) app.setMarkdownPreview(false);
       const { doc } = editor.view.state;
       const target =
-        line !== undefined && fence.line + line <= doc.lines
+        !fence.inline && line !== undefined && fence.line + line <= doc.lines
           ? doc.line(fence.line + line).from
           : fence.codeFrom;
       editor.view.focus();
@@ -112,21 +113,26 @@ export function MarkdownNote(props: { id: string; active: boolean }) {
       const { state } = editor.view;
       const keys = state.field(fencesField).map((item) => item.key);
       const info = parseFenceInfo(fence.info);
-      const text = state.sliceDoc(fence.from, fence.to).replace(
-        /^([ ]{0,3}(?:`{3,}|~{3,}))[^\n]*/,
-        (_, marker: string) =>
-          `${marker}solid id="${newBlockId(keys)}"` +
-          Object.entries(info.attrs)
-            .filter(([name]) => name !== "id")
-            .map(([name, value]) => ` ${name}="${value}"`)
-            .join(""),
-      );
+      const text = fence.inline
+        ? inlineComponent(fence.source, newBlockId(keys))
+        : state.sliceDoc(fence.from, fence.to).replace(
+            /^([ ]{0,3}(?:`{3,}|~{3,}))[^\n]*/,
+            (_, marker: string) =>
+              `${marker}solid id="${newBlockId(keys)}"` +
+              Object.entries(info.attrs)
+                .filter(([name]) => name !== "id")
+                .map(([name, value]) => ` ${name}="${value}"`)
+                .join(""),
+          );
       // A copy of approved code may run; a copy of unapproved code waits too.
       const copy = findSolidFences(text)[0];
       if (copy && isTrusted(blockScope(props.id, fence.key), fence.source))
         trustSource(blockScope(props.id, copy.key), copy.source);
       editor.view.dispatch({
-        changes: { from: fence.to, insert: "\n\n" + text },
+        changes: {
+          from: fence.to,
+          insert: fence.inline ? text : "\n\n" + text,
+        },
         userEvent: "input.solid",
       });
     },
@@ -135,7 +141,10 @@ export function MarkdownNote(props: { id: string; active: boolean }) {
       if (!fence || !editor) return;
       const { doc } = editor.view.state;
       editor.view.dispatch({
-        changes: { from: fence.from, to: Math.min(doc.length, fence.to + 1) },
+        changes: {
+          from: fence.from,
+          to: fence.inline ? fence.to : Math.min(doc.length, fence.to + 1),
+        },
         userEvent: "delete.solid",
       });
     },
@@ -156,7 +165,15 @@ export function MarkdownNote(props: { id: string; active: boolean }) {
     properties,
     actions,
     onHeight: () => {
-      editor?.view.requestMeasure();
+      const view = editor?.view;
+      view?.requestMeasure({
+        key: editorLayer,
+        read: () => null,
+        write: () => {
+          if (!previewing() && !source())
+            manager.layout(view.contentDOM, editorLayer);
+        },
+      });
       layoutPreview();
     },
     onErrors: (errors) =>

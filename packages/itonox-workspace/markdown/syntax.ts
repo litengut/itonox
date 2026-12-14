@@ -108,11 +108,14 @@ export function renderPreview(markdown: string) {
   let text = "";
   let at = 0;
   for (const fence of fences) {
-    text +=
-      markdown.slice(at, fence.from) +
-      `\n<div class="md-solid-slot" data-solid-slot="${escapeAttribute(
-        fence.key,
-      )}"></div>\n`;
+    text += markdown.slice(at, fence.from);
+    text += fence.inline
+      ? `<span class="md-solid-slot" style="display:inline-block;vertical-align:middle;max-width:100%" data-solid-slot="${escapeAttribute(
+          fence.key,
+        )}"></span>`
+      : `\n<div class="md-solid-slot" data-solid-slot="${escapeAttribute(
+          fence.key,
+        )}"></div>\n`;
     at = fence.to;
   }
   return renderNote(text + markdown.slice(at));
@@ -146,7 +149,7 @@ export function completions(
     const { state, pos } = context;
     const line = state.doc.lineAt(pos);
     const before = line.text.slice(0, pos - line.from);
-    const slash = /^\s*\/([\w ]*)$/.exec(before);
+    const slash = /(?:^|\s)\/([\w ]*)$/.exec(before);
     const link = /\[\[([^\[\]|]*)$/.exec(before);
     if (!slash && !link) return null;
     for (
@@ -159,7 +162,10 @@ export function completions(
     if (slash)
       return {
         from: pos - slash[1].length,
-        options: [...blocks, ...slashCommands()].map((option) => ({
+        options: (before.trimStart().startsWith("/")
+          ? [...blocks, ...slashCommands()]
+          : slashCommands().filter((option) => option.type === "class")
+        ).map((option) => ({
           ...option,
           apply(view, completion, from, to) {
             if (typeof option.apply === "function")

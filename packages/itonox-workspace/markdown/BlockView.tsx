@@ -114,7 +114,12 @@ function BlockView(props: BlockViewProps) {
       style={{ "min-height": `${minHeight}px` }}
     >
       <div
-        class="absolute right-1 top-1 z-10 flex items-center gap-0.5 rounded-md border border-border bg-surface p-0.5 opacity-0 shadow-sm transition-opacity focus-within:opacity-100 group-hover:opacity-100"
+        class={[
+          "absolute z-10 flex items-center gap-0.5 rounded-md border border-border bg-surface p-0.5 opacity-0 shadow-sm transition-opacity focus-within:opacity-100 group-hover:opacity-100",
+          host.inline
+            ? "left-0 bottom-full pointer-events-none group-hover:pointer-events-auto focus-within:pointer-events-auto"
+            : "right-1 top-1",
+        ]}
         role="toolbar"
         aria-label="Solid block"
       >
@@ -305,7 +310,8 @@ function BlockView(props: BlockViewProps) {
             properties={props.properties}
             onEdit={() => props.actions.edit(key)}
             title="Solid block"
-            fit
+            fit={host.inline ? "inline" : true}
+            onSize={(_, width) => props.onWidth(width)}
             snapshotDelay={250}
           />
         )}

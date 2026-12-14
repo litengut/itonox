@@ -12,6 +12,8 @@
  */
 
 export type SolidFence = {
+  /** A single library component embedded in a line of Markdown. */
+  inline?: boolean;
   /**
    * Stable identity: the `id` attribute, or `@<n>` (the n-th solid block)
    * for blocks without one. Duplicate ids get `<id>@<n>`. Ids containing `@`
@@ -61,10 +63,25 @@ export function parseFenceInfo(info: string): FenceInfo {
 export const isSolidInfo = (info: string) =>
   parseFenceInfo(info).lang === "solid";
 
-/** Every top-level `solid` fence of a Markdown text, in order. */
+/** Keep the JSX and identity together when copying plain Markdown. */
+export function inlineComponent(source: string, id = newBlockId()) {
+  return `{{solid:${id} ${source}}}`;
+}
+
+// Match a self-closing component, skipping code spans and escaped markers.
+const inlineToken =
+  /(`+).*?\1|\\.|\{\{solid:([\w-]+) (<[A-Z][\w$]*\b(?:(?!\{\{solid:).)*?\/>)\}\}/g;
+
+/** Top-level fences and inline components in document order. */
 export function findSolidFences(text: string): SolidFence[] {
   const fences: SolidFence[] = [];
-  const seen = new Map<string, number>();
+  const seen = new Set<string>();
+  function keyFor(id: string | undefined, index: number) {
+    if (!id) return `@${index}`;
+    if (seen.has(id)) return `${id}@${index}`;
+    seen.add(id);
+    return id;
+  }
   let offset = 0;
   let lineNumber = 1;
   // An open fence: its marker, and the fields known so far.
@@ -90,10 +107,7 @@ export function findSolidFences(text: string): SolidFence[] {
       // are unique by index, so keys can't collide.
       const id = parsed.id?.includes("@") ? undefined : parsed.id;
       const index = fences.length;
-      let key = id ?? `@${index}`;
-      const count = seen.get(key) ?? 0;
-      seen.set(key, count + 1);
-      if (count) key = `${id ?? ""}@${index}`;
+      const key = keyFor(id, index);
       const source = text
         .slice(open.codeFrom, Math.max(open.codeFrom, end))
         .replace(/\r\n?/g, "\n");
@@ -149,6 +163,28 @@ export function findSolidFences(text: string): SolidFence[] {
           solid: isSolidInfo(match[3]),
         };
         codeTo = open.codeFrom;
+      } else if (line.includes("{{solid:") && !/^(?: {4}|\t)/.test(line)) {
+        for (const token of line.matchAll(inlineToken)) {
+          const [, , id, source] = token;
+          if (!id) continue;
+          const index = fences.length;
+          const from = offset + token.index!;
+          const to = from + token[0].length;
+          fences.push({
+            inline: true,
+            id,
+            key: keyFor(id, index),
+            index,
+            info: `solid id="${id}"`,
+            source,
+            from,
+            to,
+            codeFrom: to - 2 - source.length,
+            codeTo: to - 2,
+            line: lineNumber,
+            closed: true,
+          });
+        }
       }
       previousBlank = blank;
     }

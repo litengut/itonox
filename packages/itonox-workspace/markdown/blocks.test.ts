@@ -1,5 +1,15 @@
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
-import { solidFence } from "@itonox/interactive/blocks/fence";
+import {
+  deleteCharBackward,
+  selectCharBackward,
+  undo,
+} from "@codemirror/commands";
+import { EditorView } from "@codemirror/view";
+import {
+  inlineComponent,
+  findSolidFences,
+  solidFence,
+} from "@itonox/interactive/blocks/fence";
 import type { PropertySource } from "@itonox/interactive/properties";
 import type { AppStore } from "@itonox/core/register";
 import { BlockManager, type Host } from "./blockManager";
@@ -9,6 +19,7 @@ import {
   blockByKey,
   fencesField,
   insertSolidBlock,
+  insertComponent,
   runBlockAtCursor,
   solidBlocks,
 } from "./blocks";
@@ -230,4 +241,56 @@ test("the preview renders blocks as slots and property references as spans", () 
   expect(html).not.toContain('data-prop="code"');
   expect(html).toContain("&lt;B /&gt;");
   expect(html).not.toContain("&lt;A /&gt;");
+});
+
+test("a component replaces only the command and selects and deletes as one character", () => {
+  const { editor } = mount("Start /Meter end");
+  const { view } = editor;
+  insertComponent(view, "<Meter value={3} />", { from: 6, to: 12 });
+  const [item] = view.state.field(fencesField);
+  const token = inlineComponent("<Meter value={3} />", item.id);
+  expect(view.state.doc.toString()).toBe("Start " + token + " end");
+  expect(view.contentDOM.querySelector("span[data-solid-slot]")).not.toBeNull();
+  expect(view.state.selection.main.head).toBe(item.to);
+  selectCharBackward(view);
+  const { from, to } = view.state.selection.main;
+  expect(view.state.sliceDoc(from, to)).toBe(token);
+  view.dispatch({ selection: { anchor: to } });
+  deleteCharBackward(view);
+  expect(view.state.doc.toString()).toBe("Start  end");
+  undo(view);
+  expect(view.state.doc.toString()).toBe("Start " + token + " end");
+});
+
+test("pasting prose gives a copied component independent state and preserves a cut id", () => {
+  const token = inlineComponent("<Meter />", "meter");
+  const text = "Before " + token + " after";
+  const { editor } = mount(text);
+  const { view } = editor;
+  const paste = () =>
+    view.state
+      .facet(EditorView.clipboardInputFilter)
+      .reduce((value, filter) => filter(value, view.state), text);
+  const copy = paste();
+  expect(copy).not.toEqual(text);
+  expect(copy).toBe(
+    "Before " +
+      inlineComponent("<Meter />", findSolidFences(copy)[0].id) +
+      " after",
+  );
+  view.dispatch({ changes: { from: 0, to: text.length } });
+  expect(paste()).toBe(text);
+});
+
+test("inline previews stay in paragraphs and code examples stay inert", () => {
+  const token = inlineComponent("<Meter />", "meter");
+  const text = "First " + token + token + " last. `" + token + "`";
+  expect(findSolidFences(text).map((item) => item.key)).toEqual([
+    "meter",
+    "meter@1",
+  ]);
+  const article = document.createElement("article");
+  article.innerHTML = renderPreview(text);
+  expect(article.querySelectorAll("p > span[data-solid-slot]")).toHaveLength(2);
+  expect(article.querySelector("code")?.textContent).toBe(token);
 });
