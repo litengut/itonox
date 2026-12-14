@@ -60,7 +60,7 @@ function Badge(props: {
  */
 export function PropertyBadges(props: {
   note: Note;
-  /** Definitions to consider; defaults to the whole catalog. */
+  /** Definitions to consider (default: the whole catalog); `cardBadges` keeps those shown on cards. */
   definitions?: readonly PropertyDefinition[];
   max?: number;
   isActive: (term: string) => boolean;
