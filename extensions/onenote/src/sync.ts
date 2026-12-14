@@ -42,21 +42,6 @@ export function unsyncedChangeCount(note: Note): number {
   return count;
 }
 
-function hasLocalEdits(note: Note): boolean {
-  if (!note.oneNote) return false;
-  const plan = diffSceneForOneNote(
-    note.oneNote.pageId,
-    note.elements,
-    note.oneNote.baselineText,
-  );
-  return (
-    plan.textEdits.length > 0 ||
-    plan.newTextBoxes.length > 0 ||
-    plan.fallbackElementIds.length > 0 ||
-    plan.unsupportedCount > 0
-  );
-}
-
 /**
  * Reconcile a freshly pulled OneNote canvas against an existing local note:
  * whenever an incoming OneNote PNG matches a previously pushed Excalidraw element
@@ -411,13 +396,22 @@ export async function mergeDownloadedSection(
       },
     }, item.readOnly);
 
-    if (existing && hasLocalEdits(existing)) {
-      conflicts++;
-      const plan = diffSceneForOneNote(
-        existing.oneNote!.pageId,
+    const plan =
+      existing?.oneNote &&
+      diffSceneForOneNote(
+        existing.oneNote.pageId,
         existing.elements,
-        existing.oneNote!.baselineText,
+        existing.oneNote.baselineText,
       );
+    if (
+      existing &&
+      plan &&
+      (plan.textEdits.length > 0 ||
+        plan.newTextBoxes.length > 0 ||
+        plan.fallbackElementIds.length > 0 ||
+        plan.unsupportedCount > 0)
+    ) {
+      conflicts++;
       const parts = [
         plan.textEdits.length ? `${plan.textEdits.length} text edits` : "",
         plan.newTextBoxes.length ? `${plan.newTextBoxes.length} new boxes` : "",
