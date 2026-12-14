@@ -42,7 +42,13 @@ protocol.registerSchemesAsPrivileged([
 app.setName("Nox");
 // The app was called Itonox before. Keep its user-data directory so existing
 // settings, the saved notes-folder location, and browser profiles carry over.
-app.setPath("userData", path.join(app.getPath("appData"), "Itonox"));
+// ITONOX_USER_DATA (development builds only) runs with separate settings and,
+// through its library-location.json, a separate library: for testing.
+const userDataOverride = !app.isPackaged && process.env.ITONOX_USER_DATA;
+app.setPath(
+  "userData",
+  userDataOverride || path.join(app.getPath("appData"), "Itonox"),
+);
 // After the name is set: the logs folder (~/Library/Logs/Nox) is named after it.
 initLogging();
 registerLogIpc(
