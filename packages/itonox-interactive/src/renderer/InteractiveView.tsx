@@ -5,10 +5,18 @@ import {
   SegmentedControlItem,
 } from "@ui-sdk/solid/segmented-control";
 import { Loader, PencilLine, RotateCw, ShieldAlert, Wand } from "lucide";
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  onCleanup,
+  Show,
+} from "solid-js";
 import { useApp } from "@itonox/core/context";
 import { componentsByName, componentTrustKey } from "../components/library";
 import { createBuild, untrustedComponents } from "./build";
+import { createNotePropertySource } from "../properties";
 import { SandboxFrame } from "./SandboxFrame";
 import { NoteProperties } from "@itonox/tags/properties/NoteProperties";
 import { clearRuntimeError, readDiagnostics } from "./runtime";
@@ -52,6 +60,11 @@ function InteractivePane(props: { id: string }) {
   const app = useApp();
   const id = props.id;
   const note = () => app.notesById().get(id);
+  // Properties of this note: shared with its blocks, embeds and Properties panel.
+  const properties = createNotePropertySource(note, (edit) =>
+    app.update(id, (item) => ({ ...edit(item), updated: Date.now() })),
+  );
+  onCleanup(properties.dispose);
   const source = createMemo(() => note()?.interactive?.source ?? "");
   const permissions = createMemo(() => note()?.interactive?.meta.permissions);
   const pendingComponents = createMemo(() => untrustedComponents(source()));
@@ -231,6 +244,7 @@ function InteractivePane(props: { id: string }) {
               components={current.components}
               title={note()?.title}
               rail
+              properties={properties}
             />
           )}
         </For>

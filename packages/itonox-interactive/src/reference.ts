@@ -114,9 +114,12 @@ const [n, setN] = itonox.useSyncedState("n", 0);
 
 Blocks you write or change don't run until the user reviews them and clicks "Run this code" in the block, so tell them to. Ids must not contain "@".
 
+Interactive notes have properties, setProperty and itonox.useProperty for their own note too.
+
 Blocks have the same globals as interactive notes, with state scoped to the note and block id (useSyncedState is saved in the note, useLocalState on this device), no notes:write permission, plus:
 - properties: the note's properties as a reactive read-only object, by key: properties.title, properties.tags, properties.created, properties.modified, plus every property defined in the library (properties.rating, properties.status…). Select values read as option names. Markdown text can show the same values with {{rating}}.
 - setProperty(name, value): changes a property of this note by key or name. The value must fit the property's type (number, text, checkbox true/false, "YYYY-MM-DD" date, select option name, or an array); null clears it. The property must already exist in the library (Settings → Properties); errors show in the block.
+- itonox.useProperty(name) → [get, set], a signal pair for one property: const [rating, setRating] = itonox.useProperty("rating"); setRating(r => (r ?? 0) + 1). Each property is its own signal, so code reading rating only re-runs when rating changes. Writes show at once and reach every block of the note, the note's interactive view and canvas embeds, the Properties panel and {{rating}} in the text; a write the property rejects is undone and its error shown.
 
 ## Component library
 

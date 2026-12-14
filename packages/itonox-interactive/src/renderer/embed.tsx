@@ -4,11 +4,12 @@ import { restoreElements } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { render } from "@solidjs/web";
 import { Blocks, ExternalLink, Loader, RotateCw, ShieldAlert } from "lucide";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { AppContext, useApp } from "@itonox/core/context";
 import type { AppStore } from "@itonox/core/register";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
+import { createNotePropertySource } from "../properties";
 import { SandboxFrame } from "./SandboxFrame";
 import { createBuild, untrustedComponents } from "./build";
 import { readDiagnostics } from "./runtime";
@@ -35,6 +36,11 @@ function InteractiveEmbed(props: { noteId: string }) {
   const app = useApp();
   const id = props.noteId;
   const note = () => app.notesById().get(id);
+  // Properties of this note: shared with its blocks, embeds and Properties panel.
+  const properties = createNotePropertySource(note, (edit) =>
+    app.update(id, (item) => ({ ...edit(item), updated: Date.now() })),
+  );
+  onCleanup(properties.dispose);
   const exists = () => note()?.kind === "interactive";
   const source = createMemo(() => note()?.interactive?.source ?? "");
   const permissions = createMemo(() => note()?.interactive?.meta.permissions);
@@ -159,6 +165,7 @@ function InteractiveEmbed(props: { noteId: string }) {
                 css={current.css}
                 components={current.components}
                 title={note()?.title}
+                properties={properties}
               />
             )}
           </For>

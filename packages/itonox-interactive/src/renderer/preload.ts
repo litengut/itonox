@@ -52,11 +52,15 @@ export function startInteractivePreload(app: AppStore) {
     () =>
       app
         .notes()
-        .filter((note) => note.kind === "interactive" && note.interactive?.source)
+        .filter(
+          (note) => note.kind === "interactive" && note.interactive?.source,
+        )
         .sort((a, b) => b.updated - a.updated)
         .slice(0, maxPreloaded)
         .map((note) => note.interactive!.source),
-    { equals: (a, b) => a.length === b.length && a.every((s, i) => s === b[i]) },
+    {
+      equals: (a, b) => a.length === b.length && a.every((s, i) => s === b[i]),
+    },
   );
 
   let removeFrame: (() => void) | undefined;

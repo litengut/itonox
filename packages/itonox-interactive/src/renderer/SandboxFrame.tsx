@@ -112,13 +112,15 @@ type ActionScope = {
   scope: string;
   blockId?: string;
   properties?: PropertySource;
+  /** Sends the current property values again (undoes a rejected write). */
+  resendProperties?: () => void;
 };
 
 function executeAction(
   app: AppStore,
   noteId: string,
   action: NodeAction,
-  { scope, blockId, properties }: ActionScope,
+  { scope, blockId, properties, resendProperties }: ActionScope,
 ) {
   const self = app.latestNotes().find((item) => item.id === noteId);
   const canWrite =
@@ -163,19 +165,22 @@ function executeAction(
           .trim()
           .slice(0, 80) || untitledTitles[kind],
       );
-      const created: Note = withTags({
-        ...base,
-        id:
-          typeof action.id === "string" &&
-          action.id.length > 0 &&
-          action.id.length <= 120 &&
-          !app.latestNotes().some((item) => item.id === action.id)
-            ? action.id
-            : base.id,
-        ...(action.markdown !== undefined && {
-          markdown: String(action.markdown),
-        }),
-      }, parseTags((action.tags ?? []).join(",")));
+      const created: Note = withTags(
+        {
+          ...base,
+          id:
+            typeof action.id === "string" &&
+            action.id.length > 0 &&
+            action.id.length <= 120 &&
+            !app.latestNotes().some((item) => item.id === action.id)
+              ? action.id
+              : base.id,
+          ...(action.markdown !== undefined && {
+            markdown: String(action.markdown),
+          }),
+        },
+        parseTags((action.tags ?? []).join(",")),
+      );
       app.commit([created, ...app.latestNotes()]);
       return;
     }
@@ -209,6 +214,7 @@ function executeAction(
         properties.set(action.id, JSON.parse(action.json));
       } catch (error) {
         reportRuntimeError(scope, error);
+        resendProperties?.();
       }
       return;
     }
@@ -338,6 +344,12 @@ export function SandboxFrame(props: {
           scope: scope(),
           ...(props.blockId !== undefined && { blockId: props.blockId }),
           ...(props.properties && { properties: props.properties }),
+          resendProperties: () => {
+            const values = untrack(() => props.properties?.values());
+            if (!values) return;
+            sentProperties = JSON.stringify(values);
+            post({ type: "properties", values });
+          },
         });
       } else if (msg.type === "rail" && props.rail && iframe) {
         railMetrics = { top: msg.top, height: msg.height, client: msg.client };

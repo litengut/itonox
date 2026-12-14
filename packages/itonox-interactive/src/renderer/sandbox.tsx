@@ -24,6 +24,7 @@ import {
 } from "./protocol";
 import { startSandboxRail } from "./sandboxRail";
 import { createNodeSdk } from "./sdk";
+import { createPropertySignals } from "./propertySignals";
 
 type Factory = (
   globals: Record<string, unknown>,
@@ -256,22 +257,6 @@ function createComponentScope(
   return scope;
 }
 
-/** A read-only object whose fields read the latest property values. */
-function createPropertiesProxy(values: () => Record<string, unknown>) {
-  return new Proxy(Object.freeze({}) as Record<string, unknown>, {
-    get: (_, key) => (typeof key === "string" ? values()[key] : undefined),
-    has: (_, key) => typeof key === "string" && key in values(),
-    ownKeys: () => Reflect.ownKeys(values()),
-    getOwnPropertyDescriptor: (_, key) =>
-      typeof key === "string" && key in values()
-        ? { enumerable: true, configurable: true, value: values()[key] }
-        : undefined,
-    set: () => {
-      throw new Error("properties is read-only; use setProperty(name, value).");
-    },
-  });
-}
-
 /** In fit mode the frame takes its content's height, reported to the host. */
 let sizeObserver: ResizeObserver | null = null;
 function reportSize(root: HTMLElement) {
@@ -295,8 +280,9 @@ function SandboxApp() {
   const [tags, setTags] = createSignal<TagSummary[]>([]);
   const [appearance, setAppearance] = createSignal<Appearance>("dark");
   const [mounted, setMounted] = createSignal<MountedSpec | null>(null);
-  const [properties, setProperties] = createSignal<Record<string, unknown>>({});
-  const propertiesProxy = createPropertiesProxy(properties);
+  const properties = createPropertySignals((id, value) =>
+    dispatch({ type: "property", id, json: JSON.stringify(value) }),
+  );
   let localState: Record<string, unknown> = {};
   let syncedState: Record<string, unknown> | undefined;
   let renderSeq = 0;
@@ -329,7 +315,7 @@ function SandboxApp() {
       return;
     }
     if (message.type === "properties") {
-      setProperties(message.values);
+      properties.receive(message.values);
       return;
     }
     if (message.type === "snapshot") {
@@ -349,7 +335,7 @@ function SandboxApp() {
       setAppearance(message.snapshot.appearance);
       localState = message.snapshot.localState ?? {};
       syncedState = message.snapshot.syncedState;
-      setProperties(message.properties ?? {});
+      properties.receive(message.properties ?? {});
       const root = document.getElementById("root");
       if (message.fit && root) fitToContent(root);
 
@@ -378,18 +364,14 @@ function SandboxApp() {
                   dispatch,
                   localState,
                   syncedState,
+                  useProperty: properties.use,
                 },
                 noteId,
               ),
               console: createConsole(noteId),
-              properties: propertiesProxy,
-              setProperty: (id: string, value: unknown) => {
-                dispatch({
-                  type: "property",
-                  id: String(id),
-                  json: JSON.stringify(value ?? null),
-                });
-              },
+              properties: properties.proxy,
+              setProperty: (name: string, value: unknown) =>
+                properties.write(String(name), value),
             };
             const library = createComponentScope(
               new Map(components as (readonly [string, Factory])[]),

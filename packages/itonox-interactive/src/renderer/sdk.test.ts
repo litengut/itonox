@@ -14,7 +14,10 @@ describe("interactive SDK tags", () => {
   });
 
   it("adds and removes plain tags while keeping other properties", () => {
-    const next = applyNoteChange(base(), { addTags: ["research"], removeTags: ["DRAFT"] });
+    const next = applyNoteChange(base(), {
+      addTags: ["research"],
+      removeTags: ["DRAFT"],
+    });
     expect(readTags(next)).toEqual(["Work", "research"]);
     expect(next.properties?.status).toBe("open");
     expect(next).not.toHaveProperty("tags");

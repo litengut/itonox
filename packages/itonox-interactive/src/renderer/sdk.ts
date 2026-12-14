@@ -175,6 +175,13 @@ export type SandboxSdkHost = {
   localState: Record<string, unknown>;
   /** Saved synced state of a `solid` block (blocks don't use state.json). */
   syncedState?: Record<string, unknown>;
+  /** One property of the note as a signal pair (see propertySignals.ts). */
+  useProperty?: <T = unknown>(
+    name: string,
+  ) => readonly [
+    () => T | undefined,
+    (value: T | null | ((previous: T | undefined) => T | null)) => T | null,
+  ];
 };
 
 function isSandboxHost(
@@ -364,6 +371,16 @@ export function createNodeSdk(host: AppStore | SandboxSdkHost, noteId: string) {
         return resolved;
       };
       return [value, set];
+    },
+    /**
+     * One property of this note as a signal pair: `[get, set]`. Every block,
+     * the note's Properties panel and {{name}} references share the value.
+     * `set(null)` clears it.
+     */
+    useProperty<T = unknown>(name: string) {
+      if (!sandbox?.useProperty)
+        throw new Error("Properties aren't available here.");
+      return sandbox.useProperty<T>(name);
     },
     /**
      * Like createSignal, saved on this device only (not synced). For view
