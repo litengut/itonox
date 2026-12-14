@@ -346,7 +346,7 @@ function SandboxApp() {
       setAppearance(message.snapshot.appearance);
       localState = message.snapshot.localState ?? {};
       syncedState = message.snapshot.syncedState;
-      properties.receive(message.properties ?? {});
+      properties.reset(message.properties ?? {});
       const root = document.getElementById("root");
       isBlock = message.blockId !== undefined;
       if (message.fit && root) fitToContent(root, message.fit === "inline");
@@ -382,8 +382,7 @@ function SandboxApp() {
               ),
               console: createConsole(noteId),
               properties: properties.proxy,
-              setProperty: (name: string, value: unknown) =>
-                properties.write(String(name), value),
+              setProperty: properties.write,
             };
             const library = createComponentScope(
               new Map(components as (readonly [string, Factory])[]),

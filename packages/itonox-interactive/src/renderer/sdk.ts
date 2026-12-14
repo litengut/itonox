@@ -17,6 +17,7 @@ import type {
   PropertyValues,
 } from "@itonox/tags/properties/types";
 import type { Appearance, AppStore } from "@itonox/core/register";
+import type { UseProperty } from "./propertySignals";
 import type { NodeAction, TagSummary } from "./protocol";
 import {
   newNote,
@@ -176,12 +177,7 @@ export type SandboxSdkHost = {
   /** Saved synced state of a `solid` block (blocks don't use state.json). */
   syncedState?: Record<string, unknown>;
   /** One property of the note as a signal pair (see propertySignals.ts). */
-  useProperty?: <T = unknown>(
-    name: string,
-  ) => readonly [
-    () => T | undefined,
-    (value: T | null | ((previous: T | undefined) => T | null)) => T | null,
-  ];
+  useProperty?: UseProperty;
 };
 
 function isSandboxHost(
@@ -375,7 +371,8 @@ export function createNodeSdk(host: AppStore | SandboxSdkHost, noteId: string) {
     /**
      * One property of this note as a signal pair: `[get, set]`. Every block,
      * the note's Properties panel and {{name}} references share the value.
-     * `set(null)` clears it.
+     * `set(null)` clears it. Use `set.soft(value)` to preview locally, then
+     * `set.commit()` to publish or `set.cancel()` to restore the shared value.
      */
     useProperty<T = unknown>(name: string) {
       if (!sandbox?.useProperty)

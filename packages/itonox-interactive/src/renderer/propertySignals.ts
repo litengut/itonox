@@ -7,13 +7,22 @@ import { resolveProperty, propertyKey } from "@itonox/tags/properties/model";
  * `properties.rating` (or `itonox.useProperty("rating")`) only re-runs when
  * rating changes.
  *
- * Writes are optimistic: the value changes here at once, then the host saves
+ * Soft writes stay in this frame until committed or cancelled.
+ * Hard writes are optimistic: the value changes here at once, then the host saves
  * it and sends the note's values back to every frame of the note (other
  * blocks, the interactive note, its canvas embeds), which also corrects a
  * write the host rejected.
  */
 
-type Slot = { get: Accessor<unknown>; set: Setter<unknown>; revision: number };
+type Slot = {
+  get: Accessor<unknown>;
+  set: Setter<unknown>;
+  revision: number;
+  shared: unknown;
+  preview?: { value: unknown; ref: string };
+};
+
+type Update<T> = T | null | ((previous: T | undefined) => T | null);
 
 export function createPropertySignals(
   send: (ref: string, value: unknown, revision: number) => void,
@@ -26,11 +35,11 @@ export function createPropertySignals(
   const slot = (key: string) => {
     let found = slots.get(key);
     if (!found) {
-      const [get, set] = createSignal<unknown>(
-        Object.hasOwn(latest, key) ? latest[key] : undefined,
-        { equals: sameProperty },
-      );
-      found = { get, set, revision: 0 };
+      const shared = Object.hasOwn(latest, key) ? latest[key] : undefined;
+      const [get, set] = createSignal<unknown>(shared, {
+        equals: sameProperty,
+      });
+      found = { get, set, revision: 0, shared };
       slots.set(key, found);
     }
     return found;
@@ -46,32 +55,57 @@ export function createPropertySignals(
   const read = (name: string) =>
     slot(knownKey(name) ?? propertyKey(name)).get();
 
-  // Let Solid pass the pending value to functional setters. Reading the
-  // accessor here would lose earlier changes in the same batch.
+  function publish(field: Slot, ref: string, value: unknown) {
+    field.preview = undefined;
+    field.shared = value;
+    field.revision = ++revision;
+    send(ref, value ?? null, revision);
+  }
+
+  // Solid passes the pending value to functional setters, including earlier
+  // previews in the same batch. Commit must work before the next flush too.
   function update<T>(
     name: string,
     compute: (previous: T | undefined) => T | null,
+    soft: boolean,
   ) {
     const key = knownKey(name);
-    let next!: T | null;
     const field = slot(key ?? propertyKey(name));
-    field.set((previous: unknown) => {
+    const ref = key ?? name.trim();
+    let next!: T | null;
+    const value = field.set((previous: unknown) => {
       next = compute(previous as T | undefined);
       return next === null || next === "" ? undefined : next;
     });
-    // The host needs the original label when creating a new definition.
-    field.revision = ++revision;
-    send(
-      key ?? name.trim(),
-      next === undefined || next === "" ? null : next,
-      revision,
-    );
+    if (soft) field.preview = { value, ref };
+    else publish(field, ref, value);
     return next;
   }
 
-  const write = (name: string, value: unknown) => {
-    update(name, () => value);
-  };
+  function commit(name: string) {
+    const field = slots.get(knownKey(name) ?? propertyKey(name));
+    if (field?.preview) publish(field, field.preview.ref, field.preview.value);
+  }
+
+  function cancel(name: string) {
+    const field = slots.get(knownKey(name) ?? propertyKey(name));
+    if (!field?.preview) return;
+    field.preview = undefined;
+    field.set(() => field.shared);
+  }
+
+  const write = Object.assign(
+    (name: string, value: unknown) => {
+      update(String(name), () => value, false);
+    },
+    {
+      soft(name: string, value: unknown) {
+        update(String(name), () => value, true);
+      },
+      commit,
+      cancel,
+    },
+  );
 
   /** New values from the host: only the properties that changed update. */
   // A fast drag or hover can issue several writes before the first answer
@@ -81,18 +115,21 @@ export function createPropertySignals(
     partial = false,
     acknowledged = revision,
   ) => {
+    function accept(key: string, field: Slot) {
+      if (field.revision > acknowledged) return;
+      field.shared = Object.hasOwn(values, key) ? values[key] : undefined;
+      if (!field.preview) field.set(() => field.shared);
+    }
     if (partial) {
       for (const key of Object.keys(values)) {
         latest[key] = values[key];
         const field = slots.get(key);
-        if (field && field.revision <= acknowledged) field.set(values[key]);
+        if (field) accept(key, field);
       }
       return;
     }
     latest = values;
-    for (const [key, item] of slots)
-      if (item.revision <= acknowledged)
-        item.set(Object.hasOwn(values, key) ? values[key] : undefined);
+    for (const [key, field] of slots) accept(key, field);
     setKeys(Object.keys(values));
   };
 
@@ -119,18 +156,29 @@ export function createPropertySignals(
   });
 
   /** `const [rating, setRating] = itonox.useProperty("rating")`. */
-  const use = <T = unknown>(name: string) =>
-    [
-      () => read(name) as T | undefined,
-      (value: T | null | ((previous: T | undefined) => T | null)) => {
-        return update<T>(
-          name,
-          typeof value === "function"
-            ? (value as (previous: T | undefined) => T | null)
-            : () => value,
-        );
-      },
-    ] as const;
+  const use = <T = unknown>(name: string) => {
+    const apply = (value: Update<T>, soft: boolean) =>
+      update<T>(
+        name,
+        typeof value === "function"
+          ? (value as (previous: T | undefined) => T | null)
+          : () => value,
+        soft,
+      );
+    const set = Object.assign((value: Update<T>) => apply(value, false), {
+      soft: (value: Update<T>) => apply(value, true),
+      commit: () => commit(name),
+      cancel: () => cancel(name),
+    });
+    return [() => read(name) as T | undefined, set] as const;
+  };
 
-  return { proxy, read, write, receive, use };
+  function reset(values: Record<string, unknown>) {
+    for (const field of slots.values()) field.preview = undefined;
+    receive(values);
+  }
+
+  return { proxy, read, write, receive, reset, use };
 }
+
+export type UseProperty = ReturnType<typeof createPropertySignals>["use"];

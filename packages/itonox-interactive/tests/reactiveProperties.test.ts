@@ -108,3 +108,73 @@ test("functional property setters compose within a native Solid batch", () => {
     dispose();
   }
 });
+
+test("soft hover stays inside the node and cancel reveals the newest shared value", () => {
+  const send = vi.fn();
+  const frame = createPropertySignals(send);
+  const peer = createPropertySignals(vi.fn());
+  frame.receive({ rating: 1 });
+  peer.receive({ rating: 1 });
+  const [rating, setRating] = frame.use<number>("rating");
+  for (const n of [2, 3, 4, 5]) {
+    setRating.soft(n);
+    flush();
+    expect(rating()).toBe(n);
+    expect(frame.proxy.rating).toBe(n);
+    expect(peer.proxy.rating).toBe(1);
+  }
+  frame.receive({ rating: 2 }, true);
+  flush();
+  expect(rating()).toBe(5);
+  frame.write.cancel("rating");
+  flush();
+  expect(rating()).toBe(2);
+  setRating.commit();
+  expect(send).not.toHaveBeenCalled();
+});
+
+test("commit publishes only the final batched preview and preserves the original label", () => {
+  const send = vi.fn();
+  const frame = createPropertySignals(send);
+  const [goal, setGoal] = frame.use<number>("Reading Goal");
+  frame.write.soft("Reading Goal", 2);
+  setGoal.soft((n) => (n ?? 0) + 1);
+  setGoal.soft((n) => (n ?? 0) + 1);
+  expect(send).not.toHaveBeenCalled();
+  frame.write.commit("reading-goal");
+  setGoal.commit();
+  setGoal.cancel();
+  flush();
+  expect(goal()).toBe(4);
+  expect(send.mock.calls).toEqual([["Reading Goal", 4, 1]]);
+});
+
+test("soft clear, hard replacement, rejection and reload keep their scopes", () => {
+  const send = vi.fn();
+  const frame = createPropertySignals(send);
+  frame.receive({ rating: 1 });
+  const [rating, setRating] = frame.use<number>("rating");
+  setRating.soft(null);
+  flush();
+  expect(rating()).toBeUndefined();
+  setRating.commit();
+  expect(send).toHaveBeenLastCalledWith("rating", null, 1);
+  setRating.soft(4);
+  frame.write("rating", 5);
+  setRating.cancel();
+  flush();
+  expect(rating()).toBe(5);
+  setRating.soft(2);
+  frame.receive({ rating: 1 }, false, 2);
+  flush();
+  expect(rating()).toBe(2);
+  setRating.cancel();
+  flush();
+  expect(rating()).toBe(1);
+  setRating.soft(4);
+  frame.reset({ rating: 3 });
+  setRating.commit();
+  flush();
+  expect(rating()).toBe(3);
+  expect(send).toHaveBeenCalledTimes(2);
+});
