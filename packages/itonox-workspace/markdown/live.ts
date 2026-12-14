@@ -96,8 +96,10 @@ function tables(state: EditorState) {
   return Decoration.set(ranges);
 }
 
-const focus = StateEffect.define<boolean>();
-const focused = StateField.define({
+/** Sets `focused` (CodeMirror sends it on focus changes). */
+export const focus = StateEffect.define<boolean>();
+/** Whether the editor has focus, as state (so decorations can depend on it). */
+export const focused = StateField.define({
   create: () => false,
   update(value, tr) {
     for (const effect of tr.effects) if (effect.is(focus)) value = effect.value;
@@ -290,10 +292,13 @@ const liveMarks = ViewPlugin.fromClass(
   { decorations: (plugin) => plugin.decorations },
 );
 
+export const focusTracking = [
+  focused,
+  EditorView.focusChangeEffect.of((_, value) => focus.of(value)),
+];
+
 export function livePreview(openNote: (title: string) => void) {
   return [
-    focused,
-    EditorView.focusChangeEffect.of((_, value) => focus.of(value)),
     tableField,
     liveMarks,
     EditorView.domEventHandlers({

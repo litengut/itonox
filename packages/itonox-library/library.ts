@@ -12,6 +12,7 @@ import type {
   GitTestResult,
   NoteChanges,
   Preferences,
+  StoredComponent,
 } from "./types";
 import {
   interactivePermissions,
@@ -25,7 +26,8 @@ const filename = (id: string) => encodeURIComponent(assertNoteId(id)) + ".json";
 /** Interactive notes are folders named by their encoded ID. */
 const folderName = (id: string) => {
   const name = encodeURIComponent(assertNoteId(id));
-  if (name === assetsDirName) throw new Error("Invalid note ID.");
+  if (name === assetsDirName || name === componentsDirName)
+    throw new Error("Invalid note ID.");
   return name;
 };
 const sourceFileName = "index.jsx";
@@ -62,6 +64,24 @@ const spacesFileName = "spaces.json";
 const tagsFileName = "tags.json";
 const reservedNoteFiles = new Set([spacesFileName, tagsFileName]);
 /**
+ * The component library: `notes/components/<Name>/index.jsx` and
+ * `component.json`, synced with Git like notes.
+ */
+const componentsDirName = "components";
+const componentMetaFileName = "component.json";
+const componentNamePattern = /^[A-Z][A-Za-z0-9]{0,63}$/;
+/** Name of the component a repository path belongs to, if any. */
+const componentOf = (file: string) =>
+  /^notes\/components\/([A-Z][A-Za-z0-9]{0,63})\/(?:index\.jsx|component\.json)$/.exec(
+    file,
+  )?.[1] ?? null;
+export function assertComponentName(name: string) {
+  if (typeof name !== "string" || !componentNamePattern.test(name))
+    throw new Error("Invalid component name.");
+  return name;
+}
+
+/**
  * Images and other binary files of notes live in `notes/assets`, named by the
  * SHA-256 of their contents, instead of inline base64 in the note JSON. Note
  * edits then leave the binaries untouched in Git, and a file used twice is
@@ -77,7 +97,10 @@ const isNoteFile = (file: string) =>
 /** Folder of an interactive note a repository path lies in, if any. */
 const interactiveFolder = (file: string) => {
   const match = /^notes\/([^/]+)\/./.exec(file);
-  return match && match[1] !== assetsDirName && !match[1].startsWith(".")
+  return match &&
+    match[1] !== assetsDirName &&
+    match[1] !== componentsDirName &&
+    !match[1].startsWith(".")
     ? match[1]
     : null;
 };
@@ -87,6 +110,9 @@ const interactiveFolder = (file: string) => {
  */
 const noteKey = (file: string) => {
   if (isNoteFile(file)) return file;
+  const component = componentOf(file);
+  if (component)
+    return `notes/${componentsDirName}/${component}/${componentMetaFileName}`;
   const folder = interactiveFolder(file);
   return folder ? `notes/${folder}/${metaFileName}` : null;
 };
@@ -95,7 +121,7 @@ const noteKey = (file: string) => {
  * interactive note folders with their source, settings, state, and assets.
  */
 export const syncedFilePattern =
-  /^notes\/(?:[\w.!'()%~-]+\.json|assets\/[0-9a-f]{64}\.[a-z0-9]{1,8}|(?!\.\.?\/)[\w.!'()%~-]+\/(?:index\.jsx|node\.json|state\.json|assets\/[\w][\w .()-]*))$/;
+  /^notes\/(?:[\w.!'()%~-]+\.json|assets\/[0-9a-f]{64}\.[a-z0-9]{1,8}|components\/[A-Z][A-Za-z0-9]{0,63}\/(?:index\.jsx|component\.json)|(?!\.\.?\/)[\w.!'()%~-]+\/(?:index\.jsx|node\.json|state\.json|assets\/[\w][\w .()-]*))$/;
 const extensions: Record<string, string> = {
   "image/png": "png",
   "image/jpeg": "jpg",
@@ -189,7 +215,9 @@ function parseMeta(value: unknown): InteractiveMeta {
     string,
     unknown
   >;
-  const rawPermissions = Array.isArray(meta.permissions) ? meta.permissions : [];
+  const rawPermissions = Array.isArray(meta.permissions)
+    ? meta.permissions
+    : [];
   const permissions = interactivePermissions.filter((item) =>
     rawPermissions.includes(item),
   );
@@ -471,6 +499,7 @@ export function createLibrary(
           entry.isFile()) ||
         (entry.isDirectory() &&
           entry.name !== assetsDirName &&
+          entry.name !== componentsDirName &&
           !entry.name.startsWith(".")),
     );
     const notes: (Note | null)[] = new Array(files.length);
@@ -617,6 +646,51 @@ export function createLibrary(
     return listAssetsIn(path.join(directory, folderName(id)));
   }
 
+  const componentsDir = path.join(directory, componentsDirName);
+
+  /** Every component in `notes/components`; folders without `index.jsx` are skipped. */
+  async function loadComponents(): Promise<StoredComponent[]> {
+    await initialize();
+    const entries = await fs
+      .readdir(componentsDir, { withFileTypes: true })
+      .catch(() => []);
+    const components: StoredComponent[] = [];
+    for (const entry of entries) {
+      if (!entry.isDirectory() || !componentNamePattern.test(entry.name))
+        continue;
+      const folder = path.join(componentsDir, entry.name);
+      const [source, json] = await Promise.all([
+        readOptional(path.join(folder, sourceFileName)),
+        readOptional(path.join(folder, componentMetaFileName)),
+      ]);
+      if (source === null) continue;
+      components.push({ name: entry.name, source, json: json ?? "{}" });
+    }
+    return components.sort((a, b) => (a.name < b.name ? -1 : 1));
+  }
+
+  async function saveComponent(component: StoredComponent) {
+    await initialize();
+    const name = assertComponentName(component.name);
+    if (
+      typeof component.source !== "string" ||
+      typeof component.json !== "string"
+    )
+      throw new Error("Invalid component.");
+    const folder = path.join(componentsDir, name);
+    await fs.mkdir(folder, { recursive: true, mode: 0o700 });
+    await writeAtomic(path.join(folder, sourceFileName), component.source);
+    await writeAtomic(path.join(folder, componentMetaFileName), component.json);
+  }
+
+  async function removeComponent(name: string) {
+    await initialize();
+    await fs.rm(path.join(componentsDir, assertComponentName(name)), {
+      recursive: true,
+      force: true,
+    });
+  }
+
   async function save(notes: Note[]) {
     const current = await load();
     const byId = new Map(current.map((note) => [note.id, note]));
@@ -757,12 +831,7 @@ export function createLibrary(
       ]);
       identity = [];
     } catch {
-      identity = [
-        "-c",
-        "user.name=Nox",
-        "-c",
-        "user.email=itonox@localhost",
-      ];
+      identity = ["-c", "user.name=Nox", "-c", "user.email=itonox@localhost"];
     }
     return identity;
   }
@@ -906,7 +975,9 @@ export function createLibrary(
   }: { noteId?: string; limit?: number } = {}): Promise<GitLogEntry[]> {
     await initialize();
     if (!(await exists(path.join(repository, ".git")))) return [];
-    const head = await git("rev-parse", "--verify", "-q", "HEAD").catch(() => "");
+    const head = await git("rev-parse", "--verify", "-q", "HEAD").catch(
+      () => "",
+    );
     if (!head) return [];
     const synced = await git("rev-parse", "--verify", "-q", syncedRef).catch(
       () => "",
@@ -920,7 +991,13 @@ export function createLibrary(
         .filter(Boolean),
     );
     const count = String(Math.max(1, Math.min(200, Math.floor(limit))));
-    const args = ["log", "-n", count, "--format=%H%x1f%ct%x1f%an%x1f%s%x1e", "HEAD"];
+    const args = [
+      "log",
+      "-n",
+      count,
+      "--format=%H%x1f%ct%x1f%an%x1f%s%x1e",
+      "HEAD",
+    ];
     if (noteId !== undefined) {
       args.push("--", `notes/${filename(noteId)}`);
       if (encodeURIComponent(noteId) !== assetsDirName)
@@ -984,6 +1061,8 @@ export function createLibrary(
 
   /** Title of a note file in the working tree, or at `revision` when given. */
   async function titleOf(file: string, revision?: string) {
+    const component = componentOf(file);
+    if (component) return `${component} component`;
     if (!isNoteFile(file) && !interactiveFolder(file)) return null;
     const text = revision
       ? await git("show", `${revision}:${file}`).catch(() => null)
@@ -1028,6 +1107,29 @@ export function createLibrary(
         await writeAtomic(target, text);
         await git("add", "--", file);
       };
+      // A component file: the copy whose component.json was edited last wins.
+      const component = componentOf(file);
+      if (component) {
+        const updated = async (revision: string) => {
+          const text = await git(
+            "show",
+            `${revision}:notes/${componentsDirName}/${component}/${componentMetaFileName}`,
+          ).catch(() => "");
+          const value = parseJson(text)?.updated;
+          return Number.isFinite(value) ? (value as number) : 0;
+        };
+        const [local, remote] = await Promise.all([
+          updated("HEAD"),
+          updated("FETCH_HEAD"),
+        ]);
+        const kept = remote > local ? theirs ?? ours : ours ?? theirs;
+        if (kept === null) await git("rm", "--cached", "-q", "--", file);
+        else {
+          await fs.mkdir(path.dirname(target), { recursive: true });
+          await keep(kept);
+        }
+        continue;
+      }
       // A file of an interactive note: the copy whose node.json was edited
       // last wins, file by file. No conflict copy is made.
       const folder = interactiveFolder(file);
@@ -1317,6 +1419,9 @@ export function createLibrary(
     assetPath,
     writeAsset,
     removeAsset,
+    loadComponents,
+    saveComponent,
+    removeComponent,
     loadSpaces,
     saveSpaces,
     loadTags,

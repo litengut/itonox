@@ -8,6 +8,8 @@ import {
   Camera,
   Code,
   Command as CommandIcon,
+  Component,
+  Copy,
   FileText,
   FlaskConical,
   FolderInput,
@@ -48,7 +50,8 @@ import {
 import { openOneNoteMappingDebug } from "@itonox/onenote-sync/ui/OneNoteMappingDialog";
 import { pullFromOneNote } from "@itonox/onenote-sync/ui/OneNoteUI";
 import { insertInteractiveEmbed } from "@itonox/interactive/renderer/embed";
-import { parseTags } from "@itonox/notes";
+import { isTemplate, parseTags, templateTag } from "@itonox/notes";
+import { openComponentLibrary } from "@itonox/interactive/components/open";
 import { tagIcons } from "@itonox/tags/sidebarModel";
 import { getEffectiveKeys, keyComboToLabel } from "@itonox/core/keybindings";
 import type { SpaceIcon } from "@itonox/core/spaces";
@@ -241,7 +244,8 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
       label: "Settings",
       icon: Settings,
       shortcutLabel: keyLabel("open-settings"),
-      run: () => (app.settingsOpen() ? app.closeSettings() : app.openSettings()),
+      run: () =>
+        app.settingsOpen() ? app.closeSettings() : app.openSettings(),
     },
     {
       group: "Settings and sync",
@@ -320,6 +324,29 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
         app.create("interactive");
         app.setShowClaude(true);
       },
+    },
+    {
+      id: "new-from-template",
+      group: "Quick actions",
+      label: "New note from template",
+      icon: Copy,
+      run: () => {},
+      options: app
+        .notes()
+        .filter(isTemplate)
+        .map((item) => ({
+          group: "Quick actions" as const,
+          label: item.title || "Untitled",
+          icon: Copy,
+          run: () => app.createFromTemplate(item.id),
+        })),
+    },
+    {
+      id: "component-library",
+      group: "Workspace",
+      label: "Component library",
+      icon: Component,
+      run: () => openComponentLibrary(),
     },
     {
       id: "import-file",
@@ -432,6 +459,21 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
       },
       {
         group: "Current note",
+        label: isTemplate(note) ? "Stop using as template" : "Use as template",
+        icon: Copy,
+        run: () =>
+          app.update(note.id, (item) => ({
+            ...item,
+            tags: isTemplate(item)
+              ? (item.tags ?? []).filter(
+                  (tag) => tag.toLowerCase() !== templateTag,
+                )
+              : [...(item.tags ?? []), templateTag],
+            updated: Date.now(),
+          })),
+      },
+      {
+        group: "Current note",
         label: "Regenerate AI summary and tags",
         icon: Sparkles,
         run: () => void app.buildIndex(note.id),
@@ -447,7 +489,10 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
             detail: "Separate tags with commas.",
             value: (note.tags ?? []).join(", "),
             confirm: (value) =>
-              app.update(note.id, (item) => ({ ...item, tags: parseTags(value) })),
+              app.update(note.id, (item) => ({
+                ...item,
+                tags: parseTags(value),
+              })),
           }),
       },
       {
@@ -613,7 +658,9 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
     .map((category) => ({
       ...category,
       count: notes.filter((item) =>
-        item.tags?.some((value) => value.toLowerCase() === category.tag.toLowerCase()),
+        item.tags?.some(
+          (value) => value.toLowerCase() === category.tag.toLowerCase(),
+        ),
       ).length,
     }))
     .filter(({ count }) => count > 0);

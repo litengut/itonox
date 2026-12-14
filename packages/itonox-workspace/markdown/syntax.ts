@@ -1,9 +1,11 @@
 import {
+  type Completion,
   type CompletionSource,
   snippetCompletion,
 } from "@codemirror/autocomplete";
 import { syntaxTree } from "@codemirror/language";
 import type { MarkdownConfig } from "@lezer/markdown";
+import { findSolidFences } from "@itonox/interactive/blocks/fence";
 import { createMarkdownRenderer } from "@itonox/ui/Markdown";
 import { table } from "./format";
 
@@ -72,8 +74,49 @@ export const renderNote = createMarkdownRenderer({
         return button.outerHTML;
       },
     },
+    {
+      // `{{name}}`: filled with the property's value after rendering.
+      name: "propertyRef",
+      level: "inline",
+      start: (src) => src.indexOf("{{"),
+      tokenizer(src) {
+        const match = /^\{\{\s*([A-Za-z_][\w.-]*)\s*\}\}/.exec(src);
+        if (match)
+          return { type: "propertyRef", raw: match[0], name: match[1] };
+      },
+      renderer(token) {
+        const span = document.createElement("span");
+        span.className = "md-prop";
+        span.dataset.prop = token.name;
+        span.textContent = token.raw;
+        return span.outerHTML;
+      },
+    },
   ],
 });
+
+const escapeAttribute = (value: string) =>
+  value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+
+/**
+ * Preview HTML of a note: `solid` blocks become empty slots
+ * (`data-solid-slot`) that the running blocks are placed over.
+ */
+export function renderPreview(markdown: string) {
+  const fences = findSolidFences(markdown);
+  if (!fences.length) return renderNote(markdown);
+  let text = "";
+  let at = 0;
+  for (const fence of fences) {
+    text +=
+      markdown.slice(at, fence.from) +
+      `\n<div class="md-solid-slot" data-solid-slot="${escapeAttribute(
+        fence.key,
+      )}"></div>\n`;
+    at = fence.to;
+  }
+  return renderNote(text + markdown.slice(at));
+}
 
 export type LinkTarget = { id: string; title: string; kind: string };
 
@@ -97,6 +140,7 @@ const blocks = [
 
 export function completions(
   notes: () => readonly LinkTarget[],
+  slashCommands: () => readonly Completion[] = () => [],
 ): CompletionSource {
   return (context) => {
     const { state, pos } = context;
@@ -115,7 +159,7 @@ export function completions(
     if (slash)
       return {
         from: pos - slash[1].length,
-        options: blocks.map((option) => ({
+        options: [...blocks, ...slashCommands()].map((option) => ({
           ...option,
           apply(view, completion, from, to) {
             if (typeof option.apply === "function")

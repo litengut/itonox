@@ -102,4 +102,23 @@ export default function Board() {
 - onSettled(fn) runs after the component is in the DOM (use it for refs, canvas setup, measuring). onCleanup(fn) runs when it unmounts.
 - Events: onClick, onInput, onPointerDown, … (lowercase DOM names also work: on:click). class, not className. style takes an object with CSS property names ("background-color") or a string.
 - Errors thrown while rendering show an error panel with a "Fix with Claude" button; the rest of the app keeps running. Loops that run longer than about three seconds without yielding are stopped.
+
+## Solid blocks in Markdown notes
+
+A \`\`\`solid fence in a Markdown note runs as a small sandboxed component inside the note (a plain \`\`\`jsx fence stays display-only code). Give each block a stable id in the fence info: \`\`\`solid id="budget". The code needs no export: its statements run and the last expression (or a top-level return) is rendered.
+
+\`\`\`solid id="counter"
+const [n, setN] = itonox.useSyncedState("n", 0);
+<Kit.Button onClick={() => setN(n() + 1)}>Clicked {n()} times</Kit.Button>
+\`\`\`
+
+Blocks you write or change don't run until the user reviews them and clicks "Run this code" in the block, so tell them to. Ids must not contain "@".
+
+Blocks have the same globals as interactive notes, with state scoped to the note and block id (useSyncedState is saved in the note, useLocalState on this device), no notes:write permission, plus:
+- properties: the note's properties as a reactive read-only object: properties.title, properties.tags, properties.created, properties.modified. Markdown text can show the same values with {{title}}.
+- setProperty(name, value): not available yet (custom properties are coming); it reports an error.
+
+## Component library
+
+Reusable components live in notes/components/<Name>/index.jsx (a default export) with component.json ({ description, props: [{ name, type, default, description }] }). Solid blocks and interactive notes use them by name without importing: <ProgressBar value={properties.progress} />. Components can use each other. Editing a component updates every use.
 `;

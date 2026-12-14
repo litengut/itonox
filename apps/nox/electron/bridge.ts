@@ -7,7 +7,10 @@ import type {
   ToolCall,
   ToolReply,
 } from "@itonox/agent";
-import type { CompileRequest, CompileResult } from "@itonox/interactive/compile";
+import type {
+  CompileRequest,
+  CompileResult,
+} from "@itonox/interactive/compile";
 import type { OneNoteBridge } from "@itonox/onenote-sync/types";
 import type { SpacesState } from "@itonox/core/spaces";
 import type { indexInput, Note } from "@itonox/notes";
@@ -19,8 +22,10 @@ import type {
   GitTestResult,
   NoteChanges,
   Preferences,
+  StoredComponent,
 } from "@itonox/library/types";
 export type {
+  StoredComponent,
   GitLogEntry,
   GitRemote,
   GitSettings,
@@ -55,19 +60,35 @@ export type TagsConfig = {
 };
 export type { AgentEvent, AgentRequest, AgentUsage, IndexEntry, ToolReply };
 
-export type CaptureRect = { x: number; y: number; width: number; height: number };
+export type CaptureRect = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
 
 /** Main-process services for interactive notes. */
 export interface InteractiveBridge {
   /** Compiles `index.jsx` into a factory module and its Tailwind CSS. */
   compile: (request: CompileRequest) => Promise<CompileResult>;
   /** Writes `assets/<name>` and returns the folder's asset names. */
-  writeAsset: (noteId: string, name: string, data: Uint8Array) => Promise<string[]>;
+  writeAsset: (
+    noteId: string,
+    name: string,
+    data: Uint8Array,
+  ) => Promise<string[]>;
   removeAsset: (noteId: string, name: string) => Promise<string[]>;
   /** The ui-sdk docs bundled with `@ui-sdk/solid` (see packages/itonox-interactive/src/docs.ts). */
   docs: (topic?: string) => Promise<unknown>;
   /** A PNG (base64) of part of the window, in CSS pixels. */
   capture: (rect: CaptureRect) => Promise<string>;
+}
+
+/** The component library's files (`notes/components/<Name>/`). */
+export interface ComponentsBridge {
+  load: () => Promise<StoredComponent[]>;
+  save: (component: StoredComponent) => Promise<void>;
+  remove: (name: string) => Promise<void>;
 }
 
 export interface ItonoxBridge {
@@ -84,7 +105,10 @@ export interface ItonoxBridge {
   configureGit: (settings: GitSettings) => Promise<GitSettings>;
   gitStatus: () => Promise<GitStatus>;
   /** Recent commits, of one note when `noteId` is given. */
-  gitLog: (options?: { noteId?: string; limit?: number }) => Promise<GitLogEntry[]>;
+  gitLog: (options?: {
+    noteId?: string;
+    limit?: number;
+  }) => Promise<GitLogEntry[]>;
   /** Checks that the remote is reachable and whether the branch exists. */
   testGit: (settings: GitRemote) => Promise<GitTestResult>;
   /** Commits changed notes locally when automatic commits are on. */
@@ -107,6 +131,7 @@ export interface ItonoxBridge {
   exportPdf: (request: PdfExportRequest) => Promise<PdfExportResult>;
   oneNote: OneNoteBridge;
   interactive: InteractiveBridge;
+  components: ComponentsBridge;
   agent: (
     request: AgentRequest,
   ) => Promise<

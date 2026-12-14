@@ -1,4 +1,9 @@
-import { acceptCompletion, autocompletion } from "@codemirror/autocomplete";
+import {
+  acceptCompletion,
+  autocompletion,
+  type Completion,
+  type CompletionSource,
+} from "@codemirror/autocomplete";
 import {
   defaultKeymap,
   history,
@@ -9,6 +14,8 @@ import {
 } from "@codemirror/commands";
 import {
   javascriptLanguage,
+  jsxLanguage,
+  tsxLanguage,
   typescriptLanguage,
 } from "@codemirror/lang-javascript";
 import {
@@ -23,13 +30,23 @@ import {
   syntaxHighlighting,
 } from "@codemirror/language";
 import { search, searchKeymap } from "@codemirror/search";
-import { Compartment, EditorState, Transaction } from "@codemirror/state";
-import { EditorView, keymap, placeholder } from "@codemirror/view";
+import {
+  Compartment,
+  EditorState,
+  Transaction,
+  type Extension,
+} from "@codemirror/state";
+import {
+  EditorView,
+  keymap,
+  placeholder,
+  type KeyBinding,
+} from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import { GFM } from "@lezer/markdown";
 import type { Note } from "@itonox/notes";
 import { activeFormats, formats, shortcuts, toggleTask } from "./format";
-import { livePreview } from "./live";
+import { focusTracking, livePreview } from "./live";
 import { completions, noteSyntax, type LinkTarget } from "./syntax";
 
 // Keep property and tag object identities intact, including concurrent edits.
@@ -83,10 +100,20 @@ export function createEditor(
     openNote: (title: string) => void;
     save: (markdown: string) => void;
     toolbar: (state: ToolbarState) => void;
+    /** Extra extensions for every mode, and for Live and Source only. */
+    extensions?: Extension;
+    live?: Extension;
+    sourceMode?: Extension;
+    /** Key bindings that take precedence over the editor's own. */
+    keys?: readonly KeyBinding[];
+    /** More completion sources, and more `/` commands. */
+    completions?: readonly CompletionSource[];
+    slash?: () => readonly Completion[];
   },
 ) {
   const mode = new Compartment();
-  const live = livePreview(options.openNote);
+  const live = [livePreview(options.openNote), options.live ?? []];
+  const sourceMode = [sourceColors, options.sourceMode ?? []];
   let source = options.source;
   let text = options.text;
   let newline = text.includes("\r\n") ? "\r\n" : "\n";
@@ -111,17 +138,27 @@ export function createEditor(
             ? javascriptLanguage
             : /^(ts|typescript)$/i.test(name)
             ? typescriptLanguage
+            : /^(solid|jsx)\b/i.test(name)
+            ? jsxLanguage
+            : /^tsx\b/i.test(name)
+            ? tsxLanguage
             : null,
       }),
       colors,
-      mode.of(source ? sourceColors : live),
+      focusTracking,
+      options.extensions ?? [],
+      mode.of(source ? sourceMode : live),
       autocompletion({
         icons: false,
-        override: [completions(options.notes)],
+        override: [
+          completions(options.notes, options.slash),
+          ...(options.completions ?? []),
+        ],
         activateOnTypingDelay: 70,
       }),
       search({ top: true }),
       keymap.of([
+        ...(options.keys ?? []),
         { key: "Mod-Enter", run: toggleTask },
         ...Object.entries(shortcuts).map(([name, shortcut]) => ({
           key: "Mod-" + shortcut.toLowerCase().replace("+", "-"),
@@ -161,7 +198,7 @@ export function createEditor(
       if (next === source) return;
       source = next;
       view.dispatch({
-        effects: mode.reconfigure(source ? sourceColors : live),
+        effects: mode.reconfigure(source ? sourceMode : live),
       });
     },
     setText(next: string) {

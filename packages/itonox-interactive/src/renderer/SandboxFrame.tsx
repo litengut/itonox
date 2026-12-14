@@ -1,6 +1,10 @@
 /** @jsxImportSource @solidjs/web */
-import { createEffect, onCleanup, untrack } from "solid-js";
-import { registerRailFrame, reportRail, type RailSource } from "@itonox/core/scrollRail";
+import { createEffect, createSignal, onCleanup, untrack } from "solid-js";
+import {
+  registerRailFrame,
+  reportRail,
+  type RailSource,
+} from "@itonox/core/scrollRail";
 import type { AppStore } from "@itonox/core/register";
 import { newNote, parseTags, untitledTitles, type Note } from "@itonox/notes";
 import {
@@ -14,6 +18,7 @@ import {
   recordDiagnosticLog,
   reportRuntimeError,
 } from "./runtime";
+import type { PropertySource } from "../properties";
 import { applyNoteChange } from "./sdk";
 import {
   flushInteractiveState,
@@ -101,16 +106,33 @@ function toSandboxNotes(notes: Note[]): Note[] {
   return notes.map(stripNoteForSandbox);
 }
 
-function executeAction(app: AppStore, noteId: string, action: NodeAction) {
+type ActionScope = {
+  /** Diagnostics and local state go here: the note, or `<note>#<block>`. */
+  scope: string;
+  blockId?: string;
+  properties?: PropertySource;
+};
+
+function executeAction(
+  app: AppStore,
+  noteId: string,
+  action: NodeAction,
+  { scope, blockId, properties }: ActionScope,
+) {
   const self = app.latestNotes().find((item) => item.id === noteId);
-  const canWrite = !!self?.interactive?.meta.permissions?.includes("notes:write");
+  const canWrite =
+    !!self?.interactive?.meta.permissions?.includes("notes:write");
 
   switch (action.type) {
     case "update": {
       if (!canWrite) {
         reportRuntimeError(
-          noteId,
-          new Error('This interactive note needs the "notes:write" permission.'),
+          scope,
+          new Error(
+            blockId === undefined
+              ? 'This interactive note needs the "notes:write" permission.'
+              : "Blocks can't change other notes.",
+          ),
         );
         return;
       }
@@ -123,8 +145,12 @@ function executeAction(app: AppStore, noteId: string, action: NodeAction) {
     case "create": {
       if (!canWrite) {
         reportRuntimeError(
-          noteId,
-          new Error('This interactive note needs the "notes:write" permission.'),
+          scope,
+          new Error(
+            blockId === undefined
+              ? 'This interactive note needs the "notes:write" permission.'
+              : "Blocks can't change other notes.",
+          ),
         );
         return;
       }
@@ -132,7 +158,9 @@ function executeAction(app: AppStore, noteId: string, action: NodeAction) {
       if (action.markdown !== undefined && kind !== "markdown") return;
       const base = newNote(
         kind,
-        String(action.title ?? "").trim().slice(0, 80) || untitledTitles[kind],
+        String(action.title ?? "")
+          .trim()
+          .slice(0, 80) || untitledTitles[kind],
       );
       const created: Note = {
         ...base,
@@ -161,14 +189,29 @@ function executeAction(app: AppStore, noteId: string, action: NodeAction) {
     }
     case "state": {
       try {
-        queueInteractiveState(app, noteId, action.key, JSON.parse(action.json));
+        queueInteractiveState(
+          app,
+          noteId,
+          action.key,
+          JSON.parse(action.json),
+          blockId,
+        );
       } catch (error) {
-        reportRuntimeError(noteId, error);
+        reportRuntimeError(scope, error);
       }
       return;
     }
     case "local": {
-      saveInteractiveLocalState(noteId, action.key, action.json);
+      saveInteractiveLocalState(scope, action.key, action.json);
+      return;
+    }
+    case "property": {
+      try {
+        if (!properties) throw new Error("This code can't change properties.");
+        properties.set(action.id, JSON.parse(action.json));
+      } catch (error) {
+        reportRuntimeError(scope, error);
+      }
       return;
     }
   }
@@ -186,10 +229,33 @@ export function SandboxFrame(props: {
   title?: string;
   /** Let the Claude handle act as this note's scrollbar (app/scrollRail.ts). */
   rail?: boolean;
+  /** Renders a `solid` block of note `noteId`. */
+  blockId?: string;
+  /** Diagnostics and local state id (defaults to `noteId`). */
+  scope?: string;
+  /** Size the frame to its content instead of filling its parent. */
+  fit?: boolean;
+  /** Compiled library components the code uses, by name. */
+  components?: Record<string, string>;
+  /** Values of the `properties` global, and `setProperty`. */
+  properties?: PropertySource;
+  onSize?: (height: number) => void;
+  /** Wait this long before sending note changes (blocks: many frames per note). */
+  snapshotDelay?: number;
 }) {
   let iframe: HTMLIFrameElement | undefined;
   let port: MessagePort | null = null;
   let ready = false;
+  const scope = () => props.scope ?? props.noteId;
+
+  const syncedState = () => {
+    const note = untrack(props.app.notesById).get(props.noteId);
+    const state =
+      props.blockId === undefined
+        ? note?.interactive?.state
+        : note?.blocks?.[props.blockId];
+    return { ...state };
+  };
 
   const snapshot = () => ({
     notes: toSandboxNotes(props.app.notes()),
@@ -198,6 +264,10 @@ export function SandboxFrame(props: {
       .map(({ tag, color, icon }) => ({ tag, color, icon })),
     appearance: props.app.appearance(),
   });
+
+  // Keep a layout viewport even before async content appears so Chromium
+  // continues delivering resize observations to the sandbox.
+  const [fitHeight, setFitHeight] = createSignal(1);
 
   const post = (message: HostToSandbox) => {
     if (ready && port) port.postMessage(message);
@@ -228,9 +298,16 @@ export function SandboxFrame(props: {
       noteId: props.noteId,
       code: props.code,
       css: props.css,
+      ...(props.blockId !== undefined && { blockId: props.blockId }),
+      ...(props.fit && { fit: true }),
+      ...(props.components && { components: props.components }),
+      ...(props.properties && {
+        properties: untrack(() => props.properties!.values()),
+      }),
       snapshot: {
         ...untrack(snapshot),
-        localState: readInteractiveLocalState(props.noteId),
+        localState: readInteractiveLocalState(scope()),
+        syncedState: syncedState(),
       },
     });
   };
@@ -249,18 +326,26 @@ export function SandboxFrame(props: {
         ready = true;
         sendRender();
       } else if (msg.type === "mounted") {
-        clearRuntimeError(props.noteId);
+        clearRuntimeError(scope());
       } else if (msg.type === "error") {
-        reportRuntimeError(props.noteId, msg.message);
+        reportRuntimeError(scope(), msg.message);
       } else if (msg.type === "log") {
-        recordDiagnosticLog(props.noteId, msg.level, msg.text);
+        recordDiagnosticLog(scope(), msg.level, msg.text);
+      } else if (msg.type === "size") {
+        if (props.fit) setFitHeight(Math.max(1, msg.height));
+        props.onSize?.(msg.height);
       } else if (msg.type === "action") {
-        executeAction(props.app, props.noteId, msg.action);
+        executeAction(props.app, props.noteId, msg.action, {
+          scope: scope(),
+          ...(props.blockId !== undefined && { blockId: props.blockId }),
+          ...(props.properties && { properties: props.properties }),
+        });
       } else if (msg.type === "rail" && props.rail && iframe) {
         railMetrics = { top: msg.top, height: msg.height, client: msg.client };
         railBox = { top: msg.boxTop, height: msg.boxHeight };
         // Kept-alive notes in the background are display: none.
-        if (iframe.getClientRects().length) reportRail(railSource, msg.scrolled);
+        if (iframe.getClientRects().length)
+          reportRail(railSource, msg.scrolled);
       }
     };
     port.start();
@@ -268,17 +353,44 @@ export function SandboxFrame(props: {
   };
 
   createEffect(
-    () => ({ noteId: props.noteId, code: props.code, css: props.css }),
+    () => ({
+      noteId: props.noteId,
+      code: props.code,
+      css: props.css,
+      components: props.components,
+    }),
     () => {
       if (ready) sendRender();
     },
   );
 
+  let snapshotTimer: ReturnType<typeof setTimeout> | undefined;
   createEffect(snapshot, (next) => {
-    post({ type: "snapshot", snapshot: next });
+    if (!props.snapshotDelay) {
+      post({ type: "snapshot", snapshot: next });
+      return;
+    }
+    clearTimeout(snapshotTimer);
+    snapshotTimer = setTimeout(
+      () => post({ type: "snapshot", snapshot: untrack(snapshot) }),
+      props.snapshotDelay,
+    );
   });
 
+  let sentProperties = "";
+  createEffect(
+    () => props.properties?.values(),
+    (values) => {
+      if (!values) return;
+      const json = JSON.stringify(values);
+      if (json === sentProperties) return;
+      sentProperties = json;
+      post({ type: "properties", values });
+    },
+  );
+
   onCleanup(() => {
+    clearTimeout(snapshotTimer);
     flushInteractiveState(props.app, props.noteId);
     ready = false;
     port?.close();
@@ -294,7 +406,12 @@ export function SandboxFrame(props: {
       src={sandboxSrc}
       sandbox="allow-scripts"
       title={props.title || "Interactive note"}
-      class="interactive-sandbox-frame"
+      class={
+        props.fit
+          ? "block w-full border-0 bg-transparent"
+          : "interactive-sandbox-frame"
+      }
+      style={props.fit ? { height: `${fitHeight()}px` } : undefined}
       onLoad={connect}
     />
   );

@@ -28,3 +28,5 @@ export type GitLogEntry = {
 export type GitTestResult = { branchExists: boolean; message: string };
 export type NoteChanges = { upserts: Note[]; removed: string[] };
 export type Preferences = Record<string, unknown>;
+/** A component as stored: its source and the raw text of `component.json`. */
+export type StoredComponent = { name: string; source: string; json: string };

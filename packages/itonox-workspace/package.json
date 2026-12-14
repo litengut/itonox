@@ -10,7 +10,8 @@
     "./TimeBadge": "./TimeBadge.tsx",
     "./NotePreview": "./NotePreview.tsx",
     "./cardClick": "./cardClick.ts",
-    "./views.css": "./views.css"
+    "./views.css": "./views.css",
+    "./ComponentLibrary": "./ComponentLibrary.tsx"
   },
   "dependencies": {
     "@codemirror/autocomplete": "6.20.4",
@@ -23,6 +24,7 @@
     "@codemirror/view": "6.44.3",
     "@itonox/canvas": "0.1.0",
     "@itonox/core": "0.1.0",
+    "@itonox/interactive": "0.1.0",
     "@itonox/notes": "0.1.0",
     "@itonox/onenote-sync": "0.1.0",
     "@itonox/tags": "0.1.0",

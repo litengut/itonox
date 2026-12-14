@@ -59,12 +59,16 @@ const libraryLocationFile = path.join(libraryUserData, "library-location.json");
 /** The notes library defaults to a visible folder in the user's Documents. */
 function loadLibraryFolder() {
   try {
-    const saved: unknown = JSON.parse(readFileSync(libraryLocationFile, "utf8"));
+    const saved: unknown = JSON.parse(
+      readFileSync(libraryLocationFile, "utf8"),
+    );
     const folder = (saved as { path?: unknown } | null)?.path;
     if (typeof folder === "string" && path.isAbsolute(folder)) return folder;
   } catch {}
   const legacy = path.join(app.getPath("documents"), "Itonox");
-  return existsSync(legacy) ? legacy : path.join(app.getPath("documents"), "Nox");
+  return existsSync(legacy)
+    ? legacy
+    : path.join(app.getPath("documents"), "Nox");
 }
 let libraryFolder = loadLibraryFolder();
 const devUrl = !app.isPackaged && process.env.ITONOX_DEV_URL;
@@ -125,7 +129,9 @@ function queue<T>(operation: () => Promise<T>) {
 }
 type Library = ReturnType<typeof createLibrary>;
 type LibraryMethod = {
-  [K in keyof Library]: Library[K] extends (...args: never[]) => Promise<unknown>
+  [K in keyof Library]: Library[K] extends (
+    ...args: never[]
+  ) => Promise<unknown>
     ? K
     : never;
 }[keyof Library];
@@ -142,6 +148,9 @@ function handleLibrary<K extends LibraryMethod>(channel: string, method: K) {
 handleLibrary("notes:load", "load");
 handleLibrary("notes:save", "save");
 handleLibrary("notes:save-changes", "saveChanges");
+handleLibrary("components:load", "loadComponents");
+handleLibrary("components:save", "saveComponent");
+handleLibrary("components:remove", "removeComponent");
 handleLibrary("spaces:load", "loadSpaces");
 handleLibrary("spaces:save", "saveSpaces");
 handleLibrary("tags:load", "loadTags");
@@ -215,13 +224,15 @@ ipcMain.handle(
       source: z.string().max(2_000_000).parse(request?.source),
       globals: z.array(z.string().max(80)).max(4000).parse(request?.globals),
       theme: z.string().max(200_000).parse(request?.theme),
+      mode: z.enum(["module", "block"]).optional().parse(request?.mode),
     });
   },
 );
 ipcMain.handle(
   "interactive:write-asset",
   (_, noteId: unknown, name: unknown, data: unknown) => {
-    if (!(data instanceof Uint8Array)) throw new Error("Asset data must be bytes.");
+    if (!(data instanceof Uint8Array))
+      throw new Error("Asset data must be bytes.");
     if (data.byteLength > 20 * 1024 * 1024)
       throw new Error("Assets can be at most 20 MB.");
     return queue(() =>
@@ -233,17 +244,25 @@ ipcMain.handle(
     );
   },
 );
-ipcMain.handle("interactive:remove-asset", (_, noteId: unknown, name: unknown) =>
-  queue(() =>
-    library.removeAsset(
-      assertNoteId(z.string().min(1).parse(noteId)),
-      assertAssetName(z.string().parse(name)),
+ipcMain.handle(
+  "interactive:remove-asset",
+  (_, noteId: unknown, name: unknown) =>
+    queue(() =>
+      library.removeAsset(
+        assertNoteId(z.string().min(1).parse(noteId)),
+        assertAssetName(z.string().parse(name)),
+      ),
     ),
-  ),
 );
 ipcMain.handle("interactive:docs", async (_, topic: unknown) => {
   const { readUiDocs } = await import("@itonox/interactive/docs");
-  return readUiDocs(z.string().max(80).optional().parse(topic ?? undefined));
+  return readUiDocs(
+    z
+      .string()
+      .max(80)
+      .optional()
+      .parse(topic ?? undefined),
+  );
 });
 ipcMain.handle("interactive:capture", async ({ sender }, rect: unknown) => {
   const { x, y, width, height } = capturePart.parse(rect);

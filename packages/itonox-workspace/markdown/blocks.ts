@@ -1,0 +1,385 @@
+import type { Completion, CompletionSource } from "@codemirror/autocomplete";
+import {
+  EditorSelection,
+  StateEffect,
+  StateField,
+  type EditorState,
+  type Range,
+} from "@codemirror/state";
+import {
+  Decoration,
+  EditorView,
+  ViewPlugin,
+  WidgetType,
+  type Command,
+} from "@codemirror/view";
+import {
+  findSolidFences,
+  newBlockId,
+  solidFence,
+  type SolidFence,
+} from "@itonox/interactive/blocks/fence";
+import {
+  componentList,
+  componentsByName,
+} from "@itonox/interactive/components/library";
+import type { PropertySource } from "@itonox/interactive/properties";
+import type { BlockError, BlockManager } from "./blockManager";
+import { focused } from "./live";
+
+/** The note's `solid` blocks, parsed again on every document change. */
+export const fencesField = StateField.define<SolidFence[]>({
+  create: (state) => findSolidFences(state.doc.toString()),
+  update: (fences, tr) =>
+    tr.docChanged ? findSolidFences(tr.state.doc.toString()) : fences,
+});
+
+export const setBlockErrors =
+  StateEffect.define<ReadonlyMap<string, BlockError>>();
+
+const errorsField = StateField.define<ReadonlyMap<string, BlockError>>({
+  create: () => new Map(),
+  update(errors, tr) {
+    for (const effect of tr.effects)
+      if (effect.is(setBlockErrors)) errors = effect.value;
+    return errors;
+  },
+});
+
+/** The block whose code holds the cursor, while the editor has focus. */
+export function editingBlock(state: EditorState) {
+  if (!state.field(focused, false)) return undefined;
+  const { from, to } = state.selection.main;
+  return state
+    .field(fencesField)
+    .find((fence) => from <= fence.to && to >= fence.from);
+}
+
+/** The block a position is in (fences included). */
+export function blockAt(state: EditorState, pos: number) {
+  return state
+    .field(fencesField)
+    .find((fence) => pos >= fence.from && pos <= fence.to);
+}
+
+export function blockByKey(state: EditorState, key: string) {
+  return state.field(fencesField).find((fence) => fence.key === key);
+}
+
+/** The space a running block takes in the text; the block is drawn over it. */
+class SlotWidget extends WidgetType {
+  constructor(readonly key: string, readonly manager: BlockManager) {
+    super();
+  }
+  eq(other: SlotWidget) {
+    return other.key === this.key && other.manager === this.manager;
+  }
+  toDOM() {
+    const slot = document.createElement("div");
+    slot.dataset.solidSlot = this.key;
+    slot.className = "md-solid-slot";
+    slot.style.height = `${this.manager.heightOf(this.key)}px`;
+    return slot;
+  }
+  get estimatedHeight() {
+    return this.manager.heightOf(this.key);
+  }
+}
+
+class ErrorWidget extends WidgetType {
+  constructor(readonly message: string) {
+    super();
+  }
+  eq(other: ErrorWidget) {
+    return other.message === this.message;
+  }
+  toDOM() {
+    const box = document.createElement("div");
+    box.className =
+      "md-solid-error mx-1 mb-1 whitespace-pre-wrap rounded-sm bg-danger-soft px-2 py-1 font-mono text-[12px] text-danger";
+    box.setAttribute("role", "alert");
+    box.textContent = this.message.split("\n")[0];
+    box.title = this.message;
+    return box;
+  }
+}
+
+/**
+ * Live: a block shows its output in place of its code, or its code with the
+ * output below while the cursor is in it. Source: code only. Both show
+ * compile errors under the line they point at, while the code shows.
+ */
+function blockDecorations(manager: BlockManager, live: boolean) {
+  return EditorView.decorations.compute(
+    [fencesField, errorsField, focused, "selection"],
+    (state) => {
+      const ranges: Range<Decoration>[] = [];
+      const errors = state.field(errorsField);
+      const editing = editingBlock(state);
+      for (const fence of state.field(fencesField)) {
+        if (live && fence !== editing) {
+          ranges.push(
+            Decoration.replace({
+              widget: new SlotWidget(fence.key, manager),
+              block: true,
+            }).range(fence.from, fence.to),
+          );
+          continue;
+        }
+        const error = errors.get(fence.key);
+        const lineNumber =
+          error?.line !== undefined ? fence.line + error.line : undefined;
+        if (
+          error &&
+          lineNumber !== undefined &&
+          lineNumber <= state.doc.lines &&
+          state.doc.line(lineNumber).to <=
+            Math.max(fence.codeTo, fence.codeFrom)
+        ) {
+          const line = state.doc.line(lineNumber);
+          ranges.push(
+            Decoration.line({
+              class: "md-solid-error-line bg-danger-soft",
+            }).range(line.from),
+            Decoration.widget({
+              widget: new ErrorWidget(error.message),
+              block: true,
+              side: 1,
+            }).range(line.to),
+          );
+        }
+        if (live)
+          ranges.push(
+            Decoration.widget({
+              widget: new SlotWidget(fence.key, manager),
+              block: true,
+              side: 1,
+            }).range(fence.to),
+          );
+      }
+      return Decoration.set(ranges, true);
+    },
+  );
+}
+
+/**
+ * Keeps the running blocks over their slots as the editor changes, while
+ * `active` (the editor is the visible surface).
+ */
+function blockLayout(
+  manager: BlockManager,
+  layer: HTMLElement,
+  active: () => boolean,
+) {
+  return ViewPlugin.define((view) => {
+    // Live recreates this plugin after Source. Reappending even to the same
+    // parent would reload every iframe and discard its in-memory state.
+    if (layer.parentElement !== view.scrollDOM)
+      view.scrollDOM.appendChild(layer);
+    const measure = {
+      key: layer,
+      read: () => null,
+      write: () => {
+        if (active()) manager.layout(view.contentDOM, layer);
+      },
+    };
+    // Blocks mount once scrolled near: lay out again on scroll.
+    const onScroll = () => view.requestMeasure(measure);
+    view.scrollDOM.addEventListener("scroll", onScroll, { passive: true });
+    view.requestMeasure(measure);
+    return {
+      update: () => view.requestMeasure(measure),
+      destroy: () => {
+        view.scrollDOM.removeEventListener("scroll", onScroll);
+        manager.hide(layer);
+      },
+    };
+  });
+}
+
+/** Tells the manager about the blocks and which one is being edited. */
+function blockSync(manager: BlockManager) {
+  return ViewPlugin.define((view) => {
+    const sync = (state: EditorState) =>
+      manager.sync(state.field(fencesField), editingBlock(state)?.key);
+    sync(view.state);
+    return {
+      update(update) {
+        if (update.docChanged || update.selectionSet || update.focusChanged)
+          sync(update.state);
+      },
+    };
+  });
+}
+
+export function solidBlocks(
+  manager: BlockManager,
+  layer: HTMLElement,
+  active: () => boolean,
+) {
+  return {
+    /** For every mode. */
+    base: [fencesField, errorsField, blockSync(manager)],
+    live: [
+      blockDecorations(manager, true),
+      blockLayout(manager, layer, active),
+    ],
+    source: blockDecorations(manager, false),
+  };
+}
+
+/** Cmd/Ctrl+Enter in a block runs its code. */
+export function runBlockAtCursor(manager: BlockManager): Command {
+  return (view) => {
+    const fence = blockAt(view.state, view.state.selection.main.head);
+    if (!fence) return false;
+    manager.run(fence.key);
+    return true;
+  };
+}
+
+/**
+ * Inserts a block at the cursor (on its own lines) with the cursor inside,
+ * replacing `from`–`to` when given (the typed `/command`).
+ */
+export function insertSolidBlock(
+  view: EditorView,
+  source = "",
+  range?: { from: number; to: number },
+) {
+  const { state } = view;
+  const from = range?.from ?? state.selection.main.from;
+  const to = range?.to ?? state.selection.main.to;
+  const line = state.doc.lineAt(from);
+  const atStart = !state.sliceDoc(line.from, from).trim();
+  const atEnd = !state.sliceDoc(to, state.doc.lineAt(to).to).trim();
+  const id = newBlockId(
+    state.field(fencesField, false)?.map((fence) => fence.key),
+  );
+  const start = atStart ? line.from : from;
+  const prefix = atStart ? "" : "\n\n";
+  const suffix = atEnd ? "" : "\n\n";
+  const opening = solidFence("", id).split("\n")[0] + "\n";
+  const body = source ? source.replace(/\n?$/, "\n") : "\n";
+  // The cursor goes at the end of the first code line.
+  const cursor =
+    start + prefix.length + opening.length + body.split("\n")[0].length;
+  view.dispatch({
+    changes: {
+      from: start,
+      to,
+      insert: prefix + opening + body + "```" + suffix,
+    },
+    selection: EditorSelection.cursor(cursor),
+    userEvent: "input.solid",
+    scrollIntoView: true,
+  });
+  view.focus();
+  return true;
+}
+
+export const insertSolidBlockCommand: Command = (view) =>
+  insertSolidBlock(view);
+
+/** Example use of a component, with its documented props. */
+export function componentExample(name: string) {
+  const props = componentsByName().get(name)?.meta.props ?? [];
+  const attributes = props
+    .filter((prop) => prop.name !== "children")
+    .map((prop) => ` ${prop.name}={${prop.default ?? defaultFor(prop.type)}}`)
+    .join("");
+  return `<${name}${attributes} />`;
+}
+
+function defaultFor(type?: string) {
+  if (type === "number") return "0";
+  if (type === "boolean") return "true";
+  if (type === "string") return '""';
+  return "undefined";
+}
+
+/** `/solid` commands: an empty block, and one per library component. */
+export function solidSlashCommands(): Completion[] {
+  return [
+    {
+      label: "Solid block",
+      detail: "JSX",
+      type: "keyword",
+      apply: (view, _, from, to) =>
+        void insertSolidBlock(view, "", { from, to }),
+    },
+    ...componentList().map((component) => ({
+      label: `Solid: ${component.name}`,
+      detail: component.meta.description ?? "component",
+      type: "class",
+      apply: (view: EditorView, _: Completion, from: number, to: number) =>
+        void insertSolidBlock(view, componentExample(component.name), {
+          from,
+          to,
+        }),
+    })),
+  ];
+}
+
+/**
+ * Completions inside a block's code: library components after `<`, their
+ * props inside the tag, and property names after `properties.`.
+ */
+export function solidCompletions(properties: PropertySource): CompletionSource {
+  return (context) => {
+    const { state, pos } = context;
+    const fence = state
+      .field(fencesField, false)
+      ?.find(
+        (item) =>
+          pos >= item.codeFrom && pos <= Math.max(item.codeTo, item.codeFrom),
+      );
+    if (!fence) return null;
+    const before = state.sliceDoc(fence.codeFrom, pos);
+
+    const property = /\bproperties\.([\w$]*)$/.exec(before);
+    if (property)
+      return {
+        from: pos - property[1].length,
+        validFor: /^[\w$]*$/,
+        options: properties.list().map((def) => ({
+          label: def.name,
+          detail: def.type,
+          info: def.description,
+          type: "property",
+        })),
+      };
+
+    const tag = /<([A-Z][\w]*)?$/.exec(before);
+    if (tag)
+      return {
+        from: pos - (tag[1]?.length ?? 0),
+        validFor: /^[\w]*$/,
+        options: componentList().map((component) => ({
+          label: component.name,
+          detail: "component",
+          info: component.meta.description,
+          type: "class",
+        })),
+      };
+
+    const attribute =
+      /<([A-Z][\w]*)\b(?:[^<>{}]|\{[^{}]*\})*\s([A-Za-z_$][\w$]*)?$/.exec(
+        before,
+      );
+    const component = attribute && componentsByName().get(attribute[1]);
+    if (component?.meta.props?.length)
+      return {
+        from: pos - (attribute![2]?.length ?? 0),
+        validFor: /^[\w$]*$/,
+        options: component.meta.props.map((prop) => ({
+          label: prop.name,
+          detail: prop.type,
+          info: prop.description,
+          type: "property",
+          apply: `${prop.name}={${prop.default ?? defaultFor(prop.type)}}`,
+        })),
+      };
+    return null;
+  };
+}

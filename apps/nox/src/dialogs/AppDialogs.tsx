@@ -37,6 +37,7 @@ import { PdfImportDialog } from "@itonox/pdf/PdfImportDialog";
 import { readableError } from "@itonox/ui/errors";
 import { TagCustomizeDialog } from "@itonox/tags/ui/TagCustomizeDialog";
 import { ThemeEditorDialog } from "@itonox/sidebar/ui/ThemeEditorDialog";
+import { ComponentLibraryDialog } from "@itonox/workspace/ComponentLibrary";
 
 /** Every app-level dialog: form prompts, Git settings, OneNote delete and export, tag customize. */
 export function AppDialogs() {
@@ -51,6 +52,7 @@ export function AppDialogs() {
       <PdfImportDialog />
       <TagCustomizeDialog />
       <ThemeEditorDialog />
+      <ComponentLibraryDialog />
     </>
   );
 }
@@ -106,7 +108,9 @@ function FormDialog() {
     >
       <Show when={app.form()} keyed>
         {(form) => (
-          <DialogContent initialFocus={form.label ? "#itonox-form-field" : "auto"}>
+          <DialogContent
+            initialFocus={form.label ? "#itonox-form-field" : "auto"}
+          >
             <DialogHeader>
               <DialogTitle>{form.title}</DialogTitle>
               <Show when={form.detail}>
@@ -134,7 +138,9 @@ function FormDialog() {
                 </div>
               </Show>
               <DialogFooter>
-                <DialogClose class={buttonClass("secondary")}>Cancel</DialogClose>
+                <DialogClose class={buttonClass("secondary")}>
+                  Cancel
+                </DialogClose>
                 <Button
                   type="submit"
                   variant={form.destructive ? "destructive" : "primary"}
@@ -338,7 +344,13 @@ function DeleteOneNoteDialog() {
       }}
       dismissible={!busy()}
     >
-      <Show when={app.deleteOneNoteTarget()?.oneNote ? app.deleteOneNoteTarget() : undefined}>
+      <Show
+        when={
+          app.deleteOneNoteTarget()?.oneNote
+            ? app.deleteOneNoteTarget()
+            : undefined
+        }
+      >
         {(target) => (
           <DialogContent>
             <DialogHeader>
@@ -351,10 +363,13 @@ function DeleteOneNoteDialog() {
             <div class={dialogForm}>
               <div class={alert("danger")} role="alert">
                 <span>
-                  <strong>You should not delete this unless you are sure.</strong>{" "}
+                  <strong>
+                    You should not delete this unless you are sure.
+                  </strong>{" "}
                   Deleting a page from OneNote directly rewrites the{" "}
                   <code>.one</code> section file on SharePoint, skips OneNote’s
-                  recycle bin, and is <strong>permanent and irreversible</strong>.
+                  recycle bin, and is{" "}
+                  <strong>permanent and irreversible</strong>.
                 </span>
               </div>
               <label class={checkRow}>

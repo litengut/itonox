@@ -7,7 +7,16 @@ import {
 } from "solid-js";
 import type { Appearance, AppStore } from "@itonox/core/register";
 import type { NodeAction, TagSummary } from "./protocol";
-import { newNote, noteCreationDate, noteDescription, parseTags, preview, untitledTitles, type InteractivePermission, type Note } from "@itonox/notes";
+import {
+  newNote,
+  noteCreationDate,
+  noteDescription,
+  parseTags,
+  preview,
+  untitledTitles,
+  type InteractivePermission,
+  type Note,
+} from "@itonox/notes";
 
 /** What interactive notes see of a note. */
 export type NoteInfo = {
@@ -54,7 +63,9 @@ export function noteInfo(note: Note): NoteInfo {
 
 type NoteSearch = (notes: Note[], query: string) => { note: Note }[];
 let searchNotes: NoteSearch = () => {
-  throw new Error("Note search was not provided (call provideNoteSearch at startup)");
+  throw new Error(
+    "Note search was not provided (call provideNoteSearch at startup)",
+  );
 };
 /** The shell provides its note search, which depends on tag packages. */
 export function provideNoteSearch(search: NoteSearch) {
@@ -83,9 +94,13 @@ export function applyNoteChange(note: Note, change: NoteChange): Note {
   }
   if (change.tags || change.addTags || change.removeTags) {
     const remove = new Set(
-      parseTags((change.removeTags ?? []).join(",")).map((tag) => tag.toLowerCase()),
+      parseTags((change.removeTags ?? []).join(",")).map((tag) =>
+        tag.toLowerCase(),
+      ),
     );
-    const base = change.tags ? parseTags(change.tags.join(",")) : (note.tags ?? []);
+    const base = change.tags
+      ? parseTags(change.tags.join(","))
+      : note.tags ?? [];
     const kept = base.filter((tag) => !remove.has(tag.toLowerCase()));
     const have = new Set(kept.map((tag) => tag.toLowerCase()));
     const added = parseTags((change.addTags ?? []).join(",")).filter(
@@ -128,9 +143,13 @@ export type SandboxSdkHost = {
   appearance: Accessor<Appearance>;
   dispatch: (action: NodeAction) => void;
   localState: Record<string, unknown>;
+  /** Saved synced state of a `solid` block (blocks don't use state.json). */
+  syncedState?: Record<string, unknown>;
 };
 
-function isSandboxHost(host: AppStore | SandboxSdkHost): host is SandboxSdkHost {
+function isSandboxHost(
+  host: AppStore | SandboxSdkHost,
+): host is SandboxSdkHost {
   return "dispatch" in host;
 }
 
@@ -215,27 +234,36 @@ export function createNodeSdk(host: AppStore | SandboxSdkHost, noteId: string) {
       if (!note) throw new Error(`No note has the ID ${id}.`);
       const next = applyNoteChange(note, change ?? {});
       if (next !== note) {
-        if (sandbox) sandbox.dispatch({ type: "update", id, change: change ?? {} });
+        if (sandbox)
+          sandbox.dispatch({ type: "update", id, change: change ?? {} });
         else app!.update(id, () => next);
       }
       return noteInfo(next);
     },
-    createNote(options: {
-      kind?: "markdown" | "canvas";
-      title?: string;
-      tags?: string[];
-      markdown?: string;
-    } = {}) {
+    createNote(
+      options: {
+        kind?: "markdown" | "canvas";
+        title?: string;
+        tags?: string[];
+        markdown?: string;
+      } = {},
+    ) {
       require("notes:write");
       const kind = options.kind === "canvas" ? "canvas" : "markdown";
       if (options.markdown !== undefined && kind !== "markdown")
         throw new Error("Only Markdown notes take Markdown text.");
       const title =
-        String(options.title ?? "").trim().slice(0, 80) || untitledTitles[kind];
+        String(options.title ?? "")
+          .trim()
+          .slice(0, 80) || untitledTitles[kind];
       const created: Note = {
         ...newNote(kind, title),
-        ...(options.tags?.length && { tags: parseTags(options.tags.join(",")) }),
-        ...(options.markdown !== undefined && { markdown: String(options.markdown) }),
+        ...(options.tags?.length && {
+          tags: parseTags(options.tags.join(",")),
+        }),
+        ...(options.markdown !== undefined && {
+          markdown: String(options.markdown),
+        }),
       };
       if (sandbox) {
         sandbox.dispatch({
@@ -273,10 +301,16 @@ export function createNodeSdk(host: AppStore | SandboxSdkHost, noteId: string) {
      * Like createSignal, saved in the note's state.json, so it syncs with
      * the note. For durable settings (chosen project, columns, presets).
      */
-    useSyncedState<T>(key: string, initial: T): [Accessor<T>, (value: T | ((previous: T) => T)) => T] {
-      const saved = untrack(self)?.interactive?.state;
+    useSyncedState<T>(
+      key: string,
+      initial: T,
+    ): [Accessor<T>, (value: T | ((previous: T) => T)) => T] {
+      const saved = sandbox?.syncedState ?? untrack(self)?.interactive?.state;
       const [value, setValue] = createSignal<T>(
-        (saved && key in saved ? (saved[key] as T) : initial) as Exclude<T, Function>,
+        (saved && key in saved ? (saved[key] as T) : initial) as Exclude<
+          T,
+          Function
+        >,
       );
       const set = (next: T | ((previous: T) => T)) => {
         const resolved =
@@ -286,6 +320,7 @@ export function createNodeSdk(host: AppStore | SandboxSdkHost, noteId: string) {
         setValue(() => resolved);
         const json = canonicalJson(resolved);
         if (sandbox) {
+          if (sandbox.syncedState) sandbox.syncedState[key] = resolved;
           sandbox.dispatch({ type: "state", key, json });
         } else {
           pending.set(key, json);
@@ -300,7 +335,10 @@ export function createNodeSdk(host: AppStore | SandboxSdkHost, noteId: string) {
      * Like createSignal, saved on this device only (not synced). For view
      * state: the open tab, filters, zoom, playback.
      */
-    useLocalState<T>(key: string, initial: T): [Accessor<T>, (value: T | ((previous: T) => T)) => T] {
+    useLocalState<T>(
+      key: string,
+      initial: T,
+    ): [Accessor<T>, (value: T | ((previous: T) => T)) => T] {
       const storageKey = localStateKey(noteId, key);
       let saved: T = initial;
       if (sandbox) {
@@ -332,7 +370,9 @@ export function createNodeSdk(host: AppStore | SandboxSdkHost, noteId: string) {
       return [value, set];
     },
     asset(name: string) {
-      return `itonox://node/${encodeURIComponent(noteId)}/assets/${encodeURIComponent(name)}`;
+      return `itonox://node/${encodeURIComponent(
+        noteId,
+      )}/assets/${encodeURIComponent(name)}`;
     },
     assets() {
       return self()?.interactive?.assets ?? [];

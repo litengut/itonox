@@ -6,20 +6,15 @@ import {
 } from "@ui-sdk/solid/segmented-control";
 import { Loader, PencilLine, RotateCw, ShieldAlert, Wand } from "lucide";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
-import type { CompileResult } from "../compile";
 import { useApp } from "@itonox/core/context";
+import { componentsByName, componentTrustKey } from "../components/library";
+import { createBuild, untrustedComponents } from "./build";
 import { SandboxFrame } from "./SandboxFrame";
-import {
-  clearRuntimeError,
-  compileSource,
-  readDiagnostics,
-} from "./runtime";
+import { clearRuntimeError, readDiagnostics } from "./runtime";
 import { isTrusted, trustSource } from "./trust";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
 import { NoteTags } from "@itonox/tags/ui/NoteTags";
-
-type Compiled = Extract<CompileResult, { code: string }> & { key: number };
 
 function ErrorPanel(props: {
   title: string;
@@ -39,7 +34,11 @@ function ErrorPanel(props: {
           <Icon icon={Wand} size={14} /> Fix with AI
         </Button>
         <Show when={props.onReload}>
-          <Button variant="secondary" size="sm" onClick={() => props.onReload?.()}>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => props.onReload?.()}
+          >
             <Icon icon={RotateCw} size={14} /> Reload
           </Button>
         </Show>
@@ -54,54 +53,41 @@ function InteractivePane(props: { id: string }) {
   const note = () => app.notesById().get(id);
   const source = createMemo(() => note()?.interactive?.source ?? "");
   const permissions = createMemo(() => note()?.interactive?.meta.permissions);
-  const trusted = createMemo(() => isTrusted(id, source(), permissions()));
+  const pendingComponents = createMemo(() => untrustedComponents(source()));
+  const trusted = createMemo(
+    () => isTrusted(id, source(), permissions()) && !pendingComponents().length,
+  );
+  const approve = () => {
+    trustSource(id, source(), permissions());
+    for (const name of pendingComponents()) {
+      const component = componentsByName().get(name);
+      if (component) trustSource(componentTrustKey(name), component.source);
+    }
+  };
   const writes = () => !!permissions()?.includes("notes:write");
   const [mode, setMode] = createSignal<"run" | "source">("run");
   const [reload, setReload] = createSignal(0);
-  const [compiled, setCompiled] = createSignal<
-    Compiled | { error: string; line?: number; column?: number } | null
-  >(null);
-  const [building, setBuilding] = createSignal(false);
   const diagnostics = () => readDiagnostics(id);
-
-  let token = 0;
-  createEffect(
-    () => ({ source: source(), trusted: trusted(), reload: reload() }),
-    ({ source, trusted }) => {
-      const mine = ++token;
-      if (!trusted) {
-        setCompiled(null);
-        return;
-      }
-      setBuilding(true);
-      compileSource(id, source)
-        .then(
-          (next) =>
-            mine === token &&
-            setCompiled("code" in next ? { ...next, key: mine } : next),
-          (error) => mine === token && setCompiled({ error: String(error) }),
-        )
-        .finally(() => mine === token && setBuilding(false));
-    },
-  );
-
-  const ready = () => {
-    const current = compiled();
-    return current && "code" in current ? [current] : [];
-  };
-  const compileError = () => {
-    const current = compiled();
-    return current && "error" in current ? current : null;
-  };
+  const { building, ready, compileError } = createBuild(() => ({
+    scope: id,
+    source: source(),
+    mode: "module",
+    enabled: trusted(),
+    reload: reload(),
+  }));
 
   function fixWithAssistant(problem: string) {
     app.setShowClaude(true);
     if (app.runningChat()) {
-      app.setMessage("The assistant is still answering. Try again when it finishes.");
+      app.setMessage(
+        "The assistant is still answering. Try again when it finishes.",
+      );
       return;
     }
     void app.send({
-      text: `The interactive note “${note()?.title ?? "Untitled"}” shows this error. Read it with read_interactive_note, fix the code, and check the result.\n\n${problem}`,
+      text: `The interactive note “${
+        note()?.title ?? "Untitled"
+      }” shows this error. Read it with read_interactive_note, fix the code, and check the result.\n\n${problem}`,
       attachments: [],
       effort: "",
     });
@@ -110,14 +96,19 @@ function InteractivePane(props: { id: string }) {
   return (
     <div class="note-view interactive-view">
       <div class="markdown-toolbar">
-        <span class="markdown-toolbar-title">{note()?.title || "Untitled"}</span>
+        <span class="markdown-toolbar-title">
+          {note()?.title || "Untitled"}
+        </span>
         <Show when={note()}>
-          {(current) => (
-            <NoteTags note={current()} class="note-toolbar-tags" />
-          )}
+          {(current) => <NoteTags note={current()} class="note-toolbar-tags" />}
         </Show>
         <Show when={building()}>
-          <Icon icon={Loader} size={14} class="spin text-fg-faint" label="Building" />
+          <Icon
+            icon={Loader}
+            size={14}
+            class="spin text-fg-faint"
+            label="Building"
+          />
         </Show>
         <Show when={writes()}>
           <span
@@ -169,19 +160,27 @@ function InteractivePane(props: { id: string }) {
               This code or its permissions weren't written by the assistant on
               this device. It may have come from Git sync or been edited on
               disk. Interactive notes run inside Itonox and can read your notes
-              {writes() ? ", and this one asks to change them" : ""}. Run it only
-              if you trust it.
+              {writes() ? ", and this one asks to change them" : ""}. Run it
+              only if you trust it.
             </p>
             <div>
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => trustSource(id, source(), permissions())}
-              >
+              <Button variant="primary" size="sm" onClick={approve}>
                 Run this code
               </Button>
             </div>
             <pre class="interactive-error-text">{source()}</pre>
+            <For each={pendingComponents()}>
+              {(name) => (
+                <>
+                  <p class="m-0 text-[13px] font-semibold">
+                    Uses the {name} component
+                  </p>
+                  <pre class="interactive-error-text">
+                    {componentsByName().get(name)?.source}
+                  </pre>
+                </>
+              )}
+            </For>
           </div>
         </Show>
 
@@ -208,7 +207,11 @@ function InteractivePane(props: { id: string }) {
             >
               Fix with AI
             </Button>
-            <Button variant="ghost" size="xs" onClick={() => clearRuntimeError(id)}>
+            <Button
+              variant="ghost"
+              size="xs"
+              onClick={() => clearRuntimeError(id)}
+            >
               Dismiss
             </Button>
           </div>
@@ -221,6 +224,7 @@ function InteractivePane(props: { id: string }) {
               noteId={id}
               code={current.code}
               css={current.css}
+              components={current.components}
               title={note()?.title}
               rail
             />

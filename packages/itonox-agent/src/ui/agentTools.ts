@@ -2,11 +2,28 @@ import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import type { ToolArgs, ToolCall, ToolName } from "@itonox/agent/tools";
 import { itonox } from "@itonox/core/bridge";
 import { insertInteractiveEmbed } from "@itonox/interactive/renderer/embed";
-import { compileSource, readDiagnostics } from "@itonox/interactive/renderer/runtime";
+import {
+  compileSource,
+  readDiagnostics,
+} from "@itonox/interactive/renderer/runtime";
 import { trustSource } from "@itonox/interactive/renderer/trust";
-import { activityTabId, cleanTitle, elementText, newNote, noteDescription, parseTags, preview, type Note } from "@itonox/notes";
+import {
+  activityTabId,
+  cleanTitle,
+  elementText,
+  newNote,
+  noteDescription,
+  parseTags,
+  preview,
+  type Note,
+} from "@itonox/notes";
 import { searchNotes } from "@itonox/tags/noteSearch";
-import { tagHues, tagShades, type Category, type TagColor } from "@itonox/tags/sidebarModel";
+import {
+  tagHues,
+  tagShades,
+  type Category,
+  type TagColor,
+} from "@itonox/tags/sidebarModel";
 import { normalizeTag } from "@itonox/tags/tagQuery";
 import {
   isOneNoteSyncTag,
@@ -100,15 +117,17 @@ export function createToolHandler(deps: ToolDeps) {
   function interactiveNote(id?: string) {
     const note = noteOf(id);
     if (note.kind !== "interactive" || !note.interactive)
-      throw new Error(`That note is a ${note.kind} note, not an interactive note.`);
+      throw new Error(
+        `That note is a ${note.kind} note, not an interactive note.`,
+      );
     return note;
   }
   const setMarkdown = (id: string, change: (text: string) => string) =>
-    app.update(id, (item) => ({
-      ...item,
-      markdown: change(item.markdown),
-      updated: Date.now(),
-    }));
+    app.update(id, (item) => {
+      // Solid blocks the assistant writes wait for the user's approval.
+      const markdown = change(item.markdown);
+      return { ...item, markdown, updated: Date.now() };
+    });
   const canvas = (id?: string) => deps.waitForCanvas(noteOf(id).id);
   function spaceOf(id: string) {
     const space = deps.spaces().spaces.find((item) => item.id === id);
@@ -118,7 +137,9 @@ export function createToolHandler(deps: ToolDeps) {
   function spaceIcon(icon: string | undefined) {
     if (icon === undefined) return undefined;
     if (!(spaceIcons as readonly string[]).includes(icon))
-      throw new Error(`Unknown space icon. Use one of: ${spaceIcons.join(", ")}.`);
+      throw new Error(
+        `Unknown space icon. Use one of: ${spaceIcons.join(", ")}.`,
+      );
     return icon as SpaceIcon;
   }
   function categoryOf(tag: string) {
@@ -136,20 +157,21 @@ export function createToolHandler(deps: ToolDeps) {
         id === activityTabId
           ? { id, title: "AI activity" }
           : byId.has(id)
-            ? { id, title: byId.get(id)!.title, kind: byId.get(id)!.kind }
-            : [];
+          ? { id, title: byId.get(id)!.title, kind: byId.get(id)!.kind }
+          : [];
       const active = deps.activeId();
-      const open = active && active !== activityTabId ? byId.get(active) : undefined;
+      const open =
+        active && active !== activityTabId ? byId.get(active) : undefined;
       const hidden = new Set(deps.hiddenTags());
       const oneNoteTags = oneNoteGroupTags(all);
       return {
         view: deps.settingsOpen()
           ? "settings"
           : active === activityTabId
-            ? "activity"
-            : open
-              ? "note"
-              : "all_notes",
+          ? "activity"
+          : open
+          ? "note"
+          : "all_notes",
         openNote: open ? summary(open) : null,
         allNotesFilter: app.filter(),
         noteCount: all.length,
@@ -192,7 +214,9 @@ export function createToolHandler(deps: ToolDeps) {
         },
         validValues: {
           tagIcons: app.tagIconNames,
-          tagColors: `<hue>-<shade>; hues: ${tagHues.join(", ")}; shades: ${tagShades.join(", ")}`,
+          tagColors: `<hue>-<shade>; hues: ${tagHues.join(
+            ", ",
+          )}; shades: ${tagShades.join(", ")}`,
           spaceIcons,
         },
       };
@@ -205,7 +229,9 @@ export function createToolHandler(deps: ToolDeps) {
             (!kind || note.kind === kind) &&
             (!tag || hasTagOrChild(note, tag)) &&
             (!untagged ||
-              !note.tags?.some((value) => !value.toLowerCase().startsWith("onenote"))),
+              !note.tags?.some(
+                (value) => !value.toLowerCase().startsWith("onenote"),
+              )),
         )
         .sort((a, b) => b.updated - a.updated);
       return {
@@ -273,8 +299,8 @@ export function createToolHandler(deps: ToolDeps) {
                           (e.customData?.mathOnly === undefined
                             ? undefined
                             : e.customData.mathOnly
-                              ? "math"
-                              : "mixed"),
+                            ? "math"
+                            : "mixed"),
                       }
                     : undefined,
                 x: e.x,
@@ -289,12 +315,12 @@ export function createToolHandler(deps: ToolDeps) {
               ? offset + 16000
               : null
             : item.kind === "interactive"
-              ? (item.interactive?.source.length ?? 0) > offset + 16000
-                ? offset + 16000
-                : null
-              : elements.length > offset + 100
-                ? offset + 100
-                : null,
+            ? (item.interactive?.source.length ?? 0) > offset + 16000
+              ? offset + 16000
+              : null
+            : elements.length > offset + 100
+            ? offset + 100
+            : null,
       };
     },
 
@@ -317,7 +343,10 @@ export function createToolHandler(deps: ToolDeps) {
       if (markdown && kind !== "markdown")
         throw new Error("Only Markdown notes take markdown content.");
       const cleanedTags = tags?.length
-        ? stripOneNoteSyncTags(parseTags(tags.join(",")), oneNoteGroupTags(notes()))
+        ? stripOneNoteSyncTags(
+            parseTags(tags.join(",")),
+            oneNoteGroupTags(notes()),
+          )
         : [];
       const created: Note = {
         ...newNote(
@@ -349,15 +378,24 @@ export function createToolHandler(deps: ToolDeps) {
         note.oneNote && note.kind !== "interactive"
           ? parsed
           : stripOneNoteSyncTags(parsed, oneNoteGroupTags(notes()));
-      app.update(note.id, (item) => ({ ...item, tags: next, updated: Date.now() }));
+      app.update(note.id, (item) => ({
+        ...item,
+        tags: next,
+        updated: Date.now(),
+      }));
       return { tags: next };
     },
 
     update_tags: ({ noteIds, add = [], remove = [] }) => {
-      const ids = new Set((noteIds?.length ? noteIds : [undefined]).map((id) => noteOf(id).id));
+      const ids = new Set(
+        (noteIds?.length ? noteIds : [undefined]).map((id) => noteOf(id).id),
+      );
       const added = parseTags(add.join(","));
-      const removed = new Set(parseTags(remove.join(",")).map((tag) => tag.toLowerCase()));
-      if (!added.length && !removed.size) throw new Error("Pass tags to add or remove.");
+      const removed = new Set(
+        parseTags(remove.join(",")).map((tag) => tag.toLowerCase()),
+      );
+      if (!added.length && !removed.size)
+        throw new Error("Pass tags to add or remove.");
       const oneNoteTags = oneNoteGroupTags(notes());
       const updated = Date.now();
       let changed = 0;
@@ -367,9 +405,14 @@ export function createToolHandler(deps: ToolDeps) {
           item.oneNote && item.kind !== "interactive"
             ? added
             : stripOneNoteSyncTags(added, oneNoteTags);
-        const kept = (item.tags ?? []).filter((tag) => !removed.has(tag.toLowerCase()));
+        const kept = (item.tags ?? []).filter(
+          (tag) => !removed.has(tag.toLowerCase()),
+        );
         const lower = new Set(kept.map((tag) => tag.toLowerCase()));
-        const tags = [...kept, ...allowed.filter((tag) => !lower.has(tag.toLowerCase()))];
+        const tags = [
+          ...kept,
+          ...allowed.filter((tag) => !lower.has(tag.toLowerCase())),
+        ];
         if (
           tags.length === (item.tags ?? []).length &&
           tags.every((tag, index) => tag === item.tags?.[index])
@@ -392,16 +435,23 @@ export function createToolHandler(deps: ToolDeps) {
 
     append_markdown: ({ noteId, text }) => {
       const note = markdownNote(noteId);
-      setMarkdown(note.id, (value) => [value, text].filter(Boolean).join("\n\n"));
+      setMarkdown(note.id, (value) =>
+        [value, text].filter(Boolean).join("\n\n"),
+      );
       return { changed: true };
     },
 
     edit_markdown: ({ noteId, find, replace, all }) => {
       const note = markdownNote(noteId);
       const count = note.markdown.split(find).length - 1;
-      if (!count) throw new Error("That text is not in the note. Read it again and copy the passage exactly.");
+      if (!count)
+        throw new Error(
+          "That text is not in the note. Read it again and copy the passage exactly.",
+        );
       if (count > 1 && !all)
-        throw new Error(`That text occurs ${count} times. Include more context, or set all to true.`);
+        throw new Error(
+          `That text occurs ${count} times. Include more context, or set all to true.`,
+        );
       setMarkdown(note.id, (value) => value.split(find).join(replace));
       return { replaced: all ? count : 1 };
     },
@@ -439,7 +489,8 @@ export function createToolHandler(deps: ToolDeps) {
     create_mermaid_diagram: async ({ noteId, mermaid, x, y }) =>
       canvasTools.mermaid(await canvas(noteId), mermaid, { x, y }),
 
-    create_table: async (args) => canvasTools.table(await canvas(args.noteId), args),
+    create_table: async (args) =>
+      canvasTools.table(await canvas(args.noteId), args),
 
     create_chart: async (args) => {
       for (const entry of args.series)
@@ -511,12 +562,18 @@ export function createToolHandler(deps: ToolDeps) {
     focus_canvas: async ({ noteId, ids }) => {
       const instance = await canvas(noteId);
       if (!ids?.length) {
-        instance.scrollToContent(undefined, { fitToViewport: true, animate: true });
+        instance.scrollToContent(undefined, {
+          fitToViewport: true,
+          animate: true,
+        });
         return { focused: "all content" };
       }
       const wanted = new Set(ids);
-      const targets = instance.getSceneElements().filter((element) => wanted.has(element.id));
-      if (!targets.length) throw new Error("None of those elements are on the canvas.");
+      const targets = instance
+        .getSceneElements()
+        .filter((element) => wanted.has(element.id));
+      if (!targets.length)
+        throw new Error("None of those elements are on the canvas.");
       instance.scrollToContent(targets, { fitToViewport: true, animate: true });
       instance.updateScene({
         appState: {
@@ -585,10 +642,11 @@ export function createToolHandler(deps: ToolDeps) {
       const note = noteOf(noteId);
       const target = spaceOf(spaceId);
       const state = deps.spaces();
-      const holds = (space: (typeof state.spaces)[number]) =>
+      const holds = (space: typeof state.spaces[number]) =>
         space.pinned.includes(note.id) || spaceTabIds(space).includes(note.id);
       const from =
-        [activeSpaceOf(state), ...state.spaces].find(holds) ?? activeSpaceOf(state);
+        [activeSpaceOf(state), ...state.spaces].find(holds) ??
+        activeSpaceOf(state);
       if (from.id !== target.id)
         app.moveTabBetweenSpaces(note.id, from.id, target.id);
       if (follow) app.switchSpace(target.id);
@@ -599,19 +657,28 @@ export function createToolHandler(deps: ToolDeps) {
       const queries = activeSpaceOf(deps.spaces()).queries;
       const existing = queries.find((item) => item.expression === expression);
       if (action === "add") {
-        if (existing) throw new Error("A folder with that expression already exists.");
+        if (existing)
+          throw new Error("A folder with that expression already exists.");
         app.setSavedQueries((items) => [
           ...items,
-          { expression, name: name?.trim() || expression, ...(tree && { tree }) },
+          {
+            expression,
+            name: name?.trim() || expression,
+            ...(tree && { tree }),
+          },
         ]);
         return { added: name?.trim() || expression };
       }
       if (!existing)
         throw new Error(
-          `No folder has that expression. Folders: ${queries.map((item) => item.expression).join(", ") || "none"}.`,
+          `No folder has that expression. Folders: ${
+            queries.map((item) => item.expression).join(", ") || "none"
+          }.`,
         );
       if (action === "remove")
-        app.setSavedQueries((items) => items.filter((item) => item !== existing));
+        app.setSavedQueries((items) =>
+          items.filter((item) => item !== existing),
+        );
       else
         app.setSavedQueries((items) =>
           items.map((item) =>
@@ -630,10 +697,17 @@ export function createToolHandler(deps: ToolDeps) {
     customize_tag: ({ tag, color, icon, folder, hiddenOnCards }) => {
       if (color !== undefined && !tagColorPattern.test(color))
         throw new Error(
-          `Use a color like sky-500: hues ${tagHues.join(", ")}; shades ${tagShades.join(", ")}.`,
+          `Use a color like sky-500: hues ${tagHues.join(
+            ", ",
+          )}; shades ${tagShades.join(", ")}.`,
         );
-      if (icon !== undefined && !(app.tagIconNames as readonly string[]).includes(icon))
-        throw new Error(`Unknown tag icon. Use one of: ${app.tagIconNames.join(", ")}.`);
+      if (
+        icon !== undefined &&
+        !(app.tagIconNames as readonly string[]).includes(icon)
+      )
+        throw new Error(
+          `Unknown tag icon. Use one of: ${app.tagIconNames.join(", ")}.`,
+        );
       const look: TagAppearance = {
         ...(color && { color: color as TagColor }),
         ...(icon && { icon: icon as Category["icon"] }),
@@ -641,7 +715,9 @@ export function createToolHandler(deps: ToolDeps) {
       };
       const category = categoryOf(tag);
       if (category?.automatic && Object.keys(look).length)
-        throw new Error(`“${category.tag}” is an automatic tag and can't be customized.`);
+        throw new Error(
+          `“${category.tag}” is an automatic tag and can't be customized.`,
+        );
       if (category) {
         if (Object.keys(look).length) app.setTagAppearance(category.tag, look);
       } else app.addTag(tag, look);
@@ -657,8 +733,11 @@ export function createToolHandler(deps: ToolDeps) {
 
     remove_tag_from_sidebar: ({ tag }) => {
       const key = normalizeTag(tag);
-      const saved = deps.categories().find((item) => normalizeTag(item.tag) === key);
-      if (!saved) throw new Error("That tag has no sidebar settings to remove.");
+      const saved = deps
+        .categories()
+        .find((item) => normalizeTag(item.tag) === key);
+      if (!saved)
+        throw new Error("That tag has no sidebar settings to remove.");
       app.removeCategory(saved.tag);
       const stillUsed = notes().some((note) => hasTagOrChild(note, saved.tag));
       return {
@@ -684,7 +763,8 @@ export function createToolHandler(deps: ToolDeps) {
       const flipped = app.canvasAppearance() !== appearance;
       if (args.appearance) app.setAppearance(args.appearance);
       if (args.canvasTheme) {
-        const wantFlipped = args.canvasTheme !== (args.appearance ?? appearance);
+        const wantFlipped =
+          args.canvasTheme !== (args.appearance ?? appearance);
         if (wantFlipped !== flipped) app.toggleCanvasTheme();
       }
       if (args.sidebarMode) app.setSidebarMode(args.sidebarMode);
@@ -694,7 +774,8 @@ export function createToolHandler(deps: ToolDeps) {
       if (args.tabLayout) app.setTabLayout(args.tabLayout);
       if (args.autoIndex !== undefined) app.setAutoIndex(args.autoIndex);
       if (args.autoTag !== undefined) app.setAutoTag(args.autoTag);
-      if (args.markdownPreview !== undefined) app.setMarkdownPreview(args.markdownPreview);
+      if (args.markdownPreview !== undefined)
+        app.setMarkdownPreview(args.markdownPreview);
       return { changed: Object.keys(args) };
     },
 
@@ -742,15 +823,20 @@ export function createToolHandler(deps: ToolDeps) {
         list.find((item) => item.label.toLowerCase() === wanted.toLowerCase());
       const command = find(commands, label);
       if (!command)
-        throw new Error("No command has that label right now. Call list_commands.");
+        throw new Error(
+          "No command has that label right now. Call list_commands.",
+        );
       if (command.id === "git-sync") return handlers.sync_git({});
       if (command.options) {
         if (!option)
           throw new Error(
-            `Choose an option: ${command.options.map((item) => item.label).join("; ")}.`,
+            `Choose an option: ${command.options
+              .map((item) => item.label)
+              .join("; ")}.`,
           );
         const choice = find(command.options, option);
-        if (!choice) throw new Error("That option is not available for this command.");
+        if (!choice)
+          throw new Error("That option is not available for this command.");
         choice.run();
         return { ran: `${command.label} › ${choice.label}` };
       }
@@ -789,7 +875,10 @@ export function createToolHandler(deps: ToolDeps) {
         },
       };
       const cleanedTags = tags?.length
-        ? stripOneNoteSyncTags(parseTags(tags.join(",")), oneNoteGroupTags(notes()))
+        ? stripOneNoteSyncTags(
+            parseTags(tags.join(",")),
+            oneNoteGroupTags(notes()),
+          )
         : [];
       if (cleanedTags.length) created.tags = cleanedTags;
       trustSource(created.id, source, created.interactive.meta.permissions);

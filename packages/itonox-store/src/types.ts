@@ -16,7 +16,12 @@ import type { DataTagSetting } from "@itonox/tags/dataTags";
 import type { TagGroup } from "@itonox/tags/tagGroups";
 import type { OneNoteSectionTarget } from "@itonox/onenote-sync/types";
 import type { IconNode } from "@itonox/ui/Icon";
-import type { GitRemote, GitSettings, GitStatus, GitTestResult } from "@itonox/library/types";
+import type {
+  GitRemote,
+  GitSettings,
+  GitStatus,
+  GitTestResult,
+} from "@itonox/library/types";
 import type { Space, SpaceCustomTheme, SpacesState } from "@itonox/core/spaces";
 
 import type { Appearance } from "@itonox/core/register";
@@ -55,7 +60,6 @@ import type {
   TagAppearance,
 } from "@itonox/agent/ui/types";
 
-
 export const commandGroups = [
   "Quick actions",
   "Current note",
@@ -70,7 +74,7 @@ export const commandGroups = [
 export type LayoutCommand = {
   /** Optional stable ID for keybinding lookup/overrides. */
   id?: string;
-  group: (typeof commandGroups)[number];
+  group: typeof commandGroups[number];
   label: string;
   icon: IconNode;
   run: () => void;
@@ -139,6 +143,8 @@ export type AppStore = {
   commit: (next: Note[]) => void;
   update: (id: string, change: (note: Note) => Note) => void;
   create: (kind: Note["kind"]) => void;
+  /** A new note with a copy of a template note's content. */
+  createFromTemplate: (templateId: string) => void;
   renameNote: (id: string, title: string) => void;
   /** Asks first; OneNote pages get the OneNote delete dialog. */
   deleteNote: (id: string) => void;
@@ -231,7 +237,9 @@ export type AppStore = {
   goForward: () => void;
   /** Saved tag queries (folders) of the active space. */
   savedQueries: Accessor<Space["queries"]>;
-  setSavedQueries: (change: (queries: Space["queries"]) => Space["queries"]) => void;
+  setSavedQueries: (
+    change: (queries: Space["queries"]) => Space["queries"],
+  ) => void;
 
   // ------------------------------------------------------------ sidebar
   sidebarMode: Accessor<SidebarMode>;
@@ -415,7 +423,10 @@ export type AppStore = {
   settingsAutoSync: Accessor<OneNoteAutoSync>;
   openSettings: (autoSync?: OneNoteAutoSync, section?: SettingsSection) => void;
   closeSettings: () => void;
-  uploadToOneNote: (noteId: string, section: OneNoteSectionTarget) => Promise<void>;
+  uploadToOneNote: (
+    noteId: string,
+    section: OneNoteSectionTarget,
+  ) => Promise<void>;
   createInOneNote: (section: OneNoteSectionTarget) => void;
   /** Asks for a title, then creates a canvas carrying `tags`. */
   createTagged: (tags: readonly string[], place: string) => void;

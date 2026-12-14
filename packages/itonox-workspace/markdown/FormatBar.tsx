@@ -12,6 +12,7 @@ import {
   Braces,
   ChevronDown,
   Code,
+  Component,
   Ellipsis,
   Highlighter,
   Italic,
@@ -29,10 +30,17 @@ import {
   Undo2,
 } from "lucide";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
+import { insertSolidBlockCommand } from "./blocks";
 import type { ToolbarState } from "./editor";
 import { block, formats, shortcuts } from "./format";
 
-const commands = { ...formats, undo, redo, find: openSearchPanel };
+const commands = {
+  ...formats,
+  undo,
+  redo,
+  find: openSearchPanel,
+  solid: insertSolidBlockCommand,
+};
 type Action = keyof typeof commands;
 const keys: Partial<Record<Action, string>> = {
   ...shortcuts,
@@ -60,6 +68,7 @@ const groups: [Action, IconNode, string][][] = [
   ],
   [
     ["fence", Braces, "Code block"],
+    ["solid", Component, "Solid block"],
     ["table", Table2, "Insert table"],
     ["rule", Minus, "Divider"],
   ],

@@ -43,7 +43,10 @@ describe("createLibrary spaces storage", () => {
 
     expect(await library.loadSpaces()).toBeNull();
 
-    const spaces = { spaces: [{ id: "work", name: "Work", expression: "work" }], active: "work" };
+    const spaces = {
+      spaces: [{ id: "work", name: "Work", expression: "work" }],
+      active: "work",
+    };
     await library.saveSpaces(spaces);
 
     const spacesPath = path.join(userData, "library", "notes", "spaces.json");
@@ -264,9 +267,9 @@ describe("automatic commits", () => {
       ['Add "Note two"', false],
       ['Add "Note one"', false],
     ]);
-    expect((await library.history({ noteId: "one" })).map((e) => e.subject)).toEqual([
-      'Add "Note one"',
-    ]);
+    expect(
+      (await library.history({ noteId: "one" })).map((e) => e.subject),
+    ).toEqual(['Add "Note one"']);
 
     const result = await library.sync();
     expect(result.message).toBe("Synced with main: 2 notes sent.");
@@ -476,7 +479,9 @@ describe("createLibrary interactive note folder storage", () => {
     expect(loaded[0].title).toBe("Progress Board v2");
     expect(loaded[0].interactive?.source).toBe(interactive.interactive!.source);
     expect(loaded[0].interactive?.meta).toEqual(interactive.interactive!.meta);
-    expect(loaded[0].interactive?.state).toEqual(interactive.interactive!.state);
+    expect(loaded[0].interactive?.state).toEqual(
+      interactive.interactive!.state,
+    );
     expect(loaded[0].interactive?.assets).toEqual(["logo.svg"]);
 
     // Removing the asset updates the directory.
@@ -508,7 +513,10 @@ describe("createLibrary interactive note folder storage", () => {
     };
     await library.save([canvas, interactive]);
     const loaded = await library.load();
-    expect(loaded.map((note) => note.id).sort()).toEqual(["canvas-1", "node-1"]);
+    expect(loaded.map((note) => note.id).sort()).toEqual([
+      "canvas-1",
+      "node-1",
+    ]);
     expect(() => library.assetPath("assets", "x.png")).toThrow();
 
     // Both count as notes for sync and commit messages.
@@ -543,5 +551,77 @@ describe("createLibrary interactive note folder storage", () => {
 
     // Existing notes must remain untouched.
     expect(await library.load()).toEqual([note]);
+  });
+});
+
+describe("component library storage", () => {
+  const meter = {
+    name: "Meter",
+    source: "export default (props) => <progress value={props.value} />;\n",
+    json: '{\n  "name": "Meter",\n  "updated": 1\n}\n',
+  };
+
+  it("stores components as notes/components/<Name>/ files, apart from notes", async () => {
+    const userData = await makeTempDir();
+    const library = createLibrary(userData);
+    await library.save([makeNote("one")]);
+    await library.saveComponent(meter);
+    const dir = path.join(userData, "library", "notes", "components", "Meter");
+    expect(await fs.readFile(path.join(dir, "index.jsx"), "utf8")).toBe(
+      meter.source,
+    );
+    expect(await fs.readFile(path.join(dir, "component.json"), "utf8")).toBe(
+      meter.json,
+    );
+    expect(await library.loadComponents()).toEqual([meter]);
+    // The components folder is not a note.
+    expect((await library.load()).map((note) => note.id)).toEqual(["one"]);
+
+    await library.removeComponent("Meter");
+    expect(await library.loadComponents()).toEqual([]);
+  });
+
+  it("rejects names that aren't component names", async () => {
+    const library = createLibrary(await makeTempDir());
+    for (const name of ["../x", "meter", "Me/ter", ""])
+      await expect(library.saveComponent({ ...meter, name })).rejects.toThrow(
+        "Invalid component name.",
+      );
+    await expect(
+      library.saveChanges({
+        upserts: [{ ...makeNote("components"), kind: "interactive" }],
+        removed: [],
+      }),
+    ).rejects.toThrow("Invalid note ID.");
+  });
+
+  it("syncs components with Git, newest edit winning a conflict", async () => {
+    const remote = path.join(await makeTempDir(), "notes.git");
+    execFileSync("git", ["init", "--bare", "-q", remote]);
+    const a = createLibrary(await makeTempDir());
+    const b = createLibrary(await makeTempDir());
+    await a.configure({ remote, branch: "main" });
+    await b.configure({ remote, branch: "main" });
+
+    await a.saveComponent(meter);
+    await a.sync();
+    await b.sync();
+    expect(await b.loadComponents()).toEqual([meter]);
+
+    await a.saveComponent({
+      ...meter,
+      source: "// a\n",
+      json: '{\n  "name": "Meter",\n  "updated": 5\n}\n',
+    });
+    await a.sync();
+    await b.saveComponent({
+      ...meter,
+      source: "// b\n",
+      json: '{\n  "name": "Meter",\n  "updated": 9\n}\n',
+    });
+    await b.sync();
+    expect((await b.loadComponents())[0].source).toBe("// b\n");
+    await a.sync();
+    expect((await a.loadComponents())[0].source).toBe("// b\n");
   });
 });

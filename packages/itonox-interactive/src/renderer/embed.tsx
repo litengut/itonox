@@ -4,14 +4,14 @@ import { restoreElements } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { render } from "@solidjs/web";
 import { Blocks, ExternalLink, Loader, RotateCw, ShieldAlert } from "lucide";
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
-import type { CompileResult } from "@itonox/interactive/compile";
+import { createMemo, createSignal, For, Show } from "solid-js";
 import { AppContext, useApp } from "@itonox/core/context";
 import type { AppStore } from "@itonox/core/register";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
 import { SandboxFrame } from "./SandboxFrame";
-import { compileSource, readDiagnostics } from "./runtime";
+import { createBuild, untrustedComponents } from "./build";
+import { readDiagnostics } from "./runtime";
 import { isTrusted } from "./trust";
 
 export const interactiveEmbedPrefix = "itonox://interactive/";
@@ -31,8 +31,6 @@ export function parseInteractiveEmbedLink(link: string | null | undefined) {
   }
 }
 
-type Compiled = Extract<CompileResult, { code: string }> & { key: number };
-
 function InteractiveEmbed(props: { noteId: string }) {
   const app = useApp();
   const id = props.noteId;
@@ -40,48 +38,20 @@ function InteractiveEmbed(props: { noteId: string }) {
   const exists = () => note()?.kind === "interactive";
   const source = createMemo(() => note()?.interactive?.source ?? "");
   const permissions = createMemo(() => note()?.interactive?.meta.permissions);
-  const trusted = createMemo(() => isTrusted(id, source(), permissions()));
-  const [reload, setReload] = createSignal(0);
-  const [compiled, setCompiled] = createSignal<
-    Compiled | { error: string; line?: number; column?: number } | null
-  >(null);
-  const [building, setBuilding] = createSignal(false);
-  const diagnostics = () => readDiagnostics(id);
-
-  let token = 0;
-  createEffect(
-    () => ({
-      exists: exists(),
-      source: source(),
-      trusted: trusted(),
-      reload: reload(),
-    }),
-    ({ exists, source, trusted }) => {
-      const mine = ++token;
-      if (!exists || !trusted) {
-        setCompiled(null);
-        return;
-      }
-      setBuilding(true);
-      compileSource(id, source)
-        .then(
-          (next) =>
-            mine === token &&
-            setCompiled("code" in next ? { ...next, key: mine } : next),
-          (error) => mine === token && setCompiled({ error: String(error) }),
-        )
-        .finally(() => mine === token && setBuilding(false));
-    },
+  const trusted = createMemo(
+    () =>
+      isTrusted(id, source(), permissions()) &&
+      !untrustedComponents(source()).length,
   );
-
-  const ready = () => {
-    const current = compiled();
-    return current && "code" in current ? [current] : [];
-  };
-  const compileError = () => {
-    const current = compiled();
-    return current && "error" in current ? current : null;
-  };
+  const [reload, setReload] = createSignal(0);
+  const diagnostics = () => readDiagnostics(id);
+  const { building, ready, compileError } = createBuild(() => ({
+    scope: id,
+    source: source(),
+    mode: "module",
+    enabled: exists() && trusted(),
+    reload: reload(),
+  }));
 
   function openNote(openAssistant = false) {
     app.open(id, undefined, true);
@@ -153,7 +123,11 @@ function InteractiveEmbed(props: { noteId: string }) {
                 <span class="line-clamp-3 font-mono text-[11px]">
                   {error().error}
                 </span>
-                <Button variant="primary" size="xs" onClick={() => openNote(true)}>
+                <Button
+                  variant="primary"
+                  size="xs"
+                  onClick={() => openNote(true)}
+                >
                   Open &amp; fix
                 </Button>
               </div>
@@ -162,7 +136,11 @@ function InteractiveEmbed(props: { noteId: string }) {
 
           <Show when={diagnostics().runtimeError && ready().length}>
             <div class="interactive-runtime-error" role="alert">
-              <Icon icon={ShieldAlert} size={13} class="flex-none text-danger" />
+              <Icon
+                icon={ShieldAlert}
+                size={13}
+                class="flex-none text-danger"
+              />
               <span class="min-w-0 flex-1 truncate">
                 {diagnostics().runtimeError?.split("\n")[0]}
               </span>
@@ -179,6 +157,7 @@ function InteractiveEmbed(props: { noteId: string }) {
                 noteId={id}
                 code={current.code}
                 css={current.css}
+                components={current.components}
                 title={note()?.title}
               />
             )}

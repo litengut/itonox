@@ -3,6 +3,11 @@ import { itonox } from "@itonox/core/bridge";
 import type { AppStore } from "@itonox/core/register";
 import themeCss from "@itonox/ui/theme.css?raw";
 import { createNodeSdk } from "./sdk";
+import {
+  capitalizedNames,
+  referencedComponents,
+  type ComponentFile,
+} from "../components/model";
 
 /**
  * Runs interactive notes in the app window. A note's `index.jsx` is compiled
@@ -58,7 +63,10 @@ function diagnosticsOf(noteId: string) {
   return entry;
 }
 
-function changeDiagnostics(noteId: string, change: (entry: Diagnostics) => void) {
+function changeDiagnostics(
+  noteId: string,
+  change: (entry: Diagnostics) => void,
+) {
   change(diagnosticsOf(noteId));
   setDiagnosticsVersion((version) => version + 1);
 }
@@ -76,7 +84,9 @@ export function recordDiagnosticLog(
   text: string,
 ) {
   changeDiagnostics(noteId, (entry) => {
-    entry.logs = [...entry.logs, { level, text, at: Date.now() }].slice(-maxLogs);
+    entry.logs = [...entry.logs, { level, text, at: Date.now() }].slice(
+      -maxLogs,
+    );
   });
 }
 
@@ -84,7 +94,10 @@ export function reportRuntimeError(noteId: string, error: unknown) {
   const text = describeError(error);
   changeDiagnostics(noteId, (entry) => {
     entry.runtimeError = text;
-    entry.logs = [...entry.logs, { level: "error" as const, text, at: Date.now() }].slice(-maxLogs);
+    entry.logs = [
+      ...entry.logs,
+      { level: "error" as const, text, at: Date.now() },
+    ].slice(-maxLogs);
   });
 }
 
@@ -139,7 +152,9 @@ function loadModule(noteId: string, code: string) {
       const oldestKey = modules.keys().next().value;
       if (oldestKey !== undefined) modules.delete(oldestKey);
     }
-    const url = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+    const url = URL.createObjectURL(
+      new Blob([code], { type: "text/javascript" }),
+    );
     moduleNotes.set(url, noteId);
     if (moduleNotes.size > maxCachedModules) {
       const oldestUrl = moduleNotes.keys().next().value;
@@ -162,7 +177,8 @@ function loadModule(noteId: string, code: string) {
 /** Errors thrown later (event handlers, timers) carry the module's URL. */
 function noteOfError(error: unknown) {
   const stack = error instanceof Error ? error.stack ?? "" : "";
-  for (const [url, noteId] of moduleNotes) if (stack.includes(url)) return noteId;
+  for (const [url, noteId] of moduleNotes)
+    if (stack.includes(url)) return noteId;
   return undefined;
 }
 
@@ -179,32 +195,78 @@ if (typeof window !== "undefined") {
 
 type CompileOutput = Awaited<ReturnType<typeof itonox.interactive.compile>>;
 
+export type CompileMode = "module" | "block";
+
 /**
- * Compiled output keyed by source, most recently used last. Compiling is pure
- * (same source, globals and theme give the same module), so a note that was
- * preloaded or opened before shows without another round trip to esbuild.
+ * Compiled output keyed by mode, component names and source, most recently
+ * used last. Compiling is pure (same input gives the same module), so a note
+ * or block that was compiled before shows without another round trip to the
+ * main process: only changed blocks compile again.
  */
 const compileCache = new Map<string, Promise<CompileOutput>>();
-const maxCompiled = 48;
+const maxCompiled = 128;
 
-function compileCached(source: string) {
-  const hit = compileCache.get(source);
+export function compileCacheKey(
+  source: string,
+  mode: CompileMode = "module",
+  components: readonly string[] = [],
+) {
+  return `${mode}\0${components.join(",")}\0${source}`;
+}
+
+/** Stub for tests and plain browsers, where there is no main process. */
+let compileOverride:
+  | ((
+      request: Parameters<typeof itonox.interactive.compile>[0],
+    ) => Promise<CompileOutput>)
+  | undefined;
+export function setCompiler(compile: typeof compileOverride) {
+  compileOverride = compile;
+  compileCache.clear();
+}
+
+function compileCached(
+  source: string,
+  mode: CompileMode = "module",
+  components: readonly string[] = [],
+) {
+  const key = compileCacheKey(source, mode, components);
+  const hit = compileCache.get(key);
   if (hit) {
-    compileCache.delete(source);
-    compileCache.set(source, hit);
+    compileCache.delete(key);
+    compileCache.set(key, hit);
     return hit;
   }
-  const pending = loadGlobals().then(({ globalNames }) =>
-    itonox.interactive.compile({ source, globals: globalNames, theme: themeCss }),
+  // A test compiler gets only the component globals (the UI globals need a browser).
+  const pending = (
+    compileOverride
+      ? Promise.resolve([])
+      : loadGlobals().then((g) => g.globalNames)
+  ).then((globalNames) =>
+    (compileOverride ?? itonox.interactive.compile)({
+      source,
+      globals: [...globalNames, ...components],
+      theme: themeCss,
+      mode,
+    }),
   );
-  compileCache.set(source, pending);
+  compileCache.set(key, pending);
   pending.catch(() => {
-    if (compileCache.get(source) === pending) compileCache.delete(source);
+    if (compileCache.get(key) === pending) compileCache.delete(key);
   });
   while (compileCache.size > maxCompiled) {
     compileCache.delete(compileCache.keys().next().value!);
   }
   return pending;
+}
+
+/** Whether a compile for this input is cached (or in flight). */
+export function isCompileCached(
+  source: string,
+  mode: CompileMode = "module",
+  components: readonly string[] = [],
+) {
+  return compileCache.has(compileCacheKey(source, mode, components));
 }
 
 /** Compiles a note's source ahead of time so opening it is instant. */
@@ -216,9 +278,7 @@ export function preloadSource(source: string) {
   );
 }
 
-/** Compiles a note's source; reports compile errors to its diagnostics. */
-export async function compileSource(noteId: string, source: string) {
-  const result = await compileCached(source);
+function recordCompile(noteId: string, result: CompileOutput) {
   changeDiagnostics(noteId, (entry) => {
     if ("error" in result)
       entry.compileError = {
@@ -228,6 +288,84 @@ export async function compileSource(noteId: string, source: string) {
       };
     else delete entry.compileError;
   });
+}
+
+/** Compiles a note's source; reports compile errors to its diagnostics. */
+export async function compileSource(noteId: string, source: string) {
+  const result = await compileCached(source);
+  recordCompile(noteId, result);
+  return result;
+}
+
+export type Bundle = {
+  code: string;
+  css: string;
+  /** Compiled library components the code uses (also indirectly), by name. */
+  components: Record<string, string>;
+};
+export type BundleError = {
+  error: string;
+  line?: number;
+  column?: number;
+  /** Set when the error is in a library component, not the code itself. */
+  component?: string;
+};
+
+/** Names from the library a source refers to directly (its component globals). */
+export function componentGlobals(
+  source: string,
+  library: ReadonlyMap<string, ComponentFile>,
+) {
+  return [...capitalizedNames(source)]
+    .filter((name) => library.has(name))
+    .sort();
+}
+
+/**
+ * Compiles a note or block with the library components it uses. Each part is
+ * compiled (and cached) on its own, so editing a block doesn't recompile its
+ * components and editing a component recompiles only what uses it.
+ */
+export async function compileBundle(
+  scope: string,
+  source: string,
+  mode: CompileMode,
+  library: ReadonlyMap<string, ComponentFile>,
+): Promise<Bundle | BundleError> {
+  const names = referencedComponents(source, library);
+  const [main, ...parts] = await Promise.all([
+    compileCached(source, mode, componentGlobals(source, library)),
+    ...names.map((name) => {
+      const component = library.get(name)!;
+      return compileCached(
+        component.source,
+        "module",
+        componentGlobals(component.source, library),
+      );
+    }),
+  ]);
+  let result: Bundle | BundleError;
+  if ("error" in main) result = main;
+  else {
+    const failed = parts.findIndex((part) => "error" in part);
+    if (failed >= 0) {
+      const part = parts[failed] as BundleError;
+      result = {
+        error: `The ${names[failed]} component doesn't compile: ${part.error}`,
+        component: names[failed],
+      };
+    } else {
+      const compiled = parts as Extract<CompileOutput, { code: string }>[];
+      result = {
+        code: main.code,
+        css: [main.css, ...compiled.map((part) => part.css)].join("\n"),
+        components: Object.fromEntries(
+          names.map((name, index) => [name, compiled[index].code]),
+        ),
+      };
+    }
+  }
+  recordCompile(scope, result);
   return result;
 }
 
@@ -251,7 +389,9 @@ function createLoopGuard() {
     if (now - start > loopBudgetMs) {
       start = 0;
       throw new Error(
-        `A loop ran for more than ${loopBudgetMs / 1000} seconds without yielding, so Nox stopped it.`,
+        `A loop ran for more than ${
+          loopBudgetMs / 1000
+        } seconds without yielding, so Nox stopped it.`,
       );
     }
   };
@@ -280,7 +420,11 @@ function createScopedTimers(noteId: string) {
     for (const id of frames) cancelAnimationFrame(id);
   });
   return {
-    setTimeout: (handler: (...args: unknown[]) => void, delay?: number, ...args: unknown[]) => {
+    setTimeout: (
+      handler: (...args: unknown[]) => void,
+      delay?: number,
+      ...args: unknown[]
+    ) => {
       const run = guarded(handler);
       const id = setTimeout(() => {
         timeouts.delete(id);
@@ -293,7 +437,11 @@ function createScopedTimers(noteId: string) {
       timeouts.delete(id);
       clearTimeout(id);
     },
-    setInterval: (handler: (...args: unknown[]) => void, delay?: number, ...args: unknown[]) => {
+    setInterval: (
+      handler: (...args: unknown[]) => void,
+      delay?: number,
+      ...args: unknown[]
+    ) => {
       const id = setInterval(guarded(handler), delay, ...args);
       intervals.add(id);
       return id;
@@ -371,7 +519,9 @@ export async function buildNote(
         createLoopGuard(),
       );
       if (typeof component !== "function")
-        throw new Error("index.jsx's default export must be a component function.");
+        throw new Error(
+          "index.jsx's default export must be a component function.",
+        );
       return component(props);
     },
   };
