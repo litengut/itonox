@@ -1,10 +1,18 @@
 /** @jsxImportSource @solidjs/web */
 import DOMPurify from "dompurify";
-import { marked } from "marked";
+import { Marked, type MarkedExtension } from "marked";
 
 /** GitHub-flavored Markdown to sanitized HTML. Images render as their alt text. */
-export function markdownToHtml(text: string) {
-  const html = marked.parse(text, { gfm: true, async: false }) as string;
+export const markdownToHtml = createMarkdownRenderer();
+
+/** Scope optional syntax to the calling feature, keeping the same sanitization. */
+export function createMarkdownRenderer(...extensions: MarkedExtension[]) {
+  const parser = new Marked(...extensions);
+  return (text: string) =>
+    sanitizeMarkdownHtml(parser.parse(text, { gfm: true, async: false }));
+}
+
+function sanitizeMarkdownHtml(html: string) {
   const clean = DOMPurify.sanitize(html, { USE_PROFILES: { html: true } });
   const template = document.createElement("template");
   template.innerHTML = clean;

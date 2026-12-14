@@ -506,34 +506,15 @@ button.note-tag[aria-pressed="true"] {
   overflow-y: auto;
   padding: 36px 24px 80px;
 }
-.markdown-editor,
 .markdown-article {
   display: block;
   box-sizing: border-box;
   width: 100%;
   max-width: 720px;
   margin: 0 auto;
-}
-.markdown-editor {
-  min-height: calc(100vh - 220px);
-  padding: 0;
-  border: 0;
-  outline: none;
-  resize: none;
-  background: transparent;
+  font-size: 16px;
+  line-height: 1.65;
   color: var(--surface-fg);
-  font: inherit;
-  font-size: 15px;
-  line-height: 1.7;
-  box-shadow: none;
-}
-.markdown-editor::placeholder {
-  color: var(--surface-muted);
-  opacity: 0.7;
-}
-.markdown-article {
-  font-size: 15px;
-  line-height: 1.7;
 }
 
 /* ---------------------------------------------------- interactive notes */
