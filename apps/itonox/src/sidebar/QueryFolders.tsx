@@ -176,7 +176,7 @@ function TagTreeBranch(props: {
       attrs={{
         "data-sidebar-tree-branch": key(),
         "data-sidebar-tree-query": props.expression,
-        "data-sidebar-tag": props.node.tag,
+        "data-sidebar-tag": props.node.tag || undefined,
       }}
       dropTarget={state.dropTarget() === `tree:${key()}`}
       onDragOver={(event) => {

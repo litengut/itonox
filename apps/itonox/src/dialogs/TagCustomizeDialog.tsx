@@ -1,6 +1,7 @@
 /** @jsxImportSource @solidjs/web */
 import { createMemo, Show } from "solid-js";
 import { useApp } from "../app/context";
+import { readTags } from "../properties/model";
 import { TagEditor } from "../tags/TagEditor";
 import { Button } from "../ui/Button";
 import {
@@ -12,7 +13,7 @@ import {
   DialogTitle,
 } from "../ui/Dialog";
 
-/** Color and icon of one tag. */
+/** Appearance, Show as and parents of one tag. */
 export function TagCustomizeDialog() {
   const app = useApp();
   const editing = createMemo(() => {
@@ -23,7 +24,7 @@ export function TagCustomizeDialog() {
     const tag = editing()?.tag.toLowerCase();
     return (
       !!tag &&
-      app.notes().some((note) => note.tags?.some((item) => item.toLowerCase() === tag))
+      app.notes().some((note) => readTags(note).some((item) => item.toLowerCase() === tag))
     );
   });
 

@@ -99,7 +99,7 @@ export function SearchBox() {
                   title={category().tag}
                   // Keep the focus (and the caret) in the search field.
                   onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => state.insertTag(category().tag)}
+                  onClick={() => state.insertTag(category().tag, category().automatic)}
                   onDragOver={(event) => {
                     if (category().automatic || !state.draggedTab() || !app.ready())
                       return;

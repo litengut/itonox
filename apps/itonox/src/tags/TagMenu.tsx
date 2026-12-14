@@ -21,6 +21,7 @@ import {
 import { For, onSettled, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { useApp } from "../app/context";
+import { readTags } from "../properties/model";
 import {
   tagColorClass,
   tagColorName,
@@ -168,7 +169,7 @@ export function TagMenuItems(props: {
     app
       .notes()
       .filter((note) =>
-        note.tags?.some((value) => value.toLowerCase() === props.tag.tag.toLowerCase()),
+        readTags(note).some((value) => value.toLowerCase() === props.tag.tag.toLowerCase()),
       ).length;
   return (
     <>

@@ -1,6 +1,12 @@
-import { isSameDay, isSameMonth, isSameWeek, subDays } from "date-fns";
 import type { Note } from "../notes";
-import { propertyDefinitions, propertyText, readProperty } from "./model";
+import { inTimeBucket, timeBuckets } from "../timeTags";
+import {
+  isChoice,
+  propertyDefinitions,
+  propertyText,
+  readProperty,
+  validValue,
+} from "./model";
 import type { PropertyDefinition, PropertyValue, Scalar } from "./types";
 
 export type PropertyOperator = "=" | "!=" | ">" | ">=" | "<" | "<=";
@@ -88,19 +94,6 @@ export function parsePropertyTerm(
   return { kind: "compare", def, op: operator, value };
 }
 
-/**
- * The tag a new note needs to match a term, if any: plain equality on a select
- * (`project:alpha`) or on tags (`tags:work` is `work`). Comparisons, checks for
- * presence and other property types never give a tag.
- */
-export function termTag(term: PropertyTerm) {
-  if (term.kind !== "compare" || term.op !== "=") return undefined;
-  if (term.def.id === "tags") return term.value.toLowerCase();
-  if (term.def.type === "select" || term.def.type === "multi-select")
-    return `${term.def.key}:${term.value}`.toLowerCase();
-  return undefined;
-}
-
 const isEmptyScalar = (value: unknown) =>
   value === undefined || value === null || value === "";
 
@@ -109,8 +102,6 @@ function scalars(value: PropertyValue | undefined): Scalar[] {
   return (Array.isArray(value) ? value : [value]).filter((item) => !isEmptyScalar(item));
 }
 
-const isChoice = (def: PropertyDefinition) =>
-  def.type === "select" || def.type === "multi-select";
 const itemType = (def: PropertyDefinition) =>
   def.type === "array" ? def.itemType ?? "text" : def.type;
 const isDateType = (def: PropertyDefinition) =>
@@ -123,14 +114,6 @@ function optionName(def: PropertyDefinition, id: Scalar) {
 
 const truthy = new Set(["true", "yes", "1", "checked", "on"]);
 const falsy = new Set(["false", "no", "0", "unchecked", "off"]);
-
-const timeBuckets = ["today", "yesterday", "this-week", "this-month"];
-function inBucket(timestamp: number, bucket: string, now: number) {
-  if (bucket === "today") return isSameDay(timestamp, now);
-  if (bucket === "yesterday") return isSameDay(timestamp, subDays(now, 1));
-  if (bucket === "this-week") return isSameWeek(timestamp, now, { weekStartsOn: 1 });
-  return isSameMonth(timestamp, now);
-}
 
 function compareOrder(order: number, op: PropertyOperator) {
   switch (op) {
@@ -169,9 +152,12 @@ function compareScalar(
   const text = String(actual);
   if (isDateType(def) || (datePattern.test(text) && datePattern.test(wanted))) {
     const bucket = wanted.toLowerCase();
-    if (timeBuckets.includes(bucket) && (op === "=" || op === "!=")) {
+    if ((timeBuckets as readonly string[]).includes(bucket) && (op === "=" || op === "!=")) {
       const time = Date.parse(text.length === 10 ? text + "T00:00:00" : text);
-      return Number.isFinite(time) && inBucket(time, bucket, now) === (op === "=");
+      return (
+        Number.isFinite(time) &&
+        inTimeBucket(time, bucket as (typeof timeBuckets)[number], now) === (op === "=")
+      );
     }
     if (/^\d{4}-\d{2}-\d{2}$/.test(wanted))
       return compareOrder(text.slice(0, 10).localeCompare(wanted), op);
@@ -222,12 +208,32 @@ export function matchPropertyTerm(
   return term.op === "!=" ? !candidates.some(matches) : candidates.some(matches);
 }
 
+/**
+ * The value a new note needs to match a term: equality on an editable
+ * property (`project:alpha` gives the option's id, `priority:3` gives 3).
+ * Comparisons, presence checks and automatic properties give none.
+ */
+export function termValue(term: PropertyTerm): PropertyValue | undefined {
+  if (term.kind !== "compare" || term.op !== "=") return undefined;
+  const { def, value } = term;
+  if (def.builtIn) return undefined;
+  const lower = value.toLowerCase();
+  const type = itemType(def);
+  let item: Scalar | undefined = value;
+  if (isChoice(def))
+    item = def.options?.find((option) => option.id === value || option.name.toLowerCase() === lower)?.id;
+  else if (type === "number") item = Number(value);
+  else if (type === "checkbox") item = truthy.has(lower) ? true : falsy.has(lower) ? false : undefined;
+  if (item === undefined) return undefined;
+  const result = def.type === "array" || def.type === "multi-select" ? [item] : item;
+  return validValue(def, result) ? result : undefined;
+}
+
 export type PropertyGroup = {
   /** Stable within the property: an option id, a day, or the value's text. */
   key: string;
   label: string;
-  /** The tag a new note in this group needs, for selects and tags only. */
-  tag?: string;
+  /** The value a new note in this group gets; none for automatic properties. */
   initial?: PropertyValue;
   items: Note[];
 };
@@ -272,13 +278,7 @@ export function groupByProperty(
         group = {
           key,
           label: label || key,
-          ...(!def.builtIn && !isChoice(def) && { initial: many ? [shown] : shown }),
-          tag:
-            def.id === "tags"
-              ? key.toLowerCase()
-              : isChoice(def)
-              ? `${def.key}:${optionName(def, item)}`.toLowerCase()
-              : undefined,
+          ...(def.type !== "automatic" && { initial: many ? [shown] : shown }),
           items: [],
         };
         groups.set(key, group);

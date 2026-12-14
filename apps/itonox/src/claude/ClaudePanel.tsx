@@ -48,6 +48,7 @@ import {
 } from "lucide";
 import type { AgentStep, ChatMessage, Note } from "../notes";
 import { libraryChatId, noteDescription } from "../notes";
+import { readTags } from "../properties/model";
 import { useApp } from "../app/context";
 import { getEffectiveKeys, keyComboToLabel } from "../app/keybindings";
 import type { PromptSubmission } from "../app/types";
@@ -700,9 +701,9 @@ function Chat(props: { chatId: string }) {
                             {noteDescription(note()) ??
                               "Ask the assistant to read, search, or edit your notes."}
                           </div>
-                          <Show when={note().tags?.length}>
+                          <Show when={readTags(note()).length}>
                             <div class="claude-context-tags">
-                              <For each={note().tags?.slice(0, 6)}>
+                              <For each={readTags(note()).slice(0, 6)}>
                                 {(tag) => <span>#{tag}</span>}
                               </For>
                             </div>

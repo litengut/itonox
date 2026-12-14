@@ -2,19 +2,19 @@ import { isSameDay } from "date-fns";
 import { createContext, createMemo, createSignal, useContext } from "solid-js";
 import { useApp } from "../app/context";
 import { rankSearchItems, searchTerms } from "../fuzzySearch";
+import { timeBuckets } from "../timeTags";
 import { activityTab, activityTabId, type Note } from "../notes";
-import { propertyDefinitions } from "../properties/model";
+import { propertyEquality } from "../properties/edit";
+import { propertyDefinitions, readTags } from "../properties/model";
 import {
   normalizeTag,
-  noteTags,
   parseTagQuery,
   tagQueryTerm,
-  tagsMatching,
+  valuesMatching,
 } from "../tagQuery";
 import type { Category } from "../sidebarModel";
 import { tagIcons } from "../sidebarModel";
 import { Folder } from "lucide";
-import { dataTagText, splitDataTag } from "../tags/dataTags";
 import { walkTagTree, type TagTreeNode } from "../tagTree";
 import { mergeParents, oneNoteParents, type TagParents } from "../tagParents";
 import {
@@ -106,12 +106,12 @@ export function createSidebarState() {
       a.creationDate === b.creationDate &&
       a.oneNote === b.oneNote &&
       a.properties === b.properties &&
-      sameTags(a.tags, b.tags) &&
       sameTags(a.ai?.tags, b.ai?.tags) &&
       isSameDay(a.updated, b.updated));
 
   const indexed = createMemo<IndexedNote[]>((prev) => {
-    // Time tags depend on when notes were opened (bucket) and on today's date.
+    // `modified:` and `opened:` terms depend on when notes were opened
+    // (bucket) and on today's date.
     const bucket = app.openedBucket();
     const day = app.today();
     const sorted = [...app.notes()].sort((a, b) => b.updated - a.updated);
@@ -128,7 +128,7 @@ export function createSidebarState() {
     lastToday = day;
     const structure = structuralTags(sorted);
     return sorted.map((item, index) => {
-      const order = [...new Set(noteTags(item).map(normalizeTag))];
+      const order = [...new Set(readTags(item).map(normalizeTag))];
       return {
         item,
         order,
@@ -161,8 +161,11 @@ export function createSidebarState() {
     const choices: Category[] = [...app.categories()];
     const seen = new Set(choices.map(item => normalizeTag(item.tag)));
     for (const def of propertyDefinitions()) {
-      if (def.builtIn) continue;
-      const terms = [`has:${def.key}`, `${def.key}:empty`];
+      if (def.id === "tags") continue;
+      const terms = def.type === "automatic"
+        ? timeBuckets.map(bucket => `${def.key}:${bucket}`)
+        : [`has:${def.key}`, `${def.key}:empty`];
+      for (const option of def.options ?? []) terms.push(propertyEquality(def.key, option.name));
       if (def.type === "array") terms.push(`${def.key}.length:>0`);
       if (def.type === "checkbox") terms.push(`${def.key}:true`, `${def.key}:false`);
       for (const tag of terms) {
@@ -193,8 +196,8 @@ export function createSidebarState() {
     searchInput?.focus();
   }
 
-  function insertTag(tag: string) {
-    const term = tagQueryTerm(tag);
+  function insertTag(tag: string, property = false) {
+    const term = (!property && tag.includes(":") ? "#" : "") + tagQueryTerm(tag);
     const current = query();
     const part = partial();
     if (part) {
@@ -242,22 +245,10 @@ export function createSidebarState() {
   const folders = createMemo<FolderOverrides>((prev) => {
     const always = new Set<string>();
     const never = new Set<string>();
-    const own = new Set<string>();
     for (const { tag, folder } of app.categories()) {
       if (folder === undefined) continue;
-      own.add(normalizeTag(tag));
       (folder ? always : never).add(normalizeTag(tag));
     }
-    // A data tag name's setting covers each of its values, unless a value
-    // has its own.
-    const byKey = app.dataTagSettingsByKey();
-    if ([...byKey.values()].some(({ folder }) => folder !== undefined))
-      for (const { tags } of indexed())
-        for (const tag of tags) {
-          if (own.has(tag)) continue;
-          const folder = byKey.get(splitDataTag(tag)?.key ?? "")?.folder;
-          if (folder !== undefined) (folder ? always : never).add(tag);
-        }
     if (prev && sameSet(prev.always, always) && sameSet(prev.never, never)) {
       return prev;
     }
@@ -352,7 +343,7 @@ export function createSidebarState() {
   function tagLook(node: TagTreeNode<Note>): BranchLook {
     const category: Category | undefined = categoryByTag().get(node.tag);
     return {
-      label: dataTagText(category?.tag ?? node.tag, app.dataTagSettingsByKey()),
+      label: category?.tag ?? node.tag,
       icon: category ? tagIcons[category.icon] : Folder,
     };
   }
@@ -362,16 +353,21 @@ export function createSidebarState() {
   }
   /**
    * New note in a tree branch: a OneNote section uploads it there; any other
-   * branch tags it with the branch's tags and what the query needs.
+   * branch gives it the branch's tags or property value, plus what the query
+   * needs.
    */
   function newNoteIn(expression: string, node: TagTreeNode<Note>) {
     const look = branchLook(expression, node);
     if (look.section) return app.createInOneNote(look.section);
+    const { tags, properties } = valuesMatching(expression, {
+      tags: node.path,
+      properties: look.initial,
+    });
     const original = (tag: string) => categoryByTag().get(tag)?.tag ?? tag;
     app.createTagged(
-      tagsMatching(expression, node.path).map(original),
+      tags.map(original),
       look.label,
-      look.initial,
+      Object.keys(properties).length ? properties : undefined,
     );
   }
   /** The tree branch under a context menu row. */

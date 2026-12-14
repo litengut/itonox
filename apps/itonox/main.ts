@@ -145,8 +145,8 @@ handleLibrary("notes:save-changes", "saveChanges");
 handleLibrary("spaces:load", "loadSpaces");
 handleLibrary("spaces:save", "saveSpaces");
 handleLibrary("properties:migrate", "migrateProperties");
-handleLibrary("tags:load", "loadTags");
-handleLibrary("tags:save", "saveTags");
+handleLibrary("properties:load", "loadPropertyConfig");
+handleLibrary("properties:save", "savePropertyConfig");
 ipcMain.on("preferences:load-sync", (event) => {
   event.returnValue = library.loadPreferencesSync();
 });

@@ -5,7 +5,7 @@ import { createMemo, For, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { useApp } from "../app/context";
 import type { Note } from "../notes";
-import { plainTags, projectedTagKeys } from "../properties/edit";
+import { readTags } from "../properties/model";
 import {
   defaultTagColor,
   tagColorClass,
@@ -15,7 +15,6 @@ import {
 } from "../sidebarModel";
 import { normalizeTag } from "../tagQuery";
 import { TagContextMenu } from "../tags/TagMenu";
-import { TagText } from "../tags/TagText";
 import { Icon } from "../ui/Icon";
 import { MenuIcon } from "../ui/MenuIcon";
 import { AddTagInput } from "./AddTagInput";
@@ -23,8 +22,6 @@ import { AddTagInput } from "./AddTagInput";
 /**
  * Editable tag strip for a note: colored tag pills with context menus,
  * hover-to-remove buttons, and an inline `+` autocomplete input to add tags.
- * `key:value` tags projected from select properties are left to the property
- * editor so they don't show twice.
  */
 export function NoteTags(props: {
   note: Note;
@@ -41,10 +38,8 @@ export function NoteTags(props: {
   children?: JSX.Element;
 }) {
   const app = useApp();
-  const projected = createMemo(() => projectedTagKeys(app.propertyDefinitions()));
-  const visibleTags = createMemo(() =>
-    plainTags(props.tags ?? props.note.tags ?? [], projected()),
-  );
+  const noteTags = createMemo(() => readTags(props.note));
+  const visibleTags = () => props.tags ?? noteTags();
   const handleTagClick = (tag: string) => {
     if (props.onTagClick) {
       props.onTagClick(tag);
@@ -79,9 +74,7 @@ export function NoteTags(props: {
                     onClick={() => handleTagClick(tag)}
                   >
                     <Icon icon={tagIcons[category().icon]} size={11} />
-                    <span class="note-tag-label">
-                      <TagText tag={tag} />
-                    </span>
+                    <span class="note-tag-label">{tag}</span>
                   </button>
                 )}
                 items={
@@ -124,10 +117,8 @@ export function NoteTags(props: {
       {props.children}
       <Show when={props.showAdd !== false}>
         <AddTagInput
-          categories={app
-            .categories()
-            .filter((category) => plainTags([category.tag], projected()).length)}
-          noteTags={props.note.tags ?? []}
+          categories={app.categories()}
+          noteTags={noteTags()}
           disabled={!app.ready()}
           onAdd={(tag) => app.tagNote(props.note.id, tag)}
         />

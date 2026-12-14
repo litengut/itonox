@@ -17,22 +17,13 @@ import {
 } from "@ui-sdk/solid/collapsible";
 import { Input } from "@ui-sdk/solid/input";
 import {
-  Calendar,
   Check,
   ChevronRight,
   CircleChevronDown,
-  Clock,
   ExternalLink,
   GripVertical,
-  Hash,
-  Link,
-  ListChecks,
-  ListOrdered,
   Plus,
-  SquareCheck,
-  Type,
   X,
-  type IconNode,
 } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { useApp } from "../app/context";
@@ -44,7 +35,6 @@ import { Icon } from "../ui/Icon";
 import { checkbox, checkboxIndicator } from "../ui/styles";
 import {
   asList,
-  createChoices,
   findOption,
   findOptionByName,
   isEditable,
@@ -55,34 +45,17 @@ import {
   replaceItem,
   scalarInputText,
   scalarTypeOf,
-  typeLabels,
 } from "./edit";
+import { createChoices, describeType, propertyIcon, typeIcon } from "./propertySettingsModel";
 import { propertyText, readProperty } from "./model";
 import type {
   PropertyDefinition,
   PropertyOption,
-  PropertyType,
   PropertyValue,
   Scalar,
   ScalarType,
 } from "./types";
 import "./properties.css";
-
-const typeIcons: Record<PropertyType, IconNode> = {
-  text: Type,
-  number: Hash,
-  checkbox: SquareCheck,
-  date: Calendar,
-  url: Link,
-  select: CircleChevronDown,
-  "multi-select": ListChecks,
-  array: ListOrdered,
-  automatic: Clock,
-};
-
-export function propertyIcon(def: PropertyDefinition): IconNode {
-  return def.icon ? tagIcons[def.icon] : typeIcons[def.type];
-}
 
 const openKey = "itonox:properties-open";
 function storedOpen() {
@@ -578,7 +551,7 @@ function PropertyRow(props: {
     <div class="property-row" data-type={props.def.type}>
       <span
         class="property-name"
-        title={`${props.def.name} · ${typeLabels[props.def.type]}`}
+        title={`${props.def.name} · ${describeType(props.def.type, props.def.itemType)}`}
       >
         <Icon icon={propertyIcon(props.def)} size={12} />
         <span class="property-name-text">{props.def.name}</span>
@@ -737,7 +710,7 @@ function AddProperty(props: {
                 <AutocompleteItem value={def().id} label={def().name}>
                   <Icon icon={propertyIcon(def())} size={12} />
                   <span class="property-popup-name">{def().name}</span>
-                  <span class="property-popup-hint">{typeLabels[def().type]}</span>
+                  <span class="property-popup-hint">{describeType(def().type, def().itemType)}</span>
                 </AutocompleteItem>
               )}
             </For>
@@ -752,8 +725,8 @@ function AddProperty(props: {
                 >
                   {(choice) => (
                     <AutocompleteItem value={`create:${choice().index}`} label={typed()}>
-                      <Icon icon={typeIcons[choice().type]} size={12} />
-                      {choice().label}
+                      <Icon icon={typeIcon[choice().type]} size={12} />
+                      {describeType(choice().type, choice().itemType)}
                     </AutocompleteItem>
                   )}
                 </For>

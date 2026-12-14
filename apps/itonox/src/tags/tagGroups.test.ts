@@ -10,8 +10,8 @@ import {
   tagGroupOf,
 } from "./tagGroups";
 
-test("groups data tags by name and plain tags by themselves", () => {
-  expect(tagEntryId("Project:Alpha")).toBe("data:project");
+test("keeps literal tags distinct even when they contain colons", () => {
+  expect(tagEntryId("Project:Alpha")).toBe("project:alpha");
   expect(tagEntryId("Ideas")).toBe("ideas");
 });
 
@@ -53,11 +53,11 @@ test("strips OneNote sync tags while preserving plain topic tags", () => {
 });
 
 test("a user group wins over the built-in OneNote group", () => {
-  const groups = [{ id: "g", name: "School", members: ["math", "data:project"] }];
+  const groups = [{ id: "g", name: "School", members: ["math", "project:alpha"] }];
   const oneNote = new Set(["onenote", "math", "school"]);
   expect(tagGroupOf("math", groups, oneNote)).toBe("g");
   expect(tagGroupOf("school", groups, oneNote)).toBe(oneNoteGroupId);
-  expect(tagGroupOf("data:project", groups, oneNote)).toBe("g");
+  expect(tagGroupOf("project:alpha", groups, oneNote)).toBe("g");
   expect(tagGroupOf("ideas", groups, oneNote)).toBeNull();
 });
 

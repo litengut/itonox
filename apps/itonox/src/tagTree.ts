@@ -31,6 +31,7 @@ export type TagTreeEntry<T> = {
 export type TagTreeNode<T> = {
   /** Stable id: the tags on the path from the root, joined with "/". */
   key: string;
+  /** The branch's plain tag; empty for a property group's branch. */
   tag: string;
   /** The tags from the root down to and including this node. */
   path: readonly string[];

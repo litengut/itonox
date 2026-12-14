@@ -11,6 +11,7 @@ import type { BinaryFiles } from "@excalidraw/excalidraw/types";
 import { diffSceneForOneNote } from "@itonox/onenote";
 import type { ActiveScene } from "../src/app/types";
 import type { Note } from "../src/notes";
+import { readTags, withTags } from "../src/properties/model";
 import {
   bytesToBase64,
   groupFallbackElements,
@@ -279,9 +280,8 @@ export async function uploadNoteToOneNoteSection(
       `Uploaded "${note.title}" to ${section.notebookName} / ${section.sectionName}`,
     );
     return {
-      ...note,
+      ...withTags(note, replaceOneNoteTags(readTags(note), managedTags, note.oneNote)),
       elements: stamped.elements,
-      tags: replaceOneNoteTags(note.tags, managedTags, note.oneNote),
       oneNote: {
         ...section,
         pageId: res.pageId,

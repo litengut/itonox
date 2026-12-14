@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { newNote, searchNotes, type Note } from "../notes";
-import { parseTagQuery, tagsMatching } from "../tagQuery";
-import { builtIns } from "./model";
+import { parseTagQuery, valuesMatching } from "../tagQuery";
+import { builtIns, readTags } from "./model";
 import {
   emptyGroupKey,
   groupByProperty,
@@ -37,8 +37,8 @@ const defs: PropertyDefinition[] = [
   },
 ];
 
-function note(title: string, properties: PropertyValues = {}, tags?: string[]): Note {
-  return { ...newNote("markdown", title), properties, tags };
+function note(title: string, properties: PropertyValues = {}): Note {
+  return { ...newNote("markdown", title), properties };
 }
 
 const a = note(
@@ -52,7 +52,6 @@ const a = note(
     "p-scores": [80, 95],
     "p-status": "in progress",
   },
-  ["work", "project:alpha"],
 );
 const b = note(
   "B",
@@ -62,7 +61,6 @@ const b = note(
     "p-archived": true,
     "p-resources": ["https://x.y"],
   },
-  ["project:beta"],
 );
 const c = note("C", { "p-archived": false });
 
@@ -70,7 +68,7 @@ const matching = (query: string) => {
   const { match, error } = parseTagQuery(query, defs);
   expect(error).toBeNull();
   return [a, b, c]
-    .filter((item) => match!(new Set((item.tags ?? []).map((t) => t.toLowerCase())), item))
+    .filter((item) => match!(new Set(readTags(item).map((t) => t.toLowerCase())), item))
     .map(({ title }) => title);
 };
 
@@ -98,9 +96,11 @@ describe("parsePropertyTerm", () => {
 });
 
 describe("tag queries with properties", () => {
-  it("keeps plain tags and data tags", () => {
+  it("mixes plain tags and property terms", () => {
     expect(matching("#work")).toEqual(["A"]);
     expect(matching("work | project:beta")).toEqual(["A", "B"]);
+    // `#` always means a plain tag, never a property.
+    expect(matching("#project:alpha")).toEqual([]);
   });
 
   it("matches property values", () => {
@@ -129,10 +129,15 @@ describe("tag queries with properties", () => {
     expect(match!(new Set(), a)).toBe(false);
   });
 
-  it("gives a new note only the tags a query names", () => {
+  it("gives a new note real values for the terms it can satisfy", () => {
     expect(
-      tagsMatching("project:alpha & priority:>3 & has:deadline & archived:false", [], defs),
-    ).toEqual(["project:alpha"]);
+      valuesMatching("project:alpha & priority:>3 & has:deadline & archived:false", {}, defs),
+    ).toEqual({ tags: [], properties: { "p-project": "o-alpha" } });
+    expect(valuesMatching("work & priority:3 & authors:Ann", {}, defs)).toEqual({
+      tags: ["work"],
+      properties: { "p-priority": 3, "p-authors": ["Ann"] },
+    });
+    expect(valuesMatching("project:gamma", {}, defs).properties).toEqual({});
   });
 });
 
@@ -161,16 +166,16 @@ describe("groupByProperty", () => {
       ["Alpha", ["A"]],
       ["No Project", ["C"]],
     ]);
-    expect(groups[0]!.tag).toBe("project:beta");
+    expect(groups[0]!.initial).toBe("o-beta");
     expect(groups[2]!.key).toBe(emptyGroupKey);
   });
 
   it("puts a note in each of its array values once", () => {
     const authors = defs.find(({ id }) => id === "p-authors")!;
     const groups = groupByProperty([a], authors, (n, def) => n.properties?.[def.id]);
-    expect(groups.map(({ label, tag }) => [label, tag])).toEqual([
-      ["Alice", undefined],
-      ["Bob", undefined],
+    expect(groups.map(({ label, initial }) => [label, initial])).toEqual([
+      ["Alice", ["Alice"]],
+      ["Bob", ["Bob"]],
     ]);
   });
 

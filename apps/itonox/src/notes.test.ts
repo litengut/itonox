@@ -20,7 +20,7 @@ test("ranks literal matches first and finds all notes matching every term across
   const notes = [
     note("partial", { title: "Budgetary", markdown: "Café", updated: 2 }),
     note("exact", { title: "Budget", markdown: "Café" }),
-    note("typo", { title: "Budjet", tags: ["travel/café"], updated: 3 }),
+    note("typo", { title: "Budjet", properties: { tags: ["travel/café"] }, updated: 3 }),
     note("missing", { title: "Budget" }),
   ];
   expect(searchNotes(notes, "cafe budget").map(({ note }) => note.id)).toEqual([
@@ -60,7 +60,7 @@ test("jumps to the strongest matching PDF page and skips deleted elements", () =
 test("keeps explicit filters exact and only searches current AI metadata", () => {
   const original = note("planning", {
     markdown: "Workshop",
-    tags: ["work/launch"],
+    properties: { tags: ["work/launch"] },
   });
   const indexed = {
     ...original,
@@ -89,7 +89,7 @@ test("AI tags merge without re-adding removed suggestions", () => {
   const note = {
     ...newNote("markdown", "Plan"),
     markdown: "roadmap",
-    tags: ["work"],
+    properties: { tags: ["work"] },
     ai: { fingerprint: "x", terms: "", tags: ["planning"] },
   };
   expect(

@@ -32,7 +32,6 @@ import { activityTabId, needsIndex, type Note } from "../notes";
 import { Button } from "../ui/Button";
 import { Icon, type IconNode } from "../ui/Icon";
 import { relativeTime } from "../views/time";
-import { TagSettings } from "../tags/TagSettings";
 import { PropertySettings } from "../properties/PropertySettings";
 import { spaceIconNodes } from "./model";
 import { RailIcon } from "./RailIcon";
@@ -1132,17 +1131,11 @@ export function LibraryPage(props: {
                   <PropertySettings
                     embedded
                     query={query()}
-                    tags={({ query }) => (
-                      <TagSettings
-                        embedded
-                        query={query}
-                        onShowNotes={(tag) => {
-                          app.setFilter(`#${tag}`);
-                          app.open(null);
-                          props.onReturnToSpace();
-                        }}
-                      />
-                    )}
+                    onShowTagNotes={(tag) => {
+                      app.setFilter(`#${tag}`);
+                      app.open(null);
+                      props.onReturnToSpace();
+                    }}
                   />
                 </div>
               </div>

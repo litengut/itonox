@@ -5,7 +5,7 @@ import { expect, test } from "vitest";
 import { createLibrary } from "./library";
 import { newNote } from "./src/notes";
 import { legacyAdapter } from "./src/properties/legacy";
-import { builtIns, projectTags } from "./src/properties/model";
+import { builtIns, readTags } from "./src/properties/model";
 
 test("backup, resume and reload property migrations for every storage format", async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "itonox-properties-"));
@@ -16,14 +16,16 @@ test("backup, resume and reload property migrations for every storage format", a
       tags: ["work", "stage:done"],
     }));
     const settings = { categories: [], hiddenOverviewTags: ["work"] };
-    await library.saveTags(settings);
+    await fs.mkdir(path.join(root, "library", "notes"), { recursive: true });
+    await fs.writeFile(path.join(root, "library", "notes", "tags.json"), JSON.stringify(settings));
+    expect(JSON.parse((await library.loadPropertyConfig())!)).toEqual(settings);
     await library.save(notes);
     const adapter = legacyAdapter(builtIns);
     const migration = notes.map((note) => ({
       ...note,
       properties: adapter.importTags(note).properties,
     }));
-    const config = { ...settings, version: 1 as const, definitions: adapter.definitions() };
+    const config = { ...settings, version: 2 as const, definitions: adapter.definitions() };
     await library.migrateProperties({ config, notes: migration });
     const backups = path.join(root, "property-backups");
     const [folder] = await fs.readdir(backups);
@@ -40,10 +42,11 @@ test("backup, resume and reload property migrations for every storage format", a
     await library.migrateProperties({ config, notes: migration });
     const loaded = await library.load();
     expect(loaded).toHaveLength(3);
-    expect(JSON.parse((await library.loadTags())!)).toEqual(config);
+    expect(JSON.parse((await library.loadPropertyConfig())!)).toEqual(config);
     for (const note of loaded) {
-      expect(note.tags).toBeUndefined();
-      expect(projectTags(note, config.definitions).tags).toEqual(["work", "stage:done"]);
+      expect(note).not.toHaveProperty("tags");
+      expect(readTags(note)).toEqual(["work"]);
+      expect(note.properties?.["data:stage"]).toEqual(["value:done"]);
       const source = notes.find((n) => n.id === note.id)!;
       expect(note.updated).toEqual(source.updated);
       expect(note.interactive?.source).toEqual(source.interactive?.source);

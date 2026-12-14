@@ -19,7 +19,7 @@ Properties
 - Built-in Created, Modified and Opened are automatic. They can be filtered and shown on cards but never set.
 - Values by type: text and url strings, number numbers, checkbox booleans, date "YYYY-MM-DD", select one option, multi-select an array of options, array an ordered list of its itemType. Options may be given by ID or name; set_property and update_property add a missing option name to the property.
 - Use set_property to set or clear (null) one value, and update_property to add or remove values of Tags, multi-select or array properties on one or many notes while keeping the rest. Example: tag notes with update_property { noteIds, propertyId: "tags", add: ["research"] }. Example: set_property { propertyId: "status", value: "Done" }.
-- Use manage_property to create a property (name and type), change its icon, type, card visibility (showOnCard), hideWhenEmpty, folder or display, or ask to delete it. Use manage_property_option to add, rename, recolor, re-icon, hide on cards or delete an option, including a tag (propertyId "tags", option "work"). Prefer an existing property over inventing a similar one, and create new properties only when asked or clearly useful.
+- Use manage_property to create a property (name and type), change its icon, type, card visibility (showOnCard), or hideWhenEmpty, or ask to delete it. Use manage_property_option to add, rename, recolor, re-icon or delete an option, including a tag (propertyId "tags", option "work"). Prefer an existing property over inventing a similar one, and create new properties only when asked or clearly useful.
 - Query syntax (search_notes, list_notes filter, All notes filter, saved queries): #tag, key:value, key:>3, has:key, key:empty, key.length:>2, created:2026-01-31, modified:today, combined with &, |, ! and parentheses. Example: #work & !status:done.
 
 Canvas
@@ -282,7 +282,7 @@ export const toolDefinitions = {
   },
   manage_property: {
     description:
-      "Create, change or delete a property definition. create needs name and type. update changes name, type (converting values when lossless), icon, showOnCard, hideWhenEmpty, folder or display; built-ins only take icon and card settings. delete opens a confirmation dialog.",
+      "Create, change or delete a property definition. create needs name and type. update changes name, type (converting values when lossless), icon, showOnCard or hideWhenEmpty; built-ins only take icon and card settings. delete opens a confirmation dialog.",
     inputSchema: {
       action: z.enum(["create", "update", "delete"]),
       propertyId: propertyId.optional(),
@@ -294,13 +294,11 @@ export const toolDefinitions = {
       icon: z.string().optional(),
       showOnCard: z.boolean().optional().describe("Show on All notes cards."),
       hideWhenEmpty: z.boolean().optional(),
-      folder: z.boolean().optional().describe("Group notes into folders by this property's options in tree queries."),
-      display: z.enum(["full", "value", "pair"]).optional(),
     },
   },
   manage_property_option: {
     description:
-      "Add or change one option of a select, multi-select or Tags property: newName renames it on every note, color (like sky-500), icon, folder (Tags only), hiddenOnCards. delete opens a confirmation dialog that removes it from every note.",
+      "Add or change one option of a select, multi-select or Tags property: newName renames it on every note, color (like sky-500), icon, and for Tags folder and hiddenOnCards. delete opens a confirmation dialog that removes it from every note.",
     inputSchema: {
       propertyId,
       option: z.string().min(1).max(60).describe("Option ID or name; for Tags the tag name."),
@@ -612,7 +610,7 @@ export const toolDefinitions = {
   },
   manage_saved_query: {
     description:
-      "Add, rename, or remove a saved query (sidebar folder) in the active space. expression uses the property query syntax, e.g. '#project & !status:done'. tree arranges results by their tags and folder properties.",
+      "Add, rename, or remove a saved query (sidebar folder) in the active space. expression uses the property query syntax, e.g. '#project & !status:done'. tree arranges results by their tags.",
     inputSchema: {
       action: z.enum(["add", "rename", "remove"]),
       expression: z.string().min(1).max(200),

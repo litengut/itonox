@@ -9,11 +9,10 @@ import { normalizeTag } from "../tagQuery";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { fieldInput } from "../ui/styles";
-import { splitDataTag } from "./dataTags";
 import { TagColorPicker } from "./TagMenu";
 
 /** Show as: Auto (the tree decides), Folder (always) or Tag (never a folder). */
-export const showAsChoices = [
+const showAsChoices = [
   {
     label: "Auto",
     value: undefined,
@@ -23,8 +22,8 @@ export const showAsChoices = [
   { label: "Tag", value: false, title: "Never become a folder; stay a plain tag" },
 ] as const;
 
-/** A labeled row of mutually exclusive buttons, such as Show as. */
-export function ChoiceRow<T>(props: {
+/** A labeled row of mutually exclusive buttons. */
+function ChoiceRow<T>(props: {
   label: string;
   hint: string;
   choices: readonly { label: string; value: T; title?: string }[];
@@ -65,8 +64,6 @@ export function ChoiceRow<T>(props: {
  */
 export function TagEditor(props: { tag: Category }) {
   const app = useApp();
-  const keySetting = () =>
-    app.dataTagSettingsByKey().get(splitDataTag(props.tag.tag)?.key ?? "");
   return (
     <>
       <TagColorPicker
@@ -92,16 +89,12 @@ export function TagEditor(props: { tag: Category }) {
         </For>
       </div>
       <ChoiceRow
-          label="Show as"
-          hint={
-            keySetting()?.folder !== undefined && props.tag.folder === undefined
-              ? `Group notes with this tag into a folder in OneNote and tree queries. Auto follows the ${keySetting()!.key} setting (${keySetting()!.folder ? "Folder" : "Tag"}).`
-              : "Group notes with this tag into a folder in OneNote and tree queries."
-          }
-          choices={showAsChoices}
-          value={props.tag.folder}
-          onPick={(folder) => app.setTagAppearance(props.tag.tag, { folder })}
-        />
+        label="Show as"
+        hint="Group notes with this tag into a folder in OneNote and tree queries."
+        choices={showAsChoices}
+        value={props.tag.folder}
+        onPick={(folder) => app.setTagAppearance(props.tag.tag, { folder })}
+      />
       <ParentsRow tag={props.tag} />
     </>
   );

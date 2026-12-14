@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { diffSceneForOneNote } from "@itonox/onenote";
 import { newNote, type Note } from "../src/notes";
+import { readTags, withTags } from "../src/properties/model";
 import {
   ensureOneNoteTag,
   groupFallbackElements,
@@ -71,25 +72,28 @@ describe("apps/itonox/onenote/sync", () => {
   });
 
   it("gives every OneNote-linked note its onenote tag back", () => {
-    const linked = newNote("canvas", "Linked");
-    linked.tags = ["mathe"];
-    linked.oneNote = { sectionName: "EVA" } as Note["oneNote"];
-    const tagged = newNote("canvas", "Tagged");
-    tagged.tags = ["OneNote"];
-    tagged.oneNote = linked.oneNote;
-    const local = newNote("markdown", "Local");
-    local.tags = ["mathe"];
+    const linked = {
+      ...withTags(newNote("canvas", "Linked"), ["mathe"]),
+      oneNote: { sectionName: "EVA" } as Note["oneNote"],
+    };
+    linked.properties = { ...linked.properties, status: "done" };
+    const tagged = {
+      ...withTags(newNote("canvas", "Tagged"), ["OneNote"]),
+      oneNote: linked.oneNote,
+    };
+    const local = withTags(newNote("markdown", "Local"), ["mathe"]);
 
     const [a, b, c] = ensureOneNoteTag([linked, tagged, local]);
-    expect(a!.tags).toEqual(["mathe", "onenote"]);
+    expect(readTags(a!)).toEqual(["mathe", "onenote"]);
+    expect(a!.properties?.status).toBe("done");
+    expect(a).not.toHaveProperty("tags");
     expect(a!.updated).toBe(linked.updated);
     expect(b).toBe(tagged);
     expect(c).toBe(local);
   });
 
   it("imports pages as tagged notes, skips unchanged revisions, and handles renames without duplicating", async () => {
-    const localNote = newNote("markdown", "My Local Note");
-    localNote.tags = ["personal"];
+    const localNote = withTags(newNote("markdown", "My Local Note"), ["personal"]);
 
     const first = await mergeDownloadedSection([localNote], makeSection());
     expect(first.imported).toBe(2);
@@ -98,7 +102,8 @@ describe("apps/itonox/onenote/sync", () => {
     expect(first.notes.some((n) => n.id === localNote.id)).toBe(true);
 
     const imported = first.notes.find((n) => n.title === "Synthetic section")!;
-    expect(imported.tags).toEqual(["onenote", "work-notes", "roadmap"]);
+    expect(readTags(imported)).toEqual(["onenote", "work-notes", "roadmap"]);
+    expect(imported).not.toHaveProperty("tags");
     expect(imported.oneNote?.pageId).toBe(
       "{{e8189682-4586-499e-9d18-4880c22bddc4},1}",
     );
@@ -106,12 +111,12 @@ describe("apps/itonox/onenote/sync", () => {
       "Editable café 你好",
     );
 
-    // User adds a custom tag locally
-    const withUserTag = first.notes.map((n) =>
-      n.id === imported.id
-        ? { ...n, tags: [...(n.tags ?? []), "exam/physics"] }
-        : n,
-    );
+    // User adds a custom tag and property locally
+    const withUserTag = first.notes.map((n) => {
+      if (n.id !== imported.id) return n;
+      const tagged = withTags(n, [...readTags(n), "exam/physics"]);
+      return { ...tagged, properties: { ...tagged.properties, status: "draft" } };
+    });
 
     // Re-sync unchanged section -> skips conversion
     const second = await mergeDownloadedSection(withUserTag, makeSection());
@@ -136,7 +141,8 @@ describe("apps/itonox/onenote/sync", () => {
     expect(renamed.notes).toHaveLength(3);
 
     const updatedNote = renamed.notes.find((n) => n.id === imported.id)!;
-    expect(updatedNote.tags).toEqual([
+    expect(updatedNote.properties?.status).toBe("draft");
+    expect(readTags(updatedNote)).toEqual([
       "exam/physics",
       "onenote",
       "school-2026",
@@ -182,7 +188,7 @@ describe("apps/itonox/onenote/sync", () => {
       (n) => n.title === "Synthetic section (OneNote conflict)",
     );
     expect(conflict).toBeDefined();
-    expect(conflict?.tags).toContain("onenote-conflict");
+    expect(readTags(conflict!)).toContain("onenote-conflict");
 
     // Grouping keeps bound labels with their container while leaving independent elements separate
     const units = groupFallbackElements([
@@ -201,24 +207,21 @@ describe("apps/itonox/onenote/sync", () => {
       (note) => note.title === "Synthetic section",
     )!;
     const readOnly = first.notes.find((note) => note.id !== editable.id)!;
-    expect(editable.tags).not.toContain("view-mode");
-    expect(readOnly.tags).toContain("view-mode");
+    expect(readTags(editable)).not.toContain("view-mode");
+    expect(readTags(readOnly)).toContain("view-mode");
 
     const withoutTag = first.notes.map((note) =>
       note.id === readOnly.id
-        ? {
-            ...note,
-            tags: [
-              ...note.tags!.filter((tag) => tag !== "view-mode"),
-              "personal",
-            ],
-          }
+        ? withTags(note, [
+            ...readTags(note).filter((tag) => tag !== "view-mode"),
+            "personal",
+          ])
         : note,
     );
     const second = await mergeDownloadedSection(withoutTag, makeSection());
     expect(second.unchanged).toBe(2);
     expect(second.updated).toBe(0);
-    expect(second.notes.find((note) => note.id === readOnly.id)?.tags).toEqual([
+    expect(readTags(second.notes.find((note) => note.id === readOnly.id)!)).toEqual([
       "personal",
       "onenote",
       "work-notes",
@@ -226,7 +229,7 @@ describe("apps/itonox/onenote/sync", () => {
       "view-mode",
     ]);
     expect(
-      second.notes.find((note) => note.id === editable.id)?.tags,
+      readTags(second.notes.find((note) => note.id === editable.id)!),
     ).not.toContain("view-mode");
   });
 

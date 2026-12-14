@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Note } from "../notes";
-import { noteTags, normalizeTag } from "../tagQuery";
+import { readTags } from "../properties/model";
+import { normalizeTag } from "../tagQuery";
 import { walkTagTree } from "../tagTree";
 import {
   groupedView,
@@ -19,7 +20,7 @@ function note(id: string, tags: string[]): Note {
     updated: Date.now(),
     creationDate: "2026-12-09",
     markdown: "",
-    tags,
+    properties: { tags },
     elements: [],
     files: {},
   };
@@ -28,7 +29,7 @@ function note(id: string, tags: string[]): Note {
 function index(notes: Note[]): IndexedNote[] {
   const structure = structuralTags(notes);
   return notes.map((item, i) => {
-    const order = [...new Set(noteTags(item).map(normalizeTag))];
+    const order = [...new Set(readTags(item).map(normalizeTag))];
     return { item, order, structure: structure(i, order), tags: new Set(order) };
   });
 }
@@ -168,21 +169,21 @@ describe("groupedView", () => {
         { id: "s2", name: "Done" },
       ],
     };
-    const a = { ...note("a", ["work"]), properties: { "p-stage": "s2" } };
-    const b = { ...note("b", ["work"]), properties: { "p-stage": "s1" } };
+    const a = { ...note("a", ["work"]), properties: { tags: ["work"], "p-stage": "s2" } };
+    const b = { ...note("b", ["work"]), properties: { tags: ["work"], "p-stage": "s1" } };
     const c = note("c", ["work"]);
     const view = groupedView(index([a, b, c, note("d", ["home"])]), "work", def);
     expect(view.results.map(({ item }) => item.id)).toEqual(["a", "b", "c"]);
     expect(
       view.tree.children.map((node) => [
         view.looks.get(node.key)?.label,
-        node.path,
+        view.looks.get(node.key)?.initial,
         node.items.map(({ id }) => id),
       ]),
     ).toEqual([
-      ["Draft", ["stage:draft"], ["b"]],
-      ["Done", ["stage:done"], ["a"]],
-      ["No Stage", [], ["c"]],
+      ["Draft", { "p-stage": "s1" }, ["b"]],
+      ["Done", { "p-stage": "s2" }, ["a"]],
+      ["No Stage", undefined, ["c"]],
     ]);
   });
 });

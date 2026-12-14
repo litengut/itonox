@@ -12,8 +12,8 @@ import {
   Tag,
 } from "lucide";
 import type { Note } from "./notes";
-import { creationDateTag, normalizeTag, noteTags } from "./tagQuery";
-import { isTimeTag } from "./timeTags";
+import { normalizeTag } from "./tagQuery";
+import { readTags } from "./properties/model";
 
 /** Every Tailwind CSS color, in the order of https://tailwindcss.com/docs/colors. */
 export const tagHues = [
@@ -151,41 +151,15 @@ export function tagColorValue(color: TagColor) {
 
 export function sidebarTags(notes: Note[], saved: Category[]): Category[] {
   const tags = new Map<string, Category>();
-  const dates = new Set(notes.map(creationDateTag));
-  const appearance = new Map(
-    saved.map((item) => [normalizeTag(item.tag), item]),
-  );
-  for (const [key, item] of appearance) {
-    if (
-      key !== "/dates" &&
-      key === item.tag.toLowerCase() &&
-      !dates.has(key) &&
-      !isTimeTag(key)
-    ) {
-      tags.set(key, item);
-    }
-  }
+  for (const item of saved)
+    if (!item.automatic && item.tag !== "/dates") tags.set(normalizeTag(item.tag), item);
   for (const note of notes) {
-    for (const tag of noteTags(note)) {
+    for (const tag of readTags(note)) {
       const key = normalizeTag(tag);
-      if (tags.has(key)) continue;
-      const automatic = dates.has(key) || isTimeTag(key);
-      tags.set(key, {
-        color: automatic ? "slate-500" : defaultTagColor(tag),
-        icon: automatic ? "Calendar" : "Tag",
-        ...appearance.get(key),
-        tag: automatic ? key : tag,
-        automatic,
-      });
+      if (!tags.has(key)) tags.set(key, { tag, color: defaultTagColor(tag), icon: "Tag" });
     }
   }
-  return [...tags.values()].sort((a, b) => {
-    if (!!a.automatic !== !!b.automatic)
-      return Number(!!a.automatic) - Number(!!b.automatic);
-    return a.automatic
-      ? b.tag.localeCompare(a.tag)
-      : a.tag.localeCompare(b.tag);
-  });
+  return [...tags.values()].sort((a, b) => a.tag.localeCompare(b.tag));
 }
 
 /** Tags whose badges are hidden on note cards in the All notes view. */

@@ -64,34 +64,36 @@ describe("createLibrary spaces storage", () => {
     expect(loadSpaces(await library.loadSpaces())).toEqual(spaces);
   });
 
-  it("saves and loads tags.json in library/notes without interfering with notes", async () => {
+  it("saves and loads properties.json in library/notes without interfering with notes", async () => {
     const userData = await makeTempDir();
     const library = createLibrary(userData);
 
-    expect(await library.loadTags()).toBeNull();
+    expect(await library.loadPropertyConfig()).toBeNull();
 
     const tags = {
+      version: 2 as const,
+      definitions: [],
       categories: [
         { tag: "work", color: "sky-500" as const, icon: "Tag" as const },
       ],
       hiddenOverviewTags: ["onenote", "archive"],
     };
-    await library.saveTags(tags);
+    await library.savePropertyConfig(tags);
 
-    const tagsPath = path.join(userData, "library", "notes", "tags.json");
+    const tagsPath = path.join(userData, "library", "notes", "properties.json");
     const rawOnDisk = await fs.readFile(tagsPath, "utf8");
     expect(JSON.parse(rawOnDisk)).toEqual(tags);
 
-    expect(JSON.parse((await library.loadTags())!)).toEqual(tags);
+    expect(JSON.parse((await library.loadPropertyConfig())!)).toEqual(tags);
 
     const note = makeNote("note-2");
     await library.save([note]);
     expect(await library.load()).toEqual([note]);
 
-    // Saving an empty notes list must not delete tags.json.
+    // Saving an empty notes list must not delete properties.json.
     await library.save([]);
     expect(await library.load()).toEqual([]);
-    expect(JSON.parse((await library.loadTags())!)).toEqual(tags);
+    expect(JSON.parse((await library.loadPropertyConfig())!)).toEqual(tags);
   });
 
   it("saves and synchronously loads preferences.json in userData", async () => {
@@ -433,7 +435,7 @@ describe("createLibrary interactive note folder storage", () => {
       markdown: "",
       elements: [],
       files: {},
-      tags: ["project/alpha"],
+      properties: { tags: ["project/alpha"] },
       updated: 1700000000000,
       creationDate: "2023-11-14",
       interactive: {

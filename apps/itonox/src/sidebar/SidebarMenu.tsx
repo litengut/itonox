@@ -52,7 +52,6 @@ import {
 } from "../app/spaces";
 import { pageTarget } from "../../onenote/links";
 import { activityTabId } from "../notes";
-import { propertyDefinitions } from "../properties/model";
 import { normalizeTag } from "../tagQuery";
 import { TagMenuItems } from "../tags/TagMenu";
 import { Icon } from "../ui/Icon";
@@ -262,7 +261,7 @@ export function SidebarMenu(props: {
                   </Show>
                 </MenuItem>
                 <MenuSeparator />
-                <For each={propertyDefinitions()}>
+                <For each={app.propertyDefinitions()}>
                   {(def) => (
                     <MenuItem
                       value={`group-by-${def.id}`}

@@ -3,13 +3,12 @@ import { createMemo, For, Show } from "solid-js";
 import { useApp } from "../app/context";
 import type { Note } from "../notes";
 import { defaultTagColor, tagColorClass, tagForeground, tagIcons } from "../sidebarModel";
-import { normalizeTag } from "../tagQuery";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/Popover";
 import { cn } from "../ui/cn";
 import { Icon } from "../ui/Icon";
 import { cardBadges, type PropertyBadge } from "./edit";
 import { propertyText, readProperty } from "./model";
-import { propertyIcon } from "./NoteProperties";
+import { propertyIcon } from "./propertySettingsModel";
 import "./properties.css";
 
 function Badge(props: {
@@ -17,7 +16,6 @@ function Badge(props: {
   active: boolean;
   onFilter: (term: string) => void;
 }) {
-  const display = () => props.badge.def.display ?? (props.badge.option ? "full" : "pair");
   const color = () =>
     props.badge.option &&
     (props.badge.option.color ?? defaultTagColor(props.badge.option.name));
@@ -48,11 +46,7 @@ function Badge(props: {
         }
         size={11}
       />
-      <Show when={display() !== "value"}>
-        <span class="property-badge-key">
-          {display() === "full" ? `${props.badge.def.key}:` : props.badge.def.name}
-        </span>
-      </Show>
+      <span class="property-badge-key">{props.badge.def.name}</span>
       <span class="property-badge-value">{props.badge.text}</span>
       <Show when={props.badge.count}>{(count) => <span>({count()})</span>}</Show>
     </button>
@@ -65,7 +59,6 @@ function Badge(props: {
  */
 export function PropertyBadges(props: {
   note: Note;
-  hidden: ReadonlySet<string>;
   max?: number;
   isActive: (term: string) => boolean;
   onFilter: (term: string) => void;
@@ -76,7 +69,6 @@ export function PropertyBadges(props: {
       app.propertyDefinitions(),
       (def) => readProperty(props.note, def),
       propertyText,
-      (tag) => props.hidden.has(normalizeTag(tag)),
     ),
   );
   const limit = () => props.max ?? 4;

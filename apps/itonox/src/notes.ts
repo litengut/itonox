@@ -3,14 +3,13 @@ import type { BinaryFiles } from "@excalidraw/excalidraw/types";
 import type { OneNoteLink } from "../onenote/types";
 
 import { indexSearchText, scoreSearchTerm, searchTerms } from "./fuzzySearch";
-import { propertyDefinitions } from "./properties/model";
+import { propertyDefinitions, readTags } from "./properties/model";
 import {
   matchPropertyTerm,
   parsePropertyTerm,
   type PropertyTerm,
 } from "./properties/query";
 import type { PropertyDefinition, PropertyValues } from "./properties/types";
-import { isTimeTag, timeBuckets, timeTags } from "./timeTags";
 
 export type AgentStep = {
   id: string;
@@ -81,9 +80,8 @@ export type Note = {
   updated: number;
   creationDate?: string;
   markdown: string;
+  /** Plain tags live in `properties.tags`; read them with `readTags`. */
   properties?: PropertyValues;
-  // Compatibility projection for tag queries and older integrations.
-  tags?: string[];
   elements: readonly ExcalidrawElement[];
   files: BinaryFiles;
   conversation?: Conversation;
@@ -265,7 +263,7 @@ export function needsIndex(note: Note) {
 /** Merge AI-suggested tags, skipping ones the user already removed. */
 export function mergeAITags(note: Note, suggested: string[]) {
   const previous = new Set(note.ai?.tags ?? []);
-  const current = note.tags ?? [];
+  const current = readTags(note);
   const have = new Set(current.map((tag) => tag.toLowerCase()));
   const added = parseTags(suggested.join(","))
     .filter(
@@ -319,7 +317,7 @@ function indexNote(note: Note) {
   return {
     title: indexSearchText(note.title),
     body: indexSearchText(body),
-    tags: indexSearchText((note.tags ?? []).join("\n")),
+    tags: indexSearchText(readTags(note).join("\n")),
     ai: indexSearchText(
       ai && ai.fingerprint === fingerprint(note.title, body)
         ? [ai.description, ai.terms, ai.summary].filter(Boolean).join("\n")
@@ -349,57 +347,43 @@ function unquoteTerm(term: string) {
   }
 }
 
+/**
+ * Search notes: `#tag` filters by plain tag, property terms (`priority:>3`,
+ * `created:2026-01-01`, `modified:today`) by property, the rest is fuzzy text.
+ */
 export function searchNotes(
   notes: Note[],
   query: string,
   definitions?: readonly PropertyDefinition[],
 ) {
   const tags: string[] = [];
-  const dates: string[] = [];
-  const times: string[] = [];
-  const properties: { term: PropertyTerm; tag: string }[] = [];
+  const properties: PropertyTerm[] = [];
   const words: string[] = [];
-  // `date:` is the older name of the `created:` filter.
-  const datePrefix = /^(?:created|date):/;
-  const plainDate = /^(?:date:.*|created:\d{4}-\d{2}-\d{2})$/;
   let defs = definitions;
   for (const raw of query.match(searchTokenPattern) ?? []) {
-    const term = unquoteTerm(raw);
-    const lower = term.toLowerCase();
-    if (lower.startsWith("#")) tags.push(lower.slice(1));
-    else if (plainDate.test(lower)) dates.push(lower.replace(datePrefix, ""));
-    else if (
-      isTimeTag(lower) &&
-      (timeBuckets as readonly string[]).includes(lower.replace(/^\w+:/, ""))
-    )
-      times.push(lower);
-    else {
-      const property = term.includes(":")
-        ? parsePropertyTerm(term, (defs ??= propertyDefinitions()))
-        : null;
-      if (property) properties.push({ term: property, tag: lower });
-      else words.push(term);
+    // `date:` is the older name of the `created:` filter.
+    const term = unquoteTerm(raw).replace(/^date:/i, "created:");
+    if (term.startsWith("#")) {
+      tags.push(term.slice(1).toLowerCase());
+      continue;
     }
+    const property = term.includes(":")
+      ? parsePropertyTerm(term, (defs ??= propertyDefinitions()))
+      : null;
+    if (property) properties.push(property);
+    else words.push(term);
   }
   const terms = searchTerms(words.join(" "));
   const now = Date.now();
 
   return notes
     .flatMap((note) => {
+      const own = tags.length ? readTags(note) : [];
       if (
-        !dates.every((date) => noteCreationDate(note) === date) ||
-        (times.length > 0 &&
-          !times.every((time) => timeTags(note, now).includes(time))) ||
         !tags.every((name) =>
-          note.tags?.some(
-            (tag) => tag.toLowerCase() === name || tagSearchName(tag) === name,
-          ),
+          own.some((tag) => tag.toLowerCase() === name || tagSearchName(tag) === name),
         ) ||
-        !properties.every(
-          ({ term, tag }) =>
-            note.tags?.some((own) => own.toLowerCase() === tag) ||
-            matchPropertyTerm(term, note, undefined, now),
-        )
+        !properties.every((term) => matchPropertyTerm(term, note, undefined, now))
       )
         return [];
       if (!terms.length) return [{ note, match: undefined, score: 0 }];

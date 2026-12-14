@@ -9,7 +9,6 @@ import type {
 import type { Accessor } from "solid-js";
 import type { AgentStep, Conversation, Note } from "../notes";
 import type { Category, TagColor, TagIcon } from "../sidebarModel";
-import type { DataTagSetting } from "../tags/dataTags";
 import type { PropertyDefinition, PropertyOption, PropertyType, PropertyValue, PropertyValues, ScalarType } from "../properties/types";
 import type { TagGroup } from "../tags/tagGroups";
 import type { OneNoteSectionTarget } from "../../onenote/types";
@@ -317,9 +316,6 @@ export type AppStore = {
   addPropertyOption: (id: string, name: string) => PropertyOption | null;
   categories: Accessor<Category[]>;
   categoriesByName: Accessor<Map<string, Category>>;
-  /** Display and folder settings of `name:value` tags, one per name. */
-  dataTagSettings: Accessor<DataTagSetting[]>;
-  dataTagSettingsByKey: Accessor<Map<string, DataTagSetting>>;
   /** User-made tag groups, in order (the OneNote group is built in). */
   tagGroups: Accessor<TagGroup[]>;
   /** Asks for a name; `members` (tag entry ids) move into the new group. */
@@ -330,11 +326,6 @@ export type AppStore = {
   /** Moves a tag entry (see `tagEntryId`) into a group, or out with null. */
   setTagGroup: (entryId: string, groupId: string | null) => void;
   moveTagGroup: (id: string, offset: number) => void;
-  /** Merges into a name's settings; unset fields fall back to the defaults. */
-  setDataTagSetting: (
-    key: string,
-    change: Partial<Omit<DataTagSetting, "key">>,
-  ) => void;
   addCategory: () => void;
   removeCategory: (tag: string) => void;
   setTagAppearance: (tag: string, appearance: TagAppearance) => void;

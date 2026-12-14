@@ -1,4 +1,3 @@
-import { splitDataTag } from "../tags/dataTags";
 import type {
   PropertyDefinition,
   PropertyOption,
@@ -97,10 +96,14 @@ export function removeItem<T>(items: readonly T[], index: number): T[] {
   return items.filter((_, at) => at !== index);
 }
 
-/** A filter term for `key:value`, quoted as a whole when it holds spaces. */
-export function propertyFilterTerm(key: string, value: string): string {
+/** Escape values that would otherwise be interpreted as query operators. */
+export function propertyEquality(key: string, value: string) {
   const literal = /^(?:[=<>]|!=|empty$)/i.test(value) ? "=" + value : value;
-  const term = `${key}:${literal}`;
+  return `${key}:${literal}`;
+}
+
+export function propertyFilterTerm(key: string, value: string): string {
+  const term = propertyEquality(key, value);
   return /\s|"/.test(term) ? JSON.stringify(term) : term;
 }
 
@@ -123,29 +126,6 @@ export const isSelectType = (type: PropertyType) =>
 export const isEditable = (def: PropertyDefinition) =>
   !isTagsDefinition(def) && def.type !== "automatic";
 
-/**
- * Keys whose `key:value` tags are only a projection of a custom select
- * property; the property editor shows those, so tag strips skip them.
- */
-export function projectedTagKeys(defs: readonly PropertyDefinition[]): Set<string> {
-  return new Set(
-    defs
-      .filter((def) => !def.builtIn && isSelectType(def.type))
-      .map((def) => def.key.toLowerCase()),
-  );
-}
-
-export function plainTags(
-  tags: readonly string[],
-  projected: ReadonlySet<string>,
-): string[] {
-  if (!projected.size) return [...tags];
-  return tags.filter((tag) => {
-    const parts = splitDataTag(tag);
-    return !parts || !projected.has(parts.key);
-  });
-}
-
 export type PropertyBadge = {
   key: string;
   def: PropertyDefinition;
@@ -157,20 +137,15 @@ export type PropertyBadge = {
   count?: number;
 };
 
-/**
- * Card badges for the definitions marked `showOnCard`, one per value. Values
- * whose `key:value` tag is hidden on the overview are skipped.
- */
+/** Card badges for the definitions marked `showOnCard`, one per value. */
 export function cardBadges(
   defs: readonly PropertyDefinition[],
   read: (def: PropertyDefinition) => PropertyValue | undefined,
   text: (def: PropertyDefinition, value: Scalar) => string,
-  isHidden: (tag: string) => boolean = () => false,
 ): PropertyBadge[] {
   const badges: PropertyBadge[] = [];
   for (const def of defs) {
     if (!def.showOnCard || def.builtIn || def.type === "automatic") continue;
-    if (isHidden(def.key)) continue;
     const items = asList(read(def)).filter((item) => !isEmptyValue(item));
     if (!items.length) {
       if (def.hideWhenEmpty === false)
@@ -179,7 +154,6 @@ export function cardBadges(
     }
     items.forEach((item, index) => {
       const value = text(def, item);
-      if (isHidden(`${def.key}:${value}`)) return;
       badges.push({
         key: `${def.id}:${index}:${String(item)}`,
         ...(index === 0 && def.type === "array" && { count: items.length }),
@@ -192,32 +166,3 @@ export function cardBadges(
   }
   return badges;
 }
-
-export const typeLabels: Record<PropertyType, string> = {
-  text: "Text",
-  number: "Number",
-  checkbox: "Checkbox",
-  date: "Date",
-  url: "Link",
-  select: "Select",
-  "multi-select": "Multi-select",
-  array: "Array",
-  automatic: "Automatic",
-};
-
-export type CreateChoice = { label: string; type: PropertyType; itemType?: ScalarType };
-
-export const createChoices: readonly CreateChoice[] = [
-  { label: "Text", type: "text" },
-  { label: "Number", type: "number" },
-  { label: "Checkbox", type: "checkbox" },
-  { label: "Date", type: "date" },
-  { label: "Link", type: "url" },
-  { label: "Select", type: "select" },
-  { label: "Multi-select", type: "multi-select" },
-  { label: "Array of text", type: "array", itemType: "text" },
-  { label: "Array of numbers", type: "array", itemType: "number" },
-  { label: "Array of dates", type: "array", itemType: "date" },
-  { label: "Array of checkboxes", type: "array", itemType: "checkbox" },
-  { label: "Array of links", type: "array", itemType: "url" },
-];

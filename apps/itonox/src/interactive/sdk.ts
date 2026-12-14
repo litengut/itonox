@@ -5,7 +5,13 @@ import {
   untrack,
   type Accessor,
 } from "solid-js";
-import { propertyDefinitions, projectTags, validValue, withProperty } from "../properties/model";
+import {
+  propertyDefinitions,
+  readTags,
+  validValue,
+  withProperty,
+  withTags,
+} from "../properties/model";
 import type { PropertyValue, PropertyValues } from "../properties/types";
 import type { Appearance, AppStore } from "../app/types";
 import type { NodeAction, TagSummary } from "./protocol";
@@ -54,7 +60,7 @@ export function noteInfo(note: Note): NoteInfo {
       id: note.id,
       title: note.title,
       kind: note.kind,
-      tags: Object.freeze([...(note.tags ?? [])]) as string[],
+      tags: Object.freeze([...readTags(note)]) as string[],
       properties: Object.freeze(Object.fromEntries(
         Object.entries(note.properties ?? {}).map(([id, value]) => [
           id, Array.isArray(value) ? Object.freeze([...value]) : value,
@@ -95,17 +101,15 @@ export function applyNoteChange(note: Note, change: NoteChange): Note {
     const remove = new Set(
       parseTags((change.removeTags ?? []).join(",")).map((tag) => tag.toLowerCase()),
     );
-    const base = change.tags ? parseTags(change.tags.join(",")) : (note.tags ?? []);
+    const base = change.tags ? parseTags(change.tags.join(",")) : readTags(note);
     const kept = base.filter((tag) => !remove.has(tag.toLowerCase()));
     const have = new Set(kept.map((tag) => tag.toLowerCase()));
     const added = parseTags((change.addTags ?? []).join(",")).filter(
       (tag) => !have.has(tag.toLowerCase()),
     );
-    next.tags = [...kept, ...added];
+    next = withTags(next, [...kept, ...added]);
   }
   if (change.properties) {
-    if (change.tags || change.addTags || change.removeTags)
-      throw new Error("Change tags and custom properties in separate calls.");
     const definitions = propertyDefinitions();
     for (const [id, value] of Object.entries(change.properties)) {
       const def = definitions.find(item => item.id === id);
@@ -113,13 +117,11 @@ export function applyNoteChange(note: Note, change: NoteChange): Note {
         throw new Error(`Invalid value for custom property ${id}.`);
       next = withProperty(next, id, value ?? undefined);
     }
-    next = projectTags(next, definitions);
   }
   const changed =
     JSON.stringify(next.properties) !== JSON.stringify(note.properties) ||
     next.title !== note.title ||
-    next.markdown !== note.markdown ||
-    JSON.stringify(next.tags ?? []) !== JSON.stringify(note.tags ?? []);
+    next.markdown !== note.markdown;
   return changed ? { ...next, updated: Date.now() } : note;
 }
 
@@ -258,18 +260,18 @@ export function createNodeSdk(host: AppStore | SandboxSdkHost, noteId: string) {
         throw new Error("Only Markdown notes take Markdown text.");
       const title =
         String(options.title ?? "").trim().slice(0, 80) || untitledTitles[kind];
-      const created: Note = {
+      const tags = parseTags((options.tags ?? []).join(","));
+      const created: Note = withTags({
         ...newNote(kind, title),
-        ...(options.tags?.length && { tags: parseTags(options.tags.join(",")) }),
         ...(options.markdown !== undefined && { markdown: String(options.markdown) }),
-      };
+      }, tags);
       if (sandbox) {
         sandbox.dispatch({
           type: "create",
           id: created.id,
           kind,
           title: created.title,
-          ...(created.tags?.length && { tags: created.tags }),
+          ...(tags.length && { tags }),
           ...(options.markdown !== undefined && {
             markdown: String(options.markdown),
           }),

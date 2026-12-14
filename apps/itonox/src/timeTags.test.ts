@@ -1,8 +1,8 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import { searchNotes, type Note } from "./notes";
 import { sidebarTags } from "./sidebarModel";
-import { noteTags, parseTagQuery } from "./tagQuery";
-import { recordOpened, timeTags } from "./timeTags";
+import { parseTagQuery } from "./tagQuery";
+import { inTimeBucket, recordOpened, timeBuckets } from "./timeTags";
 
 beforeEach(() => {
   const storage = new Map<string, string>();
@@ -22,40 +22,22 @@ const note = (id: string, updated: number) =>
     kind: "markdown",
     updated,
     markdown: "",
-    tags: ["mathe"],
+    properties: { tags: ["mathe"] },
     elements: [],
     files: {},
   }) as Note;
 
-test("buckets modified and opened times relative to now", () => {
-  expect(timeTags(note("fresh", now - 3_600_000), now)).toEqual([
-    "modified:today",
-    "modified:this-week",
-    "modified:this-month",
-  ]);
-  // Monday of the same week, two days ago.
-  expect(timeTags(note("monday", now - 2 * day), now)).toEqual([
-    "modified:this-week",
-    "modified:this-month",
-  ]);
-  expect(timeTags(note("yesterday", now - day), now)).toContain(
-    "modified:yesterday",
-  );
-  // Last week, still this month.
-  expect(timeTags(note("old", now - 7 * day), now)).toEqual([
-    "modified:this-month",
-  ]);
-  expect(timeTags(note("ancient", now - 60 * day), now)).toEqual([]);
-
-  recordOpened("ancient", now - 30 * 60_000);
-  expect(timeTags(note("ancient", now - 60 * day), now)).toEqual([
-    "opened:today",
-    "opened:this-week",
-    "opened:this-month",
-  ]);
+test("matches relative dates with Monday as the start of the week", () => {
+  const buckets = (time: number) =>
+    timeBuckets.filter(bucket => inTimeBucket(time, bucket, now));
+  expect(buckets(now - 3_600_000)).toEqual(["today", "this-week", "this-month"]);
+  expect(buckets(now - day)).toContain("yesterday");
+  expect(buckets(now - 2 * day)).toEqual(["this-week", "this-month"]);
+  expect(buckets(now - 3 * day)).toEqual(["this-month"]);
+  expect(buckets(now - 60 * day)).toEqual([]);
 });
 
-test("opened:today works in search, sidebar queries and the tag list", () => {
+test("opened:today works as a property filter and stays out of Tags", () => {
   const recent = Date.now();
   const openedNote = note("opened-note", recent - 90 * day);
   const otherNote = note("other-note", recent - 90 * day);
@@ -68,11 +50,11 @@ test("opened:today works in search, sidebar queries and the tag list", () => {
   ).toHaveLength(1);
 
   const { match } = parseTagQuery("opened:today & mathe");
-  expect(match!(new Set(noteTags(openedNote)))).toBe(true);
-  expect(match!(new Set(noteTags(otherNote)))).toBe(false);
+  expect(match!(new Set(["mathe"]), openedNote)).toBe(true);
+  expect(match!(new Set(["mathe"]), otherNote)).toBe(false);
 
   const tag = sidebarTags([openedNote, otherNote], []).find(
     ({ tag }) => tag === "opened:today",
   );
-  expect(tag?.automatic).toBe(true);
+  expect(tag).toBeUndefined();
 });

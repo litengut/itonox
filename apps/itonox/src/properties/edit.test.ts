@@ -4,8 +4,6 @@ import {
   cardBadges,
   moveItem,
   parseScalar,
-  plainTags,
-  projectedTagKeys,
   propertyFilterTerm,
 } from "./edit";
 import type { PropertyDefinition, PropertyValue } from "./types";
@@ -63,16 +61,6 @@ describe("moveItem", () => {
   });
 });
 
-describe("projected tags", () => {
-  it("drops key:value tags owned by a custom select", () => {
-    const keys = projectedTagKeys([status, tags, score]);
-    expect(plainTags(["work", "Status:Done", "client:acme"], keys)).toEqual([
-      "work",
-      "client:acme",
-    ]);
-  });
-});
-
 describe("propertyFilterTerm", () => {
   it("quotes whole terms with spaces so the query parser reads them back", () => {
     const term = propertyFilterTerm("status", "In progress");
@@ -96,16 +84,5 @@ describe("cardBadges", () => {
       ["In progress", '"status:In progress"', false],
       ["—", undefined, true],
     ]);
-  });
-
-  it("respects hidden overview tags", () => {
-    const hidden = new Set(["status:in progress"]);
-    const badges = cardBadges(
-      [status],
-      (def) => values[def.id],
-      text,
-      (tag) => hidden.has(tag.toLowerCase()),
-    );
-    expect(badges).toEqual([]);
   });
 });

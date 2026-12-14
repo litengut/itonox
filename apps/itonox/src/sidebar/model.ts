@@ -23,8 +23,8 @@ import type { OneNoteSectionTarget } from "../../onenote/types";
 import { oneNoteLevels } from "../../onenote/tags";
 import { levelTarget, type OneNoteOpenTarget } from "../../onenote/links";
 import { noteCreationDate, type Note } from "../notes";
-import { isCreatedTag, normalizeTag, parseTagQuery } from "../tagQuery";
-import { isTimeTag } from "../timeTags";
+import { normalizeTag, parseTagQuery } from "../tagQuery";
+import { readTags } from "../properties/model";
 import {
   buildTagTree,
   ownedTags,
@@ -96,7 +96,7 @@ export function structuralTags(notes: readonly Note[]) {
   const byAI = new Map<string, number>();
   const suggested = notes.map((note) => lower(note.ai?.tags));
   notes.forEach((note, index) => {
-    for (const tag of lower(note.tags)) {
+    for (const tag of lower(readTags(note))) {
       const count = suggested[index]!.has(tag) ? byAI : byHand;
       count.set(tag, (count.get(tag) ?? 0) + 1);
     }
@@ -112,7 +112,7 @@ export function structuralTags(notes: readonly Note[]) {
 export const emptyTree: TagTree<Note> = { children: [], items: [] };
 
 /**
- * Run a tag query and arrange its results as a tree. Notes carrying tags with
+ * Run a query and arrange its results as a tree of plain tags. Notes carrying tags with
  * parents (tag settings, OneNote) are placed by those; the rest form a tree
  * inferred from their own tags. Tags set to "always" or "never" be folders
  * override what the tree would infer.
@@ -127,10 +127,6 @@ export function queryTree(
   if (!match) return { results: [] as IndexedNote[], tree: emptyTree };
   const matched = indexed.map(({ tags, item }) => match(tags, item));
   const facets = ownedTags(indexed, (index) => matched[index]!, terms);
-  // Automatic tags (creation date, modified:…, opened:…) filter notes but
-  // never become folders in the tree.
-  for (const tag of facets)
-    if (isCreatedTag(tag) || isTimeTag(tag)) facets.delete(tag);
   for (const tag of folders.never) facets.delete(tag);
   for (const tag of folders.always) if (!terms.has(tag)) facets.add(tag);
   const results = indexed.filter((_, index) => matched[index]);
@@ -262,8 +258,8 @@ export function queryView(
 
 /**
  * A saved query grouped by one property: a branch per value, in the
- * property's order, then one for notes without a value. New notes inherit
- * their branch's editable value.
+ * property's order, then one for notes without a value. New notes get their
+ * branch's value: a tag for the Tags property, a property value otherwise.
  */
 export function groupedView(
   indexed: readonly IndexedNote[],
@@ -279,15 +275,16 @@ export function groupedView(
     def,
   ).map((group): TagTreeNode<Note> => {
     const key = `${def.id}=${group.key}`;
+    const tag = def.id === "tags" && group.key !== emptyGroupKey ? normalizeTag(group.key) : "";
     looks.set(key, {
       label: group.label,
-      ...(group.initial !== undefined && { initial: { [def.id]: group.initial } }),
+      ...(!tag && group.initial !== undefined && { initial: { [def.id]: group.initial } }),
       ...(def.icon && group.key !== emptyGroupKey && { icon: tagIcons[def.icon] }),
     });
     return {
       key,
-      tag: group.tag ?? `${def.key}:${group.label}`.toLowerCase(),
-      path: group.tag ? [group.tag] : [],
+      tag,
+      path: tag ? [tag] : [],
       children: [],
       items: group.items,
       all: group.items,
@@ -324,5 +321,5 @@ export function saveTreeOpen(open: ReadonlySet<string>) {
 
 /** Whether a note's tags include `tag`, ignoring case. */
 export function hasTag(note: Note | undefined, tag: string) {
-  return !!note?.tags?.some((item) => item.toLowerCase() === tag.toLowerCase());
+  return !!note && readTags(note).some((item) => item.toLowerCase() === tag.toLowerCase());
 }

@@ -10,6 +10,7 @@ import {
   Type,
 } from "lucide";
 import type { IconNode } from "../ui/Icon";
+import { tagIcons } from "../sidebarModel";
 import type { Note } from "../notes";
 import { propertyText, readProperty } from "./model";
 import type { PropertyDefinition, PropertyOption, PropertyType, ScalarType } from "./types";
@@ -76,7 +77,12 @@ export const typeIcon: Record<PropertyType, IconNode> = {
   automatic: Clock,
 };
 
-/** "Text", or "List of numbers" for arrays. */
+/** A property's own icon, or its type's. */
+export function propertyIcon(def: PropertyDefinition): IconNode {
+  return def.icon ? tagIcons[def.icon] : typeIcon[def.type];
+}
+
+/** "Text", or "Array of numbers" for arrays. */
 export function describeType(type: PropertyType, itemType?: ScalarType): string {
   if (type !== "array") return typeLabel[type];
   return `Array of ${pluralType[itemType ?? "text"]}`;
@@ -92,6 +98,12 @@ const pluralType: Record<ScalarType, string> = {
 
 /** A conversion target: a type, plus the item type for lists. */
 export type TypeChoice = { type: PropertyType; itemType?: ScalarType };
+
+/** What a new property can be created as, arrays split by item type. */
+export const createChoices: readonly TypeChoice[] = [
+  ...creatableTypes.filter((type) => type !== "array").map((type) => ({ type })),
+  ...scalarTypes.map((itemType) => ({ type: "array" as const, itemType })),
+];
 
 export function choiceKey(choice: TypeChoice): string {
   return choice.type === "array" ? `array:${choice.itemType ?? "text"}` : choice.type;
@@ -181,11 +193,6 @@ export function optionsForValues(
     }
   }
   return options;
-}
-
-/** Whether the property has a list of named options. */
-export function hasOptions(type: PropertyType): boolean {
-  return type === "select" || type === "multi-select";
 }
 
 /** Built-ins first (Tags, then the automatic dates), then custom by name. */

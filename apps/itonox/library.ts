@@ -13,7 +13,7 @@ import type {
   NoteChanges,
   Preferences,
   PropertyMigration,
-  TagsConfig,
+  PropertyConfig,
 } from "./bridge";
 import type { SpacesState } from "./src/app/spaces";
 import {
@@ -651,7 +651,7 @@ export function createLibrary(
     await writeJson(spacesFile, spaces);
   }
 
-  async function loadTags() {
+  async function loadPropertyConfig() {
     await initialize();
     const raw = await readOptional(propertiesFile);
     if (raw !== null && !Array.isArray(parseJson(raw)?.definitions))
@@ -659,14 +659,14 @@ export function createLibrary(
     return raw ?? readOptional(tagsFile);
   }
 
-  async function saveTags(tags: TagsConfig) {
+  async function savePropertyConfig(config: PropertyConfig) {
     await initialize();
-    await writeJson(tags.definitions ? propertiesFile : tagsFile, tags);
+    await writeJson(propertiesFile, config);
   }
 
   async function migrateProperties({ config, notes }: PropertyMigration) {
     await initialize();
-    if (!config.definitions || config.version !== 1) throw new Error("Missing property definitions.");
+    if (!config.definitions || config.version !== 2) throw new Error("Missing property definitions.");
     const backup = path.join(userData, "property-backups", randomUUID());
     const changes: { file: string; copy: string; properties: Note["properties"] }[] = [];
     for (const note of notes) {
@@ -694,7 +694,7 @@ export function createLibrary(
       await fs.mkdir(backup, { recursive: true, mode: 0o700 });
       await writeAtomic(path.join(backup, path.basename(source)), raw);
     }
-    await saveTags(config);
+    await savePropertyConfig(config);
     for (const { file, copy, properties } of changes) {
       const original = await fs.readFile(copy, "utf8");
       if (original !== await fs.readFile(file, "utf8"))
@@ -1110,16 +1110,18 @@ export function createLibrary(
         continue;
       }
       if (name === propertiesFileName) {
-        const local: TagsConfig = JSON.parse(ours);
-        const remote: TagsConfig = JSON.parse(theirs);
-        if (!local.definitions || !remote.definitions || local.version !== 1 || remote.version !== 1)
+        const local: PropertyConfig = JSON.parse(ours);
+        const remote: PropertyConfig = JSON.parse(theirs);
+        if (!local.definitions || !remote.definitions || local.version !== 2 || remote.version !== 2)
           throw new Error("Cannot merge incompatible property definitions.");
         // Keep local settings on a conflict, but retain IDs used by remote notes.
         const merged = new Map(local.definitions.map(def => [def.id, def]));
         for (const def of remote.definitions) {
           const current = merged.get(def.id);
           if (!current) merged.set(def.id, def);
-          else if (current.type === def.type && def.options) {
+          else if (current.type !== def.type || current.itemType !== def.itemType)
+            throw new Error(`Conflicting types for property “${def.name}”. Resolve the type before syncing.`);
+          else if (def.options) {
             const ids = new Set(current.options?.map(option => option.id));
             const extra = def.options.filter(option => !ids.has(option.id));
             if (extra.length) current.options = [...(current.options ?? []), ...extra];
@@ -1300,7 +1302,7 @@ export function createLibrary(
         return {
           notes: await load(),
           spaces: await loadSpaces(),
-          tags: await loadTags(),
+          propertyConfig: await loadPropertyConfig(),
           message: summary(),
         };
       }
@@ -1357,7 +1359,7 @@ export function createLibrary(
         return {
           notes: await load(),
           spaces: await loadSpaces(),
-          tags: await loadTags(),
+          propertyConfig: await loadPropertyConfig(),
           message: summary(),
         };
       }
@@ -1366,7 +1368,7 @@ export function createLibrary(
       return {
         notes: [],
         spaces: await loadSpaces(),
-        tags: await loadTags(),
+        propertyConfig: await loadPropertyConfig(),
         message: "There are no notes to sync yet.",
       };
     }
@@ -1374,7 +1376,7 @@ export function createLibrary(
     return {
       notes: notes ?? (await load()),
       spaces: await loadSpaces(),
-      tags: await loadTags(),
+      propertyConfig: await loadPropertyConfig(),
       message: summary(),
     };
   }
@@ -1388,8 +1390,8 @@ export function createLibrary(
     removeAsset,
     loadSpaces,
     saveSpaces,
-    loadTags,
-    saveTags,
+    loadPropertyConfig,
+    savePropertyConfig,
     migrateProperties,
     loadPreferencesSync,
     savePreferences,

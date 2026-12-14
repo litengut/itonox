@@ -43,6 +43,7 @@ import { useApp } from "../src/app/context";
 import type { AppStore, Appearance, SidebarCollapsedStyle } from "../src/app/types";
 import type { GitLogEntry } from "../bridge";
 import type { Note } from "../src/notes";
+import { readTags, withTags } from "../src/properties/model";
 import { TagSettings } from "../src/tags/TagSettings";
 import { settingsSectionInfo } from "../src/app/settingsSections";
 import { getEffectiveKeys, keyComboToLabel } from "../src/app/keybindings";
@@ -160,19 +161,20 @@ export function OneNoteConflictBanner(props: { note: Note }) {
   const view = createMemo(() => {
     const note = props.note;
     const notes = app.notes();
-    const isConflictCopy = !!note.tags?.includes("onenote-conflict");
+    const isConflict = (n: Note) => readTags(n).includes("onenote-conflict");
+    const isConflictCopy = isConflict(note);
     const counterpart = isConflictCopy
       ? notes.find(
           (n) =>
             n.id !== note.id &&
-            !n.tags?.includes("onenote-conflict") &&
+            !isConflict(n) &&
             (n.id === note.oneNote?.conflictOf ||
               (note.oneNote?.pageId && n.oneNote?.pageId === note.oneNote.pageId)),
         )
       : notes.find(
           (n) =>
             n.id !== note.id &&
-            n.tags?.includes("onenote-conflict") &&
+            isConflict(n) &&
             (n.oneNote?.conflictOf === note.id ||
               (note.oneNote?.pageId && n.oneNote?.pageId === note.oneNote.pageId)),
         );
@@ -198,7 +200,7 @@ export function OneNoteConflictBanner(props: { note: Note }) {
     if (!v || !remoteNote) return;
     const notes = app.latestNotes();
     const cleanTitle = remoteNote.title.replace(/\s*\(OneNote conflict\)$/i, "");
-    const cleanTags = (remoteNote.tags ?? []).filter((t) => t !== "onenote-conflict");
+    const cleanTags = readTags(remoteNote).filter((t) => t !== "onenote-conflict");
     const cleanLink = remoteNote.oneNote
       ? {
           ...remoteNote.oneNote,
@@ -215,11 +217,10 @@ export function OneNoteConflictBanner(props: { note: Note }) {
           .map((n) =>
             n.id === localNote.id
               ? {
-                  ...n,
+                  ...withTags(n, cleanTags),
                   title: cleanTitle,
                   elements: remoteNote.elements,
                   files: remoteNote.files,
-                  tags: cleanTags,
                   updated: Date.now(),
                   oneNote: cleanLink,
                 }
@@ -231,7 +232,7 @@ export function OneNoteConflictBanner(props: { note: Note }) {
       app.commit(
         notes.map((n) =>
           n.id === remoteNote.id
-            ? { ...n, title: cleanTitle, tags: cleanTags, oneNote: cleanLink }
+            ? { ...withTags(n, cleanTags), title: cleanTitle, oneNote: cleanLink }
             : n,
         ),
       );
@@ -286,9 +287,8 @@ export function OneNoteConflictBanner(props: { note: Note }) {
       app.latestNotes().map((n) =>
         n.id === remoteNote.id
           ? {
-              ...n,
+              ...withTags(n, readTags(n).filter((t) => t !== "onenote-conflict")),
               title: n.title.replace(/\s*\(OneNote conflict\)$/i, " (Copy)"),
-              tags: (n.tags ?? []).filter((t) => t !== "onenote-conflict"),
               oneNote: undefined,
             }
           : n,

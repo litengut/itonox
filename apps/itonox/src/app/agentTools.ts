@@ -16,9 +16,9 @@ import {
   type Note,
 } from "../notes";
 import { tagHues, tagShades, type Category, type TagColor } from "../sidebarModel";
-import { normalizeTag, noteTags, parseTagQuery } from "../tagQuery";
-import { asList, findOptionByName, isEmptyValue, plainTags, projectedTagKeys } from "../properties/edit";
-import { isChoice, optionTag, readProperty, validValue, withProperty } from "../properties/model";
+import { normalizeTag, parseTagQuery } from "../tagQuery";
+import { asList, findOptionByName, isEmptyValue } from "../properties/edit";
+import { isChoice, readProperty, readTags, validValue, withProperty } from "../properties/model";
 import type { PropertyDefinition, PropertyValue, Scalar } from "../properties/types";
 import {
   isOneNoteSyncTag,
@@ -62,7 +62,7 @@ const tagColorPattern = new RegExp(
 
 const hasTagOrChild = (note: Note, tag: string) => {
   const key = tag.toLowerCase();
-  return !!note.tags?.some((value) => {
+  return readTags(note).some((value) => {
     const lower = value.toLowerCase();
     return lower === key || lower.startsWith(key + "/");
   });
@@ -252,11 +252,7 @@ export function createToolHandler(deps: ToolDeps) {
       def.id === "tags"
         ? app
             .categories()
-            .filter(
-              (category) =>
-                !category.automatic &&
-                plainTags([category.tag], projectedTagKeys(definitions())).length,
-            )
+            .filter((category) => !category.automatic)
             .map((category) => ({
               name: category.tag,
               color: category.color,
@@ -272,8 +268,6 @@ export function createToolHandler(deps: ToolDeps) {
             color: option.color,
             icon: option.icon,
             notes: counts.get(option.id.toLowerCase()) ?? 0,
-            hiddenOnCards:
-              hidden.has(normalizeTag(optionTag(def, option))) || undefined,
           }));
     return {
       id: def.id,
@@ -285,8 +279,6 @@ export function createToolHandler(deps: ToolDeps) {
       icon: def.icon,
       showOnCard: !!def.showOnCard,
       hideWhenEmpty: def.hideWhenEmpty,
-      folder: def.folder,
-      display: def.display,
       options,
     };
   }
@@ -302,6 +294,26 @@ export function createToolHandler(deps: ToolDeps) {
     const key = normalizeTag(tag);
     const hidden = deps.hiddenTags().filter((item) => item !== key);
     app.setHiddenOverviewTags(hide ? [...hidden, key] : hidden);
+  }
+
+  /** Clears an option from every note, then removes it from its property. */
+  function deleteOption(id: string, optionId: string) {
+    const updated = Date.now();
+    let changed = false;
+    const next = notes().map((note) => {
+      const value = note.properties?.[id];
+      if (value !== optionId && !(Array.isArray(value) && value.includes(optionId)))
+        return note;
+      changed = true;
+      const kept = Array.isArray(value) ? value.filter((item) => item !== optionId) : [];
+      return { ...withProperty(note, id, kept.length ? kept : undefined), updated };
+    });
+    if (changed) app.commit(next);
+    const def = propertyOf(id);
+    app.saveProperty({
+      ...def,
+      options: def.options?.filter((item) => item.id !== optionId),
+    });
   }
 
   function categoryOf(tag: string) {
@@ -379,7 +391,7 @@ export function createToolHandler(deps: ToolDeps) {
           (note) =>
             (!kind || note.kind === kind) &&
             (!query?.match ||
-              query.match(new Set(noteTags(note).map(normalizeTag)), note)),
+              query.match(new Set(readTags(note).map(normalizeTag)), note)),
         )
         .sort((a, b) => b.updated - a.updated);
       return {
@@ -645,13 +657,21 @@ export function createToolHandler(deps: ToolDeps) {
       }
       if (!isChoice(def))
         throw new Error(`${def.name} has no options. Only Tags, select and multi-select do.`);
-      if (folder !== undefined)
-        throw new Error(`Set folder on the ${def.name} property with manage_property.`);
+      if (folder !== undefined || hiddenOnCards !== undefined)
+        throw new Error("folder and hiddenOnCards apply only to tags.");
       const found =
         def.options?.find((item) => item.id === option) ?? findOptionByName(def, option);
       if (action === "delete") {
         if (!found) throw new Error(`${def.name} has no option “${option}”.`);
-        app.deleteTag(optionTag(def, found));
+        app.ask({
+          title: `Delete “${found.name}”?`,
+          label: "",
+          value: "",
+          detail: `This removes “${found.name}” from ${def.name} on every note.`,
+          confirmLabel: "Delete",
+          destructive: true,
+          confirm: () => deleteOption(def.id, found.id),
+        });
         return { status: `Asked the user to confirm deleting “${found.name}” in a dialog.` };
       }
       const target = found ?? app.addPropertyOption(def.id, option);
@@ -672,10 +692,6 @@ export function createToolHandler(deps: ToolDeps) {
           throw new Error(`Could not update “${target.name}”. Option names must be unique.`);
       }
       const saved = propertyOf(def.id).options?.find((item) => item.id === target.id) ?? target;
-      if (hiddenOnCards !== undefined) {
-        if (found && newName) setHiddenOnCards(optionTag(def, found), false);
-        setHiddenOnCards(optionTag(def, saved), hiddenOnCards);
-      }
       return { property: def.key, option: { id: saved.id, name: saved.name }, added: !found };
     },
 
@@ -1115,7 +1131,7 @@ export function createToolHandler(deps: ToolDeps) {
       return {
         id: note.id,
         title: note.title,
-        tags: note.tags ?? [],
+        tags: readTags(note),
         source: note.interactive!.source,
         meta: note.interactive!.meta,
         assets: note.interactive!.assets ?? [],

@@ -5,7 +5,6 @@ import type { SpacesState } from "./src/app/spaces";
 import type { PromptSubmission } from "./src/app/types";
 import type { AgentStep, indexInput, Note } from "./src/notes";
 import type { Category } from "./src/sidebarModel";
-import type { DataTagSetting } from "./src/tags/dataTags";
 import type { TagGroup } from "./src/tags/tagGroups";
 import type { RendererLogEntry } from "./src/app/logFormat";
 
@@ -50,15 +49,14 @@ export type PdfExportResult =
   | { canceled: false; filePath: string };
 export type NoteChanges = { upserts: Note[]; removed: string[] };
 export type PropertyMigration = {
-  config: TagsConfig;
-  notes: Pick<Note, "id" | "kind" | "tags" | "properties">[];
+  config: PropertyConfig;
+  notes: (Pick<Note, "id" | "kind" | "properties"> & { tags: string[] })[];
 };
-export type TagsConfig = {
-  version?: 1;
-  definitions?: import("./src/properties/types").PropertyDefinition[];
+export type PropertyConfig = {
+  version: 2;
+  definitions: import("./src/properties/types").PropertyDefinition[];
   categories: Category[];
   hiddenOverviewTags: string[];
-  dataTags?: DataTagSetting[];
   groups?: TagGroup[];
 };
 export type Preferences = Record<string, unknown>;
@@ -113,8 +111,8 @@ export interface ItonoxBridge {
   loadSpaces: () => Promise<string | null>;
   saveSpaces: (spaces: SpacesState) => Promise<void>;
   migrateProperties: (migration: PropertyMigration) => Promise<void>;
-  loadTags: () => Promise<string | null>;
-  saveTags: (tags: TagsConfig) => Promise<void>;
+  loadPropertyConfig: () => Promise<string | null>;
+  savePropertyConfig: (config: PropertyConfig) => Promise<void>;
   loadPreferencesSync: () => Preferences | null;
   savePreferences: (prefs: Preferences) => Promise<void>;
   gitSettings: () => Promise<GitSettings>;
@@ -134,7 +132,7 @@ export interface ItonoxBridge {
   syncGit: () => Promise<{
     notes: Note[];
     spaces: string | null;
-    tags: string | null;
+    propertyConfig: string | null;
     message: string;
   }>;
   publishDrawing: (

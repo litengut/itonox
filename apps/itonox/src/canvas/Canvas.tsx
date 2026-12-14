@@ -15,8 +15,8 @@ import {
   mountInteractiveEmbed,
 } from "../interactive/embed";
 import type { Note } from "../notes";
-import { isEditable, isEmptyValue, plainTags, projectedTagKeys } from "../properties/edit";
-import { readProperty } from "../properties/model";
+import { isEditable, isEmptyValue } from "../properties/edit";
+import { readProperty, readTags } from "../properties/model";
 import { NoteProperties } from "../properties/NoteProperties";
 import { Icon } from "../ui/Icon";
 import { SlidersHorizontal } from "lucide";
@@ -45,11 +45,10 @@ function CanvasSlot(props: { id: string; active: boolean }) {
   let lastWidth = 0;
   let lastHeight = 0;
   let switching = false;
-  const viewMode = createMemo(() =>
-    app.notesById().get(props.id)?.tags?.some(
-      (tag) => tag.toLowerCase() === "view-mode",
-    ) ?? false,
-  );
+  const viewMode = createMemo(() => {
+    const note = app.notesById().get(props.id);
+    return !!note && readTags(note).some((tag) => tag.toLowerCase() === "view-mode");
+  });
 
   function renderIsland(note: Note) {
     return h(CanvasIsland, {
@@ -235,9 +234,7 @@ const maxInlineCanvasTags = 3;
  */
 function CanvasTags(props: { note: Note }) {
   const app = useApp();
-  const allTags = createMemo(() =>
-    plainTags(props.note.tags ?? [], projectedTagKeys(app.propertyDefinitions())),
-  );
+  const allTags = createMemo(() => readTags(props.note));
   const propertyCount = () =>
     app
       .propertyDefinitions()

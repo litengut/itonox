@@ -1,3 +1,4 @@
+import { readTags } from "../properties/model";
 import {
   ArrowDownToLine,
   ArrowLeft,
@@ -457,7 +458,7 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
             label: "Tags",
             detail: "Separate tags with commas. Removing a tag here only removes it from this note.",
             confirmLabel: "Save tags",
-            value: (Array.isArray(note.properties?.tags) ? note.properties.tags : note.tags ?? []).join(", "),
+            value: readTags(note).join(", "),
             confirm: (value) => {
               app.setProperty(note.id, "tags", parseTags(value));
             },
@@ -626,7 +627,7 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
     .map((category) => ({
       ...category,
       count: notes.filter((item) =>
-        item.tags?.some((value) => value.toLowerCase() === category.tag.toLowerCase()),
+        readTags(item).some((value) => value.toLowerCase() === category.tag.toLowerCase()),
       ).length,
     }))
     .filter(({ count }) => count > 0);
@@ -648,7 +649,7 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
   if (note && app.ready())
     for (const { tag, automatic } of categories) {
       if (automatic) continue;
-      const has = note.tags?.some(
+      const has = readTags(note).some(
         (value) => value.toLowerCase() === tag.toLowerCase(),
       );
       commands.push({

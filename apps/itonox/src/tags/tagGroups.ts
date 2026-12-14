@@ -1,23 +1,14 @@
 import { oneNoteLevels } from "../../onenote/tags";
 import type { Note } from "../notes";
 import { normalizeTag } from "../tagQuery";
-import { splitDataTag } from "./dataTags";
 
-/**
- * A named group of tags in Tags settings. Members are entry ids: a plain
- * tag (normalized), or `data:<name>` for every value of a data tag.
- */
 export type TagGroup = { id: string; name: string; members: string[] };
 
 /** The built-in group of the tags OneNote sync puts on notes. */
 export const oneNoteGroupId = "onenote";
 export const oneNoteGroupName = "OneNote";
 
-/** The id a tag is grouped by: its data tag name, or the tag itself. */
-export function tagEntryId(tag: string) {
-  const key = splitDataTag(tag)?.key;
-  return key ? `data:${key}` : normalizeTag(tag);
-}
+export const tagEntryId = normalizeTag;
 
 export function parseTagGroups(value: unknown): TagGroup[] {
   if (!Array.isArray(value)) return [];

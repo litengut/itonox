@@ -28,6 +28,7 @@ import {
   preview,
   type Note,
 } from "../notes";
+import { readTags } from "../properties/model";
 import { PropertyBadges } from "../properties/PropertyBadges";
 import { normalizeTag } from "../tagQuery";
 import { Button } from "../ui/Button";
@@ -235,7 +236,7 @@ export function Overview() {
                       note={note()}
                       tags={
                         showOnCard("tags")
-                          ? (note().tags ?? []).filter(
+                          ? readTags(note()).filter(
                               (tag) => !hidden().has(normalizeTag(tag)),
                             )
                           : []
@@ -245,7 +246,6 @@ export function Overview() {
                     />
                     <PropertyBadges
                       note={note()}
-                      hidden={hidden()}
                       isActive={(term) => app.filter() === term}
                       onFilter={toggleFilter}
                     />

@@ -2,14 +2,14 @@ import { afterEach, describe, expect, it } from "vitest";
 import { applyNoteChange, noteInfo } from "../interactive/sdk";
 import { newNote, type Note } from "../notes";
 import { propertyActions } from "./actions";
-import { legacyAdapter } from "./legacy";
+import { legacyAdapter, plainCategories } from "./legacy";
 import {
   builtIns,
   loadDefinitions,
-  projectTags,
+  readTags,
   publishDefinitions,
   readProperty,
-  storedNote,
+  withTags,
   validValue,
 } from "./model";
 import type { PropertyDefinition } from "./types";
@@ -32,7 +32,7 @@ function fixture() {
     },
     update: (id, change) => {
       notes = notes.map((note) =>
-        note.id === id ? projectTags(change(note), defs) : note,
+        note.id === id ? change(note) : note,
       );
     },
     error: () => {},
@@ -54,24 +54,18 @@ describe("property values", () => {
     });
     const defs = loadDefinitions(JSON.parse(JSON.stringify(adapter.definitions())));
     const def = defs.find((d) => d.key === "project")!;
-    expect(def).toMatchObject({ type: "multi-select", folder: false, display: "pair" });
+    expect(def.type).toBe("multi-select");
     expect(def.options?.[0]).toMatchObject({ icon: "Star", color: "red-400" });
     expect(note.properties?.tags).toEqual(["topic/a", "project:", ":bad"]);
     expect(note.properties?.[def.id]).toEqual(def.options?.map((o) => o.id));
-    expect(storedNote(note)).not.toHaveProperty("tags");
-    expect(projectTags(storedNote(note), defs).tags).toEqual([
-      "topic/a",
-      "project:",
-      ":bad",
-      "project:one",
-      "project:Two:more",
-    ]);
-    const updated = legacyAdapter(defs).importTags({
-      ...note,
-      tags: ["work", "project:one"],
-    });
-    expect(updated.properties?.[def.id]).toEqual([def.options![0]!.id]);
-    expect(updated.properties?.tags).toEqual(["work"]);
+    expect(note).not.toHaveProperty("tags");
+    const updated = withTags(note, ["work", "project:one"]);
+    expect(updated.properties?.[def.id]).toEqual(note.properties?.[def.id]);
+    expect(readTags(updated)).toEqual(["work", "project:one"]);
+    expect(adapter.importTags(updated)).toBe(updated);
+    const category = { tag: "project:one", icon: "Star", color: "red-400" } as const;
+    expect(plainCategories([category], defs, [note])).toEqual([]);
+    expect(plainCategories([category], defs, [updated])).toEqual([category]);
   });
 
   it("uses stable option ids and rejects destructive conversions across the library", () => {
@@ -86,7 +80,9 @@ describe("property values", () => {
     expect(app.notes()[0]!.properties?.[def.id]).toEqual([a.id]);
     expect(app.saveProperty({ ...def, options: [a, b], type: "select" })).toBe(false);
     expect(app.saveProperty({ ...def, options: [{ ...a, name: "First" }, b] })).toBe(true);
-    expect(app.notes()[0]!.tags).toEqual(["stage:First"]);
+    expect(readTags(app.notes()[0]!)).toEqual([]);
+    expect(app.setProperty(one!.id, "tags", ["work"])).toBe(true);
+    expect(app.setProperty(one!.id, "tags", undefined)).toBe(true);
     expect(app.notes()[0]!.properties?.[def.id]).toEqual([a.id]);
     app.deleteProperty(def.id);
     expect(app.notes().every((note) => !note.properties?.[def.id])).toBe(true);

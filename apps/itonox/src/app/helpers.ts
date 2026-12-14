@@ -1,3 +1,4 @@
+import { readTags } from "../properties/model";
 import type { AgentEvent } from "../../bridge";
 import type { Note } from "../notes";
 import {
@@ -135,4 +136,4 @@ export function download(name: string, content: string, type: string) {
 }
 
 export const hasTag = (note: Note, tag: string) =>
-  !!note.tags?.some((value) => value.toLowerCase() === tag.toLowerCase());
+  !!readTags(note).some((value) => value.toLowerCase() === tag.toLowerCase());

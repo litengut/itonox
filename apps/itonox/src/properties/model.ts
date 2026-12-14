@@ -66,7 +66,7 @@ export function readProperty(
       return opened === undefined ? undefined : noteDateKey(opened);
     }
     case "tags":
-      return note.properties ? note.properties.tags ?? [] : note.tags ?? [];
+      return readTags(note);
     default:
       return note.properties?.[def.id];
   }
@@ -215,24 +215,15 @@ export function convertValue(
   return validValue(to, result) ? result : null;
 }
 
-export function optionTag(def: PropertyDefinition, option: PropertyOption) {
-  return def.key + ":" + option.name;
+/** Tags is the built-in multi-select. Choice properties never appear here. */
+export function readTags(note: Note): string[] {
+  const tags = note.properties?.tags;
+  return Array.isArray(tags) ? tags as string[] : [];
 }
 
-export function projectTags(note: Note, definitions: PropertyDefinition[]): Note {
-  const values = note.properties;
-  if (!values) return note;
-  const tags = Array.isArray(values.tags) ? values.tags.map(String) : [];
-  for (const def of definitions) {
-    if (def.builtIn || !isChoice(def)) continue;
-    const value = values[def.id];
-    if (value === undefined) continue;
-    for (const item of Array.isArray(value) ? value : [value]) {
-      const option = def.options?.find((o) => o.id === item);
-      if (option) tags.push(optionTag(def, option));
-    }
-  }
-  return { ...note, tags };
+export function withTags(note: Note, tags: readonly string[]): Note {
+  if (!tags.length && !note.properties?.tags) return note;
+  return withProperty(note, "tags", tags.length ? [...tags] : undefined);
 }
 
 export function withProperty(note: Note, id: string, value: PropertyValue | undefined) {
@@ -240,10 +231,4 @@ export function withProperty(note: Note, id: string, value: PropertyValue | unde
   if (value === undefined) delete properties[id];
   else properties[id] = Array.isArray(value) ? [...value] : value;
   return { ...note, properties };
-}
-
-export function storedNote(note: Note): Note {
-  if (!note.properties) return note;
-  const { tags: _projection, ...stored } = note;
-  return stored;
 }

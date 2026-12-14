@@ -3,7 +3,6 @@ import type { AppStore } from "../app/types";
 import {
   convertValue,
   isChoice,
-  projectTags,
   propertyKey,
   validDefinition,
   validValue,
@@ -20,14 +19,9 @@ export function propertyActions(host: {
   locked: () => boolean;
   notes: () => Note[];
   definitions: () => PropertyDefinition[];
-  save: (
-    definitions: PropertyDefinition[],
-    before?: PropertyDefinition,
-    after?: PropertyDefinition,
-  ) => void;
+  save: (definitions: PropertyDefinition[]) => void;
   commit: (notes: Note[]) => void;
   update: AppStore["update"];
-  refresh?: (notes: Note[]) => void;
   error: (message: string) => void;
 }): Actions {
   function reject(message: string) {
@@ -76,11 +70,6 @@ export function propertyActions(host: {
     const next = defs.map((item) => (item === before ? def : item));
     const notes = host.notes();
     const changed = new Map<string, Note>();
-    const reproject =
-      isChoice(before) &&
-      before.options?.some(
-        (o) => def.options?.find((item) => item.id === o.id)?.name !== o.name,
-      );
     for (const note of notes) {
       const value = note.properties?.[def.id];
       if (value === undefined || def.builtIn) continue;
@@ -89,17 +78,11 @@ export function propertyActions(host: {
         return reject(
           `“${note.title}” has a value that would be lost. Edit that value first.`,
         );
-      if (converted !== value || reproject)
-        changed.set(note.id, projectTags(withProperty(note, def.id, converted), next));
+      if (converted !== value)
+        changed.set(note.id, withProperty(note, def.id, converted));
     }
-    host.save(next, before, def);
-    if (changed.size) {
-      const items = notes.map((note) => changed.get(note.id) ?? note);
-      // Option renames only change the in-memory compatibility projection.
-      if (host.refresh && before.type === def.type && before.itemType === def.itemType)
-        host.refresh(items);
-      else host.commit(items);
-    }
+    host.save(next);
+    if (changed.size) host.commit(notes.map((note) => changed.get(note.id) ?? note));
     return true;
   }
 
@@ -124,9 +107,9 @@ export function propertyActions(host: {
     const items = notes.map((note) =>
       note.properties?.[id] === undefined
         ? note
-        : projectTags(withProperty(note, id, undefined), next),
+        : withProperty(note, id, undefined),
     );
-    host.save(next, def);
+    host.save(next);
     if (items.some((item, i) => item !== notes[i])) host.commit(items);
   }
 

@@ -10,8 +10,6 @@ import {
   tagIcons,
   type TagIcon,
 } from "../sidebarModel";
-import type { DataTagDisplay } from "../tags/dataTags";
-import { ChoiceRow, showAsChoices } from "../tags/TagEditor";
 import { TagColorPicker } from "../tags/TagMenu";
 import { Button } from "../ui/Button";
 import { cn } from "../ui/cn";
@@ -22,23 +20,17 @@ import {
   choiceKey,
   compatibleTypes,
   describeType,
-  hasOptions,
   optionsForValues,
   parseChoiceKey,
   typeIcon,
 } from "./propertySettingsModel";
+import { isSelectType } from "./edit";
 import type { PropertyDefinition, PropertyOption } from "./types";
 
 export const optionRow =
   "flex items-center justify-between gap-3 rounded-sm px-3 py-2.5 inset-ring inset-ring-border";
 const rowTitle = "m-0 text-[13px] font-medium";
 const rowHint = "mt-0.5 mb-0 block text-xs text-surface-muted";
-
-const displayLabel: Record<DataTagDisplay, string> = {
-  full: "name:value",
-  value: "Value only",
-  pair: "Name + value",
-};
 
 /**
  * The editor inside an expanded property row. Every change saves right away
@@ -91,33 +83,8 @@ export function PropertyEditor(props: { def: PropertyDefinition }) {
         onPick={(icon) => save({ icon }, "Couldn't change the icon.")}
       />
 
-      <Show when={hasOptions(def().type) && !locked()}>
+      <Show when={isSelectType(def().type) && !locked()}>
         <OptionsEditor def={def()} onError={setError} />
-      </Show>
-
-      <Show when={hasOptions(def().type) && !locked()}>
-        <ChoiceRow
-          label="Display"
-          hint={`How ${def().key} values read on note cards and in the sidebar.`}
-          choices={(["full", "value", "pair"] as const).map((value) => ({
-            label: displayLabel[value],
-            value,
-          }))}
-          value={def().display ?? "full"}
-          onPick={(value) =>
-            save(
-              { display: value === "full" ? undefined : value },
-              "Couldn't change the display.",
-            )
-          }
-        />
-        <ChoiceRow
-          label="Show options as"
-          hint="Choose whether each option groups notes into a folder in tree queries."
-          choices={showAsChoices}
-          value={def().folder}
-          onPick={(folder) => save({ folder }, "Couldn't change Show as.")}
-        />
       </Show>
 
       <SwitchRow
@@ -217,7 +184,7 @@ function TypeRow(props: { def: PropertyDefinition; onError: (message: string) =>
       ...props.def,
       type: target.type,
       itemType: target.type === "array" ? target.itemType : undefined,
-      options: hasOptions(target.type)
+      options: isSelectType(target.type)
         ? optionsForValues(props.def, app.notes())
         : props.def.options,
     });
@@ -362,8 +329,8 @@ function OptionsEditor(props: {
       <span class="mb-1">
         <span class={rowTitle}>Options</span>
         <span class={rowHint}>
-          Each option also works as a{" "}
-          <code class="font-mono text-[0.92em]">{props.def.key}:name</code> tag.
+          Find notes with an option by querying{" "}
+          <code class="font-mono text-[0.92em]">{props.def.key}:name</code>.
         </span>
       </span>
       <ul

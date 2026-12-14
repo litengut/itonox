@@ -1,27 +1,29 @@
 /** @jsxImportSource @solidjs/web */
 import type { JSX } from "@solidjs/web";
-import { ChevronRight, Plus, SlidersHorizontal, Tags } from "lucide";
+import { ChevronRight, Plus, SlidersHorizontal } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { useApp } from "../app/context";
-import { tagIcons } from "../sidebarModel";
+import { TagSettings } from "../tags/TagSettings";
 import { Button } from "../ui/Button";
 import { cn } from "../ui/cn";
 import { Icon } from "../ui/Icon";
 import { alert, fieldInput, fieldLabel, tagIcon } from "../ui/styles";
 import { readProperty } from "./model";
 import { PropertyEditor } from "./PropertySettingsEditor";
+import { isEmptyValue, isSelectType } from "./edit";
 import {
-  creatableTypes,
+  choiceKey,
+  createChoices,
   describeType,
-  hasOptions,
   matchesQuery,
-  scalarTypes,
+  parseChoiceKey,
+  propertyIcon,
   sortDefinitions,
   typeHint,
   typeIcon,
-  typeLabel,
+  type TypeChoice,
 } from "./propertySettingsModel";
-import type { PropertyDefinition, PropertyType, ScalarType } from "./types";
+import type { PropertyDefinition } from "./types";
 
 const badge =
   "rounded-full bg-field-hover px-[7px] py-px text-[11px] whitespace-nowrap text-surface-muted";
@@ -31,19 +33,17 @@ const chevron =
   "flex-none text-surface-muted transition-[rotate] duration-160 ease-out group-aria-expanded/row:rotate-90";
 const sectionHead = "m-0 px-2.5 pt-2 pb-1 text-xs font-semibold text-surface-muted";
 
-/** Renders the existing tag manager (groups, parents, colors) for Tags. */
-export type TagManagerSlot = (options: { query?: string }) => JSX.Element;
-
 /**
  * Settings → Properties: the built-in Tags and automatic dates, then every
- * custom property with its type, options and display settings. Tags keeps
- * its own manager (groups, parents, OneNote) inside its row.
+ * custom property with its type, options and card settings. Tags keeps its
+ * own manager (appearance, groups, parents, OneNote) inside its row.
  */
 export function PropertySettings(props: {
   /** Inside the Library drawer: no card or heading; the drawer filters through `query`. */
   embedded?: boolean;
   query?: string;
-  tags: TagManagerSlot;
+  /** Adds a Show notes action to each tag. */
+  onShowTagNotes?: (tag: string) => void;
 }) {
   const app = useApp();
   const [open, setOpen] = createSignal<string | null>(null);
@@ -58,7 +58,7 @@ export function PropertySettings(props: {
     for (const def of defs()) {
       if (def.id === "tags") continue;
       let count = 0;
-      for (const note of notes) if (!isEmpty(readProperty(note, def))) count++;
+      for (const note of notes) if (!isEmptyValue(readProperty(note, def))) count++;
       counts.set(def.id, count);
     }
     return counts;
@@ -83,7 +83,7 @@ export function PropertySettings(props: {
       <Show when={def().id === "tags"} fallback={<PropertyEditor def={def()} />}>
         <div class="flex flex-col gap-2 px-1 pt-1 pb-2">
           <PropertyEditor def={def()} />
-          {props.tags({ query: props.query })}
+          <TagSettings query={props.query} onShowNotes={props.onShowTagNotes} />
         </div>
       </Show>
     </PropertyRow>
@@ -161,15 +161,6 @@ export function PropertySettings(props: {
   );
 }
 
-function isEmpty(value: unknown): boolean {
-  return (
-    value === undefined ||
-    value === null ||
-    value === "" ||
-    (Array.isArray(value) && value.length === 0)
-  );
-}
-
 function noteCount(count: number) {
   return `${count} ${count === 1 ? "note" : "notes"}`;
 }
@@ -183,8 +174,6 @@ function PropertyRow(props: {
   children: JSX.Element;
 }) {
   const def = () => props.def;
-  const icon = () =>
-    def().id === "tags" ? Tags : def().icon ? tagIcons[def().icon!] : typeIcon[def().type];
   return (
     <li class="rounded-sm data-open:bg-field" data-open={props.expanded ? "" : undefined}>
       <button
@@ -194,12 +183,12 @@ function PropertyRow(props: {
         onClick={() => props.onToggle()}
       >
         <span class={cn(tagIcon, "bg-field-hover text-surface-muted")}>
-          <Icon icon={icon()} size={11} />
+          <Icon icon={propertyIcon(def())} size={11} />
         </span>
         <span class="min-w-0 truncate text-[13px]">{def().name}</span>
         <span class="me-auto flex flex-wrap gap-1">
           <span class={badge}>{describeType(def().type, def().itemType)}</span>
-          <Show when={hasOptions(def().type) && def().id !== "tags"}>
+          <Show when={isSelectType(def().type) && def().id !== "tags"}>
             <span class={badge}>
               {def().options?.length ?? 0}{" "}
               {def().options?.length === 1 ? "option" : "options"}
@@ -207,9 +196,6 @@ function PropertyRow(props: {
           </Show>
           <Show when={def().showOnCard}>
             <span class={badge}>On cards</span>
-          </Show>
-          <Show when={def().folder}>
-            <span class={badge}>Folders</span>
           </Show>
         </span>
         <Show when={props.count !== undefined}>
@@ -231,18 +217,13 @@ function NewPropertyForm(props: {
 }) {
   const app = useApp();
   const [name, setName] = createSignal("");
-  const [type, setType] = createSignal<PropertyType>("text");
-  const [itemType, setItemType] = createSignal<ScalarType>("text");
+  const [choice, setChoice] = createSignal<TypeChoice>(createChoices[0]!);
   const [error, setError] = createSignal("");
 
   function create() {
     const value = name().trim();
     if (!value) return;
-    const def = app.createProperty(
-      value,
-      type(),
-      type() === "array" ? itemType() : undefined,
-    );
+    const def = app.createProperty(value, choice().type, choice().itemType);
     if (!def) {
       setError(
         `Couldn't create “${value}”. Names must be unique and can't use : & | ! ( ) " # ,`,
@@ -287,33 +268,25 @@ function NewPropertyForm(props: {
           <span class={fieldLabel}>Type</span>
           <select
             class={cn(fieldInput, "bg-surface-2")}
-            value={type()}
-            onChange={(event) => setType(event.currentTarget.value as PropertyType)}
+            value={choiceKey(choice())}
+            onChange={(event) => setChoice(parseChoiceKey(event.currentTarget.value))}
           >
-            <For each={creatableTypes}>
-              {(item) => <option value={item}>{typeLabel[item]}</option>}
+            <For each={createChoices}>
+              {(item) => (
+                <option value={choiceKey(item)}>
+                  {describeType(item.type, item.itemType)}
+                </option>
+              )}
             </For>
           </select>
         </label>
-        <Show when={type() === "array"}>
-          <label class="flex min-w-32 flex-1 flex-col gap-1.5">
-            <span class={fieldLabel}>Items</span>
-            <select
-              class={cn(fieldInput, "bg-surface-2")}
-              value={itemType()}
-              onChange={(event) => setItemType(event.currentTarget.value as ScalarType)}
-            >
-              <For each={scalarTypes}>
-                {(item) => <option value={item}>{typeLabel[item]}</option>}
-              </For>
-            </select>
-          </label>
-        </Show>
       </div>
       <p class="m-0 flex items-center gap-1.5 text-xs text-surface-muted">
-        <Icon icon={typeIcon[type()]} size={12} />
-        {type() === "array" ? describeType("array", itemType()) : typeHint[type()]}
-        <Show when={hasOptions(type())}>{" · add options after creating it"}</Show>
+        <Icon icon={typeIcon[choice().type]} size={12} />
+        {choice().type === "array"
+          ? describeType("array", choice().itemType)
+          : typeHint[choice().type]}
+        <Show when={isSelectType(choice().type)}>{" · add options after creating it"}</Show>
       </p>
       <Show when={error()}>
         <p class={cn(alert("danger"), "m-0")} role="alert">
