@@ -101,7 +101,11 @@ function reportError(noteId: string, error: unknown) {
 }
 
 let isBlock = false;
-listenForBlockEdit(window, () => post({ type: "edit" }), () => isBlock);
+listenForBlockEdit(
+  window,
+  () => post({ type: "edit" }),
+  () => isBlock,
+);
 
 window.addEventListener("error", (event) => {
   if (currentNoteId) reportError(currentNoteId, event.error ?? event.message);
@@ -287,8 +291,8 @@ function SandboxApp() {
   const [tags, setTags] = createSignal<TagSummary[]>([]);
   const [appearance, setAppearance] = createSignal<Appearance>("dark");
   const [mounted, setMounted] = createSignal<MountedSpec | null>(null);
-  const properties = createPropertySignals((id, value) =>
-    dispatch({ type: "property", id, json: JSON.stringify(value) }),
+  const properties = createPropertySignals((id, value, revision) =>
+    dispatch({ type: "property", revision, id, json: JSON.stringify(value) }),
   );
   let localState: Record<string, unknown> = {};
   let syncedState: Record<string, unknown> | undefined;
@@ -322,7 +326,7 @@ function SandboxApp() {
       return;
     }
     if (message.type === "properties") {
-      properties.receive(message.values);
+      properties.receive(message.values, message.partial, message.acknowledged);
       return;
     }
     if (message.type === "snapshot") {

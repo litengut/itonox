@@ -28,7 +28,7 @@ export type NodeAction =
   | { type: "state"; key: string; json: string }
   | { type: "local"; key: string; json: string }
   /** `setProperty(name, value)` from the code. */
-  | { type: "property"; id: string; json: string };
+  | { type: "property"; revision: number; id: string; json: string };
 
 export type HostToSandbox =
   | {
@@ -48,7 +48,12 @@ export type HostToSandbox =
       /** Property values by name (the `properties` global). */
       properties?: Record<string, unknown>;
     }
-  | { type: "properties"; values: Record<string, unknown> }
+  | {
+      type: "properties";
+      acknowledged: number;
+      values: Record<string, unknown>;
+      partial?: boolean;
+    }
   | {
       type: "snapshot";
       snapshot: Omit<SandboxSnapshot, "localState">;

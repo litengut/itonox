@@ -1,6 +1,7 @@
 import type { CompletionSource } from "@codemirror/autocomplete";
 import { syntaxTree } from "@codemirror/language";
-import { StateEffect, type EditorState, type Range } from "@codemirror/state";
+import { createEffect, createRoot } from "solid-js";
+import type { EditorState, Range } from "@codemirror/state";
 import {
   Decoration,
   EditorView,
@@ -21,8 +22,6 @@ import {
  * `{{`, and kept up to date when the property changes.
  */
 
-const changed = StateEffect.define<null>();
-
 /** Whether `pos` is inside code, where `{{…}}` is just text. */
 export function inCode(state: EditorState, pos: number) {
   for (
@@ -35,32 +34,51 @@ export function inCode(state: EditorState, pos: number) {
   return false;
 }
 
+// CodeMirror can reuse the DOM with an equivalent widget instance.
+const cleanups = new WeakMap<HTMLElement, () => void>();
 class PropertyValue extends WidgetType {
-  constructor(
-    readonly name: string,
-    readonly text: string,
-    readonly known: boolean,
-  ) {
+  constructor(readonly name: string, readonly properties: PropertySource) {
     super();
   }
   eq(other: PropertyValue) {
-    return (
-      other.name === this.name &&
-      other.text === this.text &&
-      other.known === this.known
-    );
+    return other.name === this.name && other.properties === this.properties;
   }
-  toDOM() {
+  toDOM(view: EditorView) {
     const span = document.createElement("span");
-    span.className = this.known
-      ? "md-prop rounded-sm bg-accent-soft px-1 text-accent"
-      : "md-prop rounded-sm px-1 text-danger underline decoration-dotted";
+    span.className = "md-prop rounded-sm px-1";
     span.dataset.prop = this.name;
-    span.textContent = this.known ? this.text || "—" : `{{${this.name}}}`;
-    span.title = this.known
-      ? `{{${this.name}}}: the note's ${this.name} property`
-      : `This note has no property named ${this.name}`;
+    // Keep the widget mounted. Property changes never need an editor transaction.
+    cleanups.set(
+      span,
+      createRoot((dispose) => {
+        createEffect(
+          () => {
+            const def = this.properties.resolve(this.name);
+            return def
+              ? formatPropertyValue(this.properties.get(def.id), def)
+              : undefined;
+          },
+          (text) => {
+            const known = text !== undefined;
+            span.classList.toggle("bg-accent-soft", known);
+            span.classList.toggle("text-accent", known);
+            span.classList.toggle("text-danger", !known);
+            span.classList.toggle("underline", !known);
+            span.textContent = known ? text || "—" : `{{${this.name}}}`;
+            span.title = known
+              ? `{{${this.name}}}: the note's ${this.name} property`
+              : `This note has no property named ${this.name}`;
+            view.requestMeasure();
+          },
+        );
+        return dispose;
+      }),
+    );
     return span;
+  }
+  destroy(dom: HTMLElement) {
+    cleanups.get(dom)?.();
+    cleanups.delete(dom);
   }
   ignoreEvent() {
     return false;
@@ -79,14 +97,9 @@ function decorate(view: EditorView, properties: PropertySource) {
       if (inCode(state, start + 2)) continue;
       if (view.hasFocus && selection.from <= end && selection.to >= start)
         continue;
-      const def = properties.resolve(match[1]);
       ranges.push(
         Decoration.replace({
-          widget: new PropertyValue(
-            match[1],
-            def ? formatPropertyValue(properties.get(def.id), def) : "",
-            !!def,
-          ),
+          widget: new PropertyValue(match[1], properties),
         }).range(start, end),
       );
     }
@@ -99,27 +112,17 @@ export function propertyValues(properties: PropertySource) {
   return ViewPlugin.fromClass(
     class {
       decorations: DecorationSet;
-      unsubscribe: () => void;
       constructor(view: EditorView) {
         this.decorations = decorate(view, properties);
-        this.unsubscribe = properties.subscribe(() =>
-          queueMicrotask(() => view.dispatch({ effects: changed.of(null) })),
-        );
       }
       update(update: ViewUpdate) {
         if (
           update.docChanged ||
           update.selectionSet ||
           update.focusChanged ||
-          update.viewportChanged ||
-          update.transactions.some((tr) =>
-            tr.effects.some((e) => e.is(changed)),
-          )
+          update.viewportChanged
         )
           this.decorations = decorate(update.view, properties);
-      }
-      destroy() {
-        this.unsubscribe();
       }
     },
     { decorations: (plugin) => plugin.decorations },

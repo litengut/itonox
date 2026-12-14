@@ -256,8 +256,13 @@ export function MarkdownNote(props: { id: string; active: boolean }) {
   );
   // Property values in the preview, and the blocks over their slots.
   createEffect(
-    () => ({ html: previewHtml(), values: properties.values() }),
-    ({ values }) => {
+    () =>
+      previewing()
+        ? { html: previewHtml(), values: properties.values() }
+        : null,
+    (preview) => {
+      if (!preview) return manager.hide(previewLayer);
+      const { values } = preview;
       for (const span of previewRoot.querySelectorAll<HTMLElement>(
         "[data-prop]",
       )) {
@@ -267,8 +272,7 @@ export function MarkdownNote(props: { id: string; active: boolean }) {
           : `{{${span.dataset.prop}}}`;
         span.classList.toggle("text-danger", !def);
       }
-      if (previewing()) layoutPreview();
-      else manager.hide(previewLayer);
+      layoutPreview();
     },
   );
   onSettled(() => {

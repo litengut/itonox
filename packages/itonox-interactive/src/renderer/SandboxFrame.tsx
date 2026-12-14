@@ -252,6 +252,7 @@ export function SandboxFrame(props: {
   let iframe: HTMLIFrameElement | undefined;
   let port: MessagePort | null = null;
   let ready = false;
+  let acknowledged = 0;
   const scope = () => props.scope ?? props.noteId;
 
   const syncedState = () => {
@@ -324,6 +325,7 @@ export function SandboxFrame(props: {
     if (!win) return;
     if (port) port.close();
     ready = false;
+    acknowledged = 0;
     const channel = new MessageChannel();
     port = channel.port1;
     port.onmessage = (event: MessageEvent<SandboxToHost>) => {
@@ -344,6 +346,7 @@ export function SandboxFrame(props: {
         if (props.fit) setFitHeight(Math.max(1, msg.height));
         props.onSize?.(msg.height, msg.width);
       } else if (msg.type === "action") {
+        if (msg.action.type === "property") acknowledged = msg.action.revision;
         executeAction(props.app, props.noteId, msg.action, {
           scope: scope(),
           ...(props.blockId !== undefined && { blockId: props.blockId }),
@@ -351,8 +354,7 @@ export function SandboxFrame(props: {
           resendProperties: () => {
             const values = untrack(() => props.properties?.values());
             if (!values) return;
-            sentProperties = JSON.stringify(values);
-            post({ type: "properties", values });
+            post({ type: "properties", acknowledged, values });
           },
         });
       } else if (msg.type === "rail" && props.rail && iframe) {
@@ -380,28 +382,33 @@ export function SandboxFrame(props: {
   );
 
   let snapshotTimer: ReturnType<typeof setTimeout> | undefined;
-  createEffect(snapshot, (next) => {
-    if (!props.snapshotDelay) {
-      post({ type: "snapshot", snapshot: next });
-      return;
-    }
-    clearTimeout(snapshotTimer);
-    snapshotTimer = setTimeout(
-      () => post({ type: "snapshot", snapshot: untrack(snapshot) }),
-      props.snapshotDelay,
-    );
-  });
-
-  let sentProperties = "";
+  // Track the inputs immediately, but only project the library when sending.
   createEffect(
-    () => props.properties?.values(),
-    (values) => {
-      if (!values) return;
-      const json = JSON.stringify(values);
-      if (json === sentProperties) return;
-      sentProperties = json;
-      post({ type: "properties", values });
+    () => [
+      props.app.notes(),
+      props.app.propertyDefinitions(),
+      props.app.categories(),
+      props.app.appearance(),
+    ],
+    () => {
+      if (!props.snapshotDelay) {
+        post({ type: "snapshot", snapshot: untrack(snapshot) });
+        return;
+      }
+      clearTimeout(snapshotTimer);
+      snapshotTimer = setTimeout(
+        () => post({ type: "snapshot", snapshot: untrack(snapshot) }),
+        props.snapshotDelay,
+      );
     },
+  );
+
+  createEffect(
+    () => props.properties,
+    (source) =>
+      source?.subscribe((values, partial) =>
+        post({ type: "properties", acknowledged, values, partial }),
+      ),
   );
 
   onCleanup(() => {

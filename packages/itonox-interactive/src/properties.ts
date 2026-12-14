@@ -1,4 +1,12 @@
-import { createEffect, createRoot, untrack } from "solid-js";
+import { sameProperty } from "./propertyValue";
+import {
+  createEffect,
+  createRoot,
+  createMemo,
+  getObserver,
+  untrack,
+  type Accessor,
+} from "solid-js";
 import type { Note } from "@itonox/notes";
 import {
   inferPropertyType,
@@ -43,6 +51,9 @@ export type PropertyDef = {
   readOnly: boolean;
 };
 
+type Values = Record<string, unknown>;
+type Listener = (values: Values, partial: boolean) => void;
+
 export interface PropertySource {
   /** Every property in the library, for autocomplete. */
   list(): PropertyDef[];
@@ -53,7 +64,7 @@ export interface PropertySource {
   /** All values by key: what `properties` holds in a block. */
   values(): Record<string, unknown>;
   /** Calls `listener` after any value changes. Returns an unsubscribe. */
-  subscribe(listener: () => void): () => void;
+  subscribe(listener: Listener): () => void;
   /** Changes a property (`setProperty` in blocks). `null` clears it. */
   set(id: string, value: unknown): void;
 }
@@ -179,26 +190,60 @@ export function createNotePropertySource(
   write?: (edit: (note: Note) => Note) => void,
   create?: CreateProperty,
 ) {
-  const listeners = new Set<() => void>();
-  const dispose = createRoot((dispose) => {
-    let first = true;
-    createEffect(
-      () => JSON.stringify(notePropertyValues(read())),
-      () => {
-        if (first) {
-          first = false;
-          return;
-        }
-        for (const listener of [...listeners]) listener();
-      },
-    );
-    return dispose;
+  const listeners = new Set<Listener>();
+  const { dispose, get, values } = createRoot((dispose) => {
+    // Keep a single Solid dependency per field. Rebuild the graph only if
+    // the library definitions change, disposing the old memos with their owner.
+    const fields = createMemo(() => {
+      const byId = new Map<string, Accessor<unknown>>();
+      for (const id of ["title", ...propertyDefinitions().map((def) => def.id)])
+        byId.set(
+          id,
+          createMemo(() => readNoteProperty(read(), id), {
+            equals: sameProperty,
+          }),
+        );
+      return byId;
+    });
+    function get(id: string): unknown {
+      // Imperative callers may supply a plain, non-reactive note getter.
+      if (!getObserver()) return readNoteProperty(read(), id);
+      return fields().get(id)?.();
+    }
+
+    const values = createMemo(() => {
+      const result: Values = Object.create(null);
+      result.title = get("title");
+      for (const def of propertyDefinitions()) result[def.key] = get(def.id);
+      return result;
+    });
+
+    // Diff once per note, regardless of how many frames display it. A changed
+    // set of keys needs a full replacement so removed properties disappear.
+    let previous: Values | undefined;
+    createEffect(values, (next) => {
+      const before = previous;
+      previous = next;
+      if (!before || !listeners.size) return;
+      const keys = Object.keys(next);
+      const partial =
+        keys.length === Object.keys(before).length &&
+        keys.every((key) => Object.hasOwn(before, key));
+      const changes: Values = partial ? Object.create(null) : next;
+      if (partial) {
+        for (const key of keys)
+          if (!sameProperty(before[key], next[key])) changes[key] = next[key];
+        if (!Object.keys(changes).length) return;
+      }
+      for (const listener of listeners) listener(changes, partial);
+    });
+    return { dispose, get, values };
   });
   const source: PropertySource & { dispose: () => void } = {
     list: propertyList,
     resolve,
-    get: (id) => readNoteProperty(read(), id),
-    values: () => notePropertyValues(read()),
+    get,
+    values: () => (getObserver() ? values() : notePropertyValues(read())),
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
