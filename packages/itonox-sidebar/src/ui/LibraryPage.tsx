@@ -34,6 +34,11 @@ import { relativeTime } from "@itonox/ui/time";
 import { TagSettings } from "@itonox/tags/ui/TagSettings";
 import { spaceIconNodes } from "../model";
 import { PropertySettings } from "@itonox/tags/properties/PropertySettings";
+import {
+  groupByRelativeDate,
+  lastActivityAt,
+  sortByProperty,
+} from "@itonox/tags/properties/sorting";
 import { RailIcon } from "./RailIcon";
 import { ShortcutsPanel } from "./ShortcutsPanel";
 
@@ -45,6 +50,9 @@ export type LibrarySection =
   | "shortcuts"
   | "settings";
 type ActivityFilter = "all" | "chat" | "index" | "errors";
+
+/** Most notes the Recent list shows. */
+const RECENT_LIMIT = 80;
 
 function formatDuration(ms: number) {
   if (ms < 1000) return `${ms}ms`;
@@ -177,35 +185,12 @@ export function LibraryPage(props: {
   const recentGroups = createMemo(() => {
     if (!visible() || section() !== "recent") return [];
     const opened = app.lastOpened();
-    const sorted = [...app.notes()].sort(
-      (a, b) =>
-        Math.max(opened[b.id] ?? 0, b.updated) -
-        Math.max(opened[a.id] ?? 0, a.updated),
-    );
+    const activity = (note: Note) => lastActivityAt(note, opened);
+    const sorted = sortByProperty(app.notes(), activity);
     const list = terms().length
       ? rankSearchItems(sorted, terms(), (note) => note.title)
       : sorted;
-    const now = new Date();
-    const todayStart = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate(),
-    ).getTime();
-    const yesterdayStart = todayStart - 86_400_000;
-    const todayItems: Note[] = [];
-    const yesterdayItems: Note[] = [];
-    const earlierItems: Note[] = [];
-    for (const note of list.slice(0, 80)) {
-      const ts = Math.max(opened[note.id] ?? 0, note.updated);
-      if (ts >= todayStart) todayItems.push(note);
-      else if (ts >= yesterdayStart) yesterdayItems.push(note);
-      else earlierItems.push(note);
-    }
-    return [
-      { label: "Today", items: todayItems },
-      { label: "Yesterday", items: yesterdayItems },
-      { label: "Earlier", items: earlierItems },
-    ].filter((g) => g.items.length > 0);
+    return groupByRelativeDate(list.slice(0, RECENT_LIMIT), activity);
   });
 
   const activityStats = createMemo(() => {
