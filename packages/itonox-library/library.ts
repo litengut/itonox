@@ -324,7 +324,6 @@ export function createLibrary(
   const assetCache = new Map<string, string>();
   const spacesFile = path.join(directory, spacesFileName);
   const propertiesFile = path.join(directory, propertiesFileName);
-  const tagsFile = path.join(directory, tagsFileName);
   const preferencesFile = path.join(userData, "preferences.json");
 
   let relocated: Promise<void> | undefined;
@@ -688,7 +687,7 @@ export function createLibrary(
       throw new Error(
         "Cannot read properties.json. Check the file before reopening the library.",
       );
-    return raw ?? readOptional(tagsFile);
+    return raw;
   }
 
   async function savePropertyConfig(config: PropertyConfig) {
@@ -719,11 +718,8 @@ export function createLibrary(
       if (stored.id !== note.id || !note.properties)
         throw new Error("Invalid note migration.");
       const current = JSON.stringify(stored.properties);
-      if (!stored.tags && current === JSON.stringify(note.properties)) continue;
-      if (
-        current !== JSON.stringify(note.previousProperties) ||
-        JSON.stringify(stored.tags) !== JSON.stringify(note.tags)
-      )
+      if (current === JSON.stringify(note.properties) && !stored.ai) continue;
+      if (current !== JSON.stringify(note.previousProperties))
         throw new Error(
           "Properties changed during migration. Reopen the library.",
         );
@@ -732,29 +728,20 @@ export function createLibrary(
       await writeAtomic(copy, original);
       changes.push({ file, copy, properties: note.properties });
     }
-    // Back up every affected file before replacing the first. Writing the
-    // catalog first lets interrupted upgrades resume from remaining legacy notes.
-    for (const source of [tagsFile, propertiesFile]) {
-      const raw = await readOptional(source);
-      if (raw === null) continue;
+    // Back up every affected file before replacing the first.
+    const raw = await readOptional(propertiesFile);
+    if (raw !== null) {
       await fs.mkdir(backup, { recursive: true, mode: 0o700 });
-      await writeAtomic(path.join(backup, path.basename(source)), raw);
+      await writeAtomic(path.join(backup, propertiesFileName), raw);
     }
-    // Keep v1 until nested legacy tags have been converted. After an interruption
-    // the next load must still scan properties.tags, even without top-level tags.
-    const upgrading = notes.some(
-      (note) => note.previousProperties && !note.tags,
-    );
-    if (upgrading) await writeJson(propertiesFile, { ...config, version: 1 });
-    else await savePropertyConfig(config);
+    await savePropertyConfig(config);
     for (const { file, copy, properties } of changes) {
       const original = await fs.readFile(copy, "utf8");
       if (original !== (await fs.readFile(file, "utf8")))
         throw new Error("A note changed during migration. Reopen the library.");
-      const { tags, ai, ...fields } = JSON.parse(original);
+      const { ai, ...fields } = JSON.parse(original);
       await writeJson(file, { ...fields, properties });
     }
-    if (upgrading) await savePropertyConfig(config);
   }
 
   function loadPreferencesSync(): Preferences | null {

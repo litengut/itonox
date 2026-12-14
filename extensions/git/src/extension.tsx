@@ -2,6 +2,7 @@
 import { defineExtension, type ExtensionApp } from "@itonox/core/extensions";
 import { GitBranch, RefreshCw } from "lucide";
 import { createGitState, type GitState } from "./state";
+import { gitAgentTools } from "./agentTools";
 import { GitDialog } from "./ui/GitDialog";
 import { GitSettingsSection } from "./ui/GitSettingsSection";
 import { createGitSyncProvider } from "./ui/gitSyncProvider";
@@ -44,5 +45,6 @@ export const gitExtension = defineExtension({
     ext.registerCommands(() => gitCommands(app, git));
     ext.registerDialog({ component: () => <GitDialog state={git} />, open: () => !!git.form() });
     ext.registerOnSaved(git.onSaved);
+    ext.registerAgentTools(gitAgentTools(git));
   },
 });

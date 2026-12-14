@@ -112,6 +112,7 @@
         "@ui-sdk/solid": "0.1.0-beta.24",
         "lucide": "0.554.0",
         "solid-js": "2.0.5",
+        "zod": "^4.1.13",
       },
     },
     "extensions/onenote": {
@@ -318,6 +319,7 @@
         "@itonox/ui": "0.1.0",
         "lucide": "0.554.0",
         "solid-js": "2.0.5",
+        "zod": "^4.1.13",
       },
     },
     "packages/itonox-interactive": {
@@ -343,6 +345,7 @@
         "lucide": "0.554.0",
         "solid-js": "2.0.5",
         "tailwindcss": "4",
+        "zod": "^4.1.13",
       },
     },
     "packages/itonox-library": {

@@ -4,7 +4,8 @@ import { app, type WebContents } from "electron";
 import { z } from "zod";
 import type { AgentEvent } from "./types";
 import type { AgentStep } from "./types";
-import { agentInstructions, toolDefinitions, toolDetail, toolLabels } from "./tools";
+import type { AgentToolSpec } from "@itonox/core/extensions";
+import { agentInstructions, toolStep } from "./tools";
 import {
   augmentedEnv,
   createAgentBridge,
@@ -64,6 +65,7 @@ function isInternalMcpSchemaRead(name: string, args: Record<string, unknown>) {
 
 function mapToolUpdate(
   update: Record<string, unknown>,
+  tools: readonly AgentToolSpec[],
 ): { id: string; step: AgentStep } | null {
   const id = typeof update.toolCallId === "string" ? update.toolCallId : "";
   if (!id) return null;
@@ -102,8 +104,8 @@ function mapToolUpdate(
       step: {
         id,
         kind: "tool",
-        label: toolLabels[tool] ?? tool.replace(/_/g, " "),
-        detail: errorDetail || toolDetail(tool, toolArgs),
+        ...toolStep(tools, tool, toolArgs),
+        ...(errorDetail && { detail: errorDetail }),
         status,
       },
     };
@@ -156,7 +158,7 @@ export async function runAntigravityAssistant(
   const bridge = createAgentBridge(sender, parsed.chatId, signal);
   const mcpServer = parsed.system
     ? undefined
-    : await startItonoxMcpServer(bridge.call);
+    : await startItonoxMcpServer(bridge.call, parsed.tools);
 
   const agyBin = resolveBinary("agy");
   let child: ChildProcessWithoutNullStreams | null = null;
@@ -308,8 +310,9 @@ export async function runAntigravityAssistant(
           (rawArgs.Path.includes(`/mcp/${localMcpServerName}/`) ||
             rawArgs.Path.includes(`/mcp/${hostedMcpServerName}/`));
         const isItonoxToolName =
-          rawName in toolDefinitions ||
-          rawTitle in toolDefinitions ||
+          parsed.tools.some(
+            (tool) => tool.name === rawName || tool.name === rawTitle,
+          ) ||
           rawTitle.startsWith(`${localMcpServerName}:`) ||
           rawTitle.startsWith(`${hostedMcpServerName}:`);
         const isSafeMcp =
@@ -402,7 +405,7 @@ export async function runAntigravityAssistant(
           thoughtText = "";
           thoughtIndex++;
         }
-        const mapped = mapToolUpdate(update);
+        const mapped = mapToolUpdate(update, parsed.tools);
         if (mapped) putStep(mapped.step);
         return;
       }

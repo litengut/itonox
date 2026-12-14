@@ -25,7 +25,7 @@ export function readStorage(key: string) {
 }
 
 export function loadIndexLog(): IndexLogEntry[] {
-  const value = readPreference<unknown>(indexLogKey, "itonox-index-log");
+  const value = readPreference<unknown>(indexLogKey);
   return Array.isArray(value) ? (value as IndexLogEntry[]) : [];
 }
 
@@ -58,7 +58,7 @@ export function clampSidebarWidth(width: number) {
 
 export function loadSidebarWidth() {
   const saved = Number(
-    readPreference<number | string>(sidebarWidthKey, "itonox-sidebar-width"),
+    readPreference<number | string>(sidebarWidthKey),
   );
   return Number.isFinite(saved) && saved > 0
     ? clampSidebarWidth(saved)

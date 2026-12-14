@@ -49,6 +49,7 @@ export async function indexNotes(
         provider: modelProvider(indexer),
         chatId: indexChatId,
         system: instructions,
+        tools: [],
       },
       signal,
     );

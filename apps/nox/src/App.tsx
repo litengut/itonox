@@ -48,7 +48,7 @@ const railWidth = 56;
 
 function loadClaudeWidth() {
   const saved = Number(
-    readPreference<number | string>(claudeWidthKey, "itonox-claude-width"),
+    readPreference<number | string>(claudeWidthKey),
   );
   if (Number.isFinite(saved) && saved >= minClaude) return saved;
   return 380;
@@ -607,7 +607,7 @@ function Shell() {
   const clampClaude = (width: number) =>
     Math.round(Math.max(minClaude, Math.min(maxClaude(), width)));
   const saveClaudeWidth = () => {
-    writePreference(claudeWidthKey, claudeWidth(), "itonox-claude-width");
+    writePreference(claudeWidthKey, claudeWidth());
   };
   const closeThreshold = minClaude * 0.5;
   const handlePullStart = () => {

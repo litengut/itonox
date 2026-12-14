@@ -238,8 +238,7 @@ export const queryOpenKey = (expression: string) => `query:${expression}`;
 
 export function loadTreeOpen(): Set<string> {
   const parsed = readPreference<unknown>(
-    treeOpenStorageKey,
-    "itonox-query-tree-open",
+    treeOpenStorageKey
   );
   // Default folders shown as trees (synced sources) start open.
   const fallback = new Set(
@@ -255,6 +254,6 @@ export function loadTreeOpen(): Set<string> {
 }
 
 export function saveTreeOpen(open: ReadonlySet<string>) {
-  writePreference(treeOpenStorageKey, [...open], "itonox-query-tree-open");
+  writePreference(treeOpenStorageKey, [...open]);
 }
 

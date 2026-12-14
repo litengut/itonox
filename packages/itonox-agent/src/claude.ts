@@ -1,22 +1,15 @@
 import { app } from "electron";
 import type { WebContents } from "electron";
 import {
-  createSdkMcpServer,
   query,
-  tool,
+  type McpSdkServerConfigWithInstance,
   type SDKMessage,
   type SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 import type { AgentEvent } from "./types";
-import {
-  agentInstructions,
-  toolDefinitions,
-  toolDetail,
-  toolLabels,
-  type CallTool,
-  type ToolName,
-} from "./tools";
+import type { AgentToolSpec } from "@itonox/core/extensions";
+import { agentInstructions, toolStep, type CallTool } from "./tools";
 import {
   createAgentBridge,
   createStepTracker,
@@ -25,7 +18,7 @@ import {
   type ParsedAgentRequest,
 } from "./runner";
 import {
-  callToolForMcp,
+  buildMcpServer,
   hostedMcpServerName,
   hostedMcpUrl,
   localMcpServerName,
@@ -35,19 +28,12 @@ import { providerModelIds } from "./models";
 const sessionPrefix = "claude:";
 const claudeModels = providerModelIds("claude");
 
-function canvasServer(call: CallTool) {
-  return createSdkMcpServer({
+function canvasServer(call: CallTool, tools: readonly AgentToolSpec[]) {
+  return {
+    type: "sdk",
     name: localMcpServerName,
-    version: "0.1.0",
-    tools: (Object.keys(toolDefinitions) as ToolName[]).map((name) =>
-      tool(
-        name,
-        toolDefinitions[name].description,
-        toolDefinitions[name].inputSchema,
-        (args) => callToolForMcp(call, name, args),
-      ),
-    ),
-  });
+    instance: buildMcpServer(call, tools),
+  } as unknown as McpSdkServerConfigWithInstance;
 }
 
 /** "mcp__itonox__read_note" → "read_note" */
@@ -117,7 +103,7 @@ export async function runClaudeAssistant(
         mcpServers: parsed.system
           ? {}
           : {
-              [localMcpServerName]: canvasServer(bridge.call),
+              [localMcpServerName]: canvasServer(bridge.call, parsed.tools),
               [hostedMcpServerName]: {
                 type: "http",
                 url: hostedMcpUrl,
@@ -126,8 +112,8 @@ export async function runClaudeAssistant(
         allowedTools: parsed.system
           ? []
           : [
-              ...Object.keys(toolDefinitions).map(
-                (name) => `mcp__${localMcpServerName}__${name}`,
+              ...parsed.tools.map(
+                ({ name }) => `mcp__${localMcpServerName}__${name}`,
               ),
               `mcp__${hostedMcpServerName}__read_me`,
               `mcp__${hostedMcpServerName}__export_to_excalidraw`,
@@ -187,8 +173,7 @@ export async function runClaudeAssistant(
             putStep({
               id: block.id,
               kind: "tool",
-              label: toolLabels[name] ?? name.replace(/_/g, " "),
-              detail: toolDetail(name, block.input),
+              ...toolStep(parsed.tools, name, block.input),
               status: "running",
             });
           }

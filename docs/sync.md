@@ -4,7 +4,7 @@ Nox saves edits locally. Git sync exchanges the library with a repository. OneNo
 
 ## Find or move a library
 
-Open **Settings → Notes folder** to check the location. The default is `~/Documents/Nox/notes`. An existing installation can use `~/Documents/Itonox/notes`. Use **Change…** to select a new location. An empty destination allows the library to move. A destination that already contains Nox notes opens that library.
+Open **Settings → Notes folder** to check the location. The default is `~/Documents/Nox/notes`. Use **Change…** to select a new location. An empty destination allows the library to move. A destination that already contains Nox notes opens that library.
 
 Keep a backup of the full library before a migration. Markdown and canvas notes use JSON files. Interactive notes, including library components, use folders with source, metadata and assets. The library also contains `properties.json` and spaces. A single Markdown export cannot recreate all of these. Last-opened data, block approvals and device preferences stay on the device.
 

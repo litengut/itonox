@@ -12,9 +12,9 @@ function hasBridge() {
   );
 }
 
-function readLegacy(legacy: string) {
+function readStorage(key: string) {
   try {
-    return localStorage.getItem(legacy);
+    return localStorage.getItem(key);
   } catch {
     return null;
   }
@@ -60,11 +60,11 @@ function ensureCache(): Preferences {
   return cache;
 }
 
-export function readPreference<T>(key: string, legacyKey?: string): T | undefined {
+export function readPreference<T>(key: string): T | undefined {
   if (hasBridge()) {
     return ensureCache()[key] as T | undefined;
   }
-  const raw = readLegacy(legacyKey ?? key);
+  const raw = readStorage(key);
   if (raw === null) return undefined;
   try {
     return JSON.parse(raw) as T;
@@ -76,7 +76,6 @@ export function readPreference<T>(key: string, legacyKey?: string): T | undefine
 export function writePreference(
   key: string,
   value: unknown,
-  legacyKey?: string,
 ) {
   if (hasBridge()) {
     const prefs = ensureCache();
@@ -85,12 +84,11 @@ export function writePreference(
     scheduleSave();
     return;
   }
-  const storageKey = legacyKey ?? key;
   try {
-    if (value === undefined) localStorage.removeItem(storageKey);
+    if (value === undefined) localStorage.removeItem(key);
     else
       localStorage.setItem(
-        storageKey,
+        key,
         typeof value === "string" ? value : JSON.stringify(value),
       );
   } catch {}

@@ -70,10 +70,7 @@ function loadLibraryFolder() {
     const folder = (saved as { path?: unknown } | null)?.path;
     if (typeof folder === "string" && path.isAbsolute(folder)) return folder;
   } catch {}
-  const legacy = path.join(app.getPath("documents"), "Itonox");
-  return existsSync(legacy)
-    ? legacy
-    : path.join(app.getPath("documents"), "Nox");
+  return path.join(app.getPath("documents"), "Nox");
 }
 let libraryFolder = loadLibraryFolder();
 const devUrl = !app.isPackaged && process.env.ITONOX_DEV_URL;

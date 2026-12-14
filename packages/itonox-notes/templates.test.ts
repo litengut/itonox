@@ -9,24 +9,24 @@ const template: Note = withTags(
     markdown:
       '# {{title}}\n\nCreated {{created}}\n\n```solid id="agenda"\n<Agenda items={3} />\n```\n',
     blocks: { agenda: { done: [1, 2] } },
-    properties: { "p-rating": 3, summary: "Weekly sync", "ai-fingerprint": "x" },
+    properties: { template: true, "p-rating": 3, summary: "Weekly sync", "ai-fingerprint": "x" },
   },
-  ["Template", "work"],
+  ["work"],
 );
 
 describe("templates", () => {
-  it("are notes tagged template", () => {
+  it("are notes with the template property", () => {
     expect(isTemplate(template)).toBe(true);
     const plain = newNote("markdown", "Plain");
     expect(isTemplate(withTags(plain, ["work"]))).toBe(false);
     expect(isTemplate(plain)).toBe(false);
-    expect(readTags(setTemplate(plain, true))).toEqual(["template"]);
+    expect(setTemplate(plain, true).properties?.template).toBe(true);
     expect(isTemplate(setTemplate(setTemplate(plain, true), false))).toBe(
       false,
     );
   });
 
-  it("copy the content into a new note, without the template tag or state", () => {
+  it("copy the content into a new note, without the template property or state", () => {
     const created = noteFromTemplate(template);
     expect(created.id).not.toBe(template.id);
     expect(created.kind).toBe("markdown");

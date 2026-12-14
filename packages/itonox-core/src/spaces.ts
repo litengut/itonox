@@ -223,10 +223,6 @@ export function loadSpaces(raw: string | null): SpacesState {
                 typeof query?.name === "string",
             )
         : [];
-      for (const query of queries) {
-        if (query.expression === "onenote" && query.tree)
-          query.expression = "has:onenote-path";
-      }
       const customTheme = parseCustomTheme(entry.customTheme);
       const appearance: SpaceAppearance | undefined =
         entry.appearance === "auto" ||

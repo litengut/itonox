@@ -47,7 +47,7 @@ function CanvasSlot(props: { id: string; active: boolean }) {
   let lastHeight = 0;
   let switching = false;
   const viewMode = createMemo(() => {
-    return hasTag(app.notesById().get(props.id), "view-mode");
+    return app.notesById().get(props.id)?.properties?.["read-only"] === true;
   });
 
   function renderIsland(note: Note) {
@@ -75,7 +75,7 @@ function CanvasSlot(props: { id: string; active: boolean }) {
     });
   }
 
-  // Update React props only when appearance or the view-mode tag changes.
+  // Update React props only when appearance or the read-only property changes.
   createEffect(
     () => ({ appearance: app.canvasAppearance(), viewMode: viewMode() }),
     () => {

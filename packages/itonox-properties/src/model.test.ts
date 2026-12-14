@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { applyNoteChange, noteInfo } from "@itonox/interactive/renderer/sdk";
 import { newNote, type Note } from "@itonox/notes";
 import { propertyActions } from "./actions";
-import { categoriesToTagOptions, legacyAdapter, parseCategories, plainCategories } from "./legacy";
+import { categoriesToTagOptions, parseCategories, tagsToProperties } from "./legacy";
 import { defaultTagColor } from "./sidebarModel";
 import { groupByProperty, matchPropertyTerm, parsePropertyTerm, termValue } from "./query";
 import {
@@ -46,31 +46,14 @@ function fixture() {
 }
 
 describe("property values", () => {
-  it("migrates only meaningful pairs and keeps settings, casing and additional colons", () => {
-    const adapter = legacyAdapter(
-      builtIns,
-      [{ tag: "project:one", icon: "Star", color: "red-400" }],
-      [{ key: "project", folder: false, display: "pair" }],
-    );
-    adapter.importSettings();
-    const note = adapter.importTags({
-      ...newNote("markdown", "Legacy"),
-      tags: ["topic/a", "project:one", "Project:Two:more", "project:", ":bad"],
-    });
-    const defs = loadDefinitions(JSON.parse(JSON.stringify(adapter.definitions())));
-    const def = defs.find((d) => d.key === "project")!;
-    expect(def.type).toBe("multi-select");
-    expect(def.options?.[0]).toMatchObject({ icon: "Star", color: "red-400" });
-    expect(note.properties?.tags).toEqual(["topic/a", "project:", ":bad"]);
-    expect(note.properties?.[def.id]).toEqual(def.options?.map((o) => o.id));
-    expect(note).not.toHaveProperty("tags");
-    const updated = withTags(note, ["work", "project:one"]);
-    expect(updated.properties?.[def.id]).toEqual(note.properties?.[def.id]);
-    expect(readTags(updated)).toEqual(["work", "project:one"]);
-    expect(adapter.importTags(updated)).toBe(updated);
-    const category = { tag: "project:one", icon: "Star", color: "red-400" } as const;
-    expect(plainCategories([category], defs, [note])).toEqual([]);
-    expect(plainCategories([category], defs, [updated])).toEqual([category]);
+  it("moves the template and view-mode tags onto built-in properties", () => {
+    const note = withTags(newNote("markdown", "T"), ["Template", "view-mode", "work"]);
+    const moved = tagsToProperties(note);
+    expect(moved.properties?.template).toBe(true);
+    expect(moved.properties?.["read-only"]).toBe(true);
+    expect(readTags(moved)).toEqual(["work"]);
+    const plain = withTags(newNote("markdown", "P"), ["work"]);
+    expect(tagsToProperties(plain)).toBe(plain);
   });
 
   it("moves saved categories onto the tags options once, ignoring groups and automatic chips", () => {
@@ -150,6 +133,8 @@ describe("property values", () => {
     expect(loadDefinitions([]).map((d: PropertyDefinition) => d.id)).toEqual([
       "tags",
       "path",
+      "template",
+      "read-only",
       "summary",
       "description",
       "terms",

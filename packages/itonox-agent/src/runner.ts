@@ -12,6 +12,7 @@ import type {
   ToolReply,
 } from "./types";
 import type { AgentStep } from "./types";
+import type { AgentToolSpec } from "@itonox/core/extensions";
 import type { CallTool } from "./tools";
 import {
   defaultModel,
@@ -44,6 +45,8 @@ export type ParsedAgentRequest = {
   chatId: string;
   /** Instructions of a one-off run with no tools or saved session (indexing). */
   system?: string;
+  /** Tools the app offers (none for a one-off `system` run). */
+  tools: AgentToolSpec[];
 };
 
 /** Chat ID of indexing runs; their progress is not sent to the sidebar. */
@@ -61,6 +64,18 @@ export type AgentBridge = {
   emit: (event: Omit<AgentEvent, "chatId">) => void;
   cleanup: (endReason: string) => void;
 };
+
+const toolSpecsSchema = z
+  .array(
+    z.object({
+      name: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/),
+      description: z.string().max(4000),
+      label: z.string().max(80),
+      detail: z.array(z.string().max(40)).max(8).optional(),
+      inputSchema: z.record(z.string(), z.unknown()),
+    }),
+  )
+  .max(200);
 
 const attachmentSchema = z
   .array(
@@ -143,6 +158,7 @@ export function parseAgentRequest(request: AgentRequest): ParsedAgentRequest {
     provider,
     threadId: request.threadId,
     chatId: request.chatId,
+    tools: toolSpecsSchema.parse(request.tools ?? []),
   };
 }
 

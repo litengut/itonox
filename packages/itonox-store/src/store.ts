@@ -11,10 +11,8 @@ import {
 import { propertyActions } from "@itonox/properties/actions";
 import {
   categoriesToTagOptions,
-  legacyAdapter,
-  loadSavedCategories,
   parseCategories,
-  plainCategories,
+  tagsToProperties,
   type LegacyNote,
 } from "@itonox/properties/legacy";
 import type {
@@ -44,7 +42,7 @@ import { createEffect, createMemo, createSignal, onSettled } from "solid-js";
 import type { Accessor } from "solid-js";
 import type { ToolCall } from "@itonox/agent/tools";
 import { appBranch } from "@itonox/core/branch";
-import { aiToProperties, removeLegacyOneNoteTags } from "@itonox/properties/legacy";
+import { aiToProperties } from "@itonox/properties/legacy";
 import {
   activityTab,
   activityTabId,
@@ -66,7 +64,6 @@ import {
 } from "@itonox/notes";
 import { searchNotes } from "@itonox/properties/noteSearch";
 import {
-  loadHiddenOverviewTags,
   parseHiddenOverviewTags,
   sidebarTags,
   tagIcons,
@@ -86,7 +83,7 @@ import { pausePreviews } from "@itonox/canvas/previewCache";
 import { trustSource } from "@itonox/interactive/renderer/trust";
 import { copyApprovals } from "@itonox/interactive/blocks/approvals";
 import { migrateSyncedState } from "@itonox/interactive/syncedState";
-import { createToolHandler } from "@itonox/agent/ui/agentTools";
+import { createAgentTools } from "@itonox/agent/ui/agentTools";
 import { buildCommands } from "./commands";
 import {
   appearanceKey,
@@ -118,10 +115,13 @@ import { persistInSession, restoredFromSession } from "@itonox/core/session";
 import { installShortcuts } from "@itonox/core/shortcuts";
 import { getEffectiveKeys, keyComboToLabel } from "@itonox/core/keybindings";
 import {
+  agentToolSpecs,
+  callAgentTool,
   fileImporterFor,
   fileImporters,
   installExtensions,
   noteDeleters,
+  registerAgentTools,
   savedListeners,
   type CanvasElementSkeletons,
   type Extension,
@@ -186,7 +186,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
 
   // ------------------------------------------------------------- appearance
   const [globalAppearance, setGlobalAppearance] = createSignal<Appearance>(
-    readPreference<string>(appearanceKey, "itonox-appearance") === "light"
+    readPreference<string>(appearanceKey) === "light"
       ? "light"
       : "dark",
   );
@@ -207,7 +207,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   }
   const applyAppearance = (value: Appearance) => {
     document.documentElement.classList.toggle("dark", value === "dark");
-    writePreference(appearanceKey, value, "itonox-appearance");
+    writePreference(appearanceKey, value);
   };
   applyAppearance(globalAppearance());
 
@@ -232,7 +232,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   let latestSave: Promise<void> = Promise.resolve();
   let saveFailed = false;
   let closedTabs: string[] = [];
-  let hiddenOverviewTagsNow = loadHiddenOverviewTags();
+  let hiddenOverviewTagsNow: string[] = [];
   let definitionsNow = builtIns;
   let propertySaveFailed = false;
   let propertiesLoaded = false;
@@ -297,25 +297,22 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     hiddenOverviewTagsNow,
   );
   const [sidebarMode, setSidebarModeSignal] = createSignal<SidebarMode>(
-    readPreference<string>(sidebarModeKey, "itonox-sidebar-mode") === "compact"
+    readPreference<string>(sidebarModeKey) === "compact"
       ? "compact"
       : "expanded",
   );
   const [sidebarCollapsed, setSidebarCollapsedSignal] = createSignal(
     readPreference<boolean | string>(
-      sidebarCollapsedKey,
-      "itonox-sidebar-collapsed",
+      sidebarCollapsedKey
     ) === true ||
       readPreference<boolean | string>(
-        sidebarCollapsedKey,
-        "itonox-sidebar-collapsed",
+        sidebarCollapsedKey
       ) === "true",
   );
   const [collapsedStyle, setCollapsedStyleSignal] =
     createSignal<SidebarCollapsedStyle>(
       readPreference<string>(
-        sidebarCollapsedStyleKey,
-        "itonox-sidebar-collapsed-style",
+        sidebarCollapsedStyleKey
       ) === "hidden"
         ? "hidden"
         : "rail",
@@ -887,7 +884,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   // ---------------------------------------------------------------- sidebar
   const setSidebarMode = (mode: SidebarMode) => {
     setSidebarModeSignal(mode);
-    writePreference(sidebarModeKey, mode, "itonox-sidebar-mode");
+    writePreference(sidebarModeKey, mode);
   };
   const toggleSidebar = () => {
     if (sidebarMode() === "compact") {
@@ -899,7 +896,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   };
   const setSidebarCollapsed = (collapsed: boolean) => {
     setSidebarCollapsedSignal(collapsed);
-    writePreference(sidebarCollapsedKey, collapsed, "itonox-sidebar-collapsed");
+    writePreference(sidebarCollapsedKey, collapsed);
   };
   const toggleSidebarCollapsed = () => {
     if (sidebarMode() === "compact") {
@@ -913,8 +910,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     setCollapsedStyleSignal(style);
     writePreference(
       sidebarCollapsedStyleKey,
-      style,
-      "itonox-sidebar-collapsed-style",
+      style
     );
   };
   const toggleCollapsedStyle = () =>
@@ -949,7 +945,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     clearTimeout(sidebarWidthTimer);
     sidebarWidthTimer = setTimeout(() => {
       sidebarWidthTimer = undefined;
-      writePreference(sidebarWidthKey, value, "itonox-sidebar-width");
+      writePreference(sidebarWidthKey, value);
     }, 200);
   };
 
@@ -996,61 +992,37 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   async function loadProperties(items: LegacyNote[], raw: string | null) {
     type SavedConfig = Partial<Omit<PropertyConfig, "version">> & {
       version?: number;
-      dataTags?: unknown;
       /** Saved before tag looks moved onto the tags property's options. */
       categories?: unknown;
       groups?: unknown;
     };
     const config: SavedConfig = raw === null ? {} : JSON.parse(raw);
-    if (
-      !config ||
-      typeof config !== "object" ||
-      Array.isArray(config) ||
-      (config.version !== undefined &&
-        config.version !== 1 &&
-        config.version !== 2)
-    )
+    if (!config || typeof config !== "object" || Array.isArray(config))
       throw new Error("Unrecognized library properties format.");
+    if (raw !== null && config.version !== 2)
+      throw new Error(
+        "This library was saved by an older version of Nox (properties.json is not version 2). Open it once in an earlier release to upgrade it.",
+      );
     // Saved categories and groups are read once, merged into the tags
     // property's options below, and dropped from the saved config.
     const legacyConfig = config.categories !== undefined || config.groups !== undefined;
-    let categories = parseCategories(
-      config.categories !== undefined || config.definitions
-        ? config.categories
-        : loadSavedCategories(),
-    );
-    hiddenOverviewTagsNow =
-      config.hiddenOverviewTags !== undefined
-        ? parseHiddenOverviewTags(config.hiddenOverviewTags)
-        : loadHiddenOverviewTags();
+    const categories = parseCategories(config.categories);
+    hiddenOverviewTagsNow = parseHiddenOverviewTags(config.hiddenOverviewTags);
     definitionsNow = loadDefinitions(config.definitions);
-    let adapter: ReturnType<typeof legacyAdapter> | undefined;
-    const upgradeCatalog = config.version !== 2;
-    if (upgradeCatalog) {
-      adapter = legacyAdapter(definitionsNow, categories, config.dataTags);
-      if (!config.definitions) adapter.importSettings();
-    }
     const migration: PropertyMigration["notes"] = [];
     const next = items.map((note) => {
-      let converted = aiToProperties(removeLegacyOneNoteTags(note));
-      if (upgradeCatalog || converted.tags) {
-        adapter ??= legacyAdapter(definitionsNow, categories);
-        converted = adapter.importTags(converted, upgradeCatalog);
-      }
+      const converted = tagsToProperties(aiToProperties(note));
       if (converted === note) return note;
       migration.push({
         id: note.id,
         kind: note.kind,
-        tags: note.tags,
         previousProperties: note.properties,
         properties: converted.properties,
       });
       return converted;
     });
-    if (adapter) definitionsNow = adapter.definitions();
-    if (config.version !== 2) categories = plainCategories(categories, definitionsNow, next);
     definitionsNow = categoriesToTagOptions(definitionsNow, categories);
-    if (migration.length || config.version !== 2 || !config.definitions || legacyConfig)
+    if (migration.length || !config.definitions || legacyConfig)
       await itonox.migrateProperties({
         config: propertyConfig(),
         notes: migration,
@@ -1802,12 +1774,12 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
       50,
     );
     setIndexLogSignal(indexLogNow);
-    writePreference(indexLogKey, indexLogNow, "itonox-index-log");
+    writePreference(indexLogKey, indexLogNow);
   }
   function clearIndexLog() {
     indexLogNow = [];
     setIndexLogSignal([]);
-    writePreference(indexLogKey, undefined, "itonox-index-log");
+    writePreference(indexLogKey, undefined);
   }
 
   async function send({ text, attachments, effort, model }: PromptSubmission) {
@@ -1862,6 +1834,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
         chatId: id,
         context: describeContext(),
         threadId,
+        tools: agentToolSpecs(),
       });
       logChat(
         "stopped" in result
@@ -2425,8 +2398,9 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     extensionApp,
   );
 
-  const handleTool = createToolHandler({
+  const { tools: coreAgentTools, context: agentToolContext } = createAgentTools({
     app: store,
+    extensionApp,
     activeId: activeNow,
     spaces: () => spacesNow,
     api: () => apiNow,
@@ -2436,6 +2410,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     hiddenTags: () => hiddenOverviewTagsNow,
     touchNote: touchChatNote,
   });
+  const disposeAgentTools = registerAgentTools(coreAgentTools);
 
   onSettled(() => {
     Promise.all([
@@ -2444,29 +2419,8 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
       itonox.loadPropertyConfig(),
     ])
       .then(async ([rawNotes, savedSpaces, savedProperties]) => {
-        let movedToNox = false;
         if (savedSpaces !== null) {
-          let nextSpaces = loadSpaces(savedSpaces);
-          // Once: Nox replaced Sand as the default theme, so move spaces still
-          // on untouched Sand over to it.
-          if (readPreference<boolean>("noxThemeDefault") !== true) {
-            writePreference("noxThemeDefault", true);
-            if (
-              nextSpaces.spaces.some(
-                (s) => s.theme === "sand" && !s.customTheme,
-              )
-            ) {
-              movedToNox = true;
-              nextSpaces = {
-                ...nextSpaces,
-                spaces: nextSpaces.spaces.map((s) =>
-                  s.theme === "sand" && !s.customTheme
-                    ? { ...s, theme: "night" }
-                    : s,
-                ),
-              };
-            }
-          }
+          const nextSpaces = loadSpaces(savedSpaces);
           spacesNow = nextSpaces;
           setSpacesSignal(nextSpaces);
         }
@@ -2478,7 +2432,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
         // Drop ids of notes deleted while the app was closed (e.g. by a pull).
         pruneMissingNotes(items);
         // Write default spaces/tags when the library has none yet.
-        if (savedSpaces === null || movedToNox) {
+        if (savedSpaces === null) {
           clearTimeout(spacesTimer);
           spacesTimer = undefined;
           void persistSpaces();
@@ -2493,7 +2447,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     });
     const unsubscribeTools = itonox.onTool((call: ToolCall) => {
       Promise.resolve()
-        .then(() => handleTool(call))
+        .then(() => callAgentTool(call.name, call.args, agentToolContext))
         .then(
           (result) =>
             itonox.reply({ id: call.id, result: result ?? { ok: true } }),
@@ -2518,6 +2472,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
       window.removeEventListener("beforeunload", flushBeforeUnload);
       flushBeforeUnload();
       uninstallExtensions();
+      disposeAgentTools();
       for (const dispose of disposeProperties) dispose();
     };
   });

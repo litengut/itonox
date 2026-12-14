@@ -1,6 +1,6 @@
 # Note templates
 
-A template is an ordinary note with the `template` tag. The same workflow works for Markdown, canvas and interactive notes. The template's properties supply the defaults and its property references supply the variables.
+A template is an ordinary note with the built-in **Template** property checked. The same workflow works for Markdown, canvas and interactive notes. The template's properties supply the defaults and its property references supply the variables.
 
 ## Make a reusable meeting note
 
@@ -28,7 +28,7 @@ A template is an ordinary note with the `template` tag. The same workflow works 
 | Item | Behavior in the new note |
 | --- | --- |
 | Title and identity | Fresh note with a new ID and a default title |
-| Properties and tags | Copied as defaults, except the `template` tag |
+| Properties and tags | Copied as defaults, except the Template property |
 | Markdown, drawing elements and canvas files | Independent copy |
 | Interactive source and metadata | Copied. Check external asset dependencies separately. |
 | Saved widget state and chat | Start fresh |

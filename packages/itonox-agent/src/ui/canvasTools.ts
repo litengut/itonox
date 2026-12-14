@@ -45,12 +45,12 @@ import type {
   ExcalidrawImperativeAPI,
 } from "@excalidraw/excalidraw/types";
 import { pointFrom, type LocalPoint } from "@excalidraw/math";
-import type { ToolArgs } from "../tools";
+import type { ToolArgs } from "./schemas";
 import { elementText } from "@itonox/notes";
 
 type API = ExcalidrawImperativeAPI;
-export type ElementSpec = ToolArgs["add_elements"]["elements"][number];
-export type ElementChange = ToolArgs["update_elements"]["elements"][number];
+export type ElementSpec = NonNullable<ToolArgs["edit_canvas"]["add"]>[number];
+export type ElementChange = NonNullable<ToolArgs["edit_canvas"]["update"]>[number];
 
 const palette = [
   "#4dabf7",
@@ -1102,15 +1102,6 @@ export function createCanvasTools() {
       const result = deleteElements(draft, ids);
       draft.commit();
       return result;
-    },
-    editText(api: API, id: string, text: string) {
-      const draft = new Draft(api);
-      const element = draft.need(id);
-      const target = isTextElement(element) ? element : getBoundTextElement(element, draft.map);
-      if (!target || element.locked) throw new Error("Choose an unlocked text element or labeled shape.");
-      setText(draft, target, text);
-      draft.commit();
-      return { changed: true };
     },
     editCanvas(api: API, { delete: remove, update, add }: ToolArgs["edit_canvas"]) {
       const draft = new Draft(api);

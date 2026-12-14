@@ -12,7 +12,7 @@ export type LastOpened = Record<string, number>;
 const lastOpenedKey = "lastOpened";
 
 export function loadLastOpened(): LastOpened {
-  const value = readPreference<unknown>(lastOpenedKey, "itonox-last-opened");
+  const value = readPreference<unknown>(lastOpenedKey);
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   return Object.fromEntries(
     Object.entries(value).filter(
@@ -23,7 +23,7 @@ export function loadLastOpened(): LastOpened {
 }
 
 export function saveLastOpened(value: LastOpened) {
-  writePreference(lastOpenedKey, value, "itonox-last-opened");
+  writePreference(lastOpenedKey, value);
 }
 
 // The last-opened store, shared by the UI and by tag queries.

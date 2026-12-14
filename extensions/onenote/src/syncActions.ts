@@ -55,8 +55,7 @@ const MAX_SYNC_LOGS = 40;
 
 function loadSyncLog(): SyncLogEntry[] {
   const parsed = readPreference<unknown>(
-    SYNC_LOG_KEY,
-    "itonox-onenote-sync-log",
+    SYNC_LOG_KEY
   );
   return Array.isArray(parsed)
     ? (parsed.slice(0, MAX_SYNC_LOGS) as SyncLogEntry[])
@@ -80,12 +79,12 @@ export function appendSyncLog(level: SyncLogEntry["level"], message: string) {
   };
   const next = [entry, ...syncLog()].slice(0, MAX_SYNC_LOGS);
   setSyncLog(next);
-  writePreference(SYNC_LOG_KEY, next, "itonox-onenote-sync-log");
+  writePreference(SYNC_LOG_KEY, next);
 }
 
 export function clearSyncLog() {
   setSyncLog([]);
-  writePreference(SYNC_LOG_KEY, undefined, "itonox-onenote-sync-log");
+  writePreference(SYNC_LOG_KEY, undefined);
 }
 
 export function formatLogTime(ts: number): string {

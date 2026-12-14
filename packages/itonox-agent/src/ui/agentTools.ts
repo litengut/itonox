@@ -1,14 +1,16 @@
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
-import type { ToolArgs, ToolCall, ToolName } from "@itonox/agent/tools";
+import type { ToolArgs } from "./schemas";
+import { coreToolDefs, type CoreToolName } from "./schemas";
 import { itonox } from "@itonox/core/bridge";
-import { exportTargets, syncProviders } from "@itonox/core/extensions";
-import { settingsSections } from "@itonox/core/settingsSections";
-import { insertInteractiveEmbed } from "@itonox/interactive/renderer/embed";
 import {
-  compileSource,
-  readDiagnostics,
-} from "@itonox/interactive/renderer/runtime";
-import { trustSource } from "@itonox/interactive/renderer/trust";
+  agentTools,
+  exportTargets,
+  type AgentTool,
+  type AgentToolContext,
+  type ExtensionApp,
+} from "@itonox/core/extensions";
+import { settingsSections } from "@itonox/core/settingsSections";
+import { readDiagnostics } from "@itonox/interactive/renderer/runtime";
 import {
   activityTabId,
   cleanTitle,
@@ -59,6 +61,8 @@ import type { AppStore } from "@itonox/core/register";
 
 export type ToolDeps = {
   app: AppStore;
+  /** The narrow app API handed to extension tools. */
+  extensionApp: ExtensionApp;
   /** Untracked, always-current reads (Solid batches signal writes). */
   activeId: () => string | null;
   spaces: () => SpacesState;
@@ -74,7 +78,7 @@ export type ToolDeps = {
 };
 
 type Handlers = {
-  [T in ToolName]: (args: ToolArgs[T]) => unknown;
+  [T in CoreToolName]: (args: ToolArgs[T]) => unknown;
 };
 
 const tagColorPattern = new RegExp(
@@ -119,10 +123,12 @@ function summary(note: Note, defs: readonly PropertyDefinition[]) {
 }
 
 /**
- * The handler for tool calls from Claude. Tools act on the live app, the same
- * way the user's clicks do, so Claude can do anything the user can.
+ * The app's own agent tools and the context every agent tool runs with. Tools
+ * act on the live app, the same way the user's clicks do, so the agent can do
+ * anything the user can. Register them with `registerAgentTools`; extensions
+ * register their own tools beside them.
  */
-export function createToolHandler(deps: ToolDeps) {
+export function createAgentTools(deps: ToolDeps) {
   const { app } = deps;
   const notes = () => app.latestNotes();
   const canvasTools = createCanvasTools();
@@ -360,6 +366,99 @@ export function createToolHandler(deps: ToolDeps) {
     return app.tagOptions().find((item) => normalizeTag(item.name) === key);
   }
 
+  function manageOption({
+    propertyId,
+    option,
+    action,
+    newName,
+    color,
+    icon,
+    hiddenOnCards,
+  }: {
+    propertyId: string;
+    option: string;
+    action: "set" | "delete";
+    newName?: string;
+    color?: string;
+    icon?: string;
+    hiddenOnCards?: boolean;
+  }) {
+    checkLook(color, icon);
+    const def = writableProperty(propertyId);
+    if (def.id === "tags") {
+      const existing = tagOf(option);
+      if (action === "delete") {
+        if (!existing) throw new Error(`No tag named “${option}”.`);
+        app.deleteTag(existing.name);
+        return {
+          status: `Asked the user to confirm deleting “${existing.name}” in a dialog.`,
+        };
+      }
+      const look: TagAppearance = {
+        ...(color && { color: color as TagColor }),
+        ...(icon && { icon: icon as TagIcon }),
+      };
+      if (existing) {
+        if (Object.keys(look).length) setTagLook(app, existing.name, look);
+      } else app.addTag(option, look);
+      let tag = existing?.name ?? parseTags(option)[0] ?? option;
+      if (hiddenOnCards !== undefined) setHiddenOnCards(tag, hiddenOnCards);
+      if (newName) tag = app.renameTagTo(tag, newName);
+      return { property: "tags", option: tag, added: !existing };
+    }
+    if (!isChoice(def))
+      throw new Error(
+        `${def.name} has no options. Only Tags, select and multi-select do.`,
+      );
+    if (hiddenOnCards !== undefined)
+      throw new Error("hiddenOnCards applies only to tags.");
+    const found =
+      def.options?.find((item) => item.id === option) ??
+      findOptionByName(def, option);
+    if (action === "delete") {
+      if (!found) throw new Error(`${def.name} has no option “${option}”.`);
+      app.ask({
+        title: `Delete “${found.name}”?`,
+        label: "",
+        value: "",
+        detail: `This removes “${found.name}” from ${def.name} on every note.`,
+        confirmLabel: "Delete",
+        destructive: true,
+        confirm: () => deleteOption(def.id, found.id),
+      });
+      return {
+        status: `Asked the user to confirm deleting “${found.name}” in a dialog.`,
+      };
+    }
+    const target = found ?? app.addPropertyOption(def.id, option);
+    if (!target) throw new Error(`Could not add “${option}” to ${def.name}.`);
+    const current = propertyOf(def.id);
+    if (newName || color || icon) {
+      const options = (current.options ?? []).map((item) =>
+        item.id === target.id
+          ? {
+              ...item,
+              ...(newName?.trim() && { name: newName.trim() }),
+              ...(color && { color: color as TagColor }),
+              ...(icon && { icon: icon as TagIcon }),
+            }
+          : item,
+      );
+      if (!app.saveProperty({ ...current, options }))
+        throw new Error(
+          `Could not update “${target.name}”. Option names must be unique.`,
+        );
+    }
+    const saved =
+      propertyOf(def.id).options?.find((item) => item.id === target.id) ??
+      target;
+    return {
+      property: def.key,
+      option: { id: saved.id, name: saved.name },
+      added: !found,
+    };
+  }
+
   const handlers: Handlers = {
     get_app_state: () => {
       const state = deps.spaces();
@@ -425,32 +524,32 @@ export function createToolHandler(deps: ToolDeps) {
       };
     },
 
-    list_notes: ({ filter, kind, limit = 50, offset = 0 }) => {
-      const query = filter?.trim() ? parseTagQuery(filter) : null;
-      if (query?.error) throw new Error(query.error);
-      const matches = notes()
-        .filter(
-          (note) =>
-            (!kind || note.kind === kind) &&
-            (!query?.match ||
-              query.match(new Set(readTags(note).map(normalizeTag)), note)),
-        )
-        .sort((a, b) => b.updated - a.updated);
+    find_notes: ({ query, filter, kind, limit, offset = 0 }) => {
+      const parsed = filter?.trim() ? parseTagQuery(filter) : null;
+      if (parsed?.error) throw new Error(parsed.error);
+      const candidates = notes().filter(
+        (note) =>
+          (!kind || note.kind === kind) &&
+          (!parsed?.match ||
+            parsed.match(new Set(readTags(note).map(normalizeTag)), note)),
+      );
+      const text = query?.trim();
+      const matches = text
+        ? searchNotes(candidates, text).map(({ note }) => ({
+            ...brief(note),
+            preview: preview(note).slice(0, 320),
+            isOpenNote: note.id === deps.activeId() || undefined,
+          }))
+        : candidates
+            .sort((a, b) => b.updated - a.updated)
+            .map((note) => brief(note));
+      const size = limit ?? (text ? 20 : 50);
       return {
         total: matches.length,
-        notes: matches.slice(offset, offset + limit).map(brief),
-        nextOffset: matches.length > offset + limit ? offset + limit : null,
+        notes: matches.slice(offset, offset + size),
+        nextOffset: matches.length > offset + size ? offset + size : null,
       };
     },
-
-    search_notes: ({ query }) =>
-      searchNotes(notes(), query)
-        .slice(0, 20)
-        .map(({ note }) => ({
-          ...brief(note),
-          preview: preview(note).slice(0, 320),
-          isOpenNote: note.id === deps.activeId(),
-        })),
 
     read_note: ({ noteId, offset = 0 }) => {
       const item = noteOf(noteId);
@@ -578,30 +677,36 @@ export function createToolHandler(deps: ToolDeps) {
       return { title: clean };
     },
 
-    set_property: ({ noteId, propertyId, value }) => {
-      const note = noteOf(noteId);
+    set_property: ({ noteIds, propertyId, value, add = [], remove = [] }) => {
       const def = writableProperty(propertyId);
-      const stored = storedValue(def, note, value);
-      if (!app.setProperty(note.id, def.id, stored))
-        throw new Error(
-          `Could not set ${def.name}. It takes ${expected(def)}.`,
-        );
-      const saved = notes().find((item) => item.id === note.id) ?? note;
-      return {
-        property: def.key,
-        value: readableProperties(saved, definitions())[def.key] ?? null,
-      };
-    },
-
-    update_property: ({ noteIds, propertyId, add = [], remove = [] }) => {
-      const def = writableProperty(propertyId);
+      const ids = [
+        ...new Set((noteIds?.length ? noteIds : [undefined]).map((id) => noteOf(id).id)),
+      ];
+      if (value !== undefined) {
+        if (add.length || remove.length)
+          throw new Error("Pass value, or add/remove, not both.");
+        for (const id of ids) {
+          const stored = storedValue(def, noteOf(id), value);
+          if (!app.setProperty(id, def.id, stored))
+            throw new Error(
+              `Could not set ${def.name}. It takes ${expected(def)}.`,
+            );
+        }
+        const saved = notes().find((item) => item.id === ids[0]);
+        return {
+          property: def.key,
+          notes: ids.length,
+          value:
+            ids.length === 1 && saved
+              ? readableProperties(saved, definitions())[def.key] ?? null
+              : undefined,
+        };
+      }
       if (def.type !== "multi-select" && def.type !== "array")
-        throw new Error(`${def.name} holds one value. Use set_property.`);
+        throw new Error(`${def.name} holds one value. Pass value.`);
       if (!add.length && !remove.length)
-        throw new Error("Pass values to add or remove.");
-      const ids = new Set(
-        (noteIds?.length ? noteIds : [undefined]).map((id) => noteOf(id).id),
-      );
+        throw new Error("Pass value, or values to add or remove.");
+      const wanted = new Set(ids);
       const same = (a: Scalar, b: Scalar) =>
         typeof a === "string" && typeof b === "string"
           ? a.toLowerCase() === b.toLowerCase()
@@ -613,19 +718,19 @@ export function createToolHandler(deps: ToolDeps) {
       const updated = Date.now();
       let changed = 0;
       const next = notes().map((item) => {
-        if (!ids.has(item.id)) return item;
+        if (!wanted.has(item.id)) return item;
         const current = asList(readProperty(item, def));
         const kept = current.filter(
-          (value) => !removed.some((r) => same(r, value)),
+          (current) => !removed.some((r) => same(r, current)),
         );
         const added =
           def.id === "tags"
             ? cleanTags(add).filter(
-                (tag) => !kept.some((value) => same(value, tag)),
+                (tag) => !kept.some((existing) => same(existing, tag)),
               )
             : def.type === "multi-select"
             ? add
-                .map((value) => choiceId(def, value)!)
+                .map((entry) => choiceId(def, entry)!)
                 .filter((id) => !kept.includes(id))
             : add;
         const values = [...kept, ...added];
@@ -637,18 +742,40 @@ export function createToolHandler(deps: ToolDeps) {
         return { ...withProperty(item, def.id, stored), updated };
       });
       if (changed) app.commit(next);
-      return { property: def.key, notes: ids.size, changed };
+      return { property: def.key, notes: ids.length, changed };
     },
 
     manage_property: ({
+      target = "property",
       action,
       propertyId,
       name,
       type,
       itemType,
       icon,
+      option,
+      newName,
+      color,
+      hiddenOnCards,
       ...look
     }) => {
+      if (target === "option") {
+        if (!propertyId || !option)
+          throw new Error("Pass propertyId and option.");
+        if (action !== "set" && action !== "delete")
+          throw new Error("An option takes action set or delete.");
+        return manageOption({
+          propertyId,
+          option,
+          action,
+          newName,
+          color,
+          icon,
+          hiddenOnCards,
+        });
+      }
+      if (action === "set")
+        throw new Error("A property takes action create, update or delete.");
       checkLook(undefined, icon);
       const settings = Object.fromEntries(
         Object.entries(look).filter(([, value]) => value !== undefined),
@@ -709,91 +836,6 @@ export function createToolHandler(deps: ToolDeps) {
       return { property: describeProperty(propertyOf(def.id), notes()) };
     },
 
-    manage_property_option: ({
-      propertyId,
-      option,
-      action,
-      newName,
-      color,
-      icon,
-      hiddenOnCards,
-    }) => {
-      checkLook(color, icon);
-      const def = writableProperty(propertyId);
-      if (def.id === "tags") {
-        const existing = tagOf(option);
-        if (action === "delete") {
-          if (!existing) throw new Error(`No tag named “${option}”.`);
-          app.deleteTag(existing.name);
-          return {
-            status: `Asked the user to confirm deleting “${existing.name}” in a dialog.`,
-          };
-        }
-        const look: TagAppearance = {
-          ...(color && { color: color as TagColor }),
-          ...(icon && { icon: icon as TagIcon }),
-        };
-        if (existing) {
-          if (Object.keys(look).length) setTagLook(app, existing.name, look);
-        } else app.addTag(option, look);
-        let tag = existing?.name ?? parseTags(option)[0] ?? option;
-        if (hiddenOnCards !== undefined) setHiddenOnCards(tag, hiddenOnCards);
-        if (newName) tag = app.renameTagTo(tag, newName);
-        return { property: "tags", option: tag, added: !existing };
-      }
-      if (!isChoice(def))
-        throw new Error(
-          `${def.name} has no options. Only Tags, select and multi-select do.`,
-        );
-      if (hiddenOnCards !== undefined)
-        throw new Error("hiddenOnCards applies only to tags.");
-      const found =
-        def.options?.find((item) => item.id === option) ??
-        findOptionByName(def, option);
-      if (action === "delete") {
-        if (!found) throw new Error(`${def.name} has no option “${option}”.`);
-        app.ask({
-          title: `Delete “${found.name}”?`,
-          label: "",
-          value: "",
-          detail: `This removes “${found.name}” from ${def.name} on every note.`,
-          confirmLabel: "Delete",
-          destructive: true,
-          confirm: () => deleteOption(def.id, found.id),
-        });
-        return {
-          status: `Asked the user to confirm deleting “${found.name}” in a dialog.`,
-        };
-      }
-      const target = found ?? app.addPropertyOption(def.id, option);
-      if (!target) throw new Error(`Could not add “${option}” to ${def.name}.`);
-      const current = propertyOf(def.id);
-      if (newName || color || icon) {
-        const options = (current.options ?? []).map((item) =>
-          item.id === target.id
-            ? {
-                ...item,
-                ...(newName?.trim() && { name: newName.trim() }),
-                ...(color && { color: color as TagColor }),
-                ...(icon && { icon: icon as TagIcon }),
-              }
-            : item,
-        );
-        if (!app.saveProperty({ ...current, options }))
-          throw new Error(
-            `Could not update “${target.name}”. Option names must be unique.`,
-          );
-      }
-      const saved =
-        propertyOf(def.id).options?.find((item) => item.id === target.id) ??
-        target;
-      return {
-        property: def.key,
-        option: { id: saved.id, name: saved.name },
-        added: !found,
-      };
-    },
-
     delete_note: ({ noteId }) => {
       const note = noteOf(noteId);
       app.deleteNote(note.id);
@@ -830,18 +872,6 @@ export function createToolHandler(deps: ToolDeps) {
       setMarkdown(note.id, () => markdown);
       return { changed: true };
     },
-
-    add_elements: async ({ noteId, elements }) =>
-      canvasTools.addElements(await canvas(noteId), elements),
-
-    edit_text: async ({ noteId, id, text }) =>
-      canvasTools.editText(await canvas(noteId), id, text),
-
-    update_elements: async ({ noteId, elements }) =>
-      canvasTools.updateElements(await canvas(noteId), elements),
-
-    delete_elements: async ({ noteId, ids }) =>
-      canvasTools.deleteElements(await canvas(noteId), ids),
 
     edit_canvas: async (args) => {
       if (!args.add?.length && !args.update?.length && !args.delete?.length)
@@ -1123,14 +1153,6 @@ export function createToolHandler(deps: ToolDeps) {
       return { status: "Started indexing in the background." };
     },
 
-    sync_git: () => {
-      const git = syncProviders().find((provider) => provider.id === "git");
-      if (!git)
-        throw new Error("Git sync is turned off in Settings › Extensions.");
-      deps.afterTurn(() => void git.sync());
-      return { status: "Git sync will start when this reply finishes." };
-    },
-
     list_commands: () =>
       app.commands().map((command) => ({
         label: command.label,
@@ -1148,7 +1170,10 @@ export function createToolHandler(deps: ToolDeps) {
         throw new Error(
           "No command has that label right now. Call list_commands.",
         );
-      if (command.id === "git-sync") return handlers.sync_git({});
+      const replacement = agentTools().find(
+        (tool) => tool.commandId === command.id,
+      );
+      if (replacement) return replacement.run({}, context);
       if (command.options) {
         if (!option)
           throw new Error(
@@ -1165,198 +1190,25 @@ export function createToolHandler(deps: ToolDeps) {
       command.run();
       return { ran: command.label };
     },
-
-    interactive_docs: ({ topic, query }) => itonox.interactive.docs(topic, query),
-
-    create_interactive_note: async ({
-      title,
-      source,
-      properties,
-      permissions,
-      description,
-      open = true,
-    }) => {
-      const created = newNote(
-        "interactive",
-        cleanTitle(title) || "Untitled interactive note",
-      );
-      const compiled = await compileSource(created.id, source);
-      if ("error" in compiled) {
-        return {
-          created: false,
-          error: compiled.error,
-          line: compiled.line,
-          column: compiled.column,
-        };
-      }
-      created.interactive = {
-        source,
-        meta: {
-          ...(permissions?.length && { permissions }),
-          ...(description?.trim() && { description: description.trim() }),
-        },
-      };
-      const withProps = withValues(created, properties);
-      trustSource(created.id, source, created.interactive.meta.permissions);
-      app.commit([withProps, ...notes()]);
-      deps.touchNote?.(created.id);
-      if (open) app.open(created.id, undefined, true);
-      return { id: created.id, title: created.title, opened: open };
-    },
-
-    edit_interactive_note: async ({
-      noteId,
-      find,
-      replace,
-      all,
-      source,
-      permissions,
-      description,
-    }) => {
-      const note = interactiveNote(noteId);
-      const current = note.interactive!.source;
-      let nextSource = current;
-      if (source !== undefined) {
-        nextSource = source;
-      } else if (find !== undefined) {
-        if (replace === undefined)
-          throw new Error("Pass replace when using find.");
-        const parts = current.split(find);
-        if (parts.length === 1)
-          throw new Error("The text in find was not found in index.jsx.");
-        if (parts.length > 2 && !all)
-          throw new Error(
-            "The text in find matched more than once. Include more context or pass all: true.",
-          );
-        nextSource = all ? parts.join(replace) : current.replace(find, replace);
-      }
-      if (nextSource !== current) {
-        const compiled = await compileSource(note.id, nextSource);
-        if ("error" in compiled) {
-          return {
-            updated: false,
-            error: compiled.error,
-            line: compiled.line,
-            column: compiled.column,
-          };
-        }
-      }
-      const nextPermissions =
-        permissions !== undefined
-          ? permissions.length
-            ? permissions
-            : undefined
-          : note.interactive!.meta.permissions;
-      if (nextSource !== current || permissions !== undefined) {
-        trustSource(note.id, nextSource, nextPermissions);
-      }
-      app.update(note.id, (item) => {
-        const prev = item.interactive!;
-        const meta = { ...prev.meta };
-        if (permissions !== undefined) {
-          if (permissions.length) meta.permissions = permissions;
-          else delete meta.permissions;
-        }
-        if (description !== undefined) {
-          const trimmed = description.trim();
-          if (trimmed) meta.description = trimmed;
-          else delete meta.description;
-        }
-        return {
-          ...item,
-          updated: Date.now(),
-          interactive: { ...prev, source: nextSource, meta },
-        };
-      });
-      return { updated: true, id: note.id, title: note.title };
-    },
-
-    read_interactive_note: ({ noteId }) => {
-      const note = interactiveNote(noteId);
-      const diag = readDiagnostics(note.id);
-      return {
-        id: note.id,
-        title: note.title,
-        tags: readTags(note),
-        source: note.interactive!.source,
-        meta: note.interactive!.meta,
-        assets: note.interactive!.assets ?? [],
-        state: note.interactive!.state ?? {},
-        diagnostics: diag,
-      };
-    },
-
-    write_interactive_asset: async ({
-      noteId,
-      name,
-      content,
-      encoding = "utf8",
-    }) => {
-      const note = interactiveNote(noteId);
-      let data: Uint8Array;
-      if (encoding === "base64") {
-        const binary = atob(content);
-        data = new Uint8Array(binary.length);
-        for (let i = 0; i < binary.length; i++) data[i] = binary.charCodeAt(i);
-      } else {
-        data = new TextEncoder().encode(content);
-      }
-      const assets = await itonox.interactive.writeAsset(note.id, name, data);
-      app.update(note.id, (item) =>
-        item.interactive
-          ? {
-              ...item,
-              updated: Date.now(),
-              interactive: { ...item.interactive, assets },
-            }
-          : item,
-      );
-      return { written: name, assets };
-    },
-
-    remove_interactive_asset: async ({ noteId, name }) => {
-      const note = interactiveNote(noteId);
-      const assets = await itonox.interactive.removeAsset(note.id, name);
-      app.update(note.id, (item) =>
-        item.interactive
-          ? {
-              ...item,
-              updated: Date.now(),
-              interactive: { ...item.interactive, assets },
-            }
-          : item,
-      );
-      return { removed: name, assets };
-    },
-
-    embed_interactive_note: async ({
-      interactiveNoteId,
-      canvasNoteId,
-      x,
-      y,
-      width,
-      height,
-    }) => {
-      const interactive = interactiveNote(interactiveNoteId);
-      const targetCanvas = noteOf(canvasNoteId);
-      if (targetCanvas.kind !== "canvas")
-        throw new Error("The target note is not a canvas.");
-      const api = await deps.waitForCanvas(targetCanvas.id);
-      const element = insertInteractiveEmbed(api, interactive.id, {
-        x,
-        y,
-        width,
-        height,
-      });
-      return {
-        elementId: element.id,
-        canvasNoteId: targetCanvas.id,
-        interactiveNoteId: interactive.id,
-        title: interactive.title,
-      };
-    },
   };
 
-  return (call: ToolCall): unknown =>
-    (handlers[call.name] as (args: unknown) => unknown)(call.args);
+  const context: AgentToolContext = {
+    app: deps.extensionApp,
+    afterTurn: deps.afterTurn,
+    note: noteOf,
+    touch: (id) => deps.touchNote?.(id),
+    canvas: (id) => deps.waitForCanvas(id),
+    withProperties: (note, values) =>
+      withValues(note, values as Record<string, PropertyValue>),
+  };
+
+  const tools: AgentTool[] = (Object.keys(handlers) as CoreToolName[]).map(
+    (name) =>
+      ({
+        name,
+        ...coreToolDefs[name],
+        run: (args: unknown) => (handlers[name] as (args: unknown) => unknown)(args),
+      }) as AgentTool,
+  );
+  return { tools, context };
 }

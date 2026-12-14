@@ -1,24 +1,22 @@
-import { hasTag, readTags, withTags } from "@itonox/properties/model";
+import { withProperty } from "@itonox/properties/model";
 import { aiPropertyKeys, newNote, untitledTitles, type Note } from "./notes";
 
 /**
- * Templates are ordinary notes tagged `template`. Creating a note from one
- * copies its content once: there is no link back, inheritance or sync.
- * `{{property}}` references in the copy stay reactive (they read the new
- * note's properties) and library components it uses stay linked.
+ * Templates are ordinary notes with the built-in `template` property set.
+ * Creating a note from one copies its content once: there is no link back,
+ * inheritance or sync. `{{property}}` references in the copy stay reactive
+ * (they read the new note's properties) and library components it uses stay
+ * linked.
  */
-export const templateTag = "template";
+export const templateProperty = "template";
 
 export function isTemplate(note: Note) {
-  return hasTag(note, templateTag);
+  return note.properties?.[templateProperty] === true;
 }
 
-/** The note with the template tag added or removed. */
+/** The note with the template property set or cleared. */
 export function setTemplate(note: Note, on: boolean): Note {
-  const tags = readTags(note).filter(
-    (tag) => tag.toLowerCase() !== templateTag,
-  );
-  return withTags(note, on ? [...tags, templateTag] : tags);
+  return withProperty(note, templateProperty, on ? true : undefined);
 }
 
 /** A new note with a copy of the template's content (not its state). */
@@ -27,12 +25,9 @@ export function noteFromTemplate(
   title = untitledTitles[template.kind],
 ): Note {
   const created = newNote(template.kind, title);
-  const tags = readTags(template).filter(
-    (tag) => tag.toLowerCase() !== templateTag,
-  );
   // The template's property values are the new note's defaults, minus its AI index.
   const properties = structuredClone(template.properties);
-  for (const key of aiPropertyKeys) delete properties?.[key];
+  for (const key of [...aiPropertyKeys, templateProperty]) delete properties?.[key];
   const note: Note = {
     ...created,
     ...(properties && { properties }),
@@ -46,5 +41,5 @@ export function noteFromTemplate(
       },
     }),
   };
-  return withTags(note, tags);
+  return note;
 }

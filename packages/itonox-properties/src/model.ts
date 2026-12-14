@@ -30,6 +30,26 @@ export const builtIns: PropertyDefinition[] = [
     builtIn: true,
     hideWhenEmpty: true,
   },
+  // A note used as a starting point for "New note from template".
+  {
+    id: "template",
+    key: "template",
+    name: "Template",
+    type: "checkbox",
+    icon: "Book",
+    builtIn: true,
+    hideWhenEmpty: true,
+  },
+  // Notes marked read-only open without editing (OneNote view-mode pages).
+  {
+    id: "read-only",
+    key: "read-only",
+    name: "Read-only",
+    type: "checkbox",
+    icon: "Flag",
+    builtIn: true,
+    hideWhenEmpty: true,
+  },
   // Written by the AI indexer; plain text the user can correct.
   ...[
     ["summary", "Summary"],
