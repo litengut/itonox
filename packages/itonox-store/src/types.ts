@@ -252,6 +252,8 @@ export type AppStore = {
   // --------------------------------------------------------------- tags
   /** Tags shown in the sidebar and suggestions, with their colors and icons. */
   propertyDefinitions: Accessor<PropertyDefinition[]>;
+  /** One property definition by id, tracking only that property. */
+  propertyDefinition: (id: string) => PropertyDefinition | undefined;
   createProperty: (name: string, type: PropertyType, itemType?: ScalarType) => PropertyDefinition | null;
   saveProperty: (def: PropertyDefinition) => boolean;
   deleteProperty: (id: string) => void;

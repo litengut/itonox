@@ -1,5 +1,5 @@
 import { registerNoteProperties, registerWorkspaceProperties } from "./noteProperties";
-import { builtIns, loadDefinitions, propertyDefinitions, publishDefinitions, readTags, withTags } from "@itonox/tags/properties/model";
+import { builtIns, loadDefinitions, propertyDefinition, propertyDefinitions, publishDefinitions, readTags, withTags } from "@itonox/tags/properties/model";
 import { propertyActions } from "@itonox/tags/properties/actions";
 import { legacyAdapter, plainCategories, type LegacyNote } from "@itonox/tags/properties/legacy";
 import type { PropertyDefinition, PropertyOption, PropertyValues } from "@itonox/tags/properties/types";
@@ -1020,6 +1020,15 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
         value: defs.map((def) => (def.id === "tags" ? { ...def, options } : def)),
       };
     return definitionsView.value;
+  }
+  let tagsView: { def: PropertyDefinition; options: PropertyOption[]; value: PropertyDefinition } | undefined;
+  function definitionWithTags(id: string) {
+    const def = propertyDefinition(id);
+    if (!def || id !== "tags") return def;
+    const options = tagOptions();
+    if (tagsView?.def !== def || tagsView.options !== options)
+      tagsView = { def, options, value: { ...def, options } };
+    return tagsView.value;
   }
   function saveProperty(def: PropertyDefinition) {
     if (def.id !== "tags") return properties.saveProperty(def);
@@ -2326,6 +2335,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
 
     ...properties,
     propertyDefinitions: definitionsWithTags,
+    propertyDefinition: definitionWithTags,
     saveProperty,
     addPropertyOption,
     categories,

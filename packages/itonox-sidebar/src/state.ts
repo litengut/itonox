@@ -5,7 +5,7 @@ import { rankSearchItems, searchTerms } from "@itonox/tags/fuzzySearch";
 import { timeBuckets } from "@itonox/tags/timeTags";
 import { activityTab, activityTabId, type Note } from "@itonox/notes";
 import { propertyEquality } from "@itonox/tags/properties/edit";
-import { propertyDefinitions, readTags } from "@itonox/tags/properties/model";
+import { propertyDefinition, propertyDefinitions, readTags } from "@itonox/tags/properties/model";
 import {
   normalizeTag,
   parseTagQuery,
@@ -292,7 +292,7 @@ export function createSidebarState() {
     const id = app
       .savedQueries()
       .find((item) => item.expression === expression)?.groupBy;
-    return id ? propertyDefinitions().find((def) => def.id === id) : undefined;
+    return id ? propertyDefinition(id) : undefined;
   }
   function setGroupBy(expression: string, id: string | undefined) {
     app.setSavedQueries((items) =>

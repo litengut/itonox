@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js";
+import { createSignal, type Accessor, type Setter } from "solid-js";
 import { noteCreationDate, noteDateKey, type Note } from "@itonox/notes";
 import { lastOpenedSignal } from "@itonox/tags/timeTags";
 import type {
@@ -44,17 +44,41 @@ type DerivedEntry = {
 
 /** Runtime-registered read-only properties, by id. Never persisted. */
 const derived = new Map<string, DerivedEntry>();
-// A registry: the store and extensions register derived properties while
-// running inside a component (e.g. createAppStore in <App>).
-const [catalog, setCatalog] = createSignal(builtIns, { ownedWrite: true });
 /** The stored (persisted) catalog, as the store last published it. */
 let stored = builtIns;
 let current = builtIns;
+const currentById = new Map(builtIns.map((def) => [def.id, def]));
 
+// Registries: the store and extensions register derived properties while
+// running inside a component (e.g. createAppStore in <App>), hence ownedWrite.
+// One signal per definition, so readers of a single property only rerun when
+// that property changes; the list signal tracks the catalog as a whole.
+const [catalog, setCatalog] = createSignal(builtIns, { ownedWrite: true });
+type DefinitionSignal = [Accessor<PropertyDefinition | undefined>, Setter<PropertyDefinition | undefined>];
+const signals = new Map<string, DefinitionSignal>();
+
+function definitionSignal(id: string) {
+  let signal = signals.get(id);
+  if (!signal) {
+    signal = createSignal<PropertyDefinition | undefined>(currentById.get(id), {
+      ownedWrite: true,
+    });
+    signals.set(id, signal);
+  }
+  return signal;
+}
+
+/** Every property definition: stored ones, then derived ones. */
 export function propertyDefinitions() {
   // Solid batches signal writes. Commands can create and assign in one tick.
   catalog();
   return current;
+}
+
+/** One property definition, tracking only that property. */
+export function propertyDefinition(id: string): PropertyDefinition | undefined {
+  definitionSignal(id)[0]();
+  return currentById.get(id);
 }
 
 /** Keep custom fields and their saved queries intact when a new built-in
@@ -66,7 +90,7 @@ export function publishDefinitions(definitions: PropertyDefinition[]) {
 
 function refreshCatalog() {
   const used = new Set(stored.flatMap(def => [def.key, propertyKey(def.name)]));
-  current = [...stored];
+  const next = [...stored];
   for (const { def } of derived.values()) {
     if (stored.some(item => item.id === def.id)) continue;
     let { key, name } = def;
@@ -76,9 +100,28 @@ function refreshCatalog() {
     }
     used.add(key);
     used.add(propertyKey(name));
-    current.push(key === def.key ? def : { ...def, key, name });
+    next.push(key === def.key ? def : { ...def, key, name });
   }
+  // Keep the previous object for unchanged definitions, so only real changes notify.
+  const nextById = new Map<string, PropertyDefinition>();
+  for (const [index, def] of next.entries()) {
+    const previous = currentById.get(def.id);
+    if (previous && sameDefinition(previous, def)) next[index] = previous;
+    nextById.set(def.id, next[index]);
+  }
+  const changed = [...new Set([...currentById.keys(), ...nextById.keys()])].filter(
+    (id) => currentById.get(id) !== nextById.get(id),
+  );
+  if (next.length === current.length && next.every((def, i) => def === current[i])) return;
+  current = next;
+  currentById.clear();
+  for (const [id, def] of nextById) currentById.set(id, def);
+  for (const id of changed) signals.get(id)?.[1](() => currentById.get(id));
   setCatalog(current);
+}
+
+function sameDefinition(a: PropertyDefinition, b: PropertyDefinition) {
+  return JSON.stringify(a) === JSON.stringify(b);
 }
 
 /** A runtime-registered derived property. Stored definitions never carry a source. */
