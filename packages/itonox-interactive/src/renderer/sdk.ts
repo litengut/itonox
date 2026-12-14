@@ -19,6 +19,7 @@ import type {
 import type { Appearance, AppStore } from "@itonox/core/register";
 import type { UseProperty } from "./propertySignals";
 import type { NodeAction, TagSummary } from "./protocol";
+import { canonicalJson } from "./state";
 import {
   newNote,
   noteCreationDate,
@@ -149,19 +150,6 @@ export function applyNoteChange(note: Note, change: NoteChange): Note {
 const stateDelay = 1000;
 /** state.json stays small: it syncs with Git like the rest of the note. */
 const maxStateBytes = 64 * 1024;
-
-/** JSON with sorted object keys, so equal values serialize the same. */
-export function canonicalJson(value: unknown): string {
-  return JSON.stringify(value ?? null, (_, item: unknown) =>
-    item && typeof item === "object" && !Array.isArray(item)
-      ? Object.fromEntries(
-          Object.entries(item as Record<string, unknown>).sort(([a], [b]) =>
-            a < b ? -1 : a > b ? 1 : 0,
-          ),
-        )
-      : item,
-  );
-}
 
 function localStateKey(noteId: string, key: string) {
   return `itonox-interactive:${noteId}:${key}`;
@@ -443,4 +431,3 @@ export function createNodeSdk(host: AppStore | SandboxSdkHost, noteId: string) {
   return Object.freeze(sdk);
 }
 
-export type NodeSdk = ReturnType<typeof createNodeSdk>;

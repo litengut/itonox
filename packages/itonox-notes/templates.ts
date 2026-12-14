@@ -1,4 +1,4 @@
-import { readTags, withTags } from "@itonox/tags/properties/model";
+import { hasTag, readTags, withTags } from "@itonox/tags/properties/model";
 import { newNote, untitledTitles, type Note } from "./notes";
 
 /**
@@ -10,7 +10,7 @@ import { newNote, untitledTitles, type Note } from "./notes";
 export const templateTag = "template";
 
 export function isTemplate(note: Note) {
-  return readTags(note).some((tag) => tag.toLowerCase() === templateTag);
+  return hasTag(note, templateTag);
 }
 
 /** The note with the template tag added or removed. */

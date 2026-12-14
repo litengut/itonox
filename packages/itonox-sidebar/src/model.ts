@@ -20,7 +20,7 @@ import type { IconNode } from "@itonox/ui/Icon";
 import type { Note } from "@itonox/notes";
 import { treeDecorators, type BranchLook, type TreeDecorator } from "./treeDecorators";
 export type { BranchLook } from "./treeDecorators";
-import { isCreatedTag, normalizeTag, parseTagQuery } from "@itonox/tags/tagQuery";
+import { normalizeTag, parseTagQuery } from "@itonox/tags/tagQuery";
 import { readTags } from "@itonox/tags/properties/model";
 import {
   buildTagTree,
@@ -38,7 +38,7 @@ import {
 import type { SpaceIcon } from "@itonox/core/spaces";
 import { tagIcons } from "@itonox/tags/sidebarModel";
 import { emptyGroupKey, groupByProperty } from "@itonox/tags/properties/query";
-import type { PropertyDefinition, PropertyValues } from "@itonox/tags/properties/types";
+import type { PropertyDefinition } from "@itonox/tags/properties/types";
 
 export type IndexedNote = {
   item: Note;
@@ -297,7 +297,3 @@ export function saveTreeOpen(open: ReadonlySet<string>) {
   writePreference(treeOpenStorageKey, [...open], "itonox-query-tree-open");
 }
 
-/** Whether a note's tags include `tag`, ignoring case. */
-export function hasTag(note: Note | undefined, tag: string) {
-  return !!note && readTags(note).some((item) => item.toLowerCase() === tag.toLowerCase());
-}

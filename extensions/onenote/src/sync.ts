@@ -7,7 +7,7 @@ import {
   syncOneNoteSection,
 } from "./format";
 import { noteDateKey, type Note } from "@itonox/notes";
-import { readTags, withTags } from "@itonox/tags/properties/model";
+import { hasTag, readTags, withTags } from "@itonox/tags/properties/model";
 import type {
   DownloadedSection,
   OneNotePushImage,
@@ -17,10 +17,7 @@ import type {
 
 function applyViewMode(note: Note, readOnly: boolean | undefined): Note {
   if (!readOnly) return note;
-  const tags = readTags(note);
-  return tags.some((tag) => tag.toLowerCase() === "view-mode")
-    ? note
-    : withTags(note, [...tags, "view-mode"]);
+  return hasTag(note, "view-mode") ? note : withTags(note, [...readTags(note), "view-mode"]);
 }
 
 const unsyncedCache = new WeakMap<

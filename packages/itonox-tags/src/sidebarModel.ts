@@ -186,8 +186,3 @@ export function loadHiddenOverviewTags(): string[] {
   }
 }
 
-export function saveHiddenOverviewTags(tags: readonly string[]) {
-  try {
-    localStorage.setItem(hiddenOverviewTagsKey, JSON.stringify(tags));
-  } catch {}
-}

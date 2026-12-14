@@ -311,7 +311,3 @@ export function blocksToApprove(
 /** The id used for trust, diagnostics and local state of one block. */
 export const blockScope = (noteId: string, key: string) => `${noteId}#${key}`;
 
-/** The block at a document position (inside its fences), if any. */
-export function fenceAt(fences: readonly SolidFence[], pos: number) {
-  return fences.find((fence) => pos >= fence.from && pos <= fence.to);
-}

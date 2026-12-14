@@ -2,15 +2,12 @@
 import { Eye, History } from "lucide";
 import { createMemo, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
-import { noteCreationDate, noteDescription, noteSummary, preview, type Note } from "@itonox/notes";
+import { hasDrawing, noteCreationDate, noteDescription, noteSummary, preview, type Note } from "@itonox/notes";
 import { normalizeTag } from "@itonox/tags/tagQuery";
 import { NoteTags } from "@itonox/tags/ui/NoteTags";
 import { readTags } from "@itonox/tags/properties/model";
 import { PropertyBadges } from "@itonox/tags/properties/PropertyBadges";
 import { TimeBadge } from "./TimeBadge";
-
-const hasDrawing = (note: Note) =>
-  note.kind === "canvas" && note.elements.some((element) => !element.isDeleted);
 
 /**
  * A note card's metadata: AI description (or a content preview), tags,

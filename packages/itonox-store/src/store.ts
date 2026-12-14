@@ -56,7 +56,6 @@ import {
   newNote,
   noteDateKey,
   noteFromTemplate,
-  noteKindLabels,
   parseTags,
   untitledTitles,
   type ChatMessage,
@@ -95,14 +94,12 @@ import {
   autoTagKey,
   clampSidebarWidth,
   download,
-  hasTag,
   indexLogKey,
   loadCategories,
   loadFlag,
   loadIndexLog,
   loadSidebarWidth,
   parseCategories,
-  readableError,
   readStorage,
   saveFlag,
   sidebarCollapsedKey,
@@ -112,6 +109,8 @@ import {
   keybindingsKey,
   sidebarWidthKey,
 } from "./helpers";
+import { hasTag } from "@itonox/tags/properties/model";
+import { readableError } from "@itonox/ui/errors";
 import {
   flushPreferences,
   readPreference,

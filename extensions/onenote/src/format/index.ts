@@ -67,33 +67,6 @@ function convertPage(
   });
 }
 
-export async function importOneNote(
-  file: File,
-  importedPageIds: string[] = [],
-) {
-  if (file.size > 512 * 1024 * 1024) {
-    throw new Error("OneNote section exceeds the 512 MiB input limit.");
-  }
-  const { content } = await parseBytes(
-    await file.arrayBuffer(),
-    importedPageIds,
-  );
-  const { pages, pdfs, positions, skipped } = content;
-  if (!pages.length && !skipped) {
-    throw new Error("This OneNote section contains no importable pages.");
-  }
-  const canvases = [];
-  for (const page of pages) {
-    canvases.push({
-      ...(await convertPage(page, pdfs.get(page.id))),
-      position: positions.get(page.id)!,
-      level: page.level,
-    });
-    pdfs.delete(page.id);
-  }
-  return { canvases, skipped };
-}
-
 export async function syncOneNoteSection(
   bytes: ArrayBuffer,
   shouldConvert: (pageId: string, revision: string) => boolean,

@@ -8,7 +8,7 @@ import {
 import { Blocks, ExternalLink, FileText, PenLine } from "lucide";
 import { For, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
-import { noteDescription, noteKindLabels, preview, type Note } from "@itonox/notes";
+import { hasDrawing, noteDescription, noteKindLabels, preview, type Note } from "@itonox/notes";
 import { DrawingPreview } from "@itonox/canvas/DrawingPreview";
 import { Button } from "@itonox/ui/Button";
 import { cn } from "@itonox/ui/cn";
@@ -17,13 +17,6 @@ import { Icon } from "@itonox/ui/Icon";
 import { Markdown } from "@itonox/ui/Markdown";
 import { popupSurface } from "@itonox/ui/styles";
 import { readTags } from "@itonox/tags/properties/model";
-
-function hasDrawing(note: Note) {
-  return (
-    note.kind === "canvas" &&
-    note.elements.some((element) => !element.isDeleted)
-  );
-}
 
 function noteKindIcon(kind: Note["kind"]) {
   return kind === "canvas"

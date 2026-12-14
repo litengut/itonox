@@ -1,7 +1,7 @@
 /** @jsxImportSource @solidjs/web */
 import { itonox } from "@itonox/core/bridge";
 import { useApp } from "@itonox/core/context";
-import { getEffectiveKeys, keyComboToLabel } from "@itonox/core/keybindings";
+import { shortcutLabel } from "@itonox/core/keybindings";
 import { settingsSectionInfo } from "@itonox/core/settingsSections";
 import {
   builtinExtensions,
@@ -44,12 +44,6 @@ import {
 } from "lucide";
 import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
 import type { Appearance, SidebarCollapsedStyle } from "@itonox/store/types";
-
-/** The current ⌘, (or rebound) Settings shortcut as a label. */
-function settingsKeyLabel(overrides: Parameters<typeof getEffectiveKeys>[1]) {
-  const first = getEffectiveKeys("open-settings", overrides)[0];
-  return first ? keyComboToLabel(first) : undefined;
-}
 
 function SectionHead(props: {
   icon: Parameters<typeof Icon>[0]["icon"];
@@ -148,7 +142,7 @@ export function SettingsPage() {
               <p class="m-0 text-xs text-surface-muted">{current().description}</p>
             </div>
           </div>
-          <Show when={settingsKeyLabel(app.keybindings())}>
+          <Show when={shortcutLabel("open-settings", app.keybindings())}>
             {(label) => <Kbd>{label()}</Kbd>}
           </Show>
         </header>
