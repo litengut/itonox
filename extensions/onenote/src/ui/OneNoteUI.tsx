@@ -1,5 +1,4 @@
 /** @jsxImportSource @solidjs/web */
-import { itonox } from "@itonox/core/bridge";
 import { diffSceneForOneNote } from "../format";
 import { Checkbox, CheckboxIndicator } from "@ui-sdk/solid/checkbox";
 import {
@@ -41,6 +40,7 @@ import type {
   OneNoteSignInStatus,
   OneNoteState,
 } from "@itonox/ext-onenote/types";
+import { oneNoteApi } from "../client";
 
 /** Bumped after every OneNote change, so views that read OneNote state refresh. */
 const [syncVersion, setSyncVersion] = createSignal(0);
@@ -88,7 +88,7 @@ export { footerBusyLabel, setFooterBusyLabel };
  */
 export async function pullFromOneNote(app: ExtensionApp) {
   if (footerBusyLabel()) return;
-  const latest = await itonox.oneNote.getState().catch(() => undefined);
+  const latest = await oneNoteApi.invoke("state").catch(() => undefined);
   if (!latest?.signedInRead || !latest.selectedNotebookIds.length) {
     app.showMessage("Sign in to OneNote and choose notebooks to pull from.");
     app.openSettings("onenote");
@@ -380,9 +380,9 @@ export function createOneNoteSettings() {
   );
 
   onSettled(() => {
-    const off = itonox.oneNote.onDeviceCode((status) => setDeviceCode(status));
-    void itonox.oneNote
-      .getState()
+    const off = oneNoteApi.on<OneNoteSignInStatus>("device-code", (status) => setDeviceCode(status));
+    void oneNoteApi
+      .invoke("state")
       .then((loaded) => {
         setState(loaded);
         setConfig(loaded.config);
@@ -403,11 +403,11 @@ export function createOneNoteSettings() {
         ? "Waiting for Microsoft sign-in (Read)…"
         : "Waiting for Microsoft sign-in…",
       async () => {
-        const next = await itonox.oneNote.signIn(resource);
+        const next = await oneNoteApi.invoke("sign-in", resource);
         setState(next);
         bumpOneNoteSync();
         if (!next.notebooks.length) {
-          const discovered = await itonox.oneNote.discoverNotebooks();
+          const discovered = await oneNoteApi.invoke("discover");
           setState(discovered.state);
           if (discovered.errors.length) setError(discovered.errors[0]!);
         }
@@ -417,7 +417,7 @@ export function createOneNoteSettings() {
 
   async function discover() {
     await runAction("Discovering SharePoint notebooks…", async () => {
-      const discovered = await itonox.oneNote.discoverNotebooks();
+      const discovered = await oneNoteApi.invoke("discover");
       setState(discovered.state);
       if (discovered.errors.length) setError(discovered.errors[0]!);
     });
@@ -429,13 +429,13 @@ export function createOneNoteSettings() {
     const selected = current.selectedNotebookIds.includes(id)
       ? current.selectedNotebookIds.filter((item) => item !== id)
       : [...current.selectedNotebookIds, id];
-    setState(await itonox.oneNote.selectNotebooks(selected));
+    setState(await oneNoteApi.invoke("select", selected));
   }
 
   async function saveConfig(event: SubmitEvent) {
     event.preventDefault();
     await runAction("Saving connection…", async () => {
-      const next = await itonox.oneNote.saveConfig(config());
+      const next = await oneNoteApi.invoke("save-config", config());
       setState(next);
       setConfig(next.config);
       setShowConfig(false);
@@ -469,7 +469,7 @@ export function createOneNoteSettings() {
       const scene = app.getActiveScene();
       const result = await pushOneNoteScene(note, scene);
       setPushResult(result);
-      setState(await itonox.oneNote.getState());
+      setState(await oneNoteApi.invoke("state"));
       appendSyncLog("success", `Synced page to OneNote: ${result.name}`);
       app.setMessage(`Synced to OneNote: ${result.name}`);
       bumpOneNoteSync();
@@ -563,7 +563,7 @@ export function OneNoteSettingsSection(props: { settings: OneNoteSettings }) {
               disabled={!!busy()}
               onClick={() =>
                 void runAction("Signing out…", async () => {
-                  setState(await itonox.oneNote.signOut());
+                  setState(await oneNoteApi.invoke("sign-out"));
                   bumpOneNoteSync();
                 })
               }
@@ -590,7 +590,7 @@ export function OneNoteSettingsSection(props: { settings: OneNoteSettings }) {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => itonox.oneNote.cancelSignIn()}
+              onClick={() => void oneNoteApi.invoke("cancel-sign-in")}
             >
               Cancel
             </Button>

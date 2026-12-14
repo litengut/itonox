@@ -1,6 +1,8 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { app, clipboard, safeStorage, shell, type IpcMain } from "electron";
+import { app, clipboard, safeStorage, shell } from "electron";
+import { defineMainExtension } from "@itonox/core/mainExtensions";
+import { publishDrawing } from "./publish";
 import { oneNoteOpenUrls, type OneNoteOpenTarget } from "@itonox/ext-onenote/links";
 import { writeAtomic } from "@itonox/library/library";
 import { formatError } from "@itonox/core/logFormat";
@@ -30,6 +32,7 @@ import type {
   OneNotePushRequest,
   OneNotePushResult,
   OneNoteSignInStatus,
+  OneNoteApi,
   OneNoteState,
   SectionDownloadResult,
   SectionListResult,
@@ -478,95 +481,75 @@ function createOneNoteService(userData: string) {
   };
 }
 
-/** The slice of the app logger this service needs; injected by the main process. */
-export interface OneNoteLogger {
-  scope(name: string): { error(...args: unknown[]): void };
-}
-
-export function registerOneNoteIpc(ipcMain: IpcMain, userData: string, logger: OneNoteLogger) {
-  const svc = createOneNoteService(userData);
-  const log = logger.scope("onenote");
-  /** Run an IPC operation, logging any failure before it reaches the renderer. */
-  async function logged<T>(
-    operation: string,
-    context: Record<string, unknown>,
-    run: () => Promise<T>,
-  ): Promise<T> {
-    try {
-      return await run();
-    } catch (error) {
-      log.error(
-        `${operation} failed: ${describeFetchError(error)}` +
-          (Object.keys(context).length ? `\n  context: ${JSON.stringify(context)}` : "") +
-          `\n${formatError(error)}`,
-      );
-      throw error;
+/** OneNote's main-process handlers on `ext:onenote:<method>`. */
+export const oneNoteMainExtension = defineMainExtension({
+  id: "onenote",
+  activateMain(ext) {
+    const svc = createOneNoteService(ext.userData);
+    /** Run an operation, logging any failure before it reaches the renderer. */
+    async function logged<T>(
+      operation: string,
+      context: Record<string, unknown>,
+      run: () => Promise<T>,
+    ): Promise<T> {
+      try {
+        return await run();
+      } catch (error) {
+        ext.log.error(
+          `${operation} failed: ${describeFetchError(error)}` +
+            (Object.keys(context).length ? `\n  context: ${JSON.stringify(context)}` : "") +
+            `\n${formatError(error)}`,
+        );
+        throw error;
+      }
     }
-  }
-  ipcMain.handle("onenote:state", () => svc.getState());
-  ipcMain.handle("onenote:open", async (_, target: OneNoteOpenTarget) => {
-    const urls = oneNoteOpenUrls(target);
-    if (app.getApplicationNameForProtocol("onenote:")) {
-      await shell.openExternal(urls.app);
-      return "app";
-    }
-    await shell.openExternal(urls.web);
-    return "web";
-  });
-  ipcMain.handle("onenote:save-config", (_, cfg: OneNoteConfig) =>
-    svc.saveConfig(cfg),
-  );
-  ipcMain.handle("onenote:sign-in", (event, resource: "read" | "write") =>
-    logged("sign-in", { resource }, () =>
-      svc.signIn(resource, (status) => {
-        if (!event.sender.isDestroyed()) {
-          event.sender.send("onenote:device-code", status);
+    const handlers: {
+      [K in keyof OneNoteApi]: (...args: Parameters<OneNoteApi[K]>) => ReturnType<OneNoteApi[K]>;
+    } = {
+      state: () => svc.getState(),
+      open: async (target) => {
+        const urls = oneNoteOpenUrls(target);
+        if (app.getApplicationNameForProtocol("onenote:")) {
+          await shell.openExternal(urls.app);
+          return "app";
         }
-      }),
-    ),
-  );
-  ipcMain.on("onenote:cancel-sign-in", () => svc.cancelSignIn());
-  ipcMain.handle("onenote:sign-out", () => svc.signOut());
-  ipcMain.handle("onenote:discover", () =>
-    logged("discover notebooks", {}, () => svc.discoverNotebooks()),
-  );
-  ipcMain.handle("onenote:select", (_, ids: string[]) =>
-    svc.selectNotebooks(ids),
-  );
-  ipcMain.handle("onenote:list-sections", () =>
-    logged("list sections", {}, () => svc.listSyncSections()),
-  );
-  ipcMain.handle(
-    "onenote:download-section",
-    (_, meta: SyncSectionMeta, options?: { force?: boolean }) =>
-      logged("download section", { section: meta.sectionPath }, () =>
-        svc.downloadSection(meta, { force: options?.force === true }),
-      ),
-  );
-  ipcMain.handle("onenote:ack", (_, etags: Record<string, string>) =>
-    svc.ackSections(etags),
-  );
-  ipcMain.handle("onenote:push", (_, req: OneNotePushRequest) =>
-    logged(
-      "upload note",
-      {
-        section: req.sectionPath,
-        pageId: req.pageId,
-        textEdits: req.textEdits?.length ?? 0,
-        newTextBoxes: req.newTextBoxes?.length ?? 0,
-        images: req.images?.length ?? 0,
+        await shell.openExternal(urls.web);
+        return "web";
       },
-      () => svc.pushSection(req),
-    ),
-  );
-  ipcMain.handle("onenote:create-page", (_, req: OneNoteCreatePageRequest) =>
-    logged("create page", { section: req.sectionPath }, () =>
-      svc.createPage(req),
-    ),
-  );
-  ipcMain.handle("onenote:delete-page", (_, req: OneNoteDeletePageRequest) =>
-    logged("delete page", { section: req.sectionPath }, () =>
-      svc.deletePage(req),
-    ),
-  );
-}
+      "save-config": (config) => svc.saveConfig(config),
+      "sign-in": (resource) =>
+        logged("sign-in", { resource }, () =>
+          svc.signIn(resource, (status) => ext.emit("device-code", status)),
+        ),
+      "cancel-sign-in": async () => svc.cancelSignIn(),
+      "sign-out": () => svc.signOut(),
+      discover: () => logged("discover notebooks", {}, () => svc.discoverNotebooks()),
+      select: (ids) => svc.selectNotebooks(ids),
+      "list-sections": () => logged("list sections", {}, () => svc.listSyncSections()),
+      "download-section": (meta, options) =>
+        logged("download section", { section: meta.sectionPath }, () =>
+          svc.downloadSection(meta, { force: options?.force === true }),
+        ),
+      ack: (etags) => svc.ackSections(etags),
+      push: (request) =>
+        logged(
+          "upload note",
+          {
+            section: request.sectionPath,
+            pageId: request.pageId,
+            textEdits: request.textEdits?.length ?? 0,
+            newTextBoxes: request.newTextBoxes?.length ?? 0,
+            images: request.images?.length ?? 0,
+          },
+          () => svc.pushSection(request),
+        ),
+      "create-page": (request) =>
+        logged("create page", { section: request.sectionPath }, () => svc.createPage(request)),
+      "delete-page": (request) =>
+        logged("delete page", { section: request.sectionPath }, () => svc.deletePage(request)),
+      publish: (sectionPath, png) => publishDrawing(sectionPath, png),
+    };
+    for (const [method, fn] of Object.entries(handlers))
+      ext.handle(method, fn as (...args: never[]) => unknown);
+  },
+});

@@ -2,7 +2,6 @@
 import { Checkbox, CheckboxIndicator } from "@ui-sdk/solid/checkbox";
 import { Check } from "lucide";
 import { createEffect, createSignal, Show } from "solid-js";
-import { itonox } from "@itonox/core/bridge";
 import type { ExtensionApp } from "@itonox/core/extensions";
 import type { Note } from "@itonox/notes";
 import { Button, buttonClass } from "@itonox/ui/Button";
@@ -19,6 +18,7 @@ import { Icon } from "@itonox/ui/Icon";
 import { alert, checkbox, checkboxIndicator, checkRow, dialogForm } from "@itonox/ui/styles";
 import { readableError } from "@itonox/ui/errors";
 import { bumpOneNoteSync } from "./OneNoteUI";
+import { oneNoteApi } from "../client";
 
 const [target, setTarget] = createSignal<Note | null>(null);
 
@@ -55,7 +55,7 @@ export function OneNoteDeleteDialog(props: { app: ExtensionApp }) {
       return;
     }
     const link = note.oneNote!;
-    await itonox.oneNote.deletePage({
+    await oneNoteApi.invoke("delete-page", {
       siteUrl: link.siteUrl,
       sectionPath: link.sectionPath,
       pageId: link.pageId,

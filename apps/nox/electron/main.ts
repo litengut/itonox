@@ -19,8 +19,6 @@ import { cpSync, existsSync, readFileSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { publishDrawing } from "@itonox/ext-onenote/main/publish";
-import { registerOneNoteIpc } from "@itonox/ext-onenote/main/service";
 import { loadWindowState, trackWindowState } from "./windowState";
 import { activateMainExtensions, runBeforeQuit } from "./extensionHost";
 import { builtinMainExtensions } from "./extensions";
@@ -200,10 +198,6 @@ ipcMain.handle("library:choose", async (event) => {
     return { canceled: false as const, path: libraryFolder, result };
   });
 });
-ipcMain.handle("onenote:publish", (_, sectionPath, png) =>
-  publishDrawing(sectionPath, png),
-);
-registerOneNoteIpc(ipcMain, libraryUserData, logger);
 activateMainExtensions(builtinMainExtensions, {
   userData: libraryUserData,
   library: () => library,

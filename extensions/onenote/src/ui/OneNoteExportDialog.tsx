@@ -1,5 +1,5 @@
 /** @jsxImportSource @solidjs/web */
-import type { AppBridge } from "@itonox/core/register";
+import type { OneNoteApi } from "../types";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { Input } from "@ui-sdk/solid/input";
 import { createSignal, Show } from "solid-js";
@@ -15,7 +15,7 @@ import {
   DialogTitle,
 } from "@itonox/ui/Dialog";
 
-type Result = Awaited<ReturnType<AppBridge["publishDrawing"]>>;
+type Result = Awaited<ReturnType<OneNoteApi["publish"]>>;
 
 const [exportOpen, setExportOpen] = createSignal(false);
 /** Whether the export dialog is open; the command palette opens it. */
