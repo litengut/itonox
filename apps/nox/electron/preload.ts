@@ -1,13 +1,6 @@
 import { contextBridge, ipcRenderer } from "electron";
+import { extensionChannel } from "@itonox/core/mainExtensions";
 import type { ItonoxBridge } from "./bridge";
-
-/** `ext:<id>:<name>`; names are checked so a call can't reach other channels. */
-function extensionChannel(id: string, name: string) {
-  const valid = /^[a-z][a-z0-9-]{0,63}$/;
-  if (!valid.test(id) || !valid.test(name))
-    throw new Error(`Invalid extension channel: ${id}:${name}`);
-  return `ext:${id}:${name}`;
-}
 
 function subscribe<T>(channel: string, listener: (payload: T) => void) {
   const receive = (_: Electron.IpcRendererEvent, payload: T) =>

@@ -155,20 +155,22 @@ function executeAction(
   const self = app.latestNotes().find((item) => item.id === noteId);
   const canWrite =
     !!self?.interactive?.meta.permissions?.includes("notes:write");
+  const requireWrite = () => {
+    if (!canWrite)
+      reportRuntimeError(
+        scope,
+        new Error(
+          blockId === undefined
+            ? 'This interactive note needs the "notes:write" permission.'
+            : "Blocks can't change other notes.",
+        ),
+      );
+    return canWrite;
+  };
 
   switch (action.type) {
     case "update": {
-      if (!canWrite) {
-        reportRuntimeError(
-          scope,
-          new Error(
-            blockId === undefined
-              ? 'This interactive note needs the "notes:write" permission.'
-              : "Blocks can't change other notes.",
-          ),
-        );
-        return;
-      }
+      if (!requireWrite()) return;
       const target = app.latestNotes().find((item) => item.id === action.id);
       if (!target) return;
       const next = applyNoteChange(target, action.change ?? {});
@@ -176,17 +178,7 @@ function executeAction(
       return;
     }
     case "create": {
-      if (!canWrite) {
-        reportRuntimeError(
-          scope,
-          new Error(
-            blockId === undefined
-              ? 'This interactive note needs the "notes:write" permission.'
-              : "Blocks can't change other notes.",
-          ),
-        );
-        return;
-      }
+      if (!requireWrite()) return;
       const kind = action.kind === "canvas" ? "canvas" : "markdown";
       if (action.markdown !== undefined && kind !== "markdown") return;
       const base = newNote(

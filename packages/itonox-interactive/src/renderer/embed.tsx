@@ -4,14 +4,14 @@ import { restoreElements } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { render } from "@solidjs/web";
 import { Blocks, ExternalLink, Loader, RotateCw, ShieldAlert } from "lucide";
-import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 import { AppContext, useApp } from "@itonox/core/context";
 import type { AppStore } from "@itonox/core/register";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
-import { createNotePropertySource } from "../properties";
+import { createAppNoteProperties } from "../properties";
 import { SandboxFrame } from "./SandboxFrame";
-import { createBuild, untrustedComponents } from "./build";
+import { createBuild, createRunTrust } from "./build";
 import { readDiagnostics } from "./runtime";
 import { isTrusted } from "./trust";
 
@@ -37,20 +37,14 @@ function InteractiveEmbed(props: { noteId: string }) {
   const id = props.noteId;
   const note = () => app.notesById().get(id);
   // Properties of this note: shared with its blocks, embeds and Properties panel.
-  const properties = createNotePropertySource(
-    note,
-    (edit) =>
-      app.update(id, (item) => ({ ...edit(item), updated: Date.now() })),
-    app.createProperty,
-  );
-  onCleanup(properties.dispose);
+  const properties = createAppNoteProperties(app, id);
   const exists = () => note()?.kind === "interactive";
   const source = createMemo(() => note()?.interactive?.source ?? "");
   const permissions = createMemo(() => note()?.interactive?.meta.permissions);
-  const trusted = createMemo(
-    () =>
-      isTrusted(id, source(), permissions()) &&
-      !untrustedComponents(source()).length,
+  const { trusted } = createRunTrust(
+    source,
+    () => isTrusted(id, source(), permissions()),
+    () => {},
   );
   const [reload, setReload] = createSignal(0);
   const diagnostics = () => readDiagnostics(id);

@@ -14,9 +14,9 @@ import {
   Show,
 } from "solid-js";
 import { useApp } from "@itonox/core/context";
-import { componentsByName, componentTrustKey } from "../components/library";
-import { createBuild, untrustedComponents } from "./build";
-import { createNotePropertySource } from "../properties";
+import { componentsByName } from "../components/library";
+import { createBuild, createRunTrust } from "./build";
+import { createAppNoteProperties } from "../properties";
 import { SandboxFrame } from "./SandboxFrame";
 import { NoteProperties } from "@itonox/tags/properties/NoteProperties";
 import { clearRuntimeError, readDiagnostics } from "./runtime";
@@ -61,26 +61,14 @@ function InteractivePane(props: { id: string }) {
   const id = props.id;
   const note = () => app.notesById().get(id);
   // Properties of this note: shared with its blocks, embeds and Properties panel.
-  const properties = createNotePropertySource(
-    note,
-    (edit) =>
-      app.update(id, (item) => ({ ...edit(item), updated: Date.now() })),
-    app.createProperty,
-  );
-  onCleanup(properties.dispose);
+  const properties = createAppNoteProperties(app, id);
   const source = createMemo(() => note()?.interactive?.source ?? "");
   const permissions = createMemo(() => note()?.interactive?.meta.permissions);
-  const pendingComponents = createMemo(() => untrustedComponents(source()));
-  const trusted = createMemo(
-    () => isTrusted(id, source(), permissions()) && !pendingComponents().length,
+  const { pendingComponents, trusted, approve } = createRunTrust(
+    source,
+    () => isTrusted(id, source(), permissions()),
+    () => trustSource(id, source(), permissions()),
   );
-  const approve = () => {
-    trustSource(id, source(), permissions());
-    for (const name of pendingComponents()) {
-      const component = componentsByName().get(name);
-      if (component) trustSource(componentTrustKey(name), component.source);
-    }
-  };
   const writes = () => !!permissions()?.includes("notes:write");
   const [mode, setMode] = createSignal<"run" | "source">("run");
   const [reload, setReload] = createSignal(0);

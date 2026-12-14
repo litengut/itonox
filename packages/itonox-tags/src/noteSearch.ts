@@ -1,5 +1,5 @@
 import type { ExcalidrawElement } from "@excalidraw/element/types";
-import { elementSearchText, noteCreationDate, noteSource, noteFingerprint, tagSearchName, type Note } from "@itonox/notes";
+import { elementSearchText, noteSource, noteFingerprint, tagSearchName, type Note } from "@itonox/notes";
 import { indexSearchText, scoreSearchTerm, searchTerms } from "@itonox/tags/fuzzySearch";
 
 import { propertyDefinitions, readTags } from "@itonox/tags/properties/model";
@@ -8,7 +8,7 @@ import {
   parsePropertyTerm,
   type PropertyTerm,
 } from "@itonox/tags/properties/query";
-import type { PropertyDefinition, PropertyValues } from "@itonox/tags/properties/types";
+import type { PropertyDefinition } from "@itonox/tags/properties/types";
 
 
 function indexNote(note: Note) {

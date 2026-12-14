@@ -22,7 +22,7 @@ import {
   parseFenceInfo,
 } from "@itonox/interactive/blocks/fence";
 import {
-  createNotePropertySource,
+  createAppNoteProperties,
   formatPropertyValue,
 } from "@itonox/interactive/properties";
 import {
@@ -71,13 +71,7 @@ export function MarkdownNote(props: { id: string; active: boolean }) {
     else app.setMessage(`No note named “${title}” was found.`);
   };
 
-  const properties = createNotePropertySource(
-    note,
-    (edit) =>
-      app.update(props.id, (item) => ({ ...edit(item), updated: Date.now() })),
-    app.createProperty,
-  );
-  onCleanup(properties.dispose);
+  const properties = createAppNoteProperties(app, props.id);
 
   // The block toolbar edits the text through the editor, which exists (hidden)
   // in Preview too.

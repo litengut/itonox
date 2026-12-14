@@ -45,6 +45,36 @@ import {
 import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
 import type { Appearance, SidebarCollapsedStyle } from "@itonox/store/types";
 
+const card = "overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border";
+const cardRow = cn(card, "flex flex-wrap items-center justify-between gap-3 px-[18px] py-3.5");
+
+function ToggleRow(props: {
+  title: string;
+  detail?: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  return (
+    <label class="flex cursor-default items-center justify-between gap-4">
+      <span>
+        <span class="font-medium">{props.title}</span>
+        <Show when={props.detail}>
+          <span class="m-0 block text-[11px] text-surface-muted">{props.detail}</span>
+        </Show>
+      </span>
+      <Switch
+        class={switchRoot}
+        checked={props.checked}
+        disabled={props.disabled}
+        onCheckedChange={props.onChange}
+      >
+        <SwitchThumb class={switchThumb} />
+      </Switch>
+    </label>
+  );
+}
+
 function SectionHead(props: {
   icon: Parameters<typeof Icon>[0]["icon"];
   title: string;
@@ -156,7 +186,7 @@ export function SettingsPage() {
         </For>
 
         <Show when={showSection("extensions")}>
-          <section class="overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border">
+          <section class={card}>
             <div class="flex flex-col gap-3 px-[18px] py-3.5">
               <Show
                 when={builtinExtensions().length}
@@ -164,24 +194,13 @@ export function SettingsPage() {
               >
                 <For each={builtinExtensions()}>
                   {(extension) => (
-                    <label class="flex cursor-default items-center justify-between gap-4">
-                      <span>
-                        <span class="font-medium">{extension.name}</span>
-                        <Show when={extension.description}>
-                          <span class="m-0 block text-[11px] text-surface-muted">
-                            {extension.description}
-                          </span>
-                        </Show>
-                      </span>
-                      <Switch
-                        class={switchRoot}
-                        checked={isExtensionEnabled(extension)}
-                        disabled={busy()}
-                        onCheckedChange={(on) => setExtensionEnabled(extension.id, on)}
-                      >
-                        <SwitchThumb class={switchThumb} />
-                      </Switch>
-                    </label>
+                    <ToggleRow
+                      title={extension.name}
+                      detail={extension.description}
+                      checked={isExtensionEnabled(extension)}
+                      disabled={busy()}
+                      onChange={(on) => setExtensionEnabled(extension.id, on)}
+                    />
                   )}
                 </For>
               </Show>
@@ -191,7 +210,7 @@ export function SettingsPage() {
 
 
         <Show when={showSection("storage")}>
-        <section class="overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border flex flex-wrap items-center justify-between gap-3 px-[18px] py-3.5">
+        <section class={cardRow}>
           <div class="min-w-0 flex-1">
             <SectionHead
               icon={Folder}
@@ -228,7 +247,7 @@ export function SettingsPage() {
             </Button>
           </div>
         </section>
-        <section class="overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border flex flex-wrap items-center justify-between gap-3 px-[18px] py-3.5">
+        <section class={cardRow}>
           <SectionHead
             icon={ScrollText}
             title="Logs"
@@ -241,7 +260,7 @@ export function SettingsPage() {
         </Show>
 
         <Show when={showSection("appearance")}>
-        <section class="overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border flex flex-wrap items-center justify-between gap-3 px-[18px] py-3.5">
+        <section class={cardRow}>
           <SectionHead
             icon={app.appearance() === "dark" ? Moon : Sun}
             title="Appearance"
@@ -267,7 +286,7 @@ export function SettingsPage() {
         </Show>
 
         <Show when={showSection("sidebar")}>
-        <section class="overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border flex flex-wrap items-center justify-between gap-3 px-[18px] py-3.5">
+        <section class={cardRow}>
           <SectionHead
             icon={PanelLeft}
             title="When collapsed"
@@ -291,7 +310,7 @@ export function SettingsPage() {
           </SegmentedControl>
         </section>
 
-        <section class="overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border flex flex-wrap items-center justify-between gap-3 px-[18px] py-3.5">
+        <section class={cardRow}>
           <SectionHead
             icon={PanelLeft}
             title="Compact mode"
@@ -309,7 +328,7 @@ export function SettingsPage() {
         </Show>
 
         <Show when={showSection("claude")}>
-        <section class="overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border">
+        <section class={card}>
           <div class="flex flex-wrap items-center justify-between gap-3 px-[18px] py-3.5">
             <SectionHead
               icon={MessageSquare}
@@ -321,36 +340,18 @@ export function SettingsPage() {
             </Button>
           </div>
           <div class="border-t border-separator px-[18px] py-3 flex flex-col gap-3">
-            <label class="flex cursor-default items-center justify-between gap-4">
-              <span>
-                <span class="font-medium">Automatic AI indexing</span>
-                <span class="m-0 block text-[11px] text-surface-muted">
-                  Summarize changed notes so search can find them by meaning.
-                </span>
-              </span>
-              <Switch
-                class={switchRoot}
-                checked={app.autoIndex()}
-                onCheckedChange={(on) => app.setAutoIndex(on)}
-              >
-                <SwitchThumb class={switchThumb} />
-              </Switch>
-            </label>
-            <label class="flex cursor-default items-center justify-between gap-4">
-              <span>
-                <span class="font-medium">Automatic AI tagging</span>
-                <span class="m-0 block text-[11px] text-surface-muted">
-                  Add suggested tags to notes when they are indexed.
-                </span>
-              </span>
-              <Switch
-                class={switchRoot}
-                checked={app.autoTag()}
-                onCheckedChange={(on) => app.setAutoTag(on)}
-              >
-                <SwitchThumb class={switchThumb} />
-              </Switch>
-            </label>
+            <ToggleRow
+              title="Automatic AI indexing"
+              detail="Summarize changed notes so search can find them by meaning."
+              checked={app.autoIndex()}
+              onChange={(on) => app.setAutoIndex(on)}
+            />
+            <ToggleRow
+              title="Automatic AI tagging"
+              detail="Add suggested tags to notes when they are indexed."
+              checked={app.autoTag()}
+              onChange={(on) => app.setAutoTag(on)}
+            />
           </div>
         </section>
         </Show>
@@ -358,7 +359,7 @@ export function SettingsPage() {
         <Show when={showSection("tags")}>
         <PropertySettings />
 
-        <section class="overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border flex flex-col gap-3 px-[18px] py-3.5">
+        <section class={cn(card, "flex flex-col gap-3 px-[18px] py-3.5")}>
           <SectionHead
             icon={EyeOff}
             title="Hidden tags"
