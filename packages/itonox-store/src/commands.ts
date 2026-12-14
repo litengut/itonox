@@ -1,3 +1,4 @@
+import { readTags } from "@itonox/tags/properties/model";
 import {
   ArrowDownToLine,
   ArrowLeft,
@@ -13,7 +14,6 @@ import {
   FileText,
   FlaskConical,
   FolderInput,
-  GitBranch,
   Globe,
   GraduationCap,
   Heart,
@@ -33,7 +33,6 @@ import {
   Pin,
   PinOff,
   Plus,
-  RefreshCw,
   Rocket,
   ScrollText,
   Search,
@@ -43,14 +42,15 @@ import {
   Sun,
   Tags,
   Trash2,
+  Maximize2,
+  Minimize2,
   Upload,
   X,
   type IconNode,
 } from "lucide";
-import { openOneNoteMappingDebug } from "@itonox/onenote-sync/ui/OneNoteMappingDialog";
-import { pullFromOneNote } from "@itonox/onenote-sync/ui/OneNoteUI";
+import { commandFactories } from "@itonox/core/extensions";
 import { insertInteractiveEmbed } from "@itonox/interactive/renderer/embed";
-import { isTemplate, parseTags, templateTag } from "@itonox/notes";
+import { isTemplate, parseTags, setTemplate } from "@itonox/notes";
 import { openComponentLibrary } from "@itonox/interactive/components/open";
 import { tagIcons } from "@itonox/tags/sidebarModel";
 import { getEffectiveKeys, keyComboToLabel } from "@itonox/core/keybindings";
@@ -97,6 +97,7 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
   const autoIndex = app.autoIndex();
   const autoTag = app.autoTag();
   const showClaude = app.showClaude();
+  const claudeFullscreen = app.claudeFullscreen();
   const overrides = app.keybindings();
   const getApi = () => app.canvasApi();
   const keyLabel = (id: string) => {
@@ -225,20 +226,6 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
         }),
     },
     {
-      id: "git-sync",
-      group: "Settings and sync",
-      label: "Sync notes with Git",
-      icon: RefreshCw,
-      shortcutLabel: keyLabel("git-sync"),
-      run: () => void app.syncNotes(),
-    },
-    {
-      group: "Settings and sync",
-      label: "Git sync settings",
-      icon: GitBranch,
-      run: () => void app.showGitSettings(),
-    },
-    {
       id: "open-settings",
       group: "Settings and sync",
       label: "Settings",
@@ -249,38 +236,10 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
     },
     {
       group: "Settings and sync",
-      label: "Tag settings",
+      label: "Properties settings",
       icon: Tags,
-      run: () => app.openSettings(false, "tags"),
+      run: () => app.openSettings("tags"),
     },
-    {
-      group: "Settings and sync",
-      label: "Sync OneNote notebooks",
-      icon: RefreshCw,
-      run: () => app.openSettings(true),
-    },
-    {
-      group: "Settings and sync",
-      label: "Force sync OneNote notebooks",
-      icon: RefreshCw,
-      run: () => app.openSettings("force"),
-    },
-    {
-      group: "Settings and sync",
-      label: "Pull from OneNote (download only)",
-      icon: RefreshCw,
-      run: () => void pullFromOneNote(app),
-    },
-    ...(app.activeNote()?.oneNote && app.activeNote()?.kind === "canvas"
-      ? [
-          {
-            group: "Settings and sync" as const,
-            label: "Debug OneNote mapping",
-            icon: Search,
-            run: openOneNoteMappingDebug,
-          },
-        ]
-      : []),
     {
       group: "Settings and sync",
       label:
@@ -363,6 +322,16 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
       icon: Sparkles,
       shortcutLabel: keyLabel("toggle-claude"),
       run: () => app.setShowClaude(!showClaude),
+    },
+    {
+      id: "toggle-claude-fullscreen",
+      group: "Claude",
+      label: claudeFullscreen
+        ? "Exit full-screen Claude"
+        : "Full-screen Claude",
+      icon: claudeFullscreen ? Minimize2 : Maximize2,
+      shortcutLabel: keyLabel("toggle-claude-fullscreen"),
+      run: () => app.setClaudeFullscreen(!claudeFullscreen),
     },
     {
       group: "Claude",
@@ -463,12 +432,7 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
         icon: Copy,
         run: () =>
           app.update(note.id, (item) => ({
-            ...item,
-            tags: isTemplate(item)
-              ? (item.tags ?? []).filter(
-                  (tag) => tag.toLowerCase() !== templateTag,
-                )
-              : [...(item.tags ?? []), templateTag],
+            ...setTemplate(item, !isTemplate(item)),
             updated: Date.now(),
           })),
       },
@@ -486,13 +450,13 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
           app.ask({
             title: "Edit tags",
             label: "Tags",
-            detail: "Separate tags with commas.",
-            value: (note.tags ?? []).join(", "),
-            confirm: (value) =>
-              app.update(note.id, (item) => ({
-                ...item,
-                tags: parseTags(value),
-              })),
+            detail:
+              "Separate tags with commas. Removing a tag here only removes it from this note.",
+            confirmLabel: "Save tags",
+            value: readTags(note).join(", "),
+            confirm: (value) => {
+              app.setProperty(note.id, "tags", parseTags(value));
+            },
           }),
       },
       {
@@ -594,21 +558,9 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
       },
       {
         group: "Canvas",
-        label: "Export canvas as PDF",
-        icon: ArrowDownToLine,
-        run: () => app.setPdfExportOpen(true),
-      },
-      {
-        group: "Canvas",
         label: "Export canvas as SVG",
         icon: ArrowDownToLine,
         run: () => void app.exportNote(true),
-      },
-      {
-        group: "Canvas",
-        label: "Export canvas to OneNote",
-        icon: Upload,
-        run: () => app.setOneNoteExportOpen(true),
       },
       {
         group: "Canvas",
@@ -658,7 +610,7 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
     .map((category) => ({
       ...category,
       count: notes.filter((item) =>
-        item.tags?.some(
+        readTags(item).some(
           (value) => value.toLowerCase() === category.tag.toLowerCase(),
         ),
       ).length,
@@ -682,7 +634,7 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
   if (note && app.ready())
     for (const { tag, automatic } of categories) {
       if (automatic) continue;
-      const has = note.tags?.some(
+      const has = readTags(note).some(
         (value) => value.toLowerCase() === tag.toLowerCase(),
       );
       commands.push({
@@ -700,6 +652,9 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
       icon: X,
       run: () => app.setMessage(""),
     });
+
+  // Extensions' commands, after the app's own.
+  for (const factory of commandFactories()) commands.push(...factory());
 
   return commands;
 }

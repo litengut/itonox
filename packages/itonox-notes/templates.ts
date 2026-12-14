@@ -1,3 +1,4 @@
+import { readTags, withTags } from "@itonox/tags/properties/model";
 import { newNote, untitledTitles, type Note } from "./notes";
 
 /**
@@ -8,8 +9,16 @@ import { newNote, untitledTitles, type Note } from "./notes";
  */
 export const templateTag = "template";
 
-export function isTemplate(note: Pick<Note, "tags">) {
-  return !!note.tags?.some((tag) => tag.toLowerCase() === templateTag);
+export function isTemplate(note: Note) {
+  return readTags(note).some((tag) => tag.toLowerCase() === templateTag);
+}
+
+/** The note with the template tag added or removed. */
+export function setTemplate(note: Note, on: boolean): Note {
+  const tags = readTags(note).filter(
+    (tag) => tag.toLowerCase() !== templateTag,
+  );
+  return withTags(note, on ? [...tags, templateTag] : tags);
 }
 
 /** A new note with a copy of the template's content (not its state). */
@@ -18,17 +27,16 @@ export function noteFromTemplate(
   title = untitledTitles[template.kind],
 ): Note {
   const created = newNote(template.kind, title);
-  const tags = template.tags?.filter(
+  const tags = readTags(template).filter(
     (tag) => tag.toLowerCase() !== templateTag,
   );
   // TODO(property-system): apply the template's property defaults to the new
   // note once typed properties are on main.
-  return {
+  const note: Note = {
     ...created,
     markdown: template.markdown,
     elements: structuredClone(template.elements) as Note["elements"],
     files: structuredClone(template.files),
-    ...(tags?.length && { tags }),
     ...(template.interactive && {
       interactive: {
         source: template.interactive.source,
@@ -36,4 +44,5 @@ export function noteFromTemplate(
       },
     }),
   };
+  return tags.length ? withTags(note, tags) : note;
 }

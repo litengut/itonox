@@ -2,22 +2,23 @@ import { isSameDay } from "date-fns";
 import { createContext, createMemo, createSignal, useContext } from "solid-js";
 import { useApp } from "@itonox/core/context";
 import { rankSearchItems, searchTerms } from "@itonox/tags/fuzzySearch";
+import { timeBuckets } from "@itonox/tags/timeTags";
 import { activityTab, activityTabId, type Note } from "@itonox/notes";
+import { propertyEquality } from "@itonox/tags/properties/edit";
+import { propertyDefinitions, readTags } from "@itonox/tags/properties/model";
 import {
   normalizeTag,
   parseTagQuery,
   tagQueryTerm,
-  tagsMatching,
+  valuesMatching,
 } from "@itonox/tags/tagQuery";
-import { noteTags } from "@itonox/tags/noteTags";
 import type { Category } from "@itonox/tags/sidebarModel";
 import { tagIcons } from "@itonox/tags/sidebarModel";
 import { Folder } from "lucide";
-import { dataTagText, splitDataTag } from "@itonox/tags/dataTags";
 import { walkTagTree, type TagTreeNode } from "@itonox/tags/tagTree";
-import { mergeParents, type TagParents } from "@itonox/tags/tagParents";
-import { oneNoteParents } from "@itonox/tags/oneNoteParents";
+import { mergeParents, tagParentSources, type TagParents } from "@itonox/tags/tagParents";
 import {
+  groupedView,
   loadTreeOpen,
   queryOpenKey,
   queryView,
@@ -104,12 +105,13 @@ export function createSidebarState() {
       a.kind === b.kind &&
       a.creationDate === b.creationDate &&
       a.oneNote === b.oneNote &&
-      sameTags(a.tags, b.tags) &&
+      a.properties === b.properties &&
       sameTags(a.ai?.tags, b.ai?.tags) &&
       isSameDay(a.updated, b.updated));
 
   const indexed = createMemo<IndexedNote[]>((prev) => {
-    // Time tags depend on when notes were opened (bucket) and on today's date.
+    // `modified:` and `opened:` terms depend on when notes were opened
+    // (bucket) and on today's date.
     const bucket = app.openedBucket();
     const day = app.today();
     const sorted = [...app.notes()].sort((a, b) => b.updated - a.updated);
@@ -126,7 +128,7 @@ export function createSidebarState() {
     lastToday = day;
     const structure = structuralTags(sorted);
     return sorted.map((item, index) => {
-      const order = [...new Set(noteTags(item).map(normalizeTag))];
+      const order = [...new Set(readTags(item).map(normalizeTag))];
       return {
         item,
         order,
@@ -141,7 +143,7 @@ export function createSidebarState() {
   const draft = () => query().trim();
   const results = createMemo(() => {
     const { match } = parsed();
-    return match ? indexed().filter(({ tags }) => match(tags)) : [];
+    return match ? indexed().filter(({ tags, item }) => match(tags, item)) : [];
   });
   const canSave = () =>
     !!draft() &&
@@ -151,16 +153,35 @@ export function createSidebarState() {
   const partial = () => {
     const term = query().match(/[^\s&|!()"#]+$/)?.[0] ?? "";
     return term &&
-      !app.categories().some(({ tag }) => tag.toLowerCase() === term.toLowerCase())
+      !filterChoices().some(({ tag }) => tag.toLowerCase() === term.toLowerCase())
       ? term
       : "";
   };
+  const filterChoices = createMemo(() => {
+    const choices: Category[] = [...app.categories()];
+    const seen = new Set(choices.map(item => normalizeTag(item.tag)));
+    for (const def of propertyDefinitions()) {
+      if (def.id === "tags") continue;
+      const terms = def.type === "automatic"
+        ? timeBuckets.map(bucket => `${def.key}:${bucket}`)
+        : [`has:${def.key}`, `${def.key}:empty`];
+      for (const option of def.options ?? []) terms.push(propertyEquality(def.key, option.name));
+      if (def.type === "array") terms.push(`${def.key}.length:>0`);
+      if (def.type === "checkbox") terms.push(`${def.key}:true`, `${def.key}:false`);
+      for (const tag of terms) {
+        if (seen.has(tag)) continue;
+        choices.push({ tag, icon: def.icon ?? "Search", color: "slate-500", automatic: true });
+        seen.add(tag);
+      }
+    }
+    return choices;
+  });
   const suggestions = createMemo(() =>
-    rankSearchItems(app.categories(), searchTerms(partial()), ({ tag }) => tag),
+    rankSearchItems(filterChoices(), searchTerms(partial()), ({ tag }) => tag),
   );
 
   // Saved queries keep their open state with the tree branches, so a query
-  // like OneNote stays open across launches. They only run while open.
+  // like a synced source stays open across launches. They only run while open.
   const queryOpen = (expression: string) =>
     treeOpen().has(queryOpenKey(expression));
   function expandQuery(expression: string, open: boolean) {
@@ -175,8 +196,8 @@ export function createSidebarState() {
     searchInput?.focus();
   }
 
-  function insertTag(tag: string) {
-    const term = tagQueryTerm(tag);
+  function insertTag(tag: string, property = false) {
+    const term = (!property && tag.includes(":") ? "#" : "") + tagQueryTerm(tag);
     const current = query();
     const part = partial();
     if (part) {
@@ -224,22 +245,10 @@ export function createSidebarState() {
   const folders = createMemo<FolderOverrides>((prev) => {
     const always = new Set<string>();
     const never = new Set<string>();
-    const own = new Set<string>();
     for (const { tag, folder } of app.categories()) {
       if (folder === undefined) continue;
-      own.add(normalizeTag(tag));
       (folder ? always : never).add(normalizeTag(tag));
     }
-    // A data tag name's setting covers each of its values, unless a value
-    // has its own.
-    const byKey = app.dataTagSettingsByKey();
-    if ([...byKey.values()].some(({ folder }) => folder !== undefined))
-      for (const { tags } of indexed())
-        for (const tag of tags) {
-          if (own.has(tag)) continue;
-          const folder = byKey.get(splitDataTag(tag)?.key ?? "")?.folder;
-          if (folder !== undefined) (folder ? always : never).add(tag);
-        }
     if (prev && sameSet(prev.always, always) && sameSet(prev.never, never)) {
       return prev;
     }
@@ -247,27 +256,46 @@ export function createSidebarState() {
   });
   /**
    * Tag parents for tree queries: the ones set in tag settings first, then
-   * notebook > group > section from synced OneNote pages. Kept stable while
-   * the relations are unchanged.
+   * the ones extensions derive (a sync's notebook > section). Kept stable
+   * while the relations are unchanged.
    */
   let lastParentsKey = "";
   const tagParents = createMemo<TagParents>((prev) => {
     const own = new Map<string, string[]>();
     for (const { tag, parents } of app.categories())
       if (parents?.length) own.set(normalizeTag(tag), parents);
-    const next = mergeParents(
-      own,
-      oneNoteParents(indexed().map(({ item }) => item.oneNote)),
-    );
+    const items = indexed().map(({ item }) => item);
+    const next = mergeParents(own, ...tagParentSources().map((source) => source.parents(items)));
     const key = JSON.stringify([...next]);
     if (prev && key === lastParentsKey) return prev;
     lastParentsKey = key;
     return next;
   });
 
+  /** The property a saved query is grouped by, if it still exists. */
+  function groupedBy(expression: string) {
+    const id = app
+      .savedQueries()
+      .find((item) => item.expression === expression)?.groupBy;
+    return id ? propertyDefinitions().find((def) => def.id === id) : undefined;
+  }
+  function setGroupBy(expression: string, id: string | undefined) {
+    app.setSavedQueries((items) =>
+      items.map((item) =>
+        item.expression === expression ? { ...item, groupBy: id } : item,
+      ),
+    );
+    if (id) expandQuery(expression, true);
+  }
+  const viewKey = (expression: string, tree: boolean | undefined) => {
+    const group = groupedBy(expression);
+    return `${group ? `group=${group.id}` : tree ? "tree" : "list"}:${expression}`;
+  };
+
   let lastIndexed: readonly IndexedNote[] | undefined;
   let lastFolders: FolderOverrides | undefined;
   let lastParents: TagParents | undefined;
+  let lastDefinitions: unknown;
   /**
    * What each open saved query shows. A view is reused until the notes or
    * folder settings change, so opening one query doesn't rerun the others.
@@ -276,23 +304,36 @@ export function createSidebarState() {
     const notes = indexed();
     const overrides = folders();
     const parents = tagParents();
+    const definitions = propertyDefinitions();
     const reuse =
-      notes === lastIndexed && overrides === lastFolders && parents === lastParents;
+      notes === lastIndexed &&
+      overrides === lastFolders &&
+      parents === lastParents &&
+      definitions === lastDefinitions;
     lastIndexed = notes;
     lastFolders = overrides;
     lastParents = parents;
+    lastDefinitions = definitions;
     const next = new Map<string, QueryView>();
     for (const { expression, tree } of app.savedQueries()) {
       if (!queryOpen(expression)) continue;
-      const key = `${tree ? "tree" : "list"}:${expression}`;
+      const key = viewKey(expression, tree);
+      const group = groupedBy(expression);
       const old = reuse ? prev?.get(key) : undefined;
-      next.set(key, old ?? queryView(notes, expression, overrides, tree, parents));
+      next.set(
+        key,
+        old ??
+          (group
+            ? groupedView(notes, expression, group)
+            : queryView(notes, expression, overrides, tree, parents)),
+      );
     }
     return next;
   });
   const emptyView = queryView([], "");
+  /** What an open saved query shows; a grouped query is always a tree. */
   function savedView(expression: string, tree = false) {
-    return queryViews().get(`${tree ? "tree" : "list"}:${expression}`) ?? emptyView;
+    return queryViews().get(viewKey(expression, tree)) ?? emptyView;
   }
   const categoryByTag = createMemo(
     () => new Map(app.categories().map((item) => [normalizeTag(item.tag), item])),
@@ -300,7 +341,7 @@ export function createSidebarState() {
   function tagLook(node: TagTreeNode<Note>): BranchLook {
     const category: Category | undefined = categoryByTag().get(node.tag);
     return {
-      label: dataTagText(category?.tag ?? node.tag, app.dataTagSettingsByKey()),
+      label: category?.tag ?? node.tag,
       icon: category ? tagIcons[category.icon] : Folder,
     };
   }
@@ -309,16 +350,19 @@ export function createSidebarState() {
     return { ...tagLook(node), ...savedView(expression, true).looks.get(node.key) };
   }
   /**
-   * New note in a tree branch: a OneNote section uploads it there; any other
-   * branch tags it with the branch's tags and what the query needs.
+   * New note in a tree branch: a branch with its own `create` (a synced
+   * section) makes it; any other branch tags it with the branch's tags and
+   * what the query needs.
    */
   function newNoteIn(expression: string, node: TagTreeNode<Note>) {
     const look = branchLook(expression, node);
-    if (look.section) return app.createInOneNote(look.section);
+    if (look.create) return look.create();
+    const { tags, properties } = valuesMatching(expression, { tags: node.path, properties: look.initial });
     const original = (tag: string) => categoryByTag().get(tag)?.tag ?? tag;
     app.createTagged(
-      tagsMatching(expression, node.path).map(original),
+      tags.map(original),
       look.label,
+      Object.keys(properties).length ? properties : undefined,
     );
   }
   /** The tree branch under a context menu row. */
@@ -391,6 +435,8 @@ export function createSidebarState() {
     folders,
     tagParents,
     savedView,
+    groupedBy,
+    setGroupBy,
     tagLook,
     branchLook,
     branchNode,

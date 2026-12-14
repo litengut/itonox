@@ -8,7 +8,7 @@ import {
   Loading,
   Show,
 } from "solid-js";
-import { OneNoteConflictBanner } from "@itonox/onenote-sync/ui/OneNoteUI";
+import { NoteBanners } from "./NoteBanners";
 import { useApp } from "@itonox/core/context";
 import "./views.css";
 
@@ -73,7 +73,7 @@ export function NoteView(props: { active: boolean }) {
               <Show when={note()}>
                 {(current) => (
                   <div class="note-view">
-                    <OneNoteConflictBanner note={current()} />
+                    <NoteBanners note={current()} />
                     <Loading fallback={null}>
                       <MarkdownNote id={id} active={isActive()} />
                     </Loading>

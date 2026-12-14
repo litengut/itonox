@@ -1,10 +1,8 @@
 import {
   BookOpen,
-  Bookmark,
   Briefcase,
   Camera,
   Code,
-  Folder,
   FlaskConical,
   Globe,
   GraduationCap,
@@ -19,12 +17,11 @@ import {
   Sparkles,
 } from "lucide";
 import type { IconNode } from "@itonox/ui/Icon";
-import type { OneNoteSectionTarget } from "@itonox/onenote-sync/types";
-import { oneNoteLevels } from "@itonox/onenote-sync/tags";
-import { levelTarget, type OneNoteOpenTarget } from "@itonox/onenote-sync/links";
-import { noteCreationDate, type Note } from "@itonox/notes";
+import type { Note } from "@itonox/notes";
+import { treeDecorators, type BranchLook, type TreeDecorator } from "./treeDecorators";
+export type { BranchLook } from "./treeDecorators";
 import { isCreatedTag, normalizeTag, parseTagQuery } from "@itonox/tags/tagQuery";
-import { isTimeTag } from "@itonox/tags/timeTags";
+import { readTags } from "@itonox/tags/properties/model";
 import {
   buildTagTree,
   ownedTags,
@@ -40,6 +37,9 @@ import {
   type TagParents,
 } from "@itonox/tags/tagParents";
 import type { SpaceIcon } from "@itonox/core/spaces";
+import { tagIcons } from "@itonox/tags/sidebarModel";
+import { emptyGroupKey, groupByProperty } from "@itonox/tags/properties/query";
+import type { PropertyDefinition, PropertyValues } from "@itonox/tags/properties/types";
 
 export type IndexedNote = {
   item: Note;
@@ -93,7 +93,7 @@ export function structuralTags(notes: readonly Note[]) {
   const byAI = new Map<string, number>();
   const suggested = notes.map((note) => lower(note.ai?.tags));
   notes.forEach((note, index) => {
-    for (const tag of lower(note.tags)) {
+    for (const tag of lower(readTags(note))) {
       const count = suggested[index]!.has(tag) ? byAI : byHand;
       count.set(tag, (count.get(tag) ?? 0) + 1);
     }
@@ -109,7 +109,7 @@ export function structuralTags(notes: readonly Note[]) {
 export const emptyTree: TagTree<Note> = { children: [], items: [] };
 
 /**
- * Run a tag query and arrange its results as a tree. Notes carrying tags with
+ * Run a query and arrange its results as a tree of plain tags. Notes carrying tags with
  * parents (tag settings, OneNote) are placed by those; the rest form a tree
  * inferred from their own tags. Tags set to "always" or "never" be folders
  * override what the tree would infer.
@@ -119,15 +119,12 @@ export function queryTree(
   expression: string,
   folders: FolderOverrides = noOverrides,
   parents: TagParents = noParents,
+  decorators: readonly TreeDecorator[] = treeDecorators(),
 ) {
   const { match, terms } = parseTagQuery(expression);
   if (!match) return { results: [] as IndexedNote[], tree: emptyTree };
-  const matched = indexed.map(({ tags }) => match(tags));
+  const matched = indexed.map(({ tags, item }) => match(tags, item));
   const facets = ownedTags(indexed, (index) => matched[index]!, terms);
-  // Automatic tags (creation date, modified:…, opened:…) filter notes but
-  // never become folders in the tree.
-  for (const tag of facets)
-    if (isCreatedTag(tag) || isTimeTag(tag)) facets.delete(tag);
   for (const tag of folders.never) facets.delete(tag);
   for (const tag of folders.always) if (!terms.has(tag)) facets.add(tag);
   const results = indexed.filter((_, index) => matched[index]);
@@ -135,9 +132,7 @@ export function queryTree(
     results.map((entry) => ({
       item: entry,
       tags: entry.tags,
-      home: entry.item.oneNote
-        ? [...oneNoteLevels(entry.item.oneNote).keys()].at(-1)
-        : undefined,
+      home: homeOf(entry.item, decorators),
     })),
     parents,
     terms,
@@ -156,20 +151,29 @@ export function queryTree(
     facets,
   );
   const tree = mergeTrees(mapTree(declared.tree, ({ item }) => item), inferred);
-  return { results, tree: oneNoteOldestFirst(tree) };
+  return { results, tree: sourceOrder(tree, decorators) };
+}
+
+function homeOf(note: Note, decorators: readonly TreeDecorator[]) {
+  for (const decorator of decorators) {
+    const home = decorator.home?.(note);
+    if (home) return home;
+  }
+  return undefined;
 }
 
 /**
- * OneNote pages are listed oldest first, like in OneNote itself. Only levels
- * holding nothing but OneNote pages are reordered; ties keep their order.
+ * Levels holding nothing but one source's notes are listed in that source's
+ * order (a sync's pages oldest first); ties keep their order.
  */
-function oneNoteOldestFirst(tree: TagTree<Note>): TagTree<Note> {
-  const order = (items: Note[]) =>
-    items.length > 1 && items.every((item) => item.oneNote)
-      ? [...items].sort((a, b) =>
-          noteCreationDate(a).localeCompare(noteCreationDate(b)),
-        )
-      : items;
+function sourceOrder(tree: TagTree<Note>, decorators: readonly TreeDecorator[]): TagTree<Note> {
+  const ordering = decorators.flatMap((decorator) => (decorator.order ? [decorator.order] : []));
+  if (!ordering.length) return tree;
+  const order = (items: Note[]) => {
+    if (items.length < 2) return items;
+    const by = ordering.find((entry) => items.every(entry.owns));
+    return by ? [...items].sort(by.compare) : items;
+  };
   const node = (n: TagTreeNode<Note>): TagTreeNode<Note> => ({
     ...n,
     children: n.children.map(node),
@@ -188,54 +192,27 @@ function mapTree<A, B>(tree: TagTree<A>, map: (item: A) => B): TagTree<B> {
   return { children: tree.children.map(node), items: tree.items.map(map) };
 }
 
-/** How a tag tree branch looks and what can be dropped on it. */
-export type BranchLook = {
-  label: string;
-  icon: IconNode;
-  /** Dropping a note here uploads it to this OneNote section. */
-  section?: OneNoteSectionTarget;
-  /** The OneNote notebook, group or section this branch stands for. */
-  oneNote?: OneNoteOpenTarget;
-};
-
-const oneNoteIcons = {
-  notebook: BookOpen,
-  group: Folder,
-  section: Bookmark,
-} satisfies Record<string, IconNode>;
-
 /**
- * How branches of a query tree look beyond their tag: a branch whose tag is a
- * level of a synced source (a OneNote notebook, section group or section)
- * takes that level's name and icon, and a section accepts uploads. Any query
- * shown as a tree gets this; the tree itself is plain tags.
+ * How branches of a query tree look beyond their tag: a branch whose tag
+ * stands for a location of a synced source takes the look its decorator
+ * gives (name, icon, drop and menu actions). Any query shown as a tree gets
+ * this; the tree itself is plain tags.
  */
-export function branchLooks(tree: TagTree<Note>) {
+export function branchLooks(
+  tree: TagTree<Note>,
+  decorators: readonly TreeDecorator[] = treeDecorators(),
+) {
   const looks = new Map<string, Partial<BranchLook>>();
+  const decorating = decorators.filter((decorator) => decorator.branch);
+  if (!decorating.length) return looks;
   walkTagTree(tree.children, (node) => {
-    for (const item of node.all) {
-      if (!item.oneNote) continue;
-      const level = oneNoteLevels(item.oneNote).get(node.tag);
-      if (!level) continue;
-      const link = item.oneNote;
-      looks.set(node.key, {
-        label: level.name,
-        icon: oneNoteIcons[level.kind],
-        oneNote: levelTarget(link, node.tag),
-        section:
-          level.kind === "section"
-            ? {
-                siteUrl: link.siteUrl,
-                notebookId: link.notebookId,
-                notebookName: link.notebookName,
-                sectionPath: link.sectionPath,
-                sectionName: link.sectionName,
-                groupPath: link.groupPath,
-              }
-            : undefined,
-      });
-      return;
-    }
+    for (const item of node.all)
+      for (const decorator of decorating) {
+        const look = decorator.branch!(node.tag, item);
+        if (!look) continue;
+        looks.set(node.key, look);
+        return;
+      }
   });
   return looks;
 }
@@ -251,12 +228,51 @@ export function queryView(
   folders: FolderOverrides = noOverrides,
   tree = false,
   parents: TagParents = noParents,
+  decorators: readonly TreeDecorator[] = treeDecorators(),
 ): QueryView {
-  const shown = queryTree(indexed, expression, folders, parents);
-  return { ...shown, looks: tree ? branchLooks(shown.tree) : new Map() };
+  const shown = queryTree(indexed, expression, folders, parents, decorators);
+  return { ...shown, looks: tree ? branchLooks(shown.tree, decorators) : new Map() };
+}
+
+/**
+ * A saved query grouped by one property: a branch per value, in the
+ * property's order, then one for notes without a value. New notes get their
+ * branch's value: a tag for the Tags property, a property value otherwise.
+ */
+export function groupedView(
+  indexed: readonly IndexedNote[],
+  expression: string,
+  def: PropertyDefinition,
+): QueryView {
+  const { match } = parseTagQuery(expression);
+  if (!match) return { results: [], tree: emptyTree, looks: new Map() };
+  const results = indexed.filter(({ tags, item }) => match(tags, item));
+  const looks = new Map<string, Partial<BranchLook>>();
+  const children = groupByProperty(
+    results.map(({ item }) => item),
+    def,
+  ).map((group): TagTreeNode<Note> => {
+    const key = `${def.id}=${group.key}`;
+    const tag = def.id === "tags" && group.key !== emptyGroupKey ? normalizeTag(group.key) : "";
+    looks.set(key, {
+      label: group.label,
+      ...(!tag && group.initial !== undefined && { initial: { [def.id]: group.initial } }),
+      ...(def.icon && group.key !== emptyGroupKey && { icon: tagIcons[def.icon] }),
+    });
+    return {
+      key,
+      tag,
+      path: tag ? [tag] : [],
+      children: [],
+      items: group.items,
+      all: group.items,
+    };
+  });
+  return { results, tree: { children, items: [] }, looks };
 }
 
 import { readPreference, writePreference } from "@itonox/core/preferences";
+import { defaultQueries } from "@itonox/core/spaces";
 
 export const treeOpenStorageKey = "queryTreeOpen";
 
@@ -268,7 +284,10 @@ export function loadTreeOpen(): Set<string> {
     treeOpenStorageKey,
     "itonox-query-tree-open",
   );
-  const fallback = new Set([queryOpenKey("onenote")]);
+  // Default folders shown as trees (synced sources) start open.
+  const fallback = new Set(
+    defaultQueries().flatMap((query) => (query.tree ? [queryOpenKey(query.expression)] : [])),
+  );
   if (parsed === undefined) return fallback;
   return Array.isArray(parsed)
     ? new Set(
@@ -284,5 +303,5 @@ export function saveTreeOpen(open: ReadonlySet<string>) {
 
 /** Whether a note's tags include `tag`, ignoring case. */
 export function hasTag(note: Note | undefined, tag: string) {
-  return !!note?.tags?.some((item) => item.toLowerCase() === tag.toLowerCase());
+  return !!note && readTags(note).some((item) => item.toLowerCase() === tag.toLowerCase());
 }

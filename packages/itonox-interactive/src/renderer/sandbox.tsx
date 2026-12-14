@@ -1,4 +1,5 @@
 /** @jsxImportSource @solidjs/web */
+import { publishDefinitions } from "@itonox/tags/properties/model";
 import { Dynamic, render } from "@solidjs/web";
 import {
   createEffect,
@@ -332,6 +333,7 @@ function SandboxApp() {
       return;
     }
     if (message.type === "snapshot") {
+      publishDefinitions(message.snapshot.definitions);
       setNotes(message.snapshot.notes);
       setTags(message.snapshot.tags);
       setAppearance(message.snapshot.appearance);
@@ -341,6 +343,7 @@ function SandboxApp() {
       const seq = ++renderSeq;
       currentNoteId = message.noteId;
       if (message.rail && !rail) rail = startSandboxRail(post);
+      publishDefinitions(message.snapshot.definitions);
       setNotes(message.snapshot.notes);
       setTags(message.snapshot.tags);
       setAppearance(message.snapshot.appearance);

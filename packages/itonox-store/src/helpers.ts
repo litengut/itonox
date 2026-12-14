@@ -1,5 +1,6 @@
 import type { AgentEvent } from "@itonox/agent/types";
 import type { Note } from "@itonox/notes";
+import { readTags } from "@itonox/tags/properties/model";
 import {
   defaultTagColor,
   loadTagColor,
@@ -133,4 +134,4 @@ export function download(name: string, content: string, type: string) {
 }
 
 export const hasTag = (note: Note, tag: string) =>
-  !!note.tags?.some((value) => value.toLowerCase() === tag.toLowerCase());
+  !!readTags(note).some((value) => value.toLowerCase() === tag.toLowerCase());

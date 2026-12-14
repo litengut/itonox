@@ -1,4 +1,6 @@
 /** @jsxImportSource @solidjs/web */
+import { Icon } from "@itonox/ui/Icon";
+import { SlidersHorizontal } from "lucide";
 import { viewportCoordsToSceneCoords } from "@excalidraw/common";
 import { CaptureUpdateAction } from "@excalidraw/element";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
@@ -10,6 +12,7 @@ import { createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
+import { fileImporterFor, fileImporters } from "@itonox/core/extensions";
 import {
   insertInteractiveEmbed,
   mountInteractiveEmbed,
@@ -20,6 +23,9 @@ import { cn } from "@itonox/ui/cn";
 import { Popover, PopoverContent, PopoverTrigger } from "@itonox/ui/Popover";
 import { fadeLayer } from "@itonox/ui/styles";
 import { NoteTags } from "@itonox/tags/ui/NoteTags";
+import { isEditable, isEmptyValue } from "@itonox/tags/properties/edit";
+import { readProperty, readTags } from "@itonox/tags/properties/model";
+import { NoteProperties } from "@itonox/tags/properties/NoteProperties";
 import { CanvasIsland } from "./CanvasIsland.react";
 
 /** Minimum number of recently viewed canvases to keep warm in memory. */
@@ -40,11 +46,10 @@ function CanvasSlot(props: { id: string; active: boolean }) {
   let lastWidth = 0;
   let lastHeight = 0;
   let switching = false;
-  const viewMode = createMemo(() =>
-    app.notesById().get(props.id)?.tags?.some(
-      (tag) => tag.toLowerCase() === "view-mode",
-    ) ?? false,
-  );
+  const viewMode = createMemo(() => {
+    const note = app.notesById().get(props.id);
+    return !!note && readTags(note).some((tag) => tag.toLowerCase() === "view-mode");
+  });
 
   function renderIsland(note: Note) {
     return h(CanvasIsland, {
@@ -150,10 +155,9 @@ function CanvasSlot(props: { id: string; active: boolean }) {
   );
 
   // Excalidraw's own drop handler only understands images and scenes, so a
-  // dropped PDF would fail with "Couldn't load invalid file". Intercept it in
-  // the capture phase and hand it to the PDF importer instead.
-  const isPdf = (file: File) =>
-    file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+  // dropped file of another type (a PDF) would fail with "Couldn't load
+  // invalid file". Intercept it in the capture phase and hand it to the
+  // extension that imports it instead.
   const onDragOver = (event: DragEvent) => {
     if (!props.active || !event.dataTransfer?.types.includes(tabMime)) return;
     event.preventDefault();
@@ -180,15 +184,18 @@ function CanvasSlot(props: { id: string; active: boolean }) {
         return;
       }
     }
-    const pdf = Array.from(event.dataTransfer?.files ?? []).find(isPdf);
-    if (!pdf) return;
+    const importers = fileImporters();
+    const file = Array.from(event.dataTransfer?.files ?? []).find(
+      (item) => !!fileImporterFor(item, importers),
+    );
+    if (!file) return;
     event.preventDefault();
     event.stopPropagation();
     // Place the first page's top-left corner where the file was dropped.
     const at = api
       ? viewportCoordsToSceneCoords(event, api.getAppState())
       : undefined;
-    void app.importFile(pdf, at);
+    void app.importFile(file, at);
   };
 
   onSettled(() => {
@@ -225,17 +232,24 @@ const maxInlineCanvasTags = 3;
 /**
  * Floating bottom-center tag island for Excalidraw notes, aligned with
  * Excalidraw's own bottom controls. Stays a single compact row (up to 3 tags)
- * and opens a popover upward when a note carries more.
+ * and opens a popover upward when a note carries more. A properties button
+ * opens the note's property editor in a popover.
  */
 function CanvasTags(props: { note: Note }) {
-  const allTags = () => props.note.tags ?? [];
+  const app = useApp();
+  const allTags = createMemo(() => readTags(props.note));
+  const propertyCount = () =>
+    app
+      .propertyDefinitions()
+      .filter((def) => isEditable(def) && !isEmptyValue(readProperty(props.note, def)))
+      .length;
   const inlineTags = () => allTags().slice(0, maxInlineCanvasTags);
   const overflowCount = () => Math.max(0, allTags().length - maxInlineCanvasTags);
 
   return (
     <div
       class="canvas-tags-bar"
-      data-empty={allTags().length === 0 ? "" : undefined}
+      data-empty={allTags().length === 0 && !propertyCount() ? "" : undefined}
       onKeyDown={(event) => event.stopPropagation()}
       onWheel={(event) => event.stopPropagation()}
     >
@@ -267,6 +281,31 @@ function CanvasTags(props: { note: Note }) {
           </Popover>
         </Show>
       </NoteTags>
+      <Popover>
+        <PopoverTrigger
+          render={(part) => (
+            <button
+              {...part}
+              type="button"
+              class="note-badge canvas-properties-trigger"
+              aria-label={`Properties${propertyCount() ? `, ${propertyCount()} set` : ""}`}
+              title="Properties"
+            >
+              <Icon icon={SlidersHorizontal} size={11} />
+              <Show when={propertyCount()}>{propertyCount()}</Show>
+            </button>
+          )}
+        />
+        <PopoverContent
+          side="top"
+          sideOffset={8}
+          class="canvas-properties-popover"
+          onKeyDown={(event: KeyboardEvent) => event.stopPropagation()}
+          onWheel={(event: WheelEvent) => event.stopPropagation()}
+        >
+          <NoteProperties note={props.note} expanded />
+        </PopoverContent>
+      </Popover>
     </div>
   );
 }

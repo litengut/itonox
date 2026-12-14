@@ -1,27 +1,22 @@
-import type { PdfImportRequest } from "@itonox/pdf/types";
-export type { PdfImportRequest };
 import type { SettingsSection } from "@itonox/core/settingsSections";
-import type { AppBridge as ItonoxBridge } from "@itonox/core/register";
-import type { PDFExportSettings } from "@itonox/pdf/export";
-import type { OneNoteOpenTarget } from "@itonox/onenote-sync/links";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type {
   BinaryFiles,
   ExcalidrawImperativeAPI,
 } from "@excalidraw/excalidraw/types";
 import type { Accessor } from "solid-js";
+import type {
+  PropertyDefinition,
+  PropertyOption,
+  PropertyType,
+  PropertyValue,
+  PropertyValues,
+  ScalarType,
+} from "@itonox/tags/properties/types";
 import type { Conversation, Note } from "@itonox/notes";
 import type { Category, TagColor, TagIcon } from "@itonox/tags/sidebarModel";
-import type { DataTagSetting } from "@itonox/tags/dataTags";
 import type { TagGroup } from "@itonox/tags/tagGroups";
-import type { OneNoteSectionTarget } from "@itonox/onenote-sync/types";
 import type { IconNode } from "@itonox/ui/Icon";
-import type {
-  GitRemote,
-  GitSettings,
-  GitStatus,
-  GitTestResult,
-} from "@itonox/library/types";
 import type { Space, SpaceCustomTheme, SpacesState } from "@itonox/core/spaces";
 
 import type { Appearance } from "@itonox/core/register";
@@ -105,8 +100,6 @@ export type SidebarCollapsedStyle = "rail" | "hidden";
  */
 export type TabLayout = "vertical" | "horizontal";
 
-export type OneNoteAutoSync = boolean | "force" | "pull";
-
 /** Whether the sidebar's leftmost Library drawer is open, and in which layout. */
 export type LibraryMode = "closed" | "compact" | "wide" | "settings";
 
@@ -155,12 +148,10 @@ export type AppStore = {
   /** Add a tag (and upload to OneNote for `onenote/…` tags). */
   tagNote: (id: string, tag: string) => void;
   exportNote: (svg?: boolean) => Promise<void>;
-  /** Opens the file picker for PDF, Markdown, or Excalidraw imports. */
+  /** Opens the file picker for Markdown and Excalidraw imports, and the extensions' file importers. */
   openImport: () => void;
   /** `at` is the scene point a dropped file lands on. */
   importFile: (file?: File, at?: { x: number; y: number }) => Promise<void>;
-  pdfImport: Accessor<PdfImportRequest | null>;
-  closePdfImport: () => void;
   /** "Saved locally", "Saving…", "Save failed". */
   saveStatus: Accessor<string>;
   /** When each note was last opened, by id. */
@@ -269,11 +260,22 @@ export type AppStore = {
 
   // --------------------------------------------------------------- tags
   /** Tags shown in the sidebar and suggestions, with their colors and icons. */
+  propertyDefinitions: Accessor<PropertyDefinition[]>;
+  createProperty: (
+    name: string,
+    type: PropertyType,
+    itemType?: ScalarType,
+  ) => PropertyDefinition | null;
+  saveProperty: (def: PropertyDefinition) => boolean;
+  deleteProperty: (id: string) => void;
+  setProperty: (
+    noteId: string,
+    id: string,
+    value: PropertyValue | undefined,
+  ) => boolean;
+  addPropertyOption: (id: string, name: string) => PropertyOption | null;
   categories: Accessor<Category[]>;
   categoriesByName: Accessor<Map<string, Category>>;
-  /** Display and folder settings of `name:value` tags, one per name. */
-  dataTagSettings: Accessor<DataTagSetting[]>;
-  dataTagSettingsByKey: Accessor<Map<string, DataTagSetting>>;
   /** User-made tag groups, in order (the OneNote group is built in). */
   tagGroups: Accessor<TagGroup[]>;
   /** Asks for a name; `members` (tag entry ids) move into the new group. */
@@ -284,11 +286,6 @@ export type AppStore = {
   /** Moves a tag entry (see `tagEntryId`) into a group, or out with null. */
   setTagGroup: (entryId: string, groupId: string | null) => void;
   moveTagGroup: (id: string, offset: number) => void;
-  /** Merges into a name's settings; unset fields fall back to the defaults. */
-  setDataTagSetting: (
-    key: string,
-    change: Partial<Omit<DataTagSetting, "key">>,
-  ) => void;
   addCategory: () => void;
   removeCategory: (tag: string) => void;
   setTagAppearance: (tag: string, appearance: TagAppearance) => void;
@@ -345,6 +342,9 @@ export type AppStore = {
   // ------------------------------------------------------------- Claude
   showClaude: Accessor<boolean>;
   setShowClaude: (show: boolean) => void;
+  /** Claude takes over the content area, like a dedicated chat app. */
+  claudeFullscreen: Accessor<boolean>;
+  setClaudeFullscreen: (full: boolean) => void;
   /**
    * The conversation the Claude panel shows: the open note's, or the library
    * chat (`libraryChatId`) when no note is open. It stays on a running chat,
@@ -394,58 +394,26 @@ export type AppStore = {
   ask: (form: Form) => void;
   closeForm: () => void;
 
-  // ---------------------------------------------------------------- Git
+  // ------------------------------------------------------- library files
+  /** True while an operation (a sync) rewrites the library; editing is paused. */
   syncing: Accessor<boolean>;
-  syncNotes: () => Promise<void>;
-  gitForm: Accessor<GitSettings | null>;
-  /** Last known sync state; null until first loaded. */
-  gitStatus: Accessor<GitStatus | null>;
-  refreshGitStatus: () => Promise<void>;
-  testGit: (settings: GitRemote) => Promise<GitTestResult>;
-  showGitSettings: () => Promise<void>;
   /** Lets the user pick a new notes folder; resolves to the folder in use. */
   changeLibraryFolder: () => Promise<string | null>;
-  closeGitSettings: () => void;
-  saveGitSettings: (settings: GitSettings) => Promise<void>;
 
   // ------------------------------------------------------------ OneNote
   /** Bumped after every OneNote sync so status readers refresh. */
-  oneNoteSyncVersion: Accessor<number>;
-  bumpOneNoteSync: () => void;
   settingsOpen: Accessor<boolean>;
   settingsSection: Accessor<SettingsSection>;
   setSettingsSection: (section: SettingsSection) => void;
-  /** True when Settings was opened to start a OneNote sync right away. */
-  /**
-   * Sync OneNote when Settings opens: "force" re-downloads every section,
-   * "pull" only downloads and uploads nothing.
-   */
-  settingsAutoSync: Accessor<OneNoteAutoSync>;
-  openSettings: (autoSync?: OneNoteAutoSync, section?: SettingsSection) => void;
+  /** Open Settings at `section`, or at the section last shown. */
+  openSettings: (section?: SettingsSection) => void;
   closeSettings: () => void;
-  uploadToOneNote: (
-    noteId: string,
-    section: OneNoteSectionTarget,
-  ) => Promise<void>;
-  createInOneNote: (section: OneNoteSectionTarget) => void;
   /** Asks for a title, then creates a canvas carrying `tags`. */
-  createTagged: (tags: readonly string[], place: string) => void;
-  /** Open a notebook, group, section or page in OneNote (app, else web). */
-  openInOneNote: (target: OneNoteOpenTarget) => Promise<void>;
-  oneNoteExportOpen: Accessor<boolean>;
-  setOneNoteExportOpen: (open: boolean) => void;
-  pdfExportOpen: Accessor<boolean>;
-  setPdfExportOpen: (open: boolean) => void;
-  exportCanvasToPdf: (
-    options: PDFExportSettings & {
-      theme: "light" | "dark";
-      selectedOnly: boolean;
-    },
-  ) => ReturnType<ItonoxBridge["exportPdf"]>;
-  /** Publishes the open canvas as an image to a SharePoint section copy. */
-  exportDrawingToOneNote: (
-    sectionPath: string,
-  ) => ReturnType<ItonoxBridge["publishDrawing"]>;
+  createTagged: (
+    tags: readonly string[],
+    place: string,
+    initial?: PropertyValues,
+  ) => void;
   /** Note whose OneNote delete dialog is open. */
   deleteOneNoteTarget: Accessor<Note | null>;
   closeDeleteOneNote: () => void;

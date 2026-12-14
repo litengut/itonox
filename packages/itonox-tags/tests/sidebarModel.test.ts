@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import type { Note } from "@itonox/notes";
+import { newNote } from "@itonox/notes";
 import {
   defaultTagColor,
   loadTagColor,
@@ -7,10 +7,10 @@ import {
   tagColorName,
   tagForeground,
   tagPalette,
-} from "../src/sidebarModel";
+} from "@itonox/tags/sidebarModel";
 
 const note = (tags: string[]) =>
-  ({ id: "n1", title: "Note", tags, createdAt: 0, updatedAt: 0 }) as Note;
+  ({ ...newNote("markdown", "Note"), properties: { tags } });
 
 test("offers every shade of every Tailwind color", () => {
   expect(tagPalette).toHaveLength(26 * 11);

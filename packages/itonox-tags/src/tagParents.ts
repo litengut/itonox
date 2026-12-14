@@ -1,14 +1,16 @@
 /**
  * Tag parents: an explicit hierarchy on top of flat tags. A tag may name one
  * or more parent tags; a note with the tag sits under whichever parent it also
- * carries (so `willkommen` can live in every notebook). Parents come from tag
- * settings and from OneNote sync, which knows each page's notebook, section
- * groups and section.
+ * carries (so `welcome` can live in every notebook). Parents come from tag
+ * settings and from extensions (`registerTagParents`), such as a sync that
+ * knows where each synced page lives.
  *
  * Tree queries place notes by these parents first and fall back to inferring
  * a tree from tag overlap (tagTree.ts) only for notes with no such tags.
  */
 
+import { createRegistry } from "@itonox/core/extensions";
+import type { Note } from "@itonox/notes";
 import type { TagTree, TagTreeNode } from "./tagTree";
 
 /** Normalized tag -> its parent tags, most likely first. */
@@ -21,6 +23,17 @@ function add(map: Map<string, string[]>, tag: string, parent: string) {
   if (!list) map.set(tag, [parent]);
   else if (!list.includes(parent)) list.push(parent);
 }
+
+/** Tag parents an extension derives from the notes (after the ones set in tag settings). */
+export type TagParentSource = {
+  id: string;
+  /** Shown as "From <label>: …" in the tag editor. */
+  label: string;
+  parents: (notes: readonly Note[]) => ReadonlyMap<string, readonly string[]>;
+};
+const tagParentRegistry = createRegistry<TagParentSource>();
+export const tagParentSources = tagParentRegistry.items;
+export const registerTagParents = tagParentRegistry.register;
 
 /** Parent links from root-first tag chains: each tag's parent is the one before it. */
 export function parentsFromChains(

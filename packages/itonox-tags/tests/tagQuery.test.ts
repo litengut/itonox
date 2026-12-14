@@ -1,31 +1,21 @@
 import { describe, expect, it } from "vitest";
-import {
-  isCreatedTag,
-  normalizeTag,
-  tagsMatching,
-  parseTagQuery,
-} from "../src/tagQuery";
+import { valuesMatching } from "@itonox/tags/tagQuery";
 
-describe("created tags", () => {
-  it("recognizes created: tags", () => {
-    expect(normalizeTag("Created:2026-12-09")).toBe("created:2026-12-09");
-    expect(isCreatedTag("created:2026-12-09")).toBe(true);
-    expect(isCreatedTag("modified:today")).toBe(false);
-  });
-});
-
-describe("tagsMatching", () => {
+describe("valuesMatching", () => {
+  const tags = (expression: string, base: string[]) =>
+    valuesMatching(expression, { tags: base }).tags;
   it("adds the fewest query terms a new note needs", () => {
-    expect(tagsMatching("onenote", ["mathe", "integrale"])).toEqual([
+    expect(tags("onenote", ["mathe", "integrale"])).toEqual([
       "mathe",
       "integrale",
       "onenote",
     ]);
-    expect(tagsMatching("a | b", ["x"])).toEqual(["x", "a"]);
-    expect(tagsMatching("a & !b", ["x"])).toEqual(["x", "a"]);
-    expect(tagsMatching("a", ["a"])).toEqual(["a"]);
+    expect(tags("a | b", ["x"])).toEqual(["x", "a"]);
+    expect(tags("a & !b", ["x"])).toEqual(["x", "a"]);
+    expect(tags("a", ["a"])).toEqual(["a"]);
+    expect(tags("tags:work", [])).toEqual(["work"]);
   });
   it("keeps the branch tags when nothing can match", () => {
-    expect(tagsMatching("!x", ["x"])).toEqual(["x"]);
+    expect(tags("!x", ["x"])).toEqual(["x"]);
   });
 });

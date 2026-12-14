@@ -21,7 +21,7 @@ test("ranks literal matches first and finds all notes matching every term across
   const notes = [
     note("partial", { title: "Budgetary", markdown: "Café", updated: 2 }),
     note("exact", { title: "Budget", markdown: "Café" }),
-    note("typo", { title: "Budjet", tags: ["travel/café"], updated: 3 }),
+    note("typo", { title: "Budjet", properties: { tags: ["travel/café"] }, updated: 3 }),
     note("missing", { title: "Budget" }),
   ];
   expect(searchNotes(notes, "cafe budget").map(({ note }) => note.id)).toEqual([
@@ -43,7 +43,7 @@ test("jumps to the strongest matching PDF page and skips deleted elements", () =
       type: "image",
       isDeleted,
       customData: { pdfName: "Annual report.pdf", pdfText },
-    } as ExcalidrawElement;
+    } as unknown as ExcalidrawElement;
   }
   const cover = page("cover", "Revenue");
   const appendix = page("appendix", "Revenue reconciliation");
@@ -61,7 +61,7 @@ test("jumps to the strongest matching PDF page and skips deleted elements", () =
 test("keeps explicit filters exact and only searches current AI metadata", () => {
   const original = note("planning", {
     markdown: "Workshop",
-    tags: ["work/launch"],
+    properties: { tags: ["work/launch"] },
   });
   const indexed = {
     ...original,
@@ -84,7 +84,19 @@ test("keeps explicit filters exact and only searches current AI metadata", () =>
   ).toHaveLength(0);
 });
 
-import { needsIndex, newNote } from "@itonox/notes";
+import { mergeAITags, needsIndex, newNote } from "@itonox/notes";
+
+test("AI tags merge without re-adding removed suggestions", () => {
+  const note = {
+    ...newNote("markdown", "Plan"),
+    markdown: "roadmap",
+    properties: { tags: ["work"] },
+    ai: { fingerprint: "x", terms: "", tags: ["planning"] },
+  };
+  expect(
+    mergeAITags(note, ["Planning", "Roadmap", "work"]),
+  ).toEqual(["work", "roadmap"]);
+});
 
 test("AI descriptions are searchable and stale notes need indexing", () => {
   const base = newNote("canvas", "Sketch");

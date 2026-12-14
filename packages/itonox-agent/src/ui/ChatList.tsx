@@ -37,7 +37,11 @@ function titleOf(conversation: Conversation) {
  * Every Claude chat, most recent first, with the notes each one touched.
  * Chats that touched the open note come first.
  */
-export function ChatList(props: { onOpen: () => void }) {
+export function ChatList(props: {
+  onOpen: () => void;
+  /** Focus the search field on mount (the popover list, not the rail). */
+  autoFocus?: boolean;
+}) {
   const app = useApp();
   const [query, setQuery] = createSignal("");
   const now = Date.now();
@@ -171,7 +175,10 @@ export function ChatList(props: { onOpen: () => void }) {
       <label class="model-picker-search chat-list-search">
         <Icon icon={Search} size={14} />
         <input
-          ref={(el) => queueMicrotask(() => el.focus({ preventScroll: true }))}
+          ref={(el) => {
+            if (props.autoFocus !== false)
+              queueMicrotask(() => el.focus({ preventScroll: true }));
+          }}
           value={query()}
           placeholder="Search chats…"
           aria-label="Search chats"
@@ -191,7 +198,9 @@ export function ChatList(props: { onOpen: () => void }) {
 
       <Show when={onThisNote().length}>
         <section class="chat-list-section">
-          <h3 title={openNote()?.title}>On “{openNote()?.title || "Untitled"}”</h3>
+          <h3 title={openNote()?.title}>
+            On “{openNote()?.title || "Untitled"}”
+          </h3>
           <ul>
             <For each={onThisNote()}>{(entry) => <Row entry={entry} />}</For>
           </ul>

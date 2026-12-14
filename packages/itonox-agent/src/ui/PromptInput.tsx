@@ -2,7 +2,7 @@
 import { createSignal, For, Show } from "solid-js";
 import { Textarea } from "@ui-sdk/solid/textarea";
 import { FileInput, FileInputTrigger } from "@ui-sdk/solid/file-input";
-import { ArrowUp, FileText, Plus, Square, X } from "lucide";
+import { ArrowUp, FileText, Paperclip, Square, X } from "lucide";
 import { Icon } from "@itonox/ui/Icon";
 import { Button, buttonClass } from "@itonox/ui/Button";
 import {
@@ -120,7 +120,7 @@ export function PromptInput(props: {
   return (
     <form
       class="composer"
-      aria-label="Claude prompt"
+      aria-label={`${providerLabel()} prompt`}
       onSubmit={(event) => {
         event.preventDefault();
         if (!canSend()) return;
@@ -210,7 +210,7 @@ export function PromptInput(props: {
           class="claude-textarea"
           ref={(element: HTMLTextAreaElement) => props.inputRef?.(element)}
           aria-label={`Prompt ${providerLabel()}`}
-          placeholder={`Reply to ${providerLabel()}…`}
+          placeholder="Ask about your notes or describe a change…"
           rows={1}
           autoResize
           submitShortcut="enter"
@@ -251,7 +251,7 @@ export function PromptInput(props: {
               title="Attach files, images, or PDFs"
               aria-label="Attach files"
             >
-              <Icon icon={Plus} size={16} />
+              <Icon icon={Paperclip} size={15} />
             </FileInputTrigger>
           </FileInput>
           <span class="claude-composer-spacer" />

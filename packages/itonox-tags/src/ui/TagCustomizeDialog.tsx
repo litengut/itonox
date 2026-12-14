@@ -3,6 +3,7 @@ import { createMemo, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
 import { TagEditor } from "./TagEditor";
 import { Button } from "@itonox/ui/Button";
+import { readTags } from "@itonox/tags/properties/model";
 import {
   Dialog,
   DialogContent,
@@ -12,7 +13,7 @@ import {
   DialogTitle,
 } from "@itonox/ui/Dialog";
 
-/** Color and icon of one tag. */
+/** Appearance, Show as and parents of one tag. */
 export function TagCustomizeDialog() {
   const app = useApp();
   const editing = createMemo(() => {
@@ -23,7 +24,7 @@ export function TagCustomizeDialog() {
     const tag = editing()?.tag.toLowerCase();
     return (
       !!tag &&
-      app.notes().some((note) => note.tags?.some((item) => item.toLowerCase() === tag))
+      app.notes().some((note) => readTags(note).some((item) => item.toLowerCase() === tag))
     );
   });
 
@@ -61,7 +62,7 @@ export function TagCustomizeDialog() {
                 variant="ghost"
                 onClick={() => {
                   app.setEditingTag(null);
-                  app.openSettings(false, "tags");
+                  app.openSettings("tags");
                 }}
               >
                 All tags…

@@ -1,6 +1,8 @@
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type { BinaryFiles } from "@excalidraw/excalidraw/types";
 import type { OneNoteLink } from "./oneNoteLink";
+import { propertyDefinitions, readTags } from "@itonox/tags/properties/model";
+import type { PropertyDefinition, PropertyValues } from "@itonox/tags/properties/types";
 
 /** One step of an agent turn (tool call, reasoning, plan…), saved with chat messages. */
 export type AgentStep = {
@@ -76,7 +78,8 @@ export type Note = {
   updated: number;
   creationDate?: string;
   markdown: string;
-  tags?: string[];
+  /** Plain tags live in `properties.tags`; read them with `readTags`. */
+  properties?: PropertyValues;
   elements: readonly ExcalidrawElement[];
   files: BinaryFiles;
   conversation?: Conversation;
@@ -221,6 +224,7 @@ export function indexInput(note: Note) {
   const body = noteSource(note);
   return {
     id: note.id,
+    kind: note.kind,
     fingerprint: noteFingerprint(note.title, body),
     title: note.title,
     body: body.slice(0, 18000),
@@ -262,16 +266,16 @@ export function needsIndex(note: Note) {
   );
 }
 
-/** Merge AI-suggested tags, skipping ones the user already removed. */
+/**
+ * Merge AI-suggested tags, skipping ones the user already removed. Callers
+ * drop tags extensions manage (sync tags) first.
+ */
 export function mergeAITags(note: Note, suggested: string[]) {
   const previous = new Set(note.ai?.tags ?? []);
-  const current = note.tags ?? [];
+  const current = readTags(note);
   const have = new Set(current.map((tag) => tag.toLowerCase()));
   const added = parseTags(suggested.join(","))
-    .filter(
-      (tag) =>
-        tag !== "onenote" && !tag.startsWith("onenote/") && tag.length <= 40,
-    )
+    .filter((tag) => tag.length <= 40)
     .filter((tag) => !previous.has(tag) && !have.has(tag))
     .slice(0, 4);
   return added.length ? [...current, ...added] : current;

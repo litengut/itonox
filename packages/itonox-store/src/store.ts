@@ -1,50 +1,50 @@
-import { itonox } from "@itonox/core/bridge";
 import {
-  buildPdfDocumentHtml,
-  resolvePaperColor,
-  resolvePdfLayout,
-  type PDFExportSettings,
-} from "@itonox/pdf/export";
-import { applyDarkModeFilter } from "@excalidraw/common";
+  builtIns,
+  loadDefinitions,
+  propertyDefinitions,
+  publishDefinitions,
+  readTags,
+  withTags,
+} from "@itonox/tags/properties/model";
+import { propertyActions } from "@itonox/tags/properties/actions";
+import {
+  legacyAdapter,
+  plainCategories,
+  type LegacyNote,
+} from "@itonox/tags/properties/legacy";
+import type {
+  PropertyDefinition,
+  PropertyOption,
+  PropertyValues,
+} from "@itonox/tags/properties/types";
+import type { PropertyConfig, PropertyMigration } from "@itonox/library/types";
+import { itonox } from "@itonox/core/bridge";
 import { CaptureUpdateAction } from "@excalidraw/element";
 import {
-  parseDataTagSettings,
-  type DataTagSetting,
-} from "@itonox/tags/dataTags";
-import {
-  oneNoteGroupName,
-  oneNoteGroupTags,
+  managedTagGroups,
+  managedTags,
   parseTagGroups,
-  stripOneNoteSyncTags,
+  stripManagedTags,
   tagEntryId,
   type TagGroup,
 } from "@itonox/tags/tagGroups";
 import {
   convertToExcalidrawElements,
-  exportToBlob,
   exportToSvg,
   restoreElements,
   serializeAsJSON,
 } from "@excalidraw/excalidraw";
-import type { ExcalidrawElement, FileId } from "@excalidraw/element/types";
+import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type {
   BinaryFiles,
-  DataURL,
   ExcalidrawImperativeAPI,
 } from "@excalidraw/excalidraw/types";
 import { createEffect, createMemo, createSignal, onSettled } from "solid-js";
 import type { Accessor } from "solid-js";
 import type { ToolCall } from "@itonox/agent/tools";
-import type { GitRemote, GitSettings, GitStatus } from "@itonox/library/types";
 import { appBranch } from "@itonox/core/branch";
-import {
-  ensureOneNoteTag,
-  replaceOneNoteTags,
-} from "@itonox/onenote-sync/sync";
-import { oneNoteTags } from "@itonox/onenote-sync/tags";
-import type { OneNoteOpenTarget } from "@itonox/onenote-sync/links";
-import { uploadNoteToOneNoteSection } from "@itonox/onenote-sync/syncActions";
-import type { OneNoteSectionTarget } from "@itonox/onenote-sync/types";
+import { ensureOneNoteTag } from "@itonox/ext-onenote/sync";
+import { bumpOneNoteSync } from "@itonox/ext-onenote/ui/OneNoteUI";
 import {
   activityTab,
   activityTabId,
@@ -55,6 +55,7 @@ import {
   mergeAITags,
   needsIndex,
   newNote,
+  noteDateKey,
   noteFromTemplate,
   noteKindLabels,
   parseTags,
@@ -119,6 +120,17 @@ import {
 } from "@itonox/core/preferences";
 import { persistInSession, restoredFromSession } from "@itonox/core/session";
 import { installShortcuts } from "@itonox/core/shortcuts";
+import { getEffectiveKeys, keyComboToLabel } from "@itonox/core/keybindings";
+import {
+  fileImporterFor,
+  fileImporters,
+  installExtensions,
+  savedListeners,
+  tagAddedListeners,
+  type CanvasElementSkeletons,
+  type Extension,
+  type ExtensionApp,
+} from "@itonox/core/extensions";
 import {
   activeSpace as activeSpaceOf,
   closeInSpace,
@@ -148,13 +160,11 @@ import type {
   AppStore,
   Appearance,
   Form,
-  PdfImportRequest,
   IndexLogEntry,
   LibraryMode,
   LiveTurn,
   SavedChat,
   PromptSubmission,
-  OneNoteAutoSync,
   SidebarCollapsedStyle,
   SidebarMode,
   TabLayout,
@@ -170,7 +180,12 @@ const libraryChatKey = "claudeLibraryChat";
 const chatHistoryKey = "claudeChatHistory";
 const chatHistoryLimit = 50;
 
-export function createAppStore(): AppStore {
+export type AppStoreOptions = {
+  /** Built-in extensions; the enabled ones activate before the library loads. */
+  extensions?: readonly Extension[];
+};
+
+export function createAppStore(options: AppStoreOptions = {}): AppStore {
   const appTitle = appBranch ? `Nox (${appBranch})` : "Nox";
 
   // ------------------------------------------------------------- appearance
@@ -223,10 +238,11 @@ export function createAppStore(): AppStore {
   let closedTabs: string[] = [];
   let categoriesNow = loadCategories();
   let hiddenOverviewTagsNow = loadHiddenOverviewTags();
-  let dataTagsNow: DataTagSetting[] = [];
+  let definitionsNow = builtIns;
+  let propertySaveFailed = false;
   let tagGroupsNow: TagGroup[] = [];
-  let tagsLoaded = false;
-  let latestTagsSave: Promise<void> = Promise.resolve();
+  let propertiesLoaded = false;
+  let latestPropertySave: Promise<void> = Promise.resolve();
   let indexLogNow = loadIndexLog();
   let pendingCanvas: {
     noteId: string;
@@ -241,14 +257,23 @@ export function createAppStore(): AppStore {
   const [saveStatus, setSaveStatus] = createSignal("Saved locally");
   const [message, setMessage] = createSignal("");
   const [form, setForm] = createSignal<Form | null>(null);
-  const [pdfImport, setPdfImport] = createSignal<PdfImportRequest | null>(null);
   const [canvasApi, setCanvasApiSignal] =
     createSignal<ExcalidrawImperativeAPI | null>(null);
   const [markdownPreview, setMarkdownPreview] = createSignal(false);
   const [paletteOpen, setPaletteOpen] = createSignal(false);
   const [paletteQuery, setPaletteQuery] = createSignal("");
   const [filter, setFilter] = createSignal("");
-  const [showClaude, setShowClaude] = createSignal(false);
+  const [showClaude, setShowClaudeSignal] = createSignal(false);
+  const [claudeFullscreen, setClaudeFullscreenSignal] = createSignal(false);
+  // Hiding Claude also leaves its full-screen view; entering it opens Claude.
+  const setShowClaude = (show: boolean) => {
+    setShowClaudeSignal(show);
+    if (!show) setClaudeFullscreenSignal(false);
+  };
+  const setClaudeFullscreen = (full: boolean) => {
+    if (full) setShowClaudeSignal(true);
+    setClaudeFullscreenSignal(full);
+  };
   const [drafts, setDrafts] = createSignal<Record<string, string>>({});
   const [runningChat, setRunningChat] = createSignal<string | null>(null);
   const [libraryChat, setLibraryChatSignal] = createSignal<
@@ -264,18 +289,11 @@ export function createAppStore(): AppStore {
   const [autoTag, setAutoTagSignal] = createSignal(loadFlag(autoTagKey));
   const [indexLog, setIndexLogSignal] = createSignal(indexLogNow);
   const [syncing, setSyncing] = createSignal(false);
-  const [gitForm, setGitForm] = createSignal<GitSettings | null>(null);
-  const [gitStatus, setGitStatus] = createSignal<GitStatus | null>(null);
-  const [oneNoteSyncVersion, setOneNoteSyncVersion] = createSignal(0);
   const [settingsOpen, setSettingsOpen] = createSignal(false);
   const [settingsSection, setSettingsSection] = createSignal<SettingsSection>(
     defaultSettingsSection,
   );
-  const [settingsAutoSync, setSettingsAutoSync] =
-    createSignal<OneNoteAutoSync>(false);
   const [libraryMode, setLibraryMode] = createSignal<LibraryMode>("closed");
-  const [oneNoteExportOpen, setOneNoteExportOpen] = createSignal(false);
-  const [pdfExportOpen, setPdfExportOpen] = createSignal(false);
   const [deleteOneNoteTarget, setDeleteOneNoteTarget] =
     createSignal<Note | null>(null);
   const [copiedTag, setCopiedTag] = createSignal<Category | null>(null);
@@ -457,13 +475,12 @@ export function createAppStore(): AppStore {
     paletteOpen: [paletteOpen, setPaletteOpen],
     paletteQuery: [paletteQuery, setPaletteQuery],
     filter: [filter, setFilter],
-    showClaude: [showClaude, setShowClaude],
+    showClaude: [showClaude, setShowClaudeSignal],
+    claudeFullscreen: [claudeFullscreen, setClaudeFullscreenSignal],
     drafts: [drafts, setDrafts],
     settingsOpen: [settingsOpen, setSettingsOpen],
     settingsSection: [settingsSection, setSettingsSection],
     libraryMode: [libraryMode, setLibraryMode],
-    oneNoteExportOpen: [oneNoteExportOpen, setOneNoteExportOpen],
-    pdfExportOpen: [pdfExportOpen, setPdfExportOpen],
     editingTag: [editingTag, setEditingTag],
   } as const;
   const restoreSession = () => {
@@ -528,7 +545,6 @@ export function createAppStore(): AppStore {
     setHistoryTick((tick) => tick + 1);
     if (before !== after) {
       setSettingsOpen(false);
-      setSettingsAutoSync(false);
       onActiveChanged(after);
     }
   }
@@ -575,11 +591,15 @@ export function createAppStore(): AppStore {
     setNotesNow(next);
     const version = ++saveVersion;
     setSaveStatus("Saving…");
-    latestSave = itonox
-      .saveChanges({ upserts, removed: [...previous.keys()] })
+    latestSave = latestPropertySave
+      .then(() => {
+        if (propertySaveFailed)
+          throw new Error("Could not save property definitions.");
+        return itonox.saveChanges({ upserts, removed: [...previous.keys()] });
+      })
       .then(() => {
         if (version === saveVersion) setSaveStatus("Saved locally");
-        scheduleGitStatus();
+        for (const listener of savedListeners()) listener();
       })
       .catch((error) => {
         saveFailed = true;
@@ -615,7 +635,6 @@ export function createAppStore(): AppStore {
 
   function open(id: string | null, element?: string, keep = false) {
     setSettingsOpen(false);
-    setSettingsAutoSync(false);
     focusElement = element ?? null;
     mutateSpace((space) => {
       if (id && spacesNow.essentials.includes(id))
@@ -755,8 +774,8 @@ export function createAppStore(): AppStore {
       title: "Delete space",
       label: "",
       value: "",
-      detail: `Delete the space “${space.name}”? Its tabs and folders are removed; your notes are kept.`,
-      confirmLabel: "Delete",
+      detail: `Deleting “${space.name}” removes its tabs, pins and folders. Your notes stay in the library.`,
+      confirmLabel: "Delete space",
       destructive: true,
       confirm: () => {
         writeSpaces((current) => {
@@ -951,8 +970,6 @@ export function createAppStore(): AppStore {
     a.automatic === b.automatic &&
     a.folder === b.folder;
   const categories = createMemo<Category[]>((prev) => {
-    openedBucketSignal();
-    today();
     const next = sidebarTags(notes(), categoriesSignal());
     if (
       prev &&
@@ -966,86 +983,176 @@ export function createAppStore(): AppStore {
   const categoriesByName = createMemo(
     () => new Map(categories().map((item) => [normalizeTag(item.tag), item])),
   );
-  const persistTags = () => {
-    if (!tagsLoaded) return latestTagsSave;
-    const snapshot = {
+  function propertyConfig(): PropertyConfig {
+    return {
+      version: 2,
+      definitions: definitionsNow,
       categories: categoriesNow,
       hiddenOverviewTags: hiddenOverviewTagsNow,
-      dataTags: dataTagsNow,
       groups: tagGroupsNow,
     };
-    latestTagsSave = latestTagsSave
-      .then(() => itonox.saveTags(snapshot))
-      .catch((error) => {
-        console.error("Failed to save tags:", error);
-      });
-    return latestTagsSave;
-  };
-  function applyLoadedTags(raw: string) {
-    try {
-      const parsed: unknown = JSON.parse(raw);
-      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
-        return;
-      const value = parsed as {
-        categories?: unknown;
-        hiddenOverviewTags?: unknown;
-        dataTags?: unknown;
-        groups?: unknown;
-      };
-      if (value.categories !== undefined) {
-        categoriesNow = parseCategories(value.categories);
-        setCategoriesSignal(categoriesNow);
-      }
-      if (value.hiddenOverviewTags !== undefined) {
-        hiddenOverviewTagsNow = parseHiddenOverviewTags(
-          value.hiddenOverviewTags,
-        );
-        setHiddenOverviewTagsSignal(hiddenOverviewTagsNow);
-      }
-      if (value.dataTags !== undefined) {
-        dataTagsNow = parseDataTagSettings(value.dataTags);
-        setDataTagsSignal(dataTagsNow);
-      }
-      if (value.groups !== undefined) {
-        tagGroupsNow = parseTagGroups(value.groups);
-        setTagGroupsSignal(tagGroupsNow);
-      }
-    } catch {}
   }
-  const [dataTagSettings, setDataTagsSignal] = createSignal(dataTagsNow);
-  const dataTagSettingsByKey = createMemo(
-    () => new Map(dataTagSettings().map((item) => [item.key, item])),
-  );
-  function setDataTagSetting(
-    key: string,
-    change: Partial<Omit<DataTagSetting, "key">>,
-  ) {
-    const name = key.toLowerCase();
-    const current = dataTagsNow.find((item) => item.key === name) ?? {
-      key: name,
+  function persistPropertyConfig() {
+    if (!propertiesLoaded) return latestPropertySave;
+    const snapshot = propertyConfig();
+    latestPropertySave = latestPropertySave
+      .then(() => itonox.savePropertyConfig(snapshot))
+      .then(() => {
+        propertySaveFailed = false;
+        for (const listener of savedListeners()) listener();
+      })
+      .catch((error) => {
+        propertySaveFailed = true;
+        setMessage(`Could not save properties. ${readableError(error)}`);
+      });
+    return latestPropertySave;
+  }
+
+  async function loadProperties(items: LegacyNote[], raw: string | null) {
+    type SavedConfig = Partial<Omit<PropertyConfig, "version">> & {
+      version?: number;
+      dataTags?: unknown;
     };
-    const next: DataTagSetting = { ...current, ...change };
-    for (const field of ["display", "folder"] as const)
-      if (next[field] === undefined) delete next[field];
-    dataTagsNow = [
-      ...dataTagsNow.filter((item) => item.key !== name),
-      ...(next.display || next.folder !== undefined ? [next] : []),
-    ];
-    setDataTagsSignal(dataTagsNow);
-    void persistTags();
+    const config: SavedConfig = raw === null ? {} : JSON.parse(raw);
+    if (
+      !config ||
+      typeof config !== "object" ||
+      Array.isArray(config) ||
+      (config.version !== undefined &&
+        config.version !== 1 &&
+        config.version !== 2)
+    )
+      throw new Error("Unrecognized library properties format.");
+    categoriesNow =
+      config.categories !== undefined
+        ? parseCategories(config.categories)
+        : loadCategories();
+    hiddenOverviewTagsNow =
+      config.hiddenOverviewTags !== undefined
+        ? parseHiddenOverviewTags(config.hiddenOverviewTags)
+        : loadHiddenOverviewTags();
+    tagGroupsNow = parseTagGroups(config.groups);
+    definitionsNow = loadDefinitions(config.definitions);
+    let adapter: ReturnType<typeof legacyAdapter> | undefined;
+    const upgradeCatalog = config.version !== 2;
+    if (upgradeCatalog) {
+      adapter = legacyAdapter(definitionsNow, categoriesNow, config.dataTags);
+      if (!config.definitions) adapter.importSettings();
+    }
+    const migration: PropertyMigration["notes"] = [];
+    const next = items.map((note) => {
+      if (!upgradeCatalog && !note.tags) return note;
+      adapter ??= legacyAdapter(definitionsNow, categoriesNow);
+      const converted = adapter.importTags(note, upgradeCatalog);
+      if (converted === note) return note;
+      migration.push({
+        id: note.id,
+        kind: note.kind,
+        tags: note.tags,
+        previousProperties: note.properties,
+        properties: converted.properties,
+      });
+      return converted;
+    });
+    if (adapter) definitionsNow = adapter.definitions();
+    if (config.version !== 2) {
+      categoriesNow = plainCategories(categoriesNow, definitionsNow, next);
+      tagGroupsNow = tagGroupsNow.map((group) => ({
+        ...group,
+        members: group.members.filter((id) => !id.startsWith("data:")),
+      }));
+    }
+    if (migration.length || config.version !== 2 || !config.definitions)
+      await itonox.migrateProperties({
+        config: propertyConfig(),
+        notes: migration,
+      });
+    publishDefinitions(definitionsNow);
+    setCategoriesSignal(categoriesNow);
+    setHiddenOverviewTagsSignal(hiddenOverviewTagsNow);
+    setTagGroupsSignal(tagGroupsNow);
+    return next;
+  }
+
+  function saveDefinitions(next: PropertyDefinition[]) {
+    definitionsNow = next;
+    publishDefinitions(next);
+    void persistPropertyConfig();
+  }
+
+  const properties = propertyActions({
+    locked: () => !loaded || syncLock,
+    notes: () => notesNow,
+    definitions: () => definitionsNow,
+    save: saveDefinitions,
+    commit,
+    update,
+    error: setMessage,
+  });
+
+  // Tags is an ordinary multi-select whose options are the library's tags.
+  // An option's ID is the tag name itself, so stored values stay readable.
+  const tagOptions = createMemo<PropertyOption[]>(() =>
+    categories()
+      .filter((category) => !category.automatic)
+      .map((category) => ({
+        id: category.tag,
+        name: category.tag,
+        color: category.color,
+        icon: category.icon,
+      })),
+  );
+  let definitionsView:
+    | {
+        defs: PropertyDefinition[];
+        options: PropertyOption[];
+        value: PropertyDefinition[];
+      }
+    | undefined;
+  function definitionsWithTags() {
+    const defs = propertyDefinitions();
+    const options = tagOptions();
+    if (definitionsView?.defs !== defs || definitionsView.options !== options)
+      definitionsView = {
+        defs,
+        options,
+        value: defs.map((def) =>
+          def.id === "tags" ? { ...def, options } : def,
+        ),
+      };
+    return definitionsView.value;
+  }
+  function saveProperty(def: PropertyDefinition) {
+    if (def.id !== "tags") return properties.saveProperty(def);
+    // Tag looks live in the tag settings; only the definition's own fields save here.
+    const { options: _options, ...rest } = def;
+    return properties.saveProperty(rest);
+  }
+  function addPropertyOption(id: string, name: string): PropertyOption | null {
+    if (id !== "tags") return properties.addPropertyOption(id, name);
+    const [tag] = parseTags(name);
+    if (!tag) return null;
+    return (
+      tagOptions().find(
+        (option) => option.name.toLowerCase() === tag.toLowerCase(),
+      ) ?? {
+        id: tag,
+        name: tag,
+      }
+    );
   }
   const [tagGroups, setTagGroupsSignal] = createSignal(tagGroupsNow);
   function writeTagGroups(next: TagGroup[]) {
     tagGroupsNow = next;
     setTagGroupsSignal(next);
-    void persistTags();
+    void persistPropertyConfig();
   }
   function checkGroupName(name: string, except?: string) {
     const trimmed = name.trim();
     if (!trimmed) throw new Error("Enter a group name.");
     const lower = trimmed.toLowerCase();
     if (
-      lower === oneNoteGroupName.toLowerCase() ||
+      managedTagGroups().some((group) => group.name.toLowerCase() === lower) ||
       tagGroupsNow.some(
         (item) => item.id !== except && item.name.toLowerCase() === lower,
       )
@@ -1075,7 +1182,7 @@ export function createAppStore(): AppStore {
     const group = tagGroupsNow.find((item) => item.id === id);
     if (!group) return;
     ask({
-      title: "Rename group",
+      title: "Rename tag group",
       label: "Group name",
       value: group.name,
       confirmLabel: "Rename",
@@ -1114,7 +1221,7 @@ export function createAppStore(): AppStore {
   function writeCategories(next: Category[]) {
     categoriesNow = next;
     setCategoriesSignal(next);
-    void persistTags();
+    void persistPropertyConfig();
   }
   const showingOverview = () =>
     !settingsOpen() && !showingActivity() && !activeNote();
@@ -1131,7 +1238,7 @@ export function createAppStore(): AppStore {
   function setHiddenOverviewTags(tags: string[]) {
     hiddenOverviewTagsNow = tags;
     setHiddenOverviewTagsSignal(tags);
-    void persistTags();
+    void persistPropertyConfig();
   }
 
   function ask(value: Form) {
@@ -1143,7 +1250,7 @@ export function createAppStore(): AppStore {
     ask({
       title: "Add tag",
       label: "Tag name",
-      detail: "Use name:value for a tag with data, such as project:alpha.",
+      detail: "Use a slash to nest tags, as in projects/alpha.",
       value: "",
       confirm: (value) => {
         if (value.includes(",")) throw new Error("Enter one tag name.");
@@ -1161,10 +1268,13 @@ export function createAppStore(): AppStore {
       )
     )
       throw new Error("This tag is already in the sidebar.");
-    writeCategories([
-      ...categoriesNow,
-      { tag, icon: "Tag", color: defaultTagColor(tag), ...look },
-    ]);
+    const category: Category = {
+      tag,
+      icon: "Tag",
+      color: defaultTagColor(tag),
+      ...look,
+    };
+    writeCategories([...categoriesNow, category]);
   }
 
   const removeCategory = (tag: string) =>
@@ -1191,11 +1301,11 @@ export function createAppStore(): AppStore {
       label: "",
       value: "",
       detail: count
-        ? `Remove “${tag}” from ${count} ${
+        ? `Remove “${tag}” from the sidebar and ${count} ${
             count === 1 ? "note" : "notes"
-          } and the sidebar? The ${count === 1 ? "note is" : "notes are"} kept.`
+          }? Your notes stay in the library.`
         : `Remove “${tag}” from the sidebar?`,
-      confirmLabel: "Delete",
+      confirmLabel: "Delete tag",
       destructive: true,
       confirm: () => {
         if (count) {
@@ -1204,9 +1314,11 @@ export function createAppStore(): AppStore {
             notesNow.map((item) =>
               hasTag(item, tag)
                 ? {
-                    ...item,
-                    tags: item.tags!.filter(
-                      (value) => value.toLowerCase() !== key,
+                    ...withTags(
+                      item,
+                      readTags(item).filter(
+                        (value) => value.toLowerCase() !== key,
+                      ),
                     ),
                     updated,
                   }
@@ -1215,7 +1327,7 @@ export function createAppStore(): AppStore {
           );
         }
         writeCategories(
-          categoriesNow.filter((item) => item.tag.toLowerCase() !== key),
+          categoriesNow.filter((item) => normalizeTag(item.tag) !== key),
         );
         if (editingTag()?.toLowerCase() === key) setEditingTag(null);
         if (filter().toLowerCase() === `#${key}`) setFilter("");
@@ -1247,9 +1359,11 @@ export function createAppStore(): AppStore {
         notesNow.map((item) =>
           hasTag(item, tag)
             ? {
-                ...item,
-                tags: item.tags!.map((value) =>
-                  value.toLowerCase() === key ? next : value,
+                ...withTags(
+                  item,
+                  readTags(item).map((value) =>
+                    value.toLowerCase() === key ? next : value,
+                  ),
                 ),
                 updated,
               }
@@ -1287,7 +1401,7 @@ export function createAppStore(): AppStore {
       );
     const from = tagEntryId(tag);
     const to = tagEntryId(next);
-    if (from !== to && !from.startsWith("data:"))
+    if (from !== to)
       writeTagGroups(
         tagGroupsNow.map((item) =>
           item.members.includes(from)
@@ -1311,7 +1425,9 @@ export function createAppStore(): AppStore {
     if (!category || category.automatic) return;
     ask({
       title: "Rename tag",
-      label: "Tag name",
+      label: "New tag name",
+      detail:
+        "This changes the tag in the sidebar and on every note that uses it.",
       value: tag,
       confirmLabel: "Rename",
       confirm: (value) => {
@@ -1321,38 +1437,31 @@ export function createAppStore(): AppStore {
     });
   }
 
-  function toggleTag(id: string, tag: string) {
+  function editTag(id: string, tag: string, remove: boolean | "toggle") {
+    const key = normalizeTag(tag);
     update(id, (item) => {
-      const tags = item.tags ?? [];
-      const remaining = tags.filter(
-        (value) => value.toLowerCase() !== tag.toLowerCase(),
-      );
-      return {
-        ...item,
-        tags: remaining.length < tags.length ? remaining : [...tags, tag],
-        updated: Date.now(),
-      };
+      const current = readTags(item);
+      const has = hasTag(item, tag);
+      if (remove !== "toggle" && remove !== has) return item;
+      const next = has
+        ? current.filter((value) => normalizeTag(value) !== key)
+        : [...current, tag];
+      return { ...withTags(item, next), updated: Date.now() };
     });
   }
 
+  function toggleTag(id: string, tag: string) {
+    editTag(id, tag, "toggle");
+  }
+
   function tagNote(id: string, tag: string) {
-    update(id, (item) => {
-      const tags = item.tags ?? [];
-      return tags.some((value) => value.toLowerCase() === tag.toLowerCase())
-        ? item
-        : { ...item, tags: [...tags, tag], updated: Date.now() };
-    });
-    if (tag.toLowerCase().startsWith("onenote/")) {
-      const donor = notesNow.find((n) => n.oneNote && hasTag(n, tag));
-      if (donor?.oneNote)
-        void uploadToOneNote(id, {
-          siteUrl: donor.oneNote.siteUrl,
-          notebookId: donor.oneNote.notebookId,
-          notebookName: donor.oneNote.notebookName,
-          sectionPath: donor.oneNote.sectionPath,
-          sectionName: donor.oneNote.sectionName,
-          groupPath: donor.oneNote.groupPath,
-        });
+    editTag(id, tag, false);
+    for (const listener of tagAddedListeners()) {
+      try {
+        listener(id, tag);
+      } catch (error) {
+        console.error("Tag listener failed", error);
+      }
     }
   }
 
@@ -1401,7 +1510,7 @@ export function createAppStore(): AppStore {
     const count = targets.length;
     const oneNote = targets.filter((item) => item.oneNote).length;
     ask({
-      title: "Delete notes with tag",
+      title: count === 1 ? "Delete tagged note" : "Delete tagged notes",
       label: "",
       value: "",
       detail:
@@ -1437,7 +1546,7 @@ export function createAppStore(): AppStore {
       label: "",
       value: "",
       detail: `Delete “${target.title}” from this device?`,
-      confirmLabel: "Delete",
+      confirmLabel: "Delete note",
       destructive: true,
       confirm: () => removeNoteLocally(target),
     });
@@ -1465,7 +1574,7 @@ export function createAppStore(): AppStore {
       throw new Error(readableError(error));
     }
     removeNoteLocally(target);
-    setOneNoteSyncVersion((v) => v + 1);
+    bumpOneNoteSync();
     setDeleteOneNoteTarget(null);
     setMessage(
       `Permanently deleted “${target.title}” from ${target.oneNote.sectionName} in OneNote.`,
@@ -1599,213 +1708,37 @@ export function createAppStore(): AppStore {
       });
   }
 
-  // ---------------------------------------------------------------- OneNote
-  async function uploadToOneNote(
-    noteId: string,
-    section: OneNoteSectionTarget,
+  function createTagged(
+    tags: readonly string[],
+    place: string,
+    initial?: PropertyValues,
   ) {
-    // Read the scene first: it saves pending canvas edits into the note.
-    const scene =
-      activeNow() === noteId && apiNow ? getActiveScene() : undefined;
-    const target = notesNow.find((item) => item.id === noteId);
-    if (!target) return;
-    setMessage(`Uploading “${target.title}” to ${section.sectionName}…`);
-    try {
-      const linked = await uploadNoteToOneNoteSection(target, section, scene);
-      // The note may have been edited during the upload: apply only the link,
-      // the OneNote tags and the stamps of elements that did not change since.
-      const source = new Map(
-        (scene?.elements ?? target.elements).map((el) => [el.id, el]),
-      );
-      const stamped = new Map(linked.elements.map((el) => [el.id, el]));
-      commit(
-        notesNow.map((item) => {
-          if (item.id !== noteId) return item;
-          const elements =
-            item.elements === target.elements
-              ? linked.elements
-              : item.elements.map((el) => {
-                  const before = source.get(el.id);
-                  const after = stamped.get(el.id);
-                  return after &&
-                    before &&
-                    before.version === el.version &&
-                    before.versionNonce === el.versionNonce
-                    ? after
-                    : el;
-                });
-          return {
-            ...item,
-            elements,
-            tags: replaceOneNoteTags(
-              item.tags,
-              oneNoteTags(
-                section.notebookName,
-                section.groupPath,
-                section.sectionName,
-              ),
-              item.oneNote,
-            ),
-            oneNote: linked.oneNote,
-            updated: Date.now(),
-          };
-        }),
-      );
-      reloadCanvas(noteId, true);
-      setOneNoteSyncVersion((v) => v + 1);
-      setMessage(`Uploaded “${target.title}” to ${section.sectionName}.`);
-    } catch (error) {
-      setMessage(readableError(error));
-    }
-  }
-
-  function createInOneNote(section: OneNoteSectionTarget) {
     if (!ready()) return;
     ask({
-      title: `New note in ${section.sectionName}`,
-      label: "Note title",
+      title: `New canvas in ${place}`,
+      label: "Canvas title",
+      confirmLabel: "Create canvas",
       value: "Untitled canvas",
       confirm: (value) => {
         const title = value.trim() || "Untitled canvas";
-        const created = newNote("canvas", title);
-        commit([created, ...notesNow]);
-        open(created.id, undefined, true);
-        void uploadToOneNote(created.id, section);
-      },
-    });
-  }
-
-  async function openInOneNote(target: OneNoteOpenTarget) {
-    try {
-      const where = await itonox.oneNote.open(target);
-      if (where === "web") setMessage("Opened in OneNote on the web.");
-    } catch (error) {
-      setMessage(readableError(error));
-    }
-  }
-
-  function createTagged(tags: readonly string[], place: string) {
-    if (!ready()) return;
-    ask({
-      title: `New note in ${place}`,
-      label: "Note title",
-      value: "Untitled canvas",
-      confirm: (value) => {
-        const title = value.trim() || "Untitled canvas";
-        const created = { ...newNote("canvas", title), tags: [...tags] };
+        const base = { ...newNote("canvas", title), properties: initial };
+        const created = withTags(base, [
+          ...new Set([...readTags(base), ...tags]),
+        ]);
         commit([created, ...notesNow]);
         open(created.id, undefined, true);
       },
     });
   }
 
-  function openSettings(
-    autoSync: OneNoteAutoSync = false,
-    section?: SettingsSection,
-  ) {
-    setSettingsAutoSync(autoSync);
-    // Without a section, reopen the one last shown; a sync request means OneNote.
+  function openSettings(section?: SettingsSection) {
+    // Without a section, reopen the one last shown.
     if (section) setSettingsSection(section);
-    else if (autoSync) setSettingsSection("onenote");
     setSettingsOpen(true);
   }
   function closeSettings() {
-    setSettingsAutoSync(false);
     setSettingsOpen(false);
     if (libraryMode() === "settings") setLibraryMode("closed");
-  }
-
-  async function exportDrawingToOneNote(sectionPath: string) {
-    const note = notesNow.find((item) => item.id === activeNow());
-    if (note?.kind !== "canvas") throw new Error("Open a canvas to export.");
-    const elements = (apiNow?.getSceneElements() ?? note.elements).filter(
-      (element) => !element.isDeleted,
-    );
-    if (!elements.length)
-      throw new Error("Add something to the canvas before exporting.");
-    const png = await exportToBlob({
-      elements,
-      files: apiNow?.getFiles() ?? note.files,
-      appState: {
-        exportBackground: true,
-        viewBackgroundColor:
-          apiNow?.getAppState().viewBackgroundColor ?? "#ffffff",
-      },
-      maxWidthOrHeight: 4096,
-    });
-    return itonox.publishDrawing(sectionPath, await png.arrayBuffer());
-  }
-
-  async function exportCanvasToPdf(
-    options: PDFExportSettings & {
-      theme: "light" | "dark";
-      selectedOnly: boolean;
-    },
-  ) {
-    flushCanvasChanges();
-    const note = notesNow.find((item) => item.id === activeNow());
-    if (note?.kind !== "canvas") throw new Error("Open a canvas to export.");
-    const allElements = (apiNow?.getSceneElements() ?? note.elements).filter(
-      (element) => !element.isDeleted,
-    );
-    const selectedIds = apiNow?.getAppState().selectedElementIds ?? {};
-    const elements = options.selectedOnly
-      ? allElements.filter((element) => selectedIds[element.id])
-      : allElements;
-    if (!elements.length)
-      throw new Error(
-        options.selectedOnly
-          ? "Select at least one element to export."
-          : "Add something to the canvas before exporting.",
-      );
-    const files = apiNow?.getFiles() ?? note.files;
-    const sceneBackground =
-      apiNow?.getAppState().viewBackgroundColor ?? "#ffffff";
-
-    const svg = await exportToSvg({
-      elements,
-      files,
-      exportPadding: options.padding,
-      appState: {
-        exportBackground: !options.transparent,
-        exportWithDarkMode: options.theme === "dark",
-        viewBackgroundColor: sceneBackground,
-      },
-    });
-
-    const svgWidth = parseFloat(svg.getAttribute("width") || "0");
-    const svgHeight = parseFloat(svg.getAttribute("height") || "0");
-    const layout = resolvePdfLayout(svgWidth, svgHeight, options);
-    const effectiveSceneBackground =
-      options.theme === "dark"
-        ? applyDarkModeFilter(sceneBackground)
-        : sceneBackground;
-    const backgroundColor = resolvePaperColor(
-      options.paperColor,
-      options.customPaperColor,
-      options.theme,
-      effectiveSceneBackground,
-    );
-
-    const { html, pageWidth, pageHeight } = buildPdfDocumentHtml({
-      svg,
-      pageDimensions: layout.pageDimensions,
-      margin: layout.margin,
-      scale: layout.scale,
-      alignment: options.alignment,
-      backgroundColor,
-    });
-
-    const filename = `${
-      note.title.replace(/[\\/:*?"<>|]/g, "-") || "canvas"
-    }.pdf`;
-    return itonox.exportPdf({
-      html,
-      filename,
-      pageWidth,
-      pageHeight,
-      openAfterExport: options.openAfterExport,
-    });
   }
 
   // ----------------------------------------------------------- import/export
@@ -1835,118 +1768,73 @@ export function createAppStore(): AppStore {
     }
   }
 
+  /** See `ExtensionApp.insertCanvasElements`. */
+  function insertCanvasElements(options: {
+    title: string;
+    elements: CanvasElementSkeletons;
+    files?: BinaryFiles;
+    at?: { x: number; y: number };
+  }) {
+    flushCanvasChanges();
+    const existing = notesNow.find(
+      (item) => item.id === activeNow() && item.kind === "canvas",
+    );
+    const item = existing ?? newNote("canvas", options.title);
+    const files = { ...item.files, ...options.files };
+    const gap = 32;
+    // Without a drop point, additions go to the right of everything already
+    // on the canvas.
+    const left =
+      options.at?.x ??
+      item.elements.reduce(
+        (right, element) =>
+          element.isDeleted
+            ? right
+            : Math.max(right, element.x + element.width + gap),
+        0,
+      );
+    const top = options.at?.y ?? 0;
+    const elements = convertToExcalidrawElements(
+      options.elements.map((element) => ({
+        ...element,
+        x: (element.x ?? 0) + left,
+        y: (element.y ?? 0) + top,
+      })),
+    );
+    if (!elements.length) return 0;
+    const next = {
+      ...item,
+      updated: Date.now(),
+      elements: [...item.elements, ...elements],
+      files,
+    };
+    commit(
+      existing
+        ? notesNow.map((value) => (value.id === next.id ? next : value))
+        : [next, ...notesNow],
+    );
+    if (activeNow() === next.id && apiNow) {
+      keepTab(next.id);
+      apiNow.addFiles(Object.values(files));
+      apiNow.updateScene({
+        elements: next.elements,
+        captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+      });
+      if (!options.at)
+        apiNow.scrollToContent(elements, { fitToViewport: true });
+    } else open(next.id, elements[0]?.id, true);
+    return elements.length;
+  }
+
   async function importFile(file?: File, at?: { x: number; y: number }) {
     if (!file || !ready() || importing) return;
     flushCanvasChanges();
     importing = true;
     const title = file.name.replace(/\.[^.]+$/, "");
     try {
-      if (/\.pdf$/i.test(file.name)) {
-        const target = notesNow.find(
-          (item) => item.id === activeNow() && item.kind === "canvas",
-        );
-        const [{ parseCrop, renderPdf }, bytes] = await Promise.all([
-          import("@itonox/pdf"),
-          file.arrayBuffer(),
-        ]);
-        const rendered = await renderPdf(
-          bytes,
-          (count, thumbnail) =>
-            new Promise((resolve) =>
-              setPdfImport({
-                name: file.name,
-                count,
-                thumbnail: (page) => thumbnail(page),
-                confirm: (pages, columns, crop) => {
-                  if (!pages.length)
-                    throw new Error("Choose at least one page.");
-                  if (!Number.isInteger(columns) || columns < 1)
-                    throw new Error("Columns must be a whole number from 1.");
-                  resolve({ pages, columns, crop: parseCrop(crop) });
-                },
-                cancel: () => resolve(null),
-              }),
-            ),
-        );
-        if (!rendered) return;
-        const existing =
-          target && notesNow.find((item) => item.id === target.id);
-        const item = existing ?? newNote("canvas", title);
-        const files = { ...item.files };
-        const gap = 32;
-        // Pages are placed at twice their PDF point size so text is readable
-        // at 100% zoom.
-        const size = 2;
-        const width =
-          Math.max(...rendered.pages.map((page) => page.width)) * size + gap;
-        const height =
-          Math.max(...rendered.pages.map((page) => page.height)) * size + gap;
-        // A dropped PDF starts where it was dropped; otherwise it goes to
-        // the right of everything already on the canvas.
-        const start =
-          at?.x ??
-          item.elements.reduce(
-            (right, element) =>
-              element.isDeleted
-                ? right
-                : Math.max(right, element.x + element.width + gap),
-            0,
-          );
-        const top = at?.y ?? 0;
-        const elements = convertToExcalidrawElements(
-          rendered.pages.map((page, index) => {
-            const id = crypto.randomUUID() as FileId;
-            files[id] = {
-              id,
-              dataURL: page.image as DataURL,
-              mimeType: "image/png",
-              created: Date.now(),
-            };
-            return {
-              type: "image",
-              fileId: id,
-              width: page.width * size,
-              height: page.height * size,
-              x: start + (index % rendered.columns) * width,
-              y: top + Math.floor(index / rendered.columns) * height,
-              status: "saved",
-              locked: true,
-              customData: {
-                pdfName: file.name,
-                pdfPage: page.page,
-                pdfText: page.text,
-                pdfRotation: page.rotation,
-                // Invert the page bitmap in dark mode, like the canvas itself.
-                invertBitmapInDarkmode: true,
-              },
-            };
-          }),
-        );
-        const next = {
-          ...item,
-          updated: Date.now(),
-          elements: [...item.elements, ...elements],
-          files,
-        };
-        commit(
-          existing
-            ? notesNow.map((value) => (value.id === next.id ? next : value))
-            : [next, ...notesNow],
-        );
-        if (activeNow() === next.id && apiNow) {
-          keepTab(next.id);
-          apiNow.addFiles(Object.values(files));
-          apiNow.updateScene({
-            elements: next.elements,
-            captureUpdate: CaptureUpdateAction.IMMEDIATELY,
-          });
-          if (!at) apiNow.scrollToContent(elements, { fitToViewport: true });
-        } else open(next.id, elements[0]?.id, true);
-        setMessage(
-          `Imported ${elements.length} PDF ${
-            elements.length === 1 ? "page" : "pages"
-          }.`,
-        );
+      const importer = fileImporterFor(file);
+      if (importer) {
+        await importer.import(file, at);
       } else {
         const item = newNote(
           /\.md$/i.test(file.name) ? "markdown" : "canvas",
@@ -1973,7 +1861,12 @@ export function createAppStore(): AppStore {
   function openImport() {
     const input = document.createElement("input");
     input.type = "file";
-    input.accept = ".pdf,.md,.excalidraw,.json";
+    input.accept = [
+      ...fileImporters().flatMap((importer) => importer.extensions),
+      ".md",
+      ".excalidraw",
+      ".json",
+    ].join(",");
     input.hidden = true;
     input.onchange = () => {
       const file = input.files?.[0];
@@ -2106,35 +1999,38 @@ export function createAppStore(): AppStore {
     writeChatHistory(chatHistoryNow.filter((item) => item.id !== savedId));
   }
 
-  /** What the user is looking at, for Claude's prompt. */
+  /** Snapshot the target before tools can change the active tab. */
   function describeContext() {
     const space = activeSpaceOf(spacesNow);
     const shown = activeNow();
     const note = notesNow.find((item) => item.id === shown);
-    const describe = (item: Note) =>
-      `“${item.title}” (id ${item.id}, ${item.kind}${
-        item.tags?.length ? `, tags: ${item.tags.join(", ")}` : ""
-      })`;
     const view = settingsOpen()
-      ? `Settings (${settingsSection()})`
+      ? "settings"
       : shown === activityTabId
-      ? "AI activity page"
+      ? "activity"
       : note
-      ? `${noteKindLabels[note.kind]} note ${describe(note)}`
-      : `All notes${filter() ? ` filtered by “${filter()}”` : ""}`;
-    return [
-      `Current view: ${view}`,
-      note && settingsOpen()
-        ? `Open note behind Settings: ${describe(note)}`
-        : "",
-      note ? "" : "Open note: none",
-      `Active space: “${space.name}” (id ${space.id}) with ${
-        spaceTabIds(space).length
-      } open tabs`,
-      `Library: ${notesNow.length} notes`,
-    ]
-      .filter(Boolean)
-      .join("\n");
+      ? "note"
+      : "all_notes";
+    return JSON.stringify({
+      localDate: noteDateKey(Date.now()),
+      view,
+      settingsSection: view === "settings" ? settingsSection() : undefined,
+      filter: view === "all_notes" ? filter() : undefined,
+      openNote: note
+        ? {
+            id: note.id,
+            kind: note.kind,
+            title: note.title,
+            tags: readTags(note),
+          }
+        : null,
+      activeSpace: {
+        id: space.id,
+        name: space.name,
+        openTabs: spaceTabIds(space).length,
+      },
+      noteCount: notesNow.length,
+    });
   }
 
   function logIndex(entry: Omit<IndexLogEntry, "id">) {
@@ -2278,10 +2174,11 @@ export function createAppStore(): AppStore {
     setIndexProgress(
       `Indexing ${input.length} note${input.length === 1 ? "" : "s"}…`,
     );
-    const oneNoteSyncTags = oneNoteGroupTags(notesNow);
-    const vocabulary = stripOneNoteSyncTags(
-      [...new Set(notesNow.flatMap((item) => item.tags ?? []))],
-      oneNoteSyncTags,
+    // The AI neither sees nor suggests tags an extension manages (sync tags).
+    const managed = managedTags(notesNow);
+    const vocabulary = stripManagedTags(
+      [...new Set(notesNow.flatMap(readTags))],
+      managed,
     );
     const started = Date.now();
     const logged: IndexLogEntry["notes"] = [];
@@ -2305,13 +2202,14 @@ export function createAppStore(): AppStore {
             });
             return item;
           }
-          const suggested = stripOneNoteSyncTags(
+          const suggested = stripManagedTags(
             parseTags((result.tags ?? []).join(",")),
-            oneNoteSyncTags,
+            managed,
           );
+          const current = readTags(item);
           const tags =
-            autoTag() || noteId ? mergeAITags(item, suggested) : item.tags;
-          if (tags !== item.tags) tagged++;
+            autoTag() || noteId ? mergeAITags(item, suggested) : current;
+          if (tags.length > current.length) tagged++;
           const suggestedTitle = cleanTitle(result.title ?? "");
           const title =
             suggestedTitle && isUntitled(item.title)
@@ -2322,11 +2220,10 @@ export function createAppStore(): AppStore {
             id: item.id,
             title: item.title,
             description: result.description.trim(),
-            added: (tags ?? []).filter((tag) => !item.tags?.includes(tag)),
+            added: tags.filter((tag) => !current.includes(tag)),
           });
           return {
-            ...renamed,
-            tags,
+            ...withTags(renamed, tags),
             ai: {
               // Title is hashed into the fingerprint; use the renamed note so it isn't re-indexed.
               fingerprint: indexInput(renamed).fingerprint,
@@ -2412,72 +2309,79 @@ export function createAppStore(): AppStore {
     },
   );
 
-  // -------------------------------------------------------------------- Git
-  let gitStatusTimer: ReturnType<typeof setTimeout> | undefined;
-  async function refreshGitStatus() {
-    clearTimeout(gitStatusTimer);
-    gitStatusTimer = undefined;
-    try {
-      setGitStatus(await itonox.gitStatus());
-    } catch {
-      // Informational only; sync reports real failures.
+  // ------------------------------------------------- library operations
+  /** Writes every pending note, space and tag save; repairs a failed incremental save. */
+  async function writePendingSaves() {
+    // The desktop queue runs incremental writes in order. Repair partial
+    // writes with the full snapshot only when an incremental save failed.
+    if (spacesTimer !== undefined) {
+      clearTimeout(spacesTimer);
+      spacesTimer = undefined;
+      void persistSpaces();
     }
-  }
-  /** Recounts unsynced notes a moment after edits settle. */
-  function scheduleGitStatus() {
-    scheduleAutoCommit();
-    if (!gitStatus()?.remote) return;
-    clearTimeout(gitStatusTimer);
-    gitStatusTimer = setTimeout(() => void refreshGitStatus(), 3000);
-  }
-
-  // Commits run once edits pause, so a burst of typing becomes one commit.
-  const autoCommitDelay = 30_000;
-  let autoCommitTimer: ReturnType<typeof setTimeout> | undefined;
-  function scheduleAutoCommit() {
-    if (gitStatus()?.autoCommit === false) return;
-    clearTimeout(autoCommitTimer);
-    autoCommitTimer = setTimeout(() => void autoCommit(), autoCommitDelay);
-  }
-  async function autoCommit() {
-    autoCommitTimer = undefined;
-    // Sync commits on its own; try again after it if edits keep coming.
-    if (syncLock) return;
-    try {
-      await latestSave;
-      if (saveFailed) return;
-      const committed = await itonox.autoCommitGit();
-      if (committed) void refreshGitStatus();
-    } catch (error) {
-      // Quiet by design: a missing Git install shouldn't nag on every edit.
-      console.warn("Automatic Git commit failed.", error);
+    await Promise.all([latestSave, latestSpacesSave, latestPropertySave]);
+    if (propertySaveFailed) await itonox.savePropertyConfig(propertyConfig());
+    if (saveFailed) {
+      await itonox.save(notesNow);
+      saveFailed = false;
     }
   }
 
-  async function showGitSettings() {
+  /**
+   * Runs `task` (a sync, say) with editing paused: closes the open note, writes
+   * pending saves, and locks the library until it finishes. Resolves to
+   * undefined without running it while another operation is in progress.
+   */
+  async function withLibraryLock<T>(
+    task: () => Promise<T>,
+  ): Promise<T | undefined> {
+    if (!ready() || syncLock) return undefined;
+    if (runningNow !== null || indexingNow || importing) {
+      setMessage("Wait for the current operation to finish first.");
+      return undefined;
+    }
+    flushCanvasChanges();
+    syncLock = true;
+    setSyncing(true);
+    open(null);
+    setMessage("");
     try {
-      setGitForm(await itonox.gitSettings());
-    } catch (error) {
-      setMessage(String(error));
+      await writePendingSaves();
+      return await task();
+    } finally {
+      syncLock = false;
+      setSyncing(false);
     }
   }
-  const closeGitSettings = () => setGitForm(null);
 
-  async function saveGitSettings(settings: GitSettings) {
+  /** Reads notes, spaces and tags from disk again, after something rewrote the files. */
+  async function reloadLibrary() {
     try {
-      await itonox.configureGit(settings);
+      const [reloadedNotes, reloadedSpaces, reloadedProperties] =
+        await Promise.all([
+          itonox.load(),
+          itonox.loadSpaces(),
+          itonox.loadPropertyConfig(),
+        ]);
+      if (reloadedSpaces !== null) {
+        const nextSpaces = loadSpaces(reloadedSpaces);
+        spacesNow = nextSpaces;
+        setSpacesSignal(nextSpaces);
+      }
+      setNotesNow(await loadProperties(reloadedNotes, reloadedProperties));
+      void reloadComponents();
+      setSaveStatus("Saved locally");
     } catch (error) {
-      throw new Error(readableError(error));
+      setReady(false);
+      setMessage(`Notes could not be reloaded. ${readableError(error)}`);
+      throw error;
     }
-    setGitForm(null);
-    void refreshGitStatus();
-    setMessage(
-      settings.remote.trim()
-        ? "Git settings saved. Use Sync notes with Git to sync."
-        : settings.autoCommit
-        ? "Git settings saved. Changes are committed locally."
-        : "Git sync is disabled.",
-    );
+  }
+
+  /** Waits for pending note saves; false when the last one failed. */
+  async function savesSettled() {
+    await latestSave;
+    return !saveFailed;
   }
 
   /** Saves pending edits, then moves the library to a folder the user picks. */
@@ -2497,7 +2401,9 @@ export function createAppStore(): AppStore {
         spacesTimer = undefined;
         void persistSpaces();
       }
-      await Promise.all([latestSave, latestSpacesSave, latestTagsSave]);
+      await Promise.all([latestSave, latestSpacesSave, latestPropertySave]);
+      if (propertySaveFailed) await itonox.savePropertyConfig(propertyConfig());
+      propertySaveFailed = false;
       if (saveFailed) {
         await itonox.save(notesNow);
         saveFailed = false;
@@ -2515,81 +2421,6 @@ export function createAppStore(): AppStore {
       throw new Error(readableError(error));
     } finally {
       syncLock = false;
-    }
-  }
-
-  async function syncNotes() {
-    if (!ready() || syncLock) return;
-    if (runningNow !== null || indexingNow || importing) {
-      setMessage("Wait for the current operation to finish before syncing.");
-      return;
-    }
-    flushCanvasChanges();
-    syncLock = true;
-    setSyncing(true);
-    open(null);
-    setMessage("");
-    let saved = false;
-    try {
-      const settings = await itonox.gitSettings();
-      if (!settings.remote) {
-        setGitForm(settings);
-        return;
-      }
-      // The desktop queue runs incremental writes in order. Repair partial
-      // writes with the full snapshot only when an incremental save failed.
-      if (spacesTimer !== undefined) {
-        clearTimeout(spacesTimer);
-        spacesTimer = undefined;
-        void persistSpaces();
-      }
-      await Promise.all([latestSave, latestSpacesSave, latestTagsSave]);
-      if (saveFailed) {
-        await itonox.save(notesNow);
-        saveFailed = false;
-      }
-      saved = true;
-      const result = await itonox.syncGit();
-      if (result.spaces !== null) {
-        const nextSpaces = loadSpaces(result.spaces);
-        spacesNow = nextSpaces;
-        setSpacesSignal(nextSpaces);
-      }
-      if (result.tags !== null) applyLoadedTags(result.tags);
-      setNotesNow(result.notes);
-      void reloadComponents();
-      setSaveStatus("Saved locally");
-      setMessage(result.message);
-    } catch (error) {
-      // A pull can succeed even if pushing fails. Reload the files before allowing edits.
-      if (saved) {
-        try {
-          const [reloadedNotes, reloadedSpaces, reloadedTags] =
-            await Promise.all([
-              itonox.load(),
-              itonox.loadSpaces(),
-              itonox.loadTags(),
-            ]);
-          if (reloadedSpaces !== null) {
-            const nextSpaces = loadSpaces(reloadedSpaces);
-            spacesNow = nextSpaces;
-            setSpacesSignal(nextSpaces);
-          }
-          if (reloadedTags !== null) applyLoadedTags(reloadedTags);
-          setNotesNow(reloadedNotes);
-        } catch (reloadError) {
-          setReady(false);
-          setMessage(
-            `Git sync failed and notes could not be reloaded. ${reloadError}`,
-          );
-          return;
-        }
-      }
-      setMessage(readableError(error));
-    } finally {
-      syncLock = false;
-      setSyncing(false);
-      void refreshGitStatus();
     }
   }
 
@@ -2703,11 +2534,12 @@ export function createAppStore(): AppStore {
     resetKeybinding,
     resetAllKeybindings,
 
+    ...properties,
+    propertyDefinitions: definitionsWithTags,
+    saveProperty,
+    addPropertyOption,
     categories,
     categoriesByName,
-    dataTagSettings,
-    dataTagSettingsByKey,
-    setDataTagSetting,
     tagGroups,
     addTagGroup,
     renameTagGroup,
@@ -2751,6 +2583,8 @@ export function createAppStore(): AppStore {
 
     showClaude,
     setShowClaude,
+    claudeFullscreen,
+    setClaudeFullscreen,
     chatId,
     chatNote,
     chatConversation,
@@ -2785,44 +2619,80 @@ export function createAppStore(): AppStore {
     form,
     ask,
     closeForm,
-    pdfImport,
-    closePdfImport: () => setPdfImport(null),
 
     syncing,
-    syncNotes,
-    gitForm,
-    gitStatus,
-    refreshGitStatus,
-    testGit: (settings: GitRemote) => itonox.testGit(settings),
-    showGitSettings,
     changeLibraryFolder,
-    closeGitSettings,
-    saveGitSettings,
 
-    oneNoteSyncVersion,
-    bumpOneNoteSync: () => setOneNoteSyncVersion((v) => v + 1),
     settingsOpen,
     settingsSection,
     setSettingsSection,
-    settingsAutoSync,
     openSettings,
     closeSettings,
-    uploadToOneNote,
-    createInOneNote,
     createTagged,
-    openInOneNote,
-    oneNoteExportOpen,
-    setOneNoteExportOpen,
-    pdfExportOpen,
-    setPdfExportOpen,
-    exportCanvasToPdf,
-    exportDrawingToOneNote,
     deleteOneNoteTarget,
     closeDeleteOneNote: () => setDeleteOneNoteTarget(null),
     confirmDeleteOneNote,
   };
 
   commandsMemo = createMemo(() => buildCommands(store));
+
+  // Extensions get a narrow API, not the store.
+  const extensionApp: ExtensionApp = {
+    notes: () => notes(),
+    latestNotes: () => notesNow,
+    activeNote: () => activeNote(),
+    activeScene: () => store.getActiveScene(),
+    canvasView: () => {
+      const state = canvasApi()?.getAppState();
+      const theme =
+        state?.theme ?? (canvasAppearance() === "dark" ? "dark" : "light");
+      return {
+        theme: theme === "dark" ? "dark" : "light",
+        selectedIds: state?.selectedElementIds ?? {},
+      };
+    },
+    insertCanvasElements,
+    commitNotes: (next) => commit(next),
+    reloadCanvas: (noteId, linksOnly) => store.reloadCanvas(noteId, linksOnly),
+    settingsOpen: () => settingsOpen(),
+    closeSettings: () => closeSettings(),
+    ready: () => ready(),
+    libraryBusy: () => syncing(),
+    withLibraryLock,
+    reloadLibrary,
+    savesSettled,
+    shortcutLabel: (shortcutId) => {
+      const first = getEffectiveKeys(shortcutId, keybindings())[0];
+      return first ? keyComboToLabel(first) : undefined;
+    },
+    updateNote: (id, change) => {
+      let changed = false;
+      const next = notesNow.map((item) => {
+        if (item.id !== id) return item;
+        const updated = change(item);
+        if (updated !== item) changed = true;
+        return updated;
+      });
+      if (changed) commit(next);
+    },
+    addTags: (id, tags) =>
+      extensionApp.updateNote(id, (item) => {
+        const have = new Set(readTags(item).map((tag) => tag.toLowerCase()));
+        const added = tags.filter((tag) => !have.has(tag.toLowerCase()));
+        return added.length
+          ? withTags(item, [...readTags(item), ...added])
+          : item;
+      }),
+    showMessage: (text) => setMessage(text),
+    openNote: (id, elementId, keep) => open(id, elementId, keep),
+    ask: (form) => ask(form),
+    openSettings: (section) => openSettings(section),
+  };
+  // Before the library loads, so the extensions' hooks and migrations run first.
+  const uninstallExtensions = installExtensions(
+    options.extensions ?? [],
+    extensionApp,
+  );
 
   const handleTool = createToolHandler({
     app: store,
@@ -2838,8 +2708,12 @@ export function createAppStore(): AppStore {
   });
 
   onSettled(() => {
-    Promise.all([itonox.load(), itonox.loadSpaces(), itonox.loadTags()])
-      .then(([items, savedSpaces, savedTags]) => {
+    Promise.all([
+      itonox.load(),
+      itonox.loadSpaces(),
+      itonox.loadPropertyConfig(),
+    ])
+      .then(async ([rawNotes, savedSpaces, savedProperties]) => {
         let movedToNox = false;
         if (savedSpaces !== null) {
           let nextSpaces = loadSpaces(savedSpaces);
@@ -2866,9 +2740,9 @@ export function createAppStore(): AppStore {
           spacesNow = nextSpaces;
           setSpacesSignal(nextSpaces);
         }
-        if (savedTags !== null) applyLoadedTags(savedTags);
+        const items = await loadProperties(rawNotes, savedProperties);
         spacesLoaded = true;
-        tagsLoaded = true;
+        propertiesLoaded = true;
         loaded = true;
         setNotesNow(items);
         // Drop ids of notes deleted while the app was closed (e.g. by a pull).
@@ -2879,13 +2753,8 @@ export function createAppStore(): AppStore {
           spacesTimer = undefined;
           void persistSpaces();
         }
-        if (savedTags === null) {
-          void persistTags();
-        }
         setReady(true);
         restoreSession();
-        // Pick up edits a crash or forced quit left uncommitted.
-        void refreshGitStatus().then(() => scheduleAutoCommit());
         const migrated = ensureOneNoteTag(items);
         if (migrated.some((item, index) => item !== items[index]))
           commit(migrated);
@@ -2920,6 +2789,7 @@ export function createAppStore(): AppStore {
       uninstallShortcuts();
       window.removeEventListener("beforeunload", flushBeforeUnload);
       flushBeforeUnload();
+      uninstallExtensions();
     };
   });
 

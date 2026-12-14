@@ -11,7 +11,8 @@
     "./NotePreview": "./NotePreview.tsx",
     "./cardClick": "./cardClick.ts",
     "./views.css": "./views.css",
-    "./ComponentLibrary": "./ComponentLibrary.tsx"
+    "./ComponentLibrary": "./ComponentLibrary.tsx",
+    "./NoteBanners": "./NoteBanners.tsx"
   },
   "dependencies": {
     "@codemirror/autocomplete": "6.20.4",
@@ -26,7 +27,6 @@
     "@itonox/core": "0.1.0",
     "@itonox/interactive": "0.1.0",
     "@itonox/notes": "0.1.0",
-    "@itonox/onenote-sync": "0.1.0",
     "@itonox/tags": "0.1.0",
     "@itonox/ui": "0.1.0",
     "@lezer/highlight": "1.2.5",

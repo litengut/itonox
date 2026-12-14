@@ -10,7 +10,6 @@ import {
   PenLine,
   Plus,
   Search,
-  Settings,
   Sparkles,
   Trash2,
 } from "lucide";
@@ -30,10 +29,11 @@ import { settingsSections } from "@itonox/core/settingsSections";
 import { rankSearchItems, searchTerms } from "@itonox/tags/fuzzySearch";
 import { activityTabId, needsIndex, type Note } from "@itonox/notes";
 import { Button } from "@itonox/ui/Button";
-import { Icon, type IconNode } from "@itonox/ui/Icon";
+import { Icon } from "@itonox/ui/Icon";
 import { relativeTime } from "@itonox/ui/time";
 import { TagSettings } from "@itonox/tags/ui/TagSettings";
 import { spaceIconNodes } from "../model";
+import { PropertySettings } from "@itonox/tags/properties/PropertySettings";
 import { RailIcon } from "./RailIcon";
 import { ShortcutsPanel } from "./ShortcutsPanel";
 
@@ -145,7 +145,7 @@ export function LibraryPage(props: {
       }
       if (sec === "settings") {
         app.setLibraryMode("settings");
-        if (!app.settingsOpen()) app.openSettings(false, app.settingsSection());
+        if (!app.settingsOpen()) app.openSettings(app.settingsSection());
       } else {
         if (app.settingsOpen()) app.closeSettings();
         app.setLibraryMode(
@@ -385,7 +385,7 @@ export function LibraryPage(props: {
               }}
             >
               <RailIcon name="tags" />
-              <span>Tags</span>
+              <span>Properties</span>
             </button>
             <button
               type="button"
@@ -422,7 +422,7 @@ export function LibraryPage(props: {
               data-active={section() === "settings" ? "" : undefined}
               onClick={() => {
                 setSection("settings");
-                app.openSettings(false, app.settingsSection());
+                app.openSettings(app.settingsSection());
               }}
             >
               <RailIcon name="settings" />
@@ -794,7 +794,7 @@ export function LibraryPage(props: {
                   <p>Pick a section to change it.</p>
                 </header>
                 <div class="library-settings-list scroll-on-move">
-                  <For each={settingsSections}>
+                  <For each={settingsSections()}>
                     {(entry) => {
                       const active = () =>
                         app.settingsOpen() && app.settingsSection() === entry.id;
@@ -807,7 +807,7 @@ export function LibraryPage(props: {
                           type="button"
                           class="library-settings-item"
                           data-active={active() ? "" : undefined}
-                          onClick={() => app.openSettings(false, entry.id)}
+                          onClick={() => app.openSettings(entry.id)}
                         >
                           <span class="library-settings-icon">
                             <Icon icon={icon()} size={15} />
@@ -1104,7 +1104,7 @@ export function LibraryPage(props: {
               />
             </Match>
 
-            {/* ------------------------------ TAGS */}
+            {/* ------------------------------ PROPERTIES (tags inside) */}
             <Match when={section() === "tags"}>
               <div class="zen-library-panel">
                 <div class="library-search">
@@ -1112,8 +1112,8 @@ export function LibraryPage(props: {
                   <input
                     type="search"
                     class="search-input"
-                    placeholder="Filter tags…"
-                    aria-label="Filter tags"
+                    placeholder="Filter properties and tags…"
+                    aria-label="Filter properties and tags"
                     value={query()}
                     onInput={(event) => setQuery(event.currentTarget.value)}
                     onKeyDown={(event) => {
@@ -1128,10 +1128,10 @@ export function LibraryPage(props: {
                   />
                 </div>
                 <div class="min-h-0 flex-1 overflow-y-auto pb-3 scroll-on-move">
-                  <TagSettings
+                  <PropertySettings
                     embedded
                     query={query()}
-                    onShowNotes={(tag) => {
+                    onShowTagNotes={(tag) => {
                       app.setFilter(`#${tag}`);
                       app.open(null);
                       props.onReturnToSpace();

@@ -8,14 +8,22 @@
  */
 
 
-export type SavedQuery = { expression: string; name: string; tree?: boolean };
-
-/** The synced OneNote notebooks: every synced page carries the `onenote` tag. */
-export const oneNoteQuery: SavedQuery = {
-  expression: "onenote",
-  name: "OneNote",
-  tree: true,
+import { createRegistry } from "./extensions";
+export type SavedQuery = {
+  expression: string;
+  name: string;
+  tree?: boolean;
+  /** Property id the query's notes are grouped by, shown as branches. */
+  groupBy?: string;
 };
+
+/**
+ * Saved-query folders a new space starts with: each enabled sync's synced
+ * sources (its pages carry a root tag the query matches).
+ */
+const defaultQueryRegistry = createRegistry<SavedQuery>();
+export const defaultQueries = defaultQueryRegistry.items;
+export const registerDefaultQuery = defaultQueryRegistry.register;
 
 /** Space colors. `h` and `c` are the OKLCH hue and chroma of the window tint. */
 export const spaceThemes = {
@@ -154,7 +162,7 @@ export function newSpace(
 
 /** The first run: one space that takes over the old saved queries. */
 export function defaultSpaces(queries: SavedQuery[] = []): SpacesState {
-  const space = { ...newSpace("Notes"), queries: withOneNote(queries) };
+  const space = { ...newSpace("Notes"), queries: withDefaults(queries) };
   return { spaces: [space], activeId: space.id, essentials: [] };
 }
 
@@ -163,11 +171,10 @@ const strings = (value: unknown) =>
     ? value.filter((item): item is string => typeof item === "string")
     : [];
 
-/** Add the OneNote query unless the space already has it. */
-function withOneNote(queries: SavedQuery[]) {
-  return queries.some(({ expression }) => expression === oneNoteQuery.expression)
-    ? queries
-    : [...queries, oneNoteQuery];
+/** Add the default queries the space doesn't have yet. */
+function withDefaults(queries: SavedQuery[]) {
+  const have = new Set(queries.map(({ expression }) => expression));
+  return [...queries, ...defaultQueries().filter(({ expression }) => !have.has(expression))];
 }
 
 const clamp = (value: number, min: number, max: number) =>

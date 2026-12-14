@@ -2,11 +2,17 @@
 
 .claude-panel {
   display: flex;
-  flex-direction: column;
   height: 100%;
   min-height: 0;
   color: var(--surface-fg);
   font-size: 13px;
+}
+.claude-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
 }
 
 /* -------------------------------------------------------------- header */
@@ -40,8 +46,8 @@
 }
 /* ----------------------------------------------------------- chat list */
 
-.claude-panel[data-view="chats"] > .claude-thread,
-.claude-panel[data-view="chats"] > .claude-footer {
+.claude-panel[data-view="chats"] > .claude-main > .claude-thread,
+.claude-panel[data-view="chats"] > .claude-main > .claude-footer {
   display: none;
 }
 .chat-list {
@@ -831,56 +837,52 @@
 
 .model-picker-panel {
   display: flex;
-  gap: 4px;
   min-width: 0;
-  width: 368px;
+  width: 460px;
   padding: 0;
+  overflow: hidden;
+  border-radius: 14px;
 }
 .model-picker-models,
 .model-picker-reasoning {
-  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 8px 10px 10px;
 }
 .model-picker-models {
-  flex: 1.35;
-  min-width: 0;
-}
-.model-picker-list {
-  max-height: 280px;
-  overflow-y: auto;
-}
-.model-picker-group + .model-picker-group {
-  margin-top: 6px;
-  padding-top: 6px;
-  border-top: 1px solid var(--popover-border);
-}
-.model-picker-group-label {
-  padding: 2px 8px 3px;
-  color: var(--surface-muted);
-  font-size: 10.5px;
-  font-weight: 560;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  flex: 1.6;
 }
 .model-picker-reasoning {
   flex: 1;
-  min-width: 0;
   border-left: 1px solid var(--popover-border);
+}
+.model-picker-list {
+  flex: 1;
+  max-height: 300px;
+  overflow-y: auto;
 }
 .model-picker-panel ul {
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.model-picker-search {
+
+/* Search and "Reasoning" share one header height and a hairline under it. */
+.model-picker-search,
+.model-picker-heading {
   display: flex;
   align-items: center;
-  gap: 6px;
-  height: 28px;
-  margin-bottom: 4px;
+  height: 36px;
+  margin: 0 0 6px;
   padding: 0 8px;
-  border-radius: var(--radius-sm);
-  background: var(--field);
+  border-bottom: 1px solid var(--popover-border);
   color: var(--surface-muted);
+}
+.model-picker-search {
+  gap: 8px;
+  border-radius: 0;
+  background: transparent;
 }
 .model-picker-search input {
   flex: 1;
@@ -891,68 +893,380 @@
   font: inherit;
   outline: none;
 }
-.model-picker-panel li > button {
+.model-picker-heading {
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.model-picker-heading span:last-child {
+  font-size: 12px;
+  font-weight: 400;
+}
+
+/* Rows: neutral hover, check by the name, shortcut chip at the end. */
+.model-picker-panel li > button,
+.model-picker-more {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 10px;
   width: 100%;
-  min-height: 28px;
+  min-height: 36px;
   padding: 0 8px;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: 8px;
   background: transparent;
-  font-size: 12.5px;
+  color: var(--popover-fg);
+  font-size: 14px;
   text-align: left;
   cursor: default;
 }
 .model-picker-panel li > button:hover,
-.model-picker-panel li > button:focus-visible {
-  background: var(--accent);
-  color: var(--accent-fg);
+.model-picker-panel li > button:focus-visible,
+.model-picker-more:hover,
+.model-picker-more:focus-visible {
+  background: color-mix(in srgb, var(--popover-fg) 9%, transparent);
   outline: none;
 }
-.model-picker-panel li > button > span:not(.model-picker-default) {
-  flex: 1;
+.model-picker-name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.model-picker-spark {
-  color: var(--accent);
+.model-picker-fill {
+  flex: 1;
 }
-.model-picker-panel li > button:hover .model-picker-spark {
-  color: inherit;
+.model-picker-spark {
+  flex: none;
+  color: var(--accent);
 }
 .model-picker-check {
   flex: none;
+  color: var(--surface-muted);
+}
+.model-picker-reasoning .model-picker-check {
+  margin-left: auto;
+  color: var(--popover-fg);
+}
+.model-picker-reasoning li > button > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.model-picker-panel .kbd {
+  flex: none;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--popover-fg) 9%, transparent);
+  color: var(--surface-muted);
+  font-size: 12px;
+}
+.model-picker-more {
+  color: var(--surface-muted);
 }
 .model-picker-default {
-  padding: 0 6px;
-  border-radius: 999px;
-  background: var(--field-hover);
   color: var(--surface-muted);
-  font-size: 10.5px;
-}
-.model-picker-panel li > button:hover .model-picker-default {
-  background: oklch(1 0 0 / 22%);
-  color: inherit;
-}
-.model-picker-heading {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  height: 28px;
-  margin-bottom: 4px;
-  align-items: center;
-  padding: 0 8px;
-  color: var(--surface-muted);
-  font-size: 11.5px;
-  font-weight: 560;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-size: 12px;
 }
 .model-picker-empty {
-  padding: 6px 8px;
+  padding: 8px;
   color: var(--surface-muted);
+}
+
+/* ------------------------------------------------------ T3-style chat */
+/*
+ * One design for the side panel and full screen, after T3 Code (v0.1.15):
+ * a space / chat breadcrumb, plain assistant text, rounded user bubbles,
+ * a "Worked for…" fold row over a hairline, and a glass composer floating
+ * over the thread, which scrolls on under it. Full screen only changes the
+ * layout (see below).
+ */
+
+.claude-panel {
+  --chat-w: 46rem;
+  --chat-gutter: 14px;
+}
+.claude-main {
+  position: relative;
+}
+
+/* Header: breadcrumb, no rule; the thread fades under it. */
+.claude-header {
+  position: relative;
+  z-index: 2;
+  height: 44px;
+  padding: 0 8px 0 var(--chat-gutter);
+  box-sizing: border-box;
+  border-bottom: 0;
+}
+.claude-header::after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 20px;
+  background: linear-gradient(var(--surface), transparent);
+  pointer-events: none;
+}
+.claude-crumb {
+  flex: 0 1 auto;
+  max-width: 35%;
+  overflow: hidden;
+  color: var(--surface-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.claude-crumb-sep {
+  flex: none;
+  margin: 0 7px;
+  color: var(--surface-muted);
+  opacity: 0.6;
+}
+.claude-title {
+  font-weight: 500;
+}
+
+/* Thread: leaves room for the floating composer. */
+.claude-log {
+  gap: 16px;
+  padding: 12px var(--chat-gutter) calc(var(--composer-h, 120px) + 16px);
+}
+.chat-message:not([data-speaker="You"]) {
+  padding-inline: 2px;
+}
+.chat-message .markdown-content {
+  line-height: 1.65;
+}
+
+/* User: a rounded bubble, 80% wide at most, copy and time under it. */
+.chat-bubble {
+  max-width: 80%;
+  padding: 9px 14px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--surface-fg) 7%, var(--surface));
+  line-height: 1.5;
+}
+.chat-user-meta {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  max-width: 80%;
+  margin-top: -4px;
+  color: var(--surface-muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+  transition: opacity 200ms;
+}
+.chat-message:hover .chat-user-meta,
+.chat-user-meta:focus-within {
+  opacity: 1;
+}
+.chat-user-meta .btn {
+  color: var(--surface-muted);
+}
+
+/* "Worked for 2m 39s ›" over a hairline, time on hover: T3's turn fold row. */
+.turn-activity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.turn-activity[data-running="false"] {
+  padding-bottom: 6px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+}
+.turn-activity-trigger {
+  color: var(--surface-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.turn-activity-trigger:not(:disabled):hover {
+  background: transparent;
+  color: var(--surface-fg);
+}
+.turn-activity-time {
+  margin-left: auto;
+  color: var(--surface-muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+  transition: opacity 200ms;
+}
+.turn-activity:hover .turn-activity-time,
+.turn-activity:focus-within .turn-activity-time {
+  opacity: 1;
+}
+.turn-activity-panel {
+  flex-basis: 100%;
+}
+
+/* The composer floats over the thread. */
+.claude-footer {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 3;
+  padding: 0 10px 10px;
+  pointer-events: none;
+}
+.claude-footer > * {
+  pointer-events: auto;
+}
+.claude-disclaimer {
+  display: none;
+}
+.claude-composer {
+  gap: 6px;
+  padding: 12px 10px 8px 12px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--surface-2) 80%, transparent);
+  backdrop-filter: blur(16px) saturate(1.4);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  box-shadow:
+    inset 0 0 0 1px var(--border),
+    0 14px 32px -18px rgb(0 0 0 / 55%);
+}
+.claude-composer:focus-within {
+  background: color-mix(in srgb, var(--surface-2) 80%, transparent);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklch, var(--accent) 45%, var(--border)),
+    0 14px 32px -18px rgb(0 0 0 / 55%);
+  translate: none;
+}
+.claude-textarea {
+  min-height: 44px;
+  max-height: 40vh;
+  padding: 2px 4px;
+  line-height: 1.5;
+}
+.claude-send {
+  border-radius: 999px;
+}
+
+/* "⌄ Scroll to end · Working": a glass pill, clear of the composer. */
+.claude-latest {
+  bottom: calc(var(--composer-h, 120px) + 6px);
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface-2) 80%, transparent);
+  color: var(--surface-fg);
+  box-shadow: 0 6px 18px -10px rgb(0 0 0 / 45%);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.claude-latest:hover {
+  background: var(--surface-2);
+}
+.claude-latest-summary {
+  color: var(--surface-muted);
+}
+
+/* --------------------------------------------------------- full screen */
+/* Same component, wider layout: chats on a rail, a centered 46rem column. */
+
+.claude-rail {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 260px;
+  min-height: 0;
+  border-right: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface-fg) 2.5%, transparent);
+  animation: claude-rail-in 260ms var(--ease-out);
+}
+@keyframes claude-rail-in {
+  from {
+    opacity: 0;
+    translate: -8px 0;
+  }
+}
+.claude-rail-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  height: 48px;
+  padding: 0 8px 0 14px;
+  box-sizing: border-box;
+}
+.claude-rail-title {
+  flex: 1;
+  color: var(--surface-muted);
+  font-size: 12px;
+  font-weight: 560;
+}
+.claude-rail-head .btn {
+  color: var(--surface-muted);
+}
+.claude-rail-head .btn:hover:not(:disabled) {
+  color: var(--surface-fg);
+}
+.claude-rail .chat-list {
+  padding-top: 0;
+}
+
+.claude-panel[data-full] {
+  --chat-gutter: 20px;
+  font-size: 14px;
+}
+.claude-panel[data-full] .claude-history-btn {
+  display: none;
+}
+.claude-panel[data-full] .claude-header {
+  height: 48px;
+}
+.claude-panel[data-full] .claude-log,
+.claude-panel[data-full] .claude-footer > * {
+  width: 100%;
+  max-width: var(--chat-w);
+  margin-inline: auto;
+  box-sizing: border-box;
+}
+.claude-panel[data-full] .claude-log {
+  max-width: calc(var(--chat-w) + 2 * var(--chat-gutter));
+}
+.claude-panel[data-full] .claude-footer {
+  padding: 0 var(--chat-gutter) 16px;
+}
+.claude-panel[data-full] .chat-message .markdown-content,
+.claude-panel[data-full] .chat-bubble,
+.claude-panel[data-full] .claude-textarea {
+  font-size: 15px;
+}
+.claude-panel[data-full] .turn-activity-trigger {
+  font-size: 14px;
+}
+.claude-panel[data-full] .claude-textarea {
+  min-height: 56px;
+}
+.claude-panel[data-full] .claude-starters h3 {
+  font-size: 22px;
+  text-align: center;
+}
+.claude-panel[data-full] .claude-suggestions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+/* Narrow windows: drop the rail, the history button lists the chats. */
+@media (max-width: 760px) {
+  .claude-rail {
+    display: none;
+  }
+  .claude-panel[data-full] {
+    --chat-gutter: 12px;
+  }
+  .claude-panel[data-full] .claude-history-btn {
+    display: inline-flex;
+  }
+  .claude-panel[data-full] .claude-suggestions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .claude-rail {
+    animation: none;
+  }
 }

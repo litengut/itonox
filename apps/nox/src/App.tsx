@@ -9,7 +9,8 @@ import {
   Show,
   Switch,
 } from "solid-js";
-import { OneNoteConflictBanner } from "@itonox/onenote-sync/ui/OneNoteUI";
+import { NoteBanners } from "@itonox/workspace/NoteBanners";
+import { builtinExtensions } from "./extensions";
 import { SettingsPage } from "./settings/SettingsPage";
 import { AppContext, useApp } from "@itonox/core/context";
 import { createAppStore } from "@itonox/store/store";
@@ -676,6 +677,7 @@ function Shell() {
       data-library={app.libraryMode() !== "closed" ? app.libraryMode() : undefined}
       data-mac={isMac ? "" : undefined}
       data-tabs={app.tabLayout()}
+      data-claude-full={app.claudeFullscreen() && claudeOpen() ? "" : undefined}
       style={`--sidebar-w:${railed() ? railWidth : app.sidebarWidth()}px;--sidebar-full-w:${app.sidebarWidth()}px`}
     >
       <div class="window-tint live-tint" aria-hidden="true" />
@@ -723,7 +725,7 @@ function Shell() {
                     <Show when={app.activeNote()}>
                       {(note) =>
                         note().kind === "canvas" ? (
-                          <OneNoteConflictBanner note={note()} />
+                          <NoteBanners note={note()} />
                         ) : null
                       }
                     </Show>
@@ -810,7 +812,7 @@ function Shell() {
 }
 
 export function App() {
-  const app = createAppStore();
+  const app = createAppStore({ extensions: builtinExtensions });
   return (
     <AppContext value={app}>
       <Shell />

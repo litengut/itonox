@@ -17,7 +17,7 @@ import {
 } from "lucide";
 import { createEffect, createMemo, For, onSettled, Show } from "solid-js";
 import { createSignal } from "solid-js";
-import { OneNoteSyncFooter } from "@itonox/onenote-sync/ui/OneNoteUI";
+import { SyncFooter } from "./SyncFooter";
 import { NoxLogo } from "@itonox/ui/NoxLogo";
 import { useApp } from "@itonox/core/context";
 import {
@@ -1077,7 +1077,7 @@ export function Sidebar(props: { state: SidebarState }) {
             </div>
 
             <Show when={!railShown()}>
-              <OneNoteSyncFooter />
+              <SyncFooter />
             </Show>
 
             <footer class="bottom-bar">

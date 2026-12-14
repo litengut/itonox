@@ -1,7 +1,15 @@
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import { elementSearchText, noteCreationDate, noteSource, noteFingerprint, tagSearchName, type Note } from "@itonox/notes";
-import { indexSearchText, scoreSearchTerm, searchTerms } from "./fuzzySearch";
-import { isTimeTag, timeTags } from "./timeTags";
+import { indexSearchText, scoreSearchTerm, searchTerms } from "@itonox/tags/fuzzySearch";
+
+import { propertyDefinitions, readTags } from "@itonox/tags/properties/model";
+import {
+  matchPropertyTerm,
+  parsePropertyTerm,
+  type PropertyTerm,
+} from "@itonox/tags/properties/query";
+import type { PropertyDefinition, PropertyValues } from "@itonox/tags/properties/types";
+
 
 function indexNote(note: Note) {
   const body = noteSource(note);
@@ -9,7 +17,7 @@ function indexNote(note: Note) {
   return {
     title: indexSearchText(note.title),
     body: indexSearchText(body),
-    tags: indexSearchText((note.tags ?? []).join("\n")),
+    tags: indexSearchText(readTags(note).join("\n")),
     ai: indexSearchText(
       ai && ai.fingerprint === noteFingerprint(note.title, body)
         ? [ai.description, ai.terms, ai.summary].filter(Boolean).join("\n")
@@ -24,38 +32,58 @@ const elementIndexes = new WeakMap<
   ReturnType<typeof indexSearchText>
 >();
 
-export function searchNotes(notes: Note[], query: string) {
-  const filters = query.toLowerCase().match(/\S+/g) ?? [];
-  const tags = filters
-    .filter((term) => term.startsWith("#"))
-    .map((term) => term.slice(1));
-  // `date:` is the older name of the `created:` filter.
-  const createdPrefix = /^(?:created|date):/;
-  const dates = filters
-    .filter((term) => createdPrefix.test(term))
-    .map((term) => term.replace(createdPrefix, ""));
-  const times = filters.filter(isTimeTag);
-  const terms = searchTerms(
-    filters
-      .filter(
-        (term) =>
-          !term.startsWith("#") && !createdPrefix.test(term) && !isTimeTag(term),
-      )
-      .join(" "),
-  );
+// Whole quoted terms, terms ending in a quoted value (`status:"in progress"`),
+// then plain words.
+const searchTokenPattern =
+  /"(?:[^"\\]|\\.)*"|[^\s"]+(?:"(?:[^"\\]|\\.)*")?|"/g;
+
+function unquoteTerm(term: string) {
+  const parts = /^([^"]*)("(?:[^"\\]|\\.)*")$/.exec(term);
+  if (!parts) return term;
+  try {
+    return parts[1]! + JSON.parse(parts[2]!);
+  } catch {
+    return term.replace(/"/g, "");
+  }
+}
+
+/**
+ * Search notes: `#tag` filters by plain tag, property terms (`priority:>3`,
+ * `created:2026-01-01`, `modified:today`) by property, the rest is fuzzy text.
+ */
+export function searchNotes(
+  notes: Note[],
+  query: string,
+  definitions?: readonly PropertyDefinition[],
+) {
+  const tags: string[] = [];
+  const properties: PropertyTerm[] = [];
+  const words: string[] = [];
+  let defs = definitions;
+  for (const raw of query.match(searchTokenPattern) ?? []) {
+    // `date:` is the older name of the `created:` filter.
+    const term = unquoteTerm(raw).replace(/^date:/i, "created:");
+    if (term.startsWith("#")) {
+      tags.push(term.slice(1).toLowerCase());
+      continue;
+    }
+    const property = term.includes(":")
+      ? parsePropertyTerm(term, (defs ??= propertyDefinitions()))
+      : null;
+    if (property) properties.push(property);
+    else words.push(term);
+  }
+  const terms = searchTerms(words.join(" "));
   const now = Date.now();
 
   return notes
     .flatMap((note) => {
+      const own = tags.length ? readTags(note) : [];
       if (
-        !dates.every((date) => noteCreationDate(note) === date) ||
-        (times.length > 0 &&
-          !times.every((time) => timeTags(note, now).includes(time))) ||
         !tags.every((name) =>
-          note.tags?.some(
-            (tag) => tag.toLowerCase() === name || tagSearchName(tag) === name,
-          ),
-        )
+          own.some((tag) => tag.toLowerCase() === name || tagSearchName(tag) === name),
+        ) ||
+        !properties.every((term) => matchPropertyTerm(term, note, undefined, now))
       )
         return [];
       if (!terms.length) return [{ note, match: undefined, score: 0 }];

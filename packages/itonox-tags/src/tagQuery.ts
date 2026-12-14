@@ -1,3 +1,13 @@
+import { newNote, type Note } from "@itonox/notes";
+import { propertyDefinitions } from "@itonox/tags/properties/model";
+import {
+  matchPropertyTerm,
+  parsePropertyTerm,
+  termValue,
+  type PropertyTerm,
+} from "@itonox/tags/properties/query";
+import type { PropertyDefinition, PropertyValues } from "@itonox/tags/properties/types";
+
 export function normalizeTag(tag: string) {
   return tag.toLowerCase();
 }
@@ -11,13 +21,21 @@ export function tagQueryTerm(tag: string) {
   return /^[^\s&|!()"#]+$/.test(tag) ? tag : JSON.stringify(tag);
 }
 
-type Match = (tags: ReadonlySet<string>) => boolean;
-const tokenPattern = /"(?:[^"\\]|\\.)*"|[&|!()]|#?[^\s&|!()"#]+|\S/g;
+/** One query term: a plain tag (normalized) or a property term. */
+type Atom = { tag: string; property?: undefined } | { tag?: undefined; property: PropertyTerm };
+type Evaluate = (test: (atom: Atom) => boolean) => boolean;
+
+const quoted = String.raw`"(?:[^"\\]|\\.)*"`;
+// A term may end in a quoted value (`status:"in progress"`) and use `!=`.
+const tokenPattern = new RegExp(
+  String.raw`${quoted}|[&|!()]|#?[^\s&|!()"#]+(?:!=)?(?:${quoted}|[^\s&|!()"#]*)|\S`,
+  "g",
+);
 const operatorPattern = /^[&|!()]$/;
 
-export function parseTagQuery(value: string) {
+function parse(value: string, definitions: readonly PropertyDefinition[]) {
   const tokens = value.match(tokenPattern) ?? [];
-  const named = new Set<string>();
+  const atoms: Atom[] = [];
   let index = 0;
 
   function take(token: string) {
@@ -26,52 +44,82 @@ export function parseTagQuery(value: string) {
     return true;
   }
 
-  function operand(): Match {
+  function atom(token: string): Atom {
+    let text = token.replace(/^#/, "");
+    const value = /^([^"]+)("(?:[^"\\]|\\.)*")$/.exec(token);
+    if (token.startsWith('"') || value) {
+      try {
+        text = value ? value[1]! + JSON.parse(value[2]!) : JSON.parse(token);
+      } catch {
+        throw new Error("Enter a valid tag in double quotes.");
+      }
+    }
+    const property = token.startsWith("#") ? null : parsePropertyTerm(text, definitions);
+    if (!property) return { tag: normalizeTag(text) };
+    // `tags:work` is the plain tag `work`.
+    if (property.def.id === "tags" && property.kind === "compare" && property.op === "=")
+      return { tag: normalizeTag(property.value) };
+    return { property };
+  }
+
+  function operand(): Evaluate {
     if (take("!")) {
-      const match = operand();
-      return (tags) => !match(tags);
+      const inner = operand();
+      return (test) => !inner(test);
     }
     if (take("(")) {
-      const match = expression();
+      const inner = expression();
       if (!take(")")) throw new Error("Close the group with ).");
-      return match;
+      return inner;
     }
     const token = tokens[index++];
     if (!token || token === "#" || operatorPattern.test(token)) {
       throw new Error("Enter a tag or a group in parentheses.");
     }
-    let tag = token.replace(/^#/, "");
-    if (token.startsWith('"')) {
-      try {
-        tag = JSON.parse(token);
-      } catch {
-        throw new Error("Enter a valid tag in double quotes.");
-      }
-    }
-    const normalized = normalizeTag(tag);
-    named.add(normalized);
-    return (tags) => tags.has(normalized);
+    const term = atom(token);
+    atoms.push(term);
+    return (test) => test(term);
   }
 
-  function intersection(): Match {
+  function intersection(): Evaluate {
     const terms = [operand()];
     while (take("&")) terms.push(operand());
-    return (tags) => terms.every((match) => match(tags));
+    return (test) => terms.every((term) => term(test));
   }
 
-  function expression(): Match {
+  function expression(): Evaluate {
     const terms = [intersection()];
     while (take("|")) terms.push(intersection());
-    return (tags) => terms.some((match) => match(tags));
+    return (test) => terms.some((term) => term(test));
   }
 
+  const evaluate: Evaluate = tokens.length ? expression() : () => true;
+  if (index < tokens.length) throw new Error("Join tags with & or |.");
+  return { evaluate, atoms };
+}
+
+/**
+ * Parses a query of plain tags and property terms joined with `&`, `|`, `!`
+ * and parentheses. `match` takes a note's normalized plain tags and the note;
+ * `terms` are the plain tags the query names.
+ */
+export function parseTagQuery(
+  value: string,
+  definitions: readonly PropertyDefinition[] = propertyDefinitions(),
+) {
   try {
-    const match = tokens.length ? expression() : () => true;
-    if (index < tokens.length) throw new Error("Join tags with & or |.");
-    return { match, terms: named as ReadonlySet<string>, error: null };
+    const { evaluate, atoms } = parse(value, definitions);
+    const terms = new Set(atoms.flatMap(({ tag }) => (tag === undefined ? [] : [tag])));
+    const match = (tags: ReadonlySet<string>, note: Note) =>
+      evaluate((atom) =>
+        atom.property ? matchPropertyTerm(atom.property, note) : tags.has(atom.tag),
+      );
+    return { match, evaluate, atoms, terms: terms as ReadonlySet<string>, error: null };
   } catch (error) {
     return {
       match: null,
+      evaluate: null,
+      atoms: [] as Atom[],
       terms: new Set<string>() as ReadonlySet<string>,
       error:
         error instanceof RangeError
@@ -81,21 +129,72 @@ export function parseTagQuery(value: string) {
   }
 }
 
+/** Plain tags and property values for a new note. */
+export type NewNoteValues = { tags: string[]; properties: PropertyValues };
+
+function withAtom(values: NewNoteValues, atom: Atom): NewNoteValues {
+  if (!atom.property) return { ...values, tags: [...values.tags, atom.tag] };
+  const { def } = atom.property;
+  const value = termValue(atom.property)!;
+  const previous = values.properties[def.id];
+  const merged =
+    Array.isArray(value) && Array.isArray(previous)
+      ? [...new Set([...previous, ...value])]
+      : value;
+  return { ...values, properties: { ...values.properties, [def.id]: merged } };
+}
+
 /**
- * Tags a new note needs to match `expression`: `base` plus the fewest query
- * terms that make it match. Falls back to `base` when no choice of terms can
- * (say, a query only of negations already excluded by `base`).
+ * What a new note needs to match `expression`: `base` plus the fewest query
+ * terms that make it match. Plain tags become tags; equality terms on editable
+ * properties (`project:alpha`, `priority:3`) become property values. Terms no
+ * value can satisfy (`priority:>3`, `has:deadline`) are taken as met, or
+ * failing that as unmet. Falls back to `base` when nothing matches.
  */
-export function tagsMatching(expression: string, base: readonly string[]) {
-  const { match, terms } = parseTagQuery(expression);
-  const start = [...new Set(base.map(normalizeTag))];
-  if (!match) return start;
-  const extra = [...terms].filter((term) => !start.includes(term)).slice(0, 10);
-  let best: string[] | null = null;
-  for (let mask = 0; mask < 1 << extra.length; mask++) {
-    const picked = extra.filter((_, index) => mask & (1 << index));
-    if (best && picked.length >= best.length) continue;
-    if (match(new Set([...start, ...picked]))) best = picked;
+export function valuesMatching(
+  expression: string,
+  base: { tags?: readonly string[]; properties?: PropertyValues } = {},
+  definitions?: readonly PropertyDefinition[],
+): NewNoteValues {
+  const start: NewNoteValues = {
+    tags: [...new Set((base.tags ?? []).map(normalizeTag))],
+    properties: { ...base.properties },
+  };
+  const { evaluate, atoms } = parseTagQuery(expression, definitions);
+  if (!evaluate) return start;
+  const seen = new Set<string>();
+  const extra = atoms
+    .filter((atom) => {
+      if (atom.property ? termValue(atom.property) === undefined : start.tags.includes(atom.tag))
+        return false;
+      const key = atom.property ? JSON.stringify([atom.property.def.id, termValue(atom.property)]) : atom.tag;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .slice(0, 10);
+  // Automatic terms (`created:today`) are read off a blank new note.
+  const blank = newNote("canvas", "");
+  for (const assume of [true, false]) {
+    let best: NewNoteValues | null = null;
+    let size = Infinity;
+    for (let mask = 0; mask < 1 << extra.length; mask++) {
+      const picked = extra.filter((_, index) => mask & (1 << index));
+      if (picked.length >= size) continue;
+      const values = picked.reduce(withAtom, start);
+      const tags = new Set(values.tags);
+      const note = { ...blank, properties: { ...values.properties, tags: values.tags } };
+      const ok = evaluate((atom) => {
+        if (!atom.property) return tags.has(atom.tag);
+        const met = matchPropertyTerm(atom.property, note);
+        return termValue(atom.property) === undefined ? met || assume : met;
+      });
+      if (ok) {
+        best = values;
+        size = picked.length;
+      }
+    }
+    if (best) return best;
   }
-  return [...start, ...(best ?? [])];
+  return start;
 }

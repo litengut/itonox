@@ -19,6 +19,7 @@ import {
 } from "lucide";
 import { createMemo, For, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
+import { pickSyncProvider, syncProviders } from "@itonox/core/extensions";
 import { isCardBodyClick } from "./cardClick";
 import { noteCreationDate, noteDescription, noteKindLabels, noteSummary, preview, type Note } from "@itonox/notes";
 import { normalizeTag } from "@itonox/tags/tagQuery";
@@ -27,6 +28,8 @@ import { Icon } from "@itonox/ui/Icon";
 import { shortcutLabel } from "@itonox/ui/Kbd";
 import { DrawingPreview } from "@itonox/canvas/DrawingPreview";
 import { NoteTags } from "@itonox/tags/ui/NoteTags";
+import { readTags } from "@itonox/tags/properties/model";
+import { PropertyBadges } from "@itonox/tags/properties/PropertyBadges";
 import { TimeBadge } from "./TimeBadge";
 import "./views.css";
 
@@ -46,15 +49,16 @@ function IconTip(props: { label: string; children: (p: Record<string, unknown>) 
 export function Overview() {
   const app = useApp();
   const hidden = createMemo(() => new Set(app.hiddenOverviewTags()));
+  // The library's sync (the sync footer's choice with no note open).
+  const sync = createMemo(() => pickSyncProvider(syncProviders(), undefined));
   const syncLabel = () => {
-    const status = app.gitStatus();
-    const shortcut = `(${shortcutLabel("Shift+G")})`;
-    if (status?.remote && status.lastError)
-      return `Last Git sync failed. Sync again ${shortcut}`;
-    if (status?.pending)
-      return `Sync ${status.pending} unsynced ${status.pending === 1 ? "note" : "notes"} with Git ${shortcut}`;
-    return `Sync notes with Git ${shortcut}`;
+    const provider = sync();
+    if (!provider) return "";
+    const status = provider.status();
+    return `Sync with ${provider.label} · ${status.label}`;
   };
+  const showOnCard = (id: string) =>
+    app.propertyDefinitions().find(def => def.id === id)?.showOnCard === true;
   const toggleFilter = (query: string) =>
     app.setFilter(app.filter() === query ? "" : query);
 
@@ -69,27 +73,31 @@ export function Overview() {
             </p>
           </div>
           <div class="overview-actions">
-            <IconTip label={syncLabel()}>
-              {(part) => (
-                <Button
-                  {...part}
-                  variant="ghost"
-                  size="icon"
-                  class="sync-button"
-                  data-pending={app.gitStatus()?.pending ? "" : undefined}
-                  data-failed={app.gitStatus()?.lastError ? "" : undefined}
-                  aria-label={syncLabel()}
-                  disabled={!app.ready() || app.syncing()}
-                  onClick={() => void app.syncNotes()}
-                >
-                  <Icon
-                    icon={RefreshCw}
-                    size={15}
-                    class={app.syncing() ? "spin" : undefined}
-                  />
-                </Button>
+            <Show when={sync()}>
+              {(provider) => (
+                <IconTip label={syncLabel()}>
+                  {(part) => (
+                    <Button
+                      {...part}
+                      variant="ghost"
+                      size="icon"
+                      class="sync-button"
+                      data-pending={provider().status().dot === "warning" ? "" : undefined}
+                      data-failed={provider().status().dot === "danger" ? "" : undefined}
+                      aria-label={syncLabel()}
+                      disabled={!app.ready() || app.syncing() || provider().status().busy}
+                      onClick={() => void provider().sync()}
+                    >
+                      <Icon
+                        icon={RefreshCw}
+                        size={15}
+                        class={app.syncing() || provider().status().busy ? "spin" : undefined}
+                      />
+                    </Button>
+                  )}
+                </IconTip>
               )}
-            </IconTip>
+            </Show>
             <IconTip label={`Import file (${shortcutLabel("Shift+O")})`}>
               {(part) => (
                 <Button
@@ -142,7 +150,7 @@ export function Overview() {
             value={app.filter()}
             onValueChange={(value: string) => app.setFilter(value)}
             aria-label="Filter notes"
-            placeholder="Filter notes, #tags or created:2026-01-01"
+            placeholder="Search notes, #tags or properties like status:done"
           />
           <Show when={app.filter()}>
             <button
@@ -223,13 +231,23 @@ export function Overview() {
                     </p>
                     <NoteTags
                       note={note()}
-                      tags={(note().tags ?? []).filter(
-                        (tag) => !hidden().has(normalizeTag(tag)),
-                      )}
+                      tags={
+                        showOnCard("tags")
+                          ? readTags(note()).filter(
+                              (tag) => !hidden().has(normalizeTag(tag)),
+                            )
+                          : []
+                      }
                       onTagClick={(tag) => toggleFilter(`#${tag}`)}
                       isFilterActive={(tag) => app.filter() === `#${tag}`}
                     />
+                    <PropertyBadges
+                      note={note()}
+                      isActive={(term) => app.filter() === term}
+                      onFilter={toggleFilter}
+                    />
                     <div class="note-card-meta">
+                      <Show when={showOnCard("created")}>
                       <button
                         type="button"
                         class="note-badge note-date"
@@ -247,12 +265,15 @@ export function Overview() {
                           {noteCreationDate(note())}
                         </time>
                       </button>
+                      </Show>
+                      <Show when={showOnCard("modified")}>
                       <TimeBadge
                         label="Modified"
                         icon={History}
                         value={note().updated}
                       />
-                      <Show when={app.lastOpened()[note().id]}>
+                      </Show>
+                      <Show when={showOnCard("opened") && app.lastOpened()[note().id]}>
                         {(opened) => (
                           <TimeBadge label="Opened" icon={Eye} value={opened()} />
                         )}

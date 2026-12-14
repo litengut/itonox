@@ -11,3 +11,4 @@ export * from "./shortcuts";
 export * from "./settingsSections";
 export * from "./log";
 export * from "./logFormat";
+export * from "./extensions";

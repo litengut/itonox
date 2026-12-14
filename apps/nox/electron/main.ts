@@ -19,10 +19,11 @@ import { cpSync, existsSync, readFileSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { publishDrawing } from "./onenote";
-import { registerOneNoteIpc } from "@itonox/onenote-sync/main/service";
-import { exportHtmlToPdf } from "./pdfExport";
+import { publishDrawing } from "@itonox/ext-onenote/main/publish";
+import { registerOneNoteIpc } from "@itonox/ext-onenote/main/service";
 import { loadWindowState, trackWindowState } from "./windowState";
+import { activateMainExtensions, runBeforeQuit } from "./extensionHost";
+import { builtinMainExtensions } from "./extensions";
 import { initLogging, logger, registerLogIpc } from "./logger";
 import { z } from "zod";
 
@@ -153,24 +154,13 @@ handleLibrary("components:save", "saveComponent");
 handleLibrary("components:remove", "removeComponent");
 handleLibrary("spaces:load", "loadSpaces");
 handleLibrary("spaces:save", "saveSpaces");
-handleLibrary("tags:load", "loadTags");
-handleLibrary("tags:save", "saveTags");
+handleLibrary("properties:migrate", "migrateProperties");
+handleLibrary("properties:load", "loadPropertyConfig");
+handleLibrary("properties:save", "savePropertyConfig");
 ipcMain.on("preferences:load-sync", (event) => {
   event.returnValue = library.loadPreferencesSync();
 });
 handleLibrary("preferences:save", "savePreferences");
-handleLibrary("git:settings", "getSyncSettings");
-handleLibrary("git:configure", "configure");
-handleLibrary("git:sync", "sync");
-handleLibrary("git:status", "syncStatus");
-handleLibrary("git:log", "history");
-handleLibrary("git:auto-commit", "autoCommit");
-// Network only; it reads no library files, so it skips the write queue.
-ipcMain.handle(
-  "git:test",
-  (_, settings: Parameters<ItonoxBridge["testGit"]>[0]) =>
-    library.testRemote(settings),
-);
 ipcMain.handle("library:location", () => libraryFolder);
 ipcMain.handle("library:reveal", () => shell.openPath(libraryFolder));
 ipcMain.handle("library:choose", async (event) => {
@@ -203,12 +193,13 @@ ipcMain.handle("library:choose", async (event) => {
 ipcMain.handle("onenote:publish", (_, sectionPath, png) =>
   publishDrawing(sectionPath, png),
 );
-ipcMain.handle(
-  "pdf:export",
-  (event, request: Parameters<ItonoxBridge["exportPdf"]>[0]) =>
-    exportHtmlToPdf(BrowserWindow.fromWebContents(event.sender), request),
-);
 registerOneNoteIpc(ipcMain, libraryUserData, logger);
+activateMainExtensions(builtinMainExtensions, {
+  userData: libraryUserData,
+  library: () => library,
+  queue,
+  logger,
+});
 
 const capturePart = z.object({
   x: z.number().finite(),
@@ -443,16 +434,14 @@ app.whenReady().then(() => {
 app.on("activate", () => {
   if (!BrowserWindow.getAllWindows().length) open();
 });
-// Commit the last edits before quitting so local history has them. Bounded
-// so a slow or broken Git never blocks quitting.
-let committedBeforeQuit = false;
+// Let extensions finish their work (Git commits the last edits). Bounded so a
+// slow or broken extension never blocks quitting.
+let quitTasksDone = false;
 app.on("before-quit", (event) => {
-  if (committedBeforeQuit) return;
-  committedBeforeQuit = true;
+  if (quitTasksDone) return;
+  quitTasksDone = true;
   event.preventDefault();
-  const commit = queue(() => library.autoCommit()).catch(() => {});
-  const limit = new Promise((resolve) => setTimeout(resolve, 5000));
-  void Promise.race([commit, limit]).finally(() => app.quit());
+  void runBeforeQuit(queue).finally(() => app.quit());
 });
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();

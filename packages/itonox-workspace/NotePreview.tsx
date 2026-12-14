@@ -16,6 +16,7 @@ import { isDragActive } from "@itonox/ui/DragDrop";
 import { Icon } from "@itonox/ui/Icon";
 import { Markdown } from "@itonox/ui/Markdown";
 import { popupSurface } from "@itonox/ui/styles";
+import { readTags } from "@itonox/tags/properties/model";
 
 function hasDrawing(note: Note) {
   return (
@@ -118,18 +119,18 @@ export function NotePreviewCard(props: {
                 </div>
               </Show>
 
-              <Show when={current().tags?.length}>
+              <Show when={readTags(current()).length}>
                 <div class="flex flex-wrap gap-1 pt-0.5">
-                  <For each={current().tags!.slice(0, 6)}>
+                  <For each={readTags(current()).slice(0, 6)}>
                     {(tag) => (
                       <span class="rounded-full bg-field px-2 py-0.5 text-[11px] text-fg-muted">
                         #{tag}
                       </span>
                     )}
                   </For>
-                  <Show when={current().tags!.length > 6}>
+                  <Show when={readTags(current()).length > 6}>
                     <span class="px-1 text-[11px] text-fg-faint">
-                      +{current().tags!.length - 6}
+                      +{readTags(current()).length - 6}
                     </span>
                   </Show>
                 </div>

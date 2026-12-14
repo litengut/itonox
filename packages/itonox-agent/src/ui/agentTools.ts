@@ -1,6 +1,8 @@
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import type { ToolArgs, ToolCall, ToolName } from "@itonox/agent/tools";
 import { itonox } from "@itonox/core/bridge";
+import { exportTargets, syncProviders } from "@itonox/core/extensions";
+import { settingsSections } from "@itonox/core/settingsSections";
 import { insertInteractiveEmbed } from "@itonox/interactive/renderer/embed";
 import {
   compileSource,
@@ -24,12 +26,29 @@ import {
   type Category,
   type TagColor,
 } from "@itonox/tags/sidebarModel";
-import { normalizeTag } from "@itonox/tags/tagQuery";
+import { normalizeTag, parseTagQuery } from "@itonox/tags/tagQuery";
 import {
-  isOneNoteSyncTag,
-  oneNoteGroupTags,
-  stripOneNoteSyncTags,
+  managedTags,
+  managingGroup,
+  stripManagedTags,
 } from "@itonox/tags/tagGroups";
+import {
+  asList,
+  findOptionByName,
+  isEmptyValue,
+} from "@itonox/tags/properties/edit";
+import {
+  isChoice,
+  readProperty,
+  readTags,
+  validValue,
+  withProperty,
+} from "@itonox/tags/properties/model";
+import type {
+  PropertyDefinition,
+  PropertyValue,
+  Scalar,
+} from "@itonox/tags/properties/types";
 import {
   activeSpace as activeSpaceOf,
   spaceIcons,
@@ -68,18 +87,36 @@ const tagColorPattern = new RegExp(
 
 const hasTagOrChild = (note: Note, tag: string) => {
   const key = tag.toLowerCase();
-  return !!note.tags?.some((value) => {
+  return readTags(note).some((value) => {
     const lower = value.toLowerCase();
     return lower === key || lower.startsWith(key + "/");
   });
 };
 
-function summary(note: Note) {
+/** A note's set property values by key, with option names instead of IDs. */
+function readableProperties(note: Note, defs: readonly PropertyDefinition[]) {
+  const values: Record<string, PropertyValue> = {};
+  for (const def of defs) {
+    if (def.type === "automatic") continue;
+    const value = readProperty(note, def);
+    if (value === undefined || isEmptyValue(value)) continue;
+    const name = (item: Scalar) =>
+      def.options?.find((option) => option.id === item)?.name ?? item;
+    values[def.key] = isChoice(def)
+      ? Array.isArray(value)
+        ? value.map(name)
+        : name(value)
+      : value;
+  }
+  return values;
+}
+
+function summary(note: Note, defs: readonly PropertyDefinition[]) {
   return {
     id: note.id,
     title: note.title,
     kind: note.kind,
-    tags: note.tags ?? [],
+    properties: readableProperties(note, defs),
     updated: new Date(note.updated).toISOString(),
     description: noteDescription(note),
   };
@@ -142,6 +179,195 @@ export function createToolHandler(deps: ToolDeps) {
       );
     return icon as SpaceIcon;
   }
+  const definitions = () => app.propertyDefinitions();
+  const brief = (note: Note) => summary(note, definitions());
+
+  /** A property by ID, key or display name. */
+  function propertyOf(ref: string | undefined) {
+    const defs = definitions();
+    const key = (ref ?? "").trim().toLowerCase();
+    const def =
+      defs.find((item) => item.id === ref) ??
+      defs.find(
+        (item) =>
+          item.key.toLowerCase() === key || item.name.toLowerCase() === key,
+      );
+    if (!def)
+      throw new Error(
+        `No property “${ref ?? ""}”. Properties: ${defs
+          .map((item) => item.key)
+          .join(", ")}.`,
+      );
+    return def;
+  }
+  function writableProperty(ref: string) {
+    const def = propertyOf(ref);
+    if (def.type === "automatic")
+      throw new Error(`${def.name} is set automatically.`);
+    return def;
+  }
+  const expected = (def: PropertyDefinition) =>
+    def.id === "tags"
+      ? "an array of tag names"
+      : def.type === "array"
+      ? `an array of ${def.itemType} values`
+      : def.type === "multi-select"
+      ? "an array of option IDs or names"
+      : def.type === "select"
+      ? "one option ID or name"
+      : def.type === "date"
+      ? "a YYYY-MM-DD date"
+      : def.type === "checkbox"
+      ? "true or false"
+      : def.type === "number"
+      ? "a number"
+      : def.type === "url"
+      ? "an http(s) link"
+      : "text";
+  /** Tag names, respecting the owning extension. */
+  function cleanTags(note: Note | undefined, values: readonly Scalar[]) {
+    const parsed = parseTags(values.map(String).join(","));
+    return stripManagedTags(parsed, managedTags(notes()), note);
+  }
+  /** An option ID for an ID or name; a new name becomes an option. */
+  function choiceId(def: PropertyDefinition, item: Scalar, create = true) {
+    if (typeof item !== "string")
+      throw new Error(`${def.name} takes ${expected(def)}.`);
+    const current = propertyOf(def.id);
+    const option =
+      current.options?.find((o) => o.id === item) ??
+      findOptionByName(current, item) ??
+      (create ? app.addPropertyOption(def.id, item) : null);
+    if (!option && create)
+      throw new Error(`Could not add “${item}” to ${def.name}.`);
+    return option?.id;
+  }
+  /** Turns an agent's value into the stored form for `def`. */
+  function storedValue(
+    def: PropertyDefinition,
+    note: Note | undefined,
+    value: PropertyValue | null | undefined,
+  ): PropertyValue | undefined {
+    if (value === null || value === undefined) return undefined;
+    let next: PropertyValue;
+    if (def.id === "tags") next = cleanTags(note, asList(value));
+    else if (def.type === "select") {
+      if (Array.isArray(value))
+        throw new Error(`${def.name} takes ${expected(def)}.`);
+      next = choiceId(def, value)!;
+    } else if (def.type === "multi-select")
+      next = [...new Set(asList(value).map((item) => choiceId(def, item)!))];
+    else next = value;
+    if (Array.isArray(next) && !next.length) return undefined;
+    if (!validValue(propertyOf(def.id), next))
+      throw new Error(`${def.name} takes ${expected(def)}.`);
+    return next;
+  }
+  /** Applies initial property values to a new note. */
+  function withValues(note: Note, values?: Record<string, PropertyValue>) {
+    let next = note;
+    for (const [ref, value] of Object.entries(values ?? {})) {
+      const def = writableProperty(ref);
+      const stored = storedValue(def, next, value);
+      if (stored !== undefined) next = withProperty(next, def.id, stored);
+    }
+    return next;
+  }
+  function describeProperty(def: PropertyDefinition, all: Note[]) {
+    const hidden = new Set(deps.hiddenTags());
+    const counts = new Map<string, number>();
+    if (isChoice(def))
+      for (const note of all)
+        for (const item of asList(readProperty(note, def))) {
+          const key = String(item).toLowerCase();
+          counts.set(key, (counts.get(key) ?? 0) + 1);
+        }
+    const managed = managedTags(def.id === "tags" ? all : []);
+    const options =
+      def.id === "tags"
+        ? app
+            .categories()
+            .filter((category) => !category.automatic)
+            .map((category) => ({
+              name: category.tag,
+              color: category.color,
+              icon: category.icon,
+              folder: category.folder,
+              notes: all.filter((note) => hasTagOrChild(note, category.tag))
+                .length,
+              managedBy: managingGroup(category.tag, managed)?.name,
+              hiddenOnCards:
+                hidden.has(normalizeTag(category.tag)) || undefined,
+            }))
+        : def.options?.map((option) => ({
+            id: option.id,
+            name: option.name,
+            color: option.color,
+            icon: option.icon,
+            notes: counts.get(option.id.toLowerCase()) ?? 0,
+          }));
+    return {
+      id: def.id,
+      key: def.key,
+      name: def.name,
+      type: def.type,
+      itemType: def.itemType,
+      builtIn: def.builtIn,
+      icon: def.icon,
+      showOnCard: !!def.showOnCard,
+      hideWhenEmpty: def.hideWhenEmpty,
+      options,
+    };
+  }
+  function checkLook(color?: string, icon?: string) {
+    if (color !== undefined && !tagColorPattern.test(color))
+      throw new Error(
+        `Use a color like sky-500: hues ${tagHues.join(
+          ", ",
+        )}; shades ${tagShades.join(", ")}.`,
+      );
+    if (
+      icon !== undefined &&
+      !(app.tagIconNames as readonly string[]).includes(icon)
+    )
+      throw new Error(
+        `Unknown icon. Use one of: ${app.tagIconNames.join(", ")}.`,
+      );
+  }
+  function setHiddenOnCards(tag: string, hide: boolean) {
+    const key = normalizeTag(tag);
+    const hidden = deps.hiddenTags().filter((item) => item !== key);
+    app.setHiddenOverviewTags(hide ? [...hidden, key] : hidden);
+  }
+
+  /** Clears an option from every note, then removes it from its property. */
+  function deleteOption(id: string, optionId: string) {
+    const updated = Date.now();
+    let changed = false;
+    const next = notes().map((note) => {
+      const value = note.properties?.[id];
+      if (
+        value !== optionId &&
+        !(Array.isArray(value) && value.includes(optionId))
+      )
+        return note;
+      changed = true;
+      const kept = Array.isArray(value)
+        ? value.filter((item) => item !== optionId)
+        : [];
+      return {
+        ...withProperty(note, id, kept.length ? kept : undefined),
+        updated,
+      };
+    });
+    if (changed) app.commit(next);
+    const def = propertyOf(id);
+    app.saveProperty({
+      ...def,
+      options: def.options?.filter((item) => item.id !== optionId),
+    });
+  }
+
   function categoryOf(tag: string) {
     const key = normalizeTag(tag);
     return app.categories().find((item) => normalizeTag(item.tag) === key);
@@ -162,8 +388,6 @@ export function createToolHandler(deps: ToolDeps) {
       const active = deps.activeId();
       const open =
         active && active !== activityTabId ? byId.get(active) : undefined;
-      const hidden = new Set(deps.hiddenTags());
-      const oneNoteTags = oneNoteGroupTags(all);
       return {
         view: deps.settingsOpen()
           ? "settings"
@@ -172,7 +396,7 @@ export function createToolHandler(deps: ToolDeps) {
           : open
           ? "note"
           : "all_notes",
-        openNote: open ? summary(open) : null,
+        openNote: open ? brief(open) : null,
         allNotesFilter: app.filter(),
         noteCount: all.length,
         activeSpace: {
@@ -183,7 +407,7 @@ export function createToolHandler(deps: ToolDeps) {
           pinned: space.pinned.flatMap(ref),
           tabs: spaceTabIds(space).flatMap(ref),
           previewTab: space.preview,
-          tagFolders: space.queries,
+          savedQueries: space.queries,
         },
         spaces: state.spaces.map((item) => ({
           id: item.id,
@@ -193,15 +417,7 @@ export function createToolHandler(deps: ToolDeps) {
           openTabs: spaceTabIds(item).length + item.pinned.length,
         })),
         essentials: state.essentials.flatMap(ref),
-        tags: app.categories().map((category) => ({
-          tag: category.tag,
-          color: category.color,
-          icon: category.icon,
-          automatic: category.automatic || undefined,
-          oneNote: isOneNoteSyncTag(category.tag, oneNoteTags) || undefined,
-          notes: all.filter((note) => hasTagOrChild(note, category.tag)).length,
-          hiddenOnCards: hidden.has(normalizeTag(category.tag)) || undefined,
-        })),
+        properties: definitions().map((def) => describeProperty(def, all)),
         settings: {
           appearance: app.appearance(),
           canvasTheme: app.canvasAppearance(),
@@ -213,8 +429,8 @@ export function createToolHandler(deps: ToolDeps) {
           autoTag: app.autoTag(),
         },
         validValues: {
-          tagIcons: app.tagIconNames,
-          tagColors: `<hue>-<shade>; hues: ${tagHues.join(
+          icons: app.tagIconNames,
+          colors: `<hue>-<shade>; hues: ${tagHues.join(
             ", ",
           )}; shades: ${tagShades.join(", ")}`,
           spaceIcons,
@@ -222,21 +438,20 @@ export function createToolHandler(deps: ToolDeps) {
       };
     },
 
-    list_notes: ({ tag, kind, untagged, limit = 50, offset = 0 }) => {
+    list_notes: ({ filter, kind, limit = 50, offset = 0 }) => {
+      const query = filter?.trim() ? parseTagQuery(filter) : null;
+      if (query?.error) throw new Error(query.error);
       const matches = notes()
         .filter(
           (note) =>
             (!kind || note.kind === kind) &&
-            (!tag || hasTagOrChild(note, tag)) &&
-            (!untagged ||
-              !note.tags?.some(
-                (value) => !value.toLowerCase().startsWith("onenote"),
-              )),
+            (!query?.match ||
+              query.match(new Set(readTags(note).map(normalizeTag)), note)),
         )
         .sort((a, b) => b.updated - a.updated);
       return {
         total: matches.length,
-        notes: matches.slice(offset, offset + limit).map(summary),
+        notes: matches.slice(offset, offset + limit).map(brief),
         nextOffset: matches.length > offset + limit ? offset + limit : null,
       };
     },
@@ -245,7 +460,7 @@ export function createToolHandler(deps: ToolDeps) {
       searchNotes(notes(), query)
         .slice(0, 20)
         .map(({ note }) => ({
-          ...summary(note),
+          ...brief(note),
           preview: preview(note).slice(0, 320),
           isOpenNote: note.id === deps.activeId(),
         })),
@@ -260,7 +475,7 @@ export function createToolHandler(deps: ToolDeps) {
         id: item.id,
         title: item.title,
         kind: item.kind,
-        tags: item.tags ?? [],
+        properties: readableProperties(item, definitions()),
         description: noteDescription(item),
         isOpenNote: item.id === deps.activeId(),
         markdown:
@@ -335,28 +550,33 @@ export function createToolHandler(deps: ToolDeps) {
         app.open(null);
         if (filter !== undefined) app.setFilter(filter);
       } else if (view === "activity") app.showActivity();
-      else app.openSettings(false, section);
+      else {
+        const ids = settingsSections().map((item) => item.id);
+        if (section && !ids.includes(section))
+          throw new Error(
+            `No settings section “${section}” (its extension may be off). Sections: ${ids.join(
+              ", ",
+            )}.`,
+          );
+        app.openSettings(section);
+      }
       return { view };
     },
 
-    create_note: ({ kind, title, tags, markdown, open = true }) => {
+    create_note: ({ kind, title, properties, markdown, open = true }) => {
       if (markdown && kind !== "markdown")
         throw new Error("Only Markdown notes take markdown content.");
-      const cleanedTags = tags?.length
-        ? stripOneNoteSyncTags(
-            parseTags(tags.join(",")),
-            oneNoteGroupTags(notes()),
-          )
-        : [];
-      const created: Note = {
-        ...newNote(
-          kind,
-          cleanTitle(title ?? "") ||
-            (kind === "canvas" ? "Untitled canvas" : "Untitled note"),
-        ),
-        ...(cleanedTags.length && { tags: cleanedTags }),
-        ...(markdown && { markdown }),
-      };
+      const created: Note = withValues(
+        {
+          ...newNote(
+            kind,
+            cleanTitle(title ?? "") ||
+              (kind === "canvas" ? "Untitled canvas" : "Untitled note"),
+          ),
+          ...(markdown && { markdown }),
+        },
+        properties,
+      );
       app.commit([created, ...notes()]);
       deps.touchNote?.(created.id);
       if (open) app.open(created.id, undefined, true);
@@ -371,58 +591,226 @@ export function createToolHandler(deps: ToolDeps) {
       return { title: clean };
     },
 
-    set_tags: ({ noteId, tags }) => {
+    set_property: ({ noteId, propertyId, value }) => {
       const note = noteOf(noteId);
-      const parsed = parseTags(tags.join(","));
-      const next =
-        note.oneNote && note.kind !== "interactive"
-          ? parsed
-          : stripOneNoteSyncTags(parsed, oneNoteGroupTags(notes()));
-      app.update(note.id, (item) => ({
-        ...item,
-        tags: next,
-        updated: Date.now(),
-      }));
-      return { tags: next };
+      const def = writableProperty(propertyId);
+      const stored = storedValue(def, note, value);
+      if (!app.setProperty(note.id, def.id, stored))
+        throw new Error(
+          `Could not set ${def.name}. It takes ${expected(def)}.`,
+        );
+      const saved = notes().find((item) => item.id === note.id) ?? note;
+      return {
+        property: def.key,
+        value: readableProperties(saved, definitions())[def.key] ?? null,
+      };
     },
 
-    update_tags: ({ noteIds, add = [], remove = [] }) => {
+    update_property: ({ noteIds, propertyId, add = [], remove = [] }) => {
+      const def = writableProperty(propertyId);
+      if (def.type !== "multi-select" && def.type !== "array")
+        throw new Error(`${def.name} holds one value. Use set_property.`);
+      if (!add.length && !remove.length)
+        throw new Error("Pass values to add or remove.");
       const ids = new Set(
         (noteIds?.length ? noteIds : [undefined]).map((id) => noteOf(id).id),
       );
-      const added = parseTags(add.join(","));
-      const removed = new Set(
-        parseTags(remove.join(",")).map((tag) => tag.toLowerCase()),
-      );
-      if (!added.length && !removed.size)
-        throw new Error("Pass tags to add or remove.");
-      const oneNoteTags = oneNoteGroupTags(notes());
+      const same = (a: Scalar, b: Scalar) =>
+        typeof a === "string" && typeof b === "string"
+          ? a.toLowerCase() === b.toLowerCase()
+          : a === b;
+      const removed =
+        def.type === "multi-select" && def.id !== "tags"
+          ? remove.flatMap((item) => choiceId(def, item, false) ?? [])
+          : remove;
       const updated = Date.now();
       let changed = 0;
       const next = notes().map((item) => {
         if (!ids.has(item.id)) return item;
-        const allowed =
-          item.oneNote && item.kind !== "interactive"
-            ? added
-            : stripOneNoteSyncTags(added, oneNoteTags);
-        const kept = (item.tags ?? []).filter(
-          (tag) => !removed.has(tag.toLowerCase()),
+        const current = asList(readProperty(item, def));
+        const kept = current.filter(
+          (value) => !removed.some((r) => same(r, value)),
         );
-        const lower = new Set(kept.map((tag) => tag.toLowerCase()));
-        const tags = [
-          ...kept,
-          ...allowed.filter((tag) => !lower.has(tag.toLowerCase())),
-        ];
-        if (
-          tags.length === (item.tags ?? []).length &&
-          tags.every((tag, index) => tag === item.tags?.[index])
-        )
-          return item;
+        const added =
+          def.id === "tags"
+            ? cleanTags(item, add).filter(
+                (tag) => !kept.some((value) => same(value, tag)),
+              )
+            : def.type === "multi-select"
+            ? add
+                .map((value) => choiceId(def, value)!)
+                .filter((id) => !kept.includes(id))
+            : add;
+        const values = [...kept, ...added];
+        if (JSON.stringify(values) === JSON.stringify(current)) return item;
+        const stored = values.length ? values : undefined;
+        if (!validValue(propertyOf(def.id), stored))
+          throw new Error(`${def.name} takes ${expected(def)}.`);
         changed++;
-        return { ...item, tags, updated };
+        return { ...withProperty(item, def.id, stored), updated };
       });
       if (changed) app.commit(next);
-      return { notes: ids.size, changed };
+      return { property: def.key, notes: ids.size, changed };
+    },
+
+    manage_property: ({
+      action,
+      propertyId,
+      name,
+      type,
+      itemType,
+      icon,
+      ...look
+    }) => {
+      checkLook(undefined, icon);
+      const settings = Object.fromEntries(
+        Object.entries(look).filter(([, value]) => value !== undefined),
+      );
+      if (action === "create") {
+        if (!name?.trim() || !type) throw new Error("Pass a name and type.");
+        const created = app.createProperty(name, type, itemType);
+        if (!created)
+          throw new Error(
+            `Could not create “${name}”. Names must be unique and can't use : & | ! ( ) " # ,`,
+          );
+        if (icon || Object.keys(settings).length)
+          app.saveProperty({
+            ...propertyOf(created.id),
+            ...(icon && { icon: icon as PropertyDefinition["icon"] }),
+            ...settings,
+          });
+        return { property: describeProperty(propertyOf(created.id), notes()) };
+      }
+      const def = propertyOf(propertyId);
+      if (action === "delete") {
+        if (def.builtIn)
+          throw new Error(`${def.name} is built in and can't be deleted.`);
+        app.ask({
+          title: `Delete ${def.name}?`,
+          label: "",
+          value: "",
+          detail: `This removes the ${def.name} property and its value from every note. This can't be undone.`,
+          confirmLabel: "Delete",
+          destructive: true,
+          confirm: () => app.deleteProperty(def.id),
+        });
+        return {
+          status: `Asked the user to confirm deleting ${def.name} in a dialog. It is not deleted yet.`,
+        };
+      }
+      if (def.builtIn && (name || type || itemType))
+        throw new Error(
+          `${def.name} is built in. Only its icon and card settings can change.`,
+        );
+      const next: PropertyDefinition = {
+        ...def,
+        ...(name?.trim() && { name: name.trim() }),
+        ...(type && { type }),
+        ...(itemType && { itemType }),
+        ...(type &&
+          type !== def.type &&
+          (type === "select" || type === "multi-select") &&
+          !def.options && { options: [] }),
+        ...(icon && { icon: icon as PropertyDefinition["icon"] }),
+        ...settings,
+      };
+      if (!app.saveProperty(next))
+        throw new Error(
+          `Could not update ${def.name}. Names must be unique, and a type change must keep every value.`,
+        );
+      return { property: describeProperty(propertyOf(def.id), notes()) };
+    },
+
+    manage_property_option: ({
+      propertyId,
+      option,
+      action,
+      newName,
+      color,
+      icon,
+      folder,
+      hiddenOnCards,
+    }) => {
+      checkLook(color, icon);
+      const def = propertyOf(propertyId);
+      if (def.id === "tags") {
+        const category = categoryOf(option);
+        if (action === "delete") {
+          if (!category) throw new Error(`No tag named “${option}”.`);
+          app.deleteTag(category.tag);
+          return {
+            status: `Asked the user to confirm deleting “${category.tag}” in a dialog.`,
+          };
+        }
+        const look: TagAppearance = {
+          ...(color && { color: color as TagColor }),
+          ...(icon && { icon: icon as Category["icon"] }),
+          ...(folder !== undefined && { folder }),
+        };
+        if (category?.automatic)
+          throw new Error(
+            `“${category.tag}” is automatic and can't be changed.`,
+          );
+        if (category) {
+          if (Object.keys(look).length)
+            app.setTagAppearance(category.tag, look);
+        } else app.addTag(option, look);
+        let tag = category?.tag ?? parseTags(option)[0] ?? option;
+        if (hiddenOnCards !== undefined) setHiddenOnCards(tag, hiddenOnCards);
+        if (newName) tag = app.renameTagTo(tag, newName);
+        return { property: "tags", option: tag, added: !category };
+      }
+      if (!isChoice(def))
+        throw new Error(
+          `${def.name} has no options. Only Tags, select and multi-select do.`,
+        );
+      if (folder !== undefined || hiddenOnCards !== undefined)
+        throw new Error("folder and hiddenOnCards apply only to tags.");
+      const found =
+        def.options?.find((item) => item.id === option) ??
+        findOptionByName(def, option);
+      if (action === "delete") {
+        if (!found) throw new Error(`${def.name} has no option “${option}”.`);
+        app.ask({
+          title: `Delete “${found.name}”?`,
+          label: "",
+          value: "",
+          detail: `This removes “${found.name}” from ${def.name} on every note.`,
+          confirmLabel: "Delete",
+          destructive: true,
+          confirm: () => deleteOption(def.id, found.id),
+        });
+        return {
+          status: `Asked the user to confirm deleting “${found.name}” in a dialog.`,
+        };
+      }
+      const target = found ?? app.addPropertyOption(def.id, option);
+      if (!target) throw new Error(`Could not add “${option}” to ${def.name}.`);
+      const current = propertyOf(def.id);
+      if (newName || color || icon) {
+        const options = (current.options ?? []).map((item) =>
+          item.id === target.id
+            ? {
+                ...item,
+                ...(newName?.trim() && { name: newName.trim() }),
+                ...(color && { color: color as TagColor }),
+                ...(icon && { icon: icon as Category["icon"] }),
+              }
+            : item,
+        );
+        if (!app.saveProperty({ ...current, options }))
+          throw new Error(
+            `Could not update “${target.name}”. Option names must be unique.`,
+          );
+      }
+      const saved =
+        propertyOf(def.id).options?.find((item) => item.id === target.id) ??
+        target;
+      return {
+        property: def.key,
+        option: { id: saved.id, name: saved.name },
+        added: !found,
+      };
     },
 
     delete_note: ({ noteId }) => {
@@ -653,7 +1041,7 @@ export function createToolHandler(deps: ToolDeps) {
       return { from: from.name, to: target.name };
     },
 
-    manage_tag_folder: ({ action, expression, name, tree }) => {
+    manage_saved_query: ({ action, expression, name, tree }) => {
       const queries = activeSpaceOf(deps.spaces()).queries;
       const existing = queries.find((item) => item.expression === expression);
       if (action === "add") {
@@ -694,69 +1082,6 @@ export function createToolHandler(deps: ToolDeps) {
       return { done: action };
     },
 
-    customize_tag: ({ tag, color, icon, folder, hiddenOnCards }) => {
-      if (color !== undefined && !tagColorPattern.test(color))
-        throw new Error(
-          `Use a color like sky-500: hues ${tagHues.join(
-            ", ",
-          )}; shades ${tagShades.join(", ")}.`,
-        );
-      if (
-        icon !== undefined &&
-        !(app.tagIconNames as readonly string[]).includes(icon)
-      )
-        throw new Error(
-          `Unknown tag icon. Use one of: ${app.tagIconNames.join(", ")}.`,
-        );
-      const look: TagAppearance = {
-        ...(color && { color: color as TagColor }),
-        ...(icon && { icon: icon as Category["icon"] }),
-        ...(folder !== undefined && { folder }),
-      };
-      const category = categoryOf(tag);
-      if (category?.automatic && Object.keys(look).length)
-        throw new Error(
-          `“${category.tag}” is an automatic tag and can't be customized.`,
-        );
-      if (category) {
-        if (Object.keys(look).length) app.setTagAppearance(category.tag, look);
-      } else app.addTag(tag, look);
-      if (hiddenOnCards !== undefined) {
-        const key = normalizeTag(category?.tag ?? tag);
-        const hidden = deps.hiddenTags().filter((item) => item !== key);
-        app.setHiddenOverviewTags(hiddenOnCards ? [...hidden, key] : hidden);
-      }
-      return { tag: category?.tag ?? parseTags(tag)[0], added: !category };
-    },
-
-    rename_tag: ({ tag, newName }) => ({ tag: app.renameTagTo(tag, newName) }),
-
-    remove_tag_from_sidebar: ({ tag }) => {
-      const key = normalizeTag(tag);
-      const saved = deps
-        .categories()
-        .find((item) => normalizeTag(item.tag) === key);
-      if (!saved)
-        throw new Error("That tag has no sidebar settings to remove.");
-      app.removeCategory(saved.tag);
-      const stillUsed = notes().some((note) => hasTagOrChild(note, saved.tag));
-      return {
-        removed: saved.tag,
-        note: stillUsed
-          ? "Notes still carry this tag, so it stays listed with default settings."
-          : undefined,
-      };
-    },
-
-    delete_tag: ({ tag }) => {
-      const category = categoryOf(tag);
-      if (!category) throw new Error(`No tag named “${tag}”.`);
-      app.deleteTag(category.tag);
-      return {
-        status: `Asked the user to confirm deleting “${category.tag}” in a dialog.`,
-      };
-    },
-
     set_preferences: (args) => {
       // Read before writing: Solid batches signal writes until the next flush.
       const appearance = app.appearance();
@@ -782,16 +1107,29 @@ export function createToolHandler(deps: ToolDeps) {
     export_note: async ({ noteId, format }) => {
       const note = noteOf(noteId);
       if (format !== "file" && note.kind !== "canvas")
-        throw new Error("Only canvases export as SVG, PDF, or to OneNote.");
+        throw new Error(
+          "Only canvases export as SVG, PDF, or to an export target.",
+        );
       if (note.kind === "canvas") await deps.waitForCanvas(note.id);
       else if (deps.activeId() !== note.id) app.open(note.id, undefined, true);
-      if (format === "pdf") {
-        app.setPdfExportOpen(true);
-        return { status: "Opened the PDF export dialog for the user." };
+      const target = exportTargets().find((item) => item.id === format);
+      if (target) {
+        target.run();
+        return {
+          status: `Opened the ${target.label} export dialog for the user.`,
+        };
       }
-      if (format === "onenote") {
-        app.setOneNoteExportOpen(true);
-        return { status: "Opened the OneNote export dialog for the user." };
+      if (format !== "svg" && format !== "file") {
+        const formats = [
+          "file",
+          "svg",
+          ...exportTargets().map((item) => item.id),
+        ];
+        throw new Error(
+          `Export to ${format} isn't available (its extension may be turned off). Formats: ${formats.join(
+            ", ",
+          )}.`,
+        );
       }
       await app.exportNote(format === "svg");
       return { status: "Saved the file to the user's downloads." };
@@ -805,7 +1143,10 @@ export function createToolHandler(deps: ToolDeps) {
     },
 
     sync_git: () => {
-      deps.afterTurn(() => void app.syncNotes());
+      const git = syncProviders().find((provider) => provider.id === "git");
+      if (!git)
+        throw new Error("Git sync is turned off in Settings › Extensions.");
+      deps.afterTurn(() => void git.sync());
       return { status: "Git sync will start when this reply finishes." };
     },
 
@@ -849,7 +1190,7 @@ export function createToolHandler(deps: ToolDeps) {
     create_interactive_note: async ({
       title,
       source,
-      tags,
+      properties,
       permissions,
       description,
       open = true,
@@ -874,15 +1215,9 @@ export function createToolHandler(deps: ToolDeps) {
           ...(description?.trim() && { description: description.trim() }),
         },
       };
-      const cleanedTags = tags?.length
-        ? stripOneNoteSyncTags(
-            parseTags(tags.join(",")),
-            oneNoteGroupTags(notes()),
-          )
-        : [];
-      if (cleanedTags.length) created.tags = cleanedTags;
+      const withProps = withValues(created, properties);
       trustSource(created.id, source, created.interactive.meta.permissions);
-      app.commit([created, ...notes()]);
+      app.commit([withProps, ...notes()]);
       deps.touchNote?.(created.id);
       if (open) app.open(created.id, undefined, true);
       return { id: created.id, title: created.title, opened: open };
@@ -961,7 +1296,7 @@ export function createToolHandler(deps: ToolDeps) {
       return {
         id: note.id,
         title: note.title,
-        tags: note.tags ?? [],
+        tags: readTags(note),
         source: note.interactive!.source,
         meta: note.interactive!.meta,
         assets: note.interactive!.assets ?? [],

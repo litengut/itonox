@@ -1,20 +1,20 @@
 /** @jsxImportSource @solidjs/web */
 import { MenuItem, MenuSeparator } from "@ui-sdk/solid/menu";
 import { Filter, FilterX, X } from "lucide";
-import { For, Show } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { useApp } from "@itonox/core/context";
 import type { Note } from "@itonox/notes";
+import { readTags } from "@itonox/tags/properties/model";
 import {
   defaultTagColor,
   tagColorClass,
   tagForeground,
   tagIcons,
   type Category,
-} from "../sidebarModel";
+} from "@itonox/tags/sidebarModel";
 import { normalizeTag } from "@itonox/tags/tagQuery";
 import { TagContextMenu } from "./TagMenu";
-import { TagText } from "./TagText";
 import { Icon } from "@itonox/ui/Icon";
 import { MenuIcon } from "@itonox/ui/MenuIcon";
 import { AddTagInput } from "./AddTagInput";
@@ -38,7 +38,8 @@ export function NoteTags(props: {
   children?: JSX.Element;
 }) {
   const app = useApp();
-  const visibleTags = () => props.tags ?? props.note.tags ?? [];
+  const noteTags = createMemo(() => readTags(props.note));
+  const visibleTags = () => props.tags ?? noteTags();
   const handleTagClick = (tag: string) => {
     if (props.onTagClick) {
       props.onTagClick(tag);
@@ -73,9 +74,7 @@ export function NoteTags(props: {
                     onClick={() => handleTagClick(tag)}
                   >
                     <Icon icon={tagIcons[category().icon]} size={11} />
-                    <span class="note-tag-label">
-                      <TagText tag={tag} />
-                    </span>
+                    <span class="note-tag-label">{tag}</span>
                   </button>
                 )}
                 items={
@@ -119,7 +118,7 @@ export function NoteTags(props: {
       <Show when={props.showAdd !== false}>
         <AddTagInput
           categories={app.categories()}
-          noteTags={props.note.tags ?? []}
+          noteTags={noteTags()}
           disabled={!app.ready()}
           onAdd={(tag) => app.tagNote(props.note.id, tag)}
         />

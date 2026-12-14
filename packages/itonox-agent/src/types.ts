@@ -37,6 +37,7 @@ export type IndexEntry = {
 };
 /** A note as sent to the indexer (see `indexInput` in the app). */
 export type IndexInput = {
+  kind: import("@itonox/notes").Note["kind"];
   id: string;
   fingerprint: string;
   title: string;

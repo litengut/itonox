@@ -77,7 +77,7 @@ export function lastOpenedSignal(): LastOpened {
   return openedSignal();
 }
 
-/** Tracks only changes that affect `opened:` time-tag buckets. */
+/** Tracks only changes that affect `opened:` date filters. */
 export function openedBucketSignal(): number {
   return openedBucketVersion();
 }
@@ -108,7 +108,7 @@ export function today(): string {
   return todaySignal();
 }
 
-/** The relative periods a time-tag can name, most specific first. */
+/** The relative periods a date property can match, most specific first. */
 export const timeBuckets = [
   "today",
   "yesterday",
@@ -116,32 +116,12 @@ export const timeBuckets = [
   "this-month",
 ] as const;
 
-const timeTagPattern = /^(opened|modified):/;
-export function isTimeTag(tag: string) {
-  return timeTagPattern.test(tag);
-}
+export type TimeBucket = (typeof timeBuckets)[number];
 
-function buckets(timestamp: number, now: number) {
-  const week = { weekStartsOn: 1 } as const;
-  return [
-    isSameDay(timestamp, now) && "today",
-    isSameDay(timestamp, subDays(now, 1)) && "yesterday",
-    isSameWeek(timestamp, now, week) && "this-week",
-    isSameMonth(timestamp, now) && "this-month",
-  ].filter((bucket): bucket is (typeof timeBuckets)[number] => !!bucket);
-}
-
-/**
- * Automatic tags for when a note was last modified and opened, relative to
- * now: `modified:today`, `opened:this-week`, … A note opened today is also
- * `opened:this-week` and `opened:this-month`. Weeks start on Monday.
- */
-export function timeTags(note: Note, now = Date.now()) {
-  const opened = getLastOpened()[note.id];
-  return [
-    ...buckets(note.updated, now).map((bucket) => `modified:${bucket}`),
-    ...(opened === undefined
-      ? []
-      : buckets(opened, now).map((bucket) => `opened:${bucket}`)),
-  ];
+/** Whether a time falls in a relative period. Weeks start on Monday. */
+export function inTimeBucket(timestamp: number, bucket: TimeBucket, now: number) {
+  if (bucket === "today") return isSameDay(timestamp, now);
+  if (bucket === "yesterday") return isSameDay(timestamp, subDays(now, 1));
+  if (bucket === "this-week") return isSameWeek(timestamp, now, { weekStartsOn: 1 });
+  return isSameMonth(timestamp, now);
 }

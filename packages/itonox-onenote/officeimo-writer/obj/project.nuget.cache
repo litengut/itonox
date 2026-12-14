@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "dgSpecHash": "r27wlAi57Pw=",
+  "success": true,
+  "projectFilePath": "/Users/litengut/.t3/worktrees/itonyx/t3-solid-jsx-blocks-e7dd2c33b7d88310/packages/itonox-onenote/officeimo-writer/ItonoxOneNoteWriter.csproj",
+  "expectedPackageFiles": [
+    "/Users/litengut/.nuget/packages/officeimo.core/3.6.2/officeimo.core.3.6.2.nupkg.sha512",
+    "/Users/litengut/.nuget/packages/officeimo.onenote/3.6.2/officeimo.onenote.3.6.2.nupkg.sha512"
+  ],
+  "logs": []
+}

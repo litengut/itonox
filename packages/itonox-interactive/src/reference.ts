@@ -1,9 +1,9 @@
 /**
- * What an interactive note's code can use, for Claude (returned by the
+ * What an interactive note's code can use, for the assistant (returned by the
  * interactive_docs tool with topic "itonox"). Keep in sync with
  * src/renderer/globals.ts and src/renderer/sdk.ts.
  */
-export const interactiveReference = String.raw`# Interactive notes
+export const interactiveReference = `# Interactive notes
 
 An interactive note is a folder: index.jsx (a Solid 2 component), node.json (title, tags, description, permissions), state.json (values saved with itonox.useSyncedState) and assets/ (images and data files). It renders in the note view like any other note.
 
@@ -12,8 +12,8 @@ An interactive note is a folder: index.jsx (a Solid 2 component), node.json (tit
 - Default-export the component: \`export default function View() { … }\`. Helper components and functions can live in the same file.
 - Do not write import statements: everything below is already global. Imports are a compile error.
 - JSX is compiled with Solid 2 (not React): components run once, and reactivity comes from signals. TypeScript syntax is allowed.
-- Style with Tailwind CSS classes. Every Tailwind utility works (including arbitrary values like w-[calc(100%-2rem)] and variants like hover:, dark:, data-open:), plus the app's tokens: bg-surface, bg-surface-2, bg-field, bg-hover, bg-accent, text-accent-fg, text-fg, text-fg-muted, text-fg-faint, border-border, bg-danger-soft, text-danger, text-success, text-warning, shadow-card, shadow-popover, rounded-sm/md/lg, font-mono. Prefer the tokens so the note matches light and dark mode and the space tint.
-- The note fills the content card. Give the root element its own padding (p-6 is typical) and let it scroll if it can grow.
+- Write complete Tailwind class names in the source so the compiler can detect them. Choose between whole strings for variants. Use the app's tokens: bg-surface, bg-surface-2, bg-field, bg-hover, bg-accent, text-accent-fg, text-fg, text-fg-muted, text-fg-faint, border-border, bg-danger-soft, text-danger, text-success, text-warning, shadow-card, shadow-popover, rounded-sm/md/lg, font-mono. Prefer the tokens so the note matches light and dark mode and the space tint.
+- The note can fill a tab or a small canvas embed. Use responsive layouts, allow scrolling, label controls, and handle missing values and empty results.
 
 ## Globals
 
@@ -24,7 +24,7 @@ UI: every @ui-sdk/solid component and controller, unstyled (UI.Select, UI.Select
 Kit: the app's styled pieces, already matching Nox:
 - Kit.Button (variant: primary | secondary | outline | ghost | destructive | link; size: xs | sm | md | lg | icon-xs | icon-sm | icon), Kit.buttonClass(variant, size, extra)
 - Kit.Dialog, Kit.DialogContent, Kit.DialogTitle, Kit.DialogDescription, Kit.DialogHeader, Kit.DialogFooter, Kit.DialogClose
-- Kit.Menu, Kit.MenuTrigger, Kit.MenuContent, Kit.MenuItem, Kit.MenuSeparator, Kit.MenuGroup, Kit.MenuGroupLabel, Kit.MenuSub, Kit.MenuSubTrigger, Kit.MenuSubContent
+- Kit.Menu, Kit.MenuTrigger, Kit.MenuContextTrigger, Kit.MenuContent, Kit.MenuItem, Kit.MenuSeparator, Kit.MenuGroup, Kit.MenuGroupLabel, Kit.MenuSub, Kit.MenuSubTrigger, Kit.MenuSubContent
 - Kit.Popover, Kit.PopoverTrigger, Kit.PopoverContent, Kit.Tooltip, Kit.TooltipTrigger, Kit.TooltipContent
 - Kit.Markdown (props: text), Kit.markdownToHtml(text), Kit.Kbd
 - Kit.NotePreview (props: noteId, children, side?: "top" | "bottom" | "left" | "right", align?: "start" | "center" | "end", delay?, closeDelay?, disabled?, class?, contentClass?): wraps any card, row, or link representing a note and shows a rich hover preview (canvas thumbnail, Markdown excerpt, description, tags, and an Open button) when hovered. Kit.NotePreviewCard (props: noteId, class?, onOpen?) renders the preview card directly.
@@ -42,18 +42,20 @@ console: console.log/info/warn/error work and are recorded; read_interactive_not
 
 ## itonox (the notes SDK)
 
-Reading notes is always allowed. Changing notes requires "notes:write" in permissions (set with create_interactive_note or edit_interactive_note).
+Reading and opening notes need no permissions. Only request "notes:write" for features that create or change notes. Make those writes in user action handlers. Rendering, filtering and opening a view should leave the library unchanged.
 
-- itonox.useNotes(query?) → accessor of NoteInfo[]. query uses the search syntax: "#project/alpha" (tag), "#status:done" (data tag), free text, "created:2026-01-31". It may be a string or a function returning one (reactive). Without a query: every note, newest first.
-- itonox.useNote(id) → accessor of NoteInfo | undefined.
+- itonox.useNotes(query?) → accessor of NoteInfo[]. Pass a search string or a function returning one. Combine free text with "#project/alpha", "created:2026-01-31" or a defined property like "status:done". An empty query returns every note by most recent update, including this view.
+- itonox.useNote(id) → accessor of NoteInfo | undefined. Pass an ID or a function returning an ID. Handle deleted notes.
 - itonox.getNotes(query?) / itonox.getNote(id): the same, read once without tracking (for event handlers).
-- NoteInfo: { id, title, kind: "canvas" | "markdown" | "interactive", tags: string[], created: "YYYY-MM-DD", updated: number (ms), description?: string, markdown?: string (Markdown notes), text: string (plain-text preview) }.
-- itonox.tags() → accessor of all tags in the sidebar: { tag, color?, icon? }[].
-- itonox.updateNote(id, { title?, markdown?, tags?, addTags?, removeTags? }) (notes:write). tags replaces all tags; addTags/removeTags change some. Markdown only on Markdown notes. Data tags are "name:value" (status:done), so moving a card between columns is removeTags: ["status:todo"], addTags: ["status:done"].
+- NoteInfo: { id, title, kind: "canvas" | "markdown" | "interactive", tags: string[], properties: Record<string, string | number | boolean | (string | number | boolean)[]>, created: "YYYY-MM-DD", updated: number (ms), description?: string, markdown?: string (Markdown notes), text: string (plain-text preview) }.
+- itonox.propertyDefinitions() returns an array of { id, key, name, type, itemType?, options?: {id, name}[], builtIn? }. Read note.properties[def.id]. For a board, use an existing select definition and render its option names. Group by option ID, including an unassigned group for missing values.
+- itonox.updateNote(note.id, { properties: { [def.id]: option.id } }) sets a select value. Pass an array of option IDs for multi-select, YYYY-MM-DD for dates, ordered arrays for lists, or null to clear a custom property. Built-in dates are read-only.
+- itonox.tags() returns the sidebar array of { tag, color?, icon? } directly.
+- itonox.updateNote(id, { title?, markdown?, tags?, addTags?, removeTags? }) returns the updated NoteInfo. Use addTags/removeTags for individual topic tags. Passing tags replaces the list. Only Markdown notes accept markdown. Keep OneNote sync tags intact.
 - itonox.createNote({ kind?: "markdown" | "canvas", title, tags?, markdown? }) → id (notes:write).
 - itonox.openNote(id): show a note to the user.
-- itonox.self() → accessor of this note's NoteInfo plus { permissions, assets }.
-- Where data lives: domain data (tasks, statuses, items) belongs in notes and their tags, through useNotes and updateNote, so the rest of the app sees it. Component state goes in one of these:
+- itonox.self() returns this note's NoteInfo plus { permissions, assets }, or undefined.
+- Where data lives: domain data (tasks, statuses, items) belongs in notes and their properties, through useNotes and updateNote, so the rest of the app sees it. Component state goes in one of these:
   - itonox.useLocalState(key, initial) → [get, set], like createSignal but remembered on this device only: the open tab, filters, zoom, playback position.
   - itonox.useSyncedState(key, initial) → [get, set], saved in the note's state.json and synced with it: durable settings such as the chosen project tag, columns, or presets. JSON values only, at most 64 KB, written about a second after the last change. Never per-frame simulation state.
 - itonox.signal: an AbortSignal aborted when the note unmounts. Pass it to window/document listeners and fetch: window.addEventListener("resize", onResize, { signal: itonox.signal }).
@@ -63,34 +65,32 @@ Reading notes is always allowed. Changing notes requires "notes:write" in permis
 ## Solid 2 cheat sheet
 
 \`\`\`jsx
-export default function Board() {
-  const [filter, setFilter] = createSignal("");
-  const tasks = itonox.useNotes(() => "#project/alpha " + filter());
-  const done = createMemo(() => tasks().filter((n) => n.tags.includes("status:done")).length);
-  const [speed, setSpeed] = itonox.useSyncedState("speed", 1);
-
-  let canvas;
-  onSettled(() => {
-    const ctx = canvas.getContext("2d");
-    const frame = (t) => { /* draw with speed() */ requestAnimationFrame(frame); };
-    requestAnimationFrame(frame); // stops by itself when the note closes
-  });
+export default function NoteFinder() {
+  const [filter, setFilter] = itonox.useLocalState("filter", "");
+  const matches = itonox.useNotes(filter);
+  const rows = createMemo(() =>
+    matches().filter(note => note.id !== itonox.self()?.id).slice(0, 20)
+  );
 
   return (
-    <div class="flex flex-col gap-4 p-6">
-      <div class="h-2 overflow-hidden rounded-full bg-field">
-        <div class="h-full bg-accent transition-[width]" style={{ width: (100 * done() / Math.max(1, tasks().length)) + "%" }} />
-      </div>
-      <input class={Kit.styles.fieldInput} value={filter()} onInput={(e) => setFilter(e.currentTarget.value)} />
-      <For each={tasks()} keyed={(note) => note.id}>
-        {(note) => (
-          <Kit.Button variant="ghost" onClick={() => itonox.openNote(note().id)}>
-            <Icon icon={Icons.FileText} /> {note().title}
-          </Kit.Button>
+    <div class="flex h-full flex-col gap-2 overflow-auto p-4">
+      <label class="flex flex-col gap-1">
+        Find a note
+        <input class={Kit.styles.fieldInput} value={filter()}
+          onInput={e => setFilter(e.currentTarget.value)} />
+      </label>
+      <Show when={rows().length === 0}>
+        <p class="text-fg-muted">No matching notes.</p>
+      </Show>
+      <For each={rows()} keyed={note => note.id}>
+        {note => (
+          <Kit.NotePreview noteId={note().id}>
+            <Kit.Button variant="ghost" onClick={() => itonox.openNote(note().id)}>
+              <span class="truncate">{note().title}</span>
+            </Kit.Button>
+          </Kit.NotePreview>
         )}
       </For>
-      <Show when={tasks().length === 0}><p class="text-fg-muted">No tasks yet.</p></Show>
-      <canvas ref={canvas} width={400} height={200} class="rounded-md bg-surface-2" />
     </div>
   );
 }
@@ -101,7 +101,7 @@ export default function Board() {
 - createEffect takes two functions: createEffect(() => source(), (value) => { side effect; return cleanup? }). Do not set signals inside the first function.
 - onSettled(fn) runs after the component is in the DOM (use it for refs, canvas setup, measuring). onCleanup(fn) runs when it unmounts.
 - Events: onClick, onInput, onPointerDown, … (lowercase DOM names also work: on:click). class, not className. style takes an object with CSS property names ("background-color") or a string.
-- Errors thrown while rendering show an error panel with a "Fix with Claude" button; the rest of the app keeps running. Loops that run longer than about three seconds without yielding are stopped.
+- Errors thrown while rendering show an error panel with a "Fix with AI" button; the rest of the app keeps running. Loops that run longer than about three seconds without yielding are stopped.
 
 ## Solid blocks in Markdown notes
 

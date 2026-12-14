@@ -28,4 +28,3 @@ export function loadEffort(): PromptEffort {
   const saved = readSetting(effortKey);
   return effortLevels.find(({ value }) => value === saved)?.value ?? "";
 }
-

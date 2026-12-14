@@ -47,7 +47,7 @@ function SpaceNameInput(props: {
 
 /**
  * One space's sidebar: header, All notes, pinned notes, open tabs,
- * saved-query folders and OneNote notebooks. Pages of other spaces are shown read-only
+ * saved-query folders and synced sources. Pages of other spaces are shown read-only
  * while swiping (`current` is false: they are inert).
  */
 export function SpacePage(props: { space: Space; current: boolean }) {

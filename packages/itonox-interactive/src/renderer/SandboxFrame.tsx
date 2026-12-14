@@ -7,6 +7,7 @@ import {
 } from "@itonox/core/scrollRail";
 import type { AppStore } from "@itonox/core/register";
 import { newNote, parseTags, untitledTitles, type Note } from "@itonox/notes";
+import { withTags } from "@itonox/tags/properties/model";
 import {
   sandboxConnectType,
   type HostToSandbox,
@@ -87,7 +88,7 @@ function stripNoteForSandbox(note: Note): Note {
     markdown: note.kind === "markdown" ? note.markdown : "",
     elements: textElements as unknown as Note["elements"],
     files: {},
-    ...(note.tags && { tags: note.tags }),
+    ...(note.properties && { properties: note.properties }),
     ...(note.ai && { ai: note.ai }),
     ...(note.interactive && {
       interactive: {
@@ -162,7 +163,7 @@ function executeAction(
           .trim()
           .slice(0, 80) || untitledTitles[kind],
       );
-      const created: Note = {
+      const created: Note = withTags({
         ...base,
         id:
           typeof action.id === "string" &&
@@ -171,13 +172,10 @@ function executeAction(
           !app.latestNotes().some((item) => item.id === action.id)
             ? action.id
             : base.id,
-        ...(action.tags?.length && {
-          tags: parseTags(action.tags.join(",")),
-        }),
         ...(action.markdown !== undefined && {
           markdown: String(action.markdown),
         }),
-      };
+      }, parseTags((action.tags ?? []).join(",")));
       app.commit([created, ...app.latestNotes()]);
       return;
     }
@@ -259,6 +257,7 @@ export function SandboxFrame(props: {
 
   const snapshot = () => ({
     notes: toSandboxNotes(props.app.notes()),
+    definitions: props.app.propertyDefinitions(),
     tags: props.app
       .categories()
       .map(({ tag, color, icon }) => ({ tag, color, icon })),

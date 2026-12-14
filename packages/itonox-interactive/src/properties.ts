@@ -1,5 +1,6 @@
 import { createEffect, createRoot, untrack } from "solid-js";
 import type { Note } from "@itonox/notes";
+import { readTags } from "@itonox/tags/properties/model";
 
 /**
  * Properties: a note's data and reactive variables. `{{title}}` in Markdown
@@ -88,7 +89,7 @@ export function notePropertyValues(
     created:
       note.creationDate ?? new Date(note.updated).toISOString().slice(0, 10),
     modified: new Date(note.updated).toISOString(),
-    tags: [...(note.tags ?? [])],
+    tags: readTags(note),
   };
 }
 

@@ -11,53 +11,21 @@ import type {
   CompileRequest,
   CompileResult,
 } from "@itonox/interactive/compile";
-import type { OneNoteBridge } from "@itonox/onenote-sync/types";
+import type { OneNoteBridge } from "@itonox/ext-onenote/types";
 import type { SpacesState } from "@itonox/core/spaces";
 import type { indexInput, Note } from "@itonox/notes";
 import type {
-  GitLogEntry,
-  GitRemote,
-  GitSettings,
-  GitStatus,
-  GitTestResult,
   NoteChanges,
   Preferences,
   StoredComponent,
 } from "@itonox/library/types";
-export type {
-  StoredComponent,
-  GitLogEntry,
-  GitRemote,
-  GitSettings,
-  GitStatus,
-  GitTestResult,
-  NoteChanges,
-  Preferences,
-};
-import type { Category } from "@itonox/tags/sidebarModel";
-import type { DataTagSetting } from "@itonox/tags/dataTags";
-import type { TagGroup } from "@itonox/tags/tagGroups";
+export type { NoteChanges, Preferences, StoredComponent };
+import type { PropertyConfig, PropertyMigration } from "@itonox/library/types";
 import type { RendererLogEntry } from "@itonox/core/logFormat";
 
 export type LibraryFolderChange =
   | { canceled: true }
   | { canceled: false; path: string; result: "moved" | "opened" | "unchanged" };
-export type PdfExportRequest = {
-  html: string;
-  filename: string;
-  pageWidth: number;
-  pageHeight: number;
-  openAfterExport: boolean;
-};
-export type PdfExportResult =
-  | { canceled: true }
-  | { canceled: false; filePath: string };
-export type TagsConfig = {
-  categories: Category[];
-  hiddenOverviewTags: string[];
-  dataTags?: DataTagSetting[];
-  groups?: TagGroup[];
-};
 export type { AgentEvent, AgentRequest, AgentUsage, IndexEntry, ToolReply };
 
 export type CaptureRect = {
@@ -84,6 +52,15 @@ export interface InteractiveBridge {
   capture: (rect: CaptureRect) => Promise<string>;
 }
 
+export interface ExtensionBridge {
+  invoke: (id: string, method: string, ...args: unknown[]) => Promise<unknown>;
+  on: (
+    id: string,
+    event: string,
+    listener: (payload: unknown) => void,
+  ) => () => void;
+}
+
 /** The component library's files (`notes/components/<Name>/`). */
 export interface ComponentsBridge {
   load: () => Promise<StoredComponent[]>;
@@ -97,41 +74,25 @@ export interface ItonoxBridge {
   saveChanges: (changes: NoteChanges) => Promise<void>;
   loadSpaces: () => Promise<string | null>;
   saveSpaces: (spaces: SpacesState) => Promise<void>;
-  loadTags: () => Promise<string | null>;
-  saveTags: (tags: TagsConfig) => Promise<void>;
+  migrateProperties: (migration: PropertyMigration) => Promise<void>;
+  loadPropertyConfig: () => Promise<string | null>;
+  savePropertyConfig: (config: PropertyConfig) => Promise<void>;
   loadPreferencesSync: () => Preferences | null;
   savePreferences: (prefs: Preferences) => Promise<void>;
-  gitSettings: () => Promise<GitSettings>;
-  configureGit: (settings: GitSettings) => Promise<GitSettings>;
-  gitStatus: () => Promise<GitStatus>;
-  /** Recent commits, of one note when `noteId` is given. */
-  gitLog: (options?: {
-    noteId?: string;
-    limit?: number;
-  }) => Promise<GitLogEntry[]>;
-  /** Checks that the remote is reachable and whether the branch exists. */
-  testGit: (settings: GitRemote) => Promise<GitTestResult>;
-  /** Commits changed notes locally when automatic commits are on. */
-  autoCommitGit: () => Promise<number>;
   /** Absolute path of the folder holding the notes library. */
   libraryFolder: () => Promise<string>;
   /** Asks for a new notes folder and moves (or opens) the library there. */
   chooseLibraryFolder: () => Promise<LibraryFolderChange>;
   revealLibraryFolder: () => Promise<string>;
-  syncGit: () => Promise<{
-    notes: Note[];
-    spaces: string | null;
-    tags: string | null;
-    message: string;
-  }>;
   publishDrawing: (
     sectionPath: string,
     png: ArrayBuffer,
   ) => Promise<{ name: string; href: string }>;
-  exportPdf: (request: PdfExportRequest) => Promise<PdfExportResult>;
   oneNote: OneNoteBridge;
   interactive: InteractiveBridge;
   components: ComponentsBridge;
+  /** Built-in extensions' main-process handlers and events (`ext:<id>:<name>`). */
+  ext: ExtensionBridge;
   agent: (
     request: AgentRequest,
   ) => Promise<

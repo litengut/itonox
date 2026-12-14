@@ -21,6 +21,7 @@ import {
 import { For, onSettled, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { useApp } from "@itonox/core/context";
+import { readTags } from "@itonox/tags/properties/model";
 import {
   tagColorClass,
   tagColorName,
@@ -30,7 +31,7 @@ import {
   tagShades,
   type Category,
   type TagColor,
-} from "../sidebarModel";
+} from "@itonox/tags/sidebarModel";
 import { createMenuController } from "@ui-sdk/solid/menu";
 import { cn } from "@itonox/ui/cn";
 import { Icon } from "@itonox/ui/Icon";
@@ -160,7 +161,7 @@ export function TagColorPicker(props: {
 export function TagMenuItems(props: {
   tag: Category;
   onDone: () => void;
-  /** In tag settings: leave out "Tag settings…" and offer deleting the tag's notes. */
+  /** In tag settings: leave out "Properties settings…" and offer deleting the tag's notes. */
   inSettings?: boolean;
 }) {
   const app = useApp();
@@ -168,7 +169,7 @@ export function TagMenuItems(props: {
     app
       .notes()
       .filter((note) =>
-        note.tags?.some((value) => value.toLowerCase() === props.tag.tag.toLowerCase()),
+        readTags(note).some((value) => value.toLowerCase() === props.tag.tag.toLowerCase()),
       ).length;
   return (
     <>
@@ -231,10 +232,10 @@ export function TagMenuItems(props: {
       <Show when={!props.inSettings}>
         <MenuItem
           value="tag-settings"
-          onSelect={() => app.openSettings(false, "tags")}
+          onSelect={() => app.openSettings("tags")}
         >
           <MenuIcon icon={Tags} />
-          Tag settings…
+          Properties settings…
         </MenuItem>
       </Show>
       <Show when={!props.tag.automatic || (props.inSettings && noteCount() > 0)}>
@@ -275,7 +276,7 @@ export function TagContextMenu(props: {
   tag: Category;
   trigger: (props: Record<string, unknown>) => JSX.Element;
   items?: JSX.Element;
-  /** In tag settings: leave out "Tag settings…" and offer deleting the tag's notes. */
+  /** In tag settings: leave out "Properties settings…" and offer deleting the tag's notes. */
   inSettings?: boolean;
 }) {
   const menu = createMenuController();

@@ -158,11 +158,10 @@ function TagTreeBranch(props: {
   look: (node: TagTreeNode<Note>) => BranchLook;
   activeId: string | null;
 }) {
-  const app = useApp();
   const state = useSidebar();
   const key = () => `${queryOpenKey(props.expression)}:${props.node.key}`;
   const look = () => props.look(props.node);
-  const canDrop = () => !!look().section && !!state.draggedTab();
+  const canDrop = () => !!look().drop && !!state.draggedTab();
   return (
     <FolderRow
       open={state.treeOpen().has(key())}
@@ -176,7 +175,7 @@ function TagTreeBranch(props: {
       attrs={{
         "data-sidebar-tree-branch": key(),
         "data-sidebar-tree-query": props.expression,
-        "data-sidebar-tag": props.node.tag,
+        "data-sidebar-tag": props.node.tag || undefined,
       }}
       dropTarget={state.dropTarget() === `tree:${key()}`}
       onDragOver={(event) => {
@@ -187,11 +186,11 @@ function TagTreeBranch(props: {
       }}
       onDragLeave={state.leaveDropTarget}
       onDrop={(event) => {
-        const section = look().section;
+        const drop = look().drop;
         const dragged = state.draggedTab();
-        if (!section || !dragged) return;
+        if (!drop || !dragged) return;
         event.preventDefault();
-        void app.uploadToOneNote(dragged, section);
+        drop(dragged);
         state.endDrag();
       }}
     >
@@ -208,7 +207,8 @@ function TagTreeBranch(props: {
 /**
  * A search result folder: the draft query's temporary one, or a saved query.
  * Saved queries run only while open; `tree` arranges them by their own tags,
- * with branches named after their source where one is known (OneNote).
+ * with branches named after their source where one is known (OneNote). A
+ * query grouped by a property shows a branch per value instead.
  */
 export function QueryFolder(props: {
   name: string;
@@ -242,7 +242,7 @@ export function QueryFolder(props: {
       attrs={{ "data-sidebar-query": props.saved ? props.expression : undefined }}
     >
       <Show
-        when={props.tree && props.saved}
+        when={props.saved && (props.tree || state.groupedBy(props.expression))}
         fallback={
           <For each={shown().results} keyed={({ item }) => item.id}>
             {(entry) => (

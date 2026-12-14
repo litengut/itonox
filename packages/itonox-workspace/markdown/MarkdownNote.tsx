@@ -29,6 +29,7 @@ import {
   rememberUntrustedBlocks,
 } from "@itonox/interactive/blocks/approvals";
 import { isTrusted, trustSource } from "@itonox/interactive/renderer/trust";
+import { NoteProperties } from "@itonox/tags/properties/NoteProperties";
 import { NoteTags } from "@itonox/tags/ui/NoteTags";
 import { Icon } from "@itonox/ui/Icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@itonox/ui/Popover";
@@ -293,6 +294,9 @@ export function MarkdownNote(props: { id: string; active: boolean }) {
           <SegmentedControlItem value="preview">Preview</SegmentedControlItem>
         </SegmentedControl>
       </div>
+      <Show when={note()}>
+        {(current) => <NoteProperties note={current()} />}
+      </Show>
       <div
         class="md-writing"
         hidden={app.markdownPreview()}

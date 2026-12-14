@@ -203,6 +203,14 @@ export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
     rebindable: true,
   },
   {
+    id: "toggle-claude-fullscreen",
+    label: "Full-screen Claude",
+    category: "Claude & sync",
+    defaultKeys: ["Mod+Shift+F"],
+    when: "Global",
+    rebindable: true,
+  },
+  {
     id: "git-sync",
     label: "Sync notes with Git",
     category: "Claude & sync",

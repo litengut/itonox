@@ -31,6 +31,6 @@
       "@excalidraw/utils/*": ["./packages/utils/src/*"]
     }
   },
-  "include": ["packages"],
+  "include": ["packages", "extensions"],
   "exclude": ["**/*.test.*", "**/tests", "examples", "dist", "types", "tests"]
 }

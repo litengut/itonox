@@ -79,7 +79,6 @@ export async function runCodexAssistant(
   const mcpServer = await startItonoxMcpServer(bridge.call);
 
   const tempImages: string[] = [];
-  const skippedPdfs: string[] = [];
   let child: ChildProcessWithoutNullStreams | null = null;
   let rl: ReturnType<typeof createInterface> | null = null;
   let timeout: ReturnType<typeof setTimeout> | undefined;
@@ -96,10 +95,6 @@ export async function runCodexAssistant(
 
   try {
     for (const file of parsed.binaryAttachments) {
-      if (file.mediaType === "application/pdf") {
-        skippedPdfs.push(file.name);
-        continue;
-      }
       const ext = mimeExtension[file.mediaType] ?? ".png";
       const filePath = path.join(os.tmpdir(), `itonox-codex-${randomUUID()}${ext}`);
       await writeFile(filePath, Buffer.from(file.data, "base64"));
@@ -271,10 +266,7 @@ export async function runCodexAssistant(
       }
     });
 
-    const promptText = skippedPdfs.length
-      ? `${parsed.promptText}\n\nNote: PDF attachments (${skippedPdfs.join(", ")}) could not be sent to Codex. Let the user know if you need their contents.`
-      : parsed.promptText;
-    child.stdin.end(promptText);
+    child.stdin.end(parsed.promptText);
 
     const exitCode = await new Promise<number | null>((resolve, reject) => {
       child!.once("error", (err) => {
