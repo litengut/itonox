@@ -21,31 +21,22 @@ import { cn } from "@itonox/ui/cn";
 import { Icon } from "@itonox/ui/Icon";
 import { fieldInput, switchRoot, switchThumb } from "@itonox/ui/styles";
 import {
+  badge,
+  chevron,
   OptionSwatch,
   optionRow,
+  rowButton,
   rowHint,
   rowTitle,
   UsageCount,
   useShowNotes,
 } from "../properties/OptionControls";
 import { tagFilter, tagUsageCounts } from "../properties/optionUsage";
-import { TagEditor } from "./TagEditor";
-import {
-  managedTags,
-  managingGroup,
-  tagEntryId,
-  tagGroupOf,
-} from "../tagGroups";
-import { TagContextMenu } from "./TagMenu";
 import { MenuItem, MenuSeparator } from "@itonox/ui/Menu";
 import { MenuIcon } from "@itonox/ui/MenuIcon";
-
-const badge =
-  "rounded-full bg-field-hover px-[7px] py-px text-[11px] whitespace-nowrap text-surface-muted";
-const rowButton =
-  "group/row flex w-full cursor-default items-center gap-2.5 rounded-sm bg-transparent px-2.5 py-[7px] text-start hover:bg-field-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent";
-const chevron =
-  "flex-none text-surface-muted transition-[rotate] duration-160 ease-out group-aria-expanded/row:rotate-90";
+import { managedTags, managingGroup, tagEntryId, tagGroupOf } from "../tagGroups";
+import { TagEditor } from "./TagEditor";
+import { TagContextMenu } from "./TagMenu";
 
 const showAsLabel = { true: "Folder", false: "Tag" };
 
@@ -74,8 +65,7 @@ export function TagSettings(props: {
   const query = () => props.query ?? "";
   const [open, setOpen] = createSignal<string | null>(null);
   const filterNotes = useShowNotes(() => props.onShowNotes);
-  const showNotes = (tag: string) =>
-    filterNotes(tagFilter(tag));
+  const showNotes = (tag: string) => filterNotes(tagFilter(tag));
 
   const counts = createMemo(() => tagUsageCounts(app.notes()));
   const hidden = createMemo(() => new Set(app.hiddenOverviewTags()));

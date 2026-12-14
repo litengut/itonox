@@ -1,5 +1,5 @@
 /** @jsxImportSource @solidjs/web */
-import { Ban, Search } from "lucide";
+import { Ban } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
 import {
@@ -15,7 +15,7 @@ import { Button } from "@itonox/ui/Button";
 import { cn } from "@itonox/ui/cn";
 import { Icon } from "@itonox/ui/Icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@itonox/ui/Popover";
-import { tagIcon } from "@itonox/ui/styles";
+import { fieldInput, tagIcon } from "@itonox/ui/styles";
 import { noteCountLabel } from "./optionUsage";
 
 /**
@@ -27,6 +27,13 @@ export const optionRow =
   "flex items-center justify-between gap-3 rounded-sm px-3 py-2.5 inset-ring inset-ring-border";
 export const rowTitle = "m-0 text-[13px] font-medium";
 export const rowHint = "mt-0.5 mb-0 block text-xs text-surface-muted";
+/** Summary rows that expand into an editor (a tag, a property). */
+export const badge =
+  "rounded-full bg-field-hover px-[7px] py-px text-[11px] whitespace-nowrap text-surface-muted";
+export const rowButton =
+  "group/row flex w-full cursor-default items-center gap-2.5 rounded-sm bg-transparent px-2.5 py-[7px] text-start hover:bg-field-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent";
+export const chevron =
+  "flex-none text-surface-muted transition-[rotate] duration-160 ease-out group-aria-expanded/row:rotate-90";
 
 /**
  * Shows notes matching an All notes filter. Without a handler from the
@@ -66,19 +73,32 @@ export function UsageCount(props: { count: number }) {
   );
 }
 
-/** Compact Show notes action for a choice row. */
-export function ShowNotesButton(props: { name: string; count: number; onClick: () => void }) {
+/**
+ * A name field that commits on blur or Enter and reverts on Escape, or when
+ * `onCommit` refuses the new name.
+ */
+export function RenameInput(props: {
+  value: string;
+  class?: string;
+  label: string;
+  onCommit: (name: string) => boolean;
+}) {
   return (
-    <Button
-      size="icon-xs"
-      variant="ghost"
-      aria-label={`Show notes with ${props.name}`}
-      title={props.count ? "Show notes" : "No notes use this yet"}
-      disabled={!props.count}
-      onClick={() => props.onClick()}
-    >
-      <Icon icon={Search} size={12} />
-    </Button>
+    <input
+      class={cn(fieldInput, props.class)}
+      value={props.value}
+      spellcheck={false}
+      aria-label={props.label}
+      onChange={(event) => {
+        const input = event.currentTarget;
+        const name = input.value.trim();
+        if (!name || name === props.value || !props.onCommit(name)) input.value = props.value;
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") event.currentTarget.value = props.value;
+        if (event.key === "Enter" || event.key === "Escape") event.currentTarget.blur();
+      }}
+    />
   );
 }
 

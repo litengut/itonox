@@ -9,6 +9,7 @@ import { cn } from "@itonox/ui/cn";
 import { Icon } from "@itonox/ui/Icon";
 import { alert, fieldInput, fieldLabel, tagIcon } from "@itonox/ui/styles";
 import { isDerivedProperty, readProperty } from "./model";
+import { badge, chevron, rowButton, UsageCount } from "./OptionControls";
 import { PropertyEditor } from "./PropertySettingsEditor";
 import { isEmptyValue, isSelectType } from "./edit";
 import {
@@ -25,12 +26,6 @@ import {
 } from "./propertySettingsModel";
 import type { PropertyDefinition } from "./types";
 
-const badge =
-  "rounded-full bg-field-hover px-[7px] py-px text-[11px] whitespace-nowrap text-surface-muted";
-const rowButton =
-  "group/row flex w-full cursor-default items-center gap-2.5 rounded-sm bg-transparent px-2.5 py-[7px] text-start hover:bg-field-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent";
-const chevron =
-  "flex-none text-surface-muted transition-[rotate] duration-160 ease-out group-aria-expanded/row:rotate-90";
 const sectionHead = "m-0 px-2.5 pt-2 pb-1 text-xs font-semibold text-surface-muted";
 
 /**
@@ -81,9 +76,12 @@ export function PropertySettings(props: {
       expanded={isOpen(def().id)}
       onToggle={() => toggle(def().id)}
     >
-      <Show when={def().id === "tags"} fallback={<PropertyEditor def={def()} onShowNotes={props.onShowNotes} />}>
+      <Show
+        when={def().id === "tags"}
+        fallback={<PropertyEditor def={def()} onShowNotes={props.onShowNotes} />}
+      >
         <div class="flex flex-col gap-2 px-1 pt-1 pb-2">
-          <PropertyEditor def={def()} onShowNotes={props.onShowNotes} />
+          <PropertyEditor def={def()} />
           <TagSettings query={props.query} onShowNotes={props.onShowNotes} />
         </div>
       </Show>
@@ -162,10 +160,6 @@ export function PropertySettings(props: {
   );
 }
 
-function noteCount(count: number) {
-  return `${count} ${count === 1 ? "note" : "notes"}`;
-}
-
 /** One property: a summary row that opens its editor. */
 function PropertyRow(props: {
   def: PropertyDefinition;
@@ -200,9 +194,7 @@ function PropertyRow(props: {
           </Show>
         </span>
         <Show when={props.count !== undefined}>
-          <span class="flex-none text-xs text-surface-muted tabular-nums">
-            {noteCount(props.count!)}
-          </span>
+          <UsageCount count={props.count!} />
         </Show>
         <Icon icon={ChevronRight} size={14} class={chevron} />
       </button>

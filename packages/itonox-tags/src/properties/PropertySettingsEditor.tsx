@@ -1,6 +1,6 @@
 /** @jsxImportSource @solidjs/web */
 import { Switch, SwitchThumb } from "@ui-sdk/solid/switch";
-import { ArrowDown, ArrowUp, Lock, Plus, Trash2, X } from "lucide";
+import { ArrowDown, ArrowUp, Lock, Plus, Search, Trash2, X } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
 import { iconPalette, tagIcons, type TagIcon } from "@itonox/tags/sidebarModel";
@@ -12,13 +12,13 @@ import {
   OptionAppearance,
   OptionSwatch,
   optionRow,
+  RenameInput,
   rowHint,
   rowTitle,
-  ShowNotesButton,
   UsageCount,
   useShowNotes,
 } from "./OptionControls";
-import { optionFilter, optionInUse, optionUsageCounts } from "./optionUsage";
+import { noteCountLabel, optionFilter, optionUsageCounts } from "./optionUsage";
 import {
   choiceKey,
   compatibleTypes,
@@ -170,24 +170,11 @@ function NameRow(props: { def: PropertyDefinition; onSave: (name: string) => boo
           Queries can also use <code class="font-mono text-[0.92em]">{props.def.key}</code>.
         </span>
       </span>
-      <input
-        class={cn(fieldInput, "w-56 max-w-full flex-none")}
+      <RenameInput
+        class="w-56 max-w-full flex-none"
         value={props.def.name}
-        spellcheck={false}
-        aria-label="Property name"
-        onChange={(event) => {
-          const input = event.currentTarget;
-          const name = input.value.trim();
-          if (!name || name === props.def.name || !props.onSave(name))
-            input.value = props.def.name;
-        }}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") event.currentTarget.blur();
-          if (event.key === "Escape") {
-            event.currentTarget.value = props.def.name;
-            event.currentTarget.blur();
-          }
-        }}
+        label="Property name"
+        onCommit={props.onSave}
       />
     </label>
   );
@@ -344,8 +331,13 @@ function OptionsEditor(props: {
   }
   function remove(option: PropertyOption) {
     // Checked here so the reason names the notes; the store refuses too.
-    const blocked = optionInUse(option.name, count(option));
-    if (blocked) return props.onError(blocked);
+    const used = count(option);
+    if (used)
+      return props.onError(
+        `“${option.name}” is still used by ${noteCountLabel(
+          used,
+        )}. Remove it from those notes first; Show notes lists them.`,
+      );
     saveOptions(
       options().filter((item) => item.id !== option.id),
       `“${option.name}” is still used by notes. Remove it from those notes first.`,
@@ -464,33 +456,25 @@ function OptionRow(props: {
           onColor={props.onColor}
           onIcon={props.onIcon}
         />
-        <input
-          class={cn(fieldInput, "h-7 min-w-0 flex-1 bg-transparent hover:bg-field")}
+        <RenameInput
+          class="h-7 min-w-0 flex-1 bg-transparent hover:bg-field"
           value={props.option.name}
-          spellcheck={false}
-          aria-label="Option name"
-          onChange={(event) => {
-            const input = event.currentTarget;
-            const name = input.value.trim();
-            if (!name || name === props.option.name || !props.onRename(name))
-              input.value = props.option.name;
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") event.currentTarget.blur();
-            if (event.key === "Escape") {
-              event.currentTarget.value = props.option.name;
-              event.currentTarget.blur();
-            }
-          }}
+          label="Option name"
+          onCommit={props.onRename}
         />
       </Show>
       <UsageCount count={props.count} />
       <div class={reveal}>
-        <ShowNotesButton
-          name={props.option.name}
-          count={props.count}
-          onClick={props.onShowNotes}
-        />
+        <Button
+          size="icon-xs"
+          variant="ghost"
+          aria-label={`Show notes with ${props.option.name}`}
+          title={props.count ? "Show notes" : "No notes use this yet"}
+          disabled={!props.count}
+          onClick={() => props.onShowNotes()}
+        >
+          <Icon icon={Search} size={12} />
+        </Button>
         <Show when={!props.readOnly}>
           <Button
             size="icon-xs"

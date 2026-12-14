@@ -2,18 +2,17 @@ import type { Note } from "@itonox/notes";
 import { normalizeTag } from "@itonox/tags/tagQuery";
 import { asList, findOption, isEmptyValue, isTagsDefinition, propertyFilterTerm } from "./edit";
 import { readProperty, readTags } from "./model";
-import type { PropertyDefinition, PropertyOption, PropertyValue } from "./types";
+import type { PropertyDefinition, PropertyOption } from "./types";
 
 /** Notes using each option of a select or multi-select, by option ID. */
 export function optionUsageCounts(
   def: PropertyDefinition,
   notes: readonly Note[],
-  read: (note: Note, def: PropertyDefinition) => PropertyValue | undefined = readProperty,
 ): Map<string, number> {
   const counts = new Map<string, number>();
   for (const note of notes) {
     const used = new Set<string>();
-    for (const item of asList(read(note, def))) {
+    for (const item of asList(readProperty(note, def))) {
       if (isEmptyValue(item)) continue;
       const option = findOption(def, item);
       if (option) used.add(option.id);
@@ -42,13 +41,4 @@ export const tagFilter = (tag: string) => `#${tag}`;
 /** The All notes filter that lists notes with an option. */
 export function optionFilter(def: PropertyDefinition, option: PropertyOption): string {
   return isTagsDefinition(def) ? tagFilter(option.name) : propertyFilterTerm(def.key, option.name);
-}
-
-/** Why an option can't be deleted yet, or null when nothing uses it. */
-export function optionInUse(name: string, count: number): string | null {
-  return count > 0
-    ? `“${name}” is still used by ${noteCountLabel(
-        count,
-      )}. Remove it from those notes first; Show notes lists them.`
-    : null;
 }
