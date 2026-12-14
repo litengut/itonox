@@ -71,6 +71,28 @@ export function ensureOneNoteTag(notes: Note[]): Note[] {
   });
 }
 
+const unsyncedCache = new WeakMap<
+  readonly unknown[],
+  { baseline: unknown; pageId: string; count: number }
+>();
+
+/**
+ * How many changes sync would upload for a synced canvas: the same diff a push
+ * sends. Edits sync can't upload (tags, titles) don't count. Cached per scene
+ * and baseline, so reading it for many notes stays cheap.
+ */
+export function unsyncedChangeCount(note: Note): number {
+  const link = note.oneNote;
+  if (!link || note.kind !== "canvas") return 0;
+  const cached = unsyncedCache.get(note.elements);
+  if (cached && cached.baseline === link.baselineText && cached.pageId === link.pageId)
+    return cached.count;
+  const diff = diffSceneForOneNote(link.pageId, note.elements, link.baselineText);
+  const count = diff.textEdits.length + diff.newTextBoxes.length + diff.fallbackElementIds.length;
+  unsyncedCache.set(note.elements, { baseline: link.baselineText, pageId: link.pageId, count });
+  return count;
+}
+
 function hasLocalEdits(note: Note): boolean {
   if (!note.oneNote) return false;
   const plan = diffSceneForOneNote(

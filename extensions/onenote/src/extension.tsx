@@ -18,6 +18,7 @@ import {
   openOneNoteMappingDebug,
 } from "./ui/OneNoteMappingDialog";
 import { createOneNoteActions } from "./actions";
+import { registerOneNoteProperties } from "./properties";
 import { oneNoteGroupTags, oneNoteParents } from "./tags";
 import { oneNoteTreeDecorator } from "./tree";
 import { createOneNoteSyncProvider } from "./ui/OneNoteSyncProvider";
@@ -130,6 +131,8 @@ export const oneNoteExtension = defineExtension({
         parents: (notes) => oneNoteParents(notes.map((note) => note.oneNote)),
       }),
     );
+    // Notebook, section group, section and sync status as read-only properties.
+    ext.track(registerOneNoteProperties());
     ext.registerExportTarget({
       id: "onenote",
       label: "OneNote",

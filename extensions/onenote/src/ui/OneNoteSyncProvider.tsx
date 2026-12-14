@@ -1,7 +1,6 @@
 /** @jsxImportSource @solidjs/web */
 import { itonox } from "@itonox/core/bridge";
 import type { ExtensionApp, SyncProvider, SyncStatus } from "@itonox/core/extensions";
-import { diffSceneForOneNote } from "../format";
 import { Button } from "@itonox/ui/Button";
 import { cn } from "@itonox/ui/cn";
 import { Icon } from "@itonox/ui/Icon";
@@ -9,6 +8,7 @@ import { spin } from "@itonox/ui/styles";
 import { formatLastSync } from "@itonox/ui/time";
 import { Cloud, RefreshCw, TriangleAlert } from "lucide";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
+import { unsyncedChangeCount } from "../sync";
 import type { OneNoteState } from "../types";
 import {
   appendSyncLog,
@@ -98,18 +98,10 @@ export function createOneNoteSyncProvider(app: ExtensionApp): SyncProvider {
   }
 
   const activeOneNote = () => app.activeNote()?.oneNote;
-  const diffCountCache = new WeakMap<readonly unknown[], { baseline: unknown; count: number }>();
   const unsyncedCount = createMemo(() => {
     const note = app.activeNote();
     oneNoteSyncVersion();
-    if (!note?.oneNote || note.kind !== "canvas") return 0;
-    const cached = diffCountCache.get(note.elements);
-    if (cached && cached.baseline === note.oneNote.baselineText) return cached.count;
-    const diff = diffSceneForOneNote(note.oneNote.pageId, note.elements, note.oneNote.baselineText);
-    const count =
-      diff.textEdits.length + diff.newTextBoxes.length + diff.fallbackElementIds.length;
-    diffCountCache.set(note.elements, { baseline: note.oneNote.baselineText, count });
-    return count;
+    return note ? unsyncedChangeCount(note) : 0;
   });
   /**
    * Unsynced means sync has something to upload: the same diff that sync
