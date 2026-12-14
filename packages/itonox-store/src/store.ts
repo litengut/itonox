@@ -43,7 +43,6 @@ import type { Accessor } from "solid-js";
 import type { ToolCall } from "@itonox/agent/tools";
 import { appBranch } from "@itonox/core/branch";
 import { removeLegacyOneNoteTags } from "@itonox/tags/properties/legacy";
-import { bumpOneNoteSync } from "@itonox/ext-onenote/ui/OneNoteUI";
 import {
   activityTab,
   activityTabId,
@@ -122,6 +121,7 @@ import {
   fileImporterFor,
   fileImporters,
   installExtensions,
+  noteDeleters,
   savedListeners,
   type CanvasElementSkeletons,
   type Extension,
@@ -290,8 +290,6 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     defaultSettingsSection,
   );
   const [libraryMode, setLibraryMode] = createSignal<LibraryMode>("closed");
-  const [deleteOneNoteTarget, setDeleteOneNoteTarget] =
-    createSignal<Note | null>(null);
   const [copiedTag, setCopiedTag] = createSignal<Category | null>(null);
   const [editingTag, setEditingTag] = createSignal<string | null>(null);
   const [editingThemeSpaceId, setEditingThemeSpaceId] = createSignal<
@@ -1536,10 +1534,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   function deleteNote(id: string) {
     const target = notesNow.find((item) => item.id === id);
     if (!target) return;
-    if (target.oneNote) {
-      setDeleteOneNoteTarget(target);
-      return;
-    }
+    if (noteDeleters().some((deleter) => deleter(target))) return;
     ask({
       title: "Delete note",
       label: "",
@@ -1549,35 +1544,6 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
       destructive: true,
       confirm: () => removeNoteLocally(target),
     });
-  }
-
-  async function confirmDeleteOneNote(remote: boolean) {
-    const target = deleteOneNoteTarget();
-    if (!target) return;
-    if (!remote) {
-      removeNoteLocally(target);
-      setDeleteOneNoteTarget(null);
-      setMessage(
-        `Removed local copy of “${target.title}”. It will return on the next OneNote sync unless deleted in OneNote.`,
-      );
-      return;
-    }
-    if (!target.oneNote) return;
-    try {
-      await itonox.oneNote.deletePage({
-        siteUrl: target.oneNote.siteUrl,
-        sectionPath: target.oneNote.sectionPath,
-        pageId: target.oneNote.pageId,
-      });
-    } catch (error) {
-      throw new Error(readableError(error));
-    }
-    removeNoteLocally(target);
-    bumpOneNoteSync();
-    setDeleteOneNoteTarget(null);
-    setMessage(
-      `Permanently deleted “${target.title}” from ${target.oneNote.sectionName} in OneNote.`,
-    );
   }
 
   // ----------------------------------------------------------------- canvas
@@ -2617,9 +2583,6 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     openSettings,
     closeSettings,
     createTagged,
-    deleteOneNoteTarget,
-    closeDeleteOneNote: () => setDeleteOneNoteTarget(null),
-    confirmDeleteOneNote,
   };
 
   commandsMemo = createMemo(() => buildCommands(store));
@@ -2640,6 +2603,10 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
       };
     },
     insertCanvasElements,
+    removeNote: (id) => {
+      const target = notesNow.find((item) => item.id === id);
+      if (target) removeNoteLocally(target);
+    },
     commitNotes: (next) => commit(next),
     reloadCanvas: (noteId, linksOnly) => store.reloadCanvas(noteId, linksOnly),
     settingsOpen: () => settingsOpen(),

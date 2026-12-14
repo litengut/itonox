@@ -119,6 +119,8 @@ export type ExtensionApp = {
   }) => number;
   /** Replace a note with `change(note)`; no-op for unknown ids. */
   updateNote: (id: string, change: (note: AppNote) => AppNote) => void;
+  /** Remove a note from this device without asking, closing its tab. */
+  removeNote: (id: string) => void;
   /** Replace the whole note list (bulk changes such as a sync) and save it. */
   commitNotes: (notes: AppNote[]) => void;
   /** Show a note changed outside the editor in its open canvas; `linksOnly` copies just customData. */
@@ -240,6 +242,15 @@ const savedRegistry = createRegistry<SavedListener>();
 export const savedListeners = savedRegistry.items;
 export const registerOnSaved = savedRegistry.register;
 
+/**
+ * Takes over deleting a note, e.g. to offer deleting it at its source too.
+ * Returns true when it handled the note; otherwise the app asks as usual.
+ */
+export type NoteDeleter = (note: AppNote) => boolean;
+const noteDeleterRegistry = createRegistry<NoteDeleter>();
+export const noteDeleters = noteDeleterRegistry.items;
+export const registerNoteDeleter = noteDeleterRegistry.register;
+
 /** Somewhere a canvas can be exported to (the agent's export_note lists these). */
 export type ExportTarget = { id: string; label: string; run: () => void };
 const exportTargetRegistry = createRegistry<ExportTarget>();
@@ -286,6 +297,7 @@ export type ExtensionContext = {
   registerExportTarget: (target: ExportTarget) => Disposer;
   registerOnSaved: (listener: SavedListener) => Disposer;
   registerFileImporter: (importer: FileImporter) => Disposer;
+  registerNoteDeleter: (deleter: NoteDeleter) => Disposer;
 };
 
 export type Extension = {
@@ -339,6 +351,7 @@ function activate(extension: Extension, app: ExtensionApp) {
       registerExportTarget: (target) => track(registerExportTarget(target)),
       registerOnSaved: (listener) => track(registerOnSaved(listener)),
       registerFileImporter: (importer) => track(registerFileImporter(importer)),
+      registerNoteDeleter: (deleter) => track(registerNoteDeleter(deleter)),
     };
     const dispose = () => {
       for (const disposer of disposers.splice(0).reverse()) {

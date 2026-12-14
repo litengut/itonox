@@ -4,7 +4,7 @@ import { registerDefaultQuery } from "@itonox/core/spaces";
 import { registerTreeDecorator } from "@itonox/sidebar/treeDecorators";
 import { Cloud, RefreshCw, Search, Upload } from "lucide";
 import { createEffect } from "solid-js";
-import { OneNoteDeleteDialog } from "./ui/OneNoteDeleteDialog";
+import { askDeleteOneNote, OneNoteDeleteDialog } from "./ui/OneNoteDeleteDialog";
 import {
   OneNoteExportDialog,
   oneNoteExportOpen,
@@ -98,7 +98,8 @@ export const oneNoteExtension = defineExtension({
     ext.registerSyncProvider(createOneNoteSyncProvider(app));
     ext.registerCommands(() => oneNoteCommands(app));
     ext.registerNoteBanner(OneNoteConflictBanner);
-    ext.registerDialog({ component: OneNoteDeleteDialog });
+    ext.registerNoteDeleter(askDeleteOneNote);
+    ext.registerDialog({ component: () => <OneNoteDeleteDialog app={app} /> });
     ext.registerDialog({
       component: () => <OneNoteExportDialog exportDrawing={actions.exportDrawing} />,
       open: oneNoteExportOpen,

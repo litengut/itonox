@@ -135,7 +135,7 @@ export type AppStore = {
   /** A new note with a copy of a template note's content. */
   createFromTemplate: (templateId: string) => void;
   renameNote: (id: string, title: string) => void;
-  /** Asks first; OneNote pages get the OneNote delete dialog. */
+  /** Asks first, unless an extension's note deleter takes over. */
   deleteNote: (id: string) => void;
   /** Asks first; deletes every note carrying the tag from this device. */
   deleteNotesWithTag: (tag: string) => void;
@@ -396,8 +396,6 @@ export type AppStore = {
   /** Lets the user pick a new notes folder; resolves to the folder in use. */
   changeLibraryFolder: () => Promise<string | null>;
 
-  // ------------------------------------------------------------ OneNote
-  /** Bumped after every OneNote sync so status readers refresh. */
   settingsOpen: Accessor<boolean>;
   settingsSection: Accessor<SettingsSection>;
   /** Open Settings at `section`, or at the section last shown. */
@@ -409,9 +407,4 @@ export type AppStore = {
     place: string,
     initial?: PropertyValues,
   ) => void;
-  /** Note whose OneNote delete dialog is open. */
-  deleteOneNoteTarget: Accessor<Note | null>;
-  closeDeleteOneNote: () => void;
-  /** Deletes the local copy, or (remote) the OneNote page too. Throws with a readable message. */
-  confirmDeleteOneNote: (remote: boolean) => Promise<void>;
 };
