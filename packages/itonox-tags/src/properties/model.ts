@@ -44,7 +44,9 @@ type DerivedEntry = {
 
 /** Runtime-registered read-only properties, by id. Never persisted. */
 const derived = new Map<string, DerivedEntry>();
-const [catalog, setCatalog] = createSignal(builtIns);
+// A registry: the store and extensions register derived properties while
+// running inside a component (e.g. createAppStore in <App>).
+const [catalog, setCatalog] = createSignal(builtIns, { ownedWrite: true });
 /** The stored (persisted) catalog, as the store last published it. */
 let stored = builtIns;
 let current = builtIns;
