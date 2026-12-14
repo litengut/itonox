@@ -5,13 +5,10 @@ import { diffSceneForOneNote } from "../src/format";
 import { newNote, type Note } from "@itonox/notes";
 import { readTags, withTags } from "@itonox/tags/properties/model";
 import {
-  ensureOneNoteTag,
   groupFallbackElements,
   mergeDownloadedSection,
-  oneNoteTags,
   hashIds,
   reconcilePulledCanvas,
-  replaceOneNoteTags,
   stampSyncedElements,
 } from "../src/sync";
 import type { DownloadedSection } from "../src/types";
@@ -42,57 +39,7 @@ function makeSection(
 }
 
 describe("apps/nox/onenote/sync", () => {
-  it("formats built-in nested tags and preserves user-added tags", () => {
-    expect(oneNoteTags("Work Notes", ["Q1"], "My Section")).toEqual([
-      "onenote",
-      "work-notes",
-      "q1",
-      "my-section",
-    ]);
-    expect(
-      replaceOneNoteTags(
-        ["important", "project/alpha"],
-        ["onenote", "work-notes", "roadmap"],
-      ),
-    ).toEqual([
-      "important",
-      "project/alpha",
-      "onenote",
-      "work-notes",
-      "roadmap",
-    ]);
-    // Tags of the previous location are replaced, user tags stay
-    expect(
-      replaceOneNoteTags(
-        ["onenote", "old", "section", "exam"],
-        ["onenote", "new", "section"],
-        { notebookName: "Old", groupPath: [], sectionName: "Section" },
-      ),
-    ).toEqual(["exam", "onenote", "new", "section"]);
-  });
-
-  it("gives every OneNote-linked note its onenote tag back", () => {
-    const linked = {
-      ...withTags(newNote("canvas", "Linked"), ["mathe"]),
-      oneNote: { sectionName: "EVA" } as Note["oneNote"],
-    };
-    linked.properties = { ...linked.properties, status: "done" };
-    const tagged = {
-      ...withTags(newNote("canvas", "Tagged"), ["OneNote"]),
-      oneNote: linked.oneNote,
-    };
-    const local = withTags(newNote("markdown", "Local"), ["mathe"]);
-
-    const [a, b, c] = ensureOneNoteTag([linked, tagged, local]);
-    expect(readTags(a!)).toEqual(["mathe", "onenote"]);
-    expect(a!.properties?.status).toBe("done");
-    expect(a).not.toHaveProperty("tags");
-    expect(a!.updated).toBe(linked.updated);
-    expect(b).toBe(tagged);
-    expect(c).toBe(local);
-  });
-
-  it("imports pages as tagged notes, skips unchanged revisions, and handles renames without duplicating", async () => {
+  it("imports pages without managed tags, skips unchanged revisions, and handles renames without duplicating", async () => {
     const localNote = withTags(newNote("markdown", "My Local Note"), ["personal"]);
 
     const first = await mergeDownloadedSection([localNote], makeSection());
@@ -102,7 +49,7 @@ describe("apps/nox/onenote/sync", () => {
     expect(first.notes.some((n) => n.id === localNote.id)).toBe(true);
 
     const imported = first.notes.find((n) => n.title === "Synthetic section")!;
-    expect(readTags(imported)).toEqual(["onenote", "work-notes", "roadmap"]);
+    expect(readTags(imported)).toEqual([]);
     expect(imported).not.toHaveProperty("tags");
     expect(imported.oneNote?.pageId).toBe(
       "{{e8189682-4586-499e-9d18-4880c22bddc4},1}",
@@ -125,7 +72,7 @@ describe("apps/nox/onenote/sync", () => {
     expect(second.unchanged).toBe(2);
     expect(second.notes).toHaveLength(3);
 
-    // Rename notebook and section -> updates managed tag in place, keeps user tag, no duplicates
+    // Rename notebook and section -> updates the link in place, keeps user tag, no duplicates
     const renamed = await mergeDownloadedSection(
       withUserTag,
       makeSection({
@@ -142,14 +89,12 @@ describe("apps/nox/onenote/sync", () => {
 
     const updatedNote = renamed.notes.find((n) => n.id === imported.id)!;
     expect(updatedNote.properties?.status).toBe("draft");
-    expect(readTags(updatedNote)).toEqual([
-      "exam/physics",
-      "onenote",
-      "school-2026",
-      "physics",
-      "renamed",
-    ]);
-    expect(updatedNote.oneNote?.sectionName).toBe("Renamed");
+    expect(readTags(updatedNote)).toEqual(["exam/physics"]);
+    expect(updatedNote.oneNote).toMatchObject({
+      notebookName: "School 2026",
+      groupPath: ["Physics"],
+      sectionName: "Renamed",
+    });
   });
 
   it("preserves local edits on remote conflict and clusters distant fallback drawings separately", async () => {
@@ -188,7 +133,7 @@ describe("apps/nox/onenote/sync", () => {
       (n) => n.title === "Synthetic section (OneNote conflict)",
     );
     expect(conflict).toBeDefined();
-    expect(readTags(conflict!)).toContain("onenote-conflict");
+    expect(conflict!.oneNote?.conflictOf).toBe(imported.id);
 
     // Grouping keeps bound labels with their container while leaving independent elements separate
     const units = groupFallbackElements([
@@ -223,9 +168,6 @@ describe("apps/nox/onenote/sync", () => {
     expect(second.updated).toBe(0);
     expect(readTags(second.notes.find((note) => note.id === readOnly.id)!)).toEqual([
       "personal",
-      "onenote",
-      "work-notes",
-      "roadmap",
       "view-mode",
     ]);
     expect(

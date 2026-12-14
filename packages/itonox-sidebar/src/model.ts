@@ -109,8 +109,8 @@ export function structuralTags(notes: readonly Note[]) {
 export const emptyTree: TagTree<Note> = { children: [], items: [] };
 
 /**
- * Run a query and arrange its results as a tree of plain tags. Notes carrying tags with
- * parents (tag settings, OneNote) are placed by those; the rest form a tree
+ * Place notes with explicit source paths first. Remaining notes use declared
+ * tag parents or a tree
  * inferred from their own tags. Tags set to "always" or "never" be folders
  * override what the tree would infer.
  */
@@ -122,14 +122,44 @@ export function queryTree(
   decorators: readonly TreeDecorator[] = treeDecorators(),
 ) {
   const { match, terms } = parseTagQuery(expression);
-  if (!match) return { results: [] as IndexedNote[], tree: emptyTree };
+  const looks = new Map<string, Partial<BranchLook>>();
+  if (!match) return { results: [] as IndexedNote[], tree: emptyTree, looks };
   const matched = indexed.map(({ tags, item }) => match(tags, item));
   const facets = ownedTags(indexed, (index) => matched[index]!, terms);
   for (const tag of folders.never) facets.delete(tag);
   for (const tag of folders.always) if (!terms.has(tag)) facets.add(tag);
   const results = indexed.filter((_, index) => matched[index]);
+  const roots: TagTreeNode<Note>[] = [];
+  const branches = new Map<string, TagTreeNode<Note>>();
+  const rest = results.filter(({ item }) => {
+    for (const decorator of decorators) {
+      const path = decorator.path?.(item);
+      if (!path?.length) continue;
+      let children = roots;
+      for (const level of path) {
+        const key = decorator.id + ":" + level.key;
+        let node = branches.get(key);
+        if (!node) {
+          node = { key, tag: "", path: [], children: [], items: [], all: [] };
+          branches.set(key, node);
+          looks.set(key, level);
+          children.push(node);
+        }
+        node.all.push(item);
+        if (level === path.at(-1)) node.items.push(item);
+        children = node.children;
+      }
+      return false;
+    }
+    return true;
+  });
+  const sort = (nodes: TagTreeNode<Note>[]) => {
+    nodes.sort((a, b) => looks.get(a.key)!.label!.localeCompare(looks.get(b.key)!.label!));
+    for (const node of nodes) sort(node.children);
+  };
+  sort(roots);
   const declared = buildParentTree(
-    results.map((entry) => ({
+    rest.map((entry) => ({
       item: entry,
       tags: entry.tags,
       home: homeOf(entry.item, decorators),
@@ -151,7 +181,8 @@ export function queryTree(
     facets,
   );
   const tree = mergeTrees(mapTree(declared.tree, ({ item }) => item), inferred);
-  return { results, tree: sourceOrder(tree, decorators) };
+  tree.children.unshift(...roots);
+  return { results, tree: sourceOrder(tree, decorators), looks };
 }
 
 function homeOf(note: Note, decorators: readonly TreeDecorator[]) {
@@ -231,7 +262,9 @@ export function queryView(
   decorators: readonly TreeDecorator[] = treeDecorators(),
 ): QueryView {
   const shown = queryTree(indexed, expression, folders, parents, decorators);
-  return { ...shown, looks: tree ? branchLooks(shown.tree, decorators) : new Map() };
+  if (tree)
+    for (const [key, look] of branchLooks(shown.tree, decorators)) shown.looks.set(key, look);
+  return shown;
 }
 
 /**

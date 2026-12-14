@@ -3,8 +3,7 @@ import type { TreeDecorator } from "@itonox/sidebar/treeDecorators";
 import type { IconNode } from "@itonox/ui/Icon";
 import { BookOpen, Bookmark, Folder } from "lucide";
 import { sectionOf, type OneNoteActions } from "./actions";
-import { levelTarget, pageTarget } from "./links";
-import { oneNoteLevels } from "./tags";
+import { levelTarget, oneNotePath, pageTarget } from "./links";
 
 const levelIcons = {
   notebook: BookOpen,
@@ -21,35 +20,34 @@ const levelIcons = {
 export function oneNoteTreeDecorator(actions: OneNoteActions): TreeDecorator {
   return {
     id: "onenote",
-    home: (note) => (note.oneNote ? [...oneNoteLevels(note.oneNote).keys()].at(-1) : undefined),
     order: {
       owns: (note) => !!note.oneNote,
       compare: (a, b) => noteCreationDate(a).localeCompare(noteCreationDate(b)),
     },
-    branch(tag, note) {
+    path(note) {
       const link = note.oneNote;
-      const level = link && oneNoteLevels(link).get(tag);
-      if (!link || !level) return undefined;
-      const target = levelTarget(link, tag);
-      const section = level.kind === "section" ? sectionOf(note) : undefined;
-      return {
-        label: level.name,
-        icon: levelIcons[level.kind],
-        ...(section && {
-          drop: (noteId: string) => void actions.upload(noteId, section),
-          create: () => actions.create(section),
-        }),
-        actions: target
-          ? [
-              {
-                id: "open-in-onenote",
-                label: "Open in OneNote",
-                icon: BookOpen,
-                run: () => void actions.open(target),
-              },
-            ]
-          : [],
-      };
+      if (!link || note.kind === "interactive") return;
+      const names = oneNotePath(link);
+      return names.map((label, depth) => {
+        const kind = depth === 0 ? "notebook" : depth === names.length - 1 ? "section" : "group";
+        const target = levelTarget(link, depth);
+        const section = kind === "section" ? sectionOf(note) : undefined;
+        return {
+          key: JSON.stringify([target.siteUrl, kind, target.path]),
+          label,
+          icon: levelIcons[kind],
+          ...(section && {
+            drop: (noteId: string) => void actions.upload(noteId, section),
+            create: () => actions.create(section),
+          }),
+          actions: [{
+            id: "open-in-onenote",
+            label: "Open in OneNote",
+            icon: BookOpen,
+            run: () => void actions.open(target),
+          }],
+        };
+      });
     },
     noteActions: (note) =>
       note.oneNote

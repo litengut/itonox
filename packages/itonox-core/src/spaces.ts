@@ -17,10 +17,7 @@ export type SavedQuery = {
   groupBy?: string;
 };
 
-/**
- * Saved-query folders a new space starts with: each enabled sync's synced
- * sources (its pages carry a root tag the query matches).
- */
+/** Saved-query folders a new space starts with. */
 const defaultQueryRegistry = createRegistry<SavedQuery>();
 export const defaultQueries = defaultQueryRegistry.items;
 export const registerDefaultQuery = defaultQueryRegistry.register;
@@ -227,6 +224,10 @@ export function loadSpaces(raw: string | null): SpacesState {
                 typeof query?.name === "string",
             )
         : [];
+      for (const query of queries) {
+        if (query.expression === "onenote" && query.tree)
+          query.expression = "has:onenote-path";
+      }
       const customTheme = parseCustomTheme(entry.customTheme);
       const appearance: SpaceAppearance | undefined =
         entry.appearance === "auto" ||

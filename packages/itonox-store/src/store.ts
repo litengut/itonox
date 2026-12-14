@@ -45,7 +45,7 @@ import { createEffect, createMemo, createSignal, onSettled } from "solid-js";
 import type { Accessor } from "solid-js";
 import type { ToolCall } from "@itonox/agent/tools";
 import { appBranch } from "@itonox/core/branch";
-import { ensureOneNoteTag } from "@itonox/ext-onenote/sync";
+import { removeLegacyOneNoteTags } from "@itonox/tags/properties/legacy";
 import { bumpOneNoteSync } from "@itonox/ext-onenote/ui/OneNoteUI";
 import {
   activityTab,
@@ -1043,9 +1043,11 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     }
     const migration: PropertyMigration["notes"] = [];
     const next = items.map((note) => {
-      if (!upgradeCatalog && !note.tags) return note;
-      adapter ??= legacyAdapter(definitionsNow, categoriesNow);
-      const converted = adapter.importTags(note, upgradeCatalog);
+      let converted = removeLegacyOneNoteTags(note);
+      if (upgradeCatalog || converted.tags) {
+        adapter ??= legacyAdapter(definitionsNow, categoriesNow);
+        converted = adapter.importTags(converted, upgradeCatalog);
+      }
       if (converted === note) return note;
       migration.push({
         id: note.id,
@@ -2771,9 +2773,6 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
         }
         setReady(true);
         restoreSession();
-        const migrated = ensureOneNoteTag(items);
-        if (migrated.some((item, index) => item !== items[index]))
-          commit(migrated);
       })
       .catch((error) => setMessage(`Could not open notes. ${error}`));
     const unsubscribeEvents = itonox.onAgentEvent((event) => {
