@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
+import propertyPreviews from "../property-previews.md" with { type: "text" };
 import { interactiveReference } from "./reference";
 
 const require = createRequire(import.meta.url);
@@ -30,23 +31,24 @@ async function names(directory: string) {
  * a component name (e.g. "select") or guide name returns that page.
  */
 export async function readUiDocs(topic?: string) {
+  const wanted = topic?.trim().toLowerCase().replace(/\.md$/, "");
+  if (wanted === "property-previews")
+    return { topic: wanted, text: propertyPreviews };
+  if (wanted === "itonox") return { topic: wanted, text: interactiveReference };
+
   const root = docsDirectory();
   const [guides, components, utilities] = await Promise.all([
     names(root),
     names(path.join(root, "components")),
     names(path.join(root, "utilities")),
   ]);
-  const wanted = topic?.trim().toLowerCase().replace(/\.md$/, "");
   if (!wanted)
     return {
-      reference: ["itonox", "llms"],
+      reference: ["itonox", "property-previews", "llms"],
       guides,
       components,
       utilities,
     };
-  if (wanted === "itonox") {
-    return { topic: "itonox", text: interactiveReference };
-  }
   const file =
     wanted === "llms"
       ? "llms.txt"

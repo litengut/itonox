@@ -114,7 +114,9 @@ const [n, setN] = itonox.useSyncedState("n", 0);
 
 Blocks you write or change don't run until the user reviews them and clicks "Run this code" in the block, so tell them to. Ids must not contain "@".
 
-Interactive notes have properties, setProperty and itonox.useProperty for their own note too.
+## Property previews
+
+Interactive notes have properties, setProperty and itonox.useProperty for their own note too. Call interactive_docs with topic "property-previews" for the API, hover and slider examples, and how to handle concurrent edits.
 
 Blocks have the same globals as interactive notes, with state scoped to the note and block id (useSyncedState is saved in the note, useLocalState on this device), no notes:write permission, plus:
 - properties: the note's properties as a reactive read-only object, by key: properties.title, properties.tags, properties.created, properties.modified, plus every property defined in the library (properties.rating, properties.status…). Select values read as option names. Markdown text can show the same values with {{rating}}.

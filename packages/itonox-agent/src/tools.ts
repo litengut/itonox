@@ -32,6 +32,7 @@ Canvas
 
 Interactive notes
 - Before the first interactive edit or creation in a conversation, call interactive_docs with topic "itonox". Look up unfamiliar @ui-sdk/solid components by name. Read existing source, metadata, state and diagnostics with read_interactive_note.
+- For hover, dragging or other temporary property edits in Solid blocks and interactive notes, see interactive_docs topic "property-previews". Preview locally during the interaction, publish on acceptance and cancel on dismissal. Compare toggle clicks against the shared value.
 - Default-export a Solid 2 component in index.jsx. Use the provided globals without imports. Prefer targeted edits and preserve existing state keys, assets and permissions. If a tool reports a compile error, correct it and retry the unsaved change.
 - Use itonox.useNotes for live data, note properties (including the Tags property) for shared organization, itonox.useLocalState for device preferences and itonox.useSyncedState for durable widget settings. Grant "notes:write" only for requested features that create or change notes. Keep writes tied to deliberate user actions.
 - Wrap note cards, links and rows in Kit.NotePreview. For dragging use Kit.createDragDrop, Kit.Draggable and Kit.DropZone with onNoteDrop for notes from the sidebar or tabs. Use embed_interactive_note to place a component on a canvas.
@@ -665,7 +666,7 @@ export const toolDefinitions = {
   },
   interactive_docs: {
     description:
-      "Read documentation for interactive notes. Pass topic 'itonox' for the globals, Solid 2 cheat sheet, Tailwind tokens, and itonox notes SDK; 'llms' for the full @ui-sdk/solid overview; a component or guide name (e.g. 'select', 'slider', 'tabs'); or omit topic to list all pages.",
+      "Read documentation for interactive notes. Pass topic 'itonox' for the globals, Solid 2 cheat sheet, Tailwind tokens, and itonox notes SDK; 'property-previews' for local previews, commit, cancel and Solid examples; 'llms' for the full @ui-sdk/solid overview; a component or guide name (e.g. 'select', 'slider', 'tabs'); or omit topic to list all pages.",
     inputSchema: {
       topic: z.string().max(80).optional(),
     },
