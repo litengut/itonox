@@ -37,8 +37,6 @@ export type Form = {
   cancel?: () => void;
 };
 
-/** The PDF import page picker, open while a dropped or chosen PDF waits. */
-
 export type {
   IndexLogEntry,
   LiveTurn,
@@ -121,8 +119,6 @@ export type AppStore = {
   /** Theme of the Library drawer, separate from every space's theme. */
   libraryTint: Accessor<SpaceCustomTheme>;
   setLibraryTint: (tint: SpaceCustomTheme) => void;
-  /** Title of the window, with the branch in dev builds. */
-  appTitle: string;
   /** Branch name in dev builds, "" otherwise. */
   branch: string;
 
@@ -354,8 +350,6 @@ export type AppStore = {
    * does not switch the panel away from the reply.
    */
   chatId: Accessor<string>;
-  /** The note `chatId` belongs to; undefined for the library chat. */
-  chatNote: Accessor<Note | undefined>;
   chatConversation: Accessor<Conversation | undefined>;
   /** Show the library chat in the panel until the user navigates. */
   openLibraryChat: () => void;
@@ -406,7 +400,6 @@ export type AppStore = {
   /** Bumped after every OneNote sync so status readers refresh. */
   settingsOpen: Accessor<boolean>;
   settingsSection: Accessor<SettingsSection>;
-  setSettingsSection: (section: SettingsSection) => void;
   /** Open Settings at `section`, or at the section last shown. */
   openSettings: (section?: SettingsSection) => void;
   closeSettings: () => void;

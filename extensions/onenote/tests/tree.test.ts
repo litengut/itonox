@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Note } from "@itonox/notes";
 import { normalizeTag } from "@itonox/tags/tagQuery";
-import { noteTags } from "@itonox/tags/noteTags";
+import { readTags } from "@itonox/tags/properties/model";
 import { walkTagTree } from "@itonox/tags/tagTree";
 import { queryTree, queryView, structuralTags, type IndexedNote } from "@itonox/sidebar/model";
 import type { OneNoteActions } from "../src/actions";
@@ -17,7 +17,7 @@ registerOneNoteProperties();
 function index(notes: Note[]): IndexedNote[] {
   const structure = structuralTags(notes);
   return notes.map((item, i) => {
-    const order = [...new Set(noteTags(item).map(normalizeTag))];
+    const order = [...new Set(readTags(item).map(normalizeTag))];
     return { item, order, structure: structure(i, order), tags: new Set(order) };
   });
 }

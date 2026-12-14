@@ -152,7 +152,7 @@ export function tagColorValue(color: TagColor) {
 export function sidebarTags(notes: Note[], saved: Category[]): Category[] {
   const tags = new Map<string, Category>();
   for (const item of saved)
-    if (!item.automatic && item.tag !== "/dates") tags.set(normalizeTag(item.tag), item);
+    if (!item.automatic) tags.set(normalizeTag(item.tag), item);
   for (const note of notes) {
     for (const tag of readTags(note)) {
       const key = normalizeTag(tag);

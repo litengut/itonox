@@ -185,7 +185,7 @@ const propertyValues = z
 export const toolDefinitions = {
   get_app_state: {
     description:
-      "Inspect the current view, open note, active space and tabs, pins, saved queries, spaces, Essentials and settings. Includes every property definition with its options (for Tags: each tag with note count, look and managing extension), and valid colors and icons.",
+      "Inspect the current view, open note, active space and tabs, pins, saved queries, spaces, Essentials and settings. Includes every property definition with its options (for Tags: each tag with note count and look), and valid colors and icons.",
     inputSchema: {},
   },
   list_notes: {

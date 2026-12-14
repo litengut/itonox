@@ -28,8 +28,6 @@ import {
 } from "@itonox/tags/sidebarModel";
 import { normalizeTag, parseTagQuery } from "@itonox/tags/tagQuery";
 import {
-} from "@itonox/tags/tagGroups";
-import {
   asList,
   findOptionByName,
   isEmptyValue,
@@ -65,7 +63,6 @@ export type ToolDeps = {
   spaces: () => SpacesState;
   api: () => ExcalidrawImperativeAPI | null;
   settingsOpen: () => boolean;
-  categories: () => Category[];
   hiddenTags: () => string[];
   /** Opens the canvas if needed and resolves with its live API. */
   waitForCanvas: (noteId: string) => Promise<ExcalidrawImperativeAPI>;

@@ -19,10 +19,6 @@ export default defineConfig({
         replacement: path.resolve(__dirname, "./extensions/git/src") + "/$1",
       },
       {
-        find: /^@itonox\/ext-onenote$/,
-        replacement: path.resolve(__dirname, "./extensions/onenote/src/index.ts"),
-      },
-      {
         find: /^@itonox\/ext-onenote\/(.+)$/,
         replacement: path.resolve(__dirname, "./extensions/onenote/src") + "/$1",
       },

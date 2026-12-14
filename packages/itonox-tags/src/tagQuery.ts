@@ -12,11 +12,6 @@ export function normalizeTag(tag: string) {
   return tag.toLowerCase();
 }
 
-/** Whether a tag is the automatic creation-date tag. */
-export function isCreatedTag(tag: string) {
-  return /^created:\d{4}-\d{2}-\d{2}$/.test(tag);
-}
-
 export function tagQueryTerm(tag: string) {
   return /^[^\s&|!()"#]+$/.test(tag) ? tag : JSON.stringify(tag);
 }

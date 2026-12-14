@@ -100,7 +100,6 @@ import {
   loadIndexLog,
   loadSidebarWidth,
   parseCategories,
-  readStorage,
   saveFlag,
   sidebarCollapsedKey,
   sidebarCollapsedStyleKey,
@@ -137,6 +136,7 @@ import {
   neighborSpace,
   newSpace,
   openInSpace,
+  defaultSpaces,
   pruneSpaces,
   randomSpaceTheme,
   spaceIcons,
@@ -145,7 +145,6 @@ import {
   defaultLibraryTint,
   libraryThemeId,
   parseCustomTheme,
-  spacesKey,
   togglePinInSpace,
   updateSpace,
   type Space,
@@ -352,7 +351,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   );
 
   // ----------------------------------------------------------------- spaces
-  let spacesNow: SpacesState = loadSpaces(readStorage(spacesKey));
+  let spacesNow: SpacesState = defaultSpaces();
   let spacesLoaded = false;
   const [spacesState, setSpacesSignal] = createSignal(spacesNow);
   const spaces = createMemo(() => spacesState().spaces);
@@ -1890,7 +1889,6 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
 
   /** The Claude sidebar keeps one independent chat across all notes. */
   const chatId = () => libraryChatId;
-  const chatNote = () => undefined as Note | undefined;
   const chatConversation = createMemo(() => libraryChat());
   const conversationNow = (id: string) =>
     id === libraryChatId
@@ -2441,7 +2439,6 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     toggleCanvasTheme,
     libraryTint,
     setLibraryTint,
-    appTitle,
     branch: appBranch,
 
     ready,
@@ -2579,7 +2576,6 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     claudeFullscreen,
     setClaudeFullscreen,
     chatId,
-    chatNote,
     chatConversation,
     openLibraryChat: () => {
       setShowClaude(true);
@@ -2618,7 +2614,6 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
 
     settingsOpen,
     settingsSection,
-    setSettingsSection,
     openSettings,
     closeSettings,
     createTagged,
@@ -2668,14 +2663,6 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
       });
       if (changed) commit(next);
     },
-    addTags: (id, tags) =>
-      extensionApp.updateNote(id, (item) => {
-        const have = new Set(readTags(item).map((tag) => tag.toLowerCase()));
-        const added = tags.filter((tag) => !have.has(tag.toLowerCase()));
-        return added.length
-          ? withTags(item, [...readTags(item), ...added])
-          : item;
-      }),
     showMessage: (text) => setMessage(text),
     openNote: (id, elementId, keep) => open(id, elementId, keep),
     ask: (form) => ask(form),
@@ -2699,7 +2686,6 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     waitForCanvas,
     afterTurn: (task) => afterTurn.push(task),
     settingsOpen: () => settingsOpen(),
-    categories: () => categoriesNow,
     hiddenTags: () => hiddenOverviewTagsNow,
     touchNote: touchChatNote,
   });

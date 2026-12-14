@@ -5,12 +5,11 @@ import { formatLogArgs, type LogLevel } from "./logFormat";
  * Renderer logging. Lines still print in DevTools, and are also sent to the
  * main process, which writes them to the app log file (see logger.ts).
  *
- * Use `createLogger("name")` for a scoped logger. `installRendererLogging()`
- * also forwards console.warn/console.error and uncaught errors, so problems
- * from code that doesn't use a logger still reach the file.
+ * `installRendererLogging()` forwards console.warn/console.error and uncaught
+ * errors there.
  */
 
-/** The console before forwarding was installed, so loggers don't log twice. */
+/** The console before forwarding was installed, so lines aren't sent twice. */
 const original = {
   error: console.error.bind(console),
   warn: console.warn.bind(console),
@@ -25,23 +24,6 @@ function send(level: LogLevel, scope: string, args: unknown[]) {
   } catch {
     // Logging must never break the caller.
   }
-}
-
-export type Logger = Record<LogLevel, (...args: unknown[]) => void>;
-
-export function createLogger(scope: string): Logger {
-  const make =
-    (level: LogLevel) =>
-    (...args: unknown[]) => {
-      original[level](`[${scope}]`, ...args);
-      send(level, scope, args);
-    };
-  return {
-    error: make("error"),
-    warn: make("warn"),
-    info: make("info"),
-    debug: make("debug"),
-  };
 }
 
 let installed = false;

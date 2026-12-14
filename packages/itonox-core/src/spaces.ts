@@ -135,7 +135,6 @@ export type SpacesState = {
   essentials: string[];
 };
 
-export const spacesKey = "itonox-spaces";
 
 export function newSpace(
   name: string,
@@ -157,9 +156,9 @@ export function newSpace(
   };
 }
 
-/** The first run: one space that takes over the old saved queries. */
-export function defaultSpaces(queries: SavedQuery[] = []): SpacesState {
-  const space = { ...newSpace("Notes"), queries: withDefaults(queries) };
+/** The first run: one space with the default saved queries. */
+export function defaultSpaces(): SpacesState {
+  const space = { ...newSpace("Notes"), queries: withDefaults([]) };
   return { spaces: [space], activeId: space.id, essentials: [] };
 }
 

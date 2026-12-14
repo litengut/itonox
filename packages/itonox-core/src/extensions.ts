@@ -123,7 +123,6 @@ export type ExtensionApp = {
   commitNotes: (notes: AppNote[]) => void;
   /** Show a note changed outside the editor in its open canvas; `linksOnly` copies just customData. */
   reloadCanvas: (noteId: string, linksOnly?: boolean) => void;
-  addTags: (id: string, tags: readonly string[]) => void;
   /** Open a note in the editor; `keep` keeps its tab instead of previewing it. */
   openNote: (id: string, elementId?: string, keep?: boolean) => void;
   /** Ask the user for a line of text (or, with an empty label, to confirm). */
