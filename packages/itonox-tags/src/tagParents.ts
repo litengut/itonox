@@ -14,33 +14,6 @@ import type { TagTree, TagTreeNode } from "./tagTree";
 export type TagParents = ReadonlyMap<string, readonly string[]>;
 export const noParents: TagParents = new Map();
 
-function add(map: Map<string, string[]>, tag: string, parent: string) {
-  if (!tag || !parent || tag === parent) return;
-  const list = map.get(tag);
-  if (!list) map.set(tag, [parent]);
-  else if (!list.includes(parent)) list.push(parent);
-}
-
-/** Parent links from root-first tag chains: each tag's parent is the one before it. */
-export function parentsFromChains(
-  chains: Iterable<readonly string[]>,
-): Map<string, string[]> {
-  const parents = new Map<string, string[]>();
-  for (const chain of chains)
-    for (let i = 1; i < chain.length; i++) add(parents, chain[i]!, chain[i - 1]!);
-  return parents;
-}
-
-/** Combine parent maps; earlier maps' parents come first. */
-export function mergeParents(
-  ...maps: readonly ReadonlyMap<string, readonly string[]>[]
-): Map<string, string[]> {
-  const merged = new Map<string, string[]>();
-  for (const map of maps)
-    for (const [tag, list] of map) for (const parent of list) add(merged, tag, parent);
-  return merged;
-}
-
 export type ParentEntry<T> = {
   item: T;
   /** The note's normalized tags. */

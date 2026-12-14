@@ -164,12 +164,8 @@ export function sidebarTags(notes: Note[], saved: Category[]): Category[] {
 
 /** Tags whose badges are hidden on note cards in the All notes view. */
 export const hiddenOverviewTagsKey = "itonox-hidden-overview-tags";
-export function defaultHiddenOverviewTags(): string[] {
-  return [];
-}
-
 export function parseHiddenOverviewTags(value: unknown): string[] {
-  if (!Array.isArray(value)) return defaultHiddenOverviewTags();
+  if (!Array.isArray(value)) return [];
   return [
     ...new Set(
       value
@@ -183,10 +179,10 @@ export function parseHiddenOverviewTags(value: unknown): string[] {
 export function loadHiddenOverviewTags(): string[] {
   try {
     const raw = localStorage.getItem(hiddenOverviewTagsKey);
-    if (raw === null) return defaultHiddenOverviewTags();
+    if (raw === null) return [];
     return parseHiddenOverviewTags(JSON.parse(raw));
   } catch {
-    return defaultHiddenOverviewTags();
+    return [];
   }
 }
 
