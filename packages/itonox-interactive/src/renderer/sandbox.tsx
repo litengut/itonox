@@ -9,7 +9,9 @@ import {
   onCleanup,
   onSettled,
   Show,
+  untrack,
   type Component,
+  type Signal,
 } from "solid-js";
 import { AppContext } from "@itonox/core/context";
 import type { Appearance, AppStore } from "@itonox/core/register";
@@ -220,13 +222,32 @@ type MountedSpec = {
 };
 
 function SandboxApp() {
+  // One signal per note, plus the note order. A change to one note only
+  // reruns what reads that note; lists rebuild only when they read them all.
   // Written from widget code too (optimistic updates), which may run in owned scopes.
-  const [notes, setNotes] = createSignal<Note[]>([], { ownedWrite: true });
-  const replaceNotes = (changed: Note[]) => {
-    if (!changed.length) return;
-    const byId = new Map(changed.map((note) => [note.id, note]));
-    setNotes((list) => list.map((note) => byId.get(note.id) ?? note));
+  const [ids, setIds] = createSignal<string[]>([], { ownedWrite: true });
+  const noteSignals = new Map<string, Signal<Note | undefined>>();
+  const noteSignal = (id: string) => {
+    let signal = noteSignals.get(id);
+    if (!signal) {
+      signal = createSignal<Note | undefined>(undefined, { ownedWrite: true });
+      noteSignals.set(id, signal);
+    }
+    return signal;
   };
+  const note = (id: string) => noteSignal(id)[0]();
+  const setNote = (next: Note) => noteSignal(next.id)[1](() => next);
+  const setOrder = (next: string[]) => {
+    const kept = new Set(next);
+    for (const id of untrack(ids)) if (!kept.has(id)) noteSignals.get(id)?.[1](undefined);
+    setIds(next);
+  };
+  const notes = createMemo(() =>
+    ids().flatMap((id) => {
+      const current = note(id);
+      return current ? [current] : [];
+    }),
+  );
   const [tags, setTags] = createSignal<TagSummary[]>([]);
   const [appearance, setAppearance] = createSignal<Appearance>("dark");
   const [mounted, setMounted] = createSignal<MountedSpec | null>(null);
@@ -260,12 +281,12 @@ function SandboxApp() {
       rail?.scroll(message.to, message.by);
       return;
     }
-    if (message.type === "snapshot" || message.type === "patch") {
-      publishDefinitions(message.snapshot.definitions);
-      if (message.type === "patch") replaceNotes(message.snapshot.notes);
-      else setNotes(message.snapshot.notes);
-      setTags(message.snapshot.tags);
-      setAppearance(message.snapshot.appearance);
+    if (message.type === "patch") {
+      if (message.definitions) publishDefinitions(message.definitions);
+      if (message.tags) setTags(message.tags);
+      if (message.appearance) setAppearance(message.appearance);
+      message.notes?.forEach(setNote);
+      if (message.ids) setOrder(message.ids);
       return;
     }
     if (message.type === "render") {
@@ -273,7 +294,8 @@ function SandboxApp() {
       currentNoteId = message.noteId;
       if (message.rail && !rail) rail = startSandboxRail(post);
       publishDefinitions(message.snapshot.definitions);
-      setNotes(message.snapshot.notes);
+      message.snapshot.notes.forEach(setNote);
+      setOrder(message.snapshot.notes.map((item) => item.id));
       setTags(message.snapshot.tags);
       setAppearance(message.snapshot.appearance);
       localState = message.snapshot.localState ?? {};
@@ -294,7 +316,8 @@ function SandboxApp() {
                     tags,
                     appearance,
                     dispatch,
-                    apply: (note: Note) => replaceNotes([note]),
+                    note,
+                    apply: setNote,
                     localState,
                   },
                   noteId,

@@ -151,6 +151,8 @@ export type SandboxSdkHost = {
   tags: Accessor<TagSummary[]>;
   appearance: Accessor<Appearance>;
   dispatch: (action: NodeAction) => void;
+  /** One note by id, tracking only that note. */
+  note: (id: string) => Note | undefined;
   /** Shows a change right away; the host's next snapshot replaces it. */
   apply: (note: Note) => void;
   localState: Record<string, unknown>;
@@ -167,8 +169,11 @@ function isSandboxHost(host: AppStore | SandboxSdkHost): host is SandboxSdkHost 
 export function createNodeSdk(host: AppStore | SandboxSdkHost, noteId: string) {
   const sandbox = isSandboxHost(host) ? host : null;
   const app = sandbox ? null : (host as AppStore);
-  // Memoized by identity: reruns only when this note changes, not any note.
-  const self = createMemo(() => host.notesById().get(noteId));
+  // Tracks only this note: a per-note signal in the sandbox, a memo by
+  // identity over the app's notes otherwise.
+  const noteById = (id: string) =>
+    sandbox ? sandbox.note(id) : app!.notesById().get(id);
+  const self = sandbox ? () => sandbox.note(noteId) : createMemo(() => noteById(noteId));
   const permissions = () => self()?.interactive?.meta.permissions ?? [];
   const require = (permission: InteractivePermission) => {
     if (!untrack(permissions).includes(permission))
@@ -217,9 +222,7 @@ export function createNodeSdk(host: AppStore | SandboxSdkHost, noteId: string) {
       );
     },
     useNote(id: string | (() => string)): Accessor<NoteInfo | undefined> {
-      const note = createMemo(() =>
-        host.notesById().get(typeof id === "function" ? id() : id),
-      );
+      const note = createMemo(() => noteById(typeof id === "function" ? id() : id));
       return createMemo(() => {
         const current = note();
         return current && noteInfo(current);

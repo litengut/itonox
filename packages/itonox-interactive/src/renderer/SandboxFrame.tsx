@@ -1,5 +1,5 @@
 /** @jsxImportSource @solidjs/web */
-import { createEffect, onCleanup, untrack } from "solid-js";
+import { createEffect, createMemo, mapArray, onCleanup, untrack } from "solid-js";
 import { registerRailFrame, reportRail, type RailSource } from "@itonox/core/scrollRail";
 import type { AppStore } from "@itonox/core/register";
 import { newNote, parseTags, untitledTitles, type Note } from "@itonox/notes";
@@ -114,29 +114,26 @@ const sameDefs = (a: readonly PropertyDefinition[], b: readonly PropertyDefiniti
 
 // Readers live in the host. Send only their values on the stripped copies,
 // never the reader functions, OneNote links or the original file payloads.
-function toSandboxNotes(notes: Note[], definitions: PropertyDefinition[]): Note[] {
-  const derived = definitions.filter(def => def.source);
-  if (!derived.length) return notes.map(stripNoteForSandbox);
+function toSandboxNote(note: Note, derived: readonly PropertyDefinition[]): Note {
+  if (!derived.length) return stripNoteForSandbox(note);
   // "computed" readers depend only on the note, so a note keeps its copy until
   // it changes. Other readers can depend on app state and are read every time.
   const live = derived.filter(def => def.source !== "computed");
-  return notes.map(note => {
-    const liveValues = live.map(def => readProperty(note, def));
-    const liveJson = JSON.stringify(liveValues);
-    const cached = derivedNotes.get(note);
-    if (cached && cached.live === liveJson && sameDefs(cached.defs, derived))
-      return cached.note;
-    const stripped = stripNoteForSandbox(note);
-    const properties = { ...stripped.properties };
-    for (const def of derived) {
-      const index = live.indexOf(def);
-      const value = index < 0 ? readProperty(note, def) : liveValues[index];
-      if (value !== undefined) properties[def.id] = value;
-    }
-    const copy = { ...stripped, properties };
-    derivedNotes.set(note, { defs: derived, live: liveJson, note: copy });
-    return copy;
-  });
+  const liveValues = live.map(def => readProperty(note, def));
+  const liveJson = JSON.stringify(liveValues);
+  const cached = derivedNotes.get(note);
+  if (cached && cached.live === liveJson && sameDefs(cached.defs, derived))
+    return cached.note;
+  const stripped = stripNoteForSandbox(note);
+  const properties = { ...stripped.properties };
+  for (const def of derived) {
+    const index = live.indexOf(def);
+    const value = index < 0 ? readProperty(note, def) : liveValues[index];
+    if (value !== undefined) properties[def.id] = value;
+  }
+  const copy = { ...stripped, properties };
+  derivedNotes.set(note, { defs: derived, live: liveJson, note: copy });
+  return copy;
 }
 
 function executeAction(app: AppStore, noteId: string, action: NodeAction) {
@@ -225,23 +222,101 @@ export function SandboxFrame(props: {
   let iframe: HTMLIFrameElement | undefined;
   let port: MessagePort | null = null;
   let ready = false;
-  /** The notes the sandbox has, so later snapshots send only what changed. */
-  let sent: Note[] = [];
-
-  const snapshot = () => ({
-    notes: toSandboxNotes(props.app.notes(), props.app.propertyDefinitions()),
-    definitions: props.app.propertyDefinitions(),
-    tags: props.app
-      .categories()
-      .map(({ tag, color, icon }) => ({ tag, color, icon })),
-    appearance: props.app.appearance(),
-  });
 
   const post = (message: HostToSandbox) => {
     if (!ready || !port) return false;
     port.postMessage(message);
     return true;
   };
+
+  // Each note syncs on its own: one row per note id, whose sandbox copy
+  // recomputes only when that note (or a live derived value) changes.
+  // Changes collect into one patch per tick, carrying just those notes.
+  const derived = createMemo<PropertyDefinition[]>((prev) => {
+    const next = props.app.propertyDefinitions().filter((def) => def.source);
+    return prev && sameDefs(prev, next) ? prev : next;
+  });
+  const meta = () => ({
+    definitions: props.app.propertyDefinitions(),
+    tags: props.app
+      .categories()
+      .map(({ tag, color, icon }) => ({ tag, color, icon })),
+    appearance: props.app.appearance(),
+  });
+  /** The copy of each note the sandbox has. */
+  const sent = new Map<string, Note>();
+  const changed = new Map<string, Note>();
+  let orderChanged = false;
+  let metaChanged = false;
+  let scheduled = false;
+
+  function flush() {
+    scheduled = false;
+    if (!ready) return;
+    const notes = [...changed.values()];
+    if (!notes.length && !orderChanged && !metaChanged) return;
+    const posted = post({
+      type: "patch",
+      ...(notes.length && { notes }),
+      ...(orderChanged && { ids: untrack(props.app.notes).map((note) => note.id) }),
+      ...(metaChanged && untrack(meta)),
+    });
+    if (!posted) return;
+    for (const note of notes) sent.set(note.id, note);
+    changed.clear();
+    orderChanged = metaChanged = false;
+  }
+  function schedule() {
+    if (scheduled) return;
+    scheduled = true;
+    queueMicrotask(flush);
+  }
+
+  const rows = mapArray(
+    () => props.app.notes(),
+    (note, index) => {
+      const id = untrack(note).id;
+      const copy = createMemo(() => toSandboxNote(note(), derived()));
+      createEffect(copy, (next) => {
+        if (sent.get(id) === next) changed.delete(id);
+        else changed.set(id, next);
+        schedule();
+      });
+      let placed = false;
+      createEffect(index, () => {
+        if (!placed) return void (placed = true);
+        orderChanged = true;
+        schedule();
+      });
+      onCleanup(() => {
+        sent.delete(id);
+        changed.delete(id);
+        orderChanged = true;
+        schedule();
+      });
+      return copy;
+    },
+    { keyed: (note) => note.id },
+  );
+  // A new note's row is created mid-list; the order effect above only fires on moves.
+  let rowCount = 0;
+  createEffect(
+    () => rows().length,
+    (count) => {
+      if (count > rowCount) orderChanged = true;
+      rowCount = count;
+      schedule();
+    },
+  );
+  createEffect(meta, () => {
+    metaChanged = true;
+    schedule();
+  });
+
+  const snapshot = () => ({
+    ...meta(),
+    notes: rows().map((copy) => copy()),
+  });
 
   // Last scroll report from the sandbox; scrolling is relayed over the port.
   let railMetrics = { top: 0, height: 0, client: 0 };
@@ -274,7 +349,11 @@ export function SandboxFrame(props: {
         localState: readInteractiveLocalState(props.noteId),
       },
     });
-    if (posted) sent = current.notes;
+    if (!posted) return;
+    sent.clear();
+    for (const note of current.notes) sent.set(note.id, note);
+    changed.clear();
+    orderChanged = metaChanged = false;
   };
 
   const connect = () => {
@@ -315,21 +394,6 @@ export function SandboxFrame(props: {
       if (ready) sendRender();
     },
   );
-
-  // Cloning the whole library for every edit is slow, so when the notes
-  // and their order are unchanged, send only the notes that changed.
-  createEffect(snapshot, (next) => {
-    const sameOrder =
-      next.notes.length === sent.length &&
-      next.notes.every((note, i) => note.id === sent[i].id);
-    const posted = sameOrder
-      ? post({
-          type: "patch",
-          snapshot: { ...next, notes: next.notes.filter((note, i) => note !== sent[i]) },
-        })
-      : post({ type: "snapshot", snapshot: next });
-    if (posted) sent = next.notes;
-  });
 
   onCleanup(() => {
     flushInteractiveState(props.app, props.noteId);

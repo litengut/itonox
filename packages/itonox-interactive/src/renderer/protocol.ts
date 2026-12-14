@@ -36,15 +36,15 @@ export type HostToSandbox =
       /** Report the main scroller and hide its scrollbar (see app/scrollRail.ts). */
       rail?: boolean;
     }
-  | {
-      type: "snapshot";
-      snapshot: Omit<SandboxSnapshot, "localState">;
-    }
-  | {
-      /** Same notes in the same order as last sent; `notes` holds only the changed ones. */
+  | ({
+      /**
+       * What changed since the last message. `notes` holds only changed or
+       * added notes; `ids` is the full note order, sent when it changed.
+       */
       type: "patch";
-      snapshot: Omit<SandboxSnapshot, "localState">;
-    }
+      notes?: Note[];
+      ids?: string[];
+    } & Partial<Omit<SandboxSnapshot, "notes" | "localState">>)
   | { type: "scroll"; to?: number; by?: number };
 
 /**
