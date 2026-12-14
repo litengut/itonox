@@ -13,7 +13,7 @@ import {
   DialogTitle,
 } from "@itonox/ui/Dialog";
 
-/** Appearance, Show as and parents of one tag. */
+/** Appearance of one tag. */
 export function TagCustomizeDialog() {
   const app = useApp();
   const editing = createMemo(() => {

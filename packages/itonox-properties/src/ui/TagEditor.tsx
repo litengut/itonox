@@ -2,63 +2,13 @@
 import { Check } from "lucide";
 import { For, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
-import { parseTags } from "@itonox/notes";
 import { tagIcons, type Category } from "@itonox/properties/sidebarModel";
-import { normalizeTag } from "@itonox/properties/tagQuery";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
-import { fieldInput } from "@itonox/ui/styles";
 import { TagColorPicker } from "./TagMenu";
 
-/** Show as: Auto (the tree decides), Folder (always) or Tag (never a folder). */
-const showAsChoices = [
-  {
-    label: "Auto",
-    value: undefined,
-    title: "Become a folder when the tag splits notes cleanly",
-  },
-  { label: "Folder", value: true, title: "Always group its notes into a folder" },
-  { label: "Tag", value: false, title: "Never become a folder; stay a plain tag" },
-] as const;
-
-/** A labeled row of mutually exclusive buttons. */
-function ChoiceRow<T>(props: {
-  label: string;
-  hint: string;
-  choices: readonly { label: string; value: T; title?: string }[];
-  value: T;
-  onPick: (value: T) => void;
-}) {
-  return (
-    <div class="flex items-center justify-between gap-3 rounded-sm px-3 py-2.5 inset-ring inset-ring-border">
-      <div>
-        <p class="m-0 text-[13px] font-medium">{props.label}</p>
-        <p class="mt-0.5 mb-0 text-xs text-surface-muted">{props.hint}</p>
-      </div>
-      <div class="flex flex-none gap-1" role="group" aria-label={props.label}>
-        <For each={props.choices}>
-          {(choice) => {
-            const selected = () => props.value === choice.value;
-            return (
-              <Button
-                variant={selected() ? "secondary" : "outline"}
-                size="sm"
-                aria-pressed={selected() ? "true" : "false"}
-                title={choice.title}
-                onClick={() => props.onPick(choice.value)}
-              >
-                {choice.label}
-              </Button>
-            );
-          }}
-        </For>
-      </div>
-    </div>
-  );
-}
-
 /**
- * A tag's color, icon and Show as setting. Shared by the Customize tag dialog
+ * A tag's color and icon. Shared by the Customize tag dialog
  * and the Tags section of Settings; changes apply right away.
  */
 export function TagEditor(props: { tag: Category }) {
@@ -87,46 +37,6 @@ export function TagEditor(props: { tag: Category }) {
           )}
         </For>
       </div>
-      <ChoiceRow
-        label="Show as"
-        hint="Group notes with this tag into a folder in tree queries."
-        choices={showAsChoices}
-        value={props.tag.folder}
-        onPick={(folder) => app.setTagAppearance(props.tag.tag, { folder })}
-      />
-      <ParentsRow tag={props.tag} />
     </>
-  );
-}
-
-/** Parent tags: where this tag nests in tree queries. */
-function ParentsRow(props: { tag: Category }) {
-  const app = useApp();
-  function save(value: string) {
-    const own = normalizeTag(props.tag.tag);
-    const parents = parseTags(value).filter((tag) => tag !== own);
-    app.setTagAppearance(props.tag.tag, {
-      parents: parents.length ? parents : undefined,
-    });
-  }
-  return (
-    <label class="flex flex-col gap-1.5 rounded-sm px-3 py-2.5 inset-ring inset-ring-border">
-      <span class="m-0 text-[13px] font-medium">Parent tags</span>
-      <span class="m-0 text-xs text-surface-muted">
-        Nest this tag under these tags in tree queries, like a section in a
-        notebook. A note sits under the parent it also carries. Separate with
-        commas.
-      </span>
-      <input
-        class={fieldInput}
-        value={(props.tag.parents ?? []).join(", ")}
-        placeholder="e.g. projects"
-        spellcheck={false}
-        onChange={(event) => save(event.currentTarget.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") event.currentTarget.blur();
-        }}
-      />
-    </label>
   );
 }

@@ -38,8 +38,6 @@ import { tagEntryId, tagGroupOf } from "../tagGroups";
 import { TagEditor } from "./TagEditor";
 import { TagContextMenu } from "./TagMenu";
 
-const showAsLabel = { true: "Folder", false: "Tag" };
-
 type Section = {
   /** A group id, or "" for tags in no group. */
   id: string;
@@ -49,7 +47,7 @@ type Section = {
 
 /**
  * The tag manager inside the built-in Tags property: every tag with its note
- * count and an inline editor for appearance, group, parents and card
+ * count and an inline editor for appearance, group and card
  * visibility. `query` comes from the surrounding search box. Shares its
  * swatches, usage counts and Show notes action with select options.
  */
@@ -291,11 +289,6 @@ function TagRow(props: {
               <Show when={tag().automatic}>
                 <span class={badge}>Automatic</span>
               </Show>
-              <Show when={tag().folder !== undefined}>
-                <span class={badge}>
-                  Shown as {showAsLabel[String(tag().folder) as "true" | "false"]}
-                </span>
-              </Show>
               <Show when={isHidden()}>
                 <span class={badge}>Hidden on cards</span>
               </Show>
@@ -367,7 +360,7 @@ function TagRow(props: {
                   size="sm"
                   variant="ghost"
                   onClick={() => app.removeCategory(tag().tag)}
-                  title="Go back to the default color, icon and Show as setting"
+                  title="Go back to the default color and icon"
                 >
                   Reset appearance
                 </Button>

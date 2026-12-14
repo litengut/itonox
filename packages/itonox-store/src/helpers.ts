@@ -70,17 +70,6 @@ export function parseCategories(categories: unknown): Category[] {
       tag: entry.tag,
       color: loadTagColor(entry.color) ?? defaultTagColor(entry.tag),
       icon: loadTagIcon(entry.icon),
-      ...(typeof entry.folder === "boolean" && { folder: entry.folder }),
-      ...(Array.isArray(entry.parents) && {
-        parents: [
-          ...new Set<string>(
-            entry.parents
-              .filter((item: unknown) => typeof item === "string")
-              .map(normalizeTag)
-              .filter(Boolean),
-          ),
-        ],
-      }),
     };
   });
 }

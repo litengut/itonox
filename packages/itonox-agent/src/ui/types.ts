@@ -4,7 +4,7 @@ import type { Category } from "@itonox/properties/sidebarModel";
 import type { AgentStep, Conversation } from "@itonox/notes";
 
 export type TagAppearance = Partial<
-  Pick<Category, "color" | "icon" | "folder" | "parents">
+  Pick<Category, "color" | "icon">
 >;
 
 export type PromptAttachment = AgentAttachment;

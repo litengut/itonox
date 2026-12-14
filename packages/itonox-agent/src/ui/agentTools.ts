@@ -283,7 +283,6 @@ export function createToolHandler(deps: ToolDeps) {
               name: category.tag,
               color: category.color,
               icon: category.icon,
-              folder: category.folder,
               notes: all.filter((note) => hasTagOrChild(note, category.tag))
                 .length,
               hiddenOnCards:
@@ -720,7 +719,6 @@ export function createToolHandler(deps: ToolDeps) {
       newName,
       color,
       icon,
-      folder,
       hiddenOnCards,
     }) => {
       checkLook(color, icon);
@@ -737,7 +735,6 @@ export function createToolHandler(deps: ToolDeps) {
         const look: TagAppearance = {
           ...(color && { color: color as TagColor }),
           ...(icon && { icon: icon as Category["icon"] }),
-          ...(folder !== undefined && { folder }),
         };
         if (category?.automatic)
           throw new Error(
@@ -756,8 +753,8 @@ export function createToolHandler(deps: ToolDeps) {
         throw new Error(
           `${def.name} has no options. Only Tags, select and multi-select do.`,
         );
-      if (folder !== undefined || hiddenOnCards !== undefined)
-        throw new Error("folder and hiddenOnCards apply only to tags.");
+      if (hiddenOnCards !== undefined)
+        throw new Error("hiddenOnCards applies only to tags.");
       const found =
         def.options?.find((item) => item.id === option) ??
         findOptionByName(def, option);

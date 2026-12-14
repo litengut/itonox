@@ -21,6 +21,15 @@ export const builtIns: PropertyDefinition[] = [
     // A note always shows its tags row, so tags can be added in place.
     hideWhenEmpty: false,
   },
+  {
+    id: "path",
+    key: "path",
+    name: "Path",
+    type: "text",
+    icon: "Folder",
+    builtIn: true,
+    hideWhenEmpty: true,
+  },
   ...["Created", "Modified", "Opened"].map(
     (name): PropertyDefinition => ({
       id: name.toLowerCase(),
@@ -428,4 +437,15 @@ export function withProperty(note: Note, id: string, value: PropertyValue | unde
   if (value === undefined) delete properties[id];
   else properties[id] = Array.isArray(value) ? [...value] : value;
   return { ...note, properties };
+}
+
+/**
+ * The folders a note sits in for tree queries: its Path property split at
+ * "/", segments trimmed and empty ones dropped.
+ */
+export function pathSegments(note: Note): string[] {
+  const value = readProperty(note, resolveProperty("path") ?? builtIns.find(({ id }) => id === "path")!);
+  return typeof value === "string"
+    ? value.split("/").map((part) => part.trim()).filter(Boolean)
+    : [];
 }

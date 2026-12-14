@@ -961,8 +961,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     a.tag === b.tag &&
     a.color === b.color &&
     a.icon === b.icon &&
-    a.automatic === b.automatic &&
-    a.folder === b.folder;
+    a.automatic === b.automatic;
   const categories = createMemo<Category[]>((prev) => {
     const next = sidebarTags(notes(), categoriesSignal());
     if (
@@ -1376,26 +1375,16 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
       );
     }
     // Save the look under the new name, so a default color stays put.
-    const { color, icon, folder, parents } = category;
+    const { color, icon } = category;
     const oldTag = normalizeTag(tag);
     const newTag = normalizeTag(next);
     writeCategories([
       ...categoriesNow
-        .filter((item) => item.tag.toLowerCase() !== key)
-        .map((item) =>
-          item.parents?.includes(oldTag)
-            ? {
-                ...item,
-                parents: item.parents.map((p) => (p === oldTag ? newTag : p)),
-              }
-            : item,
-        ),
+        .filter((item) => item.tag.toLowerCase() !== key),
       {
         tag: next,
         color,
         icon,
-        ...(folder !== undefined && { folder }),
-        ...(parents?.length && { parents }),
       },
     ]);
     const hidden = hiddenOverviewTagsNow;

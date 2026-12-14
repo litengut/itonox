@@ -1,14 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { Note } from "@itonox/notes";
 import { normalizeTag } from "@itonox/properties/tagQuery";
-import { walkTagTree } from "@itonox/properties/tagTree";
 import { readTags } from "@itonox/properties/model";
 import {
   groupedView,
   queryTree,
   queryView,
-  structuralTags,
-  type FolderOverrides,
   type IndexedNote,
 } from "../src/model";
 import type { TreeDecorator } from "../src/treeDecorators";
@@ -28,22 +25,11 @@ function note(id: string, tags: string[]): Note {
 }
 
 function index(notes: Note[]): IndexedNote[] {
-  const structure = structuralTags(notes);
-  return notes.map((item, i) => {
-    const order = [...new Set(readTags(item).map(normalizeTag))];
-    return { item, order, structure: structure(i, order), tags: new Set(order) };
-  });
+  return notes.map((item) => ({ item, tags: new Set(readTags(item).map(normalizeTag)) }));
 }
 
-function branchTags(
-  notes: Note[],
-  expression: string,
-  folders?: FolderOverrides,
-) {
-  const { tree } = queryTree(index(notes), expression, folders);
-  const tags: string[] = [];
-  walkTagTree(tree.children, (node) => tags.push(node.tag));
-  return tags;
+function inPath(id: string, path: string, tags: string[] = ["work"]): Note {
+  return { ...note(id, tags), properties: { tags, path } };
 }
 
 describe("queryTree", () => {
@@ -60,68 +46,53 @@ describe("queryTree", () => {
       creationDate,
     });
     const notes = [page("new", "2026-12-01"), page("old", "2025-01-01"), page("mid", "2026-03-01")];
-    const { tree } = queryTree(index(notes), "synced", undefined, undefined, [decorator]);
+    const { tree } = queryTree(index(notes), "synced", [decorator]);
     expect(tree.items.map((item) => item.id)).toEqual(["old", "mid", "new"]);
     // Without the decorator they keep their order.
-    expect(queryTree(index(notes), "synced", undefined, undefined, []).tree.items.map((item) => item.id)).toEqual([
+    expect(queryTree(index(notes), "synced", []).tree.items.map((item) => item.id)).toEqual([
       "new",
       "old",
       "mid",
     ]);
   });
 
-  it("never turns automatic date and time tags into folders", () => {
+  it("nests notes by their path, notes without one after the branches", () => {
     const notes = [
-      note("a", ["onenote", "school", "math"]),
-      note("b", ["onenote", "school", "math"]),
-      note("c", ["onenote", "school", "notes"]),
-      note("d", ["onenote", "home"]),
+      inPath("a", "Work/Clients/Acme"),
+      inPath("b", " Work / Clients "),
+      inPath("c", "Work"),
+      inPath("d", "Home//Garden"),
+      note("e", ["work"]),
     ];
-    const tags = branchTags(notes, "onenote");
-    expect(tags.length).toBeGreaterThan(0);
-    for (const tag of tags) {
-      expect(tag).not.toMatch(/^(date|modified|opened):/);
-    }
+    const { tree } = queryTree(index(notes), "work", []);
+    expect(tree.children.map((node) => node.key)).toEqual(["path:Home", "path:Work"]);
+    const work = tree.children[1]!;
+    expect(work.items.map((item) => item.id)).toEqual(["c"]);
+    expect(work.all.map((item) => item.id).sort()).toEqual(["a", "b", "c"]);
+    const clients = work.children[0]!;
+    expect(clients.path).toEqual(["Work", "Clients"]);
+    expect(clients.items.map((item) => item.id)).toEqual(["b"]);
+    expect(clients.children.map((node) => node.key)).toEqual(["path:Work/Clients/Acme"]);
+    expect(tree.children[0]!.children[0]!.key).toBe("path:Home/Garden");
+    expect(tree.items.map((item) => item.id)).toEqual(["e"]);
   });
 
-  it("drops tags set to never be a folder out of the tree", () => {
-    const notes = [
-      note("a", ["onenote", "mun-ag-notizbuch", "physics", "kinematics"]),
-      note("b", ["personal"]),
-    ];
-    expect(branchTags(notes, "onenote")).toEqual([
-      "mun-ag-notizbuch",
-      "physics",
-      "kinematics",
-    ]);
-    expect(
-      branchTags(notes, "onenote", {
-        always: new Set(),
-        never: new Set(["physics"]),
-      }),
-    ).toEqual(["mun-ag-notizbuch", "kinematics"]);
+  it("only nests the query's matching notes", () => {
+    const notes = [inPath("a", "Work/A", ["work"]), inPath("b", "Other/B", ["home"])];
+    const { tree } = queryTree(index(notes), "work", []);
+    expect(tree.children.map((node) => node.key)).toEqual(["path:Work"]);
   });
 
-  it("forces tags set to always be a folder into the tree", () => {
-    const aiNote: Note = {
-      ...note("a", ["onenote", "school", "topic"]),
-      ai: {
-        fingerprint: "f",
-        terms: "",
-        summary: "",
-        description: "",
-        tags: ["topic"],
-        indexedAt: Date.now(),
-      },
+  it("lets a decorator's folders win over the path property", () => {
+    const decorator: TreeDecorator = {
+      id: "sync",
+      path: (item) =>
+        item.id === "a" ? [{ key: "root", label: "Source", icon: [] }] : undefined,
     };
-    const notes = [aiNote, note("b", ["other"])];
-    expect(branchTags(notes, "onenote")).not.toContain("topic");
-    expect(
-      branchTags(notes, "onenote", {
-        always: new Set(["topic"]),
-        never: new Set(),
-      }),
-    ).toContain("topic");
+    const notes = [inPath("a", "Work/A"), inPath("b", "Work/B")];
+    const { tree, looks } = queryTree(index(notes), "work", [decorator]);
+    expect(tree.children.map((node) => node.key).sort()).toEqual(["path:Work", "sync:root"]);
+    expect(looks.get("sync:root")?.label).toBe("Source");
   });
 });
 
@@ -143,7 +114,7 @@ describe("queryView", () => {
 
   it("places a source's notes by its path, with the source's looks", () => {
     const notes = index([synced("a", "Mathe", "Integrale"), synced("b", "Mathe", "Ableitung"), note("c", ["synced", "x"])]);
-    const view = queryView(notes, "synced", undefined, true, undefined, [decorator]);
+    const view = queryView(notes, "synced", true, [decorator]);
     const [mathe] = view.tree.children;
     expect(view.looks.get(mathe!.key)?.label).toBe("Mathe");
     expect(mathe!.children.map((node) => view.looks.get(node.key)?.label)).toEqual(["Ableitung", "Integrale"]);
@@ -153,7 +124,7 @@ describe("queryView", () => {
 
   it("skips looks for list queries", () => {
     const notes = index([synced("a", "Mathe", "Integrale")]);
-    expect(queryView(notes, "synced", undefined, false, undefined, [decorator]).looks.size).toBe(0);
+    expect(queryView(notes, "synced", false, [decorator]).looks.size).toBe(0);
   });
 });
 

@@ -34,7 +34,7 @@ Use free text in All notes to find matching titles and content. Add property ter
 | `authors:alice` or `scores:>90` | At least one matching list item |
 | `authors.length:>2` | More than two items |
 
-In the sidebar, combine expressions with `&` (and), `|` (or), `!` (exclude) and parentheses. Try `(#work | #school) & !status:done`. Save a query in a space to reuse it. **Group by** creates branches by property value. A tag tree organizes results by tag hierarchy instead. A new note created within a query can inherit simple values such as `project:alpha`. Check the result for range tests such as `priority:>3`, which do not specify a single value.
+In the sidebar, combine expressions with `&` (and), `|` (or), `!` (exclude) and parentheses. Try `(#work | #school) & !status:done`. Save a query in a space to reuse it. **Group by** creates branches by property value. A tree query nests results by the built-in **Path** property, a text value of folder names separated by `/` such as `Work/Clients/Acme`. Notes without a path are listed after the folders. Dropping a note on a folder sets its path, and a new note created in a folder gets that path. A new note created within a query can inherit simple values such as `project:alpha`. Check the result for range tests such as `priority:>3`, which do not specify a single value.
 
 ## Keys and IDs
 

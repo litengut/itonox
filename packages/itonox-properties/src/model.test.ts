@@ -121,6 +121,7 @@ describe("property values", () => {
     expect(validValue(link, ["https://example.com", "javascript:void(0)"])).toBe(false);
     expect(loadDefinitions([]).map((d: PropertyDefinition) => d.id)).toEqual([
       "tags",
+      "path",
       "created",
       "modified",
       "opened",

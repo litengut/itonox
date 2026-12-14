@@ -296,7 +296,7 @@ export const toolDefinitions = {
   },
   manage_property_option: {
     description:
-      "Add or change one option of a select, multi-select or Tags property: newName renames it on every note, color (like sky-500), icon, and for Tags folder and hiddenOnCards. delete opens a confirmation dialog that removes it from every note.",
+      "Add or change one option of a select, multi-select or Tags property: newName renames it on every note, color (like sky-500), icon, and for Tags hiddenOnCards. delete opens a confirmation dialog that removes it from every note.",
     inputSchema: {
       propertyId,
       option: z.string().min(1).max(60).describe("Option ID or name; for Tags the tag name."),
@@ -304,7 +304,6 @@ export const toolDefinitions = {
       newName: z.string().min(1).max(60).optional(),
       color: z.string().optional(),
       icon: z.string().optional(),
-      folder: z.boolean().optional(),
       hiddenOnCards: z.boolean().optional(),
     },
   },
@@ -608,7 +607,7 @@ export const toolDefinitions = {
   },
   manage_saved_query: {
     description:
-      "Add, rename, or remove a saved query (sidebar folder) in the active space. expression uses the property query syntax, e.g. '#project & !status:done'. tree arranges results by their tags.",
+      "Add, rename, or remove a saved query (sidebar folder) in the active space. expression uses the property query syntax, e.g. '#project & !status:done'. tree nests results by their Path property (folders separated by a slash).",
     inputSchema: {
       action: z.enum(["add", "rename", "remove"]),
       expression: z.string().min(1).max(200),

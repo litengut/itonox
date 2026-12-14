@@ -31,7 +31,7 @@ const sectionHead = "m-0 px-2.5 pt-2 pb-1 text-xs font-semibold text-surface-mut
 /**
  * Settings → Properties: the built-in Tags and automatic dates, then every
  * custom property with its type, options and card settings. Tags keeps its
- * own manager (appearance, groups, parents, OneNote) inside its row.
+ * own manager (appearance, groups, OneNote) inside its row.
  */
 export function PropertySettings(props: {
   /** Inside the Library drawer: no card or heading; the drawer filters through `query`. */

@@ -15,17 +15,15 @@ import {
 import type { Category } from "@itonox/properties/sidebarModel";
 import { tagIcons } from "@itonox/properties/sidebarModel";
 import { Folder } from "lucide";
-import { walkTagTree, type TagTreeNode } from "@itonox/properties/tagTree";
-import { type TagParents } from "@itonox/properties/tagParents";
 import {
   groupedView,
   loadTreeOpen,
+  pathBranchKey,
   queryOpenKey,
+  type QueryTreeNode,
   queryView,
   saveTreeOpen,
-  structuralTags,
   type BranchLook,
-  type FolderOverrides,
   type IndexedNote,
   type QueryView,
 } from "./model";
@@ -126,16 +124,10 @@ export function createSidebarState() {
     }
     lastOpenedBucket = bucket;
     lastToday = day;
-    const structure = structuralTags(sorted);
-    return sorted.map((item, index) => {
-      const order = [...new Set(readTags(item).map(normalizeTag))];
-      return {
-        item,
-        order,
-        structure: structure(index, order),
-        tags: new Set(order),
-      };
-    });
+    return sorted.map((item) => ({
+      item,
+      tags: new Set(readTags(item).map(normalizeTag)),
+    }));
   });
 
   // The structural index deliberately ignores edits within the same day.
@@ -252,35 +244,6 @@ export function createSidebarState() {
     });
   }
 
-  const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) => {
-    if (a.size !== b.size) return false;
-    for (const item of a) if (!b.has(item)) return false;
-    return true;
-  };
-  const folders = createMemo<FolderOverrides>((prev) => {
-    const always = new Set<string>();
-    const never = new Set<string>();
-    for (const { tag, folder } of app.categories()) {
-      if (folder === undefined) continue;
-      (folder ? always : never).add(normalizeTag(tag));
-    }
-    if (prev && sameSet(prev.always, always) && sameSet(prev.never, never)) {
-      return prev;
-    }
-    return { always, never };
-  });
-  /** Tag parents for tree queries, set in tag settings. Kept stable while unchanged. */
-  let lastParentsKey = "";
-  const tagParents = createMemo<TagParents>((prev) => {
-    const own = new Map<string, string[]>();
-    for (const { tag, parents } of app.categories())
-      if (parents?.length) own.set(normalizeTag(tag), parents);
-    const key = JSON.stringify([...own]);
-    if (prev && key === lastParentsKey) return prev;
-    lastParentsKey = key;
-    return own;
-  });
-
   /** The property a saved query is grouped by, if it still exists. */
   function groupedBy(expression: string) {
     const id = app
@@ -302,26 +265,18 @@ export function createSidebarState() {
   };
 
   let lastIndexed: readonly IndexedNote[] | undefined;
-  let lastFolders: FolderOverrides | undefined;
-  let lastParents: TagParents | undefined;
   let lastDefinitions: unknown;
   /**
    * What each open saved query shows. A view is reused until the notes or
-   * folder settings change, so opening one query doesn't rerun the others.
+   * property definitions change, so opening one query doesn't rerun the others.
    */
   const queryViews = createMemo<Map<string, QueryView>>((prev) => {
     const notes = indexed();
-    const overrides = folders();
-    const parents = tagParents();
     const definitions = propertyDefinitions();
     const reuse =
       notes === lastIndexed &&
-      overrides === lastFolders &&
-      parents === lastParents &&
       definitions === lastDefinitions;
     lastIndexed = notes;
-    lastFolders = overrides;
-    lastParents = parents;
     lastDefinitions = definitions;
     const next = new Map<string, QueryView>();
     for (const { expression, tree } of app.savedQueries()) {
@@ -337,7 +292,7 @@ export function createSidebarState() {
         old ??
           (group
             ? groupedView(entries, expression, group)
-            : queryView(entries, expression, overrides, tree, parents)),
+            : queryView(entries, expression, tree)),
       );
     }
     return next;
@@ -347,31 +302,41 @@ export function createSidebarState() {
   function savedView(expression: string, tree = false) {
     return queryViews().get(viewKey(expression, tree)) ?? emptyView;
   }
-  function tagLook(node: TagTreeNode<Note>): BranchLook {
+  function tagLook(node: QueryTreeNode<Note>): BranchLook {
     const category: Category | undefined = app.categoriesByName().get(node.tag);
     return {
       label: category?.tag ?? node.tag,
       icon: category ? tagIcons[category.icon] : Folder,
     };
   }
-  /** A branch of a saved query's tree: its tag's look, then its source's. */
-  function branchLook(expression: string, node: TagTreeNode<Note>): BranchLook {
-    return { ...tagLook(node), ...savedView(expression, true).looks.get(node.key) };
+  /** A branch of a saved query's tree: its tag's look, then its source's or path's. */
+  function branchLook(expression: string, node: QueryTreeNode<Note>): BranchLook {
+    const look = { ...tagLook(node), ...savedView(expression, true).looks.get(node.key) };
+    // A folder of the Path property takes notes dropped on it.
+    if (node.key.startsWith("path:") && !look.drop)
+      look.drop = (noteId) => app.setProperty(noteId, "path", node.path.join("/"));
+    return look;
   }
   /**
    * New note in a tree branch: a branch with its own `create` (a synced
-   * section) makes it; any other branch tags it with the branch's tags and
-   * what the query needs.
+   * section) makes it; a path branch sets the note's Path to the branch;
+   * any other branch tags it with the branch's tags. Either way the note
+   * gets what the query needs.
    */
-  function newNoteIn(expression: string, node: TagTreeNode<Note>) {
+  function newNoteIn(expression: string, node: QueryTreeNode<Note>) {
     const look = branchLook(expression, node);
     if (look.create) return look.create();
-    const { tags, properties } = valuesMatching(expression, { tags: node.path, properties: look.initial });
+    const inPath = node.key === pathBranchKey(node.path);
+    const { tags, properties } = valuesMatching(expression, {
+      tags: inPath ? [] : node.path,
+      properties: look.initial,
+    });
     const original = (tag: string) => app.categoriesByName().get(tag)?.tag ?? tag;
+    const initial = inPath ? { ...properties, path: node.path.join("/") } : properties;
     app.createTagged(
       tags.map(original),
       look.label,
-      Object.keys(properties).length ? properties : undefined,
+      Object.keys(initial).length ? initial : undefined,
     );
   }
   /** The tree branch under a context menu row. */
@@ -379,11 +344,14 @@ export function createSidebarState() {
     const prefix = `${queryOpenKey(expression)}:`;
     if (!branch.startsWith(prefix)) return undefined;
     const key = branch.slice(prefix.length);
-    let found: TagTreeNode<Note> | undefined;
-    walkTagTree(savedView(expression, true).tree.children, (node) => {
-      if (node.key === key) found = node;
-    });
-    return found;
+    const find = (nodes: QueryTreeNode<Note>[]): QueryTreeNode<Note> | undefined => {
+      for (const node of nodes) {
+        if (node.key === key) return node;
+        const inner = find(node.children);
+        if (inner) return inner;
+      }
+    };
+    return find(savedView(expression, true).tree.children);
   }
 
   // -------------------------------------------------------- drag & drop
@@ -441,8 +409,6 @@ export function createSidebarState() {
     insertTag,
     combineSaved,
     saveQuery,
-    folders,
-    tagParents,
     savedView,
     groupedBy,
     setGroupBy,
