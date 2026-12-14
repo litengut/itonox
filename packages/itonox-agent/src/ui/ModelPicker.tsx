@@ -12,7 +12,6 @@ import {
   modelInfo,
   promptModels,
   providerMeta,
-  providerOrder,
   type AgentProvider,
   type EffortLevel,
   type PromptEffort,

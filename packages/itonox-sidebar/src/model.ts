@@ -166,16 +166,6 @@ function sourceOrder(tree: QueryTree<Note>, decorators: readonly TreeDecorator[]
   return { children: tree.children.map(node), items: order(tree.items) };
 }
 
-function mapTree<A, B>(tree: QueryTree<A>, map: (item: A) => B): QueryTree<B> {
-  const node = (n: QueryTreeNode<A>): QueryTreeNode<B> => ({
-    ...n,
-    children: n.children.map(node),
-    items: n.items.map(map),
-    all: n.all.map(map),
-  });
-  return { children: tree.children.map(node), items: tree.items.map(map) };
-}
-
 /** A saved query and everything shown for it while open. */
 export type QueryView = ReturnType<typeof queryTree> & {
   looks: Map<string, Partial<BranchLook>>;

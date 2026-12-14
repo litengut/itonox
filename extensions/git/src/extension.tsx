@@ -33,6 +33,17 @@ export const gitExtension = defineExtension({
     "Commit edits to local Git history and sync note files with a Git remote.",
   activate(ext, app) {
     const git = createGitState(app);
+    ext.registerShortcut(
+      {
+        id: "git-sync",
+        label: "Sync notes with Git",
+        category: "Claude & sync",
+        defaultKeys: ["Mod+Shift+G"],
+        when: "Global",
+        rebindable: true,
+      },
+      "open-settings",
+    );
     ext.registerSettingsSection({
       id: "git",
       label: "Git sync",

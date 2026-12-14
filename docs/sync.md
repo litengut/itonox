@@ -18,7 +18,7 @@ Older property migrations can convert legacy key-value tags to choices. The app 
 
 With **Commit changes automatically** enabled, Nox makes local commits after edits settle and when quitting. A local commit alone does not publish changes. Sync commits outstanding edits, merges remote changes and pushes the result.
 
-If the same note changed on both sides, look for a separate “(conflict copy)” alongside the newer version. Compare both before consolidating. If a connection fails, verify the remote, branch and credentials and retry **Test connection**.
+If the same note changed on both sides, look for a separate “(conflict copy)” alongside the newer version. A banner above either note offers **Keep this**, **Keep other**, **Keep both** and **Open other**; OneNote adds **Keep local & overwrite OneNote**. The same banner handles OneNote conflict copies. If a connection fails, verify the remote, branch and credentials and retry **Test connection**.
 
 ## Connect OneNote
 

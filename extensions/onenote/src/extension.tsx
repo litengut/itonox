@@ -15,13 +15,14 @@ import {
   oneNoteMappingOpen,
   openOneNoteMappingDebug,
 } from "./ui/OneNoteMappingDialog";
+import { oneNoteConflictActions } from "./conflict";
+import { legacyConflict, migrateConflictLinks } from "./sync";
 import { createOneNoteActions } from "./actions";
 import { registerOneNoteProperties } from "./properties";
 import { oneNoteTreeDecorator } from "./tree";
 import { createOneNoteSyncProvider } from "./ui/OneNoteSyncProvider";
 import {
   createOneNoteSettings,
-  OneNoteConflictBanner,
   OneNoteSettingsSection,
   pullFromOneNote,
   syncFromSettings,
@@ -97,7 +98,13 @@ export const oneNoteExtension = defineExtension({
     });
     ext.registerSyncProvider(createOneNoteSyncProvider(app));
     ext.registerCommands(() => oneNoteCommands(app));
-    ext.registerNoteBanner(OneNoteConflictBanner);
+    ext.registerConflictActions("onenote", (note, other) => oneNoteConflictActions(app, note, other));
+    createEffect(
+      () => app.notes().some((n) => legacyConflict(n)),
+      (legacy) => {
+        if (legacy) app.commitNotes(migrateConflictLinks(app.latestNotes()));
+      },
+    );
     ext.registerNoteDeleter(askDeleteOneNote);
     ext.registerDialog({ component: () => <OneNoteDeleteDialog app={app} /> });
     ext.registerDialog({

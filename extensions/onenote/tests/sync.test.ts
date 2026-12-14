@@ -133,7 +133,7 @@ describe("apps/nox/onenote/sync", () => {
       (n) => n.title === "Synthetic section (OneNote conflict)",
     );
     expect(conflict).toBeDefined();
-    expect(conflict!.oneNote?.conflictOf).toBe(imported.id);
+    expect(conflict!.conflict?.of).toBe(imported.id);
 
     // Grouping keeps bound labels with their container while leaving independent elements separate
     const units = groupFallbackElements([

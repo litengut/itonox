@@ -24,7 +24,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@itonox/ui/Popover";
 import { fadeLayer } from "@itonox/ui/styles";
 import { NoteTags } from "@itonox/properties/ui/NoteTags";
 import { isEditable, isEmptyValue } from "@itonox/properties/edit";
-import { hasTag, readProperty, readTags } from "@itonox/properties/model";
+import { readProperty, readTags } from "@itonox/properties/model";
 import { NoteProperties } from "@itonox/properties/NoteProperties";
 import { CanvasIsland } from "./CanvasIsland.react";
 

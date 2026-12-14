@@ -569,9 +569,7 @@ export function createGitSync(userData: string, library: Library) {
         ...rest,
         id: randomUUID(),
         title: `${loser.title || "Untitled"} (conflict copy)`,
-        conversation: loser.conversation && {
-          messages: loser.conversation.messages,
-        },
+        conflict: { of: loser.id, source: "git", at: Date.now() },
       };
       const copyFile = `notes/${filename(copy.id)}`;
       await writeAtomic(

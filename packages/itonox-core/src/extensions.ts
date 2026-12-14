@@ -13,6 +13,7 @@
 import { createRoot, createSignal, type Accessor, type Component } from "solid-js";
 import type { IconNode } from "@itonox/ui/Icon";
 import { itonox } from "./bridge";
+import { registerShortcut, type ShortcutDefinition } from "./keybindings";
 import { readPreference, writePreference } from "./preferences";
 import type { AppStore } from "./register";
 import type { ActiveScene } from "./scene";
@@ -231,6 +232,24 @@ const noteBannerRegistry = createRegistry<NoteBanner>();
 export const noteBanners = noteBannerRegistry.items;
 export const registerNoteBanner = noteBannerRegistry.register;
 
+/** A button a source adds to the conflict banner (see `registerConflictActions`). */
+export type ConflictAction = {
+  label: string;
+  primary?: boolean;
+  run: () => void | Promise<void>;
+};
+type ConflictActionsEntry = {
+  source: string;
+  actions: (note: AppNote, other: AppNote | undefined) => ConflictAction[];
+};
+const conflictActionRegistry = createRegistry<ConflictActionsEntry>();
+export const conflictActionEntries = conflictActionRegistry.items;
+/** Extra banner actions for conflict copies made by `source`; `other` is the counterpart note. */
+export const registerConflictActions = (
+  source: string,
+  actions: ConflictActionsEntry["actions"],
+) => conflictActionRegistry.register({ source, actions });
+
 /** An app-level dialog; `open` blocks the app's keyboard shortcuts while true. */
 export type DialogEntry = { component: Component; open?: Accessor<boolean> };
 const dialogRegistry = createRegistry<DialogEntry>();
@@ -364,12 +383,14 @@ export type ExtensionContext = {
   registerSyncProvider: (provider: SyncProvider) => Disposer;
   registerCommands: (factory: CommandFactory) => Disposer;
   registerNoteBanner: (banner: NoteBanner) => Disposer;
+  registerConflictActions: (source: string, actions: ConflictActionsEntry["actions"]) => Disposer;
   registerDialog: (entry: DialogEntry) => Disposer;
   registerExportTarget: (target: ExportTarget) => Disposer;
   registerOnSaved: (listener: SavedListener) => Disposer;
   registerFileImporter: (importer: FileImporter) => Disposer;
   registerNoteDeleter: (deleter: NoteDeleter) => Disposer;
   registerAgentTools: (tools: readonly AgentTool[]) => Disposer;
+  registerShortcut: (def: ShortcutDefinition, before?: string) => Disposer;
 };
 
 export type Extension = {
@@ -419,12 +440,15 @@ function activate(extension: Extension, app: ExtensionApp) {
       registerSyncProvider: (provider) => track(registerSyncProvider(provider)),
       registerCommands: (factory) => track(registerCommands(factory)),
       registerNoteBanner: (banner) => track(registerNoteBanner(banner)),
+      registerConflictActions: (source, actions) =>
+        track(registerConflictActions(source, actions)),
       registerDialog: (entry) => track(registerDialog(entry)),
       registerExportTarget: (target) => track(registerExportTarget(target)),
       registerOnSaved: (listener) => track(registerOnSaved(listener)),
       registerFileImporter: (importer) => track(registerFileImporter(importer)),
       registerNoteDeleter: (deleter) => track(registerNoteDeleter(deleter)),
       registerAgentTools: (tools) => track(registerAgentTools(tools)),
+      registerShortcut: (def, before) => track(registerShortcut(def, before)),
     };
     const dispose = () => {
       for (const disposer of disposers.splice(0).reverse()) {

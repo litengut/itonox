@@ -10,7 +10,6 @@ import {
   createMemo,
   createSignal,
   For,
-  onCleanup,
   Show,
 } from "solid-js";
 import { useApp } from "@itonox/core/context";

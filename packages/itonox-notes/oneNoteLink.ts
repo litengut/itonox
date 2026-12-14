@@ -9,6 +9,4 @@ export type OneNoteLink = {
   revision: string;
   baselineText: Record<string, string>;
   lastSyncedAt?: number;
-  conflictOf?: string;
-  conflictSummary?: string;
 };

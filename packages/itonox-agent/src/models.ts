@@ -6,12 +6,6 @@ export const providerMeta: Record<AgentProvider, { label: string }> = {
   codex: { label: "Codex" },
 };
 
-export const providerOrder: readonly AgentProvider[] = [
-  "claude",
-  "antigravity",
-  "codex",
-];
-
 export const effortLevels = [
   { value: "low", label: "Low" },
   { value: "medium", label: "Medium" },

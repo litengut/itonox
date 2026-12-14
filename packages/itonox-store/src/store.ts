@@ -1628,9 +1628,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   const chatId = () => libraryChatId;
   const chatConversation = createMemo(() => libraryChat());
   const conversationNow = (id: string) =>
-    id === libraryChatId
-      ? libraryChatNow
-      : notesNow.find((item) => item.id === id)?.conversation;
+    id === libraryChatId ? libraryChatNow : undefined;
 
   function writeConversation(
     id: string,
@@ -1638,27 +1636,15 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
       conversation: Conversation | undefined,
     ) => Conversation | undefined,
   ) {
-    if (id === libraryChatId) {
-      const next = change(libraryChatNow);
-      libraryChatNow = next && {
-        ...next,
-        // Preferences hold the library chat; keep the file small.
-        messages: next.messages.slice(-200),
-      };
-      setLibraryChatSignal(libraryChatNow);
-      writePreference(libraryChatKey, libraryChatNow);
-      return;
-    }
-    if (syncLock) return;
-    const next = notesNow.map((item) =>
-      item.id === id
-        ? { ...item, conversation: change(item.conversation) }
-        : item,
-    );
-    if (next.some((item, index) => item !== notesNow[index])) {
-      commit(next);
-      keepTab(id);
-    }
+    if (id !== libraryChatId) return;
+    const next = change(libraryChatNow);
+    libraryChatNow = next && {
+      ...next,
+      // Preferences hold the library chat; keep the file small.
+      messages: next.messages.slice(-200),
+    };
+    setLibraryChatSignal(libraryChatNow);
+    writePreference(libraryChatKey, libraryChatNow);
   }
 
   function appendChat(id: string, entry: ChatMessage, threadId?: string) {
@@ -2041,6 +2027,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     }
     await Promise.all([latestSave, latestSpacesSave, latestPropertySave]);
     if (propertySaveFailed) await itonox.savePropertyConfig(propertyConfig());
+    propertySaveFailed = false;
     if (saveFailed) {
       await itonox.save(notesNow);
       saveFailed = false;
@@ -2115,18 +2102,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     flushCanvasChanges();
     syncLock = true;
     try {
-      if (spacesTimer !== undefined) {
-        clearTimeout(spacesTimer);
-        spacesTimer = undefined;
-        void persistSpaces();
-      }
-      await Promise.all([latestSave, latestSpacesSave, latestPropertySave]);
-      if (propertySaveFailed) await itonox.savePropertyConfig(propertyConfig());
-      propertySaveFailed = false;
-      if (saveFailed) {
-        await itonox.save(notesNow);
-        saveFailed = false;
-      }
+      await writePendingSaves();
       const change = await itonox.chooseLibraryFolder();
       if (change.canceled) return null;
       if (change.result === "opened") {
@@ -2342,9 +2318,9 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
 
   // Extensions get a narrow API, not the store.
   const extensionApp: ExtensionApp = {
-    notes: () => notes(),
+    notes,
     latestNotes: () => notesNow,
-    activeNote: () => activeNote(),
+    activeNote,
     activeScene: () => store.getActiveScene(),
     canvasView: () => {
       const state = canvasApi()?.getAppState();
@@ -2360,12 +2336,12 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
       const target = notesNow.find((item) => item.id === id);
       if (target) removeNoteLocally(target);
     },
-    commitNotes: (next) => commit(next),
+    commitNotes: commit,
     reloadCanvas: (noteId, linksOnly) => store.reloadCanvas(noteId, linksOnly),
-    settingsOpen: () => settingsOpen(),
-    closeSettings: () => closeSettings(),
-    ready: () => ready(),
-    libraryBusy: () => syncing(),
+    settingsOpen,
+    closeSettings,
+    ready,
+    libraryBusy: syncing,
     withLibraryLock,
     reloadLibrary,
     savesSettled,
@@ -2383,10 +2359,10 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
       });
       if (changed) commit(next);
     },
-    showMessage: (text) => setMessage(text),
-    openNote: (id, elementId, keep) => open(id, elementId, keep),
-    ask: (form) => ask(form),
-    openSettings: (section) => openSettings(section),
+    showMessage: setMessage,
+    openNote: open,
+    ask,
+    openSettings,
   };
   // Before the library loads, so the extensions' hooks and migrations run first.
   const disposeProperties = [

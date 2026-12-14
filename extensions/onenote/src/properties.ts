@@ -49,7 +49,7 @@ export const oneNoteProperties: ManagedProperty[] = [
     },
     // Same rule as the sync footer: unsynced means sync has something to upload.
     read: (link, note) =>
-      link.conflictOf
+      note.conflict
         ? "Conflict copy"
         : unsyncedChangeCount(note) > 0
           ? "Unsynced changes"

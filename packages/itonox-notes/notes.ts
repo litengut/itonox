@@ -112,8 +112,13 @@ export type Note = {
   properties?: PropertyValues;
   elements: readonly ExcalidrawElement[];
   files: BinaryFiles;
-  conversation?: Conversation;
   oneNote?: OneNoteLink;
+  /**
+   * Set on a conflict copy: the note `of` it was split from when `source` (a
+   * sync like "git" or "onenote") found both changed, at time `at`. The
+   * banner above both notes resolves it.
+   */
+  conflict?: { of: string; source: string; at: number; summary?: string };
   /** Only on interactive notes. */
   interactive?: InteractiveNote;
   /**

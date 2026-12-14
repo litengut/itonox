@@ -400,7 +400,7 @@ export async function runFullOneNoteSync(
     // Without write access nothing can be uploaded: report the notes that
     // have edits waiting rather than skipping them silently.
     const waiting = ctx.getLatestNotes().filter((n) => {
-      if (n.kind !== "canvas" || !n.oneNote || n.oneNote.conflictOf) return false;
+      if (n.kind !== "canvas" || !n.oneNote || n.conflict) return false;
       const elements =
         n.id === ctx.activeNote?.id ? ctx.getActiveScene().elements : n.elements;
       const diff = diffSceneForOneNote(n.oneNote.pageId, elements, n.oneNote.baselineText);
@@ -418,11 +418,11 @@ export async function runFullOneNoteSync(
   } else {
     const linked = ctx
       .getLatestNotes()
-      .filter((n) => n.kind === "canvas" && n.oneNote && !n.oneNote.conflictOf);
+      .filter((n) => n.kind === "canvas" && n.oneNote && !n.conflict);
     const hasConflictCopy = new Set(
       ctx
         .getLatestNotes()
-        .flatMap((n) => (n.oneNote?.conflictOf ? [n.oneNote.conflictOf] : [])),
+        .flatMap((n) => (n.conflict ? [n.conflict.of] : [])),
     );
     for (const candidate of linked) {
       // A conflict the user is still resolving: leave both copies alone.

@@ -153,14 +153,6 @@ export function createAgentTools(deps: ToolDeps) {
       );
     return note;
   }
-  function interactiveNote(id?: string) {
-    const note = noteOf(id);
-    if (note.kind !== "interactive" || !note.interactive)
-      throw new Error(
-        `That note is a ${note.kind} note, not an interactive note.`,
-      );
-    return note;
-  }
   const setMarkdown = (id: string, change: (text: string) => string) =>
     app.update(id, (item) => {
       // Solid blocks the assistant writes wait for the user's approval.
@@ -244,7 +236,6 @@ export function createAgentTools(deps: ToolDeps) {
   /** Turns an agent's value into the stored form for `def`. */
   function storedValue(
     def: PropertyDefinition,
-    note: Note | undefined,
     value: PropertyValue | null | undefined,
   ): PropertyValue | undefined {
     if (value === null || value === undefined) return undefined;
@@ -267,7 +258,7 @@ export function createAgentTools(deps: ToolDeps) {
     let next = note;
     for (const [ref, value] of Object.entries(values ?? {})) {
       const def = writableProperty(ref);
-      const stored = storedValue(def, next, value);
+      const stored = storedValue(def, value);
       if (stored !== undefined) next = withProperty(next, def.id, stored);
     }
     return next;
@@ -686,7 +677,7 @@ export function createAgentTools(deps: ToolDeps) {
         if (add.length || remove.length)
           throw new Error("Pass value, or add/remove, not both.");
         for (const id of ids) {
-          const stored = storedValue(def, noteOf(id), value);
+          const stored = storedValue(def, value);
           if (!app.setProperty(id, def.id, stored))
             throw new Error(
               `Could not set ${def.name}. It takes ${expected(def)}.`,

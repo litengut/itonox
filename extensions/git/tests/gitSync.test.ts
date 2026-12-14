@@ -103,6 +103,7 @@ describe("Git sync", () => {
     const copy = result.notes.find((note) => note.id !== "shared");
     expect(copy?.markdown).toBe("from a");
     expect(copy?.title).toBe("Note shared (conflict copy)");
+    expect(copy?.conflict).toMatchObject({ of: "shared", source: "git" });
 
     // The resolved merge reaches the other copy too.
     const back = await a.sync();
