@@ -1,0 +1,173 @@
+import { applyDarkModeFilter } from "@excalidraw/common";
+import { exportToSvg } from "@excalidraw/excalidraw";
+import type { FileId } from "@excalidraw/element/types";
+import type { BinaryFiles, DataURL } from "@excalidraw/excalidraw/types";
+import {
+  extensionBridge,
+  type CanvasElementSkeletons,
+  type ExtensionApp,
+} from "@itonox/core/extensions";
+import { createSignal } from "solid-js";
+import {
+  buildPdfDocumentHtml,
+  resolvePaperColor,
+  resolvePdfLayout,
+  type PDFExportSettings,
+} from "./export";
+import type { PdfApi, PdfImportRequest } from "./types";
+
+const pdfApi = extensionBridge<PdfApi>("pdf");
+
+export type PdfExportOptions = PDFExportSettings & {
+  theme: "light" | "dark";
+  selectedOnly: boolean;
+};
+
+/** The PDF extension's state: the export dialog, the import page picker, and the work behind them. */
+export function createPdfState(app: ExtensionApp) {
+  const [exportOpen, setExportOpen] = createSignal(false);
+  const [importRequest, setImportRequest] = createSignal<PdfImportRequest | null>(null);
+
+  /** The open canvas's elements to export: all of them, or only the selected ones. */
+  function exportElements(selectedOnly: boolean) {
+    const scene = app.activeScene();
+    const elements = scene.elements.filter((element) => !element.isDeleted);
+    if (!selectedOnly) return { scene, elements };
+    const { selectedIds } = app.canvasView();
+    return { scene, elements: elements.filter((element) => selectedIds[element.id]) };
+  }
+
+  async function exportCanvas(options: PdfExportOptions) {
+    const note = app.activeNote();
+    if (note?.kind !== "canvas") throw new Error("Open a canvas to export.");
+    const { scene, elements } = exportElements(options.selectedOnly);
+    if (!elements.length)
+      throw new Error(
+        options.selectedOnly
+          ? "Select at least one element to export."
+          : "Add something to the canvas before exporting.",
+      );
+
+    const svg = await exportToSvg({
+      elements,
+      files: scene.files,
+      exportPadding: options.padding,
+      appState: {
+        exportBackground: !options.transparent,
+        exportWithDarkMode: options.theme === "dark",
+        viewBackgroundColor: scene.background,
+      },
+    });
+
+    const svgWidth = parseFloat(svg.getAttribute("width") || "0");
+    const svgHeight = parseFloat(svg.getAttribute("height") || "0");
+    const layout = resolvePdfLayout(svgWidth, svgHeight, options);
+    const effectiveSceneBackground =
+      options.theme === "dark" ? applyDarkModeFilter(scene.background) : scene.background;
+    const backgroundColor = resolvePaperColor(
+      options.paperColor,
+      options.customPaperColor,
+      options.theme,
+      effectiveSceneBackground,
+    );
+
+    const { html, pageWidth, pageHeight } = buildPdfDocumentHtml({
+      svg,
+      pageDimensions: layout.pageDimensions,
+      margin: layout.margin,
+      scale: layout.scale,
+      alignment: options.alignment,
+      backgroundColor,
+    });
+
+    const filename = `${note.title.replace(/[\\/:*?"<>|]/g, "-") || "canvas"}.pdf`;
+    return pdfApi.invoke("export", {
+      html,
+      filename,
+      pageWidth,
+      pageHeight,
+      openAfterExport: options.openAfterExport,
+    });
+  }
+
+  /** Asks which pages to import, then places them on the open canvas (or a new one). */
+  async function importPdf(file: File, at?: { x: number; y: number }) {
+    const [{ parseCrop, renderPdf }, bytes] = await Promise.all([
+      import("./render"),
+      file.arrayBuffer(),
+    ]);
+    const rendered = await renderPdf(
+      bytes,
+      (count, thumbnail) =>
+        new Promise((resolve) =>
+          setImportRequest({
+            name: file.name,
+            count,
+            thumbnail: (page) => thumbnail(page),
+            confirm: (pages, columns, crop) => {
+              if (!pages.length) throw new Error("Choose at least one page.");
+              if (!Number.isInteger(columns) || columns < 1)
+                throw new Error("Columns must be a whole number from 1.");
+              resolve({ pages, columns, crop: parseCrop(crop) });
+            },
+            cancel: () => resolve(null),
+          }),
+        ),
+    );
+    if (!rendered) return;
+    const files: BinaryFiles = {};
+    const gap = 32;
+    // Pages are placed at twice their PDF point size so text is readable at
+    // 100% zoom.
+    const size = 2;
+    const width = Math.max(...rendered.pages.map((page) => page.width)) * size + gap;
+    const height = Math.max(...rendered.pages.map((page) => page.height)) * size + gap;
+    const elements: CanvasElementSkeletons = rendered.pages.map((page, index) => {
+      const id = crypto.randomUUID() as FileId;
+      files[id] = {
+        id,
+        dataURL: page.image as DataURL,
+        mimeType: "image/png",
+        created: Date.now(),
+      };
+      return {
+        type: "image",
+        fileId: id,
+        width: page.width * size,
+        height: page.height * size,
+        x: (index % rendered.columns) * width,
+        y: Math.floor(index / rendered.columns) * height,
+        status: "saved",
+        locked: true,
+        customData: {
+          pdfName: file.name,
+          pdfPage: page.page,
+          pdfText: page.text,
+          pdfRotation: page.rotation,
+          // Invert the page bitmap in dark mode, like the canvas itself.
+          invertBitmapInDarkmode: true,
+        },
+      };
+    });
+    // A dropped PDF starts where it was dropped.
+    const count = app.insertCanvasElements({
+      title: file.name.replace(/\.[^.]+$/, ""),
+      elements,
+      files,
+      at,
+    });
+    app.showMessage(`Imported ${count} PDF ${count === 1 ? "page" : "pages"}.`);
+  }
+
+  return {
+    exportOpen,
+    setExportOpen,
+    importRequest,
+    closeImport: () => setImportRequest(null),
+    exportElements,
+    exportCanvas,
+    importPdf,
+  };
+}
+
+export type PdfState = ReturnType<typeof createPdfState>;

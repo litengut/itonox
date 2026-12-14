@@ -1,0 +1,14 @@
+{
+  "name": "@itonox/notes",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts",
+    "./notes": "./notes.ts"
+  },
+  "dependencies": {
+    "@excalidraw/element": "0.18.0",
+    "@excalidraw/excalidraw": "0.18.0-79"
+  }
+}

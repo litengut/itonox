@@ -1,0 +1,14 @@
+{
+  "name": "@itonox/library",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts",
+    "./library": "./library.ts",
+    "./types": "./types.ts"
+  },
+  "dependencies": {
+    "@itonox/notes": "0.1.0"
+  }
+}

@@ -6,6 +6,22 @@ export default defineConfig({
   resolve: {
     alias: [
       {
+        find: /^@itonox\/ext-git$/,
+        replacement: path.resolve(__dirname, "./extensions/git/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/ext-git\/(.+)$/,
+        replacement: path.resolve(__dirname, "./extensions/git/src") + "/$1",
+      },
+      {
+        find: /^@itonox\/ext-onenote$/,
+        replacement: path.resolve(__dirname, "./extensions/onenote/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/ext-onenote\/(.+)$/,
+        replacement: path.resolve(__dirname, "./extensions/onenote/src") + "/$1",
+      },
+      {
         find: /^@excalidraw\/common$/,
         replacement: path.resolve(__dirname, "./packages/common/src/index.ts"),
       },
@@ -46,24 +62,100 @@ export default defineConfig({
         replacement: path.resolve(__dirname, "./packages/utils/src/$1"),
       },
       {
-        find: /^@itonox\/onenote$/,
-        replacement: path.resolve(__dirname, "./packages/itonox-onenote/src/index.ts"),
+        find: /^@itonox\/agent$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-agent/src/index.ts"),
       },
       {
-        find: /^@itonox\/onenote\/sharepoint$/,
-        replacement: path.resolve(__dirname, "./packages/itonox-onenote/src/sharepoint.ts"),
+        find: /^@itonox\/agent\/(.+)$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-agent/src") + "/$1",
       },
       {
-        find: /^@itonox\/onenote\/writer$/,
-        replacement: path.resolve(__dirname, "./packages/itonox-onenote/src/writer/index.ts"),
+        find: /^@itonox\/interactive$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-interactive/src/index.ts"),
       },
       {
-        find: /^@itonox\/onenote\/sync-diff$/,
-        replacement: path.resolve(__dirname, "./packages/itonox-onenote/src/sync-diff.ts"),
+        find: /^@itonox\/interactive\/(.+)$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-interactive/src") + "/$1",
       },
       {
-        find: /^@itonox\/pdf$/,
-        replacement: path.resolve(__dirname, "./packages/itonox-pdf/index.ts"),
+        find: /^@itonox\/notes$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-notes/index.ts"),
+      },
+      {
+        find: /^@itonox\/notes\/(.+)$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-notes") + "/$1",
+      },
+      {
+        find: /^@itonox\/library$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-library/index.ts"),
+      },
+      {
+        find: /^@itonox\/library\/(.+)$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-library") + "/$1",
+      },
+      {
+        find: /^@itonox\/canvas$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-canvas/index.ts"),
+      },
+      {
+        find: /^@itonox\/canvas\/(.+)$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-canvas") + "/$1",
+      },
+      {
+        find: /^@itonox\/core$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-core/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/core\/(.+)$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-core/src") + "/$1",
+      },
+      {
+        find: /^@itonox\/ui$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-ui/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/ui\/(.+)$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-ui/src") + "/$1",
+      },
+      {
+        find: /^@itonox\/sidebar$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-sidebar/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/sidebar\/(.+)$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-sidebar/src") + "/$1",
+      },
+      {
+        find: /^@itonox\/store$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-store/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/store\/(.+)$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-store/src") + "/$1",
+      },
+      {
+        find: /^@itonox\/workspace$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-workspace/index.ts"),
+      },
+      {
+        find: /^@itonox\/workspace\/(.+)$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-workspace") + "/$1",
+      },
+      {
+        find: /^@itonox\/tags$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-tags/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/tags\/(.+)$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-tags/src") + "/$1",
+      },
+      {
+        find: /^@itonox\/ext-pdf$/,
+        replacement: path.resolve(__dirname, "./extensions/pdf/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/ext-pdf\/(.+)$/,
+        replacement: path.resolve(__dirname, "./extensions/pdf/src") + "/$1",
       },
     ],
   },

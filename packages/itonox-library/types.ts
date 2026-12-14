@@ -1,0 +1,17 @@
+import type { Note } from "@itonox/notes";
+
+export type NoteChanges = { upserts: Note[]; removed: string[] };
+export type Preferences = Record<string, unknown>;
+import type { Category } from "@itonox/tags/sidebarModel";
+import type { TagGroup } from "@itonox/tags/tagGroups";
+export type PropertyMigration = {
+  config: PropertyConfig;
+  notes: (Pick<Note, "id" | "kind" | "properties"> & { tags?: string[]; previousProperties?: Note["properties"] })[];
+};
+export type PropertyConfig = {
+  version: 2;
+  definitions: import("@itonox/tags/properties/types").PropertyDefinition[];
+  categories: Category[];
+  hiddenOverviewTags: string[];
+  groups?: TagGroup[];
+};

@@ -1,0 +1,48 @@
+{
+  "name": "@itonox/agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./tools": "./src/tools.ts",
+    "./types": "./src/types.ts",
+    "./models": "./src/models.ts",
+    "./runner": "./src/runner.ts",
+    "./mcpServer": "./src/mcpServer.ts",
+    "./claude": "./src/claude.ts",
+    "./codex": "./src/codex.ts",
+    "./antigravity": "./src/antigravity.ts",
+    "./ui/ClaudePanel": "./src/ui/ClaudePanel.tsx",
+    "./ui/ChatList": "./src/ui/ChatList.tsx",
+    "./ui/ModelPicker": "./src/ui/ModelPicker.tsx",
+    "./ui/PromptInput": "./src/ui/PromptInput.tsx",
+    "./ui/ActivityPage": "./src/ui/ActivityPage.tsx",
+    "./ui/agentTools": "./src/ui/agentTools.ts",
+    "./ui/modelSettings": "./src/ui/modelSettings.ts",
+    "./ui/types": "./src/ui/types.ts",
+    "./ui/canvasTools": "./src/ui/canvasTools.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "0.3.332",
+    "@excalidraw/common": "0.18.0",
+    "@excalidraw/element": "0.18.0",
+    "@excalidraw/excalidraw": "0.18.0-79",
+    "@excalidraw/math": "0.18.0",
+    "@excalidraw/mermaid-to-excalidraw": "2.0.0-rfc3",
+    "@itonox/core": "0.1.0",
+    "@itonox/interactive": "0.1.0",
+    "@itonox/notes": "0.1.0",
+    "@itonox/tags": "0.1.0",
+    "@itonox/ui": "0.1.0",
+    "@modelcontextprotocol/sdk": "^1.27.1",
+    "@solidjs/web": "2.0.5",
+    "@ui-sdk/solid": "0.1.0-beta.24",
+    "lucide": "0.554.0",
+    "solid-js": "2.0.5",
+    "zod": "^4.1.13"
+  },
+  "peerDependencies": {
+    "electron": "*"
+  }
+}

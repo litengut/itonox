@@ -4,6 +4,7 @@
   "packageManager": "bun@1.3.13",
   "workspaces": [
     "packages/*",
+    "extensions/*",
     "examples/*",
     "apps/*"
   ],
@@ -48,11 +49,11 @@
   "homepage": ".",
   "prettier": "@excalidraw/prettier-config",
   "scripts": {
-    "postinstall": "bun apps/itonox/ensureElectron.ts",
-    "dev": "bun run --cwd apps/itonox dev",
-    "build": "bun --bun run --cwd apps/itonox build",
-    "start": "bun run --cwd apps/itonox start",
-    "typecheck": "bun --bun run --cwd apps/itonox typecheck",
+    "postinstall": "bun apps/nox/scripts/ensureElectron.ts",
+    "dev": "bun run --cwd apps/nox dev",
+    "build": "bun --bun run --cwd apps/nox build",
+    "start": "bun run --cwd apps/nox start",
+    "typecheck": "bun --bun run --cwd apps/nox typecheck",
     "test:all": "bun run test:typecheck && bun run test:code && bun run test:other && bun run test:app --watch=false",
     "test:app": "vitest",
     "test:code": "eslint --max-warnings=0 --ext .js,.ts,.tsx .",
