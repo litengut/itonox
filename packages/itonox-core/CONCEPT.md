@@ -1164,12 +1164,12 @@ export type MenuItemSpec = {
 
 | File | Owner | Shape |
 | --- | --- | --- |
-| `notes/<id>.json` / `notes/<id>/node.json` | notes | **Unchanged for now** (decision Q2). The library maps today's files to `{ id, properties, ...data }` in memory. Interactive notes keep `index.jsx` and `assets/` via a storage hook in the main process. |
+| `notes/<id>.json` / `notes/<id>/node.json` | notes | **New format** (decision Q2): `{ version: 2, id, properties, ...data }`, the same shape as in memory. Interactive notes keep `index.jsx` and `assets/` via a storage hook in the main process. |
 | `properties.json` | properties | `{ version: 3, properties: Property[] /* user-defined only, without `render`; core and extension ones come from code */, customTypes: CustomPropertyType[], hiddenOverviewTags, migrated }` |
-| `spaces.json` | spaces | Unchanged for now; mapped to `SpacesState` (typed tabs, `data` slots) in memory |
+| `spaces.json` | spaces | **New format**: `SpacesState` v2 (typed tab keys, `look`, `data` slots) |
 | `preferences.json` | core | `Record<namespace, Json>`; extensions get their own namespace |
 
-Loading follows `parse(raw) → toMemory → validate`. The library maps metadata into `properties` and spreads the kind's content fields onto the note (§3.2). On save, `toDisk` reverses the mapping. Hidden properties with no field in today's format go into the file's `properties` object.
+Loading follows `parse(raw) → migrate → validate`: files in the current format are parsed with zod; files in an older format are migrated once in memory by one pure function per file kind (`migrateNoteFile`, `migrateSpaces`, `migratePropertiesFile`, each with a fixture test), and the next save writes the new format. The library never writes an old format.
 
 Canvas `elements` and `files` stay at the top level both in memory and on disk. The asset scanner continues to find references in `note.files` before Git prunes unused assets.
 
@@ -1182,10 +1182,10 @@ Each phase leaves the app working and typechecking.
 1. **Extension point engine.** Add `defineExtensionPoint`, `ExtensionContext.contribute/on`, events. Re-express the existing 13 registries as points; keep `registerX` as thin aliases. Move derived properties onto points.
 2. **Commands/keys/context/menus.** Add command registry, keybinding dispatcher, `when` evaluator, context keys and menus. Port `SHORTCUT_DEFINITIONS` + `shortcuts.ts` + `buildCommands` onto it, and turn every agent tool into a command (§7.1); store keeps building nothing but contributing.
 3. **Property model.** Core gets the mechanism (`Property`, `PropertyTypeSpec`, registry, catalog); queries, sorting, search and trees move to the new `@itonox/query`; the type logic from `model.ts`/`edit.ts`/`sorting.ts` and the built-in property definitions move into the new `@itonox/property-types`, one file per type; drop `"automatic"`. `@itonox/properties` keeps only the UI (panel, settings, badges).
-4. **Note model into core.** Introduce `Note` and `NoteOf<K>` with top-level content fields (§3.1), hidden properties, `PropertyTypes` and the kind registry. Keep files unchanged through `toMemory`/`toDisk` at the library boundary. Dissolve `@itonox/notes`. (Largest phase: ~88 files import `@itonox/notes`; good fit for parallel Sonnet subagents split by package.)
+4. **Note model into core.** Introduce `Note` and `NoteOf<K>` with top-level content fields (§3.1), hidden properties, `PropertyTypes` and the kind registry. Write the new note file format; old files are migrated on load (§8). Dissolve `@itonox/notes`. (Largest phase: ~88 files import `@itonox/notes`; good fit for parallel Sonnet subagents split by package.)
 5. **Spaces into core.** `TabRef/TabKey`, pages point, history, `SpacesService`; theme data → sidebar.
 6. **Services.** Replace `ExtensionApp` and `Register` with `Services`; extensions move to `ext.services.*`.
-7. **Disk format** (separate follow-up). Once the in-memory model has settled, write `{ id, properties, ...data }` files with the same top-level content fields.
+7. **Disk format.** Done inside phases 3–5: each phase writes its file in the new format and migrates old files on load (§8).
 
 ---
 
@@ -1194,7 +1194,7 @@ Each phase leaves the app working and typechecking.
 Decided (2026-12-15):
 
 - **Q1 — Name:** keep **`Note`** (types, services, events, points use "note").
-- **Q2 — Disk format:** in memory only; files stay as today (§8).
+- **Q2 — Disk format:** files on disk use the new format too (§8); old files are migrated on load. (Revised 2026-12-15; was "in memory only".)
 - **Q3 — Kinds:** canvas, markdown and interactive are built-ins (`locked`), using the same `noteKinds` point.
 - **Q4 — Query operators:** yes, `queryPoints.operators` in `@itonox/query` (§4.4).
 - **Q5 — Menus:** phase 2, together with commands.

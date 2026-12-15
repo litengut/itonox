@@ -319,7 +319,7 @@ Each entry: **role**, **owns**, **adds**, **uses**, **moves in from today**.
 
 ### @itonox/library (main process)
 - **Role:** the files. Implements core's `LibraryAdapter`; knows the disk format and migrations; nothing about Solid or the UI.
-- **Owns** the current file formats, `toMemory`/`toDisk` mapping for notes with top-level content fields (CONCEPT §8), `properties.json` v3, atomic writes, the write queue and kind `storage` hooks. Canvas asset references stay in `note.files`.
+- **Owns** the file formats (the new `{ id, properties, ...data }` note files, spaces v2) and the one-time migrations from older files (CONCEPT §8), `properties.json` v3, atomic writes, the write queue and kind `storage` hooks. Canvas asset references stay in `note.files`.
 - **Moves in:** nothing; loses its import of `@itonox/notes` (uses core's `Note`).
 
 ### @itonox/query
