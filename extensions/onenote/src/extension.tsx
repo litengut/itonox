@@ -40,7 +40,9 @@ function OneNoteSettingsPanel(props: {
   const settings = createOneNoteSettings(props.services);
   createEffect(
     () => !!settings.busy(),
-    (busy) => props.setBusy(busy),
+    (busy) => {
+      props.setBusy(busy);
+    },
   );
   return <OneNoteSettingsSection services={props.services} settings={settings} />;
 }
