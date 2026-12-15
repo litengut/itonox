@@ -253,7 +253,7 @@ function InteractivePane(props: { id: string }) {
 }
 
 /** How many recently opened interactive notes stay mounted in the background. */
-const keepAlive = 4;
+const keepAlive = 2;
 
 /**
  * The open interactive note. The last few opened interactive notes stay

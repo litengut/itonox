@@ -320,8 +320,39 @@ export function createLibrary(
   const directory = path.join(repository, "notes");
   const assetsDir = path.join(directory, assetsDirName);
   const componentsDir = path.join(directory, componentsDirName);
-  /** Data URLs of assets already read or written, by asset name. */
+  /** Bounded LRU of asset data URLs in memory so large libraries don't bloat main-process RAM. */
+  const maxAssetCacheEntries = 32;
+  const maxAssetCacheBytes = 16 * 1024 * 1024;
   const assetCache = new Map<string, string>();
+  let assetCacheBytes = 0;
+  function getCachedAsset(name: string) {
+    const value = assetCache.get(name);
+    if (value === undefined) return undefined;
+    assetCache.delete(name);
+    assetCache.set(name, value);
+    return value;
+  }
+  function deleteCachedAsset(name: string) {
+    const existing = assetCache.get(name);
+    if (existing !== undefined) {
+      assetCacheBytes -= existing.length;
+      assetCache.delete(name);
+    }
+  }
+  function setCachedAsset(name: string, value: string) {
+    deleteCachedAsset(name);
+    if (value.length > maxAssetCacheBytes / 2) return;
+    assetCache.set(name, value);
+    assetCacheBytes += value.length;
+    while (
+      assetCache.size > maxAssetCacheEntries ||
+      assetCacheBytes > maxAssetCacheBytes
+    ) {
+      const oldest = assetCache.keys().next().value;
+      if (oldest === undefined) break;
+      deleteCachedAsset(oldest);
+    }
+  }
   const spacesFile = path.join(directory, spacesFileName);
   const propertiesFile = path.join(directory, propertiesFileName);
   const preferencesFile = path.join(userData, "preferences.json");
@@ -367,7 +398,7 @@ export function createLibrary(
         await fs.writeFile(target + ".tmp", bytes, { mode: 0o600 });
         await fs.rename(target + ".tmp", target);
       }
-      assetCache.set(name, dataURL);
+      setCachedAsset(name, dataURL);
       const { dataURL: _inline, ...rest } = file;
       files[id] = { ...rest, asset: name };
     }
@@ -387,7 +418,7 @@ export function createLibrary(
         continue;
       }
       if (typeof asset !== "string" || !assetName.test(asset)) continue;
-      let dataURL = assetCache.get(asset);
+      let dataURL = getCachedAsset(asset);
       if (!dataURL) {
         const bytes = await fs
           .readFile(path.join(assetsDir, asset))
@@ -395,7 +426,7 @@ export function createLibrary(
         // A missing asset shows as a missing image instead of failing the load.
         if (!bytes || typeof rest.mimeType !== "string") continue;
         dataURL = `data:${rest.mimeType};base64,${bytes.toString("base64")}`;
-        assetCache.set(asset, dataURL);
+        setCachedAsset(asset, dataURL);
       }
       files[id] = { ...rest, dataURL };
     }
@@ -433,7 +464,7 @@ export function createLibrary(
     for (const file of files) {
       if (!names.has(file)) {
         await fs.rm(path.join(assetsDir, file), { force: true });
-        assetCache.delete(file);
+        deleteCachedAsset(file);
       }
     }
   }

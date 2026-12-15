@@ -23,7 +23,7 @@ type Job = {
 
 /** Object URLs by hash, least recently used first; capped so edits don't leak. */
 const memory = new Map<string, string>();
-const MEMORY_LIMIT = 200;
+const MEMORY_LIMIT = 48;
 const jobs = new Map<string, Job>();
 const loading = new Map<string, Promise<string>>();
 /** Hashes whose card is near the viewport, even before their job exists. */

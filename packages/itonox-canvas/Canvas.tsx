@@ -12,7 +12,6 @@ import type {
 import { createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
-import { noteIdFromTab } from "@itonox/core/spaces";
 import { useApp } from "@itonox/core/context";
 import { fileImporterFor, points } from "@itonox/core/extensions";
 import {
@@ -29,8 +28,8 @@ import { isEmptyValue } from "@itonox/property-types/scalars";
 import { NoteProperties } from "@itonox/properties/NoteProperties";
 import { CanvasIsland } from "./CanvasIsland.react";
 
-/** Minimum number of recently viewed canvases to keep warm in memory. */
-const minPoolSize = 12;
+/** Maximum number of recently viewed canvases to keep warm in memory. */
+const maxPoolSize = 3;
 
 /**
  * One kept-alive canvas slot for a single note id. Renders at full layout size
@@ -311,9 +310,9 @@ function CanvasTags(props: { note: Note }) {
 }
 
 /**
- * Pool of kept-alive Excalidraw canvases: mounts the active canvas immediately,
- * pre-warms other spaces' active canvases in the background on idle, and keeps
- * recent canvases warm so switching workspaces is instantaneous.
+ * Small LRU pool of kept-alive Excalidraw canvases: mounts canvases on demand
+ * and keeps the most recently used ones warm for fast back-and-forth switching
+ * without holding dozens of Excalidraw instances and GPU canvases in memory.
  */
 export function Canvas(props: { active: boolean }) {
   const app = useApp();
@@ -329,53 +328,21 @@ export function Canvas(props: { active: boolean }) {
     return isCanvas(note) ? note.id : undefined;
   });
 
-  // All canvas notes pinned to workspaces: active in any space, essentials,
-  // pinned tabs, and open tabs. Ordered by priority so other spaces' active
-  // canvases preload first, followed by essentials, pinned, and open tabs.
-  const preloadCanvasIds = createMemo(() => {
-    const byId = app.notesById();
-    const seen = new Set<string>();
-    const ordered: string[] = [];
-    const add = (key: string | null) => {
-      const id = noteIdFromTab(key);
-      if (!id || seen.has(id)) return;
-      if (!isCanvas(byId.get(id))) return;
-      seen.add(id);
-      ordered.push(id);
-    };
-    const state = app.spacesState();
-    // 1. Every space's active canvas first (instant workspace switches).
-    for (const space of state.spaces) add(space.active);
-    // 2. Essentials and pinned tabs across all spaces.
-    for (const id of state.essentials) add(id);
-    for (const space of state.spaces) {
-      for (const id of space.pinned) add(id);
-    }
-    // 3. Open tabs across all spaces.
-    for (const space of state.spaces) {
-      for (const id of space.tabs) add(id);
-      add(space.preview);
-    }
-    return { ordered, set: seen };
-  });
-
   function touchPool(id: string) {
     lastUsed.set(id, ++useTick);
     setPool((current) => {
       // Keep existing slots in stable DOM order so mounted React roots never move.
       if (current.includes(id)) return current;
       const byId = app.notesById();
-      const pinned = preloadCanvasIds().set;
-      const maxSize = Math.max(minPoolSize, pinned.size + 4);
       const live = current.filter((item) => isCanvas(byId.get(item)));
       live.push(id);
-      // Evict least-recently-used non-open canvases past the cap.
-      while (live.length > maxSize) {
+      // Evict least-recently-used canvases past the cap.
+      while (live.length > maxPoolSize) {
         let victim = -1;
         let oldest = Infinity;
         for (let i = 0; i < live.length; i++) {
           const item = live[i]!;
-          if (item === id || pinned.has(item)) continue;
+          if (item === id) continue;
           const used = lastUsed.get(item) ?? 0;
           if (used < oldest) {
             oldest = used;
@@ -383,13 +350,14 @@ export function Canvas(props: { active: boolean }) {
           }
         }
         if (victim < 0) break;
-        live.splice(victim, 1);
+        const [removed] = live.splice(victim, 1);
+        if (removed) lastUsed.delete(removed);
       }
       return live;
     });
   }
 
-  // Mount the active canvas immediately whenever it changes.
+  // Mount the active canvas on demand whenever it changes.
   createEffect(
     () => ({ active: props.active, id: activeCanvasId() }),
     ({ active, id }) => {
@@ -405,51 +373,6 @@ export function Canvas(props: { active: boolean }) {
         const next = current.filter((id) => isCanvas(byId.get(id)));
         return next.length === current.length ? current : next;
       });
-    },
-  );
-
-  // Mount EVERY space's active canvas immediately when ready (no idle delay,
-  // no stagger) so every workspace is loaded at all times.
-  createEffect(
-    () => ({
-      ready: app.ready(),
-      spaces: app.spaces(),
-      byId: app.notesById(),
-    }),
-    ({ ready, spaces, byId }) => {
-      if (!ready) return;
-      const spaceActive: string[] = [];
-      for (const space of spaces) {
-        const id = noteIdFromTab(space.active);
-        if (id && isCanvas(byId.get(id)) && !spaceActive.includes(id)) spaceActive.push(id);
-      }
-      if (!spaceActive.length) return;
-      for (const id of spaceActive) lastUsed.set(id, ++useTick);
-      setPool((current) => {
-        const missing = spaceActive.filter((id) => !current.includes(id));
-        if (!missing.length) return current;
-        return [...current, ...missing];
-      });
-    },
-  );
-
-  // Pre-warm secondary canvases (essentials, pinned tabs, open tabs) on idle
-  // so tab switches within any space are also instant.
-  createEffect(
-    () => ({
-      ready: app.ready(),
-      targets: preloadCanvasIds().ordered,
-      mounted: pool(),
-    }),
-    ({ ready, targets, mounted }) => {
-      if (!ready) return;
-      const next = targets.find((id) => !mounted.includes(id));
-      if (!next) return;
-      const handle = window.requestIdleCallback(
-        () => touchPool(next),
-        { timeout: 600 },
-      );
-      return () => window.cancelIdleCallback(handle);
     },
   );
 

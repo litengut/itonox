@@ -72,4 +72,4 @@ export const tagDot =
  * set (views, canvases, editors), so switching is instant.
  */
 export const fadeLayer =
-  "pointer-events-none absolute inset-0 z-0 flex min-h-0 min-w-0 flex-col opacity-0 transform-gpu transition-opacity duration-260 ease-out will-change-[opacity] [contain:strict] data-active:pointer-events-auto data-active:opacity-100";
+  "pointer-events-none invisible absolute inset-0 z-0 flex min-h-0 min-w-0 flex-col opacity-0 [transition:opacity_260ms_ease-out,visibility_0s_linear_260ms] [contain:strict] data-active:pointer-events-auto data-active:visible data-active:opacity-100 data-active:[transition:opacity_260ms_ease-out,visibility_0s]";

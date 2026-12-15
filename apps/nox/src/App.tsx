@@ -35,7 +35,6 @@ import { Icon } from "@itonox/ui/Icon";
 import { isMac } from "@itonox/ui/Kbd";
 import { titleWithKey } from "@itonox/core/commands";
 import { InteractiveView } from "@itonox/interactive/renderer/InteractiveView";
-import { startInteractivePreload } from "@itonox/interactive/renderer/preload";
 import { NoteView } from "@itonox/workspace/NoteView";
 import { readPreference, writePreference } from "@itonox/core/preferences";
 import { onRail, railSourceAt, type RailSource } from "@itonox/core/scrollRail";
@@ -208,6 +207,7 @@ function ScrollRail() {
   /** Re-reads the scroller under the card's right edge and places the thumb. */
   function refresh() {
     refreshFrame = 0;
+    if (document.hidden) return;
     const card = rail.parentElement;
     if (!card) return;
     const bounds = card.getBoundingClientRect();
@@ -268,15 +268,17 @@ function ScrollRail() {
     card.addEventListener("input", scheduleRefresh, { capture: true });
     const resize = new ResizeObserver(scheduleRefresh);
     resize.observe(card);
-    // Switching views (data-active / hidden) and content changing size.
-    const mutations = new MutationObserver(scheduleRefresh);
-    mutations.observe(card, {
+    // Switching views (data-active / hidden) and top-level page mounts.
+    // Avoid subtree childList/characterData observation, which fires on every
+    // DOM mutation inside mounted Excalidraw canvases and editors.
+    const viewMutations = new MutationObserver(scheduleRefresh);
+    viewMutations.observe(card, {
       subtree: true,
-      childList: true,
-      characterData: true,
       attributes: true,
       attributeFilter: ["data-active", "hidden"],
     });
+    const cardChildren = new MutationObserver(scheduleRefresh);
+    cardChildren.observe(card, { childList: true });
     const stopRail = onRail((_, scrolled) => {
       if (scrolled) flash();
       scheduleRefresh();
@@ -286,7 +288,8 @@ function ScrollRail() {
       card.removeEventListener("scroll", onScroll, { capture: true });
       card.removeEventListener("input", scheduleRefresh, { capture: true });
       resize.disconnect();
-      mutations.disconnect();
+      viewMutations.disconnect();
+      cardChildren.disconnect();
       stopRail();
       cancelAnimationFrame(refreshFrame);
       window.clearTimeout(morphTimer);
@@ -445,7 +448,6 @@ function ClaudeHandle(props: {
 
 function Shell() {
   const app = useApp();
-  startInteractivePreload(app);
   // Compact mode and a collapsed sidebar with the "hidden" style both take
   // the sidebar out of the window's columns; it floats in on hover.
   const floating = () =>
@@ -731,7 +733,9 @@ function Shell() {
                     aria-hidden={showingOverview() ? undefined : "true"}
                     inert={!showingOverview()}
                   >
-                    <Overview />
+                    <Show when={showingOverview()}>
+                      <Overview />
+                    </Show>
                   </div>
                   <div
                     class="canvas-view-host"

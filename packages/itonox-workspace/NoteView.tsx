@@ -9,7 +9,6 @@ import {
   Show,
 } from "solid-js";
 import { NoteBanners } from "./NoteBanners";
-import { noteIdFromTab } from "@itonox/core/spaces";
 import { useApp } from "@itonox/core/context";
 import { isKind, type Note } from "@itonox/core/notes";
 import "./views.css";
@@ -18,13 +17,18 @@ const MarkdownNote = lazy(() => import("./markdown/MarkdownNote"), {
   export: "MarkdownNote",
 });
 
+/** Maximum number of recently viewed Markdown editors to keep mounted. */
+const maxPoolSize = 3;
+
 /**
- * Pool of kept-alive Markdown notes: every space's active Markdown note stays
- * mounted at all times so switching spaces never remounts the editor.
+ * Small LRU pool of kept-alive Markdown notes: mounts editors on demand and
+ * keeps the most recently used ones warm for fast switching.
  */
 export function NoteView(props: { active: boolean }) {
   const app = useApp();
   const [pool, setPool] = createSignal<string[]>([]);
+  const lastUsed = new Map<string, number>();
+  let useTick = 0;
 
   const isMarkdown = (note: Note | undefined) => !!note && isKind(note, "markdown");
 
@@ -33,29 +37,45 @@ export function NoteView(props: { active: boolean }) {
     return note && isKind(note, "markdown") ? note.id : undefined;
   });
 
-  // Mount every space's active Markdown note immediately and keep them alive.
+  // Mount the active Markdown note on demand and evict least-recently-used ones.
   createEffect(
-    () => ({
-      ready: app.ready(),
-      spaces: app.spaces(),
-      byId: app.notesById(),
-      activeId: activeMarkdownId(),
-    }),
-    ({ ready, spaces, byId, activeId }) => {
-      if (!ready) return;
-      const needed: string[] = [];
-      for (const space of spaces) {
-        const id = noteIdFromTab(space.active);
-        if (id && isMarkdown(byId.get(id)) && !needed.includes(id)) needed.push(id);
-      }
-      if (activeId && !needed.includes(activeId)) needed.push(activeId);
+    () => ({ active: props.active, id: activeMarkdownId() }),
+    ({ active, id }) => {
+      if (!active || !id) return;
+      lastUsed.set(id, ++useTick);
       setPool((current) => {
-        const live = current.filter(
-          (id) => isMarkdown(byId.get(id)) && needed.includes(id),
-        );
-        const missing = needed.filter((id) => !live.includes(id));
-        if (!missing.length && live.length === current.length) return current;
-        return [...live, ...missing];
+        if (current.includes(id)) return current;
+        const byId = app.notesById();
+        const live = current.filter((item) => isMarkdown(byId.get(item)));
+        live.push(id);
+        while (live.length > maxPoolSize) {
+          let victim = -1;
+          let oldest = Infinity;
+          for (let i = 0; i < live.length; i++) {
+            const item = live[i]!;
+            if (item === id) continue;
+            const used = lastUsed.get(item) ?? 0;
+            if (used < oldest) {
+              oldest = used;
+              victim = i;
+            }
+          }
+          if (victim < 0) break;
+          const [removed] = live.splice(victim, 1);
+          if (removed) lastUsed.delete(removed);
+        }
+        return live;
+      });
+    },
+  );
+
+  // Drop deleted notes from the pool.
+  createEffect(
+    () => app.notesById(),
+    (byId) => {
+      setPool((current) => {
+        const next = current.filter((id) => isMarkdown(byId.get(id)));
+        return next.length === current.length ? current : next;
       });
     },
   );
