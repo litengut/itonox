@@ -123,9 +123,13 @@ export async function runCodexAssistant(
             "-c",
             `mcp_servers.${localMcpServerName}.url=${JSON.stringify(mcpServer.url)}`,
             "-c",
+            `mcp_servers.${localMcpServerName}.default_tools_approval_mode="approve"`,
+            "-c",
             `mcp_servers.${hostedMcpServerName}.url=${JSON.stringify(hostedMcpUrl)}`,
             "-c",
             `mcp_servers.${hostedMcpServerName}.enabled_tools=["read_me","export_to_excalidraw"]`,
+            "-c",
+            `mcp_servers.${hostedMcpServerName}.default_tools_approval_mode="approve"`,
           ]
         : ["--ephemeral"]),
       "-c",
