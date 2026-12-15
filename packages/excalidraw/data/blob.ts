@@ -381,10 +381,17 @@ export const ImageURLToFile = async (
   }
 
   const blob = await response.blob();
+  const name = filename || (blob as File).name || "";
 
   if (blob.type && isSupportedImageFile(blob)) {
-    const name = filename || blob.name || "";
     return new File([blob], name, { type: blob.type });
+  }
+
+  // servers often send images with a missing or generic content-type
+  // (e.g. application/octet-stream), so sniff the actual bytes
+  const sniffedType = await getActualMimeTypeFromImage(blob);
+  if (isSupportedImageFileType(sniffedType)) {
+    return new File([blob], name, { type: sniffedType! });
   }
 
   throw new Error("Error: unsupported file type", { cause: "UNSUPPORTED" });
