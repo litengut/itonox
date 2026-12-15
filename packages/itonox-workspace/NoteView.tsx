@@ -9,6 +9,7 @@ import {
   Show,
 } from "solid-js";
 import { NoteBanners } from "./NoteBanners";
+import { noteIdFromTab } from "@itonox/core/spaces";
 import { useApp } from "@itonox/core/context";
 import { isKind, type Note } from "@itonox/core/notes";
 import "./views.css";
@@ -44,9 +45,8 @@ export function NoteView(props: { active: boolean }) {
       if (!ready) return;
       const needed: string[] = [];
       for (const space of spaces) {
-        if (space.active && isMarkdown(byId.get(space.active))) {
-          needed.push(space.active);
-        }
+        const id = noteIdFromTab(space.active);
+        if (id && isMarkdown(byId.get(id)) && !needed.includes(id)) needed.push(id);
       }
       if (activeId && !needed.includes(activeId)) needed.push(activeId);
       setPool((current) => {

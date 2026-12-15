@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   activeSpace, closeInSpace, keepInSpace, moveInSpace, moveTabBetweenSpaces, neighborSpace,
-  noteTab, openInSpace, pageTab, parseTabKey, pruneSpaces, setSpaceData,
+  noteIdFromTab, noteTab, openInSpace, pageTab, parseTabKey, pruneSpaces, setSpaceData,
   tabKey, togglePinInSpace, toggleEssential, pushHistory, back, forward,
   spacesFromLegacy, spacesToLegacy,
 } from "../src/spaces/index";
@@ -54,6 +54,16 @@ describe("transitions", () => {
     s = togglePinInSpace(s, "note:c");
     expect(s.tabs[0]).toBe("note:c");
   });
+  it("decodes note keys for editor pools and preserves destination pins", () => {
+    expect(noteIdFromTab(noteTab("x:y"))).toBe("x:y");
+    expect(noteIdFromTab(pageTab("x"))).toBeUndefined();
+    expect(noteIdFromTab(null)).toBeUndefined();
+    const before = state(space("a", { tabs: ["note:x"] }), space("b", { pinned: ["note:x"] }));
+    const moved = moveTabBetweenSpaces(before, "note:x", "a", "b");
+    expect(moved.spaces[0]?.tabs).toEqual([]);
+    expect(moved.spaces[1]).toMatchObject({ tabs: [], pinned: ["note:x"], active: "note:x" });
+  });
+
   it("moves between spaces, essentials, prune, neighbor, data", () => {
     let st = state(space("a", { tabs: ["note:x"], active: "note:x" }), space("b"));
     st = moveTabBetweenSpaces(st, "note:x", "a", "b");

@@ -12,6 +12,7 @@ import type {
 import { createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
+import { noteIdFromTab } from "@itonox/core/spaces";
 import { useApp } from "@itonox/core/context";
 import { fileImporterFor, points } from "@itonox/core/extensions";
 import {
@@ -335,7 +336,8 @@ export function Canvas(props: { active: boolean }) {
     const byId = app.notesById();
     const seen = new Set<string>();
     const ordered: string[] = [];
-    const add = (id: string | null | undefined) => {
+    const add = (key: string | null) => {
+      const id = noteIdFromTab(key);
       if (!id || seen.has(id)) return;
       if (!isCanvas(byId.get(id))) return;
       seen.add(id);
@@ -418,9 +420,8 @@ export function Canvas(props: { active: boolean }) {
       if (!ready) return;
       const spaceActive: string[] = [];
       for (const space of spaces) {
-        if (space.active && isCanvas(byId.get(space.active))) {
-          spaceActive.push(space.active);
-        }
+        const id = noteIdFromTab(space.active);
+        if (id && isCanvas(byId.get(id)) && !spaceActive.includes(id)) spaceActive.push(id);
       }
       if (!spaceActive.length) return;
       for (const id of spaceActive) lastUsed.set(id, ++useTick);

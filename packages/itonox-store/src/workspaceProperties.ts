@@ -1,3 +1,4 @@
+import { noteTab } from "@itonox/core/spaces";
 import type { PropertyContribution } from "@itonox/core/properties";
 import type { AppStore } from "./types";
 
@@ -24,7 +25,7 @@ export function workspaceProperties(
       }
       membership.set(state, index);
     }
-    const names = index.get(id);
+    const names = index.get(noteTab(id));
     return names && [...names];
   }
   return [
@@ -36,7 +37,7 @@ export function workspaceProperties(
         type: { id: "checkbox" },
         hideWhenEmpty: true,
       },
-      read: (note) => app.spacesState().essentials.includes(note.id),
+      read: (note) => app.spacesState().essentials.includes(noteTab(note.id)),
     },
     {
       property: {

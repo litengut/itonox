@@ -545,14 +545,9 @@ export function createAgentTools(deps: ToolDeps) {
             }
           : [];
       };
-      const active = deps.activeId();
+      const active = space.active;
       const activeRef = parseTabKey(active);
-      const open =
-        activeRef?.type === "note"
-          ? byId.get(activeRef.id)
-          : active && !activeRef
-            ? byId.get(active)
-            : undefined;
+      const open = activeRef?.type === "note" ? byId.get(activeRef.id) : undefined;
       return {
         view: deps.settingsOpen()
           ? "settings"

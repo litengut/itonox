@@ -143,13 +143,16 @@ export function moveTabBetweenSpaces(
     ...closeInSpace(from, key),
     pinned: from.pinned.filter((tab) => tab !== key),
   };
+  if (to.pinned.includes(key)) {
+    const removed = updateSpace(state, fromId, () => closed);
+    return updateSpace(removed, toId, (space) => openInSpace(space, key, true));
+  }
   const tabs = to.tabs.filter((tab) => tab !== key);
   const at = target ? tabs.indexOf(target) : -1;
   tabs.splice(at < 0 ? tabs.length : at, 0, key);
   const added: Space = {
     ...to,
     tabs,
-    pinned: to.pinned.filter((tab) => tab !== key),
     preview: to.preview === key ? null : to.preview,
     active: key,
   };
