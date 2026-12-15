@@ -8,7 +8,7 @@ Status: **draft for review** (2026-12-15). Nothing here is implemented yet.
 
 | Core owns | Core does not own |
 | --- | --- |
-| The node model (`Node`, kinds, conflict copies, templates) | How a kind is edited or rendered (canvas, workspace, interactive) |
+| The note model (`Note`, kinds, conflict copies, templates) | How a kind is edited or rendered (canvas, workspace, interactive) |
 | The property model (properties, types, values, catalog) | Property UI (editor, badges, settings) → `@itonox/properties` |
 | Spaces (spaces, tabs, pinned, essentials, history) | Sidebar, tab strip, theme editor UI → `@itonox/sidebar` |
 |  | Queries: the query language, saved-query folders, grouping, trees → `@itonox/query` (§4.4) |
@@ -29,7 +29,7 @@ Principles:
 packages/itonox-core/src/
   index.ts
   reactive/        registry.ts (createRegistry, Disposer), events.ts
-  nodes/           types.ts, kinds.ts, node.ts (newNode, withProperty…), conflict.ts, templates.ts
+  notes/           types.ts, kinds.ts, note.ts (newNote, withProperty…), conflict.ts, templates.ts
   properties/      types.ts, catalog.ts, values.ts   (no built-in types or properties, no queries)
   spaces/          types.ts, transitions.ts, history.ts, pages.ts, load.ts
   commands/        types.ts, registry.ts, context.ts, keybindings.ts, keys.ts (combo parsing), menus.ts
@@ -65,20 +65,20 @@ Core never imports a sibling. Today it imports `@itonox/library` (for `MainLibra
 
 ---
 
-## 3. Nodes
+## 3. Notes
 
-### 3.1 The node
+### 3.1 The note
 
-A node is an id, its properties, and its data. Everything that isn't the content itself (title, kind, dates, conflict info, sync links) is a property; the ones users shouldn't see or edit are **hidden properties** (§4.1).
+A note is an id, its properties, and its data. Everything that isn't the content itself (title, kind, dates, conflict info, sync links) is a property; the ones users shouldn't see or edit are **hidden properties** (§4.1).
 
 ```ts
-export type NodeId = string;
+export type NoteId = string;
 
-export type Node<D = unknown> = {
-  id: NodeId;
-  /** Every fact about the node, by property id: visible, read-only and hidden ones (§4). */
+export type Note<D = unknown> = {
+  id: NoteId;
+  /** Every fact about the note, by property id: visible, read-only and hidden ones (§4). */
   properties: PropertyValues;
-  /** The content. Opaque to core; only the node's kind reads and writes it. */
+  /** The content. Opaque to core; only the note's kind reads and writes it. */
   data: D;
 };
 ```
@@ -87,27 +87,27 @@ export type Node<D = unknown> = {
 
 ```ts
 /** Kind → data type. Packages that add a kind augment this interface. */
-export interface NodeKinds {}
+export interface NoteKinds {}
 // @itonox/canvas:      canvas:      { elements: readonly ExcalidrawElement[]; files: BinaryFiles }
 // @itonox/workspace:   markdown:    { text: string }
 // @itonox/interactive: interactive: { source: string; meta: InteractiveMeta; assets?: string[] }
 
-export type NodeKind = keyof NodeKinds & string;
-export type NodeOf<K extends NodeKind> = Node<NodeKinds[K]>;
+export type NoteKind = keyof NoteKinds & string;
+export type NoteOf<K extends NoteKind> = Note<NoteKinds[K]>;
 
-/** Narrows a node to its kind, so `node.data` is typed. */
-export function isKind<K extends NodeKind>(
-  node: Node,
+/** Narrows a note to its kind, so `note.data` is typed. */
+export function isKind<K extends NoteKind>(
+  note: Note,
   kind: K,
-): node is NodeOf<K>;
+): note is NoteOf<K>;
 ```
 
 Typical code:
 
 ```ts
-if (isKind(node, "canvas")) node.data.elements; // typed
-prop(node, "title"); // string
-prop(node, "onenote:link")?.pageId; // OneNoteLink, typed by the extension
+if (isKind(note, "canvas")) note.data.elements; // typed
+prop(note, "title"); // string
+prop(note, "onenote:link")?.pageId; // OneNoteLink, typed by the extension
 ```
 
 ### 3.2 Where today's `Note` fields go
@@ -118,7 +118,7 @@ prop(node, "onenote:link")?.pageId; // OneNoteLink, typed by the extension
 | `title` | property `title` | visible, user-editable |
 | `kind` | property `kind` | read-only, shown as "Type" (replaces the derived `type` property) |
 | `creationDate` (day key) | property `created` (epoch ms) | read-only; the day key is derived |
-| `updated` | property `modified` (epoch ms) | read-only; set by the node service on every change |
+| `updated` | property `modified` (epoch ms) | read-only; set by the note service on every change |
 | `properties` | `properties` | — |
 | `markdown` / `elements` + `files` / `interactive` | `data`, typed by kind | — |
 | `oneNote: OneNoteLink` | property `onenote:link` | hidden, owner `onenote` |
@@ -126,37 +126,37 @@ prop(node, "onenote:link")?.pageId; // OneNoteLink, typed by the extension
 | `interactive.meta.description` | property `description` | the same property the AI indexer writes |
 | `interactive.meta.permissions` | property `interactive:permissions` | hidden, owner `interactive` |
 | `blocks`, `interactive.state` (legacy) | dropped; read once by the load migration | — |
-| `activityTab`, `claudeTab` stubs | gone; pages aren't nodes (§5.3) | — |
+| `activityTab`, `claudeTab` stubs | gone; pages aren't notes (§5.3) | — |
 
-Result: core's node type has no feature names at all, Git/PDF/OneNote attach data the same way (a hidden property each), and anything stored on a node is readable by every package that reads properties (so the query package can match `kind:canvas`, `has:conflict`) and travels through the same save, sync and conflict code.
+Result: core's note type has no feature names at all, Git/PDF/OneNote attach data the same way (a hidden property each), and anything stored on a note is readable by every package that reads properties (so the query package can match `kind:canvas`, `has:conflict`) and travels through the same save, sync and conflict code.
 
-### 3.3 Node kinds (extension point)
+### 3.3 Note kinds (extension point)
 
 ```ts
-export type NodeKindSpec<K extends NodeKind = NodeKind> = {
+export type NoteKindSpec<K extends NoteKind = NoteKind> = {
   kind: K;
   label: string; // "Canvas"
   untitled: string; // "Untitled canvas"
   icon: IconNode;
-  /** Data of a new, empty node. */
-  create: () => NodeKinds[K];
+  /** Data of a new, empty note. */
+  create: () => NoteKinds[K];
   /** Data for a copy (duplicate, new from template). Default: structuredClone. */
-  copy?: (data: NodeKinds[K]) => NodeKinds[K];
+  copy?: (data: NoteKinds[K]) => NoteKinds[K];
   /** Validate/repair data read from disk (untrusted). */
-  parse: (raw: unknown) => NodeKinds[K];
+  parse: (raw: unknown) => NoteKinds[K];
   /** Plain text for search, previews, AI indexing and fingerprints. */
-  text: (data: NodeKinds[K]) => string;
+  text: (data: NoteKinds[K]) => string;
   /** One-line preview for cards; defaults to the first line of `text`. */
-  preview?: (data: NodeKinds[K]) => string;
-  /** Shows the node in a tab. */
-  view: Component<{ node: NodeOf<K>; active: boolean }>;
+  preview?: (data: NoteKinds[K]) => string;
+  /** Shows the note in a tab. */
+  view: Component<{ note: NoteOf<K>; active: boolean }>;
   /** Optional: finer search hits (an element to focus…). */
-  search?: (data: NodeKinds[K], query: string) => SearchHit[];
+  search?: (data: NoteKinds[K], query: string) => SearchHit[];
 };
 export type SearchHit = { ref: string; text: string };
 ```
 
-`noteKinds`, `noteKindLabels`, `untitledTitles`, `preview()`, `noteSource()` and `elementSearchText` all read from the kind registry instead of switches. A node whose `kind` has no registered spec (an extension turned off) still loads, saves and syncs untouched; it just shows a "can't open" view.
+`noteKinds`, `noteKindLabels`, `untitledTitles`, `preview()`, `noteSource()` and `elementSearchText` all read from the kind registry instead of switches. A note whose `kind` has no registered spec (an extension turned off) still loads, saves and syncs untouched; it just shows a "can't open" view.
 
 ### 3.4 Conflict copies (one model for Git and OneNote)
 
@@ -164,18 +164,18 @@ The hidden `conflict` property holds:
 
 ```ts
 export type ConflictInfo = {
-  of: NodeId; // the node this copy was split from
+  of: NoteId; // the note this copy was split from
   source: string; // sync provider id: "git", "onenote"
   at: number;
   summary?: string;
 };
 ```
 
-Core owns making a copy (`splitConflict(node, source)`), the banner, and the generic actions _Keep this_, _Keep other_, _Keep both_. Sources add buttons via the `conflictActions` point (§6.1).
+Core owns making a copy (`splitConflict(note, source)`), the banner, and the generic actions _Keep this_, _Keep other_, _Keep both_. Sources add buttons via the `conflictActions` point (§6.1).
 
 ### 3.5 Templates
 
-Built-in, as decided: a template is any node with the `template` property. `nodeFromTemplate(template)` copies `data` through the kind's `copy`, and copies only properties marked to copy (Q11). That excludes `title`, `created`, `modified`, `template`, `conflict`, the AI fields, `state/*` and every sync link, without a hard-coded key list.
+Built-in, as decided: a template is any note with the `template` property. `noteFromTemplate(template)` copies `data` through the kind's `copy`, and copies only properties marked to copy (Q11). That excludes `title`, `created`, `modified`, `template`, `conflict`, the AI fields, `state/*` and every sync link, without a hard-coded key list.
 
 ---
 
@@ -210,10 +210,12 @@ export type Property = {
   access: "editable" | "readonly" | "hidden";
   /** Who defines it and (for readonly/hidden) writes it: "user", "core", or an extension id. */
   owner: string;
+  /** Icon name, shown next to the name in the panel, settings and filters. */
+  icon?: string;
 };
 
 export type PropertyRenderProps = {
-  node: Node;
+  note: Note;
   property: Property;
   value: PropertyValue | undefined;
   /** Saves an option's look (choice types); set only when the user may edit the property. */
@@ -225,11 +227,11 @@ export type PropertyRenderProps = {
 };
 ```
 
-What used to be extra fields on a definition moves into the **type**: `options` (select, multi-select), `itemType` (list, now `item`). Whatever isn't type-specific (`icon`, card visibility, "copy to new notes") → open question Q11.
+What used to be extra fields on a definition moves into the **type**: `options` (select, multi-select), `itemType` (list, now `item`). `owner` and `icon` stay on `Property`. Card visibility and "copy to new notes" → open question Q11.
 
 #### Property types (extension point)
 
-A type is no longer a closed string union; it is registered like a node kind, so a package can add one ("person", "relation", "rating"):
+A type is no longer a closed string union; it is registered like a note kind, so a package can add one ("person", "relation", "rating"):
 
 ```ts
 export type Scalar = string | number | boolean;
@@ -491,7 +493,7 @@ At load, core turns each one into a spec with `extendPropertyType(spec of base.i
 /** Property id → value type. Core and extensions augment it. */
 export interface PropertyTypes {
   title: string;
-  kind: NodeKind;
+  kind: NoteKind;
   created: number;
   modified: number;
   tags: string[];
@@ -505,46 +507,46 @@ export type ValueOf<Id extends string> = Id extends keyof PropertyTypes
   : PropertyValue;
 
 export function prop<Id extends string>(
-  node: Node,
+  note: Note,
   id: Id,
 ): ValueOf<Id> | undefined;
 export function withProp<Id extends string>(
-  node: Node,
+  note: Note,
   id: Id,
   value: ValueOf<Id> | undefined,
-): Node;
+): Note;
 ```
 
-**Write rule.** `NodeService.setProperty` (the path the UI and the agent's `set_property` take) refuses readonly and hidden properties. Owners write them through `withProp` inside `nodes.update`, which is also what core does for `modified`.
+**Write rule.** `NoteService.setProperty` (the path the UI and the agent's `set_property` take) refuses readonly and hidden properties. Owners write them through `withProp` inside `notes.update`, which is also what core does for `modified`.
 
 ### 4.2 Stored and derived properties
 
-Every property above is **stored**: its value lives in `node.properties` and is saved, synced and conflict-merged with the node. Besides those, packages can contribute **derived** properties whose value is computed when read and never saved:
+Every property above is **stored**: its value lives in `note.properties` and is saved, synced and conflict-merged with the note. Besides those, packages can contribute **derived** properties whose value is computed when read and never saved:
 
 ```ts
 export type PropertyContribution =
-  /** Stored: the definition is registered, values live on nodes. */
+  /** Stored: the definition is registered, values live on notes. */
   | {
       property: Omit<Property, "owner" | "render"> &
         Partial<Pick<Property, "render">>;
       stored: true;
     }
-  /** Derived: computed from the node (or from outside it, e.g. spaces). */
+  /** Derived: computed from the note (or from outside it, e.g. spaces). */
   | {
       property: Omit<Property, "owner" | "render" | "access"> &
         Partial<Pick<Property, "render">> & { access?: "readonly" | "hidden" };
-      read: (node: Node) => PropertyValue | undefined;
+      read: (note: Note) => PropertyValue | undefined;
     };
 // Stored "json" properties may add `validate: ZodType` to check values read from disk.
 
 /** The catalog as everything reads it. */
 export type PropertyEntry = {
   property: Property;
-  read?: (node: Node) => PropertyValue | undefined; // set for derived ones
+  read?: (note: Note) => PropertyValue | undefined; // set for derived ones
 };
 ```
 
-Examples of derived properties: `attachments` and `last-activity` (canvas), `ai-status` (agent), `essential` and `pinned-in` (spaces), `opened` (last-opened map, kept off the node so opening a note doesn't dirty it), and OneNote's `onenote-path`, `onenote-notebook`, `onenote-sync-status`, which now read from the hidden `onenote:link` property instead of a typed `Note` field.
+Examples of derived properties: `attachments` and `last-activity` (canvas), `ai-status` (agent), `essential` and `pinned-in` (spaces), `opened` (last-opened map, kept off the note so opening a note doesn't dirty it), and OneNote's `onenote-path`, `onenote-notebook`, `onenote-sync-status`, which now read from the hidden `onenote:link` property instead of a typed `Note` field.
 
 This replaces `registerDerivedProperty` with its `computed | managed | virtual` sources and the special `"automatic"` type.
 
@@ -557,7 +559,7 @@ export type PropertyCatalog = {
   visible: Accessor<readonly PropertyEntry[]>;
   get: (id: PropertyId) => PropertyEntry | undefined; // tracks just that id
   resolve: (idKeyOrName: string) => PropertyEntry | undefined;
-  read: <Id extends string>(node: Node, id: Id) => ValueOf<Id> | undefined;
+  read: <Id extends string>(note: Note, id: Id) => ValueOf<Id> | undefined;
   // user-defined properties only; core- and extension-owned ones refuse
   define: (property: Pick<Property, "name" | "type">) => Property;
   redefine: (property: Property) => void; // rename, change type (converts values)
@@ -568,7 +570,7 @@ export type PropertyCatalog = {
 
 ### 4.3 Built-in properties (also outside core)
 
-Same rule as the types: the built-in _properties_ are contributed by `@itonox/property-types` (in `properties.ts`), not declared in core. Core only relies on a few **ids** and their **value types**, through `PropertyTypes` (`title: string`, `kind: NodeKind`, `created`/`modified: number`, `conflict: ConflictInfo`): the node service sets `kind`, `created` and `modified`; conflicts and templates read `conflict` and `template`. Core never needs to know which property _type_ renders them.
+Same rule as the types: the built-in _properties_ are contributed by `@itonox/property-types` (in `properties.ts`), not declared in core. Core only relies on a few **ids** and their **value types**, through `PropertyTypes` (`title: string`, `kind: NoteKind`, `created`/`modified: number`, `conflict: ConflictInfo`): the note service sets `kind`, `created` and `modified`; conflicts and templates read `conflict` and `template`. Core never needs to know which property _type_ renders them.
 
 | id | type | access | stored / derived |
 | --- | --- | --- | --- |
@@ -587,7 +589,7 @@ AI fields (`summary`, `description`, `terms`, `ai-status`), `attachments` and `l
 
 ### 4.4 Queries live outside core
 
-Core has no query language, no saved queries, no grouping and no trees. All of it moves to a new package, **`@itonox/query`**, which is an ordinary consumer of core: it reads nodes and properties through the catalog, uses the types' `parse`/`compare`/`toText`, follows `isTypeOf` for built-on types, and stores its folders on spaces through a space data slot (§5.1).
+Core has no query language, no saved queries, no grouping and no trees. All of it moves to a new package, **`@itonox/query`**, which is an ordinary consumer of core: it reads notes and properties through the catalog, uses the types' `parse`/`compare`/`toText`, follows `isTypeOf` for built-on types, and stores its folders on spaces through a space data slot (§5.1).
 
 What it needs from core is only:
 
@@ -615,7 +617,7 @@ export type QueryTerm =
 
 export function parseQuery(source: string, catalog: PropertyCatalog): Query;
 export function matches(
-  node: Node,
+  note: Note,
   query: Query,
   catalog: PropertyCatalog,
 ): boolean;
@@ -635,7 +637,7 @@ export type TreeBranch = {
   label: string;
   depth: number;
   children: TreeBranch[];
-  nodes: NodeId[];
+  notes: NoteId[];
   look?: BranchLook; // from tree decorators
 };
 
@@ -648,6 +650,17 @@ export const queryPoints = {
     type: PropertyTypeId;
     value: (word: string, type: PropertyType) => PropertyValue | undefined;
   }>("query.words"),
+  /** New query operators: `in:onenote`, `linked:<id>`. Matched before property terms. */
+  operators: defineExtensionPoint<QueryOperator>("query.operators"),
+};
+
+export type QueryOperator = {
+  /** The word before the colon: `in` for `in:onenote`. Namespaced by owner unless core-like. */
+  prefix: string;
+  description: string;                       // shown in filter suggestions
+  /** Values to suggest after the colon. */
+  suggest?: () => readonly string[];
+  match: (note: Note, argument: string) => boolean;
 };
 
 declare module "@itonox/core" {
@@ -666,9 +679,9 @@ The words for the built-in types (`today`, `this-week` for dates…) are contrib
 ### 5.1 Data
 
 ```ts
-/** What a tab shows. Serialized as `node:<id>` / `page:<id>`. */
+/** What a tab shows. Serialized as `note:<id>` / `page:<id>`. */
 export type TabRef =
-  | { type: "node"; id: NodeId }
+  | { type: "note"; id: NoteId }
   | { type: "page"; id: PageId; state?: Json }; // state: e.g. which chat
 export type TabKey = string; // the serialized form; what lists store
 
@@ -754,7 +767,7 @@ export type Tab = {
 };
 ```
 
-`app.tab(key)` resolves a node tab through the kind registry's `view` and a page tab through the page registry. `Tab` objects are cached by key, as today.
+`app.tab(key)` resolves a note tab through the kind registry's `view` and a page tab through the page registry. `Tab` objects are cached by key, as today.
 
 ### 5.4 The spaces service
 
@@ -817,10 +830,10 @@ Core's own points are declared in **one file**, `extensions/points.ts`. A packag
 
 ```ts
 export const points = {
-  // nodes
-  nodeKinds: defineExtensionPoint<NodeKindSpec>("nodeKinds"),
-  nodeBanners: defineExtensionPoint<Component<{ node: Node }>>("nodeBanners"),
-  nodeDeleters: defineExtensionPoint<NodeDeleter>("nodeDeleters"),
+  // notes
+  noteKinds: defineExtensionPoint<NoteKindSpec>("noteKinds"),
+  noteBanners: defineExtensionPoint<Component<{ note: Note }>>("noteBanners"),
+  noteDeleters: defineExtensionPoint<NoteDeleter>("noteDeleters"),
   conflictActions:
     defineExtensionPoint<ConflictActionsEntry>("conflictActions"),
   importers: defineExtensionPoint<FileImporter>("importers"),
@@ -838,12 +851,10 @@ export const points = {
   settingsSections:
     defineExtensionPoint<SettingsSectionSpec>("settingsSections"),
   syncProviders: defineExtensionPoint<SyncProvider>("syncProviders"),
-  // agent
-  agentTools: defineExtensionPoint<AgentTool>("agentTools"),
 } as const;
 ```
 
-`SyncProvider`, `FileImporter`, `ExportTarget`, `NodeDeleter`, `AgentTool`, `DialogEntry` (and `TreeDecorator` in `@itonox/query`) keep today's shapes (with `Note` → `Node`). `SettingsSectionSpec` gains `order: number`, so built-ins and extensions sort the same way instead of being spliced in before "storage".
+`SyncProvider`, `FileImporter`, `ExportTarget`, `NoteDeleter`, `DialogEntry` (and `TreeDecorator` in `@itonox/query`) keep today's shapes. `AgentTool` is gone: agent tools are commands (§7.1). `SettingsSectionSpec` gains `order: number`, so built-ins and extensions sort the same way instead of being spliced in before "storage".
 
 ### 6.2 Events instead of single-purpose hooks
 
@@ -851,10 +862,10 @@ export const points = {
 
 ```ts
 export interface CoreEvents {
-  "nodes.saved": { ids: NodeId[] };
-  "nodes.changed": {
-    upserts: NodeId[];
-    removed: NodeId[];
+  "notes.saved": { ids: NoteId[] };
+  "notes.changed": {
+    upserts: NoteId[];
+    removed: NoteId[];
     origin: "user" | "sync" | "agent";
   };
   "library.loaded": {};
@@ -862,7 +873,7 @@ export interface CoreEvents {
   "space.switched": { from: string; to: string };
   "tab.opened": { key: TabKey };
 }
-ext.on("nodes.saved", ({ ids }) => git.scheduleCommit());
+ext.on("notes.saved", ({ ids }) => git.scheduleCommit());
 ```
 
 Events are for _reacting_; anything that can _change the outcome_ stays a point (deleters, importers).
@@ -871,11 +882,11 @@ Events are for _reacting_; anything that can _change the outcome_ stays a point 
 
 ```ts
 export type Extension = {
-  id: string; // also its NodeData / channel / command prefix
+  id: string; // also the owner of its properties, its channel and command prefix
   name: string;
   description?: string;
   defaultEnabled?: boolean;
-  /** Always on and not listed in Settings › Extensions (built-in property types, node kinds). */
+  /** Always on and not listed in Settings › Extensions (built-in property types, note kinds). */
   locked?: boolean;
   /** Ids of extensions this one needs active (activation order + disable cascade). */
   requires?: string[];
@@ -914,7 +925,7 @@ Lifecycle stays as today (a Solid root per activation, disposers in reverse, ena
 
 ```ts
 export interface Services {
-  nodes: NodeService;
+  notes: NoteService;
   properties: PropertyCatalog;
   spaces: SpacesService;
   commands: CommandService;
@@ -924,24 +935,30 @@ export interface Services {
 // @itonox/canvas augments:  canvas: CanvasService   (activeScene, insertElements, reload, view)
 // @itonox/agent augments:   agent: AgentService
 
-export type NodeService = {
-  all: Accessor<readonly Node[]>;
-  byId: Accessor<ReadonlyMap<NodeId, Node>>;
-  get: (id: NodeId) => Node | undefined;
-  latest: () => readonly Node[]; // untracked, includes unflushed writes
-  create: <K extends NodeKind>(kind: K, init?: Partial<Node<K>>) => Node<K>;
+export type NoteService = {
+  all: Accessor<readonly Note[]>;
+  byId: Accessor<ReadonlyMap<NoteId, Note>>;
+  get: (id: NoteId) => Note | undefined;
+  latest: () => readonly Note[]; // untracked, includes unflushed writes
+  /** Sets kind, created and modified; `properties` are initial values (title…). */
+  create: <K extends NoteKind>(
+    kind: K,
+    init?: { properties?: PropertyValues; data?: NoteKinds[K] },
+  ) => NoteOf<K>;
+  /** Any change, including owner-written hidden properties; bumps `modified`. */
   update: (
-    id: NodeId,
-    change: (node: Node) => Node,
+    id: NoteId,
+    change: (note: Note) => Note,
     origin?: ChangeOrigin,
   ) => void;
+  /** The user/agent path: refuses readonly and hidden properties (§4.1). */
   setProperty: (
-    id: NodeId,
+    id: NoteId,
     prop: PropertyId,
     value: PropertyValue | undefined,
   ) => boolean;
-  remove: (id: NodeId, opts?: { ask?: boolean }) => void;
-  commit: (next: readonly Node[], origin: ChangeOrigin) => void; // bulk (sync)
+  remove: (id: NoteId, opts?: { ask?: boolean }) => void;
+  commit: (next: readonly Note[], origin: ChangeOrigin) => void; // bulk (sync)
   saved: () => Promise<boolean>;
 };
 
@@ -970,8 +987,8 @@ Unchanged in spirit (`defineMainExtension`, `ext.handle`, `ext.emit`, `queued`, 
 ```ts
 export type LibraryAdapter = {
   root: string;
-  readNode: (id: NodeId) => Promise<Node | undefined>;
-  writeNodes: (changes: { upserts: Node[]; removed: NodeId[] }) => Promise<void>;
+  readNote: (id: NoteId) => Promise<Note | undefined>;
+  writeNotes: (changes: { upserts: Note[]; removed: NoteId[] }) => Promise<void>;
   readSpaces: () => Promise<SpacesState>;   writeSpaces: (s: SpacesState) => Promise<void>;
   readProperties: () => Promise<PropertyConfig>; writeProperties: (c: PropertyConfig) => Promise<void>;
   files: { list(dir: string): Promise<string[]>; read(p: string): Promise<Uint8Array>; ... };
@@ -990,7 +1007,7 @@ Today: `SHORTCUT_DEFINITIONS` (a static list with categories and a human-readabl
 /** Command id → argument type. Packages augment it for typed `execute`. */
 export interface CommandArgs {
   "workbench.palette": void;
-  "nodes.new": { kind: NodeKind };
+  "notes.new": { kind: NoteKind };
   "tabs.switchTo": { index: number }; // ⌘1–9 becomes one command with an arg
 }
 
@@ -1003,9 +1020,28 @@ export type CommandSpec<Id extends string = string> = {
   when?: string;
   /** Greyed out when false. */
   enabled?: string;
+  /**
+   * The arguments as a zod schema. Required for commands the agent may call;
+   * the palette, keys and menus pass args as given.
+   */
+  args?: ZodObject;
+  /**
+   * Makes the command an agent tool. The agent lists every command with
+   * `agent` set (and whose `when` holds) as an MCP tool named by its id.
+   */
+  agent?: {
+    /** What the model reads to decide when to call it. */
+    description: string;
+    /** Past-tense step label in the chat, e.g. "Created note". */
+    label: string;
+    /** Arguments shown next to the label. */
+    detail?: readonly string[];
+  };
+  /** The result goes back to the agent as the tool result; ignored elsewhere. */
   run: (
     args: Id extends keyof CommandArgs ? CommandArgs[Id] : unknown,
-  ) => void | Promise<void>;
+    ctx: CommandContext,
+  ) => unknown;
   /** Sub-choices the palette lists after the title (today's `options`). */
   choices?: () => readonly CommandChoice[];
   /** Hidden from the palette (only keys/menus run it). */
@@ -1019,6 +1055,19 @@ export type CommandChoice = {
   look?: { property: PropertyId; option: string };
 };
 
+/** Who ran the command. Packages augment `CommandSources` (the agent adds its turn). */
+export interface CommandSources {
+  palette: {};
+  key: { key: string };
+  menu: { target: unknown };
+  api: {};
+}
+export type CommandContext = {
+  [S in keyof CommandSources]: { source: S } & CommandSources[S];
+}[keyof CommandSources];
+// @itonox/agent augments:
+//   agent: { afterTurn(task): void; touch(noteId): void; note(id?): Note; chatId: string }
+
 export type CommandService = {
   all: Accessor<readonly CommandSpec[]>;
   execute: <Id extends keyof CommandArgs>(
@@ -1030,6 +1079,14 @@ export type CommandService = {
 ```
 
 Dynamic commands (one per space, one per tag) are `choices` of one command, not separate registrations — so the registry is static per extension and the palette stays fast.
+
+**Commands and agent tools are one system** (decision Q7). There is no
+separate `agentTools` point: a tool is a command with `args` and `agent`
+set. The agent's `run_command` disappears, since every agent-callable
+command already is a tool; the model sees the same `when` rules as the user,
+so a tool that needs an open canvas is only offered while one is open. A
+command that only the agent should see sets `palette: false`; one that the
+agent must not call simply leaves out `agent`.
 
 ### 7.2 Keybindings: which keys run a command
 
@@ -1060,8 +1117,8 @@ export interface ContextKeys {
   paletteOpen: boolean;
   settingsOpen: boolean;
   inputFocused: boolean;
-  activeTab: "node" | "page" | "none";
-  activeNodeKind: NodeKind | undefined;
+  activeTab: "note" | "page" | "none";
+  activeNoteKind: NoteKind | undefined;
   activePage: PageId | undefined;
   spaceCount: number;
 }
@@ -1072,7 +1129,7 @@ export type ContextKeySpec<K extends keyof ContextKeys = keyof ContextKeys> = {
   value: Accessor<ContextKeys[K]>;
 };
 
-/** Tiny expression language: `a && !b`, `activeNodeKind == canvas`, `spaceCount > 1`. */
+/** Tiny expression language: `a && !b`, `activeNoteKind == canvas`, `spaceCount > 1`. */
 export function evaluateWhen(expression: string, keys: ContextReader): boolean;
 ```
 
@@ -1082,7 +1139,7 @@ Context keys are contributed like anything else (`points.contextKeys`); the same
 
 ```ts
 export type MenuId =
-  | "node/context"
+  | "note/context"
   | "tab/context"
   | "space/context"
   | "sidebar/new"
@@ -1091,14 +1148,14 @@ export type MenuId =
 export type MenuItemSpec = {
   menu: MenuId;
   command: string;
-  args?: (target: unknown) => unknown; // the node/tab/branch the menu opened on
+  args?: (target: unknown) => unknown; // the note/tab/branch the menu opened on
   group?: string; // separators between groups
   order?: number;
   when?: string;
 };
 ```
 
-`TreeAction`/`noteActions` of tree decorators become menu contributions to `node/context` and `tree/branch` (a menu id `@itonox/query` adds; `MenuId` is an open string). → open question Q5 (menus may be phase 2).
+`TreeAction`/`noteActions` of tree decorators become menu contributions to `note/context` and `tree/branch` (a menu id `@itonox/query` adds; `MenuId` is an open string). → open question Q5 (menus may be phase 2).
 
 ---
 
@@ -1106,12 +1163,12 @@ export type MenuItemSpec = {
 
 | File | Owner | Shape |
 | --- | --- | --- |
-| `notes/<id>.json` / `notes/<id>/node.json` | nodes | `Node` minus `body` for folder kinds; kinds may store body files next to it (`index.jsx`, `assets/`) via a `NodeKindSpec.storage` hook in the main process |
+| `notes/<id>.json` / `notes/<id>/node.json` | notes | **Unchanged for now** (decision Q2). The library maps today's files to `Note = { id, properties, data }` when reading and back when writing; folder kinds (interactive) keep `index.jsx` and `assets/` via a `NoteKindSpec.storage` hook in the main process |
 | `properties.json` | properties | `{ version: 3, properties: Property[] /* user-defined only, without `render`; core and extension ones come from code */, customTypes: CustomPropertyType[], hiddenOverviewTags, migrated }` |
-| `spaces.json` | spaces | `SpacesState` v2 |
+| `spaces.json` | spaces | Unchanged for now; mapped to `SpacesState` (typed tabs, `data` slots) in memory |
 | `preferences.json` | core | `Record<namespace, Json>`; extensions get their own namespace |
 
-Load path: `parse(raw) → migrate(version) → validate`. One migration per file, run once, recorded in `properties.json.migrated` as today. The node file migration maps `markdown/elements/files/interactive/oneNote/creationDate` → `body/data/created`. → open question Q2 (whether to change files on disk now).
+Load path: `parse(raw) → toMemory → validate`, and `toDisk` on save. For a note file, `toMemory` moves `title/kind/creationDate/updated/conflict/oneNote` into `properties` (`title`, `kind`, `created`, `modified`, `conflict`, `onenote:link`) and `markdown/elements/files/interactive` into `data`; `toDisk` does the reverse, so files and Git diffs stay exactly as today. Hidden properties that have no field in today's format are written into the file's `properties` object. Changing the files themselves is a later, separate step.
 
 ---
 
@@ -1120,22 +1177,31 @@ Load path: `parse(raw) → migrate(version) → validate`. One migration per fil
 Each phase leaves the app working and typechecking.
 
 1. **Extension point engine.** Add `defineExtensionPoint`, `ExtensionContext.contribute/on`, events. Re-express the existing 13 registries as points; keep `registerX` as thin aliases. Move derived properties onto points.
-2. **Commands/keys/context.** Add command registry, keybinding dispatcher, `when` evaluator, context keys. Port `SHORTCUT_DEFINITIONS` + `shortcuts.ts` + `buildCommands` onto it; store keeps building nothing but contributing.
+2. **Commands/keys/context/menus.** Add command registry, keybinding dispatcher, `when` evaluator, context keys and menus. Port `SHORTCUT_DEFINITIONS` + `shortcuts.ts` + `buildCommands` onto it, and turn every agent tool into a command (§7.1); store keeps building nothing but contributing.
 3. **Property model.** Core gets the mechanism (`Property`, `PropertyTypeSpec`, registry, catalog); queries, sorting, search and trees move to the new `@itonox/query`; the type logic from `model.ts`/`edit.ts`/`sorting.ts` and the built-in property definitions move into the new `@itonox/property-types`, one file per type; drop `"automatic"`. `@itonox/properties` keeps only the UI (panel, settings, badges).
-4. **Node model into core.** Introduce `Node` with `body`/`data` as the in-memory shape, adapters at the library boundary; kind registry; dissolve `@itonox/notes`. (Largest phase: ~88 files import `@itonox/notes`; good fit for parallel Sonnet subagents split by package.)
+4. **Note model into core.** Introduce `Note = { id, properties, data }` as the in-memory shape with `toMemory`/`toDisk` at the library boundary (files unchanged), hidden properties and `PropertyTypes`; kind registry; dissolve `@itonox/notes`. (Largest phase: ~88 files import `@itonox/notes`; good fit for parallel Sonnet subagents split by package.)
 5. **Spaces into core.** `TabRef/TabKey`, pages point, history, `SpacesService`; theme data → sidebar.
 6. **Services.** Replace `ExtensionApp` and `Register` with `Services`; extensions move to `ext.services.*`.
-7. **Disk format** (if Q2 = yes): node file v3 + spaces v2 migrations.
+7. **Disk format** (later, not part of this refactor): write `{ id, properties, data }` files once the in-memory model has settled.
 
 ---
 
-## 10. Open questions
+## 10. Decisions and open questions
 
-- **Q1 — Name:** `Node` or keep `Note`? (Recommend `Node` in code, "note" in UI text.) note
-- **Q2 — Disk format:** change node files to `body`/`data` now, or keep today's files and map only in memory? (Recommend: in-memory first, disk later; Git diffs of every note on first save are noisy.)
-- **Q3 — Kinds as extensions:** should canvas/markdown/interactive be toggleable extensions, or always-on built-ins that just use the same point? (Recommend: built-ins, not toggleable.)
-- **Q4 — Query operators:** should `@itonox/query` also let extensions add operators (`in:onenote`), or are contributed properties enough? (Recommend: skip until something needs it.)
-- **Q5 — Menus:** do it in phase 2 with commands, or later?
-- **Q6 — Property types:** settled by `PropertyTypeSpec`: types are registered, so extensions can add them.
-- **Q7 — Agent tools:** keep as their own point, or make every command callable by the agent (with a zod schema for args) so `run_command` and agent tools merge?
-- **Q11 — Extra property fields:** `Property` now has only id, name, key, type, render, access, owner. Where do `icon`, "show on card / hide when empty" and "copy to new notes" (templates, duplicate) live: back on `Property` as optional fields, in a per-view settings record (cards/panel), or derived from `access`/`owner`? (Recommend: `icon` on `Property`; card visibility in a view settings record, since it's a display choice per place; copy rule derived — editable properties copy, except `title`.)
+Decided (2026-12-15):
+
+- **Q1 — Name:** keep **`Note`** (types, services, events, points use "note").
+- **Q2 — Disk format:** in memory only; files stay as today (§8).
+- **Q3 — Kinds:** canvas, markdown and interactive are built-ins (`locked`), using the same `noteKinds` point.
+- **Q4 — Query operators:** yes, `queryPoints.operators` in `@itonox/query` (§4.4).
+- **Q5 — Menus:** phase 2, together with commands.
+- **Q6 — Property types:** registered (`PropertyTypeSpec`), extensions can add them.
+- **Q7 — Agent tools:** commands and agent tools are one system (§7.1).
+- **Q11 (part):** `owner` and `icon` are fields on `Property`.
+
+Open:
+
+- **Q8 — Hidden properties in queries:** should `has:conflict` / `kind:canvas` work (proposed), or should hidden properties be invisible to queries too?
+- **Q9 — Last opened:** keep `opened` derived (proposed: opening a note doesn't dirty it or create a Git change), or store it on the note like `modified`?
+- **Q10 — Interactive meta:** move `description` and `permissions` into properties as in §3.2, or leave all of `meta` in `data`?
+- **Q11 — Card visibility and copying:** where do "show on card / hide when empty" and "copy to new notes" live: a per-view settings record (cards, panel), or optional fields on `Property`? And is the copy rule derived (editable properties copy, except `title`) or set per property? (Recommend: view settings record; derived copy rule.)
