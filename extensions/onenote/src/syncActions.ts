@@ -3,6 +3,7 @@
  * the open note or every selected notebook, and the persisted sync log.
  * The Solid panels in OneNotePanel.tsx and the app store call these.
  */
+import { z } from "zod";
 import { createSignal } from "solid-js";
 import { exportToSvg } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
@@ -39,6 +40,7 @@ export interface OneNoteSyncContext {
   activeNote?: Note;
   getActiveScene: () => ActiveScene;
   onCommitNotes: (notes: Note[]) => void;
+  saved?: () => Promise<boolean>;
   /**
    * Shows a note changed by sync in the open canvas, so its next save does
    * not overwrite the change; `linksOnly` copies just element customData.
@@ -62,12 +64,10 @@ const SYNC_LOG_KEY = "oneNoteSyncLog";
 const MAX_SYNC_LOGS = 40;
 
 function loadSyncLog(): SyncLogEntry[] {
-  const parsed = readPreference(
-    SYNC_LOG_KEY
-  );
-  return Array.isArray(parsed)
-    ? (parsed.slice(0, MAX_SYNC_LOGS) as SyncLogEntry[])
-    : [];
+  const entry = z.object({
+    id: z.string(), at: z.number(), level: z.enum(["info", "success", "error"]), message: z.string(),
+  });
+  return z.array(entry).safeParse(readPreference(SYNC_LOG_KEY)).data?.slice(0, MAX_SYNC_LOGS) ?? [];
 }
 
 const [syncLog, setSyncLog] = createSignal<SyncLogEntry[]>(
@@ -146,6 +146,7 @@ export function applyOneNotePush(
   note: Note,
   result: Awaited<ReturnType<typeof pushOneNoteScene>>,
   lastSyncedAt: number,
+  source?: ActiveScene["elements"],
 ): Note {
   const link = prop(note, "onenote:link");
   if (!link) return note;
@@ -156,6 +157,18 @@ export function applyOneNotePush(
     lastSyncedAt,
   });
   if (isKind(updated, "canvas")) {
+    // An upload may finish after another edit. Preserve the current scene and
+    // stamp only elements that still match the uploaded version.
+    if (source && source !== updated.elements) {
+      const before = new Map(source.map(el => [el.id, el]));
+      const stamped = new Map(result.stampedElements.map(el => [el.id, el]));
+      const current: NoteOf<"canvas"> = { ...updated, elements: updated.elements.map(el => {
+        const original = before.get(el.id);
+        return original && original.version === el.version && original.versionNonce === el.versionNonce
+          ? stamped.get(el.id) ?? el : el;
+      }) };
+      return current;
+    }
     const next: NoteOf<"canvas"> = { ...updated, elements: result.stampedElements };
     return next;
   }
@@ -303,6 +316,7 @@ export async function syncSingleNote(
   }
   const title = noteTitle(note);
   const currentState = await oneNoteApi.invoke("state");
+  if (ctx.activeNote?.id !== note.id) throw new Error("The open note changed. Retry sync.");
   if (!currentState.signedInWrite) {
     throw new Error("Enable OneNote write access in Settings first.");
   }
@@ -338,7 +352,7 @@ export async function syncSingleNote(
   const now = Date.now();
   ctx.onCommitNotes(
     ctx.getLatestNotes().map((n) =>
-      n.id === note.id ? applyOneNotePush(n, pushedRes, now) : n,
+      n.id === note.id ? applyOneNotePush(n, pushedRes, now, scene.elements) : n,
     ),
   );
   ctx.onReloadCanvas?.(note.id, true);
@@ -381,7 +395,7 @@ async function pushLocalEdits(
   const pushedAt = Date.now();
   ctx.onCommitNotes(
     ctx.getLatestNotes().map((n) =>
-      n.id === note.id ? applyOneNotePush(n, pushedRes, pushedAt) : n,
+      n.id === note.id ? applyOneNotePush(n, pushedRes, pushedAt, scene.elements) : n,
     ),
   );
   if (active) ctx.onReloadCanvas?.(note.id, true);
@@ -390,6 +404,34 @@ async function pushLocalEdits(
     `Uploaded "${title}" to ${pushedRes.name} (${diff.textEdits.length} edits, ${diff.newTextBoxes.length} boxes, ${diff.fallbackElementIds.length} drawings)`,
   );
   return true;
+}
+
+function uploadCandidates(ctx: OneNoteSyncContext, state: OneNoteState) {
+  const notes = ctx.getLatestNotes();
+  const conflicts = new Set(notes.map(n => conflictOf(n)?.of));
+  return notes.filter(n => {
+    const link = prop(n, "onenote:link");
+    return isKind(n, "canvas") && link && state.selectedNotebookIds.includes(link.notebookId)
+      && !isConflictCopy(n) && !conflicts.has(n.id);
+  });
+}
+
+export async function pushSavedNotes(
+  ctx: OneNoteSyncContext, state: OneNoteState, ids: ReadonlySet<string>,
+  progress: (label: string) => void,
+) {
+  if (!state.signedInWrite) return;
+  let count = 0;
+  for (const candidate of uploadCandidates(ctx, state)) {
+    if (!ids.has(candidate.id)) continue;
+    const latest = ctx.getLatestNotes().find(n => n.id === candidate.id);
+    if (latest !== candidate) continue;
+    if (await pushLocalEdits(ctx, candidate, progress)) count++;
+  }
+  if (count) {
+    ctx.onSynced?.();
+    ctx.onStatusMessage(`OneNote uploaded changes to ${count} ${count === 1 ? "page" : "pages"}.`);
+  }
 }
 
 /**
@@ -417,7 +459,7 @@ export async function runFullOneNoteSync(
   } else if (!currentState.signedInWrite) {
     // Without write access nothing can be uploaded: report the notes that
     // have edits waiting rather than skipping them silently.
-    const waiting = ctx.getLatestNotes().filter((n) => {
+    const waiting = uploadCandidates(ctx, currentState).filter((n) => {
       const link = prop(n, "onenote:link");
       if (!isKind(n, "canvas") || !link || isConflictCopy(n)) return false;
       const elements =
@@ -435,22 +477,12 @@ export async function runFullOneNoteSync(
       appendSyncLog("error", msg);
     }
   } else {
-    const linked = ctx
-      .getLatestNotes()
-      .filter((n) => isKind(n, "canvas") && !!prop(n, "onenote:link") && !isConflictCopy(n));
-    const hasConflictCopy = new Set(
-      ctx
-        .getLatestNotes()
-        .flatMap((n) => {
-          const info = conflictOf(n);
-          return info ? [info.of] : [];
-        }),
-    );
+    const linked = uploadCandidates(ctx, currentState);
     for (const candidate of linked) {
-      // A conflict the user is still resolving: leave both copies alone.
-      if (hasConflictCopy.has(candidate.id)) continue;
+      const latest = ctx.getLatestNotes().find(n => n.id === candidate.id);
+      if (!latest || prop(latest, "onenote:link") !== prop(candidate, "onenote:link")) continue;
       try {
-        if (await pushLocalEdits(ctx, candidate, onProgress)) pushedCount++;
+        if (await pushLocalEdits(ctx, latest, onProgress)) pushedCount++;
       } catch (err) {
         const link = prop(candidate, "onenote:link")!;
         const msg = `Upload note "${noteTitle(candidate) || "Untitled"}" (${link.notebookName} › ${link.sectionName}): ${errorMessage(err)}`;
@@ -481,8 +513,14 @@ export async function runFullOneNoteSync(
         skipped++;
         continue;
       }
+      if (ctx.activeNote) ctx.getActiveScene(); // Flush pending canvas edits before merging.
       const before = ctx.getLatestNotes();
       const merged = await mergeDownloadedSection(before, downloaded.section);
+      if (ctx.activeNote) ctx.getActiveScene();
+      const latest = ctx.getLatestNotes();
+      if (latest.length !== before.length || latest.some((note, i) => note !== before[i])) {
+        throw new Error("Local notes changed during download. Sync again to retry this section.");
+      }
       ctx.onCommitNotes(merged.notes);
       const activeId = ctx.activeNote?.id;
       if (
@@ -500,6 +538,9 @@ export async function runFullOneNoteSync(
           "info",
           `${meta.notebookName} / ${meta.sectionName}: ${merged.imported} new, ${merged.updated} updated${merged.conflicts ? `, ${merged.conflicts} conflicts` : ""}`,
         );
+      }
+      if (ctx.saved && !(await ctx.saved())) {
+        throw new Error("Local save failed. Retry sync to download this section again.");
       }
       if (downloaded.section.eTag) {
         latestState = await oneNoteApi.invoke("ack", {

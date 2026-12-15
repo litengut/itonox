@@ -64,6 +64,7 @@ export function createOneNoteSyncProvider(services: OneNoteServices): SyncProvid
   async function runSyncAll(close?: () => void) {
     if (busyLabel()) return;
     const latest = await oneNoteApi.invoke("state").catch(() => state());
+    if (busyLabel()) return;
     if (!latest?.signedInRead || !latest.selectedNotebookIds.length) {
       openSettings(close);
       return;

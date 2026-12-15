@@ -4,6 +4,7 @@ import { activeNoteOf, defineExtension, points } from "@itonox/core/extensions";
 import { isKind } from "@itonox/core/notes";
 import { prop } from "@itonox/core/properties";
 import "./augment";
+import { startAutomaticSync } from "./automaticSync";
 import { queryPoints } from "@itonox/query/points";
 import { Cloud, RefreshCw, Search, Upload, type IconNode } from "lucide";
 import { createEffect } from "solid-js";
@@ -51,6 +52,7 @@ export const oneNoteExtension = defineExtension({
   description: "Sync canvases with OneNote notebooks on SharePoint.",
   activate(ext) {
     const { services } = ext;
+    ext.on("notes.saved", startAutomaticSync(services));
     const actions = createOneNoteActions(services);
     ext.contribute(points.settingsSections, {
       id: "onenote",
