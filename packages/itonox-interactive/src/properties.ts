@@ -9,7 +9,8 @@ import {
   type Accessor,
 } from "solid-js";
 import type { AppStore } from "@itonox/core/register";
-import type { Note } from "@itonox/notes";
+import { isStatePropertyId, type Note } from "@itonox/notes";
+import { stateDefinition } from "./syncedState";
 import {
   inferPropertyType,
   isChoice,
@@ -313,7 +314,11 @@ export function createAppNoteProperties(app: AppStore, id: string) {
     () => app.notesById().get(id),
     (edit) =>
       app.update(id, (item) => ({ ...edit(item), updated: Date.now() })),
-    app.createProperty,
+    // Synced state gets its fixed text definition, whatever the value looks like.
+    (name, type, itemType) =>
+      isStatePropertyId(name)
+        ? app.createProperty(name, "text", undefined, stateDefinition(name))
+        : app.createProperty(name, type, itemType),
   );
   onCleanup(properties.dispose);
   return properties;

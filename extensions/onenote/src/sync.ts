@@ -430,7 +430,9 @@ export async function mergeDownloadedSection(
           : undefined,
       });
 
-      const existingConflict = notes.find((n) => n.conflict?.of === existing.id);
+      const existingConflict = notes.find(
+        (n) => n.conflict?.of === existing.id && n.conflict.source === "onenote",
+      );
       const conflictNote: Note = applyViewMode({
         ...merged,
         id: existingConflict?.id ?? crypto.randomUUID(),

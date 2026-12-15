@@ -543,7 +543,13 @@ export function createGitSync(userData: string, library: Library) {
         }
         await keep(
           JSON.stringify(
-            { ...local, definitions: [...merged.values()] },
+            {
+              ...local,
+              definitions: [...merged.values()],
+              ...((local.migrated || remote.migrated) && {
+                migrated: [...new Set([...(local.migrated ?? []), ...(remote.migrated ?? [])])],
+              }),
+            },
             null,
             2,
           ) + "\n",

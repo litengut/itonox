@@ -29,7 +29,7 @@ export function CardMetadata(props: {
   // The AI description already fills the description line, so it never
   // repeats as a badge.
   const badgeDefs = createMemo(() =>
-    app.propertyDefinitions().filter((def) => def.id !== "ai-description"),
+    app.propertyDefinitions().filter((def) => def.id !== "description"),
   );
   const tags = () =>
     shown().has("tags")

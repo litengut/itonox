@@ -2,7 +2,13 @@ import { afterEach, describe, expect, it } from "vitest";
 import { applyNoteChange, noteInfo } from "@itonox/interactive/renderer/sdk";
 import { newNote, type Note } from "@itonox/notes";
 import { propertyActions } from "./actions";
-import { categoriesToTagOptions, parseCategories, tagsToProperties } from "./legacy";
+import {
+  adoptShadowedBuiltIns,
+  categoriesToTagOptions,
+  moveShadowedValues,
+  parseCategories,
+  tagsToProperties,
+} from "./legacy";
 import { defaultTagColor } from "./sidebarModel";
 import { groupByProperty, matchPropertyTerm, parsePropertyTerm, termValue } from "./query";
 import {
@@ -52,8 +58,26 @@ describe("property values", () => {
     expect(moved.properties?.template).toBe(true);
     expect(moved.properties?.["read-only"]).toBe(true);
     expect(readTags(moved)).toEqual(["work"]);
-    const plain = withTags(newNote("markdown", "P"), ["work"]);
+    const plain = withTags(newNote("markdown", "P"), ["work", "constructor"]);
     expect(tagsToProperties(plain)).toBe(plain);
+  });
+
+  it("merges custom properties shadowed by a new built-in, or renames them", () => {
+    const custom: PropertyDefinition[] = [
+      ...builtIns,
+      { id: "c1", key: "path", name: "Path", type: "text" },
+      { id: "c2", key: "summary", name: "Summary", type: "number" },
+    ];
+    const adopted = adoptShadowedBuiltIns(custom);
+    expect(adopted.moves).toEqual(new Map([["c1", "path"]]));
+    expect(adopted.definitions.find((def) => def.id === "c1")).toBeUndefined();
+    expect(adopted.definitions.find((def) => def.id === "c2")).toMatchObject({
+      key: "summary-custom",
+      name: "Summary custom",
+    });
+    const note = { ...newNote("markdown", "N"), properties: { c1: "a/b" } };
+    expect(moveShadowedValues(note, adopted.moves).properties).toEqual({ path: "a/b" });
+    expect(adoptShadowedBuiltIns(builtIns).changed).toBe(false);
   });
 
   it("moves saved categories onto the tags options once, ignoring groups and automatic chips", () => {

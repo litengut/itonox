@@ -10,6 +10,7 @@ import { readTags } from "@itonox/properties/model";
 import { insertInteractiveEmbed } from "./renderer/embed";
 import { compileSource, readDiagnostics } from "./renderer/runtime";
 import { trustSource } from "./renderer/trust";
+import { readSyncedState } from "./syncedState";
 
 const noteId = z
   .string()
@@ -209,7 +210,7 @@ export function interactiveAgentTools() {
           source: note.interactive!.source,
           meta: note.interactive!.meta,
           assets: note.interactive!.assets ?? [],
-          state: note.interactive!.state ?? {},
+          state: { ...note.interactive!.state, ...readSyncedState(note) },
           diagnostics: readDiagnostics(note.id),
         };
       },

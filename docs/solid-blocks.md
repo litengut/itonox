@@ -34,6 +34,6 @@ Choose a unique, stable ID like `reading-count` for each block. Avoid `@`, which
 | A temporary change visible in this block | [Property previews](property-previews.md) |
 | A note value available to search, templates and other blocks | `itonox.useProperty` |
 | A per-device preference for this block | `itonox.useLocalState` |
-| A saved block setting that travels with the note | `itonox.useSyncedState` (a property named `<block id>-<key>`) |
+| A saved block setting that travels with the note | `itonox.useSyncedState` (a property named `state/<block id>/<key>`) |
 
 Blocks run in separate sandbox frames. They can update the containing note's properties. They do not have the general `notes:write` permission for creating or updating other notes.

@@ -500,7 +500,8 @@ export function createLibrary(
         readOptional(path.join(folder, sourceFileName)),
         readOptional(path.join(folder, componentMetaFileName)),
       ]);
-      if (source !== null && !existing.some((note) => note?.id === id)) {
+      if (source === null) continue;
+      if (!existing.some((note) => note?.id === id)) {
         const legacy = parseJson(json ?? "") ?? {};
         const props = parseComponentProps(legacy.props);
         const updated =
@@ -529,7 +530,13 @@ export function createLibrary(
         await writeNote(note);
         migrated.push(note);
       }
-      await fs.rm(folder, { recursive: true, force: true });
+      // Remove only the files the note now holds; anything else stays put.
+      await Promise.all(
+        [sourceFileName, componentMetaFileName].map((file) =>
+          fs.rm(path.join(folder, file), { force: true }),
+        ),
+      );
+      await fs.rmdir(folder).catch(() => {});
     }
     if (entries.length) await fs.rmdir(componentsDir).catch(() => {});
     return migrated;

@@ -1,4 +1,4 @@
-import type { Note } from "@itonox/notes";
+import { parseTags, type Note } from "@itonox/notes";
 import type { AppStore } from "@itonox/core/register";
 import { isTagsDefinition } from "./edit";
 import {
@@ -30,9 +30,16 @@ export function propertyActions(host: {
     return false;
   }
 
-  function createProperty(name: string, type: PropertyType, itemType?: ScalarType) {
+  function createProperty(
+    name: string,
+    type: PropertyType,
+    itemType?: ScalarType,
+    preset?: PropertyDefinition,
+  ) {
     if (host.locked()) return null;
-    const def: PropertyDefinition = {
+    const existing = preset && host.definitions().find((item) => item.id === preset.id);
+    if (existing) return existing;
+    const def: PropertyDefinition = preset ?? {
       id: crypto.randomUUID(),
       key: propertyKey(name),
       name: name.trim(),
@@ -91,16 +98,17 @@ export function propertyActions(host: {
 
   function addPropertyOption(id: string, name: string) {
     const def = host.definitions().find((item) => item.id === id);
-    if (!def || !isChoice(def) || (def.builtIn && !isTagsDefinition(def)) || !name.trim()) return null;
+    if (!def || !isChoice(def) || (def.builtIn && !isTagsDefinition(def))) return null;
+    // Tags go through the same parsing as every other tag entry (`#Work` → `work`).
+    const label = isTagsDefinition(def) ? parseTags(name)[0] : name.trim();
+    if (!label) return null;
     const options = def.options ?? [];
-    const existing = options.find(
-      (o) => o.name.toLowerCase() === name.trim().toLowerCase(),
-    );
+    const existing = options.find((o) => o.name.toLowerCase() === label.toLowerCase());
     if (existing) return existing;
     // Tag values are names, so a tag option's ID is its name.
     const option: PropertyOption = {
-      id: isTagsDefinition(def) ? name.trim() : crypto.randomUUID(),
-      name: name.trim(),
+      id: isTagsDefinition(def) ? label : crypto.randomUUID(),
+      name: label,
     };
     return saveProperty({ ...def, options: [...options, option] }) ? option : null;
   }

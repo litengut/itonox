@@ -10,7 +10,9 @@ import {
 } from "@itonox/properties/model";
 import { propertyActions } from "@itonox/properties/actions";
 import {
+  adoptShadowedBuiltIns,
   categoriesToTagOptions,
+  moveShadowedValues,
   parseCategories,
   tagsToProperties,
   type LegacyNote,
@@ -966,11 +968,15 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   const tagOptionsByName = createMemo(
     () => new Map(tagOptions().map((item) => [normalizeTag(item.name), item])),
   );
+  /** One-time library migrations, saved with the property config. */
+  const magicTagsMigration = "magic-tags-to-properties";
+  let migratedNow = new Set<string>();
   function propertyConfig(): PropertyConfig {
     return {
       version: 2,
       definitions: definitionsNow,
       hiddenOverviewTags: hiddenOverviewTagsNow,
+      migrated: [...migratedNow],
     };
   }
   function persistPropertyConfig() {
@@ -1008,10 +1014,16 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     const legacyConfig = config.categories !== undefined || config.groups !== undefined;
     const categories = parseCategories(config.categories);
     hiddenOverviewTagsNow = parseHiddenOverviewTags(config.hiddenOverviewTags);
-    definitionsNow = loadDefinitions(config.definitions);
+    const adopted = adoptShadowedBuiltIns(loadDefinitions(config.definitions));
+    definitionsNow = adopted.definitions;
+    const done = new Set(config.migrated ?? []);
+    // Only once: afterwards `template` and `view-mode` are ordinary tags.
+    const moveTags = !done.has(magicTagsMigration);
+    migratedNow = new Set([...done, magicTagsMigration]);
     const migration: PropertyMigration["notes"] = [];
     const next = items.map((note) => {
-      const converted = tagsToProperties(aiToProperties(note));
+      let converted = moveShadowedValues(aiToProperties(note), adopted.moves);
+      if (moveTags) converted = tagsToProperties(converted);
       if (converted === note) return note;
       migration.push({
         id: note.id,
@@ -1022,7 +1034,13 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
       return converted;
     });
     definitionsNow = categoriesToTagOptions(definitionsNow, categories);
-    if (migration.length || !config.definitions || legacyConfig)
+    if (
+      migration.length ||
+      !config.definitions ||
+      legacyConfig ||
+      moveTags ||
+      adopted.changed
+    )
       await itonox.migrateProperties({
         config: propertyConfig(),
         notes: migration,
@@ -1032,8 +1050,9 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     return next;
   }
 
-  /** Once: state that interactive notes and blocks saved before it became properties. */
+  /** State that interactive notes and blocks saved before it became properties. */
   function moveSyncedStateToProperties() {
+    if (!loaded || syncLock) return;
     const moved = migrateSyncedState(notesNow, definitionsNow);
     if (!moved) return;
     if (moved.definitions.length !== definitionsNow.length)
@@ -2058,6 +2077,8 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     } finally {
       syncLock = false;
       setSyncing(false);
+      // Notes pulled while locked may still keep state the old way.
+      moveSyncedStateToProperties();
     }
   }
 

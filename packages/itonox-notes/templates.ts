@@ -1,5 +1,5 @@
 import { withProperty } from "@itonox/properties/model";
-import { aiPropertyKeys, newNote, untitledTitles, type Note } from "./notes";
+import { aiPropertyKeys, isStatePropertyId, newNote, untitledTitles, type Note } from "./notes";
 
 /**
  * Templates are ordinary notes with the built-in `template` property set.
@@ -25,9 +25,12 @@ export function noteFromTemplate(
   title = untitledTitles[template.kind],
 ): Note {
   const created = newNote(template.kind, title);
-  // The template's property values are the new note's defaults, minus its AI index.
+  // The template's property values are the new note's defaults, minus its AI
+  // index and its widgets' synced state.
   const properties = structuredClone(template.properties);
   for (const key of [...aiPropertyKeys, templateProperty]) delete properties?.[key];
+  for (const key of Object.keys(properties ?? {}))
+    if (isStatePropertyId(key)) delete properties![key];
   const note: Note = {
     ...created,
     ...(properties && { properties }),

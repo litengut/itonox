@@ -40,6 +40,7 @@ export function ConflictBanner(props: { note: Note }) {
   function keep(winner: "copy" | "original") {
     const v = view();
     if (!v) return;
+    app.flushCanvasChanges();
     const { copy, original } = v;
     const title = copy.title.replace(copySuffix, "");
     app.commit(
@@ -52,6 +53,7 @@ export function ConflictBanner(props: { note: Note }) {
           return {
             ...n,
             title,
+            properties: copy.properties,
             markdown: copy.markdown,
             elements: copy.elements,
             files: copy.files,
@@ -64,7 +66,11 @@ export function ConflictBanner(props: { note: Note }) {
         // Without the original, the copy itself becomes the note.
         .concat(original ? [] : [{ ...copy, title, conflict: undefined }]),
     );
-    if (original) app.open(original.id, undefined, true);
+    if (original) {
+      app.open(original.id, undefined, true);
+      // Opening an already-active canvas keeps its scene; show the kept version.
+      if (winner === "copy") app.reloadCanvas(original.id);
+    }
     app.setMessage(`Resolved conflict: kept ${winner === "copy" ? "the other" : "this"} version of "${title}".`);
   }
 

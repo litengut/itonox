@@ -89,7 +89,7 @@ export type InteractiveNote = {
   assets?: string[];
   /**
    * Legacy `state.json` values, read once so they can move into properties
-   * (see `migrateSyncedState`); never written back.
+   * (see `migrateSyncedState`); only values that could not move stay.
    */
   state?: Record<string, unknown>;
 };
@@ -123,7 +123,7 @@ export type Note = {
   interactive?: InteractiveNote;
   /**
    * Legacy synced state of the note's `solid` blocks, by block id. Read once
-   * so it can move into properties; never written back.
+   * so it can move into properties; only values that could not move stay.
    */
   blocks?: Record<string, Record<string, unknown>>;
 };
@@ -294,6 +294,14 @@ export const aiPropertyKeys = [
   aiFingerprintKey,
   aiSuggestedKey,
 ];
+
+/**
+ * Properties holding `useSyncedState` values have IDs starting with this
+ * prefix (see `@itonox/interactive/syncedState`). They are widget state, not
+ * note content: templates don't copy them.
+ */
+export const statePropertyPrefix = "state/";
+export const isStatePropertyId = (id: string) => id.startsWith(statePropertyPrefix);
 
 function textProperty(note: Note, key: string) {
   const value = note.properties?.[key];

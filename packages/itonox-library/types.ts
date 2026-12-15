@@ -10,4 +10,6 @@ export type PropertyConfig = {
   version: 2;
   definitions: import("@itonox/properties/types").PropertyDefinition[];
   hiddenOverviewTags: string[];
+  /** One-time library migrations already applied (so they never run again). */
+  migrated?: string[];
 };

@@ -59,8 +59,35 @@ export async function indexNotes(
       entries = (JSON.parse(json) as { entries?: unknown }).entries;
     } catch {}
     if (!Array.isArray(entries)) throw new Error("The model returned no index entries.");
-    results.push(...(entries as IndexEntry[]));
-    console.log(`[index] ${indexer} indexed ${entries.length}/${batch.length} notes`);
+    const requested = new Set(batch.map((note) => note.id));
+    const valid = entries.flatMap((entry) => {
+      const parsed = indexEntry(entry);
+      if (!parsed || !requested.has(parsed.id)) return [];
+      requested.delete(parsed.id);
+      return [parsed];
+    });
+    if (!valid.length) throw new Error("The model returned no usable index entries.");
+    results.push(...valid);
+    console.log(`[index] ${indexer} indexed ${valid.length}/${batch.length} notes`);
   }
   return results;
+}
+
+const text = (value: unknown) => (typeof value === "string" ? value : "");
+
+/** A well-formed index entry from the model's reply, or null. */
+function indexEntry(value: unknown): IndexEntry | null {
+  if (!value || typeof value !== "object") return null;
+  const entry = value as Record<string, unknown>;
+  if (typeof entry.id !== "string" || !entry.id) return null;
+  return {
+    id: entry.id,
+    ...(typeof entry.title === "string" && { title: entry.title }),
+    terms: text(entry.terms),
+    summary: text(entry.summary),
+    description: text(entry.description),
+    tags: Array.isArray(entry.tags)
+      ? entry.tags.filter((tag): tag is string => typeof tag === "string")
+      : [],
+  };
 }

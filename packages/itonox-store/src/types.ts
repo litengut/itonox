@@ -260,6 +260,8 @@ export type AppStore = {
     name: string,
     type: PropertyType,
     itemType?: ScalarType,
+    /** The whole definition to add, with its own ID (synced state's fixed one). */
+    preset?: PropertyDefinition,
   ) => PropertyDefinition | null;
   saveProperty: (def: PropertyDefinition) => boolean;
   deleteProperty: (id: string) => void;

@@ -8,7 +8,6 @@ import {
 import {
   propertyDefinitions,
   readTags,
-  resolveProperty,
   validValue,
   withProperty,
   withTags,
@@ -296,7 +295,7 @@ export function createNodeSdk(host: SandboxSdkHost, noteId: string) {
           typeof next === "function"
             ? (next as (previous: T) => T)(untrack(value))
             : next;
-        setStored(encodeState(resolved, resolveProperty(name)) ?? null);
+        setStored(encodeState(resolved) ?? null);
         return resolved;
       };
       return [value, set];

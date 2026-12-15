@@ -1,4 +1,4 @@
-import { isDerivedProperty, isReadOnlyProperty } from "./model";
+import { isReadOnlyProperty } from "./model";
 import type {
   PropertyDefinition,
   PropertyOption,
@@ -149,10 +149,9 @@ export function cardBadges(
 ): PropertyBadge[] {
   const badges: PropertyBadge[] = [];
   for (const def of defs) {
-    // Tags and the automatic dates have their own place on cards; derived
-    // properties show here like custom ones.
-    if (!def.showOnCard || def.type === "automatic") continue;
-    if (def.builtIn && !isDerivedProperty(def)) continue;
+    // Tags and the automatic dates have their own place on cards; other
+    // built-ins and derived properties show here like custom ones.
+    if (!def.showOnCard || def.type === "automatic" || isTagsDefinition(def)) continue;
     const items = asList(read(def)).filter((item) => !isEmptyValue(item));
     if (!items.length) {
       if (def.hideWhenEmpty === false)

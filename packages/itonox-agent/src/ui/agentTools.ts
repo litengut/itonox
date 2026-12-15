@@ -525,20 +525,24 @@ export function createAgentTools(deps: ToolDeps) {
             parsed.match(new Set(readTags(note).map(normalizeTag)), note)),
       );
       const text = query?.trim();
-      const matches = text
-        ? searchNotes(candidates, text).map(({ note }) => ({
-            ...brief(note),
-            preview: preview(note).slice(0, 320),
-            isOpenNote: note.id === deps.activeId() || undefined,
-          }))
-        : candidates
-            .sort((a, b) => b.updated - a.updated)
-            .map((note) => brief(note));
+      const found = text
+        ? searchNotes(candidates, text).map(({ note }) => note)
+        : candidates.sort((a, b) => b.updated - a.updated);
       const size = limit ?? (text ? 20 : 50);
+      // Format only the requested page: summaries read every property.
+      const page = found.slice(offset, offset + size).map((note) =>
+        text
+          ? {
+              ...brief(note),
+              preview: preview(note).slice(0, 320),
+              isOpenNote: note.id === deps.activeId() || undefined,
+            }
+          : brief(note),
+      );
       return {
-        total: matches.length,
-        notes: matches.slice(offset, offset + size),
-        nextOffset: matches.length > offset + size ? offset + size : null,
+        total: found.length,
+        notes: page,
+        nextOffset: found.length > offset + size ? offset + size : null,
       };
     },
 

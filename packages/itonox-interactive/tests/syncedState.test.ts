@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { Note } from "@itonox/notes";
 import { builtIns } from "@itonox/properties/model";
+import type { PropertyDefinition } from "@itonox/properties/types";
 import {
   decodeState,
   encodeState,
+  isBlockStateId,
   migrateSyncedState,
+  readSyncedState,
+  stateDefinition,
   stateProperty,
 } from "../src/syncedState";
 
@@ -20,7 +24,7 @@ const note = (extra: Partial<Note>): Note => ({
 });
 
 describe("synced state as properties", () => {
-  it("round-trips any value through a property value", () => {
+  it("round-trips any value through a text property", () => {
     for (const value of [
       3,
       true,
@@ -33,21 +37,48 @@ describe("synced state as properties", () => {
       { a: [{ b: 1 }] },
     ])
       expect(decodeState(encodeState(value))).toEqual(value);
-    expect(encodeState(3)).toBe(3);
     expect(encodeState("plain")).toBe("plain");
-    expect(typeof encodeState({ a: 1 })).toBe("string");
-    // A date-looking string stays text-typed rather than pinning a date type.
-    expect(encodeState("2026-12-31")).toBe('json:"2026-12-31"');
+    expect(encodeState(3)).toBe("json:3");
+    // Null stays storable once a key held a number.
+    expect(encodeState(null)).toBe("json:null");
   });
 
-  it("names properties after the key, per block inside blocks", () => {
-    expect(stateProperty("columns")).toBe("columns");
-    expect(stateProperty("title")).toBe("title-state");
-    expect(stateProperty("a:b")).toBe("a-b");
-    expect(stateProperty("count", "meter@1")).toBe("meter_1-count");
+  it("names properties so distinct keys and blocks never collide", () => {
+    expect(stateProperty("columns")).toBe("state/columns");
+    expect(stateProperty("title")).toBe("state/title");
+    expect(stateProperty("count", "meter@1")).toBe("state/meter%401/count");
+    const names = [
+      stateProperty("a:b"),
+      stateProperty("a-b"),
+      stateProperty("Count"),
+      stateProperty("count"),
+      stateProperty("monthly-count", "budget"),
+      stateProperty("count", "budget-monthly"),
+      stateProperty("budget/count"),
+      stateProperty("count", "budget"),
+    ];
+    expect(new Set(names).size).toBe(names.length);
   });
 
-  it("moves state.json and block state into properties once", () => {
+  it("finds a block's state by exact ownership", () => {
+    expect(isBlockStateId(stateProperty("count", "budget"), "budget")).toBe(true);
+    expect(isBlockStateId(stateProperty("count", "budget-monthly"), "budget")).toBe(false);
+    expect(isBlockStateId("budget-limit", "budget")).toBe(false);
+  });
+
+  it("reads state back by key", () => {
+    const n = note({
+      properties: {
+        [stateProperty("selectedProject")]: "x",
+        [stateProperty("n", "b")]: "json:2",
+        other: 1,
+      },
+    });
+    expect(readSyncedState(n)).toEqual({ selectedProject: "x" });
+    expect(readSyncedState(n, "b")).toEqual({ n: 2 });
+  });
+
+  it("moves state.json and block state into properties with fixed IDs", () => {
     const interactive = note({
       id: "i",
       kind: "interactive",
@@ -63,20 +94,37 @@ describe("synced state as properties", () => {
       properties: { tags: ["x"] },
     });
     const moved = migrateSyncedState([interactive, markdown], builtIns)!;
-    const names = new Map(moved.definitions.map((def) => [def.key, def.id]));
-    expect(names.has("columns")).toBe(true);
+    expect(moved.definitions).toContainEqual(stateDefinition("state/columns"));
     const [i, m] = moved.notes;
     expect(i.interactive).toEqual({ source: "", meta: {} });
     expect(i.properties).toEqual({
-      [names.get("columns")!]: 'json:["a","b"]',
-      [names.get("filter")!]: "open",
+      "state/columns": 'json:["a","b"]',
+      "state/filter": "open",
     });
     expect(m).not.toHaveProperty("blocks");
-    expect(m.properties).toEqual({
-      tags: ["x"],
-      [names.get("meter-count")!]: 4,
-    });
+    expect(m.properties).toEqual({ tags: ["x"], "state/meter/count": "json:4" });
     // Nothing left to move.
+    expect(migrateSyncedState(moved.notes, moved.definitions)).toBeNull();
+  });
+
+  it("keeps newer property values and state it cannot move", () => {
+    const taken: PropertyDefinition = {
+      id: "u1",
+      key: "state/busy",
+      name: "state/busy",
+      type: "number",
+    };
+    const n = note({
+      id: "i",
+      kind: "interactive",
+      properties: { "state/count": "json:9" },
+      interactive: { source: "", meta: {}, state: { count: 1, busy: 2 } },
+    });
+    const moved = migrateSyncedState([n], [...builtIns, taken])!;
+    const [i] = moved.notes;
+    expect(i.properties).toEqual({ "state/count": "json:9" });
+    expect(i.interactive?.state).toEqual({ busy: 2 });
+    // Only unmovable state is left: nothing more to do.
     expect(migrateSyncedState(moved.notes, moved.definitions)).toBeNull();
   });
 });

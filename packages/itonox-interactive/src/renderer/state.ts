@@ -1,6 +1,5 @@
 import type { AppStore } from "@itonox/core/register";
-import { propertyDefinitions } from "@itonox/properties/model";
-import { isBlockStateKey } from "../syncedState";
+import { isBlockStateId } from "../syncedState";
 
 function localStatePrefix(id: string) {
   return `itonox-interactive:${id}:`;
@@ -37,20 +36,14 @@ export function resetBlockState(
   noteId: string,
   blockId: string,
 ) {
-  const ids = new Set(
-    propertyDefinitions()
-      .filter((def) => isBlockStateKey(def.key, blockId))
-      .map((def) => def.id),
-  );
   app.update(noteId, (note) => {
-    if (!note.properties || !Object.keys(note.properties).some((id) => ids.has(id)))
-      return note;
-    return {
-      ...note,
-      properties: Object.fromEntries(
-        Object.entries(note.properties).filter(([id]) => !ids.has(id)),
-      ),
-    };
+    const ids = Object.keys(note.properties ?? {}).filter((id) =>
+      isBlockStateId(id, blockId),
+    );
+    if (!ids.length) return note;
+    const properties = { ...note.properties };
+    for (const id of ids) delete properties[id];
+    return { ...note, properties };
   });
   const prefix = localStatePrefix(`${noteId}#${blockId}`);
   try {

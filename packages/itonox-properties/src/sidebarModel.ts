@@ -151,11 +151,15 @@ export function tagLook(tag: string, options: readonly PropertyOption[]): Sideba
 /** Every tag of the library: the tags property's options plus the tags notes use. */
 export function sidebarTags(notes: Note[], options: readonly PropertyOption[]): SidebarTag[] {
   const tags = new Map<string, SidebarTag>();
-  for (const option of options) tags.set(normalizeTag(option.name), tagLook(option.name, options));
+  for (const option of options) {
+    const key = normalizeTag(option.name);
+    // The first option with a name wins, as in `tagLook`.
+    if (!tags.has(key)) tags.set(key, tagLook(option.name, [option]));
+  }
   for (const note of notes) {
     for (const tag of readTags(note)) {
       const key = normalizeTag(tag);
-      if (!tags.has(key)) tags.set(key, tagLook(tag, options));
+      if (!tags.has(key)) tags.set(key, tagLook(tag, []));
     }
   }
   return [...tags.values()].sort((a, b) => a.name.localeCompare(b.name));

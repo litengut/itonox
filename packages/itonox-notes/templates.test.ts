@@ -9,7 +9,7 @@ const template: Note = withTags(
     markdown:
       '# {{title}}\n\nCreated {{created}}\n\n```solid id="agenda"\n<Agenda items={3} />\n```\n',
     blocks: { agenda: { done: [1, 2] } },
-    properties: { template: true, "p-rating": 3, summary: "Weekly sync", "ai-fingerprint": "x" },
+    properties: { template: true, "p-rating": 3, summary: "Weekly sync", "ai-fingerprint": "x", "state/count": "json:3" },
   },
   ["work"],
 );

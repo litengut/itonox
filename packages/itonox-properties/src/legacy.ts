@@ -6,7 +6,7 @@ import {
   type TagColor,
   type TagIcon,
 } from "@itonox/properties/sidebarModel";
-import { readTags, withProperty, withTags } from "./model";
+import { builtIns, propertyKey, readTags, withProperty, withTags } from "./model";
 import type { PropertyDefinition } from "./types";
 
 /** The sidebar's saved tag looks, before they moved onto the tags property's options. */
@@ -84,12 +84,62 @@ export function aiToProperties(note: LegacyNote): LegacyNote {
  * The one-time move of the magic tags `template` and `view-mode` onto the
  * built-in `template` and `read-only` properties.
  */
-const tagProperties: Record<string, string> = { template: "template", "view-mode": "read-only" };
+const tagProperties = new Map([
+  ["template", "template"],
+  ["view-mode", "read-only"],
+]);
 export function tagsToProperties<T extends Note>(note: T): T {
   const tags = readTags(note);
-  const moved = tags.filter((tag) => tagProperties[tag.toLowerCase()]);
+  const moved = tags.filter((tag) => tagProperties.has(tag.toLowerCase()));
   if (!moved.length) return note;
   let next: Note = note;
-  for (const tag of moved) next = withProperty(next, tagProperties[tag.toLowerCase()]!, true);
+  for (const tag of moved) next = withProperty(next, tagProperties.get(tag.toLowerCase())!, true);
   return withTags(next, tags.filter((tag) => !moved.includes(tag))) as T;
+}
+
+/**
+ * Custom properties saved before a built-in with the same key existed (a
+ * user's own "Path" or "Summary"). One of the same type merges into the
+ * built-in: `moves` maps its ID to the built-in's, for moving note values.
+ * Any other is renamed so its values stay reachable under a key of its own.
+ */
+export function adoptShadowedBuiltIns(definitions: PropertyDefinition[]): {
+  definitions: PropertyDefinition[];
+  moves: Map<string, string>;
+  changed: boolean;
+} {
+  let changed = false;
+  const moves = new Map<string, string>();
+  const builtInIds = new Set(builtIns.map((def) => def.id));
+  const taken = new Set(definitions.flatMap((def) => [def.key, propertyKey(def.name)]));
+  const next = definitions.flatMap((def) => {
+    if (builtInIds.has(def.id)) return [def];
+    const shadowed = builtIns.find(
+      (item) => item.key === def.key || item.key === propertyKey(def.name),
+    );
+    if (!shadowed) return [def];
+    changed = true;
+    if (shadowed.type === def.type && shadowed.itemType === def.itemType) {
+      moves.set(def.id, shadowed.id);
+      return [];
+    }
+    let name = `${def.name} custom`;
+    for (let n = 2; taken.has(propertyKey(name)); n++) name = `${def.name} custom ${n}`;
+    taken.add(propertyKey(name));
+    return [{ ...def, name, key: propertyKey(name) }];
+  });
+  return { definitions: changed ? next : definitions, moves, changed };
+}
+
+/** A note with the values of merged custom properties moved to their built-ins. */
+export function moveShadowedValues<T extends Note>(note: T, moves: Map<string, string>): T {
+  const properties = note.properties;
+  if (!properties || !Object.keys(properties).some((id) => moves.has(id))) return note;
+  const next = { ...properties };
+  for (const [from, to] of moves) {
+    if (!(from in next)) continue;
+    if (next[to] === undefined) next[to] = next[from]!;
+    delete next[from];
+  }
+  return { ...note, properties: next };
 }
