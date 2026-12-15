@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Json } from "@itonox/core/properties/types";
-import { noteTab, pageTab, parseTabKey } from "../itonox-core/src/spaces/tabs";
-import type { Space, SpaceLook, SpacesState, TabKey } from "../itonox-core/src/spaces/types";
+import { noteTab, pageTab, parseTabKey } from "@itonox/core/spaces/tabs";
+import type { Space, SpaceLook, SpacesState, TabKey } from "@itonox/core/spaces/types";
 
 /**
  * The format of spaces.json (CONCEPT §5.1 and §8): `SpacesState` version 2.

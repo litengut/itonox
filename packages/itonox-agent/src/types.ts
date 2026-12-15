@@ -1,6 +1,6 @@
 import type { PromptEffort, PromptModel } from "./models";
 
-import type { AgentStep } from "@itonox/notes";
+import type { AgentStep } from "./chat";
 export type { AgentStep };
 
 /** A tool as the main process receives it: texts plus the schema as JSON Schema. */
@@ -50,7 +50,7 @@ export type IndexEntry = {
 };
 /** A note as sent to the indexer (see `indexInput` in the app). */
 export type IndexInput = {
-  kind: import("@itonox/notes").Note["kind"];
+  kind: string;
   id: string;
   fingerprint: string;
   title: string;

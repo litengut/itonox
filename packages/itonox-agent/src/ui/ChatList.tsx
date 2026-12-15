@@ -10,11 +10,12 @@ import {
   Trash2,
 } from "lucide";
 import { useApp } from "@itonox/core/context";
-import type { Conversation, Note, NoteKind } from "@itonox/notes";
+import type { Conversation } from "@itonox/agent/chat";
+import { noteTitle, type Note } from "@itonox/core/notes";
 import { Icon, type IconNode } from "@itonox/ui/Icon";
 import { fullTime, relativeTime } from "@itonox/ui/time";
 
-const kindIcons: Record<NoteKind, IconNode> = {
+const kindIcons: Record<string, IconNode> = {
   markdown: FileText,
   canvas: Shapes,
   interactive: Blocks,
@@ -155,11 +156,14 @@ export function ChatList(props: {
                     type="button"
                     class="chat-list-note"
                     data-open={note.id === openNote()?.id}
-                    title={`Open “${note.title}”`}
+                    title={`Open “${noteTitle(note)}”`}
                     onClick={() => app.open(note.id)}
                   >
-                    <Icon icon={kindIcons[note.kind] ?? PenLine} size={11} />
-                    <span>{note.title || "Untitled"}</span>
+                    <Icon
+                      icon={kindIcons[String(note.properties.kind)] ?? PenLine}
+                      size={11}
+                    />
+                    <span>{noteTitle(note) || "Untitled"}</span>
                   </button>
                 </li>
               )}
@@ -198,8 +202,8 @@ export function ChatList(props: {
 
       <Show when={onThisNote().length}>
         <section class="chat-list-section">
-          <h3 title={openNote()?.title}>
-            On “{openNote()?.title || "Untitled"}”
+          <h3 title={openNote() ? noteTitle(openNote()!) : undefined}>
+            On “{(openNote() && noteTitle(openNote()!)) || "Untitled"}”
           </h3>
           <ul>
             <For each={onThisNote()}>{(entry) => <Row entry={entry} />}</For>

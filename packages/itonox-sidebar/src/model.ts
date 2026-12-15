@@ -18,7 +18,7 @@ import {
   Sparkles,
 } from "lucide";
 import type { IconNode } from "@itonox/ui/Icon";
-import type { Note } from "@itonox/notes";
+import type { Note } from "@itonox/core/notes";
 import { queryPoints } from "@itonox/query/points";
 import type { BranchLook, TreeDecorator } from "@itonox/query/treeDecorators";
 export type { BranchLook } from "@itonox/query/treeDecorators";

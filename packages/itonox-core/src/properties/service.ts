@@ -43,6 +43,8 @@ export type PropertyCatalogHost = {
   noteLabel: (note: AppNote) => string;
   /** The id of a new option; defaults to a random id. */
   optionId?: (property: Property, label: string) => string;
+  /** Snapshot mode (sandbox): include every saved property regardless of owner, without live contributions. */
+  snapshot?: boolean;
 };
 
 const slug = (text: string) => text.trim().toLowerCase().replace(/\s+/g, "-");
@@ -76,9 +78,18 @@ export function createPropertyCatalog(host: PropertyCatalogHost): PropertyCatalo
   const specs = createMemo(() => {
     const map = new Map<string, Spec>();
     for (const spec of points.propertyTypes.items()) map.set(spec.id, spec);
-    for (const custom of host.customTypes()) {
-      const spec = customTypeToSpec(custom, (id) => map.get(id));
-      if (spec) map.set(custom.id, spec);
+    // Resolve custom types in multiple passes so a custom type based on another
+    // custom type works regardless of order in properties.json.
+    let pending = [...host.customTypes()];
+    while (pending.length) {
+      const nextPending: CustomPropertyType[] = [];
+      for (const custom of pending) {
+        const spec = customTypeToSpec(custom, (id) => map.get(id));
+        if (spec) map.set(custom.id, spec);
+        else nextPending.push(custom);
+      }
+      if (nextPending.length === pending.length) break;
+      pending = nextPending;
     }
     return map;
   });
@@ -101,7 +112,12 @@ export function createPropertyCatalog(host: PropertyCatalogHost): PropertyCatalo
       JSON.stringify({ ...b.property, render: 0 });
 
   const entries = createMemo<readonly PropertyEntry[]>((previous) => {
-    const next = buildCatalogEntries(host.saved(), contributions(), defaultRender);
+    const next = buildCatalogEntries(
+      host.saved(),
+      host.snapshot ? [] : contributions(),
+      defaultRender,
+      { includeAllSaved: host.snapshot },
+    );
     if (!previous) return next;
     const before = new Map(previous.map((entry) => [entry.property.id, entry]));
     // Keep the previous object for unchanged entries, so only real changes notify.
@@ -224,14 +240,19 @@ export function createPropertyCatalog(host: PropertyCatalogHost): PropertyCatalo
 
   function redefine(next: Property) {
     assertEditable();
-    const before = get(next.id)?.property;
     const entry = get(next.id);
-    if (!before || entry?.read) throw new Error("This property cannot be changed.");
+    const before = entry?.property;
+    if (!before || entry?.read || before.access === "hidden")
+      throw new Error("This property cannot be changed.");
     if (before.owner !== "user") {
-      // A stored property of code: only its options and card settings change.
+      // A stored property of code: only its options (when editable), icon and card settings change.
       const property: Property = {
         ...before,
-        type: next.type.id === before.type.id ? next.type : before.type,
+        type:
+          before.access === "editable" && next.type.id === before.type.id
+            ? next.type
+            : before.type,
+        icon: next.icon,
         showOnCard: next.showOnCard,
         hideWhenEmpty: next.hideWhenEmpty,
       };
@@ -249,15 +270,18 @@ export function createPropertyCatalog(host: PropertyCatalogHost): PropertyCatalo
     };
     const error = problem(property);
     if (error) throw new Error(error);
+    const sameTypeConfig =
+      before.type.id === property.type.id &&
+      JSON.stringify({ ...before.type, options: undefined }) ===
+        JSON.stringify({ ...property.type, options: undefined });
     const notes = host.notes();
     const changed = new Map<string, AppNote>();
     for (const note of notes) {
       const value = prop(note, property.id);
       if (value === undefined) continue;
-      const converted =
-        before.type.id === property.type.id
-          ? parseValue(lookup, property.type, value)
-          : convertValue(lookup, value, before.type, property.type);
+      const converted = sameTypeConfig
+        ? parseValue(lookup, property.type, value)
+        : convertValue(lookup, value, before.type, property.type);
       if (converted === undefined)
         throw new Error(
           `“${host.noteLabel(note)}” has a value that would be lost. Edit that value first.`,
@@ -265,11 +289,12 @@ export function createPropertyCatalog(host: PropertyCatalogHost): PropertyCatalo
       if (JSON.stringify(converted) !== JSON.stringify(value))
         changed.set(note.id, withProp(note, property.id, converted));
     }
-    persist(
+    host.save(
       host.saved().map((item) => (item.id === before.id ? savedOf(property) : item)),
     );
     if (changed.size)
       host.commit(notes.map((note) => changed.get(note.id) ?? note));
+    flush();
   }
 
   function remove(id: string) {
@@ -281,8 +306,9 @@ export function createPropertyCatalog(host: PropertyCatalogHost): PropertyCatalo
     const items = notes.map((note) =>
       prop(note, id) === undefined ? note : withProp(note, id, undefined),
     );
-    persist(savedWithout(id));
+    host.save(savedWithout(id));
     if (items.some((item, i) => item !== notes[i])) host.commit(items);
+    flush();
   }
 
   function addOption(id: string, name: string): PropertyOption {
@@ -316,7 +342,7 @@ export function createPropertyCatalog(host: PropertyCatalogHost): PropertyCatalo
     }
     const config = spec.config.safeParse(raw);
     if (!config.success) return undefined;
-    const type = { ...raw, ...config.data, id };
+    const type = { ...config.data, id };
     return isPropertyType(type) ? type : undefined;
   }
 

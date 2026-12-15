@@ -1,5 +1,6 @@
 /** @jsxImportSource @solidjs/web */
 import { defineExtension, points } from "@itonox/core/extensions";
+import { isKind } from "@itonox/core/notes";
 import { ArrowDownToLine } from "lucide";
 import { createPdfState } from "./state";
 import { PdfExportDialog } from "./ui/PdfExportDialog";
@@ -14,7 +15,8 @@ export const pdfExtension = defineExtension({
     const { app } = ext;
     const pdf = createPdfState(app);
     const openExport = () => {
-      if (app.activeNote()?.kind !== "canvas") {
+      const note = app.activeNote();
+      if (!note || !isKind(note, "canvas")) {
         app.showMessage("Open a canvas to export.");
         return;
       }

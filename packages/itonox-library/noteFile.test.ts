@@ -40,13 +40,20 @@ describe("migrateNoteFile: legacy", () => {
     });
   });
 
-  it("maps a markdown note and falls back to now for a missing day", () => {
+  it("maps a markdown note and falls back to the day of `updated` for a missing day", () => {
     const { note } = migrateNoteFile(
       { id: "m1", title: "Hi", kind: "markdown", updated: 5, markdown: "# Hi", elements: [], files: {} },
       ctx("m1"),
     );
-    expect(note.properties).toEqual({ title: "Hi", kind: "markdown", created: now, modified: 5 });
+    const day = new Date(5);
+    const created = new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime();
+    expect(note.properties).toEqual({ title: "Hi", kind: "markdown", created, modified: 5 });
     expect(note.data).toEqual({ text: "# Hi", elements: [], files: {} });
+  });
+
+  it("falls back to now when neither the day nor `updated` is known", () => {
+    const { note } = migrateNoteFile({ id: "m2", kind: "markdown", markdown: "" }, ctx("m2"));
+    expect(note.properties).toMatchObject({ created: now, modified: now });
   });
 
   it("maps an interactive folder note", () => {
@@ -197,6 +204,6 @@ describe("version 2", () => {
     expect(() => migrateNoteFile({ ...file, properties: "x" }, ctx("n1"))).toThrow(/invalid/);
     expect(() => migrateNoteFile({ ...file, id: "zzz" }, ctx("n1"))).toThrow(/holds note zzz/);
     expect(() => migrateNoteFile({ ...file, id: "" }, ctx("n1"))).toThrow(/invalid/);
-    expect(() => noteToFile({ id: "n", properties: {}, fn: () => 1 })).toThrow(/cannot be written/);
+    expect(() => noteToFile({ id: "n", properties: {}, big: 10n })).toThrow(/cannot be written/);
   });
 });

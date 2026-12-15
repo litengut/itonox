@@ -19,6 +19,7 @@ import {
   savedPdfSettingsSchema,
 } from "../export";
 import type { ExtensionApp } from "@itonox/core/extensions";
+import { isKind } from "@itonox/core/notes";
 import type { PdfState } from "../state";
 import { Checkbox, CheckboxIndicator } from "@ui-sdk/solid/checkbox";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
@@ -163,7 +164,8 @@ export function PdfExportDialog(props: { app: ExtensionApp; state: PdfState }) {
   /** Live bounding box of elements to export (for size & page-count preview). */
   const contentBounds = createMemo(() => {
     if (!state.exportOpen()) return { width: 0, height: 0 };
-    if (app.activeNote()?.kind !== "canvas") return { width: 0, height: 0 };
+    const note = app.activeNote();
+    if (!note || !isKind(note, "canvas")) return { width: 0, height: 0 };
     const selectedIds = app.canvasView().selectedIds;
     const elements =
       hasSelection() && selectedOnly()

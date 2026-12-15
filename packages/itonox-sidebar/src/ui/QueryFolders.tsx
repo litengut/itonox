@@ -1,17 +1,15 @@
 /** @jsxImportSource @solidjs/web */
 import type { JSX } from "@solidjs/web";
 import {
-  Blocks,
   Bookmark,
   ChevronRight,
   FileText,
-  PenLine,
   Plus,
   Search,
 } from "lucide";
 import { For, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
-import type { Note } from "@itonox/notes";
+import { noteTitle, specOf, type Note } from "@itonox/core/notes";
 import { Icon, type IconNode } from "@itonox/ui/Icon";
 import { emptyTree, queryOpenKey, type BranchLook, type QueryTree, type QueryTreeNode } from "../model";
 import { useSidebar } from "../state";
@@ -96,7 +94,7 @@ export function QueryResult(props: { item: Note; selected: boolean }) {
       data-sidebar-note={props.item.id}
       data-active={props.selected ? "" : undefined}
       aria-current={props.selected ? "page" : undefined}
-      title={props.item.title}
+      title={noteTitle(props.item)}
       draggable={props.item.id ? "true" : "false"}
       onDragStart={(event) => {
         if (!event.dataTransfer) return;
@@ -107,17 +105,11 @@ export function QueryResult(props: { item: Note; selected: boolean }) {
       onDblClick={() => app.open(props.item.id, undefined, true)}
     >
       <Icon
-        icon={
-          props.item.kind === "canvas"
-            ? PenLine
-            : props.item.kind === "interactive"
-              ? Blocks
-              : FileText
-        }
+        icon={specOf(props.item)?.icon ?? FileText}
         size={13}
         class="row-icon"
       />
-      <span class="row-label">{props.item.title}</span>
+      <span class="row-label">{noteTitle(props.item)}</span>
     </button>
   );
 }

@@ -19,8 +19,6 @@
       "@itonox/agent": ["./packages/itonox-agent/src/index.ts"],
       "@itonox/agent/*": ["./packages/itonox-agent/src/*"],
       "@itonox/interactive/*": ["./packages/itonox-interactive/src/*"],
-      "@itonox/notes": ["./packages/itonox-notes/index.ts"],
-      "@itonox/notes/*": ["./packages/itonox-notes/*"],
       "@itonox/library": ["./packages/itonox-library/index.ts"],
       "@itonox/library/*": ["./packages/itonox-library/*"],
       "@itonox/canvas": ["./packages/itonox-canvas/index.ts"],

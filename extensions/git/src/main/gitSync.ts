@@ -21,13 +21,16 @@ import {
   propertiesFileName,
   syncedFilePattern,
   tmpExclude,
-  validateNote,
+  noteFileModified,
+  noteFileTitle,
+  readNoteFile,
   writeAtomic,
   writeJson,
   type createLibrary,
 } from "@itonox/library";
 import { mergePropertyConfigs, migratePropertiesFile } from "@itonox/library/propertiesFile";
-import type { Note } from "@itonox/notes";
+import { noteToFile } from "@itonox/library/noteFile";
+import type { Note } from "@itonox/core/notes/types";
 import type {
   GitLogEntry,
   GitRemote,
@@ -438,7 +441,7 @@ export function createGitSync(userData: string, library: Library) {
       ? await git("show", `${revision}:${file}`).catch(() => null)
       : await readOptional(path.join(repository, file));
     const note = text === null ? null : parseJson(text);
-    return typeof note?.title === "string" ? note.title : "";
+    return noteFileTitle(note);
   }
 
   /**
@@ -490,8 +493,7 @@ export function createGitSync(userData: string, library: Library) {
           const text = await git("show", `${revision}:${metaFile}`).catch(
             () => "",
           );
-          const value = parseJson(text)?.updated;
-          return Number.isFinite(value) ? (value as number) : 0;
+          return noteFileModified(parseJson(text));
         };
         const [local, remote] = await Promise.all([
           updated("HEAD"),
@@ -525,30 +527,38 @@ export function createGitSync(userData: string, library: Library) {
         await keep(ours);
         continue;
       }
-      const local = validateNote(parseJson(ours), name);
-      const remote = validateNote(parseJson(theirs), name);
+      const local = readNoteFile(parseJson(ours), name)?.note;
+      const remote = readNoteFile(parseJson(theirs), name)?.note;
       if (!local || !remote) {
         throw new Error(
           `Git sync stopped because ${file} changed in both copies and could not be read.`,
         );
       }
-      const remoteWins = remote.updated > local.updated;
+      const modified = (note: Note) =>
+        typeof note.properties.modified === "number" ? note.properties.modified : 0;
+      const remoteWins = modified(remote) > modified(local);
       const loser = remoteWins ? local : remote;
       await keep(remoteWins ? theirs : ours);
-      const { oneNote: _link, ...rest } = loser;
+      // The copy keeps the loser's content but none of its sync link.
+      const { "onenote:link": _link, ...properties } = loser.properties;
+      const title = `${typeof properties.title === "string" && properties.title ? properties.title : "Untitled"} (conflict copy)`;
+      const { id: _id, properties: _properties, ...content } = loser;
       const copy: Note = {
-        ...rest,
+        ...content,
         id: randomUUID(),
-        title: `${loser.title || "Untitled"} (conflict copy)`,
-        conflict: { of: loser.id, source: "git", at: Date.now() },
+        properties: {
+          ...properties,
+          title,
+          conflict: { of: loser.id, source: "git", at: Date.now() },
+        },
       };
       const copyFile = `notes/${filename(copy.id)}`;
       await writeAtomic(
         path.join(repository, copyFile),
-        JSON.stringify(copy, null, 2) + "\n",
+        JSON.stringify(noteToFile(copy), null, 2) + "\n",
       );
       await git("add", "--", copyFile);
-      copies.push(copy.title);
+      copies.push(title);
     }
     return copies;
   }

@@ -1,6 +1,8 @@
-import { readTags } from "@itonox/notes";
+import { readTags } from "@itonox/query/tags";
 import { describe, expect, it, vi } from "vitest";
-import type { Note } from "@itonox/notes";
+import type { Note } from "@itonox/core/notes";
+import { withProp } from "@itonox/core/properties";
+import { testNote } from "@itonox/core/testing";
 import { normalizeTag } from "@itonox/query/tagQuery";
 import { queryTree, queryView, type IndexedNote } from "@itonox/sidebar/model";
 import type { OneNoteActions } from "../src/actions";
@@ -24,27 +26,31 @@ const page = (
   sectionName: string,
   creationDate = "2026-12-09",
   groupPath: string[] = [],
-): Note => ({
-  id,
-  title: id,
-  kind: "canvas",
-  updated: Date.now(),
-  creationDate,
-  markdown: "",
-  elements: [],
-  files: {},
-  oneNote: {
-    siteUrl: "s",
-    notebookId: `/sites/${notebookName}`,
-    notebookName,
-    sectionPath: `/sites/${notebookName}/${sectionName}.one`,
-    sectionName,
-    groupPath,
-    pageId: id,
-    revision: "",
-    baselineText: {},
-  },
-});
+): Note =>
+  withProp(
+    testNote(
+      id,
+      {
+        kind: "canvas",
+        title: id,
+        created: Date.parse(`${creationDate}T12:00:00`),
+        modified: Date.now(),
+      },
+      { elements: [], files: {} },
+    ),
+    "onenote:link",
+    {
+      siteUrl: "s",
+      notebookId: `/sites/${notebookName}`,
+      notebookName,
+      sectionPath: `/sites/${notebookName}/${sectionName}.one`,
+      sectionName,
+      groupPath,
+      pageId: id,
+      revision: "",
+      baselineText: {},
+    },
+  );
 
 describe("OneNote tree decorator", () => {
   it("lists OneNote pages oldest first", () => {

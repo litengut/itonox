@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Note } from "@itonox/notes";
+import type { Note } from "@itonox/core/notes";
+import { testNote } from "@itonox/core/testing";
+import type { InteractiveMeta } from "../src/types";
 import { solidFence } from "../src/blocks/fence";
 import {
   componentFromNote,
@@ -35,22 +37,28 @@ describe("component model", () => {
   });
 
   it("reads a component from a marked interactive note", () => {
-    const note = (title: string, meta: object): Note => ({
-      id: "n",
-      title,
-      kind: "interactive",
-      updated: 42,
-      markdown: "",
-      elements: [],
-      files: {},
-      interactive: { source: "export default () => null;", meta },
-    });
+    const note = (
+      title: string,
+      meta: InteractiveMeta,
+      description?: string,
+    ): Note =>
+      testNote(
+        "n",
+        {
+          kind: "interactive",
+          title,
+          modified: 42,
+          ...(description && { properties: { description } }),
+        },
+        { source: "export default () => null;", meta },
+      );
     expect(
       componentFromNote(
-        note("Meter", {
-          description: "A meter",
-          component: { props: [{ name: "value", type: "number" }] },
-        }),
+        note(
+          "Meter",
+          { component: { props: [{ name: "value", type: "number" }] } },
+          "A meter",
+        ),
       ),
     ).toEqual({
       id: "n",
@@ -111,45 +119,34 @@ describe("component model", () => {
   });
 
   it("finds usages in blocks, interactive notes and other components", () => {
-    const notes: Parameters<typeof findComponentUsages>[1][number][] = [
-      {
-        id: "n1",
-        title: "Budget",
-        kind: "markdown",
-        markdown: `Text <Meter> in prose\n\n${solidFence(
-          "<Meter value={1} />",
-          "m",
-        )}`,
-      },
-      {
-        id: "n2",
-        title: "Dashboard",
-        kind: "interactive",
-        markdown: "",
-        interactive: { source: "export default () => <Meter/>;" },
-      },
-      { id: "n3", title: "Other", kind: "markdown", markdown: "<MeterBig />" },
+    const notes: Note[] = [
+      testNote(
+        "n1",
+        { kind: "markdown", title: "Budget" },
+        {
+          text: `Text <Meter> in prose\n\n${solidFence(
+            "<Meter value={1} />",
+            "m",
+          )}`,
+        },
+      ),
+      testNote(
+        "n2",
+        { kind: "interactive", title: "Dashboard" },
+        { source: "export default () => <Meter/>;", meta: {} },
+      ),
+      testNote("n3", { kind: "markdown", title: "Other" }, { text: "<MeterBig />" }),
+      testNote(
+        "n4",
+        { kind: "interactive", title: "Gauge" },
+        { source: "export default () => <Meter />;", meta: { component: {} } },
+      ),
+      testNote(
+        "n5",
+        { kind: "interactive", title: "Meter" },
+        { source: "export default () => <Meter />;", meta: { component: {} } },
+      ),
     ];
-    notes.push({
-      id: "n4",
-      title: "Gauge",
-      kind: "interactive",
-      markdown: "",
-      interactive: {
-        source: "export default () => <Meter />;",
-        meta: { component: {} },
-      },
-    });
-    notes.push({
-      id: "n5",
-      title: "Meter",
-      kind: "interactive",
-      markdown: "",
-      interactive: {
-        source: "export default () => <Meter />;",
-        meta: { component: {} },
-      },
-    });
     expect(findComponentUsages("Meter", notes)).toEqual([
       { noteId: "n1", title: "Budget", kind: "block", block: "m" },
       { noteId: "n2", title: "Dashboard", kind: "interactive" },

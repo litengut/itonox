@@ -3,7 +3,16 @@ import { defineCommand, type CommandContext } from "@itonox/core/commands";
 import type { ExtensionApp } from "@itonox/core/extensions";
 import type { AgentTurn } from "@itonox/agent/augment";
 import { itonox } from "@itonox/core/bridge";
-import { cleanTitle, newNote, readTags } from "@itonox/notes";
+import { cleanTitle } from "@itonox/agent/aiIndex";
+import { readTags } from "@itonox/query/tags";
+import {
+  assembleNote,
+  isKind,
+  newNoteId,
+  noteTitle,
+  type NoteOf,
+} from "@itonox/core/notes";
+import { prop, withProp } from "@itonox/core/properties";
 import { insertInteractiveEmbed } from "./renderer/embed";
 import { compileSource, readDiagnostics } from "./renderer/runtime";
 import { trustSource } from "./renderer/trust";
@@ -33,22 +42,18 @@ function agentTurn(ctx: CommandContext): AgentTurn {
   return ctx;
 }
 
-function interactiveNote(note: AppNote) {
-  if (note.kind !== "interactive" || !note.interactive)
+function interactiveNote(note: AppNote): NoteOf<"interactive"> {
+  if (!isKind(note, "interactive"))
     throw new Error(
-      `That note is a ${note.kind} note, not an interactive note.`,
+      `That note is a ${String(note.properties.kind)} note, not an interactive note.`,
     );
   return note;
 }
 
 function setAssets(app: ExtensionApp, id: string, assets: string[]) {
   app.updateNote(id, (item) =>
-    item.interactive
-      ? {
-          ...item,
-          updated: Date.now(),
-          interactive: { ...item.interactive, assets },
-        }
+    isKind(item, "interactive")
+      ? withProp({ ...item, assets }, "modified", Date.now())
       : item,
   );
 }
@@ -100,11 +105,8 @@ export function interactiveCommands(app: ExtensionApp) {
         ctx,
       ) => {
         const { touch, withProperties } = agentTurn(ctx);
-        const created = newNote(
-          "interactive",
-          cleanTitle(title) || "Untitled interactive note",
-        );
-        const compiled = await compileSource(created.id, source);
+        const id = newNoteId();
+        const compiled = await compileSource(id, source);
         if ("error" in compiled) {
           return {
             created: false,
@@ -113,19 +115,26 @@ export function interactiveCommands(app: ExtensionApp) {
             column: compiled.column,
           };
         }
-        created.interactive = {
-          source,
-          meta: {
-            ...(permissions?.length && { permissions }),
+        const now = Date.now();
+        const resolvedTitle = cleanTitle(title) || "Untitled interactive note";
+        const created = assembleNote(
+          id,
+          {
+            title: resolvedTitle,
+            kind: "interactive",
+            created: now,
+            modified: now,
+            ...(permissions?.length && { "interactive:permissions": permissions }),
             ...(description?.trim() && { description: description.trim() }),
           },
-        };
+          { source, meta: {} },
+        );
         const withProps = withProperties(created, properties);
-        trustSource(created.id, source, created.interactive.meta.permissions);
+        trustSource(id, source, permissions?.length ? permissions : undefined);
         app.commitNotes([withProps, ...app.latestNotes()]);
-        touch(created.id);
-        if (open) app.openNote(created.id, undefined, true);
-        return { id: created.id, title: created.title, opened: open };
+        touch(id);
+        if (open) app.openNote(id, undefined, true);
+        return { id, title: noteTitle(created), opened: open };
       },
     }),
     defineCommand({
@@ -155,7 +164,7 @@ export function interactiveCommands(app: ExtensionApp) {
         ctx,
       ) => {
         const note = interactiveNote(agentTurn(ctx).note(noteId));
-        const current = note.interactive!.source;
+        const current = note.source;
         let nextSource = current;
         if (source !== undefined) {
           nextSource = source;
@@ -189,29 +198,27 @@ export function interactiveCommands(app: ExtensionApp) {
             ? permissions.length
               ? permissions
               : undefined
-            : note.interactive!.meta.permissions;
+            : prop(note, "interactive:permissions");
         if (nextSource !== current || permissions !== undefined) {
           trustSource(note.id, nextSource, nextPermissions);
         }
         app.updateNote(note.id, (item) => {
-          const prev = item.interactive!;
-          const meta = { ...prev.meta };
+          if (!isKind(item, "interactive")) return item;
+          let next: NoteOf<"interactive"> = { ...item, source: nextSource };
           if (permissions !== undefined) {
-            if (permissions.length) meta.permissions = permissions;
-            else delete meta.permissions;
+            next = withProp(
+              next,
+              "interactive:permissions",
+              permissions.length ? permissions : undefined,
+            );
           }
           if (description !== undefined) {
             const trimmed = description.trim();
-            if (trimmed) meta.description = trimmed;
-            else delete meta.description;
+            next = withProp(next, "description", trimmed || undefined);
           }
-          return {
-            ...item,
-            updated: Date.now(),
-            interactive: { ...prev, source: nextSource, meta },
-          };
+          return withProp(next, "modified", Date.now());
         });
-        return { updated: true, id: note.id, title: note.title };
+        return { updated: true, id: note.id, title: noteTitle(note) };
       },
     }),
     defineCommand({
@@ -227,14 +234,21 @@ export function interactiveCommands(app: ExtensionApp) {
       args: z.object({ noteId }),
       run: ({ noteId }, ctx) => {
         const note = interactiveNote(agentTurn(ctx).note(noteId));
+        const perms = prop(note, "interactive:permissions");
+        const rawDesc = note.properties.description;
+        const desc = typeof rawDesc === "string" && rawDesc ? rawDesc : undefined;
         return {
           id: note.id,
-          title: note.title,
+          title: noteTitle(note),
           tags: readTags(note),
-          source: note.interactive!.source,
-          meta: note.interactive!.meta,
-          assets: note.interactive!.assets ?? [],
-          state: { ...note.interactive!.state, ...readSyncedState(note) },
+          source: note.source,
+          meta: {
+            ...note.meta,
+            ...(perms?.length && { permissions: perms }),
+            ...(desc && { description: desc }),
+          },
+          assets: note.assets ?? [],
+          state: readSyncedState(note),
           diagnostics: readDiagnostics(note.id),
         };
       },
@@ -325,7 +339,7 @@ export function interactiveCommands(app: ExtensionApp) {
         const { note: noteOf, canvas } = agentTurn(ctx);
         const interactive = interactiveNote(noteOf(interactiveNoteId));
         const target = noteOf(canvasNoteId);
-        if (target.kind !== "canvas")
+        if (!isKind(target, "canvas"))
           throw new Error("The target note is not a canvas.");
         const element = insertInteractiveEmbed(
           await canvas(target.id),
@@ -341,7 +355,7 @@ export function interactiveCommands(app: ExtensionApp) {
           elementId: element.id,
           canvasNoteId: target.id,
           interactiveNoteId: interactive.id,
-          title: interactive.title,
+          title: noteTitle(interactive),
         };
       },
     }),

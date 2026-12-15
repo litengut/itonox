@@ -73,14 +73,6 @@ export default defineConfig({
         replacement: resolve(packages, "itonox-interactive/src") + "/$1",
       },
       {
-        find: /^@itonox\/notes$/,
-        replacement: resolve(packages, "itonox-notes/index.ts"),
-      },
-      {
-        find: /^@itonox\/notes\/(.+)$/,
-        replacement: resolve(packages, "itonox-notes") + "/$1",
-      },
-      {
         find: /^@itonox\/library$/,
         replacement: resolve(packages, "itonox-library/index.ts"),
       },

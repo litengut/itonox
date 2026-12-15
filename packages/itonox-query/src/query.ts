@@ -1,4 +1,4 @@
-import { noteDateKey, type Note } from "@itonox/notes";
+import { noteDateKey, type Note } from "@itonox/core/notes";
 import {
   optionsOf,
   type Property,

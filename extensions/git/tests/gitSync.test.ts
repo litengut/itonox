@@ -5,8 +5,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createLibrary as createBareLibrary } from "@itonox/library";
-import type { Note } from "@itonox/notes";
-import { binaryFile } from "@itonox/notes/testing";
+import { conflictOf, isKind, noteTitle, type Note } from "@itonox/core/notes";
+import { binaryFile, testNote } from "@itonox/core/testing";
 import { commitMessage, createGitSync } from "../src/main/gitSync";
 
 const tempDirs: string[] = [];
@@ -31,17 +31,20 @@ function createLibrary(userData: string) {
   };
 }
 
-function makeNote(id: string): Note {
-  return {
+function makeNote(
+  id: string,
+  overrides?: { text?: string; modified?: number },
+): Note {
+  return testNote(
     id,
-    kind: "markdown",
-    title: `Note ${id}`,
-    markdown: "hello",
-    elements: [],
-    files: {},
-    updated: 1700000000000,
-    creationDate: "2023-11-14",
-  };
+    {
+      kind: "markdown",
+      title: `Note ${id}`,
+      created: 1700000000000,
+      modified: overrides?.modified ?? 1700000000000,
+    },
+    { text: overrides?.text ?? "hello" },
+  );
 }
 
 afterEach(async () => {
@@ -90,28 +93,38 @@ describe("Git sync", () => {
     await b.sync();
 
     await a.save([
-      { ...makeNote("shared"), markdown: "from a", updated: 1700000000100 },
+      makeNote("shared", { text: "from a", modified: 1700000000100 }),
     ]);
     await a.sync();
     await b.save([
-      { ...makeNote("shared"), markdown: "from b", updated: 1700000000200 },
+      makeNote("shared", { text: "from b", modified: 1700000000200 }),
     ]);
 
     const result = await b.sync();
     expect(result.message).toContain("1 conflicting note kept as a copy");
     const shared = result.notes.find((note) => note.id === "shared");
-    expect(shared?.markdown).toBe("from b");
+    expect(shared && isKind(shared, "markdown") ? shared.text : undefined).toBe(
+      "from b",
+    );
     const copy = result.notes.find((note) => note.id !== "shared");
-    expect(copy?.markdown).toBe("from a");
-    expect(copy?.title).toBe("Note shared (conflict copy)");
-    expect(copy?.conflict).toMatchObject({ of: "shared", source: "git" });
+    expect(copy && isKind(copy, "markdown") ? copy.text : undefined).toBe(
+      "from a",
+    );
+    expect(copy ? noteTitle(copy) : undefined).toBe(
+      "Note shared (conflict copy)",
+    );
+    expect(copy ? conflictOf(copy) : undefined).toMatchObject({
+      of: "shared",
+      source: "git",
+    });
 
     // The resolved merge reaches the other copy too.
     const back = await a.sync();
-    expect(back.notes.map((note) => note.markdown).sort()).toEqual([
-      "from a",
-      "from b",
-    ]);
+    expect(
+      back.notes
+        .map((note) => (isKind(note, "markdown") ? note.text : ""))
+        .sort(),
+    ).toEqual(["from a", "from b"]);
   });
 
   it("records the last error and tests remotes", async () => {
@@ -195,11 +208,16 @@ describe("binary assets in Git", () => {
   const asset = `${hash}.png`;
 
   function imageNote(id: string): Note {
-    return {
-      ...makeNote(id),
-      kind: "canvas",
-      files: { img: binaryFile("img", png, "image/png", 1) },
-    };
+    return testNote(
+      id,
+      {
+        kind: "canvas",
+        title: `Note ${id}`,
+        created: 1700000000000,
+        modified: 1700000000000,
+      },
+      { elements: [], files: { img: binaryFile("img", png, "image/png", 1) } },
+    );
   }
 
   it("commits assets with their note and removes unused ones", async () => {
@@ -281,17 +299,26 @@ describe("interactive notes in Git", () => {
     const library = createLibrary(userData);
     const png =
       "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
-    const canvas: Note = {
-      ...makeNote("canvas-1"),
-      kind: "canvas",
-      files: { img: binaryFile("img", png, "image/png", 1) },
-    };
-    const interactive: Note = {
-      ...makeNote("node-1"),
-      kind: "interactive",
-      markdown: "",
-      interactive: { source: "export default () => null;\n", meta: {} },
-    };
+    const canvas = testNote(
+      "canvas-1",
+      {
+        kind: "canvas",
+        title: "Note canvas-1",
+        created: 1700000000000,
+        modified: 1700000000000,
+      },
+      { elements: [], files: { img: binaryFile("img", png, "image/png", 1) } },
+    );
+    const interactive = testNote(
+      "node-1",
+      {
+        kind: "interactive",
+        title: "Note node-1",
+        created: 1700000000000,
+        modified: 1700000000000,
+      },
+      { source: "export default () => null;\n", meta: {} },
+    );
     await library.save([canvas, interactive]);
     expect((await library.syncStatus()).pendingIds.sort()).toEqual([
       "canvas-1",

@@ -1,5 +1,5 @@
-import { defineExtensionPoint } from "@itonox/core/extensions";
-import type { Note } from "@itonox/notes";
+import { defineExtensionPoint, unique } from "@itonox/core/extensions";
+import type { Note } from "@itonox/core/notes";
 import type { PropertyType, PropertyValue } from "@itonox/core/properties";
 import type { SavedQuery } from "./savedQueries";
 import type { TreeDecorator } from "./treeDecorators";
@@ -30,5 +30,7 @@ export const queryPoints = {
   /** Query words for a property type. */
   words: defineExtensionPoint<QueryWord>("query.words"),
   /** Query operators, matched before property terms. */
-  operators: defineExtensionPoint<QueryOperator>("query.operators"),
+  operators: defineExtensionPoint<QueryOperator>("query.operators", {
+    validate: unique("operator prefix", (item) => item.prefix.toLowerCase()),
+  }),
 };

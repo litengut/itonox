@@ -1,31 +1,73 @@
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import { newElementWith, newImageElement } from "@excalidraw/element";
 import { expect, test } from "vitest";
-import { type Note } from "@itonox/notes";
+import { canvasText, emptyCanvas, type CanvasData } from "@itonox/canvas/data";
+import { points } from "@itonox/core/extensions";
+import { assembleNote, type Note } from "@itonox/core/notes";
+import { withProp, type PropertyValues } from "@itonox/core/properties";
+import { testNote } from "@itonox/core/testing";
 import { searchNotes } from "@itonox/query/noteSearch";
 import { createTestCatalog } from "@itonox/property-types/testing";
+import { needsIndex, withAIIndex } from "@itonox/agent/aiIndex";
+
+points.noteKinds.register({
+  kind: "markdown",
+  label: "Markdown",
+  untitled: "Untitled note",
+  icon: [],
+  create: () => ({ text: "" }),
+  parse: () => ({ text: "" }),
+  text: (data: { text: string }) => data.text,
+  view: () => null,
+});
+points.noteKinds.register({
+  kind: "canvas",
+  label: "Canvas",
+  untitled: "Untitled canvas",
+  icon: [],
+  create: emptyCanvas,
+  parse: emptyCanvas,
+  text: (data: CanvasData) => canvasText(data),
+  view: () => null,
+});
 
 const { catalog } = createTestCatalog();
+const dec5 = new Date(2026, 11, 5, 12).getTime();
 
-function note(id: string, fields: Partial<Note> = {}): Note {
-  return {
+function note(
+  id: string,
+  fields: {
+    title?: string;
+    kind?: "markdown" | "canvas";
+    text?: string;
+    modified?: number;
+    elements?: readonly ExcalidrawElement[];
+    properties?: PropertyValues;
+  } = {},
+): Note {
+  const kind = fields.kind ?? "markdown";
+  const data =
+    kind === "canvas"
+      ? { elements: fields.elements ?? [], files: {} }
+      : { text: fields.text ?? "" };
+  return testNote(
     id,
-    title: id,
-    kind: "markdown",
-    markdown: "",
-    updated: 0,
-    creationDate: "2026-12-05",
-    elements: [],
-    files: {},
-    ...fields,
-  };
+    {
+      kind,
+      title: fields.title ?? id,
+      created: dec5,
+      modified: fields.modified ?? 0,
+      properties: fields.properties,
+    },
+    data,
+  );
 }
 
 test("ranks literal matches first and finds all notes matching every term across fields", () => {
   const notes = [
-    note("partial", { title: "Budgetary", markdown: "Café", updated: 2 }),
-    note("exact", { title: "Budget", markdown: "Café" }),
-    note("typo", { title: "Budjet", properties: { tags: ["travel/café"] }, updated: 3 }),
+    note("partial", { title: "Budgetary", text: "Café", modified: 2 }),
+    note("exact", { title: "Budget", text: "Café" }),
+    note("typo", { title: "Budjet", properties: { tags: ["travel/café"] }, modified: 3 }),
     note("missing", { title: "Budget" }),
   ];
   expect(searchNotes(notes, "cafe budget", catalog).map(({ note }) => note.id)).toEqual([
@@ -65,7 +107,7 @@ test("jumps to the strongest matching PDF page and skips deleted elements", () =
 
 test("keeps explicit filters exact and only searches current AI metadata", () => {
   const original = note("planning", {
-    markdown: "Workshop",
+    text: "Workshop",
     properties: { tags: ["work/launch"] },
   });
   const indexed = withAIIndex(
@@ -82,14 +124,16 @@ test("keeps explicit filters exact and only searches current AI metadata", () =>
   expect(searchNotes([indexed], "trainig #luanch", catalog)).toHaveLength(0);
   expect(searchNotes([indexed], "created:2026-12-06", catalog)).toHaveLength(0);
   expect(
-    searchNotes([{ ...indexed, markdown: "Changed" }], "onboadring", catalog),
+    searchNotes(
+      [assembleNote(indexed.id, indexed.properties, { text: "Changed" })],
+      "onboadring",
+      catalog,
+    ),
   ).toHaveLength(0);
 });
 
-import { needsIndex, newNote, withAIIndex } from "@itonox/notes";
-
 test("AI descriptions are searchable and stale notes need indexing", () => {
-  const base = newNote("canvas", "Sketch");
+  const base = note("sketch", { kind: "canvas", title: "Sketch" });
   const fresh = withAIIndex(
     base,
     { terms: "", summary: "", description: "Kubernetes cluster topology" },
@@ -97,6 +141,6 @@ test("AI descriptions are searchable and stale notes need indexing", () => {
   );
   expect(needsIndex(fresh)).toBe(false);
   expect(searchNotes([fresh], "kubernetes", catalog)).toHaveLength(1);
-  expect(needsIndex({ ...fresh, title: "Renamed" })).toBe(true);
-  expect(needsIndex(newNote("canvas", "Empty"))).toBe(false);
+  expect(needsIndex(withProp(fresh, "title", "Renamed"))).toBe(true);
+  expect(needsIndex(note("empty", { kind: "canvas", title: "Empty" }))).toBe(false);
 });

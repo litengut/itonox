@@ -1,5 +1,8 @@
 /** @jsxImportSource @solidjs/web */
 import { defineExtension, points } from "@itonox/core/extensions";
+import { isKind } from "@itonox/core/notes";
+import { prop } from "@itonox/core/properties";
+import "./augment";
 import { queryPoints } from "@itonox/query/points";
 import { Cloud, RefreshCw, Search, Upload, type IconNode } from "lucide";
 import { createEffect } from "solid-js";
@@ -59,7 +62,7 @@ export const oneNoteExtension = defineExtension({
       key: "onenoteLinked",
       value: () => {
         const note = app.activeNote();
-        return !!note?.oneNote && note.kind === "canvas";
+        return !!note && !!prop(note, "onenote:link") && isKind(note, "canvas");
       },
     });
     const cmd = (id: `onenote.${string}`, title: string, icon: IconNode, run: () => unknown, extra: { category?: string; when?: string } = {}) =>
@@ -107,7 +110,7 @@ export const oneNoteExtension = defineExtension({
       description: "Notes synced with OneNote (in:onenote)",
       suggest: () => ["onenote"],
       match: (note, argument) =>
-        argument.toLowerCase() === "onenote" && !!note.oneNote,
+        argument.toLowerCase() === "onenote" && !!prop(note, "onenote:link"),
     });
     for (const property of oneNoteContributions) ext.contribute(points.properties, property);
     ext.contribute(points.exporters, {

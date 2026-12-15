@@ -1,4 +1,5 @@
-import type { Note } from "@itonox/notes";
+import { isKind, type Note } from "@itonox/core/notes";
+import { prop } from "@itonox/core/properties";
 import {
   hasSavedApproval,
   isTrusted,
@@ -13,18 +14,20 @@ import { blockScope, blocksToApprove, findSolidFences } from "./fence";
  */
 export async function copyApprovals(from: Note, to: Note) {
   if (
-    from.interactive &&
-    to.interactive &&
+    isKind(from, "interactive") &&
+    isKind(to, "interactive") &&
     (await isTrustedNow(
       from.id,
-      from.interactive.source,
-      from.interactive.meta.permissions,
+      from.source,
+      prop(from, "interactive:permissions"),
     ))
   )
-    trustSource(to.id, to.interactive.source, to.interactive.meta.permissions);
-  for (const fence of findSolidFences(to.markdown))
-    if (await isTrustedNow(blockScope(from.id, fence.key), fence.source))
-      trustSource(blockScope(to.id, fence.key), fence.source);
+    trustSource(to.id, to.source, prop(to, "interactive:permissions"));
+  if (isKind(to, "markdown")) {
+    for (const fence of findSolidFences(to.text))
+      if (await isTrustedNow(blockScope(from.id, fence.key), fence.source))
+        trustSource(blockScope(to.id, fence.key), fence.source);
+  }
 }
 
 /**

@@ -4,7 +4,7 @@
  * section), names and icons those folders, accepts notes dropped on them,
  * adds menu items, and orders its pages.
  */
-import type { Note } from "@itonox/notes";
+import type { Note } from "@itonox/core/notes";
 import type { IconNode } from "@itonox/ui/Icon";
 
 export type TreeAction = { id: string; label: string; icon: IconNode; run: () => void };

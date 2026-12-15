@@ -11,7 +11,8 @@ import {
   type SyncProvider,
 } from "../src/extensions";
 import { settingsSections } from "../src/settingsSections";
-import { newNote, type Note } from "@itonox/notes";
+import { noteTitle, type Note } from "@itonox/core/notes";
+import { testNote } from "@itonox/core/testing";
 import { createEventBus } from "../src/reactive/events";
 
 vi.mock("../src/preferences", () => {
@@ -75,11 +76,11 @@ describe("pickSyncProvider", () => {
     sync: () => {},
   });
   const git = provider("git", (note) => (note ? 1 : 0));
-  const linked = provider("linked", (note) => (note?.title === "linked" ? 2 : 0));
+  const linked = provider("linked", (note) => (note && noteTitle(note) === "linked" ? 2 : 0));
 
   it("reports the most relevant provider, the first registered on a tie", () => {
-    expect(pickSyncProvider([git, linked], newNote("markdown", "linked"))?.id).toBe("linked");
-    expect(pickSyncProvider([git, linked], newNote("markdown", "other"))?.id).toBe("git");
+    expect(pickSyncProvider([git, linked], testNote("1", { kind: "markdown", title: "linked" }))?.id).toBe("linked");
+    expect(pickSyncProvider([git, linked], testNote("2", { kind: "markdown", title: "other" }))?.id).toBe("git");
     expect(pickSyncProvider([linked, git], undefined)?.id).toBe("linked");
     expect(pickSyncProvider([], undefined)).toBeUndefined();
   });

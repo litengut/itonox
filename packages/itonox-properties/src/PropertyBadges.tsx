@@ -1,7 +1,7 @@
 /** @jsxImportSource @solidjs/web */
 import { createMemo, For, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
-import type { Note } from "@itonox/notes";
+import type { Note } from "@itonox/core/notes";
 import { Dynamic } from "@solidjs/web";
 import type { PropertyEntry } from "@itonox/core/properties";
 import { Popover, PopoverContent, PopoverTrigger } from "@itonox/ui/Popover";

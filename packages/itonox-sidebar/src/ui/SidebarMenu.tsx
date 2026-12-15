@@ -50,7 +50,8 @@ import {
   spaceThemes,
 } from "@itonox/core/spaces";
 import { queryPoints } from "@itonox/query/points";
-import { hasTag, isPageTab } from "@itonox/notes";
+import { hasTag } from "@itonox/query/tags";
+import { isPageTab } from "@itonox/agent/chat";
 import { normalizeTag } from "@itonox/query/tagQuery";
 import { TagMenuItems } from "@itonox/properties/ui/TagMenu";
 import { Icon } from "@itonox/ui/Icon";

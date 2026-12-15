@@ -1,7 +1,7 @@
 import { createMemo, type Accessor } from "solid-js";
 import { points } from "@itonox/core/extensions";
 import {
-  dispatchKey,
+  candidatesFor,
   evaluateWhen,
   eventToKeyCombo,
   keyLabelFor,
@@ -33,10 +33,10 @@ export type CommandServiceOptions = {
  * this reads them. `installKeys` adds the one keydown listener.
  */
 export function createCommandService(options: CommandServiceOptions) {
-  const contextKeys = createMemo(
-    () => new Map(points.contextKeys.items().map((spec) => [spec.key as string, spec.value])),
-  );
-  const read: ContextReader = (key) => contextKeys().get(key)?.();
+  // Read directly from the signal so newly contributed context keys are visible
+  // immediately without waiting for a memo flush.
+  const read: ContextReader = (key) =>
+    points.contextKeys.items().find((spec) => (spec.key as string) === key)?.value();
   const holds = (when?: string) => evaluateWhen(when, read);
 
   const bindings = createMemo(() =>
@@ -61,8 +61,9 @@ export function createCommandService(options: CommandServiceOptions) {
         throw new Error(`"${spec.title}" isn't available right now.`);
       return undefined;
     }
+    const parsedArgs = spec.args ? spec.args.parse(args ?? {}) : args;
     if (ctx.source === "key" && !keepsPalette.has(id)) options.setPaletteOpen(false);
-    return spec.run(args, ctx);
+    return spec.run(parsedArgs, ctx);
   }
 
   const service: CommandService = {
@@ -79,7 +80,8 @@ export function createCommandService(options: CommandServiceOptions) {
 
   /**
    * One keydown listener (capture phase, so it wins over Excalidraw and the
-   * inputs): key → combo → binding whose `when` holds → command.
+   * inputs): key → combo → first runnable binding whose `when` and target
+   * command hold → execute.
    */
   function installKeys(): () => void {
     function keydown(event: KeyboardEvent) {
@@ -89,10 +91,17 @@ export function createCommandService(options: CommandServiceOptions) {
       if (document.querySelector('[data-recording-keys="true"]')) return;
       const combo = eventToKeyCombo(event);
       if (!combo) return;
-      const hit = dispatchKey(combo, [...bindings()], holds);
+      const modalOpen = !!read("modalOpen");
+      const commands = points.commands.items();
+      const hit = candidatesFor(combo, [...bindings()]).find((binding) => {
+        if (!holds(binding.when)) return false;
+        const allow = binding.allow ?? [];
+        if (modalOpen && !allow.includes("modal")) return false;
+        const spec = commands.find((item) => item.id === binding.command);
+        return !!spec && holds(spec.when) && holds(spec.enabled);
+      });
       if (!hit) return;
       const allow = hit.allow ?? [];
-      if (!allow.includes("modal") && read("modalOpen")) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       if (!allow.includes("syncing") && options.syncing()) return;

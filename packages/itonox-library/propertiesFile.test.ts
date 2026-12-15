@@ -111,4 +111,40 @@ describe("mergePropertyConfigs", () => {
     const text = { ...property([]), type: { id: "text" } };
     expect(() => mergePropertyConfigs(config(property(["a"])), config(text))).toThrow(/Conflicting/);
   });
+  it("deduplicates remote options by name and merges hiddenOverviewTags", () => {
+    const local = {
+      ...config({
+        id: "p",
+        key: "p",
+        name: "P",
+        type: { id: "select", options: [{ id: "id-1", name: "High" }] },
+        access: "editable" as const,
+        owner: "user",
+      }),
+      hiddenOverviewTags: ["a"],
+    };
+    const remote = {
+      ...config({
+        id: "p",
+        key: "p",
+        name: "P",
+        type: {
+          id: "select",
+          options: [
+            { id: "id-2", name: "high" },
+            { id: "id-3", name: "Low" },
+          ],
+        },
+        access: "editable" as const,
+        owner: "user",
+      }),
+      hiddenOverviewTags: ["b"],
+    };
+    const merged = mergePropertyConfigs(local, remote);
+    expect(merged.properties[0]?.type.options).toEqual([
+      { id: "id-1", name: "High" },
+      { id: "id-3", name: "Low" },
+    ]);
+    expect(merged.hiddenOverviewTags).toEqual(["a", "b"]);
+  });
 });

@@ -214,6 +214,7 @@ export function pruneSpaces(
 /** The space `delta` steps from the active one, clamped (no wrap). */
 export function neighborSpace(state: SpacesState, delta: number): Space | null {
   const index = state.spaces.findIndex((space) => space.id === state.activeId);
+  if (index < 0 || !state.spaces.length) return null;
   const next = Math.max(0, Math.min(state.spaces.length - 1, index + delta));
   return next === index ? null : state.spaces[next]!;
 }

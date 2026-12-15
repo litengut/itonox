@@ -1,5 +1,6 @@
 /** @jsxImportSource @solidjs/web */
 import type { ExtensionApp, SyncProvider, SyncStatus } from "@itonox/core/extensions";
+import { noteTitle } from "@itonox/core/notes";
 import type { GitState } from "../state";
 import type { GitLogEntry } from "../types";
 import { Button } from "@itonox/ui/Button";
@@ -38,7 +39,7 @@ export function createGitSyncProvider(app: ExtensionApp, state: GitState): SyncP
     if (!status?.remote) return "Git sync isn’t set up. Click for options.";
     if (status.lastError) return `Git sync failed: ${status.lastError}`;
     const note = app.activeNote();
-    const subject = note ? `"${note.title || "Untitled"}"` : "Notes";
+    const subject = note ? `"${noteTitle(note) || "Untitled"}"` : "Notes";
     return `${unsynced() ? "Unsynced changes · " : ""}${subject} · Git ${status.branch} · ${lastSync()}`;
   };
 
@@ -66,7 +67,7 @@ export function createGitSyncProvider(app: ExtensionApp, state: GitState): SyncP
             <div class="flex min-w-0 items-center gap-1.5 font-medium">
               <Icon icon={GitBranch} size={11} class="flex-none opacity-75" />
               <span class="truncate">
-                {app.activeNote() ? app.activeNote()!.title || "Untitled" : "Git sync"}
+                {app.activeNote() ? noteTitle(app.activeNote()!) || "Untitled" : "Git sync"}
               </span>
             </div>
             <div class="m-0 text-[11px] text-fg-muted">

@@ -127,10 +127,6 @@ export interface ContextKeys {
   libraryReady: boolean;
   /** A status message is showing. */
   hasMessage: boolean;
-  /** Keyboard focus is inside an Excalidraw canvas (added by @itonox/canvas). */
-  canvasFocused: boolean;
-  /** The open note is a canvas linked to OneNote (added by the onenote extension). */
-  onenoteLinked: boolean;
 }
 
 export type ContextKeySpec<K extends keyof ContextKeys = keyof ContextKeys> = {

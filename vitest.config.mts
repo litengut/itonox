@@ -80,14 +80,6 @@ export default defineConfig({
         replacement: path.resolve(__dirname, "./packages/itonox-interactive/src") + "/$1",
       },
       {
-        find: /^@itonox\/notes$/,
-        replacement: path.resolve(__dirname, "./packages/itonox-notes/index.ts"),
-      },
-      {
-        find: /^@itonox\/notes\/(.+)$/,
-        replacement: path.resolve(__dirname, "./packages/itonox-notes") + "/$1",
-      },
-      {
         find: /^@itonox\/library$/,
         replacement: path.resolve(__dirname, "./packages/itonox-library/index.ts"),
       },

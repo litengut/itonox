@@ -1,5 +1,7 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { newNote, type Note, withTags } from "@itonox/notes";
+import type { Note } from "@itonox/core/notes";
+import { withTags } from "@itonox/query/tags";
+import { testNote } from "@itonox/core/testing";
 import type { SavedProperty } from "@itonox/core/properties";
 import { createTestCatalog } from "@itonox/property-types/testing";
 import { createPropertySignals } from "../src/renderer/propertySignals";
@@ -38,7 +40,11 @@ function setup() {
   const { catalog, dispose } = createTestCatalog({ saved: [rating, status] });
   onTestFinished(dispose);
   let note: Note = withTags(
-    { ...newNote("markdown", "Book"), properties: { "p-status": "o-todo" } },
+    testNote(
+      "book",
+      { kind: "markdown", title: "Book", properties: { "p-status": "o-todo" } },
+      { text: "" },
+    ),
     ["reading"],
   );
   const source = createNotePropertySource(
@@ -94,7 +100,10 @@ describe("component-created properties", () => {
   it("shares definitions across notes and keeps labels, keys and values distinct", () => {
     const { catalog, dispose } = createTestCatalog();
     onTestFinished(dispose);
-    let notes = [newNote("markdown", "First"), newNote("markdown", "Second")];
+    let notes = [
+      testNote("first", { kind: "markdown", title: "First" }, { text: "" }),
+      testNote("second", { kind: "markdown", title: "Second" }, { text: "" }),
+    ];
     const update = (id: string, edit: (note: Note) => Note) => {
       notes = notes.map((note) => (note.id === id ? edit(note) : note));
     };

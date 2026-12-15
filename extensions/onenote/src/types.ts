@@ -1,5 +1,5 @@
 import type { OneNoteOpenTarget } from "./links";
-import type { OneNoteLink } from "@itonox/notes";
+import type { OneNoteLink } from "./link";
 export type { OneNoteLink };
 
 export type OneNoteConfig = {

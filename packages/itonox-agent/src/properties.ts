@@ -1,4 +1,4 @@
-import { indexStatus } from "@itonox/notes";
+import { indexStatus } from "@itonox/agent/aiIndex";
 import type { PropertyContribution } from "@itonox/core/properties";
 
 /** Written by the AI indexer; plain text the user can correct. */

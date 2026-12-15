@@ -4,6 +4,8 @@ import { defineExtension, points } from "@itonox/core/extensions";
 import { interactiveCommands } from "./agentTools";
 import { ComponentLibraryDialog } from "./components/ComponentLibrary";
 import { provideComponentNotes } from "./components/library";
+import "./augment";
+import { interactiveKind } from "./kind";
 import { componentLibraryRequest, openComponentLibrary } from "./components/open";
 
 /**
@@ -14,10 +16,12 @@ import { componentLibraryRequest, openComponentLibrary } from "./components/open
 export const interactiveExtension = defineExtension({
   id: "interactive",
   name: "Component library",
+  locked: true,
   description:
     "Reusable components for interactive notes and solid blocks, edited in the component library.",
   activate(ext) {
     const { app } = ext;
+    ext.contribute(points.noteKinds, interactiveKind);
     ext.track(provideComponentNotes(app.notes));
     ext.contribute(points.commands, {
       id: "interactive.componentLibrary",

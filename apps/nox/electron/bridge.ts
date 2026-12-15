@@ -12,7 +12,8 @@ import type {
   CompileResult,
 } from "@itonox/interactive/compile";
 import type { SpacesState } from "@itonox/core/spaces";
-import type { indexInput, Note } from "@itonox/notes";
+import type { indexInput } from "@itonox/agent/aiIndex";
+import type { Note } from "@itonox/core/notes";
 import type {
   NoteChanges,
   Preferences,

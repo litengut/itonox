@@ -2,7 +2,8 @@
 import { LayoutGrid, Plus, X } from "lucide";
 import { createEffect, For, onCleanup, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
-import { isPageTab, type Note } from "@itonox/notes";
+import { isPageTab } from "@itonox/agent/chat";
+import { noteTitle, type Note } from "@itonox/core/notes";
 import { tabMime } from "@itonox/ui/dragMime";
 import { noteIcon, TitleInput } from "./TabRow";
 import { useSidebar } from "../state";
@@ -217,7 +218,7 @@ function StripTab(props: {
         when={!renaming()}
         fallback={
           <TitleInput
-            title={props.note.title}
+            title={noteTitle(props.note)}
             onDone={(next) => {
               state.setRenamingId(null);
               if (next !== null) app.renameNote(id(), next);
@@ -230,11 +231,11 @@ function StripTab(props: {
           class="strip-tab-main"
           role="tab"
           aria-selected={selected() ? "true" : "false"}
-          aria-label={props.note.title}
+          aria-label={noteTitle(props.note)}
           aria-keyshortcuts={
             preview() ? undefined : "Alt+ArrowLeft Alt+ArrowRight"
           }
-          title={`${props.note.title}${
+          title={`${noteTitle(props.note)}${
             shortcut() ? ` (${keyComboToLabel(`Mod+${shortcut()}`)})` : ""
           }${preview() ? " · Preview" : ""}`}
           onClick={() => app.open(id())}
@@ -273,13 +274,13 @@ function StripTab(props: {
           }}
         >
           <Icon icon={noteIcon(props.note)} size={13} class="strip-tab-icon" />
-          <span class="strip-tab-label">{props.note.title}</span>
+          <span class="strip-tab-label">{noteTitle(props.note)}</span>
         </button>
         <button
           type="button"
           class="strip-tab-close"
-          aria-label={`Close ${props.note.title}`}
-          title={`Close ${props.note.title}`}
+          aria-label={`Close ${noteTitle(props.note)}`}
+          title={`Close ${noteTitle(props.note)}`}
           onClick={() => app.closeTab(id())}
         >
           <Icon icon={X} size={12} />

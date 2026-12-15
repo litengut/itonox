@@ -19,7 +19,7 @@ export function propertySnapshot(catalog: PropertyCatalog): SavedProperty[] {
     key: property.key,
     type: property.type,
     access: property.access,
-    owner: "user",
+    owner: property.owner,
     ...(property.icon !== undefined && { icon: property.icon }),
     ...(property.showOnCard !== undefined && { showOnCard: property.showOnCard }),
     ...(property.hideWhenEmpty !== undefined && { hideWhenEmpty: property.hideWhenEmpty }),
@@ -30,7 +30,10 @@ export function propertySnapshot(catalog: PropertyCatalog): SavedProperty[] {
 export function createSnapshotCatalog() {
   return createRoot((dispose) => {
     const [saved, publish] = createSignal<SavedProperty[]>([], { ownedWrite: true });
-    const unregister = builtinPropertyTypes.map((type) => points.propertyTypes.register(type));
+    const existing = new Set(points.propertyTypes.items().map((type) => type.id));
+    const unregister = builtinPropertyTypes
+      .filter((type) => !existing.has(type.id))
+      .map((type) => points.propertyTypes.register(type));
     const catalog = createPropertyCatalog({
       saved,
       customTypes: () => [],
@@ -39,6 +42,7 @@ export function createSnapshotCatalog() {
       notes: () => [],
       commit: () => {},
       noteLabel: (note) => note.id,
+      snapshot: true,
     });
     return {
       catalog,

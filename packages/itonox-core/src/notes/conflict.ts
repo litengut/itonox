@@ -6,13 +6,20 @@ import type { ConflictInfo, Note, NoteId } from "./types";
 export function splitConflict(
   note: Note,
   source: string,
-  opts: { newId: NoteId; at: number; summary?: string },
+  opts: {
+    newId: NoteId;
+    at: number;
+    summary?: string;
+    copy?: (data: Record<string, unknown>) => Record<string, unknown>;
+  },
 ): Note {
   const info: ConflictInfo = { of: note.id, source, at: opts.at };
   if (opts.summary !== undefined) info.summary = opts.summary;
-  const copy = structuredClone(noteData(note));
+  const copy = opts.copy
+    ? opts.copy(noteData(note))
+    : structuredClone(noteData(note));
   return withProp(
-    { ...copy, id: opts.newId, properties: { ...note.properties } } as Note,
+    { ...copy, id: opts.newId, properties: structuredClone(note.properties) } as Note,
     "conflict",
     info,
   );

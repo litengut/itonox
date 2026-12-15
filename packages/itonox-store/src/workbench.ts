@@ -24,7 +24,10 @@ import {
 import { noteCountLabel, tagUsageCounts } from "@itonox/properties/optionUsage";
 import { normalizeTag } from "@itonox/query/tagQuery";
 import { tagIcons } from "@itonox/property-types/look";
-import { isTemplate, readTags, setTemplate } from "@itonox/notes";
+import { isTemplate, noteTitle } from "@itonox/core/notes";
+import { prop, withProp } from "@itonox/core/properties";
+import { readTags } from "@itonox/query/tags";
+import { touched } from "./noteService";
 import { defineExtension, extensionDialogOpen, points } from "@itonox/core/extensions";
 import { stringArg, type CommandSpec, type ContextKeySpec, type KeybindingSpec } from "@itonox/core/commands";
 import { propertyCommands } from "./propertyCommands";
@@ -59,7 +62,13 @@ function workbenchSpecs(app: AppStore) {
       key: "activeTab",
       value: () => (app.active() === null ? "none" : app.activeNote() ? "note" : "page"),
     },
-    { key: "activeNoteKind", value: () => app.activeNote()?.kind },
+    {
+      key: "activeNoteKind",
+      value: () => {
+        const note = app.activeNote();
+        return note ? prop(note, "kind") : undefined;
+      },
+    },
     {
       key: "activePage",
       value: () =>
@@ -176,7 +185,7 @@ function workbenchSpecs(app: AppStore) {
         app
           .notes()
           .filter(isTemplate)
-          .map((item) => ({ title: item.title || "Untitled", args: { id: item.id }, icon: Copy })),
+          .map((item) => ({ title: noteTitle(item) || "Untitled", args: { id: item.id }, icon: Copy })),
       run: (args) => app.createFromTemplate(stringArg(args, "id")),
     },
     // --------------------------------------------------------- current note
@@ -192,10 +201,9 @@ function workbenchSpecs(app: AppStore) {
       run: () => {
         const note = app.activeNote();
         if (note)
-          app.update(note.id, (item) => ({
-            ...setTemplate(item, !isTemplate(item)),
-            updated: Date.now(),
-          }));
+          app.update(note.id, (item) =>
+            touched(withProp(item, "template", isTemplate(item) ? undefined : true)),
+          );
       },
     },
     {
@@ -221,7 +229,7 @@ function workbenchSpecs(app: AppStore) {
         app.ask({
           title: "Rename note",
           label: "Title",
-          value: note.title,
+          value: noteTitle(note),
           confirm: (title) => {
             if (!title.trim()) throw new Error("Enter a title.");
             app.renameNote(note.id, title.trim());

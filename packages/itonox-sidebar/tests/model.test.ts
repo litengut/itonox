@@ -1,6 +1,7 @@
-import { readTags } from "@itonox/notes";
+import { readTags } from "@itonox/query/tags";
 import { describe, expect, it } from "vitest";
-import type { Note } from "@itonox/notes";
+import { noteCreationDate, type Note } from "@itonox/core/notes";
+import { testNote } from "@itonox/core/testing";
 import { normalizeTag } from "@itonox/query/tagQuery";
 import {
   groupedView,
@@ -11,18 +12,14 @@ import {
 import { createTestCatalog } from "@itonox/property-types/testing";
 import type { TreeDecorator } from "@itonox/query/treeDecorators";
 
-function note(id: string, tags: string[]): Note {
-  return {
+const defaultCreated = new Date(2026, 11, 9, 12).getTime();
+
+function note(id: string, tags: string[], created = defaultCreated): Note {
+  return testNote(
     id,
-    title: id,
-    kind: "markdown",
-    updated: Date.now(),
-    creationDate: "2026-12-09",
-    markdown: "",
-    properties: { tags },
-    elements: [],
-    files: {},
-  };
+    { kind: "markdown", title: id, created, modified: Date.now(), properties: { tags } },
+    { text: "" },
+  );
 }
 
 function index(notes: Note[]): IndexedNote[] {
@@ -30,7 +27,11 @@ function index(notes: Note[]): IndexedNote[] {
 }
 
 function inPath(id: string, path: string, tags: string[] = ["work"]): Note {
-  return { ...note(id, tags), properties: { tags, path } };
+  return testNote(
+    id,
+    { kind: "markdown", title: id, created: defaultCreated, modified: Date.now(), properties: { tags, path } },
+    { text: "" },
+  );
 }
 
 const stage = {
@@ -56,13 +57,13 @@ describe("queryTree", () => {
       id: "sync",
       order: {
         owns: (item) => readTags(item).includes("synced"),
-        compare: (a, b) => (a.creationDate ?? "").localeCompare(b.creationDate ?? ""),
+        compare: (a, b) => noteCreationDate(a).localeCompare(noteCreationDate(b)),
       },
     };
-    const page = (id: string, creationDate: string): Note => ({
-      ...note(id, ["synced"]),
-      creationDate,
-    });
+    const page = (id: string, creationDate: string): Note => {
+      const [y, m, d] = creationDate.split("-").map(Number);
+      return note(id, ["synced"], new Date(y!, m! - 1, d!, 12).getTime());
+    };
     const notes = [page("new", "2026-12-01"), page("old", "2025-01-01"), page("mid", "2026-03-01")];
     const { tree } = queryTree(index(notes), "synced", catalog, [decorator]);
     expect(tree.items.map((item) => item.id)).toEqual(["old", "mid", "new"]);
@@ -119,7 +120,10 @@ describe("queryView", () => {
   const decorator: TreeDecorator = {
     id: "sync",
     path: (item) => {
-      const where = (item as Note & { where?: string[] }).where;
+      const raw = item.properties.where;
+      const where = Array.isArray(raw)
+        ? Array.from(raw).filter((s): s is string => typeof s === "string")
+        : undefined;
       return where?.map((label, depth) => ({
         key: where.slice(0, depth + 1).join("/"),
         label,
@@ -128,7 +132,8 @@ describe("queryView", () => {
       }));
     },
   };
-  const synced = (id: string, ...where: string[]) => ({ ...note(id, ["synced"]), where }) as Note;
+  const synced = (id: string, ...where: string[]) =>
+    testNote(id, { kind: "markdown", title: id, properties: { tags: ["synced"], where } });
 
   it("places a source's notes by its path, with the source's looks", () => {
     const notes = index([synced("a", "Mathe", "Integrale"), synced("b", "Mathe", "Ableitung"), note("c", ["synced", "x"])]);

@@ -1,12 +1,13 @@
-import { noteDateKey, type Note } from "@itonox/notes";
-import type { PropertyContribution, PropertyValue } from "@itonox/core/properties";
+import { isConflictCopy, isKind, noteDateKey, type Note } from "@itonox/core/notes";
+import { prop, type PropertyContribution, type PropertyValue } from "@itonox/core/properties";
+import type { OneNoteLink } from "./link";
 import { unsyncedChangeCount } from "./sync";
 
 import { oneNotePath } from "./links";
 
 type ManagedProperty = {
   def: Extract<PropertyContribution, { read: unknown }>["property"];
-  read: (link: NonNullable<Note["oneNote"]>, note: Note) => PropertyValue | undefined;
+  read: (link: OneNoteLink, note: Note) => PropertyValue | undefined;
 };
 
 const text = (value: string | undefined) => value?.trim() || undefined;
@@ -48,7 +49,7 @@ export const oneNoteProperties: ManagedProperty[] = [
     },
     // Same rule as the sync footer: unsynced means sync has something to upload.
     read: (link, note) =>
-      note.conflict
+      isConflictCopy(note)
         ? "Conflict copy"
         : unsyncedChangeCount(note) > 0
           ? "Unsynced changes"
@@ -70,7 +71,7 @@ export const oneNoteProperties: ManagedProperty[] = [
 
 /** Synced pages only: interactive notes never sync. */
 const syncedLink = (note: Note) =>
-  note.oneNote && note.kind !== "interactive" ? note.oneNote : undefined;
+  !isKind(note, "interactive") ? prop(note, "onenote:link") : undefined;
 
 /** The OneNote properties as derived contributions (they read the page's link). */
 export const oneNoteContributions: readonly PropertyContribution[] = oneNoteProperties.map(

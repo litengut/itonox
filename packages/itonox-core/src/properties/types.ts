@@ -1,7 +1,7 @@
 import type { Component } from "solid-js";
 import type { ZodType } from "zod";
 import type { IconNode } from "@itonox/ui/Icon";
-import type { ConflictInfo, Note, NoteKind } from "../notes/types";
+import type { ConflictInfo } from "../notes/types";
 import type { AppNote } from "../extensions/app";
 
 export type Scalar = string | number | boolean;
@@ -200,7 +200,8 @@ export type PropertyCatalog = {
 /** Property id → value type. Core and extensions augment it. */
 export interface PropertyTypes {
   title: string;
-  kind: NoteKind;
+  /** A registered kind, or the id of a kind whose extension is off. */
+  kind: string;
   created: number;
   modified: number;
   tags: string[];

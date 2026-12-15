@@ -3,6 +3,7 @@ import { workbenchExtension } from "@itonox/store/workbench";
 import { propertyTypesExtension } from "@itonox/property-types";
 import { appSettingsExtension } from "./settings/builtinSections";
 import { queryExtension } from "@itonox/query/extension";
+import { workspaceExtension } from "@itonox/workspace/extension";
 import { canvasExtension } from "@itonox/canvas/extension";
 import { sidebarExtension } from "@itonox/sidebar/extension";
 import { interactiveExtension } from "@itonox/interactive/extension";
@@ -22,6 +23,7 @@ export const extensions = checkExtensions([
   propertyTypesExtension,
   appSettingsExtension,
   queryExtension,
+  workspaceExtension,
   canvasExtension,
   interactiveExtension,
   sidebarExtension,

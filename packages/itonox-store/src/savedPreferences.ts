@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { IndexLogEntry, SavedChat } from "@itonox/agent/ui/types";
-import type { Conversation } from "@itonox/notes";
+import type { Conversation } from "@itonox/agent/chat";
 
 /** Schemas for what the preferences hold (untrusted: written by older versions or by hand). */
 

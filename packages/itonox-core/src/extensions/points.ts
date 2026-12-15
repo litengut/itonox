@@ -1,4 +1,4 @@
-import type { Accessor, Component } from "solid-js";
+import { untrack, type Accessor, type Component } from "solid-js";
 import { createRegistry, type Disposer } from "../reactive/registry";
 import type { NoteKindSpec } from "../notes/types";
 import type { AppNote } from "./app";
@@ -49,7 +49,7 @@ export function defineExtensionPoint<T, Owned extends boolean = false>(
     items: registry.items,
     validate: options.validate,
     register: (item) => {
-      point.validate?.(item, registry.items());
+      point.validate?.(item, untrack(registry.items));
       return registry.register(item);
     },
   };
@@ -62,8 +62,10 @@ export function contributeTo<T, Owned extends boolean>(
   item: T,
   owner: string,
 ): Disposer {
-  if (typeof item === "object" && item !== null) contributors.set(item, owner);
-  return point.register(item);
+  const dispose = point.register(item);
+  if ((typeof item === "object" && item !== null) || typeof item === "function")
+    contributors.set(item, owner);
+  return dispose;
 }
 
 const contributors = new WeakMap<object, string>();
@@ -112,7 +114,12 @@ export const points = {
     validate: unique("page id", (item) => item.id),
   }),
   commands: defineExtensionPoint<CommandSpec, true>("commands", {
-    validate: unique("command id", (item) => item.id),
+    validate: (item, existing) => {
+      unique<CommandSpec>("command id", (entry) => entry.id)(item, existing);
+      unique<CommandSpec>("agent tool name", (entry) =>
+        entry.agent ? (entry.agent.name ?? entry.id) : undefined,
+      )(item, existing);
+    },
   }),
   keybindings: defineExtensionPoint<KeybindingSpec>("keybindings"),
   menus: defineExtensionPoint<MenuItemSpec>("menus"),

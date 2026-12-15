@@ -2,7 +2,7 @@
 import { Dynamic } from "@solidjs/web";
 import { For } from "solid-js";
 import { points } from "@itonox/core/extensions";
-import type { Note } from "@itonox/notes";
+import type { Note } from "@itonox/core/notes";
 import { ConflictBanner } from "./ConflictBanner";
 
 type BannerNote = Note;

@@ -9,7 +9,10 @@ import {
 } from "lucide";
 import { defineExtension, points } from "@itonox/core/extensions";
 import { stringArg, type CommandSpec } from "@itonox/core/commands";
+import { isKind, noteTitle } from "@itonox/core/notes";
 import { insertInteractiveEmbed } from "@itonox/interactive/renderer/embed";
+import "./augment";
+import { canvasKind } from "./kind";
 import { canvasProperties } from "./properties";
 
 const tools = [
@@ -30,6 +33,8 @@ export const canvasExtension = defineExtension({
     const app = ext.app.store;
     const api = () => app.canvasApi();
     const onCanvas = "activeNoteKind == canvas";
+
+    ext.contribute(points.noteKinds, canvasKind);
 
     // Excalidraw keeps its own keys (⌘[ and ⌘] reorder) while it has focus.
     ext.contribute(points.contextKeys, {
@@ -64,8 +69,8 @@ export const canvasExtension = defineExtension({
         choices: () =>
           app
             .notes()
-            .filter((item) => item.kind === "interactive")
-            .map((item) => ({ title: item.title || "Untitled", args: { id: item.id }, icon: Blocks })),
+            .filter((item) => isKind(item, "interactive"))
+            .map((item) => ({ title: noteTitle(item) || "Untitled", args: { id: item.id }, icon: Blocks })),
         run: (args) => {
           const canvas = api();
           if (canvas) insertInteractiveEmbed(canvas, stringArg(args, "id"));

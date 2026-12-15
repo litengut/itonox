@@ -1,5 +1,6 @@
 import { optionsOf, type Property, type PropertyCatalog, type PropertyOption } from "@itonox/core/properties";
-import { readTags, type Note } from "@itonox/notes";
+import { readTags } from "@itonox/query/tags";
+import type { Note } from "@itonox/core/notes";
 import { asList, isEmptyValue } from "@itonox/property-types/scalars";
 import { findOption } from "@itonox/property-types/choice";
 

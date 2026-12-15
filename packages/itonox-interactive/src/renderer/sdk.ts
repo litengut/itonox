@@ -6,6 +6,7 @@ import {
   type Accessor,
 } from "solid-js";
 import {
+  prop,
   withProp,
   type PropertyCatalog,
   type PropertyValue,
@@ -16,13 +17,25 @@ import type { Appearance } from "@itonox/core/register";
 import type { UseProperty } from "./propertySignals";
 import type { NodeAction, TagSummary } from "./protocol";
 import { decodeState, encodeState, stateProperty } from "../syncedState";
-import { type InteractivePermission, newNote, type Note, noteCreationDate, noteDescription, parseTags, preview, readTags, untitledTitles, withTags } from "@itonox/notes";
+import type { InteractivePermission } from "@itonox/interactive/types";
+import {
+  isKind,
+  newNoteId,
+  noteCreationDate,
+  noteModified,
+  notePreview,
+  noteTitle,
+  untitledTitle,
+  type Note,
+} from "@itonox/core/notes";
+import { noteDescription } from "@itonox/agent/aiIndex";
+import { parseTags, readTags, withTags } from "@itonox/query/tags";
 
 /** What interactive notes see of a note. */
 export type NoteInfo = {
   id: string;
   title: string;
-  kind: Note["kind"];
+  kind: string;
   tags: string[];
   properties: PropertyValues;
   created: string;
@@ -49,8 +62,8 @@ export function noteInfo(note: Note): NoteInfo {
   if (!info) {
     info = Object.freeze({
       id: note.id,
-      title: note.title,
-      kind: note.kind,
+      title: noteTitle(note),
+      kind: String(note.properties.kind ?? ""),
       tags: Object.freeze([...readTags(note)]) as string[],
       properties: Object.freeze(
         Object.fromEntries(
@@ -61,10 +74,10 @@ export function noteInfo(note: Note): NoteInfo {
         ),
       ) as PropertyValues,
       created: noteCreationDate(note),
-      updated: note.updated,
+      updated: noteModified(note),
       ...(noteDescription(note) && { description: noteDescription(note) }),
-      ...(note.kind === "markdown" && { markdown: note.markdown }),
-      text: preview(note).slice(0, 2000),
+      ...(isKind(note, "markdown") && { markdown: note.text }),
+      text: notePreview(note).slice(0, 2000),
     });
     infos.set(note, info);
   }
@@ -89,7 +102,9 @@ export function provideNoteSearch(search: NoteSearch) {
 /** Notes matching a search query (#tags, text, created:), newest first without one. */
 export function queryNotes(catalog: PropertyCatalog, notes: Note[], query = "") {
   if (!query.trim())
-    return [...notes].sort((a, b) => b.updated - a.updated).map(noteInfo);
+    return [...notes]
+      .sort((a, b) => noteModified(b) - noteModified(a))
+      .map(noteInfo);
   return searchNotes(notes, query, catalog).map((result) => noteInfo(result.note));
 }
 
@@ -100,15 +115,19 @@ export function applyNoteChange(
   catalog: PropertyCatalog,
 ): Note {
   let next: Note = { ...note };
+  let textChanged = false;
   if (change.title !== undefined) {
     const title = String(change.title).trim().slice(0, 80);
     if (!title) throw new Error("A note's title can't be empty.");
-    next.title = title;
+    next = withProp(next, "title", title);
   }
   if (change.markdown !== undefined) {
-    if (note.kind !== "markdown")
+    if (!isKind(next, "markdown"))
       throw new Error("Only Markdown notes have Markdown text.");
-    next.markdown = String(change.markdown);
+    const nextText = String(change.markdown);
+    if (nextText !== next.text) textChanged = true;
+    const updated = { ...next, text: nextText };
+    next = updated;
   }
   if (change.tags || change.addTags || change.removeTags) {
     const remove = new Set(
@@ -142,10 +161,9 @@ export function applyNoteChange(
     }
   }
   const changed =
-    JSON.stringify(next.properties) !== JSON.stringify(note.properties) ||
-    next.title !== note.title ||
-    next.markdown !== note.markdown;
-  return changed ? { ...next, updated: Date.now() } : note;
+    textChanged ||
+    JSON.stringify(next.properties) !== JSON.stringify(note.properties);
+  return changed ? withProp(next, "modified", Date.now()) : note;
 }
 
 export type SandboxSdkHost = {
@@ -174,7 +192,10 @@ export type SandboxSdkHost = {
 export function createNodeSdk(host: SandboxSdkHost, noteId: string) {
   // Tracks only this note: a per-note signal in the sandbox.
   const self = () => host.note(noteId);
-  const permissions = () => self()?.interactive?.meta.permissions ?? [];
+  const permissions = () => {
+    const current = self();
+    return (current && prop(current, "interactive:permissions")) ?? [];
+  };
   const require = (permission: InteractivePermission) => {
     if (!untrack(permissions).includes(permission))
       throw new Error(
@@ -240,28 +261,20 @@ export function createNodeSdk(host: SandboxSdkHost, noteId: string) {
       const title =
         String(options.title ?? "")
           .trim()
-          .slice(0, 80) || untitledTitles[kind];
+          .slice(0, 80) || untitledTitle(kind);
       const tags = parseTags((options.tags ?? []).join(","));
-      const created: Note = withTags(
-        {
-          ...newNote(kind, title),
-          ...(options.markdown !== undefined && {
-            markdown: String(options.markdown),
-          }),
-        },
-        tags,
-      );
+      const id = newNoteId();
       host.dispatch({
         type: "create",
-        id: created.id,
+        id,
         kind,
-        title: created.title,
+        title,
         ...(tags.length && { tags }),
         ...(options.markdown !== undefined && {
           markdown: String(options.markdown),
         }),
       });
-      return created.id;
+      return id;
     },
     openNote(id: string) {
       if (!latestNotes().some((item) => item.id === id))
@@ -273,8 +286,8 @@ export function createNodeSdk(host: SandboxSdkHost, noteId: string) {
       if (!note) return undefined;
       return {
         ...noteInfo(note),
-        permissions: note.interactive?.meta.permissions ?? [],
-        assets: note.interactive?.assets ?? [],
+        permissions: prop(note, "interactive:permissions") ?? [],
+        assets: isKind(note, "interactive") ? (note.assets ?? []) : [],
       };
     }),
     signal: controller.signal,
@@ -342,7 +355,8 @@ export function createNodeSdk(host: SandboxSdkHost, noteId: string) {
       )}/assets/${encodeURIComponent(name)}`;
     },
     assets() {
-      return self()?.interactive?.assets ?? [];
+      const note = self();
+      return note && isKind(note, "interactive") ? (note.assets ?? []) : [];
     },
     appearance() {
       return host.appearance();

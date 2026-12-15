@@ -1,5 +1,5 @@
 import { optionsOf, type Property, type PropertyCatalog, type PropertyOption, type PropertyType } from "@itonox/core/properties";
-import type { Note } from "@itonox/notes";
+import type { Note } from "@itonox/core/notes";
 import type { IconNode } from "@itonox/ui/Icon";
 import { tagIcons } from "@itonox/property-types/look";
 

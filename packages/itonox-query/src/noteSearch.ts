@@ -1,5 +1,8 @@
 import type { ExcalidrawElement } from "@excalidraw/element/types";
-import { elementSearchText, needsIndex, noteSource, readTags, tagSearchName, type Note } from "@itonox/notes";
+import { elementSearchText } from "@itonox/canvas/data";
+import { needsIndex } from "@itonox/agent/aiIndex";
+import { readTags, tagSearchName } from "@itonox/query/tags";
+import { isKind, noteModified, noteText, noteTitle, type Note } from "@itonox/core/notes";
 import type { PropertyCatalog } from "@itonox/core/properties";
 import { parseOperator } from "./tagQuery";
 import { indexSearchText, scoreSearchTerm, searchTerms } from "./fuzzySearch";
@@ -11,9 +14,9 @@ import {
 
 
 function indexNote(note: Note) {
-  const body = noteSource(note);
+  const body = noteText(note);
   return {
-    title: indexSearchText(note.title),
+    title: indexSearchText(noteTitle(note)),
     body: indexSearchText(body),
     tags: indexSearchText(readTags(note).join("\n")),
     ai: indexSearchText(
@@ -118,23 +121,25 @@ export function searchNotes(
 
       let match: ExcalidrawElement | undefined;
       let bestElementScore = 0;
-      for (const element of note.elements) {
-        if (element.isDeleted || note.kind !== "canvas") continue;
-        let elementIndex = elementIndexes.get(element);
-        if (!elementIndex) {
-          elementIndex = indexSearchText(elementSearchText(element));
-          elementIndexes.set(element, elementIndex);
-        }
-        const elementScore = terms.reduce(
-          (sum, term) => sum + scoreSearchTerm(elementIndex, term),
-          0,
-        );
-        if (elementScore > bestElementScore) {
-          match = element;
-          bestElementScore = elementScore;
+      if (isKind(note, "canvas")) {
+        for (const element of note.elements) {
+          if (element.isDeleted) continue;
+          let elementIndex = elementIndexes.get(element);
+          if (!elementIndex) {
+            elementIndex = indexSearchText(elementSearchText(element));
+            elementIndexes.set(element, elementIndex);
+          }
+          const elementScore = terms.reduce(
+            (sum, term) => sum + scoreSearchTerm(elementIndex, term),
+            0,
+          );
+          if (elementScore > bestElementScore) {
+            match = element;
+            bestElementScore = elementScore;
+          }
         }
       }
       return [{ note, match, score }];
     })
-    .sort((a, b) => b.score - a.score || b.note.updated - a.note.updated);
+    .sort((a, b) => b.score - a.score || noteModified(b.note) - noteModified(a.note));
 }

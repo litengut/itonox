@@ -12,7 +12,8 @@ import { Check, ChevronRight, Cloud, RefreshCw, TriangleAlert } from "lucide";
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
 import type { ExtensionApp } from "@itonox/core/extensions";
-import type { Note } from "@itonox/notes";
+import { isKind, type Note } from "@itonox/core/notes";
+import { prop } from "@itonox/core/properties";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
 import { cn } from "@itonox/ui/cn";
@@ -249,11 +250,12 @@ export function createOneNoteSettings() {
   const activeDiff = createMemo(() => {
     const note = app.activeNote();
     oneNoteSyncVersion();
-    if (!note?.oneNote || note.kind !== "canvas") return null;
+    const link = note ? prop(note, "onenote:link") : undefined;
+    if (!note || !link || !isKind(note, "canvas")) return null;
     return diffSceneForOneNote(
-      note.oneNote.pageId,
+      link.pageId,
       app.getActiveScene().elements,
-      note.oneNote.baselineText,
+      link.baselineText,
     );
   });
   const hasActiveEdits = () => {
@@ -268,7 +270,7 @@ export function createOneNoteSettings() {
 
   async function pushActiveNote() {
     const note = app.activeNote();
-    if (!note?.oneNote) return;
+    if (!note || !prop(note, "onenote:link")) return;
     await runAction("Syncing page to OneNote…", async () => {
       const scene = app.getActiveScene();
       const result = await pushOneNoteScene(note, scene);
@@ -493,12 +495,12 @@ export function OneNoteSettingsSection(props: { settings: OneNoteSettings }) {
         )}
       </Show>
 
-      <Show when={app.activeNote()?.oneNote && activeDiff() ? activeDiff() : undefined}>
+      <Show when={(() => { const n = app.activeNote(); return n && prop(n, "onenote:link") && activeDiff() ? activeDiff() : undefined; })()}>
         {(diff) => (
           <div class="border-t border-separator px-[18px] py-3 flex flex-wrap items-center justify-between gap-3">
             <div>
               <div class="font-medium">
-                Open page: {app.activeNote()!.oneNote!.sectionName}
+                Open page: {prop(app.activeNote()!, "onenote:link")!.sectionName}
               </div>
               <div class="m-0 text-xs text-surface-muted">
                 {diff().textEdits.length} text edits · {diff().newTextBoxes.length} new boxes ·{" "}

@@ -10,7 +10,7 @@ import {
 import { Plus } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { rankSearchItems, searchTerms } from "@itonox/query/fuzzySearch";
-import { parseTags } from "@itonox/notes";
+import { parseTags } from "@itonox/query/tags";
 import { tagColorClass } from "@itonox/property-types/look";
 import { type SidebarTag } from "@itonox/properties/tags";
 import { Icon } from "@itonox/ui/Icon";

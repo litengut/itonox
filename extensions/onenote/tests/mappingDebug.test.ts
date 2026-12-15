@@ -1,8 +1,9 @@
 import { elementSyncSignature } from "../src/format";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import { describe, expect, it } from "vitest";
-import { newNote, type Note } from "@itonox/notes";
-import { fixtureElement } from "@itonox/notes/testing";
+import type { Note } from "@itonox/core/notes";
+import { withProp } from "@itonox/core/properties";
+import { fixtureElement, testNote } from "@itonox/core/testing";
 import { oneNoteMapping } from "../src/mappingDebug";
 
 const pageId = "{page}";
@@ -33,10 +34,10 @@ function stamped(element: ExcalidrawElement, objectId: string, unitKey: string) 
 }
 
 function linked(elements: ExcalidrawElement[], baselineText: Record<string, string>): Note {
-  return {
-    ...newNote("canvas", "Page"),
-    elements,
-    oneNote: {
+  return withProp(
+    testNote("page", { kind: "canvas", title: "Page" }, { elements, files: {} }),
+    "onenote:link",
+    {
       siteUrl: "https://example.sharepoint.com/sites/s",
       notebookId: "nb",
       notebookName: "Notebook",
@@ -47,7 +48,7 @@ function linked(elements: ExcalidrawElement[], baselineText: Record<string, stri
       revision: "r1",
       baselineText,
     },
-  };
+  );
 }
 
 describe("oneNoteMapping", () => {

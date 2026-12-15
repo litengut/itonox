@@ -1,6 +1,13 @@
 import { exportToBlob } from "@excalidraw/excalidraw";
 import type { ExtensionApp } from "@itonox/core/extensions";
-import { newNote, type Note } from "@itonox/notes";
+import {
+  assembleNote,
+  isKind,
+  newNoteId,
+  noteTitle,
+  type Note,
+} from "@itonox/core/notes";
+import { prop, withProp } from "@itonox/core/properties";
 import { readableError } from "@itonox/ui/errors";
 import type { OneNoteOpenTarget } from "./links";
 import { uploadNoteToOneNoteSection } from "./syncActions";
@@ -10,7 +17,7 @@ import { oneNoteApi } from "./client";
 
 /** The section a synced page lives in. */
 export function sectionOf(note: Note): OneNoteSectionTarget | undefined {
-  const link = note.oneNote;
+  const link = prop(note, "onenote:link");
   return link
     ? {
         siteUrl: link.siteUrl,
@@ -30,18 +37,27 @@ export function createOneNoteActions(app: ExtensionApp) {
     const scene = app.activeNote()?.id === noteId ? app.activeScene() : undefined;
     const target = app.latestNotes().find((item) => item.id === noteId);
     if (!target) return;
-    app.showMessage(`Uploading “${target.title}” to ${section.sectionName}…`);
+    const targetTitle = noteTitle(target);
+    app.showMessage(`Uploading “${targetTitle}” to ${section.sectionName}…`);
     try {
       const linked = await uploadNoteToOneNoteSection(target, section, scene);
       // The note may have been edited during the upload: apply only the link
       // and the stamps of elements that did not change since.
-      const source = new Map((scene?.elements ?? target.elements).map((el) => [el.id, el]));
-      const stamped = new Map(linked.elements.map((el) => [el.id, el]));
+      const targetElements = isKind(target, "canvas") ? target.elements : [];
+      const linkedElements = isKind(linked, "canvas") ? linked.elements : [];
+      const source = new Map((scene?.elements ?? targetElements).map((el) => [el.id, el]));
+      const stamped = new Map(linkedElements.map((el) => [el.id, el]));
       app.updateNote(noteId, (item) => {
+        const updated = withProp(
+          withProp(item, "onenote:link", prop(linked, "onenote:link")),
+          "modified",
+          Date.now(),
+        );
+        if (!isKind(updated, "canvas")) return updated;
         const elements =
-          item.elements === target.elements
-            ? linked.elements
-            : item.elements.map((el) => {
+          updated.elements === targetElements
+            ? linkedElements
+            : updated.elements.map((el) => {
                 const before = source.get(el.id);
                 const after = stamped.get(el.id);
                 return after &&
@@ -51,16 +67,11 @@ export function createOneNoteActions(app: ExtensionApp) {
                   ? after
                   : el;
               });
-        return {
-          ...item,
-          elements,
-          oneNote: linked.oneNote,
-          updated: Date.now(),
-        };
+        return { ...updated, elements };
       });
       app.reloadCanvas(noteId, true);
       bumpOneNoteSync();
-      app.showMessage(`Uploaded “${target.title}” to ${section.sectionName}.`);
+      app.showMessage(`Uploaded “${targetTitle}” to ${section.sectionName}.`);
     } catch (error) {
       app.showMessage(readableError(error));
     }
@@ -74,7 +85,17 @@ export function createOneNoteActions(app: ExtensionApp) {
       label: "Note title",
       value: "Untitled canvas",
       confirm: (value) => {
-        const created = newNote("canvas", value.trim() || "Untitled canvas");
+        const now = Date.now();
+        const created = assembleNote(
+          newNoteId(),
+          {
+            kind: "canvas",
+            title: value.trim() || "Untitled canvas",
+            created: now,
+            modified: now,
+          },
+          { elements: [], files: {} },
+        );
         app.commitNotes([created, ...app.latestNotes()]);
         app.openNote(created.id, undefined, true);
         void upload(created.id, section);
@@ -95,7 +116,7 @@ export function createOneNoteActions(app: ExtensionApp) {
   /** Publishes the open canvas as an image to a SharePoint section copy. */
   async function exportDrawing(sectionPath: string) {
     const note = app.activeNote();
-    if (note?.kind !== "canvas") throw new Error("Open a canvas to export.");
+    if (!note || !isKind(note, "canvas")) throw new Error("Open a canvas to export.");
     const scene = app.activeScene();
     const elements = scene.elements.filter((element) => !element.isDeleted);
     if (!elements.length) throw new Error("Add something to the canvas before exporting.");

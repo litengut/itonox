@@ -9,7 +9,4 @@ export type OneNoteLink = {
   revision: string;
   baselineText: Record<string, string>;
   lastSyncedAt?: number;
-  /** Legacy conflict fields, moved to `Note.conflict` by `migrateConflictLinks`. */
-  conflictOf?: string;
-  conflictSummary?: string;
 };

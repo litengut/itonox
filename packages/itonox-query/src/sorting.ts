@@ -1,4 +1,4 @@
-import type { Note } from "@itonox/notes";
+import { noteModified, type Note } from "@itonox/core/notes";
 import { lastOpenedSignal, type LastOpened } from "./timeTags";
 
 export type SortDirection = "asc" | "desc";
@@ -32,10 +32,10 @@ export function sortByProperty<T>(
  * this device and its last modification.
  */
 export function lastActivityAt(
-  note: Pick<Note, "id" | "updated">,
+  note: Note,
   opened: LastOpened = lastOpenedSignal(),
 ): number {
-  return Math.max(opened[note.id] ?? 0, note.updated);
+  return Math.max(opened[note.id] ?? 0, noteModified(note));
 }
 
 export type DateGroupLabel = "Today" | "Yesterday" | "Earlier";

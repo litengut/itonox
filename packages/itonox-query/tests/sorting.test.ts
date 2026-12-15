@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { testNote } from "@itonox/core/testing";
 import {
   groupByRelativeDate,
   lastActivityAt,
@@ -41,7 +42,7 @@ describe("sortByProperty", () => {
 
 describe("lastActivityAt", () => {
   it("takes the later of last opened and modified", () => {
-    const note = { id: "x", updated: 100 };
+    const note = testNote("x", { kind: "markdown", modified: 100 });
     expect(lastActivityAt(note, { x: 250 })).toBe(250);
     expect(lastActivityAt(note, { x: 50 })).toBe(100);
     expect(lastActivityAt(note, {})).toBe(100);

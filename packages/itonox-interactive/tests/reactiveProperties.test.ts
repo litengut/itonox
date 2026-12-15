@@ -1,7 +1,8 @@
 import { createTestCatalog } from "@itonox/property-types/testing";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { createEffect, createRoot, createSignal, flush } from "solid-js";
-import { newNote, type Note } from "@itonox/notes";
+import type { Note } from "@itonox/core/notes";
+import { testNote } from "@itonox/core/testing";
 import { createNotePropertySource } from "../src/properties";
 import { createPropertySignals } from "../src/renderer/propertySignals";
 
@@ -19,10 +20,13 @@ test("one property write updates only its Solid readers across frames", () => {
     ],
   });
   onTestFinished(disposeCatalog);
-  const [note, setNote] = createSignal<Note>({
-    ...newNote("markdown", "Book"),
-    properties: { p1: 1, p2: "Draft" },
-  });
+  const [note, setNote] = createSignal<Note>(
+    testNote(
+      "book",
+      { kind: "markdown", title: "Book", properties: { p1: 1, p2: "Draft" } },
+      { text: "" },
+    ),
+  );
   const source = createNotePropertySource(catalog, note, (edit) => setNote(edit));
   const frame = createPropertySignals(source.set);
   frame.receive(source.values());
@@ -60,7 +64,7 @@ test("one property write updates only its Solid readers across frames", () => {
     expect(ratings).toEqual([1, 2]);
     expect(local).toEqual([1, 2]);
     expect(statuses).toEqual(["Draft"]);
-    setNote((n) => ({ ...n, markdown: "Body edit" }));
+    setNote((n) => ({ ...n, text: "Body edit" }));
     flush();
     expect(delivery).toHaveBeenCalledTimes(1);
     source.set("rating", null);

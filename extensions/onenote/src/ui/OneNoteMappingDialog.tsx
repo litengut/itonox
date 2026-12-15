@@ -10,6 +10,8 @@ import {
   type MappingStatus,
 } from "@itonox/ext-onenote/mappingDebug";
 import { useApp } from "@itonox/core/context";
+import { isKind, noteTitle } from "@itonox/core/notes";
+import { prop } from "@itonox/core/properties";
 import { Button } from "@itonox/ui/Button";
 import { cn } from "@itonox/ui/cn";
 import {
@@ -126,7 +128,9 @@ export function OneNoteMappingDialog() {
   const app = useApp();
   const note = () => {
     const active = app.activeNote();
-    return active?.kind === "canvas" && active.oneNote ? active : undefined;
+    return active && isKind(active, "canvas") && prop(active, "onenote:link")
+      ? active
+      : undefined;
   };
   // Read the live scene, so edits not yet saved to the note show up too.
   const scene = createMemo<Scene>(() => {
@@ -163,12 +167,15 @@ export function OneNoteMappingDialog() {
           <DialogTitle>OneNote mapping</DialogTitle>
           <DialogDescription>
             <Show when={note()} fallback="Open a canvas that is linked to a OneNote page.">
-              {(current) => (
-                <>
-                  {current().title} · {current().oneNote!.notebookName} ›{" "}
-                  {current().oneNote!.sectionName} · page {shortId(current().oneNote!.pageId)}
-                </>
-              )}
+              {(current) => {
+                const link = () => prop(current(), "onenote:link")!;
+                return (
+                  <>
+                    {noteTitle(current())} · {link().notebookName} ›{" "}
+                    {link().sectionName} · page {shortId(link().pageId)}
+                  </>
+                );
+              }}
             </Show>
           </DialogDescription>
         </DialogHeader>

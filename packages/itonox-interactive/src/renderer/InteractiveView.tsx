@@ -13,6 +13,8 @@ import {
   Show,
 } from "solid-js";
 import { useApp } from "@itonox/core/context";
+import { isKind, noteTitle } from "@itonox/core/notes";
+import { prop } from "@itonox/core/properties";
 import { componentsByName } from "../components/library";
 import { createBuild, createRunTrust } from "./build";
 import { createAppNoteProperties } from "../properties";
@@ -61,8 +63,14 @@ function InteractivePane(props: { id: string }) {
   const note = () => app.notesById().get(id);
   // Properties of this note: shared with its blocks, embeds and Properties panel.
   const properties = createAppNoteProperties(app, id);
-  const source = createMemo(() => note()?.interactive?.source ?? "");
-  const permissions = createMemo(() => note()?.interactive?.meta.permissions);
+  const source = createMemo(() => {
+    const current = note();
+    return current && isKind(current, "interactive") ? current.source : "";
+  });
+  const permissions = createMemo(() => {
+    const current = note();
+    return current ? prop(current, "interactive:permissions") : undefined;
+  });
   const { pendingComponents, trusted, checking, approve } = createRunTrust(
     source,
     () => isTrusted(id, source(), permissions()),
@@ -104,7 +112,7 @@ function InteractivePane(props: { id: string }) {
     <div class="note-view interactive-view">
       <div class="markdown-toolbar">
         <span class="markdown-toolbar-title">
-          {note()?.title || "Untitled"}
+          {(note() && noteTitle(note()!)) || "Untitled"}
         </span>
         <Show when={note()}>
           {(current) => <NoteTags note={current()} class="note-toolbar-tags" />}
@@ -233,7 +241,7 @@ function InteractivePane(props: { id: string }) {
               code={current.code}
               css={current.css}
               components={current.components}
-              title={note()?.title}
+              title={note() ? noteTitle(note()!) : undefined}
               rail
               properties={properties}
             />
@@ -256,16 +264,17 @@ export function InteractiveView(props: { active: boolean }) {
   const app = useApp();
   const activeId = createMemo(() => {
     const note = app.activeNote();
-    return props.active && note?.kind === "interactive" ? note.id : undefined;
+    return props.active && note && isKind(note, "interactive") ? note.id : undefined;
   });
   const [kept, setKept] = createSignal<string[]>([]);
   createEffect(
     () => ({ id: activeId(), ids: app.notesById() }),
     ({ id, ids }) => {
       setKept((previous) => {
-        const alive = previous.filter(
-          (item) => item !== id && ids.get(item)?.kind === "interactive",
-        );
+        const alive = previous.filter((item) => {
+          const found = ids.get(item);
+          return item !== id && !!found && isKind(found, "interactive");
+        });
         const next = id ? [id, ...alive] : alive;
         return next.slice(0, keepAlive);
       });

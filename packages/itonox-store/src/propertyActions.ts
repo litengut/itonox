@@ -1,5 +1,6 @@
 import { prop, withProp, type PropertyCatalog } from "@itonox/core/properties";
-import { parseTags, type Note } from "@itonox/notes";
+import { parseTags } from "@itonox/query/tags";
+import type { Note } from "@itonox/core/notes";
 import { readableError } from "@itonox/ui/errors";
 import type { AppStore } from "./types";
 

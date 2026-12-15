@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { newNote, type Note } from "@itonox/notes";
-import { fixtureElement } from "@itonox/notes/testing";
+import { isKind, type Note } from "@itonox/core/notes";
+import { prop, withProp } from "@itonox/core/properties";
+import { fixtureElement, testNote } from "@itonox/core/testing";
 import { runFullOneNoteSync, type OneNoteSyncContext } from "../src/syncActions";
 
 /** A handler with any parameters; declared as a method so typed mocks fit (bivariant). */
@@ -19,24 +20,30 @@ const bridge = vi.hoisted(() => {
 vi.mock("@itonox/core/bridge", () => ({ itonox: bridge }));
 
 function linkedNote(id: string, text: string): Note {
-  return {
-    ...newNote("canvas", `Note ${id}`),
-    id,
-    elements: [
-      fixtureElement({
-        id: `${id}-text`,
-        type: "text",
-        isDeleted: false,
-        x: 0,
-        y: 0,
-        width: 100,
-        height: 20,
-        text,
-        originalText: text,
-        customData: { oneNote: { pageId: `page-${id}`, objectIds: [`obj-${id}`] } },
-      }),
-    ],
-    oneNote: {
+  return withProp(
+    testNote(
+      id,
+      { kind: "canvas", title: `Note ${id}` },
+      {
+        elements: [
+          fixtureElement({
+            id: `${id}-text`,
+            type: "text",
+            isDeleted: false,
+            x: 0,
+            y: 0,
+            width: 100,
+            height: 20,
+            text,
+            originalText: text,
+            customData: { oneNote: { pageId: `page-${id}`, objectIds: [`obj-${id}`] } },
+          }),
+        ],
+        files: {},
+      },
+    ),
+    "onenote:link",
+    {
       siteUrl: "https://school.sharepoint.com/sites/Team",
       notebookId: "nb",
       notebookName: "Work",
@@ -47,7 +54,7 @@ function linkedNote(id: string, text: string): Note {
       revision: "r1",
       baselineText: { [`obj-${id}`]: "before" },
     },
-  };
+  );
 }
 
 afterEach(() => {
@@ -79,7 +86,7 @@ describe("runFullOneNoteSync", () => {
       getLatestNotes: () => notes,
       activeNote: notes[0],
       getActiveScene: () => ({
-        elements: notes[0]!.elements,
+        elements: isKind(notes[0]!, "canvas") ? notes[0]!.elements : [],
         files: {},
         background: "#ffffff",
       }),
@@ -98,8 +105,10 @@ describe("runFullOneNoteSync", () => {
     });
     // The upload becomes the new baseline, so the pull sees no local edits.
     const closed = notes.find((n) => n.id === "closed")!;
-    expect(closed.oneNote?.baselineText).toEqual({ "obj-closed": "edited offline" });
-    expect(closed.oneNote?.revision).toBe("r2");
+    expect(prop(closed, "onenote:link")?.baselineText).toEqual({
+      "obj-closed": "edited offline",
+    });
+    expect(prop(closed, "onenote:link")?.revision).toBe("r2");
     expect(result.summary).toContain("uploaded 1 note");
   });
 });

@@ -277,6 +277,8 @@ export function createExtensionHost<
         on: (event, fn) => track(events.on(event, fn)),
         services,
         provide: (name, service) => {
+          if (services[name] !== undefined)
+            throw new Error(`Service "${String(name)}" is already provided.`);
           services[name] = service;
           return track(() => {
             if (services[name] === service) delete services[name];

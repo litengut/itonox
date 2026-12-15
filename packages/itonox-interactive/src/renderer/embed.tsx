@@ -6,6 +6,8 @@ import { render } from "@solidjs/web";
 import { Blocks, ExternalLink, Loader, RotateCw, ShieldAlert } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { AppContext, PreviewContext, useApp } from "@itonox/core/context";
+import { isKind, noteTitle } from "@itonox/core/notes";
+import { prop } from "@itonox/core/properties";
 import type { AppStore } from "@itonox/core/register";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
@@ -38,9 +40,18 @@ function InteractiveEmbed(props: { noteId: string }) {
   const note = () => app.notesById().get(id);
   // Properties of this note: shared with its blocks, embeds and Properties panel.
   const properties = createAppNoteProperties(app, id);
-  const exists = () => note()?.kind === "interactive";
-  const source = createMemo(() => note()?.interactive?.source ?? "");
-  const permissions = createMemo(() => note()?.interactive?.meta.permissions);
+  const exists = () => {
+    const current = note();
+    return !!current && isKind(current, "interactive");
+  };
+  const source = createMemo(() => {
+    const current = note();
+    return current && isKind(current, "interactive") ? current.source : "";
+  });
+  const permissions = createMemo(() => {
+    const current = note();
+    return current ? prop(current, "interactive:permissions") : undefined;
+  });
   const { trusted, checking } = createRunTrust(
     source,
     () => isTrusted(id, source(), permissions()),
@@ -67,7 +78,7 @@ function InteractiveEmbed(props: { noteId: string }) {
       <div class="interactive-embed-bar">
         <Icon icon={Blocks} size={13} class="flex-none text-fg-muted" />
         <span class="min-w-0 flex-1 truncate font-medium">
-          {exists() ? note()?.title || "Untitled" : "Missing interactive note"}
+          {exists() ? noteTitle(note()!) || "Untitled" : "Missing interactive note"}
         </span>
         <Show when={building()}>
           <Icon icon={Loader} size={12} class="spin flex-none text-fg-faint" />
@@ -162,7 +173,7 @@ function InteractiveEmbed(props: { noteId: string }) {
                 code={current.code}
                 css={current.css}
                 components={current.components}
-                title={note()?.title}
+                title={note() ? noteTitle(note()!) : undefined}
                 properties={properties}
               />
             )}

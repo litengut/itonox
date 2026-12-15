@@ -18,6 +18,10 @@ export type NoteOf<K extends NoteKind> = Note & NoteKinds[K];
 
 export type SearchHit = { ref: string; text: string };
 
+/**
+ * What a kind knows about its notes. Functions are declared as methods so a
+ * spec for one kind registers on `points.noteKinds` (bivariant parameters).
+ */
 export type NoteKindSpec<K extends NoteKind = NoteKind> = {
   kind: K;
   label: string; // "Canvas"
@@ -26,17 +30,17 @@ export type NoteKindSpec<K extends NoteKind = NoteKind> = {
   /** Top-level content fields of a new, empty note. */
   create: () => NoteKinds[K];
   /** Copy only the kind's fields. Default: structuredClone. */
-  copy?: (data: NoteKinds[K]) => NoteKinds[K];
+  copy?(data: NoteKinds[K]): NoteKinds[K];
   /** Validate/repair data read from disk (untrusted). */
-  parse: (raw: unknown) => NoteKinds[K];
+  parse(raw: unknown): NoteKinds[K];
   /** Plain text for search, previews, AI indexing and fingerprints. */
-  text: (data: NoteKinds[K]) => string;
+  text(data: NoteKinds[K]): string;
   /** One-line preview for cards; defaults to the first line of `text`. */
-  preview?: (data: NoteKinds[K]) => string;
+  preview?(data: NoteKinds[K]): string;
   /** Shows the note in a tab. */
-  view: Component<{ note: NoteOf<K>; active: boolean }>;
+  view(props: { note: NoteOf<K>; active: boolean }): ReturnType<Component>;
   /** Optional: finer search hits (an element to focus…). */
-  search?: (data: NoteKinds[K], query: string) => SearchHit[];
+  search?(data: NoteKinds[K], query: string): SearchHit[];
 };
 
 export type ConflictInfo = {

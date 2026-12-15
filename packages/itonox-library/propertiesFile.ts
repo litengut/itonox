@@ -184,7 +184,7 @@ function applyCategories(properties: StoredProperty[], categories: unknown) {
     const index = next.findIndex((o) => o.name.toLowerCase() === tag.toLowerCase());
     const previous = next[index];
     if (!previous) next.push({ id: tag, name: tag, ...(look && { look }) });
-    else next[index] = { ...previous, ...(look && { look }) };
+    else if (!previous.look && look) next[index] = { ...previous, look };
   }
   const merged: StoredProperty = { ...base, type: { ...base.type, options: next } };
   return existing
@@ -262,12 +262,20 @@ export function mergePropertyConfigs(
       throw new Error(
         `Conflicting types for property “${property.name}”. Resolve the type before syncing.`,
       );
-    const ids = new Set(storedOptions(current.type).map((option) => option.id));
-    const extra = storedOptions(property.type).filter((option) => !ids.has(option.id));
+    const localOptions = storedOptions(current.type);
+    const ids = new Set(localOptions.map((option) => option.id));
+    const names = new Set(localOptions.map((option) => option.name.trim().toLowerCase()));
+    const extra = storedOptions(property.type).filter((option) => {
+      const normalized = option.name.trim().toLowerCase();
+      if (ids.has(option.id) || names.has(normalized)) return false;
+      ids.add(option.id);
+      names.add(normalized);
+      return true;
+    });
     if (extra.length)
       merged.set(property.id, {
         ...current,
-        type: { ...current.type, options: [...storedOptions(current.type), ...extra] },
+        type: { ...current.type, options: [...localOptions, ...extra] },
       });
   }
   const customTypes = new Map(local.customTypes.map((t) => [t.id, t]));
@@ -277,6 +285,9 @@ export function mergePropertyConfigs(
     ...local,
     properties: [...merged.values()],
     customTypes: [...customTypes.values()],
+    hiddenOverviewTags: [
+      ...new Set([...local.hiddenOverviewTags, ...remote.hiddenOverviewTags]),
+    ],
     ...((local.migrated || remote.migrated) && {
       migrated: [...new Set([...(local.migrated ?? []), ...(remote.migrated ?? [])])],
     }),

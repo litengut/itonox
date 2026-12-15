@@ -2,13 +2,15 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
   buildCatalogEntries,
+  compareValues,
+  convertValue,
+  customTypeToSpec,
   definePropertyType,
   extendPropertyType,
   isTypeOf,
   prop,
   resolveEntry,
   withProp,
-  compareValues,
 } from "../src/properties";
 import type { Component } from "solid-js";
 import type { IconNode } from "@itonox/ui/Icon";
@@ -108,5 +110,53 @@ describe("catalog", () => {
     expect(resolveEntry(entries, "u1")).toBe(entries[0]);
     expect(resolveEntry(entries, "system-summary")).toBe(entries[1]);
     expect(resolveEntry(entries, "system summary")).toBe(entries[1]);
+  });
+
+  it("validates custom types without requiring base settings on the property", () => {
+    const select = definePropertyType({
+      id: "select",
+      config: z.object({ options: z.array(z.object({ id: z.string(), name: z.string() })) }),
+      label: "Select",
+      icon: [],
+      userCreatable: true,
+      parse: (raw, { options }) =>
+        typeof raw === "string" && options.some((o) => o.id === raw) ? raw : undefined,
+      toText: (v, { options }) => options.find((o) => o.id === v)?.name ?? "",
+      convert: (v, _from, { options }) =>
+        options.find((o) => o.name === String(v))?.id,
+      render: (props) => props.property.type as never,
+    });
+    const priority = customTypeToSpec(
+      {
+        id: "custom:priority",
+        name: "Priority",
+        base: { id: "select", options: [{ id: "hi", name: "High" }] } as never,
+      },
+      (id) => (id === "select" ? select : undefined),
+    )!;
+    expect(priority.config.safeParse({ id: "custom:priority" }).success).toBe(true);
+    expect(priority.convert?.("High", { id: "custom:text" }, { id: "custom:priority" })).toBe("hi");
+  });
+
+  it("converts values when type config changes under the same type id", () => {
+    const list = definePropertyType({
+      id: "list",
+      config: z.object({ item: z.enum(["text", "number"]) }),
+      label: "List",
+      icon: [],
+      userCreatable: true,
+      parse: (raw) => (Array.isArray(raw) ? raw : undefined),
+      toText: (v) => String(v),
+      convert: (v, _from, to) =>
+        Array.isArray(v) && to.item === "number" ? v.map(Number) : undefined,
+      render,
+    });
+    const converted = convertValue(
+      (id) => (id === "list" ? list : undefined),
+      ["42"],
+      { id: "list", item: "text" } as never,
+      { id: "list", item: "number" } as never,
+    );
+    expect(converted).toEqual([42]);
   });
 });

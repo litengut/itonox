@@ -1,4 +1,5 @@
-import { noteCreationDate } from "@itonox/notes";
+import { isKind, noteCreationDate, noteTitle } from "@itonox/core/notes";
+import { prop } from "@itonox/core/properties";
 import type { TreeDecorator } from "@itonox/query/treeDecorators";
 import type { IconNode } from "@itonox/ui/Icon";
 import { BookOpen, Bookmark, Folder } from "lucide";
@@ -21,12 +22,12 @@ export function oneNoteTreeDecorator(actions: OneNoteActions): TreeDecorator {
   return {
     id: "onenote",
     order: {
-      owns: (note) => !!note.oneNote,
+      owns: (note) => !!prop(note, "onenote:link"),
       compare: (a, b) => noteCreationDate(a).localeCompare(noteCreationDate(b)),
     },
     path(note) {
-      const link = note.oneNote;
-      if (!link || note.kind === "interactive") return;
+      const link = prop(note, "onenote:link");
+      if (!link || isKind(note, "interactive")) return;
       const names = oneNotePath(link);
       return names.map((label, depth) => {
         const kind = depth === 0 ? "notebook" : depth === names.length - 1 ? "section" : "group";
@@ -49,16 +50,18 @@ export function oneNoteTreeDecorator(actions: OneNoteActions): TreeDecorator {
         };
       });
     },
-    noteActions: (note) =>
-      note.oneNote
+    noteActions: (note) => {
+      const link = prop(note, "onenote:link");
+      return link
         ? [
             {
               id: "open-in-onenote",
               label: "Open in OneNote",
               icon: BookOpen,
-              run: () => void actions.open(pageTarget(note.oneNote!, note.title)),
+              run: () => void actions.open(pageTarget(link, noteTitle(note))),
             },
           ]
-        : [],
+        : [];
+    },
   };
 }

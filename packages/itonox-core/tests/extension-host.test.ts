@@ -227,4 +227,26 @@ describe("extension host", () => {
     ]);
     expect(preferences.data["ext.pref.a"]).toBe(1);
   });
+
+  it("refuses overwriting an already-provided service", () => {
+    const { host } = setup();
+    const errors: string[] = [];
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const ui = {
+      ask: () => {},
+      message: () => {},
+      openSettings: () => {},
+      closeSettings: () => {},
+      settingsOpen: () => false,
+    };
+    host.install(
+      [
+        defineExtension({ id: "a", name: "A", activate: (ext) => ext.provide("ui", ui) }),
+        defineExtension({ id: "b", name: "B", activate: (ext) => ext.provide("ui", ui) }),
+      ],
+      {},
+      { onError: (id) => errors.push(id) },
+    );
+    expect(errors).toEqual(["b"]);
+  });
 });

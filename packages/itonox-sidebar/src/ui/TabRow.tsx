@@ -1,8 +1,9 @@
 /** @jsxImportSource @solidjs/web */
-import { Asterisk, Blocks, FileText, PenLine, Sparkles, X } from "lucide";
+import { Asterisk, FileText, Sparkles, X } from "lucide";
 import { createSignal, onSettled, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
-import { activityTabId, claudeTabId, isPageTab, type Note } from "@itonox/notes";
+import { activityTabId, claudeTabId, isPageTab } from "@itonox/agent/chat";
+import { noteTitle, specOf, type Note } from "@itonox/core/notes";
 import { Icon } from "@itonox/ui/Icon";
 import { keyComboToLabel } from "@itonox/core/commands";
 import { Kbd } from "@itonox/ui/Kbd";
@@ -14,12 +15,8 @@ export function noteIcon(note: Note) {
   return note.id === activityTabId
     ? Sparkles
     : note.id === claudeTabId
-    ? Asterisk
-    : note.kind === "canvas"
-      ? PenLine
-      : note.kind === "interactive"
-        ? Blocks
-        : FileText;
+      ? Asterisk
+      : (specOf(note)?.icon ?? FileText);
 }
 
 /** Inline title editor: Enter or blur saves, Escape cancels. */
@@ -91,7 +88,10 @@ export function TabRow(props: {
   const app = useApp();
   const state = useSidebar();
   const note = () => app.tabNote(props.id);
-  const title = () => note()?.title ?? "";
+  const title = () => {
+    const current = note();
+    return current ? noteTitle(current) : "";
+  };
   const shortcut = () =>
     props.pinned
       ? null
@@ -162,7 +162,7 @@ export function TabRow(props: {
             when={!renaming()}
             fallback={
               <TitleInput
-                title={current().title}
+                title={noteTitle(current())}
                 onDone={(next) => {
                   state.setRenamingId(null);
                   if (next !== null) app.renameNote(props.id, next);

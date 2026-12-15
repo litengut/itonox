@@ -1,5 +1,5 @@
 /** @jsxImportSource @solidjs/web */
-import { readTags } from "@itonox/notes";
+import { readTags } from "@itonox/query/tags";
 import {
   Menu,
   MenuContent,

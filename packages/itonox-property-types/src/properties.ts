@@ -1,27 +1,19 @@
 import type { PropertyContribution } from "@itonox/core/properties";
-import { dayKey } from "./scalars";
 
-/**
- * The built-in properties (CONCEPT §4.3). Until the note model moves into
- * properties, the derived ones read today's note fields.
- */
+/** The built-in properties (CONCEPT §4.3). Every one is stored on the note. */
 
+/** Options of the Type select: the kinds the app ships; unknown kinds show their id. */
 const kinds = [
   { id: "canvas", name: "Canvas" },
   { id: "markdown", name: "Markdown" },
   { id: "interactive", name: "Interactive" },
 ];
 
-const dayStart = (key: string) => {
-  const [year = 0, month = 1, day = 1] = key.split("-").map(Number);
-  return new Date(year, month - 1, day).getTime();
-};
-
 export const builtinProperties: readonly PropertyContribution[] = [
   {
-    // The title is the note's own field for now; queries can name it, the panel does not list it.
+    // The panel shows the title in the note frame, not as a row.
     property: { id: "title", key: "title", name: "Title", type: { id: "text" }, access: "hidden" },
-    read: (note) => note.title,
+    stored: true,
   },
   {
     property: {
@@ -85,7 +77,7 @@ export const builtinProperties: readonly PropertyContribution[] = [
       access: "readonly",
       hideWhenEmpty: true,
     },
-    read: (note) => note.kind,
+    stored: true,
   },
   {
     property: {
@@ -97,8 +89,7 @@ export const builtinProperties: readonly PropertyContribution[] = [
       icon: "Calendar",
       hideWhenEmpty: true,
     },
-    read: (note) =>
-      note.creationDate ? dayStart(note.creationDate) : dayStart(dayKey(note.updated)),
+    stored: true,
   },
   {
     property: {
@@ -112,7 +103,7 @@ export const builtinProperties: readonly PropertyContribution[] = [
       showOnCard: true,
       hideWhenEmpty: true,
     },
-    read: (note) => note.updated,
+    stored: true,
   },
   {
     property: {
@@ -122,6 +113,6 @@ export const builtinProperties: readonly PropertyContribution[] = [
       type: { id: "json" },
       access: "hidden",
     },
-    read: (note) => (note.conflict ? { ...note.conflict } : undefined),
+    stored: true,
   },
 ];

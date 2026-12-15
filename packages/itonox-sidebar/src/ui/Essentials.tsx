@@ -2,6 +2,7 @@
 import { Star } from "lucide";
 import { For, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
+import { noteTitle } from "@itonox/core/notes";
 import { Icon } from "@itonox/ui/Icon";
 import { tabMime } from "@itonox/ui/dragMime";
 import { noteIcon } from "./TabRow";
@@ -51,8 +52,8 @@ export function Essentials() {
               data-essential=""
               data-active={app.active() === note().id ? "" : undefined}
               aria-current={app.active() === note().id ? "page" : undefined}
-              aria-label={note().title}
-              title={note().title}
+              aria-label={noteTitle(note())}
+              title={noteTitle(note())}
               draggable="true"
               onClick={() => app.open(note().id)}
               onDragStart={(event) => {

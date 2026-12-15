@@ -7,6 +7,7 @@ import {
 import { MessageSquare, Search, Sparkles } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
+import { noteTitle } from "@itonox/core/notes";
 import type { IndexLogEntry } from "./types";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
@@ -135,7 +136,7 @@ export function ActivityPage() {
                 {(id) => (
                   <p>
                     {app.notesById().has(id())
-                      ? `Claude is working on “${app.notesById().get(id())?.title || "Untitled"}”…`
+                      ? `Claude is working on “${noteTitle(app.notesById().get(id())!) || "Untitled"}”…`
                       : "Claude is working across your library…"}
                   </p>
                 )}

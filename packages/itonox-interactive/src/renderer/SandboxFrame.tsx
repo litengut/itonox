@@ -2,7 +2,14 @@
 import { createEffect, createMemo, createSignal, mapArray, onCleanup, untrack } from "solid-js";
 import { registerRailFrame, reportRail, type RailSource } from "@itonox/core/scrollRail";
 import type { AppStore } from "@itonox/core/register";
-import { newNote, type Note, parseTags, untitledTitles, withTags } from "@itonox/notes";
+import {
+  assembleNote,
+  isKind,
+  newNoteId,
+  untitledTitle,
+  type Note,
+} from "@itonox/core/notes";
+import { parseTags, withTags } from "@itonox/query/tags";
 import {
   sandboxConnectType,
   type HostToSandbox,
@@ -14,7 +21,7 @@ import {
   recordDiagnosticLog,
   reportRuntimeError,
 } from "./runtime";
-import type { PropertyCatalog, PropertyEntry } from "@itonox/core/properties";
+import { prop, type PropertyCatalog, type PropertyEntry } from "@itonox/core/properties";
 import { propertySnapshot } from "./propertySnapshot";
 import type { PropertySource } from "../properties";
 import { applyNoteChange } from "./sdk";
@@ -36,54 +43,49 @@ const strippedNotes = new WeakMap<Note, Note>();
 function stripNoteForSandbox(note: Note): Note {
   const cached = strippedNotes.get(note);
   if (cached) return cached;
-  const textElements =
-    note.kind === "canvas"
-      ? note.elements
-          .filter(
-            (element) =>
-              !element.isDeleted &&
-              (element.type === "text" ||
-                element.subtype === "math" ||
-                typeof element.customData?.text === "string"),
-          )
-          .slice(0, 200)
-          .map((element) => {
-            const { customData } = element;
-            return customData
-              ? {
-                  ...element,
-                  // Only the text-bearing fields; other custom data can be large.
-                  customData: {
-                    ...(typeof customData.text === "string"
-                      ? { text: customData.text }
-                      : {}),
-                    ...(typeof customData.latex === "string"
-                      ? { latex: customData.latex }
-                      : {}),
-                  },
-                }
-              : element;
-          })
-      : [];
-
-  const stripped: Note = {
-    id: note.id,
-    title: note.title,
-    kind: note.kind,
-    updated: note.updated,
-    ...(note.creationDate && { creationDate: note.creationDate }),
-    markdown: note.kind === "markdown" ? note.markdown : "",
-    elements: textElements,
-    files: {},
-    ...(note.properties && { properties: note.properties }),
-    ...(note.interactive && {
-      interactive: {
-        source: "",
-        meta: note.interactive.meta,
-        ...(note.interactive.assets && { assets: note.interactive.assets }),
-      },
-    }),
-  };
+  let stripped: Note;
+  if (isKind(note, "canvas")) {
+    const textElements = note.elements
+      .filter(
+        (element) =>
+          !element.isDeleted &&
+          (element.type === "text" ||
+            element.subtype === "math" ||
+            typeof element.customData?.text === "string"),
+      )
+      .slice(0, 200)
+      .map((element) => {
+        const { customData } = element;
+        return customData
+          ? {
+              ...element,
+              // Only the text-bearing fields; other custom data can be large.
+              customData: {
+                ...(typeof customData.text === "string"
+                  ? { text: customData.text }
+                  : {}),
+                ...(typeof customData.latex === "string"
+                  ? { latex: customData.latex }
+                  : {}),
+              },
+            }
+          : element;
+      });
+    stripped = assembleNote(note.id, note.properties, {
+      elements: textElements,
+      files: {},
+    });
+  } else if (isKind(note, "markdown")) {
+    stripped = assembleNote(note.id, note.properties, { text: note.text });
+  } else if (isKind(note, "interactive")) {
+    stripped = assembleNote(note.id, note.properties, {
+      source: "",
+      meta: note.meta,
+      ...(note.assets && { assets: note.assets }),
+    });
+  } else {
+    stripped = { id: note.id, properties: note.properties };
+  }
   strippedNotes.set(note, stripped);
   return stripped;
 }
@@ -144,7 +146,7 @@ function executeAction(
 ) {
   const self = app.latestNotes().find((item) => item.id === noteId);
   const canWrite =
-    !!self?.interactive?.meta.permissions?.includes("notes:write");
+    !!self && !!prop(self, "interactive:permissions")?.includes("notes:write");
   const requireWrite = () => {
     if (!canWrite)
       reportRuntimeError(
@@ -171,26 +173,29 @@ function executeAction(
       if (!requireWrite()) return;
       const kind = action.kind === "canvas" ? "canvas" : "markdown";
       if (action.markdown !== undefined && kind !== "markdown") return;
-      const base = newNote(
-        kind,
+      const title =
         String(action.title ?? "")
           .trim()
-          .slice(0, 80) || untitledTitles[kind],
+          .slice(0, 80) || untitledTitle(kind);
+      const now = Date.now();
+      const id =
+        typeof action.id === "string" &&
+        action.id.length > 0 &&
+        action.id.length <= 120 &&
+        !app.latestNotes().some((item) => item.id === action.id)
+          ? action.id
+          : newNoteId();
+      const data =
+        kind === "canvas"
+          ? { elements: [], files: {} }
+          : { text: action.markdown !== undefined ? String(action.markdown) : "" };
+      const base = assembleNote(
+        id,
+        { title, kind, created: now, modified: now },
+        data,
       );
       const created: Note = withTags(
-        {
-          ...base,
-          id:
-            typeof action.id === "string" &&
-            action.id.length > 0 &&
-            action.id.length <= 120 &&
-            !app.latestNotes().some((item) => item.id === action.id)
-              ? action.id
-              : base.id,
-          ...(action.markdown !== undefined && {
-            markdown: String(action.markdown),
-          }),
-        },
+        base,
         parseTags((action.tags ?? []).join(",")),
       );
       app.commit([created, ...app.latestNotes()]);

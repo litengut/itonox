@@ -20,7 +20,7 @@ import { createMemo, For, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
 import { pickSyncProvider, points } from "@itonox/core/extensions";
 import { isCardBodyClick } from "./cardClick";
-import { noteKindLabels } from "@itonox/notes";
+import { isKind, kindLabel, noteTitle } from "@itonox/core/notes";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
 import { titleWithKey } from "@itonox/core/commands";
@@ -188,27 +188,34 @@ export function Overview() {
                     if (isCardBodyClick(event)) open();
                   }}
                 >
-                  <Show when={note().kind === "canvas"}>
-                    <div class="note-card-preview">
-                      <DrawingPreview
-                        elements={note().elements}
-                        files={note().files}
-                        dark={app.appearance() === "dark"}
-                      />
-                    </div>
+                  <Show
+                    when={(() => {
+                      const n = note();
+                      return isKind(n, "canvas") ? n : undefined;
+                    })()}
+                  >
+                    {(canvas) => (
+                      <div class="note-card-preview">
+                        <DrawingPreview
+                          elements={canvas().elements}
+                          files={canvas().files}
+                          dark={app.appearance() === "dark"}
+                        />
+                      </div>
+                    )}
                   </Show>
                   <div class="note-card-body">
                     <div class="note-card-head">
                       <button
                         type="button"
                         class="note-card-title"
-                        aria-label={`Open ${note().title}`}
+                        aria-label={`Open ${noteTitle(note())}`}
                         onClick={open}
                       >
-                        {note().title || "Untitled"}
+                        {noteTitle(note()) || "Untitled"}
                       </button>
                       <span class="note-badge note-kind">
-                        {noteKindLabels[note().kind]}
+                        {kindLabel(String(note().properties.kind ?? ""))}
                       </span>
                     </div>
                     <CardMetadata

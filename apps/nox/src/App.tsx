@@ -13,6 +13,7 @@ import { NoteBanners } from "@itonox/workspace/NoteBanners";
 import { extensions } from "./extensions";
 import { SettingsPage } from "./settings/SettingsPage";
 import { AppContext, PreviewContext, useApp } from "@itonox/core/context";
+import { isKind } from "@itonox/core/notes";
 import { createAppStore } from "@itonox/store/store";
 import { Canvas } from "@itonox/canvas/Canvas";
 import { ClaudePanel } from "@itonox/agent/ui/ClaudePanel";
@@ -580,18 +581,14 @@ function Shell() {
     !app.showingActivity() &&
     !app.claudeFullscreen() &&
     !app.activeNote();
-  const showingCanvas = () =>
-    !app.settingsOpen() &&
-    !app.showingActivity() &&
-    app.activeNote()?.kind === "canvas";
-  const showingMarkdown = () =>
-    !app.settingsOpen() &&
-    !app.showingActivity() &&
-    app.activeNote()?.kind === "markdown";
-  const showingInteractive = () =>
-    !app.settingsOpen() &&
-    !app.showingActivity() &&
-    app.activeNote()?.kind === "interactive";
+  const showingKind = (kind: "canvas" | "markdown" | "interactive") => {
+    if (app.settingsOpen() || app.showingActivity()) return false;
+    const note = app.activeNote();
+    return !!note && isKind(note, kind);
+  };
+  const showingCanvas = () => showingKind("canvas");
+  const showingMarkdown = () => showingKind("markdown");
+  const showingInteractive = () => showingKind("interactive");
   const showingActivity = () => !app.settingsOpen() && app.showingActivity();
 
   let tintInitialized = false;
@@ -736,7 +733,7 @@ function Shell() {
                   >
                     <Show when={app.activeNote()}>
                       {(note) =>
-                        note().kind === "canvas" ? (
+                        isKind(note(), "canvas") ? (
                           <NoteBanners note={note()} />
                         ) : null
                       }

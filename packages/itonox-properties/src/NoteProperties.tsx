@@ -20,7 +20,7 @@ import { Dynamic } from "@solidjs/web";
 import { useApp } from "@itonox/core/context";
 import type { PropertyEntry, PropertyValue } from "@itonox/core/properties";
 import { rankSearchItems, searchTerms } from "@itonox/query/fuzzySearch";
-import type { Note } from "@itonox/notes";
+import type { Note } from "@itonox/core/notes";
 import { isEmptyValue } from "@itonox/property-types/scalars";
 import { cn } from "@itonox/ui/cn";
 import { Icon } from "@itonox/ui/Icon";

@@ -5,10 +5,12 @@
 import type { convertToExcalidrawElements } from "@excalidraw/excalidraw";
 import type { BinaryFiles } from "@excalidraw/excalidraw/types";
 import type { AppStore } from "../register";
+import type { Note } from "../notes/types";
 import type { ActiveScene } from "../scene";
 
 
-export type AppNote = AppStore extends { notes: () => readonly (infer N)[] } ? N : never;
+/** Transitional alias: the app's note is core's `Note`. */
+export type AppNote = Note;
 
 /**
  * What an extension may do to the app. Deliberately small: extensions read

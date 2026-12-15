@@ -8,7 +8,20 @@ import { points, type ExtensionApp } from "@itonox/core/extensions";
 import type { AgentTurn } from "../augment";
 import { settingsSections } from "@itonox/core/settingsSections";
 import { readDiagnostics } from "@itonox/interactive/renderer/runtime";
-import { activityTabId, claudeTabId, cleanTitle, elementText, isPageTab, newNote, type Note, noteDescription, parseTags, preview, readTags } from "@itonox/notes";
+import { activityTabId, claudeTabId, isPageTab } from "@itonox/agent/chat";
+import { cleanTitle, noteDescription } from "@itonox/agent/aiIndex";
+import { elementText } from "@itonox/canvas/data";
+import {
+  assembleNote,
+  isKind,
+  newNoteId,
+  noteModified,
+  notePreview,
+  noteTitle,
+  type Note,
+  type NoteOf,
+} from "@itonox/core/notes";
+import { parseTags, readTags } from "@itonox/query/tags";
 import { searchNotes } from "@itonox/query/noteSearch";
 import {
   findTagIcon,
@@ -26,6 +39,7 @@ import { findOptionByName } from "@itonox/property-types/choice";
 import { asList, isEmptyValue } from "@itonox/property-types/scalars";
 import {
   optionsOf,
+  prop,
   withProp,
   type Property,
   type PropertyCatalog,
@@ -135,10 +149,10 @@ function readableProperties(
 function summary(catalog: PropertyCatalog, note: Note) {
   return {
     id: note.id,
-    title: note.title,
-    kind: note.kind,
+    title: noteTitle(note),
+    kind: String(note.properties.kind ?? ""),
     properties: readableProperties(catalog, note, catalog.visible()),
-    updated: new Date(note.updated).toISOString(),
+    updated: new Date(noteModified(note)).toISOString(),
     description: noteDescription(note),
   };
 }
@@ -165,11 +179,11 @@ export function createAgentTools(deps: ToolDeps) {
     deps.touchNote?.(note.id);
     return note;
   }
-  function markdownNote(id?: string) {
+  function markdownNote(id?: string): NoteOf<"markdown"> {
     const note = noteOf(id);
-    if (note.kind !== "markdown")
+    if (!isKind(note, "markdown"))
       throw new Error(
-        note.kind === "canvas"
+        isKind(note, "canvas")
           ? "That note is a canvas. Use the canvas tools."
           : "That note is an interactive note. Use the interactive note tools.",
       );
@@ -177,9 +191,10 @@ export function createAgentTools(deps: ToolDeps) {
   }
   const setMarkdown = (id: string, change: (text: string) => string) =>
     app.update(id, (item) => {
+      if (!isKind(item, "markdown")) return item;
       // Solid blocks the assistant writes wait for the user's approval.
-      const markdown = change(item.markdown);
-      return { ...item, markdown, updated: Date.now() };
+      const text = change(item.text);
+      return withProp({ ...item, text }, "modified", Date.now());
     });
   const canvas = (id?: string) => deps.waitForCanvas(noteOf(id).id);
   function spaceOf(id: string) {
@@ -370,10 +385,11 @@ export function createAgentTools(deps: ToolDeps) {
       const kept = Array.isArray(value)
         ? value.filter((item) => item !== optionId)
         : [];
-      return {
-        ...withProp(note, id, kept.length ? kept : undefined),
+      return withProp(
+        withProp(note, id, kept.length ? kept : undefined),
+        "modified",
         updated,
-      };
+      );
     });
     if (changed) app.commit(next);
     const def = propertyOf(id);
@@ -504,7 +520,11 @@ export function createAgentTools(deps: ToolDeps) {
           : id === claudeTabId
           ? { id, title: "Claude" }
           : byId.has(id)
-          ? { id, title: byId.get(id)!.title, kind: byId.get(id)!.kind }
+          ? {
+              id,
+              title: noteTitle(byId.get(id)!),
+              kind: String(byId.get(id)!.properties.kind ?? ""),
+            }
           : [];
       const active = deps.activeId();
       const open =
@@ -566,21 +586,21 @@ export function createAgentTools(deps: ToolDeps) {
       if (parsed?.error) throw new Error(parsed.error);
       const candidates = notes().filter(
         (note) =>
-          (!kind || note.kind === kind) &&
+          (!kind || note.properties.kind === kind) &&
           (!parsed?.match ||
             parsed.match(new Set(readTags(note).map(normalizeTag)), note)),
       );
       const text = query?.trim();
       const found = text
         ? searchNotes(candidates, text, app.properties).map(({ note }) => note)
-        : candidates.sort((a, b) => b.updated - a.updated);
+        : candidates.sort((a, b) => noteModified(b) - noteModified(a));
       const size = limit ?? (text ? 20 : 50);
       // Format only the requested page: summaries read every property.
       const page = found.slice(offset, offset + size).map((note) =>
         text
           ? {
               ...brief(note),
-              preview: preview(note).slice(0, 320),
+              preview: notePreview(note).slice(0, 320),
               isOpenNote: note.id === deps.activeId() || undefined,
             }
           : brief(note),
@@ -595,81 +615,74 @@ export function createAgentTools(deps: ToolDeps) {
     read_note: ({ noteId, offset = 0 }) => {
       const item = noteOf(noteId);
       const instance = deps.activeId() === item.id ? deps.api() : null;
-      const elements = (instance?.getSceneElements() ?? item.elements).filter(
-        (element) => !element.isDeleted,
-      );
+      const rawElements =
+        instance?.getSceneElements() ??
+        (isKind(item, "canvas") ? item.elements : []);
+      const elements = rawElements.filter((element) => !element.isDeleted);
       return {
         id: item.id,
-        title: item.title,
-        kind: item.kind,
+        title: noteTitle(item),
+        kind: String(item.properties.kind ?? ""),
         properties: readableProperties(app.properties, item, app.properties.visible()),
         description: noteDescription(item),
         isOpenNote: item.id === deps.activeId(),
-        markdown:
-          item.kind === "markdown"
-            ? item.markdown.slice(offset, offset + 16000)
-            : undefined,
-        source:
-          item.kind === "interactive"
-            ? (item.interactive?.source ?? "").slice(offset, offset + 16000)
-            : undefined,
-        permissions:
-          item.kind === "interactive"
-            ? item.interactive?.meta.permissions ?? []
-            : undefined,
-        assets:
-          item.kind === "interactive"
-            ? item.interactive?.assets ?? []
-            : undefined,
+        markdown: isKind(item, "markdown")
+          ? item.text.slice(offset, offset + 16000)
+          : undefined,
+        source: isKind(item, "interactive")
+          ? item.source.slice(offset, offset + 16000)
+          : undefined,
+        permissions: isKind(item, "interactive")
+          ? prop(item, "interactive:permissions") ?? []
+          : undefined,
+        assets: isKind(item, "interactive") ? item.assets ?? [] : undefined,
         selected: instance?.getAppState().selectedElementIds,
-        elements:
-          item.kind === "canvas"
-            ? elements.slice(offset, offset + 100).map((e) => ({
-                id: e.id,
-                type: e.type,
-                subtype: e.subtype,
-                text: elementText(e).slice(0, 2500),
-                strokeColor: e.strokeColor,
-                backgroundColor: e.backgroundColor,
-                locked: e.locked || undefined,
-                customData:
-                  e.subtype === "math"
-                    ? {
-                        useTex: e.customData?.useTex,
-                        mathMode:
-                          e.customData?.mathMode ??
-                          (e.customData?.mathOnly === undefined
-                            ? undefined
-                            : e.customData.mathOnly
-                            ? "math"
-                            : "mixed"),
-                      }
-                    : undefined,
-                x: e.x,
-                y: e.y,
-                width: e.width,
-                height: e.height,
-              }))
-            : undefined,
-        nextOffset:
-          item.kind === "markdown"
-            ? item.markdown.length > offset + 16000
-              ? offset + 16000
-              : null
-            : item.kind === "interactive"
-            ? (item.interactive?.source.length ?? 0) > offset + 16000
-              ? offset + 16000
-              : null
-            : elements.length > offset + 100
-            ? offset + 100
-            : null,
+        elements: isKind(item, "canvas")
+          ? elements.slice(offset, offset + 100).map((e) => ({
+              id: e.id,
+              type: e.type,
+              subtype: e.subtype,
+              text: elementText(e).slice(0, 2500),
+              strokeColor: e.strokeColor,
+              backgroundColor: e.backgroundColor,
+              locked: e.locked || undefined,
+              customData:
+                e.subtype === "math"
+                  ? {
+                      useTex: e.customData?.useTex,
+                      mathMode:
+                        e.customData?.mathMode ??
+                        (e.customData?.mathOnly === undefined
+                          ? undefined
+                          : e.customData.mathOnly
+                          ? "math"
+                          : "mixed"),
+                    }
+                  : undefined,
+              x: e.x,
+              y: e.y,
+              width: e.width,
+              height: e.height,
+            }))
+          : undefined,
+        nextOffset: isKind(item, "markdown")
+          ? item.text.length > offset + 16000
+            ? offset + 16000
+            : null
+          : isKind(item, "interactive")
+          ? item.source.length > offset + 16000
+            ? offset + 16000
+            : null
+          : elements.length > offset + 100
+          ? offset + 100
+          : null,
       };
     },
 
     open_note: ({ noteId, elementId, keep }) => {
       const note = noteOf(noteId);
       app.open(note.id, elementId, keep);
-      return { opened: note.title };
+      return { opened: noteTitle(note) };
     },
 
     open_view: ({ view, filter, section }) => {
@@ -693,21 +706,22 @@ export function createAgentTools(deps: ToolDeps) {
     create_note: ({ kind, title, properties, markdown, open = true }) => {
       if (markdown && kind !== "markdown")
         throw new Error("Only Markdown notes take markdown content.");
-      const created: Note = withValues(
-        {
-          ...newNote(
-            kind,
-            cleanTitle(title ?? "") ||
-              (kind === "canvas" ? "Untitled canvas" : "Untitled note"),
-          ),
-          ...(markdown && { markdown }),
-        },
-        properties,
+      const now = Date.now();
+      const resolvedTitle =
+        cleanTitle(title ?? "") ||
+        (kind === "canvas" ? "Untitled canvas" : "Untitled note");
+      const base = assembleNote(
+        newNoteId(),
+        { title: resolvedTitle, kind, created: now, modified: now },
+        kind === "canvas"
+          ? { elements: [], files: {} }
+          : { text: markdown ?? "" },
       );
+      const created: Note = withValues(base, properties);
       app.commit([created, ...notes()]);
       deps.touchNote?.(created.id);
       if (open) app.open(created.id, undefined, true);
-      return { id: created.id, title: created.title, opened: open };
+      return { id: created.id, title: noteTitle(created), opened: open };
     },
 
     rename_note: ({ noteId, title }) => {
@@ -780,7 +794,7 @@ export function createAgentTools(deps: ToolDeps) {
         if (!validValue(propertyOf(def.id), stored))
           throw new Error(`${def.name} takes ${expected(def)}.`);
         changed++;
-        return { ...withProp(item, def.id, stored), updated };
+        return withProp(withProp(item, def.id, stored), "modified", updated);
       });
       if (changed) app.commit(next);
       return { property: def.key, notes: ids.length, changed };
@@ -876,7 +890,7 @@ export function createAgentTools(deps: ToolDeps) {
       const note = noteOf(noteId);
       app.deleteNote(note.id);
       return {
-        status: `Asked the user to confirm deleting “${note.title}” in a dialog. It is not deleted yet.`,
+        status: `Asked the user to confirm deleting “${noteTitle(note)}” in a dialog. It is not deleted yet.`,
       };
     },
 
@@ -890,7 +904,7 @@ export function createAgentTools(deps: ToolDeps) {
 
     edit_markdown: ({ noteId, find, replace, all }) => {
       const note = markdownNote(noteId);
-      const count = note.markdown.split(find).length - 1;
+      const count = note.text.split(find).length - 1;
       if (!count)
         throw new Error(
           "That text is not in the note. Read it again and copy the passage exactly.",
@@ -936,7 +950,7 @@ export function createAgentTools(deps: ToolDeps) {
 
     take_screenshot: async ({ noteId, ids, maxSize }) => {
       const note = noteOf(noteId);
-      if (note.kind === "interactive") {
+      if (isKind(note, "interactive")) {
         if (deps.activeId() !== note.id) app.open(note.id, undefined, true);
         const started = Date.now();
         let root: HTMLElement | null = null;
@@ -1145,11 +1159,11 @@ export function createAgentTools(deps: ToolDeps) {
 
     export_note: async ({ noteId, format }) => {
       const note = noteOf(noteId);
-      if (format !== "file" && note.kind !== "canvas")
+      if (format !== "file" && !isKind(note, "canvas"))
         throw new Error(
           "Only canvases export as SVG, PDF, or to an export target.",
         );
-      if (note.kind === "canvas") await deps.waitForCanvas(note.id);
+      if (isKind(note, "canvas")) await deps.waitForCanvas(note.id);
       else if (deps.activeId() !== note.id) app.open(note.id, undefined, true);
       const target = points.exporters.items().find((item) => item.id === format);
       if (target) {

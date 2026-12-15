@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { newNote, type Note, readTags } from "@itonox/notes";
+import { noteTitle, type Note } from "@itonox/core/notes";
+import { readTags } from "@itonox/query/tags";
+import { testNote } from "@itonox/core/testing";
 import { searchNotes } from "@itonox/query/noteSearch";
 import { parseTagQuery, valuesMatching } from "@itonox/query/tagQuery";
 import {
@@ -42,13 +44,13 @@ const { catalog } = createTestCatalog({
   contributions: [
     {
       property: { id: "p-derived", key: "derived", name: "Derived", type: { id: "number" } },
-      read: (note) => (note.title === "C" ? 3 : undefined),
+      read: (note) => (noteTitle(note) === "C" ? 3 : undefined),
     },
   ],
 });
 
-function note(title: string, properties: PropertyValues = {}): Note {
-  return { ...newNote("markdown", title), properties };
+function note(title: string, properties: PropertyValues = {}, created = Date.now()): Note {
+  return testNote(title, { kind: "markdown", title, created, modified: created, properties }, { text: "" });
 }
 
 const a = note(
@@ -79,7 +81,7 @@ const matching = (query: string) => {
   expect(error).toBeNull();
   return [a, b, c]
     .filter((item) => match!(new Set(readTags(item).map((t) => t.toLowerCase())), item))
-    .map(({ title }) => title);
+    .map(noteTitle);
 };
 
 describe("parsePropertyTerm", () => {
@@ -133,7 +135,7 @@ describe("tag queries with properties", () => {
   });
 
   it("matches automatic dates", () => {
-    const old = { ...note("Old"), creationDate: "2020-05-01" };
+    const old = note("Old", {}, new Date(2020, 4, 1, 12).getTime());
     const { match } = parseTagQuery("created:<2021-01-01", catalog);
     expect(match!(new Set(), old)).toBe(true);
     expect(match!(new Set(), a)).toBe(false);
@@ -155,7 +157,7 @@ describe("searchNotes with properties", () => {
   it("filters by property terms and keeps text search", () => {
     const titles = (query: string) =>
       searchNotes([a, b, c], query, catalog)
-        .map(({ note }) => note.title)
+        .map(({ note }) => noteTitle(note))
         .sort();
     expect(titles("priority:>3")).toEqual(["A"]);
     expect(titles("archived:true")).toEqual(["B"]);
@@ -170,7 +172,7 @@ describe("groupByProperty", () => {
     const project = catalog.get("p-project")!.property;
     const groups = groupByProperty([a, b, c], project, catalog);
     expect(
-      groups.map(({ label, items }) => [label, items.map(({ title }) => title)]),
+      groups.map(({ label, items }) => [label, items.map(noteTitle)]),
     ).toEqual([
       ["Beta", ["B"]],
       ["Alpha", ["A"]],

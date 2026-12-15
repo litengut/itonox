@@ -18,7 +18,8 @@ import {
   type Json,
   type PropertyValue,
 } from "@itonox/core/properties";
-import { isStatePropertyId, type Note } from "@itonox/notes";
+import { isStatePropertyId } from "@itonox/interactive/types";
+import { noteTitle, type Note } from "@itonox/core/notes";
 import { validScalar, type ScalarKind } from "@itonox/property-types/scalars";
 import { stateDefinition } from "./syncedState";
 
@@ -133,7 +134,7 @@ function stored(property: Property, value: unknown): unknown {
 /** A property's value on a note, by property ID, as blocks see it. */
 export function readNoteProperty(catalog: PropertyCatalog, note: Note | undefined, id: string) {
   if (!note) return undefined;
-  if (id === "title") return note.title;
+  if (id === "title") return noteTitle(note);
   const property = catalog.get(id)?.property;
   return property ? display(property, catalog.read(note, id)) : undefined;
 }
@@ -145,7 +146,7 @@ export function notePropertyValues(
 ): Record<string, unknown> {
   if (!note) return {};
   const values: Record<string, unknown> = Object.create(null);
-  values.title = note.title;
+  values.title = noteTitle(note);
   for (const { property } of catalog.visible())
     if (property.id !== "title") values[property.key] = display(property, catalog.read(note, property.id));
   return values;
@@ -339,7 +340,7 @@ export function createAppNoteProperties(app: AppStore, id: string) {
     app.properties,
     () => app.notesById().get(id),
     (edit) =>
-      app.update(id, (item) => ({ ...edit(item), updated: Date.now() })),
+      app.update(id, (item) => withProp(edit(item), "modified", Date.now())),
     // Synced state gets its fixed text definition, whatever the value looks like.
     (name, type) =>
       isStatePropertyId(name)

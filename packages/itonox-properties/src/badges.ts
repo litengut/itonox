@@ -1,5 +1,5 @@
 import type { Property, PropertyCatalog, PropertyEntry, PropertyValue } from "@itonox/core/properties";
-import type { Note } from "@itonox/notes";
+import type { Note } from "@itonox/core/notes";
 import { asList, isEmptyValue } from "@itonox/property-types/scalars";
 import { propertyFilterTerm } from "./optionUsage";
 

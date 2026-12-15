@@ -22,14 +22,14 @@ export function currentAgentTools(commands: CommandService): AgentTool[] {
  * Runs the command behind the tool `name` on behalf of the agent: parses
  * `args` with the command's schema and returns the command's result.
  */
-export function callAgentTool(
+export async function callAgentTool(
   commands: CommandService,
   turn: AgentTurn,
   name: string,
   args: unknown,
 ): Promise<unknown> {
   const tool = currentAgentTools(commands).find((item) => item.name === name);
-  if (!tool) return Promise.reject(new Error(`No tool named ${name}.`));
+  if (!tool) throw new Error(`No tool named ${name}.`);
   const parsed = (tool.inputSchema ?? noArgs).parse(args ?? {});
   return commands.execute(tool.id, parsed, { source: "agent", ...turn });
 }

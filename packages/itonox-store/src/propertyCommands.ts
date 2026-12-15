@@ -1,5 +1,6 @@
 import { Eraser, Filter, PenLine, Tags, type IconNode } from "lucide";
-import { parseTags, type Note } from "@itonox/notes";
+import { parseTags } from "@itonox/query/tags";
+import type { Note } from "@itonox/core/notes";
 import { stringArg, type CommandSpec } from "@itonox/core/commands";
 import { optionsOf } from "@itonox/core/properties";
 import type { Property, PropertyValue, Scalar } from "@itonox/core/properties";

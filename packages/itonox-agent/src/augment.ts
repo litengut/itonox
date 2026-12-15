@@ -1,5 +1,5 @@
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
-import type { Note } from "@itonox/notes";
+import type { Note } from "@itonox/core/notes";
 import type { PropertyValue } from "@itonox/core/properties";
 
 /** What a command run by the agent can use: the running chat and its helpers. */

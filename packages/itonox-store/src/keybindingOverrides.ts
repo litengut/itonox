@@ -1,4 +1,4 @@
-import { createSignal, type Accessor } from "solid-js";
+import { createSignal, flush, type Accessor } from "solid-js";
 import { points } from "@itonox/core/extensions";
 import type { KeybindingOverride } from "@itonox/core/commands";
 import { readPreference, writePreference } from "@itonox/core/preferences";
@@ -77,6 +77,7 @@ export function createKeybindingOverrides(): KeybindingOverrides {
   const save = (next: KeybindingOverride[]) => {
     setOverrides(next);
     writePreference(keybindingOverridesKey, next);
+    flush();
   };
   const others = (command: string) =>
     overrides().filter((item) => item.command !== command);

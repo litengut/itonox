@@ -46,8 +46,11 @@ import {
   Wrench,
   X,
 } from "lucide";
-import type { AgentStep, ChatMessage, Note } from "@itonox/notes";
-import { libraryChatId, noteDescription, readTags } from "@itonox/notes";
+import type { AgentStep, ChatMessage } from "@itonox/agent/chat";
+import { isKind, noteTitle } from "@itonox/core/notes";
+import { libraryChatId } from "@itonox/agent/chat";
+import { noteDescription } from "@itonox/agent/aiIndex";
+import { readTags } from "@itonox/query/tags";
 import { useApp } from "@itonox/core/context";
 import type { PromptSubmission } from "./types";
 import { Icon, type IconNode } from "@itonox/ui/Icon";
@@ -107,7 +110,7 @@ const librarySuggestions: Suggestion[] = [
   ],
 ];
 
-const kindSuggestions: Record<Note["kind"], Suggestion[]> = {
+const kindSuggestions: Record<string, Suggestion[]> = {
   canvas: [
     [
       Shapes,
@@ -372,7 +375,10 @@ function Chat(props: { chatId: string }) {
   const suggestions = () => {
     const note = openNote();
     return note
-      ? [...kindSuggestions[note.kind], ...commonSuggestions]
+      ? [
+          ...(kindSuggestions[String(note.properties.kind)] ?? []),
+          ...commonSuggestions,
+        ]
       : librarySuggestions;
   };
   const chatTitle = () => {
@@ -627,9 +633,9 @@ function Chat(props: { chatId: string }) {
                       const note = openNote();
                       return note
                         ? `What should we do with this ${
-                            note.kind === "canvas"
+                            isKind(note, "canvas")
                               ? "canvas"
-                              : note.kind === "interactive"
+                              : isKind(note, "interactive")
                               ? "interactive note"
                               : "note"
                           }?`
@@ -658,13 +664,13 @@ function Chat(props: { chatId: string }) {
                     }
                   >
                     {(note) => (
-                      <div class="claude-context" title={note().title}>
+                      <div class="claude-context" title={noteTitle(note())}>
                         <span class="claude-context-icon" aria-hidden="true">
                           <Icon
                             icon={
-                              note().kind === "canvas"
+                              isKind(note(), "canvas")
                                 ? PenLine
-                                : note().kind === "interactive"
+                                : isKind(note(), "interactive")
                                 ? Blocks
                                 : FileText
                             }
@@ -672,7 +678,7 @@ function Chat(props: { chatId: string }) {
                           />
                         </span>
                         <div class="claude-context-body">
-                          <div class="claude-context-name">{note().title}</div>
+                          <div class="claude-context-name">{noteTitle(note())}</div>
                           <div class="claude-context-description">
                             {noteDescription(note()) ??
                               "Ask the assistant to read, search, or edit your notes."}

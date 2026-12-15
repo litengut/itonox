@@ -1,8 +1,8 @@
 import { expect, test } from "vitest";
-import { newNote } from "@itonox/notes";
+import { testNote } from "@itonox/core/testing";
 import { sidebarTags, tagLook } from "../src/tags";
 
-const note = (tags: string[]) => ({ ...newNote("markdown", "Note"), properties: { tags } });
+const note = (tags: string[]) => testNote("note", { kind: "markdown", title: "Note", properties: { tags } });
 
 test("lists every tag of the notes once, with its look", () => {
   const tags = sidebarTags([note(["work", "home"]), note(["Work"])], [

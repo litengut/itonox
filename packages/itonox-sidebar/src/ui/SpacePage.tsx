@@ -3,7 +3,7 @@ import { LayoutGrid, Pin, Plus } from "lucide";
 import { createEffect, createMemo, For, onSettled, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
 import { spaceTabIds, type Space } from "@itonox/core/spaces";
-import { isPageTab } from "@itonox/notes";
+import { isPageTab } from "@itonox/agent/chat";
 import { Icon } from "@itonox/ui/Icon";
 import { titleWithKey } from "@itonox/core/commands";
 import { spaceIconNodes } from "../model";

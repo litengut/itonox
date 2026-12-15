@@ -54,7 +54,7 @@ import {
   type Radians,
 } from "@excalidraw/math";
 import type { ToolArgs } from "./schemas";
-import { elementText } from "@itonox/notes";
+import { elementText } from "@itonox/canvas/data";
 
 /** The parts of the app state the tools read. */
 type CanvasAppState = Pick<

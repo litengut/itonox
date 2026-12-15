@@ -1,9 +1,12 @@
+import type { Component } from "solid-js";
 import type { ZodType } from "zod";
 import { z } from "zod";
 import type {
   AnyPropertyTypeSpec,
   ConfigOf,
   CustomPropertyType,
+  PropertyRenderProps,
+  PropertyType,
   PropertyTypeSpec,
 } from "./types";
 
@@ -79,11 +82,30 @@ export function customTypeToSpec(
     ...type,
     ...fixed,
   });
-  return extendPropertyType(base, {
+  const render: Component<PropertyRenderProps> = (props) =>
+    base.render(
+      new Proxy(props, {
+        get(target, key, receiver) {
+          if (key === "property") {
+            const current = target.property;
+            return { ...current, type: withFixed(current.type) as PropertyType };
+          }
+          return Reflect.get(target, key, receiver);
+        },
+      }),
+    );
+  return {
+    ...base,
     id: custom.id,
     label: custom.name,
+    // Settings are fixed on the custom type itself, not repeated on each property.
     config: z.object({}),
     parse: (raw, type) => base.parse(raw, withFixed(type)),
     toText: (value, type) => base.toText(value, withFixed(type)),
-  });
+    ...(base.convert && {
+      convert: (value, from, to) => base.convert!(value, from, withFixed(to)),
+    }),
+    render,
+    base: base.id,
+  };
 }

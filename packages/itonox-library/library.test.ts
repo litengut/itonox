@@ -4,8 +4,8 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import { createLibrary, moveLibrary } from "./library";
-import type { Note } from "@itonox/notes";
-import { binaryFile } from "@itonox/notes/testing";
+import type { Note } from "@itonox/core/notes/types";
+import { binaryFile, testNote } from "@itonox/core/testing";
 
 const tempDirs: string[] = [];
 
@@ -15,17 +15,22 @@ async function makeTempDir() {
   return dir;
 }
 
+const time = 1700000000000;
+
 function makeNote(id: string): Note {
-  return {
+  return testNote(
     id,
-    kind: "markdown",
-    title: `Note ${id}`,
-    markdown: "hello",
-    elements: [],
-    files: {},
-    updated: 1700000000000,
-    creationDate: "2023-11-14",
-  };
+    { kind: "markdown", title: `Note ${id}`, created: time, modified: time },
+    { text: "hello" },
+  );
+}
+
+function interactiveNote(id: string, source: string, meta: object = {}, properties = {}): Note {
+  return testNote(
+    id,
+    { kind: "interactive", title: `Note ${id}`, created: time, modified: time, properties },
+    { source, meta },
+  );
 }
 
 afterEach(async () => {
@@ -169,11 +174,11 @@ describe("binary assets", () => {
   const asset = `${hash}.png`;
 
   function imageNote(id: string): Note {
-    return {
-      ...makeNote(id),
-      kind: "canvas",
-      files: { img: binaryFile("img", png, "image/png", 1) },
-    };
+    return testNote(
+      id,
+      { kind: "canvas", title: `Note ${id}`, created: time, modified: time },
+      { elements: [], files: { img: binaryFile("img", png, "image/png", 1) } },
+    );
   }
 
   it("stores images as hash-named files and loads them back", async () => {
@@ -204,10 +209,13 @@ describe("binary assets", () => {
     await fs.mkdir(dir, { recursive: true });
     await fs.writeFile(
       path.join(dir, "old.json"),
-      JSON.stringify(imageNote("old")),
+      JSON.stringify({ version: 2, ...imageNote("old") }),
     );
 
-    expect(await createLibrary(userData).load()).toEqual([imageNote("old")]);
+    const library = createLibrary(userData);
+    expect(await library.load()).toEqual([imageNote("old")]);
+    // Writes are serialized: this waits for the background rewrite.
+    await library.saveChanges({ upserts: [], removed: [] });
     const stored = JSON.parse(
       await fs.readFile(path.join(dir, "old.json"), "utf8"),
     );
@@ -217,42 +225,30 @@ describe("binary assets", () => {
 });
 
 describe("createLibrary interactive note folder storage", () => {
-  it("round-trips index.jsx, node.json, state.json, and assets/", async () => {
+  it("round-trips index.jsx, node.json and assets/", async () => {
     const userData = await makeTempDir();
     const library = createLibrary(userData);
 
-    const interactive: Note = {
-      id: "node-1",
-      kind: "interactive",
-      title: "Progress Board",
-      markdown: "",
-      elements: [],
-      files: {},
-      properties: { tags: ["project/alpha"] },
-      updated: 1700000000000,
-      creationDate: "2023-11-14",
-      interactive: {
-        source: "export default function Board() { return <div />; }\n",
-        meta: {
-          permissions: ["notes:write"],
-          description: "Tracks alpha tasks",
-        },
-        state: { filter: "open", columns: ["todo", "done"] },
-      },
-    };
+    const source = "export default function Board() { return <div />; }\n";
+    const interactive = interactiveNote(
+      "node-1",
+      source,
+      { component: { props: [{ name: "count", type: "number" }] } },
+      { title: "Progress Board", tags: ["project/alpha"], "interactive:permissions": ["notes:write"] },
+    );
 
     await library.saveChanges({ upserts: [interactive], removed: [] });
 
     const dir = path.join(userData, "library", "notes", "node-1");
-    expect(await fs.readFile(path.join(dir, "index.jsx"), "utf8")).toBe(
-      interactive.interactive!.source,
-    );
-    expect(
-      JSON.parse(await fs.readFile(path.join(dir, "node.json"), "utf8")).title,
-    ).toBe("Progress Board");
-    expect(
-      JSON.parse(await fs.readFile(path.join(dir, "state.json"), "utf8")),
-    ).toEqual({ columns: ["todo", "done"], filter: "open" });
+    expect(await fs.readFile(path.join(dir, "index.jsx"), "utf8")).toBe(source);
+    // node.json is the note without its source and assets.
+    expect(JSON.parse(await fs.readFile(path.join(dir, "node.json"), "utf8"))).toEqual({
+      version: 2,
+      id: "node-1",
+      properties: interactive.properties,
+      meta: { component: { props: [{ name: "count", type: "number" }] } },
+    });
+    await expect(fs.stat(path.join(dir, "state.json"))).rejects.toThrow();
 
     // Write an asset and verify updating the note preserves assets/.
     const assetsAfterWrite = await library.writeAsset(
@@ -263,19 +259,17 @@ describe("createLibrary interactive note folder storage", () => {
     expect(assetsAfterWrite).toEqual(["logo.svg"]);
 
     await library.saveChanges({
-      upserts: [{ ...interactive, title: "Progress Board v2" }],
+      upserts: [{ ...interactive, properties: { ...interactive.properties, title: "Progress Board v2" } }],
       removed: [],
     });
 
     const loaded = await library.load();
     expect(loaded).toHaveLength(1);
-    expect(loaded[0].title).toBe("Progress Board v2");
-    expect(loaded[0].interactive?.source).toBe(interactive.interactive!.source);
-    expect(loaded[0].interactive?.meta).toEqual(interactive.interactive!.meta);
-    expect(loaded[0].interactive?.state).toEqual(
-      interactive.interactive!.state,
-    );
-    expect(loaded[0].interactive?.assets).toEqual(["logo.svg"]);
+    expect(loaded[0]).toEqual({
+      ...interactive,
+      properties: { ...interactive.properties, title: "Progress Board v2" },
+      assets: ["logo.svg"],
+    });
 
     // Removing the asset updates the directory.
     expect(await library.removeAsset("node-1", "logo.svg")).toEqual([]);
@@ -291,17 +285,12 @@ describe("createLibrary interactive note folder storage", () => {
     const library = createLibrary(userData);
     const png =
       "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
-    const canvas: Note = {
-      ...makeNote("canvas-1"),
-      kind: "canvas",
-      files: { img: binaryFile("img", png, "image/png", 1) },
-    };
-    const interactive: Note = {
-      ...makeNote("node-1"),
-      kind: "interactive",
-      markdown: "",
-      interactive: { source: "export default () => null;\n", meta: {} },
-    };
+    const canvas = testNote(
+      "canvas-1",
+      { kind: "canvas" },
+      { elements: [], files: { img: binaryFile("img", png, "image/png", 1) } },
+    );
+    const interactive = interactiveNote("node-1", "export default () => null;\n");
     await library.save([canvas, interactive]);
     const loaded = await library.load();
     expect(loaded.map((note) => note.id).sort()).toEqual([
@@ -354,39 +343,34 @@ describe("component migration", () => {
 
     const loaded = await library.load();
     const meter = loaded.find((note) => note.id === "component-Meter")!;
-    expect(meter).toMatchObject({ title: "Meter", kind: "interactive", updated: 7 });
-    expect(meter.interactive).toEqual({
+    expect(meter.properties).toEqual({
+      title: "Meter",
+      kind: "interactive",
+      created: 7,
+      modified: 7,
+      description: "A meter",
+    });
+    expect(meter).toMatchObject({
       source,
-      meta: {
-        description: "A meter",
-        component: { props: [{ name: "value", type: "number" }] },
-      },
+      meta: { component: { props: [{ name: "value", type: "number" }] } },
     });
     await expect(fs.stat(dir)).rejects.toThrow();
 
     // The migrated note is stored like any interactive note and loads again.
     const again = await library.load();
     expect(again.map((note) => note.id).sort()).toEqual(["component-Meter", "one"]);
-    expect(again.find((note) => note.id === "component-Meter")!.interactive).toEqual(
-      meter.interactive,
-    );
+    expect(again.find((note) => note.id === "component-Meter")).toEqual(meter);
   });
 
   it("leaves an existing note alone when its legacy folder is still around", async () => {
     const userData = await makeTempDir();
     const library = createLibrary(userData);
-    await library.save([
-      {
-        ...makeNote("component-Meter"),
-        kind: "interactive",
-        interactive: { source: "// mine\n", meta: { component: {} } },
-      },
-    ]);
+    await library.save([interactiveNote("component-Meter", "// mine\n", { component: {} })]);
     const dir = path.join(userData, "library", "notes", "components", "Meter");
     await fs.mkdir(dir, { recursive: true });
     await fs.writeFile(path.join(dir, "index.jsx"), "// old\n");
     const [note] = await library.load();
-    expect(note.interactive?.source).toBe("// mine\n");
+    expect(note).toMatchObject({ source: "// mine\n" });
     await expect(fs.stat(dir)).rejects.toThrow();
   });
 
@@ -394,9 +378,103 @@ describe("component migration", () => {
     const library = createLibrary(await makeTempDir());
     await expect(
       library.saveChanges({
-        upserts: [{ ...makeNote("components"), kind: "interactive" }],
+        upserts: [interactiveNote("components", "")],
         removed: [],
       }),
     ).rejects.toThrow("Invalid note ID.");
+  });
+});
+
+describe("notes written before version 2", () => {
+  const legacyMarkdown = {
+    id: "old",
+    title: "Old note",
+    kind: "markdown",
+    updated: time,
+    creationDate: "2023-11-14",
+    markdown: "# hello",
+    elements: [],
+    files: {},
+    properties: { tags: ["a", "template"] },
+  };
+
+  it("migrates on load and rewrites the file as version 2 once", async () => {
+    const userData = await makeTempDir();
+    const dir = path.join(userData, "library", "notes");
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(dir, "old.json"), JSON.stringify(legacyMarkdown));
+
+    const library = createLibrary(userData);
+    const [note] = await library.load();
+    expect(note).toMatchObject({
+      id: "old",
+      text: "# hello",
+      properties: { title: "Old note", kind: "markdown", modified: time, tags: ["a"], template: true },
+    });
+    expect(note).not.toHaveProperty("markdown");
+
+    // Writes are serialized: this waits for the background rewrite.
+    await library.saveChanges({ upserts: [], removed: [] });
+    const stored = JSON.parse(await fs.readFile(path.join(dir, "old.json"), "utf8"));
+    expect(stored.version).toBe(2);
+    expect(stored.text).toBe("# hello");
+    expect(stored).not.toHaveProperty("markdown");
+    expect(await createLibrary(userData).load()).toEqual([note]);
+  });
+
+  it("writes a migrated note on the next save even when it did not change", async () => {
+    const userData = await makeTempDir();
+    const dir = path.join(userData, "library", "notes");
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(dir, "old.json"), JSON.stringify(legacyMarkdown));
+    const library = createLibrary(userData);
+    const loaded = await library.load();
+    await library.save(loaded);
+    expect(JSON.parse(await fs.readFile(path.join(dir, "old.json"), "utf8")).version).toBe(2);
+  });
+
+  it("migrates an interactive folder with its description and permissions", async () => {
+    const userData = await makeTempDir();
+    const dir = path.join(userData, "library", "notes", "node-1");
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(dir, "index.jsx"), "// src\n");
+    await fs.writeFile(
+      path.join(dir, "node.json"),
+      JSON.stringify({
+        id: "node-1",
+        kind: "interactive",
+        title: "Board",
+        updated: time,
+        creationDate: "2023-11-14",
+        meta: { description: "Tracks", permissions: ["notes:write"] },
+      }),
+    );
+    await fs.writeFile(path.join(dir, "state.json"), JSON.stringify({ filter: "open" }));
+
+    const library = createLibrary(userData);
+    const [note] = await library.load();
+    expect(note).toMatchObject({
+      id: "node-1",
+      source: "// src\n",
+      meta: {},
+      properties: {
+        title: "Board",
+        kind: "interactive",
+        description: "Tracks",
+        "interactive:permissions": ["notes:write"],
+      },
+    });
+    await library.saveChanges({ upserts: [], removed: [] });
+    expect(JSON.parse(await fs.readFile(path.join(dir, "node.json"), "utf8")).version).toBe(2);
+    expect(await fs.readFile(path.join(dir, "index.jsx"), "utf8")).toBe("// src\n");
+  });
+
+  it("skips files that are not notes", async () => {
+    const userData = await makeTempDir();
+    const dir = path.join(userData, "library", "notes");
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(dir, "bad.json"), "{");
+    await fs.writeFile(path.join(dir, "wrong.json"), JSON.stringify({ ...legacyMarkdown, id: "other" }));
+    expect(await createLibrary(userData).load()).toEqual([]);
   });
 });

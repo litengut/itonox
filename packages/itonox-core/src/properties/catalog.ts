@@ -27,25 +27,25 @@ export function buildCatalogEntries(
   saved: readonly SavedProperty[],
   contributions: { owner: string; contribution: PropertyContribution }[],
   defaultRender: (type: PropertyType) => Component<PropertyRenderProps>,
+  options: { includeAllSaved?: boolean } = {},
 ): PropertyEntry[] {
   const entries: PropertyEntry[] = [];
-  const stored = new Map(
-    contributions
-      .filter(({ contribution }) => "stored" in contribution)
-      .map((item) => [item.contribution.property.id, item]),
-  );
-  const userDefined = saved.filter((p) => p.owner === "user");
+  const standalone = options.includeAllSaved
+    ? saved
+    : saved.filter((p) => p.owner === "user");
   const edits = new Map(
-    saved.filter((p) => p.owner !== "user").map((p) => [p.id, p]),
+    options.includeAllSaved
+      ? []
+      : saved.filter((p) => p.owner !== "user").map((p) => [p.id, p]),
   );
-  for (const property of userDefined)
+  for (const property of standalone)
     entries.push({
       property: { ...property, render: defaultRender },
     });
   const used = new Set(
-    userDefined.flatMap((p) => [normalize(p.key), normalize(p.name)]),
+    standalone.flatMap((p) => [normalize(p.key), normalize(p.name)]),
   );
-  const ids = new Set(userDefined.map((p) => p.id));
+  const ids = new Set(standalone.map((p) => p.id));
   for (const { owner, contribution } of contributions) {
     const def = contribution.property;
     if (ids.has(def.id)) continue;
@@ -69,6 +69,7 @@ export function buildCatalogEntries(
       render: def.render ?? defaultRender,
       ...(edit && {
         ...(sameType && { type: edit.type }),
+        ...(edit.icon !== undefined && { icon: edit.icon }),
         ...(edit.showOnCard !== undefined && { showOnCard: edit.showOnCard }),
         ...(edit.hideWhenEmpty !== undefined && {
           hideWhenEmpty: edit.hideWhenEmpty,

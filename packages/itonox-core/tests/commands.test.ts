@@ -79,4 +79,9 @@ describe("registry and menus", () => {
     ];
     expect(menuItems("tab/context", items, (w) => evaluateWhen(w, ctx({}))).map((i) => i.command)).toEqual(["b", "a", "c"]);
   });
+  it("handles boolean literals in when expressions", () => {
+    expect(evaluateWhen("true", ctx({}))).toBe(true);
+    expect(evaluateWhen("false", ctx({}))).toBe(false);
+    expect(evaluateWhen("!false && true", ctx({}))).toBe(true);
+  });
 });

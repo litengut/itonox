@@ -1,10 +1,15 @@
-import { readTags } from "@itonox/notes";
+import { readTags } from "@itonox/query/tags";
 import { isSameDay } from "date-fns";
 import { createContext, createMemo, createSignal, useContext } from "solid-js";
 import { useApp } from "@itonox/core/context";
 import { rankSearchItems, searchTerms } from "@itonox/query/fuzzySearch";
 import { timeBuckets } from "@itonox/query/timeTags";
-import type { Note } from "@itonox/notes";
+import {
+  noteCreationDate,
+  noteModified,
+  noteTitle,
+  type Note,
+} from "@itonox/core/notes";
 import { propertyEquality } from "@itonox/properties/optionUsage";
 import { optionsOf } from "@itonox/core/properties";
 import {
@@ -95,19 +100,18 @@ export function createSidebarState() {
   const sameSidebarMeta = (a: Note, b: Note) =>
     a === b ||
     (a.id === b.id &&
-      a.title === b.title &&
-      a.kind === b.kind &&
-      a.creationDate === b.creationDate &&
-      a.oneNote === b.oneNote &&
+      noteTitle(a) === noteTitle(b) &&
+      a.properties.kind === b.properties.kind &&
+      noteCreationDate(a) === noteCreationDate(b) &&
       a.properties === b.properties &&
-      isSameDay(a.updated, b.updated));
+      isSameDay(noteModified(a), noteModified(b)));
 
   const indexed = createMemo<IndexedNote[]>((prev) => {
     // `modified:` and `opened:` terms depend on when notes were opened
     // (bucket) and on today's date.
     const bucket = app.openedBucket();
     const day = app.today();
-    const sorted = [...app.notes()].sort((a, b) => b.updated - a.updated);
+    const sorted = [...app.notes()].sort((a, b) => noteModified(b) - noteModified(a));
     if (
       prev &&
       bucket === lastOpenedBucket &&

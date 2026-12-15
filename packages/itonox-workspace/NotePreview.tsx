@@ -5,10 +5,19 @@ import {
   HoverCardContent,
   HoverCardTrigger,
 } from "@ui-sdk/solid/hover-card";
-import { Blocks, ExternalLink, FileText, PenLine } from "lucide";
+import { ExternalLink, FileText } from "lucide";
 import { For, Show } from "solid-js";
 import { usePreviewApp } from "@itonox/core/context";
-import { hasDrawing, type Note, noteDescription, noteKindLabels, preview, readTags } from "@itonox/notes";
+import { hasDrawing } from "@itonox/canvas/data";
+import {
+  isKind,
+  kindLabel,
+  notePreview,
+  noteTitle,
+  specOf,
+} from "@itonox/core/notes";
+import { noteDescription } from "@itonox/agent/aiIndex";
+import { readTags } from "@itonox/query/tags";
 import { DrawingPreview } from "@itonox/canvas/DrawingPreview";
 import { Button } from "@itonox/ui/Button";
 import { cn } from "@itonox/ui/cn";
@@ -16,14 +25,6 @@ import { isDragActive } from "@itonox/ui/DragDrop";
 import { Icon } from "@itonox/ui/Icon";
 import { Markdown } from "@itonox/ui/Markdown";
 import { popupSurface } from "@itonox/ui/styles";
-
-function noteKindIcon(kind: Note["kind"]) {
-  return kind === "canvas"
-    ? PenLine
-    : kind === "interactive"
-      ? Blocks
-      : FileText;
-}
 
 /**
  * A rich preview card for a note by ID: canvas thumbnail, rendered Markdown
@@ -48,7 +49,15 @@ export function NotePreviewCard(props: {
     >
       {(current) => {
         const description = () => noteDescription(current());
-        const snippet = () => preview(current());
+        const snippet = () => notePreview(current());
+        const canvasNote = () => {
+          const n = current();
+          return isKind(n, "canvas") && hasDrawing(n) ? n : undefined;
+        };
+        const markdownText = () => {
+          const n = current();
+          return isKind(n, "markdown") && n.text.trim() ? n.text : undefined;
+        };
         const open = () => {
           app.open(current().id, undefined, true);
           props.onOpen?.();
@@ -56,27 +65,29 @@ export function NotePreviewCard(props: {
 
         return (
           <div class={cn("flex flex-col text-surface-fg", props.class)}>
-            <Show when={hasDrawing(current())}>
-              <div class="h-36 w-full overflow-hidden border-b border-border bg-surface-2">
-                <DrawingPreview
-                  elements={current().elements}
-                  files={current().files}
-                  dark={app.appearance() === "dark"}
-                />
-              </div>
+            <Show when={canvasNote()}>
+              {(canvas) => (
+                <div class="h-36 w-full overflow-hidden border-b border-border bg-surface-2">
+                  <DrawingPreview
+                    elements={canvas().elements}
+                    files={canvas().files}
+                    dark={app.appearance() === "dark"}
+                  />
+                </div>
+              )}
             </Show>
 
             <div class="flex flex-col gap-2 p-3">
               <div class="flex items-start gap-2">
                 <span class="mt-0.5 flex-none text-fg-muted">
-                  <Icon icon={noteKindIcon(current().kind)} size={14} />
+                  <Icon icon={specOf(current())?.icon ?? FileText} size={14} />
                 </span>
                 <div class="min-w-0 flex-1">
                   <div class="truncate text-[13px] font-semibold leading-snug">
-                    {current().title || "Untitled"}
+                    {noteTitle(current()) || "Untitled"}
                   </div>
                   <div class="text-[11px] text-fg-faint">
-                    {noteKindLabels[current().kind]}
+                    {kindLabel(String(current().properties.kind ?? ""))}
                   </div>
                 </div>
                 <Button
@@ -94,9 +105,7 @@ export function NotePreviewCard(props: {
               </div>
 
               <Show
-                when={
-                  current().kind === "markdown" && current().markdown.trim()
-                }
+                when={markdownText()}
                 fallback={
                   <Show when={description() || snippet()}>
                     <p class="m-0 line-clamp-4 text-[12px] leading-relaxed text-fg-muted">
@@ -105,10 +114,12 @@ export function NotePreviewCard(props: {
                   </Show>
                 }
               >
-                <div class="relative max-h-40 overflow-hidden text-[12px] leading-relaxed text-fg-muted">
-                  <Markdown text={current().markdown.slice(0, 1200)} />
-                  <div class="pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-gradient-to-t from-surface to-transparent" />
-                </div>
+                {(text) => (
+                  <div class="relative max-h-40 overflow-hidden text-[12px] leading-relaxed text-fg-muted">
+                    <Markdown text={text().slice(0, 1200)} />
+                    <div class="pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-gradient-to-t from-surface to-transparent" />
+                  </div>
+                )}
               </Show>
 
               <Show when={readTags(current()).length}>

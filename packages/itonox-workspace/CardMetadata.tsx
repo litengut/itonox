@@ -2,7 +2,16 @@
 import { Eye, History } from "lucide";
 import { createMemo, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
-import { hasDrawing, type Note, noteCreationDate, noteDescription, noteSummary, preview, readTags } from "@itonox/notes";
+import { hasDrawing } from "@itonox/canvas/data";
+import {
+  isKind,
+  type Note,
+  noteCreationDate,
+  noteModified,
+  notePreview,
+} from "@itonox/core/notes";
+import { noteDescription, noteSummary } from "@itonox/agent/aiIndex";
+import { readTags } from "@itonox/query/tags";
 import { normalizeTag } from "@itonox/query/tagQuery";
 import { NoteTags } from "@itonox/properties/ui/NoteTags";
 import { PropertyBadges } from "@itonox/properties/PropertyBadges";
@@ -40,8 +49,10 @@ export function CardMetadata(props: {
     <>
       <p class="note-card-description" title={noteSummary(props.note) || undefined}>
         {noteDescription(props.note) ||
-          preview(props.note) ||
-          (hasDrawing(props.note) ? "Canvas drawing" : "Empty note")}
+          notePreview(props.note) ||
+          (isKind(props.note, "canvas") && hasDrawing(props.note)
+            ? "Canvas drawing"
+            : "Empty note")}
       </p>
       <NoteTags
         note={props.note}
@@ -68,7 +79,7 @@ export function CardMetadata(props: {
           </button>
         </Show>
         <Show when={shown().has("modified")}>
-          <TimeBadge label="Modified" icon={History} value={props.note.updated} />
+          <TimeBadge label="Modified" icon={History} value={noteModified(props.note)} />
         </Show>
         <Show when={shown().has("opened") && app.lastOpened()[props.note.id]}>
           {(opened) => <TimeBadge label="Opened" icon={Eye} value={opened()} />}

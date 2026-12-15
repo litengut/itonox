@@ -86,7 +86,7 @@ export function convertValue(
   from: PropertyType,
   to: PropertyType,
 ): PropertyValue | undefined {
-  if (from.id === to.id) return value;
+  if (JSON.stringify(from) === JSON.stringify(to)) return value;
   const spec = lookup(to.id);
   if (!spec) return value;
   return spec.convert?.(value, from, to);

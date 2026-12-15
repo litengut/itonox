@@ -14,7 +14,8 @@ import type {
   PropertyValue,
   PropertyValues,
 } from "@itonox/core/properties";
-import type { Conversation, Note } from "@itonox/notes";
+import type { Conversation } from "@itonox/agent/chat";
+import type { Note, NoteKind } from "@itonox/core/notes";
 import type { SidebarTag, TagAppearance } from "@itonox/properties/tags";
 import type { TagIcon } from "@itonox/property-types/look";
 import type { CommandService, KeybindingOverride } from "@itonox/core/commands";
@@ -101,7 +102,7 @@ export type AppStore = {
   /** Replace the whole library (saves the diff). */
   commit: (next: Note[]) => void;
   update: (id: string, change: (note: Note) => Note) => void;
-  create: (kind: Note["kind"]) => void;
+  create: (kind: NoteKind) => void;
   /** A new note with a copy of a template note's content. */
   createFromTemplate: (templateId: string) => void;
   renameNote: (id: string, title: string) => void;

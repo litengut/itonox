@@ -7,6 +7,7 @@ import {
   type CanvasElementSkeletons,
   type ExtensionApp,
 } from "@itonox/core/extensions";
+import { isKind, noteTitle } from "@itonox/core/notes";
 import { createSignal } from "solid-js";
 import {
   buildPdfDocumentHtml,
@@ -39,7 +40,7 @@ export function createPdfState(app: ExtensionApp) {
 
   async function exportCanvas(options: PdfExportOptions) {
     const note = app.activeNote();
-    if (note?.kind !== "canvas") throw new Error("Open a canvas to export.");
+    if (!note || !isKind(note, "canvas")) throw new Error("Open a canvas to export.");
     const { scene, elements } = exportElements(options.selectedOnly);
     if (!elements.length)
       throw new Error(
@@ -80,7 +81,7 @@ export function createPdfState(app: ExtensionApp) {
       backgroundColor,
     });
 
-    const filename = `${note.title.replace(/[\\/:*?"<>|]/g, "-") || "canvas"}.pdf`;
+    const filename = `${noteTitle(note).replace(/[\\/:*?"<>|]/g, "-") || "canvas"}.pdf`;
     return pdfApi.invoke("export", {
       html,
       filename,

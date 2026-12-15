@@ -2,7 +2,7 @@ import type { ContextReader } from "./types";
 
 type Node =
   | { t: "id"; name: string }
-  | { t: "lit"; value: string | number }
+  | { t: "lit"; value: string | number | boolean }
   | { t: "not"; x: Node }
   | { t: "and" | "or"; a: Node; b: Node }
   | { t: "cmp"; op: string; a: Node; b: Node };
@@ -71,6 +71,8 @@ function parse(source: string): Node {
     }
     if (/^["']/.test(tok)) return { t: "lit", value: tok.slice(1, -1) };
     if (/^-?\d/.test(tok)) return { t: "lit", value: Number(tok) };
+    if (tok === "true") return { t: "lit", value: true };
+    if (tok === "false") return { t: "lit", value: false };
     return { t: "id", name: tok };
   };
   const node = orExpr();

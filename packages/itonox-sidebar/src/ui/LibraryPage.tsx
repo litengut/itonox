@@ -1,13 +1,11 @@
 /** @jsxImportSource @solidjs/web */
 import {
-  Blocks,
   Palette,
   FileText,
   Folder,
   Loader,
   MessageSquare,
   Moon,
-  PenLine,
   Plus,
   Search,
   Sparkles,
@@ -27,7 +25,9 @@ import { libraryThemeId, spaceTabIds, spaceThemes } from "@itonox/core/spaces";
 import { spaceTint } from "../tint";
 import { settingsSections } from "@itonox/core/settingsSections";
 import { rankSearchItems, searchTerms } from "@itonox/query/fuzzySearch";
-import { indexStatus, isPageTab, needsIndex, type Note } from "@itonox/notes";
+import { indexStatus, needsIndex } from "@itonox/agent/aiIndex";
+import { isPageTab } from "@itonox/agent/chat";
+import { noteTitle, specOf, type Note } from "@itonox/core/notes";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
 import { relativeTime } from "@itonox/ui/time";
@@ -188,7 +188,7 @@ export function LibraryPage(props: {
     const activity = (note: Note) => lastActivityAt(note, opened);
     const sorted = sortByProperty(app.notes(), activity);
     const list = terms().length
-      ? rankSearchItems(sorted, terms(), (note) => note.title)
+      ? rankSearchItems(sorted, terms(), noteTitle)
       : sorted;
     return groupByRelativeDate(list.slice(0, RECENT_LIMIT), activity);
   });
@@ -575,16 +575,10 @@ export function LibraryPage(props: {
                           }}
                         >
                           <Icon
-                            icon={
-                              note().kind === "canvas"
-                                ? PenLine
-                                : note().kind === "interactive"
-                                  ? Blocks
-                                  : FileText
-                            }
+                            icon={specOf(note())?.icon ?? FileText}
                             size={14}
                           />
-                          <span>{note().title || "Untitled"}</span>
+                          <span>{noteTitle(note()) || "Untitled"}</span>
                         </button>
                       );
                     };
@@ -1054,18 +1048,12 @@ export function LibraryPage(props: {
                               onClick={() => openNoteAndReturn(null, note().id)}
                             >
                               <Icon
-                                icon={
-                                  note().kind === "canvas"
-                                    ? PenLine
-                                    : note().kind === "interactive"
-                                      ? Blocks
-                                      : FileText
-                                }
+                                icon={specOf(note())?.icon ?? FileText}
                                 size={14}
                                 class="row-icon"
                               />
                               <span class="row-label">
-                                {note().title || "Untitled"}
+                                {noteTitle(note()) || "Untitled"}
                               </span>
                             </button>
                           )}

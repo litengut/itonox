@@ -57,8 +57,15 @@ export function noteToFile(note: {
 }): NoteFileV2 {
   const { id, properties, ...rest } = note;
   if ("version" in rest) throw new Error(`Note ${id}: "version" is reserved in note data.`);
-  const data = Object.fromEntries(Object.entries(rest).filter(([, value]) => value !== undefined));
-  const parsed = NoteFileV2.safeParse({ ...data, version: 2, id, properties });
+  // A JSON round trip drops `undefined` fields (Excalidraw leaves some) like writing the file would.
+  let plain: unknown;
+  try {
+    plain = JSON.parse(JSON.stringify({ ...rest, properties }));
+  } catch (error) {
+    throw new Error(`Note ${id} cannot be written: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  if (!isRecord(plain)) throw new Error(`Note ${id} cannot be written.`);
+  const parsed = NoteFileV2.safeParse({ ...plain, version: 2, id });
   if (!parsed.success) throw new Error(`Note ${id} cannot be written: ${describe(parsed.error)}`);
   return parsed.data;
 }
@@ -114,6 +121,12 @@ const conflictSchema = z.object({
   summary: z.string().optional(),
 });
 
+/** Epoch ms at local midnight of the day `timestamp` falls on. */
+function startOfDay(timestamp: number): number {
+  const date = new Date(timestamp);
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+}
+
 /** Epoch ms at local midnight of a `YYYY-MM-DD` day key. */
 function dayStart(key: string | undefined): number | undefined {
   const match = key === undefined ? null : dayKey.exec(key);
@@ -131,7 +144,7 @@ function parseJsonField(label: string, id: string, value: unknown, fallback: Jso
 }
 
 /** The valid props of a component's `node.json` entry. */
-function componentProps(value: unknown): Json[] {
+export function componentProps(value: unknown): Json[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((item): Json[] => {
     if (!isRecord(item) || typeof item.name !== "string" || !componentName.test(item.name)) return [];
@@ -168,14 +181,23 @@ function fromLegacy(raw: unknown, ctx: { id: string; now: number }): NoteFileMig
 
   // kind
   const interactive = isRecord(legacy.interactive) ? legacy.interactive : undefined;
+  const trimmedKind = typeof legacy.kind === "string" ? legacy.kind.trim() : "";
   const kind =
-    legacyKinds.find((item) => item === legacy.kind) ??
-    (interactive || isRecord(legacy.meta) || typeof legacy.source === "string" ? "interactive" : "canvas");
+    legacyKinds.find((item) => item === trimmedKind) ??
+    (trimmedKind ||
+      (interactive || isRecord(legacy.meta) || typeof legacy.source === "string"
+        ? "interactive"
+        : typeof legacy.markdown === "string" && legacy.elements === undefined
+          ? "markdown"
+          : "canvas"));
 
   // shared metadata
   if (legacy.title !== undefined) properties.title = legacy.title;
   properties.kind = kind;
-  properties.created = dayStart(legacy.creationDate) ?? ctx.now;
+  // No valid creation day: the day of the last update, as the old loader did.
+  properties.created =
+    dayStart(legacy.creationDate) ??
+    (legacy.updated !== undefined ? startOfDay(legacy.updated) : ctx.now);
   properties.modified = legacy.updated ?? ctx.now;
 
   // tags: top-level (older files) merged into properties.tags; magic tags became properties

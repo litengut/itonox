@@ -14,7 +14,7 @@ import {
 } from "solid-js";
 import { PreviewContext, type PreviewApp } from "@itonox/core/context";
 import type { Appearance } from "@itonox/core/register";
-import type { Note } from "@itonox/notes";
+import type { Note } from "@itonox/core/notes";
 import { describeError } from "./diagnostics";
 import { listenForBlockEdit } from "./blockEdit";
 import { shared, web } from "./globals";

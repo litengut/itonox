@@ -3,7 +3,8 @@ import { Checkbox, CheckboxIndicator } from "@ui-sdk/solid/checkbox";
 import { Check } from "lucide";
 import { createEffect, createSignal, Show } from "solid-js";
 import type { ExtensionApp } from "@itonox/core/extensions";
-import type { Note } from "@itonox/notes";
+import { noteTitle, type Note } from "@itonox/core/notes";
+import { prop } from "@itonox/core/properties";
 import { Button, buttonClass } from "@itonox/ui/Button";
 import {
   Dialog,
@@ -24,7 +25,7 @@ const [target, setTarget] = createSignal<Note | null>(null);
 
 /** Note deleter: synced OneNote pages get this dialog instead of the usual question. */
 export function askDeleteOneNote(note: Note) {
-  if (!note.oneNote) return false;
+  if (!prop(note, "onenote:link")) return false;
   setTarget(note);
   return true;
 }
@@ -47,14 +48,15 @@ export function OneNoteDeleteDialog(props: { app: ExtensionApp }) {
   /** Deletes the local copy, or (remote) the OneNote page too. */
   async function remove(note: Note, remote: boolean) {
     const { app } = props;
+    const title = noteTitle(note);
     if (!remote) {
       app.removeNote(note.id);
       app.showMessage(
-        `Removed local copy of “${note.title}”. It will return on the next OneNote sync unless deleted in OneNote.`,
+        `Removed local copy of “${title}”. It will return on the next OneNote sync unless deleted in OneNote.`,
       );
       return;
     }
-    const link = note.oneNote!;
+    const link = prop(note, "onenote:link")!;
     await oneNoteApi.invoke("delete-page", {
       siteUrl: link.siteUrl,
       sectionPath: link.sectionPath,
@@ -63,7 +65,7 @@ export function OneNoteDeleteDialog(props: { app: ExtensionApp }) {
     app.removeNote(note.id);
     bumpOneNoteSync();
     app.showMessage(
-      `Permanently deleted “${note.title}” from ${link.sectionName} in OneNote.`,
+      `Permanently deleted “${title}” from ${link.sectionName} in OneNote.`,
     );
   }
 
@@ -96,8 +98,8 @@ export function OneNoteDeleteDialog(props: { app: ExtensionApp }) {
             <DialogHeader>
               <DialogTitle>Where do you want to delete this page?</DialogTitle>
               <DialogDescription>
-                “{note().title}” in {note().oneNote!.notebookName} /{" "}
-                {note().oneNote!.sectionName}. If you remove only the local
+                “{noteTitle(note())}” in {prop(note(), "onenote:link")!.notebookName} /{" "}
+                {prop(note(), "onenote:link")!.sectionName}. If you remove only the local
                 copy, the page will return on the next OneNote sync.
               </DialogDescription>
             </DialogHeader>

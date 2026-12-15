@@ -1,6 +1,7 @@
 import type { Property, PropertyOption } from "@itonox/core/properties";
 import type { AppStore } from "@itonox/core/register";
-import { readTags, type Note } from "@itonox/notes";
+import { readTags } from "@itonox/query/tags";
+import type { Note } from "@itonox/core/notes";
 import {
   lookValue,
   shownLook,

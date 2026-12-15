@@ -9,7 +9,7 @@ import {
   CommandList,
   createCommandController,
 } from "@ui-sdk/solid/command";
-import { ArrowDown, ArrowUp, Blocks, FileText, PenLine, Search } from "lucide";
+import { ArrowDown, ArrowUp, FileText, Search } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
 import {
@@ -21,7 +21,9 @@ import { normalizeTag } from "@itonox/query/tagQuery";
 import { readableError } from "@itonox/ui/errors";
 import type { IconNode } from "@itonox/ui/Icon";
 import { rankSearchItems, searchTerms } from "@itonox/query/fuzzySearch";
-import { elementText, noteKindLabels, preview, tagSearchName } from "@itonox/notes";
+import { elementText } from "@itonox/canvas/data";
+import { tagSearchName } from "@itonox/query/tags";
+import { kindLabel, notePreview, noteTitle, specOf } from "@itonox/core/notes";
 import { searchNotes } from "@itonox/query/noteSearch";
 import { defaultTagColor, tagColorClass, tagColorValue, tagForeground, tagIcons, type TagIcon } from "@itonox/property-types/look";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@itonox/ui/Dialog";
@@ -362,7 +364,7 @@ export function CommandPalette() {
                         {(result) => (
                           <CommandItem
                             class={commandItem}
-                            aria-label={result().note.title}
+                            aria-label={noteTitle(result().note)}
                             value={`note ${result().note.id}`}
                             onSelect={() => {
                               const { note, match } = result();
@@ -372,25 +374,19 @@ export function CommandPalette() {
                           >
                             <span class={itemIcon}>
                               <Icon
-                                icon={
-                                  result().note.kind === "canvas"
-                                    ? PenLine
-                                    : result().note.kind === "interactive"
-                                      ? Blocks
-                                      : FileText
-                                }
+                                icon={specOf(result().note)?.icon ?? FileText}
                                 size={16}
                               />
                             </span>
                             <span class="min-w-0 flex-1 basis-0">
                               <span class="block truncate">
-                                {result().note.title}
+                                {noteTitle(result().note)}
                               </span>
                               <Show
                                 when={
                                   result().match
                                     ? elementText(result().match!)
-                                    : preview(result().note)
+                                    : notePreview(result().note)
                                 }
                               >
                                 {(snippet) => (
@@ -399,7 +395,7 @@ export function CommandPalette() {
                               </Show>
                             </span>
                             <span class="text-xs text-surface-muted group-data-highlighted/item:text-inherit group-data-highlighted/item:opacity-80 max-[420px]:hidden">
-                              {noteKindLabels[result().note.kind]}
+                              {kindLabel(String(result().note.properties.kind ?? ""))}
                             </span>
                           </CommandItem>
                         )}

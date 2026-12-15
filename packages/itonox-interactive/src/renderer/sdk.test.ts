@@ -1,15 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { newNote, readTags, withTags } from "@itonox/notes";
+import { readTags, withTags } from "@itonox/query/tags";
+import { testNote } from "@itonox/core/testing";
 import { createTestCatalog } from "@itonox/property-types/testing";
 import { applyNoteChange, noteInfo } from "./sdk";
 
 const { catalog } = createTestCatalog();
 
 describe("interactive SDK tags", () => {
-  const base = () => {
-    const note = withTags(newNote("markdown", "Plan"), ["Work", "draft"]);
-    return { ...note, properties: { ...note.properties, status: "open" } };
-  };
+  const base = () =>
+    withTags(
+      testNote("plan", { kind: "markdown", title: "Plan", properties: { status: "open" } }, { text: "" }),
+      ["Work", "draft"],
+    );
 
   it("reads tags from properties", () => {
     expect(noteInfo(base()).tags).toEqual(["Work", "draft"]);
@@ -30,6 +32,7 @@ describe("interactive SDK tags", () => {
     expect(applyNoteChange(note, { addTags: ["work"] }, catalog)).toBe(note);
     const cleared = applyNoteChange(note, { tags: [] }, catalog);
     expect(readTags(cleared)).toEqual([]);
-    expect(cleared.properties).toEqual({ status: "open" });
+    expect(cleared.properties).toMatchObject({ status: "open" });
+    expect(cleared.properties.tags).toBeUndefined();
   });
 });

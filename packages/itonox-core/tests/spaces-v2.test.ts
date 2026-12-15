@@ -125,4 +125,7 @@ describe("legacy", () => {
       essentials: ["n3"],
     });
   });
+  it("returns null from neighborSpace when spaces is empty", () => {
+    expect(neighborSpace({ version: 2, spaces: [], activeId: "", essentials: [] }, 1)).toBeNull();
+  });
 });

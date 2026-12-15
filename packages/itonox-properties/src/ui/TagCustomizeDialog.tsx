@@ -1,5 +1,5 @@
 /** @jsxImportSource @solidjs/web */
-import { readTags } from "@itonox/notes";
+import { readTags } from "@itonox/query/tags";
 import { createMemo, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
 import { TagEditor } from "./TagEditor";

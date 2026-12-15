@@ -1,4 +1,4 @@
-import { newNote, type Note } from "@itonox/notes";
+import { assembleNote, type Note } from "@itonox/core/notes";
 import type { PropertyCatalog, PropertyValues } from "@itonox/core/properties";
 import { queryPoints, type QueryOperator } from "./points";
 import {
@@ -200,7 +200,8 @@ export function valuesMatching(
     })
     .slice(0, 10);
   // Automatic terms (`created:today`) are read off a blank new note.
-  const blank = newNote("canvas", "");
+  const now = Date.now();
+  const blank = assembleNote("", { kind: "canvas", title: "", created: now, modified: now }, {});
   for (const assume of [true, false]) {
     let best: NewNoteValues | null = null;
     let size = Infinity;
@@ -209,7 +210,10 @@ export function valuesMatching(
       if (picked.length >= size) continue;
       const values = picked.reduce(withAtom(catalog), start);
       const tags = new Set(values.tags);
-      const note = { ...blank, properties: { ...values.properties, tags: values.tags } };
+      const note = {
+        ...blank,
+        properties: { ...blank.properties, ...values.properties, tags: values.tags },
+      };
       const ok = evaluate((atom) => {
         if (atom.operator) return assume;
         if (!atom.property) return tags.has(atom.tag);
