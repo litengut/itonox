@@ -37,11 +37,12 @@ import type {
   BinaryFiles,
   ExcalidrawImperativeAPI,
 } from "@excalidraw/excalidraw/types";
+import { FileText } from "lucide";
 import { createEffect, createMemo, createSignal, flush, onSettled } from "solid-js";
 import type { Accessor } from "solid-js";
 import type { ToolCall } from "@itonox/agent/tools";
 import { appBranch } from "@itonox/core/branch";
-import { activityTab, activityTabId, claudeTab, claudeTabId, isPageTab, libraryChatId, type ChatMessage, type Conversation } from "@itonox/agent/chat";
+import { activityTabKey, claudePageId, claudeTabKey, libraryChatId, type ChatMessage, type Conversation } from "@itonox/agent/chat";
 import { cleanTitle, indexInput, isUntitled, mergeAITags, withAIIndex, needsIndex } from "@itonox/agent/aiIndex";
 import { hasTag, parseTags, readTags, withTags } from "@itonox/query/tags";
 import {
@@ -53,6 +54,7 @@ import {
   noteDateKey,
   noteFromTemplate,
   noteTitle,
+  specOf,
   type Note,
   type NoteKind,
 } from "@itonox/core/notes";
@@ -61,7 +63,7 @@ import { isStatePropertyId } from "@itonox/interactive/types";
 import { buildNote, createNoteService, parseNotes, touched } from "./noteService";
 import { parseConversation, parseSavedChats } from "./savedPreferences";
 import { searchNotes } from "@itonox/query/noteSearch";
-import { defaultQueries, updateFolders } from "@itonox/query/savedQueries";
+import { foldersOf, updateFolders, withDefaultQueries, type SavedQuery } from "@itonox/query/savedQueries";
 import { normalizeTag } from "@itonox/query/tagQuery";
 import {
   lastOpenedSignal,
@@ -114,28 +116,46 @@ import {
 } from "@itonox/core/extensions";
 import {
   activeSpace as activeSpaceOf,
+  back as historyBack,
+  canGoBack as historyCanGoBack,
+  canGoForward as historyCanGoForward,
   closeInSpace,
+  forward as historyForward,
   keepInSpace,
-  loadSpaces,
   moveInSpace,
+  moveTabBetweenSpaces as moveTabBetweenSpacesTransition,
   neighborSpace,
-  newSpace,
+  noteTab,
   openInSpace,
-  defaultSpaces,
+  parseTabKey,
   pruneSpaces,
-  randomSpaceTheme,
-  spaceIcons,
-  spaceTabIds,
-  spaceThemeNames,
+  pushHistory as pushSpaceHistory,
+  setSpaceData,
+  spaceTabKeys,
+  tabKey,
+  toggleEssential as toggleEssentialTransition,
+  togglePinInSpace,
+  updateSpace,
+  type History,
+  type Space,
+  type SpaceData,
+  type SpacesService,
+  type SpacesState,
+  type Tab,
+  type TabKey,
+} from "@itonox/core/spaces";
+import {
   defaultLibraryTint,
   libraryThemeId,
   parseCustomTheme,
-  togglePinInSpace,
-  updateSpace,
-  type Space,
-  type SpacesState,
+  randomSpaceTheme,
+  spaceIcons,
+  spaceLookFrom,
+  spaceThemeNames,
+  withLookAppearance,
   type SpaceCustomTheme,
-} from "@itonox/core/spaces";
+  type SpaceTheme,
+} from "@itonox/sidebar/themes";
 import type {
   ActiveScene,
   AppStore,
@@ -309,13 +329,33 @@ export function createAppStore(options: AppStoreOptions): AppStore {
   );
 
   // ----------------------------------------------------------------- spaces
-  let spacesNow: SpacesState = defaultSpaces(defaultQueries());
+  const createSpace = (
+    name: string,
+    theme: SpaceTheme = "night",
+    icon = "Sparkles",
+    customTheme?: SpaceCustomTheme,
+  ): Space => ({
+    id: crypto.randomUUID(),
+    name,
+    icon,
+    look: spaceLookFrom(theme, customTheme),
+    tabs: [],
+    preview: null,
+    pinned: [],
+    active: null,
+  });
+  const createDefaultSpaces = (): SpacesState => {
+    const space = updateFolders(createSpace("Notes"), withDefaultQueries);
+    return { version: 2, spaces: [space], activeId: space.id, essentials: [] };
+  };
+
+  let spacesNow: SpacesState = createDefaultSpaces();
   let spacesLoaded = false;
   const [spacesState, setSpacesSignal] = createSignal(spacesNow);
   const spaces = createMemo(() => spacesState().spaces);
   const activeSpace = createMemo(() => activeSpaceOf(spacesState()));
   const appearance = createMemo<Appearance>(() => {
-    const mode = activeSpace().appearance;
+    const mode = activeSpace().look.appearance;
     if (mode === "light" || mode === "dark") return mode;
     if (mode === "auto") return systemAppearance();
     return globalAppearance();
@@ -350,73 +390,100 @@ export function createAppStore(options: AppStoreOptions): AppStore {
   const setAppearance = (value: Appearance) => {
     setGlobalAppearance(value);
     const current = activeSpace();
-    if (current.appearance) {
-      editSpace(current.id, { appearance: value });
+    if (current.look.appearance) {
+      editSpace(current.id, { look: withLookAppearance(current.look, value) });
     }
   };
-  const active = createMemo(() => activeSpace().active);
+  const active = createMemo<TabKey | null>(() => activeSpace().active);
   const activeNote = createMemo(() => {
-    const id = active();
-    return id ? notesById().get(id) : undefined;
+    const ref = parseTabKey(active());
+    return ref?.type === "note" ? notesById().get(ref.id) : undefined;
   });
-  const showingActivity = createMemo(() => active() === activityTabId);
+  const showingActivity = createMemo(() => active() === activityTabKey);
 
   // Full-screen Claude is a tab: showing it shows the chat full screen.
   const claudeFullscreen = createMemo(
-    () => active() === claudeTabId && !settingsOpen(),
+    () => active() === claudeTabKey && !settingsOpen(),
   );
   const showClaude = createMemo(() => claudeFullscreen() || claudeDocked());
   const setShowClaude = (show: boolean) => {
     // Hiding Claude in full screen closes its tab.
-    if (!show && claudeFullscreen()) closeTab(claudeTabId);
+    if (!show && claudeFullscreen()) closeTab(claudeTabKey);
     setClaudeDocked(show);
   };
   const setClaudeFullscreen = (full: boolean) => {
     if (full) {
-      open(claudeTabId, undefined, true);
+      open(claudeTabKey, undefined, true);
       return;
     }
     // Leaving full screen docks the chat beside the notes again.
-    if (activeSpaceOf(spacesNow).active === claudeTabId) closeTab(claudeTabId);
+    if (activeSpaceOf(spacesNow).active === claudeTabKey) closeTab(claudeTabKey);
     setClaudeDocked(true);
   };
   // Claude opening a note mid-reply leaves its tab; dock it to keep the
   // reply in view.
-  let lastActive: string | null = null;
+  let lastActive: TabKey | null = null;
   createEffect(
     () => active(),
     (id) => {
-      const left = lastActive === claudeTabId && id !== claudeTabId;
+      const left = lastActive === claudeTabKey && id !== claudeTabKey;
       lastActive = id;
       if (left && runningChat() !== null) setClaudeDocked(true);
     },
   );
   /** Tab title of the Claude tab: the chat's first prompt. */
-  const claudeTabNote = createMemo<Note>(() => {
+  const claudeTabTitle = createMemo(() => {
     const first = libraryChat()
       ?.messages.find((message) => message.role === "You")
       ?.text.replace(/\s+/g, " ")
       .trim();
-    return first ? { ...claudeTab, title: first.slice(0, 80) } : claudeTab;
+    return first ? first.slice(0, 80) : undefined;
   });
-  /** Note of a tab id; the app page tabs are Note-shaped stubs. */
-  const tabNote = (id: string) =>
-    id === activityTabId
-      ? activityTab
-      : id === claudeTabId
-      ? claudeTabNote()
-      : notesById().get(id);
-  const previewTabId = createMemo(() => {
+  const emptyTabView = () => null;
+  /** Resolve a TabKey to its rendered Tab, or undefined if missing. */
+  const tabOf = (key: TabKey): Tab | undefined => {
+    const ref = parseTabKey(key);
+    if (!ref) return undefined;
+    if (ref.type === "note") {
+      const note = notesById().get(ref.id);
+      if (!note) return undefined;
+      return {
+        key,
+        ref,
+        title: noteTitle(note),
+        icon: specOf(note)?.icon ?? FileText,
+        view: emptyTabView,
+      };
+    }
+    const spec = points.pages.items().find((page) => page.id === ref.id);
+    if (!spec) return undefined;
+    const title =
+      ref.id === claudePageId
+        ? claudeTabTitle() ?? spec.title(ref.state)
+        : spec.title(ref.state);
+    return {
+      key,
+      ref,
+      title,
+      icon: spec.icon,
+      view: (props) => spec.view({ state: ref.state, active: props.active }),
+    };
+  };
+  const activeTab = createMemo(() => {
+    const key = active();
+    return key ? tabOf(key) : undefined;
+  });
+  const previewTabId = createMemo<TabKey | null>(() => {
     const space = activeSpace();
     return space.preview && !space.tabs.includes(space.preview)
       ? space.preview
       : null;
   });
-  const toNotes = (ids: string[]) => ids.flatMap((id) => tabNote(id) ?? []);
-  const tabs = createMemo(() => toNotes(spaceTabIds(activeSpace())));
-  const pinnedTabs = createMemo(() => toNotes(activeSpace().pinned));
-  const essentials = createMemo(() => toNotes(spacesState().essentials));
-  const savedQueries = createMemo(() => activeSpace().queries);
+  const toTabs = (keys: readonly TabKey[]) => keys.flatMap((key) => tabOf(key) ?? []);
+  const tabs = createMemo(() => toTabs(spaceTabKeys(activeSpace())));
+  const pinnedTabs = createMemo(() => toTabs(activeSpace().pinned));
+  const essentials = createMemo(() => toTabs(spacesState().essentials));
+  const savedQueries = createMemo(() => foldersOf(activeSpace()));
 
   let spacesTimer: ReturnType<typeof setTimeout> | undefined;
   let latestSpacesSave: Promise<void> = Promise.resolve();
@@ -440,28 +507,24 @@ export function createAppStore(options: AppStoreOptions): AppStore {
   };
 
   // Per-space back/forward history, in memory.
-  const histories = new Map<
-    string,
-    { stack: (string | null)[]; index: number }
-  >();
+  const histories = new Map<string, History>();
   const [historyTick, setHistoryTick] = createSignal(0);
   let navigating = false;
-  function pushHistory(
+  function recordHistory(
     spaceId: string,
-    from: string | null,
-    to: string | null,
+    from: TabKey | null,
+    to: TabKey | null,
   ) {
-    const entry = histories.get(spaceId) ?? { stack: [from], index: 0 };
-    const stack = entry.stack.slice(0, entry.index + 1);
-    if (stack[stack.length - 1] !== to) stack.push(to);
-    while (stack.length > historyLimit) stack.shift();
-    histories.set(spaceId, { stack, index: stack.length - 1 });
+    histories.set(
+      spaceId,
+      pushSpaceHistory(histories.get(spaceId), from, to, historyLimit),
+    );
   }
   const historyEntry = () => {
     historyTick();
     return histories.get(activeSpace().id);
   };
-  const canGoBack = createMemo(() => (historyEntry()?.index ?? 0) > 0);
+  const canGoBack = createMemo(() => historyCanGoBack(historyEntry()));
 
   // ---------------------------------------------------- reload persistence
   // UI state that is not on disk survives a page reload through the session.
@@ -501,16 +564,14 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     }
     persistInSession("histories", () => Object.fromEntries(histories));
   };
-  const canGoForward = createMemo(() => {
-    const entry = historyEntry();
-    return !!entry && entry.index < entry.stack.length - 1;
-  });
+  const canGoForward = createMemo(() => historyCanGoForward(historyEntry()));
 
-  function onActiveChanged(id: string | null) {
+  function onActiveChanged(key: TabKey | null) {
     apiNow = null;
     setCanvasApiSignal(null);
     setMarkdownPreview(false);
-    if (id !== null && !isPageTab(id)) recordOpened(id);
+    const ref = parseTabKey(key);
+    if (ref?.type === "note") recordOpened(ref.id);
   }
 
   /**
@@ -536,7 +597,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
       for (const space of next.spaces) {
         const old = prev.spaces.find((item) => item.id === space.id);
         if (old && old.active !== space.active)
-          pushHistory(space.id, old.active, space.active);
+          recordHistory(space.id, old.active, space.active);
       }
     setHistoryTick((tick) => tick + 1);
     if (before !== after) {
@@ -550,6 +611,20 @@ export function createAppStore(options: AppStoreOptions): AppStore {
       history,
     );
   const activeNow = () => activeSpaceOf(spacesNow).active;
+  const activeNoteIdNow = () => {
+    const ref = parseTabKey(activeNow());
+    return ref?.type === "note" ? ref.id : null;
+  };
+  const isTabLive = (key: TabKey | null): boolean => {
+    if (key === null) return true;
+    const ref = parseTabKey(key);
+    if (!ref) return false;
+    return ref.type === "page"
+      ? points.pages.items().some((page) => page.id === ref.id)
+      : notesById().has(ref.id);
+  };
+  const toTabKey = (id: string | null): TabKey | null =>
+    id === null ? null : parseTabKey(id) ? id : noteTab(id);
 
   // ------------------------------------------------------------------ notes
   function setNotesNow(next: Note[]) {
@@ -571,7 +646,11 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     const ids = new Set(notes.map((item) => item.id));
     writeSpaces(
       (state) =>
-        pruneSpaces(state, (id) => isPageTab(id) || ids.has(id)),
+        pruneSpaces(state, (ref) =>
+          ref.type === "page"
+            ? points.pages.items().some((page) => page.id === ref.id)
+            : ids.has(ref.id),
+        ),
       false,
     );
   }
@@ -606,8 +685,8 @@ export function createAppStore(options: AppStoreOptions): AppStore {
       });
   }
 
-  function keepTab(id: string) {
-    mutateSpace((space) => keepInSpace(space, id));
+  function keepTab(key: TabKey) {
+    mutateSpace((space) => keepInSpace(space, key));
   }
 
   function update(id: string, change: (note: Note) => Note) {
@@ -619,7 +698,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     });
     if (next.some((item, index) => item !== notesNow[index])) {
       commit(next);
-      keepTab(id);
+      keepTab(noteTab(id));
     }
   }
 
@@ -638,35 +717,36 @@ export function createAppStore(options: AppStoreOptions): AppStore {
   function open(id: string | null, element?: string, keep = false) {
     setSettingsOpen(false);
     focusElement = element ?? null;
+    const key = toTabKey(id);
     mutateSpace((space) => {
-      if (id && spacesNow.essentials.includes(id))
-        return space.active === id ? space : { ...space, active: id };
-      return openInSpace(space, id, keep);
+      if (key && spacesNow.essentials.includes(key))
+        return space.active === key ? space : { ...space, active: key };
+      return openInSpace(space, key, keep);
     });
     if (apiNow) focus(apiNow);
   }
 
-  function closeTab(id: string) {
+  function closeTab(key: TabKey) {
     const space = activeSpaceOf(spacesNow);
-    if (id !== space.preview)
-      closedTabs = [id, ...closedTabs.filter((i) => i !== id)];
-    mutateSpace((value) => closeInSpace(value, id));
+    if (key !== space.preview)
+      closedTabs = [key, ...closedTabs.filter((i) => i !== key)];
+    mutateSpace((value) => closeInSpace(value, key));
   }
 
   function moveTab(
-    id: string,
-    targetId: string,
+    key: TabKey,
+    targetKey: TabKey,
     after: boolean,
     spaceId?: string,
   ) {
     if (!spaceId || spaceId === spacesNow.activeId) {
-      mutateSpace((space) => moveInSpace(space, id, targetId, after));
+      mutateSpace((space) => moveInSpace(space, key, targetKey, after));
       return;
     }
     writeSpaces(
       (state) =>
         updateSpace(state, spaceId, (space) =>
-          moveInSpace(space, id, targetId, after),
+          moveInSpace(space, key, targetKey, after),
         ),
       false,
     );
@@ -675,40 +755,22 @@ export function createAppStore(options: AppStoreOptions): AppStore {
   function reopenTab() {
     const space = activeSpaceOf(spacesNow);
     const index = closedTabs.findIndex(
-      (id) =>
-        (isPageTab(id) || notesById().has(id)) &&
-        !space.tabs.includes(id) &&
-        !space.pinned.includes(id),
+      (key) =>
+        isTabLive(key) &&
+        !space.tabs.includes(key) &&
+        !space.pinned.includes(key),
     );
     if (index < 0) return;
-    const [id] = closedTabs.splice(index, 1);
-    open(id!, undefined, true);
+    const [key] = closedTabs.splice(index, 1);
+    open(key!, undefined, true);
   }
 
-  function togglePin(id: string) {
-    mutateSpace((space) => togglePinInSpace(space, id));
+  function togglePin(key: TabKey) {
+    mutateSpace((space) => togglePinInSpace(space, key));
   }
 
-  function toggleEssential(id: string) {
-    writeSpaces((state) =>
-      state.essentials.includes(id)
-        ? {
-            ...updateSpace(state, state.activeId, (space) =>
-              openInSpace(space, id, true),
-            ),
-            essentials: state.essentials.filter((item) => item !== id),
-          }
-        : {
-            ...state,
-            essentials: [...state.essentials, id],
-            spaces: state.spaces.map((space) => ({
-              ...space,
-              tabs: space.tabs.filter((tab) => tab !== id),
-              pinned: space.pinned.filter((tab) => tab !== id),
-              preview: space.preview === id ? null : space.preview,
-            })),
-          },
-    );
+  function toggleEssential(key: TabKey) {
+    writeSpaces((state) => toggleEssentialTransition(state, key));
   }
 
   function switchSpace(id: string) {
@@ -727,12 +789,12 @@ export function createAppStore(options: AppStoreOptions): AppStore {
 
   function addSpace(options?: {
     name?: string;
-    theme?: Space["theme"];
-    customTheme?: Space["customTheme"];
-    icon?: Space["icon"];
+    theme?: SpaceTheme;
+    customTheme?: SpaceCustomTheme;
+    icon?: string;
   }) {
     const state = spacesNow;
-    const used = new Set(state.spaces.map((space) => space.theme));
+    const used = new Set(state.spaces.map((space) => space.look.theme));
     const usedIcons = new Set(state.spaces.map((space) => space.icon));
     const count = state.spaces.length;
     const theme =
@@ -750,7 +812,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
       spaceIcons.find((name) => !usedIcons.has(name)) ??
       spaceIcons[count % spaceIcons.length]!;
     const name = options?.name?.trim() || `Space ${count + 1}`;
-    const space = newSpace(name, theme, icon, customTheme);
+    const space = createSpace(name, theme, icon, customTheme);
     writeSpaces(
       (current) => ({
         ...current,
@@ -812,33 +874,23 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     }, false);
   }
 
-  function moveTabToSpace(noteId: string, spaceId: string) {
+  function moveTabToSpace(key: TabKey, spaceId: string) {
     if (
       spaceId === spacesNow.activeId ||
       !spacesNow.spaces.some((s) => s.id === spaceId)
     )
       return;
-    writeSpaces((state) => {
-      const next = updateSpace(
-        updateSpace(state, state.activeId, (space) => {
-          const closed = closeInSpace(space, noteId);
-          return {
-            ...closed,
-            pinned: closed.pinned.filter((id) => id !== noteId),
-          };
-        }),
-        spaceId,
-        (space) => openInSpace(space, noteId, true),
-      );
-      return { ...next, activeId: spaceId };
-    }, false);
+    writeSpaces((state) => ({
+      ...moveTabBetweenSpacesTransition(state, key, state.activeId, spaceId),
+      activeId: spaceId,
+    }), false);
   }
 
   function moveTabBetweenSpaces(
-    noteId: string,
+    key: TabKey,
     fromSpaceId: string,
     toSpaceId: string,
-    targetId?: string,
+    targetKey?: TabKey,
     after = false,
   ) {
     if (
@@ -848,44 +900,41 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     )
       return;
     writeSpaces((state) => {
-      const removed = updateSpace(state, fromSpaceId, (space) => {
-        const closed = closeInSpace(space, noteId);
-        return {
-          ...closed,
-          pinned: closed.pinned.filter((id) => id !== noteId),
-        };
-      });
-      return updateSpace(removed, toSpaceId, (space) => {
-        const opened = openInSpace(space, noteId, true);
-        return targetId ? moveInSpace(opened, noteId, targetId, after) : opened;
-      });
+      const moved = moveTabBetweenSpacesTransition(
+        state,
+        key,
+        fromSpaceId,
+        toSpaceId,
+        targetKey,
+      );
+      if (!targetKey || !after) return moved;
+      return updateSpace(moved, toSpaceId, (space) =>
+        moveInSpace(space, key, targetKey, true),
+      );
     }, false);
   }
 
   function setSavedQueries(
-    change: (queries: Space["queries"]) => Space["queries"],
+    change: (queries: SavedQuery[]) => SavedQuery[],
   ) {
     mutateSpace((space) => updateFolders(space, change), false);
   }
 
   function goTo(delta: -1 | 1) {
     const space = activeSpaceOf(spacesNow);
-    const entry = histories.get(space.id);
+    let entry = histories.get(space.id);
     if (!entry) return;
-    const live = (id: string | null) =>
-      id === null || isPageTab(id) || notesById().has(id);
-    let index = entry.index + delta;
-    while (
-      index >= 0 &&
-      index < entry.stack.length &&
-      !live(entry.stack[index]!)
-    )
-      index += delta;
-    if (index < 0 || index >= entry.stack.length) return;
-    entry.index = index;
+    const step = delta < 0 ? historyBack : historyForward;
+    let result = step(entry);
+    while (result.target !== undefined && !isTabLive(result.target)) {
+      entry = result.history;
+      result = step(entry);
+    }
+    if (result.target === undefined) return;
+    histories.set(space.id, result.history);
     navigating = true;
     try {
-      open(entry.stack[index]!);
+      open(result.target);
     } finally {
       navigating = false;
     }
@@ -1311,11 +1360,12 @@ export function createAppStore(options: AppStoreOptions): AppStore {
 
   // ---------------------------------------------------------------- deleting
   function removeNoteLocally(target: Note) {
+    const key = noteTab(target.id);
     if (
-      activeNow() === target.id ||
-      activeSpaceOf(spacesNow).tabs.includes(target.id)
+      activeNow() === key ||
+      activeSpaceOf(spacesNow).tabs.includes(key)
     )
-      closeTab(target.id);
+      closeTab(key);
     commit(notesNow.filter((item) => item.id !== target.id));
   }
 
@@ -1343,8 +1393,10 @@ export function createAppStore(options: AppStoreOptions): AppStore {
       confirm: () => {
         const ids = new Set(targets.map((item) => item.id));
         const tabs = activeSpaceOf(spacesNow).tabs;
-        for (const id of ids)
-          if (activeNow() === id || tabs.includes(id)) closeTab(id);
+        for (const id of ids) {
+          const key = noteTab(id);
+          if (activeNow() === key || tabs.includes(key)) closeTab(key);
+        }
         commit(notesNow.filter((item) => !ids.has(item.id)));
       },
     });
@@ -1418,7 +1470,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
 
   function getActiveScene(): ActiveScene {
     flushCanvasChanges();
-    const found = notesNow.find((item) => item.id === activeNow());
+    const found = notesNow.find((item) => item.id === activeNoteIdNow());
     const note = found && isKind(found, "canvas") ? found : undefined;
     const elements = apiNow?.getSceneElements() ?? note?.elements ?? [];
     const files = apiNow
@@ -1441,7 +1493,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
   function reloadCanvas(id: string, linksOnly = false) {
     const found = notesNow.find((item) => item.id === id);
     const api = apiNow;
-    if (!api || activeNow() !== id || !found || !isKind(found, "canvas")) return;
+    if (!api || activeNoteIdNow() !== id || !found || !isKind(found, "canvas")) return;
     const note = found;
     let elements: ExcalidrawElement[];
     if (linksOnly) {
@@ -1479,7 +1531,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     elements: readonly ExcalidrawElement[],
     files: BinaryFiles,
   ) {
-    if (activeNow() !== noteId) return;
+    if (activeNoteIdNow() !== noteId) return;
     pausePreviews(1500);
     if (pendingCanvas && pendingCanvas.noteId !== noteId) {
       flushCanvasChanges();
@@ -1530,7 +1582,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
   // ----------------------------------------------------------- import/export
   async function exportNote(svg = false) {
     flushCanvasChanges();
-    const note = notesNow.find((item) => item.id === activeNow());
+    const note = notesNow.find((item) => item.id === activeNoteIdNow());
     if (!note) return;
     const name = noteTitle(note).replace(/[\\/:*?"<>|]/g, "-");
     try {
@@ -1563,7 +1615,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     at?: { x: number; y: number };
   }) {
     flushCanvasChanges();
-    const current = notesNow.find((value) => value.id === activeNow());
+    const current = notesNow.find((value) => value.id === activeNoteIdNow());
     const existing = current && isKind(current, "canvas") ? current : undefined;
     const item = existing ?? buildNote("canvas", { properties: { title: options.title } });
     const files = { ...item.files, ...options.files };
@@ -1598,8 +1650,8 @@ export function createAppStore(options: AppStoreOptions): AppStore {
         ? notesNow.map((value) => (value.id === next.id ? next : value))
         : [next, ...notesNow],
     );
-    if (activeNow() === next.id && apiNow) {
-      keepTab(next.id);
+    if (activeNoteIdNow() === next.id && apiNow) {
+      keepTab(noteTab(next.id));
       apiNow.addFiles(Object.values(files));
       apiNow.updateScene({
         elements: next.elements,
@@ -1739,14 +1791,16 @@ export function createAppStore(options: AppStoreOptions): AppStore {
   /** Record that the running chat touched a note. */
   function touchChatNote(noteId: string) {
     const id = runningNow;
-    if (id === null || isPageTab(noteId)) return;
-    if (conversationNow(id)?.notes?.includes(noteId)) return;
+    const ref = parseTabKey(noteId);
+    if (id === null || ref?.type === "page") return;
+    const realId = ref?.type === "note" ? ref.id : noteId;
+    if (conversationNow(id)?.notes?.includes(realId)) return;
     writeConversation(
       id,
       (conversation) =>
         conversation && {
           ...conversation,
-          notes: [...(conversation.notes ?? []), noteId],
+          notes: [...(conversation.notes ?? []), realId],
         },
     );
   }
@@ -1775,13 +1829,19 @@ export function createAppStore(options: AppStoreOptions): AppStore {
   function describeContext() {
     const space = activeSpaceOf(spacesNow);
     const shown = activeNow();
-    const note = notesNow.find((item) => item.id === shown);
+    const shownRef = parseTabKey(shown);
+    const note =
+      shownRef?.type === "note"
+        ? notesNow.find((item) => item.id === shownRef.id)
+        : undefined;
     const view = settingsOpen()
       ? "settings"
-      : shown === activityTabId
+      : shown === activityTabKey
       ? "activity"
-      : shown === claudeTabId
+      : shown === claudeTabKey
       ? "chat"
+      : shownRef?.type === "page"
+      ? shownRef.id
       : note
       ? "note"
       : "all_notes";
@@ -1801,7 +1861,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
       activeSpace: {
         id: space.id,
         name: space.name,
-        openTabs: spaceTabIds(space).length,
+        openTabs: spaceTabKeys(space).length,
       },
       noteCount: notesNow.length,
     });
@@ -1826,7 +1886,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     const prompt = text.trim();
     if (!prompt || runningNow !== null) return;
     const id = chatId();
-    const openNote = notesNow.find((item) => item.id === activeNow());
+    const openNote = notesNow.find((item) => item.id === activeNoteIdNow());
     const started = Date.now();
     const metadata = () => {
       const steps = liveTurnNow?.steps ?? [];
@@ -2039,7 +2099,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     saveFlag(autoTagKey, on);
     setAutoTagSignal(on);
   };
-  const showActivity = () => open(activityTabId, undefined, true);
+  const showActivity = () => open(activityTabKey, undefined, true);
 
   // Index changed notes in the background once editing settles.
   createEffect(
@@ -2126,10 +2186,9 @@ export function createAppStore(options: AppStoreOptions): AppStore {
           itonox.loadSpaces(),
           itonox.loadPropertyConfig(),
         ]);
-      if (reloadedSpaces !== null) {
-        const nextSpaces = loadSpaces(reloadedSpaces, defaultQueries());
-        spacesNow = nextSpaces;
-        setSpacesSignal(nextSpaces);
+      if (reloadedSpaces !== null && reloadedSpaces.spaces.length > 0) {
+        spacesNow = reloadedSpaces;
+        setSpacesSignal(reloadedSpaces);
       }
       await loadProperties(reloadedProperties);
       setNotesNow(parseNotes(reloadedNotes));
@@ -2182,9 +2241,9 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     const target = notesNow.find((item) => item.id === id);
     if (!target) throw new Error("No note has that ID.");
     if (!isKind(target, "canvas")) throw new Error("That note is not a canvas.");
-    if (activeNow() !== id || settingsOpen()) open(id, undefined, true);
+    if (activeNoteIdNow() !== id || settingsOpen()) open(id, undefined, true);
     const deadline = Date.now() + 10000;
-    while (!(apiNow && activeNow() === id)) {
+    while (!(apiNow && activeNoteIdNow() === id)) {
       if (Date.now() > deadline)
         throw new Error("The canvas did not open in time.");
       await new Promise((resolve) => setTimeout(resolve, 50));
@@ -2254,6 +2313,8 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     pinnedTabs,
     togglePin,
     tabs,
+    tabOf,
+    activeTab,
     previewTabId,
     active,
     activeNote,
@@ -2329,7 +2390,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     setPaletteQuery,
     commands: commandService.service,
     agentHost: {
-      activeId: activeNow,
+      activeId: activeNoteIdNow,
       spaces: () => spacesNow,
       api: () => apiNow,
       waitForCanvas,
@@ -2343,7 +2404,6 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     setShowClaude,
     claudeFullscreen,
     setClaudeFullscreen,
-    tabNote,
     chatId,
     chatConversation,
     openLibraryChat: () => {
@@ -2430,11 +2490,77 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     ask,
     openSettings,
   };
-  // Transitional: the command service and the property catalog; extensions use `ext.app` until phase 6.
+  const spacesService: SpacesService = {
+    state: spacesState,
+    active: activeSpace,
+    activeTab,
+    tabs,
+    pinned: pinnedTabs,
+    essentials,
+    open: (ref, opts) => {
+      open(ref ? tabKey(ref) : null, opts?.focus, opts?.keep);
+    },
+    close: closeTab,
+    keep: keepTab,
+    move: moveTab,
+    togglePin,
+    toggleEssential,
+    reopenClosed: reopenTab,
+    back: () => goTo(-1),
+    forward: () => goTo(1),
+    switchTo: switchSpace,
+    switchBy: switchSpaceBy,
+    add: (input) => {
+      const state = spacesNow;
+      const count = state.spaces.length;
+      const space: Space = {
+        ...createSpace(input.name.trim() || `Space ${count + 1}`),
+        ...input,
+        id: input.id ?? crypto.randomUUID(),
+        name: input.name.trim() || `Space ${count + 1}`,
+      };
+      writeSpaces(
+        (current) => ({
+          ...current,
+          spaces: [...current.spaces, space],
+          activeId: space.id,
+        }),
+        false,
+      );
+      return space;
+    },
+    edit: (spaceId, change) => {
+      writeSpaces((state) => updateSpace(state, spaceId, change), false);
+    },
+    remove: deleteSpace,
+    reorder: (spaceId, toIndex) => {
+      writeSpaces((state) => {
+        const list = state.spaces;
+        const fromIndex = list.findIndex((space) => space.id === spaceId);
+        if (fromIndex < 0) return state;
+        const clamped = Math.max(0, Math.min(list.length - 1, toIndex));
+        if (clamped === fromIndex) return state;
+        const next = [...list];
+        const [moving] = next.splice(fromIndex, 1);
+        next.splice(clamped, 0, moving!);
+        return { ...state, spaces: next };
+      }, false);
+    },
+    setData: <O extends keyof SpaceData>(
+      spaceId: string,
+      owner: O,
+      change: (data: SpaceData[O] | undefined) => SpaceData[O] | undefined,
+    ) => {
+      writeSpaces((state) => setSpaceData(state, spaceId, owner, change), false);
+    },
+  };
+
+  // Transitional: the command service, property catalog, notes, and spaces; extensions use `ext.app` until phase 6.
   const services: Partial<Services> = {
     commands: commandService.service,
     properties: propertyCatalog,
     notes: noteService,
+    spaces: spacesService,
   };
   const uninstallExtensions = extensionHost.install(
     options.extensions,
@@ -2449,11 +2575,12 @@ export function createAppStore(options: AppStoreOptions): AppStore {
       itonox.loadPropertyConfig(),
     ])
       .then(async ([rawNotes, savedSpaces, savedProperties]) => {
-        if (savedSpaces !== null) {
-          const nextSpaces = loadSpaces(savedSpaces, defaultQueries());
-          spacesNow = nextSpaces;
-          setSpacesSignal(nextSpaces);
-        }
+        const nextSpaces =
+          savedSpaces !== null && savedSpaces.spaces.length > 0
+            ? savedSpaces
+            : createDefaultSpaces();
+        spacesNow = nextSpaces;
+        setSpacesSignal(nextSpaces);
         await loadProperties(savedProperties);
         const items = parseNotes(rawNotes);
         spacesLoaded = true;
@@ -2463,7 +2590,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
         // Drop ids of notes deleted while the app was closed (e.g. by a pull).
         pruneMissingNotes(items);
         // Write default spaces/tags when the library has none yet.
-        if (savedSpaces === null) {
+        if (savedSpaces === null || savedSpaces.spaces.length === 0) {
           clearTimeout(spacesTimer);
           spacesTimer = undefined;
           void persistSpaces();

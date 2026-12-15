@@ -1,4 +1,7 @@
-// Everything @itonox/query adds to core's open types goes here. Saved-query
-// folders still live on `Space.queries`; they move to a `SpaceData.query`
-// slot when spaces migrate.
-export {};
+import type { SavedQuery } from "./savedQueries";
+
+declare module "@itonox/core/spaces/types" {
+  interface SpaceData {
+    query: { folders: SavedQuery[] };
+  }
+}

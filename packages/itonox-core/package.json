@@ -21,7 +21,7 @@
     "./scrollRail": "./src/scrollRail.ts",
     "./session": "./src/session.ts",
     "./settingsSections": "./src/settingsSections.ts",
-    "./spaces": "./src/spaces.ts",
+    "./spaces": "./src/spaces/index.ts",
     "./spaces/types": "./src/spaces/types.ts",
     "./spaces/tabs": "./src/spaces/tabs.ts",
     "./next": "./src/next.ts",

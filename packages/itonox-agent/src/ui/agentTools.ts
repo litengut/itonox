@@ -8,7 +8,7 @@ import { points, type ExtensionApp } from "@itonox/core/extensions";
 import type { AgentTurn } from "../augment";
 import { settingsSections } from "@itonox/core/settingsSections";
 import { readDiagnostics } from "@itonox/interactive/renderer/runtime";
-import { activityTabId, claudeTabId, isPageTab } from "@itonox/agent/chat";
+import { activityTabKey, claudeTabKey } from "@itonox/agent/chat";
 import { cleanTitle, noteDescription } from "@itonox/agent/aiIndex";
 import { elementText } from "@itonox/canvas/data";
 import {
@@ -33,7 +33,7 @@ import {
 } from "@itonox/property-types/look";
 import { type TagAppearance } from "@itonox/properties/tags";
 import { setTagLook } from "@itonox/properties/tags";
-import { addFolder, findFolder, removeFolder, updateFolder } from "@itonox/query/savedQueries";
+import { addFolder, findFolder, foldersOf, removeFolder, updateFolder } from "@itonox/query/savedQueries";
 import { normalizeTag, parseTagQuery } from "@itonox/query/tagQuery";
 import { findOptionByName } from "@itonox/property-types/choice";
 import { asList, isEmptyValue } from "@itonox/property-types/scalars";
@@ -51,10 +51,11 @@ import {
 } from "@itonox/core/properties";
 import {
   activeSpace as activeSpaceOf,
-  spaceIcons,
-  spaceTabIds,
-  type SpaceIcon,
+  noteTab,
+  parseTabKey,
+  spaceTabKeys,
   type SpacesState,
+  type TabKey,
 } from "@itonox/core/spaces";
 import { createCanvasTools } from "./canvasTools";
 import type { AppStore } from "@itonox/core/register";
@@ -171,8 +172,25 @@ export function createAgentTools(deps: ToolDeps) {
 
   /** The note a tool targets: the given ID, else the open note. */
   function noteOf(id?: string) {
-    const target = id ?? deps.activeId();
-    if (!target || isPageTab(target))
+    let target: string | undefined;
+    if (id !== undefined) {
+      const ref = parseTabKey(id);
+      if (ref) {
+        if (ref.type !== "note") throw new Error("No note is open. Pass a noteId.");
+        target = ref.id;
+      } else {
+        target = id;
+      }
+    } else {
+      const active = deps.activeId();
+      const ref = parseTabKey(active);
+      if (ref) {
+        if (ref.type === "note") target = ref.id;
+      } else if (active) {
+        target = active;
+      }
+    }
+    if (!target)
       throw new Error("No note is open. Pass a noteId.");
     const note = notes().find((item) => item.id === target);
     if (!note) throw new Error("No note has that ID.");
@@ -201,14 +219,6 @@ export function createAgentTools(deps: ToolDeps) {
     const space = deps.spaces().spaces.find((item) => item.id === id);
     if (!space) throw new Error("No space has that ID.");
     return space;
-  }
-  function spaceIcon(icon: string | undefined) {
-    if (icon === undefined) return undefined;
-    if (!(spaceIcons as readonly string[]).includes(icon))
-      throw new Error(
-        `Unknown space icon. Use one of: ${spaceIcons.join(", ")}.`,
-      );
-    return icon as SpaceIcon;
   }
   const definitions = () => app.properties.visible().map((entry) => entry.property);
   const brief = (note: Note) => summary(app.properties, note);
@@ -514,27 +524,36 @@ export function createAgentTools(deps: ToolDeps) {
       const space = activeSpaceOf(state);
       const all = notes();
       const byId = new Map(all.map((note) => [note.id, note]));
-      const ref = (id: string) =>
-        id === activityTabId
-          ? { id, title: "AI activity" }
-          : id === claudeTabId
-          ? { id, title: "Claude" }
-          : byId.has(id)
+      const pages = points.pages.items();
+      const ref = (key: TabKey) => {
+        const parsed = parseTabKey(key);
+        if (parsed?.type === "page") {
+          const spec = pages.find((page) => page.id === parsed.id);
+          return { id: key, title: spec ? spec.title(parsed.state) : parsed.id };
+        }
+        const noteId = parsed?.type === "note" ? parsed.id : key;
+        return byId.has(noteId)
           ? {
-              id,
-              title: noteTitle(byId.get(id)!),
-              kind: String(byId.get(id)!.properties.kind ?? ""),
+              id: noteId,
+              title: noteTitle(byId.get(noteId)!),
+              kind: String(byId.get(noteId)!.properties.kind ?? ""),
             }
           : [];
+      };
       const active = deps.activeId();
+      const activeRef = parseTabKey(active);
       const open =
-        active && !isPageTab(active) ? byId.get(active) : undefined;
+        activeRef?.type === "note"
+          ? byId.get(activeRef.id)
+          : active && !activeRef
+            ? byId.get(active)
+            : undefined;
       return {
         view: deps.settingsOpen()
           ? "settings"
-          : active === activityTabId
+          : active === activityTabKey
           ? "activity"
-          : active === claudeTabId
+          : active === claudeTabKey
           ? "chat"
           : open
           ? "note"
@@ -546,18 +565,18 @@ export function createAgentTools(deps: ToolDeps) {
           id: space.id,
           name: space.name,
           icon: space.icon,
-          appearance: space.appearance ?? "auto",
+          appearance: space.look.appearance ?? "auto",
           pinned: space.pinned.flatMap(ref),
-          tabs: spaceTabIds(space).flatMap(ref),
+          tabs: spaceTabKeys(space).flatMap(ref),
           previewTab: space.preview,
-          savedQueries: space.queries,
+          savedQueries: foldersOf(space),
         },
         spaces: state.spaces.map((item) => ({
           id: item.id,
           name: item.name,
           icon: item.icon,
           active: item.id === state.activeId,
-          openTabs: spaceTabIds(item).length + item.pinned.length,
+          openTabs: spaceTabKeys(item).length + item.pinned.length,
         })),
         essentials: state.essentials.flatMap(ref),
         properties: definitions().map((def) => describeProperty(def, all)),
@@ -576,7 +595,6 @@ export function createAgentTools(deps: ToolDeps) {
           colors: `<hue>-<shade>; hues: ${tagHues.join(
             ", ",
           )}; shades: ${tagShades.join(", ")}`,
-          spaceIcons,
         },
       };
     },
@@ -1039,19 +1057,20 @@ export function createAgentTools(deps: ToolDeps) {
       if (action === "go_back") return app.goBack();
       if (action === "go_forward") return app.goForward();
       const note = noteOf(noteId);
+      const key = noteTab(note.id);
       const state = deps.spaces();
       const space = activeSpaceOf(state);
-      const pinned = space.pinned.includes(note.id);
-      const essential = state.essentials.includes(note.id);
+      const pinned = space.pinned.includes(key);
+      const essential = state.essentials.includes(key);
       if (action === "keep") {
-        if (space.preview === note.id) app.keepTab(note.id);
-        else if (!space.tabs.includes(note.id) && !pinned && !essential)
+        if (space.preview === key) app.keepTab(key);
+        else if (!space.tabs.includes(key) && !pinned && !essential)
           app.open(note.id, undefined, true);
-      } else if (action === "close") app.closeTab(note.id);
+      } else if (action === "close") app.closeTab(key);
       else if (action === "pin" || action === "unpin") {
-        if (pinned !== (action === "pin")) app.togglePin(note.id);
+        if (pinned !== (action === "pin")) app.togglePin(key);
       } else if (essential !== (action === "add_to_essentials"))
-        app.toggleEssential(note.id);
+        app.toggleEssential(key);
       return { done: action };
     },
 
@@ -1062,7 +1081,7 @@ export function createAgentTools(deps: ToolDeps) {
     },
 
     create_space: ({ name, icon }) => {
-      app.addSpace({ name, icon: spaceIcon(icon) });
+      app.addSpace({ name, icon });
       const created = activeSpaceOf(deps.spaces());
       return { id: created.id, name: created.name, icon: created.icon };
     },
@@ -1071,8 +1090,8 @@ export function createAgentTools(deps: ToolDeps) {
       const space = spaceId ? spaceOf(spaceId) : activeSpaceOf(deps.spaces());
       app.editSpace(space.id, {
         ...(name && { name: name.trim() }),
-        ...(icon && { icon: spaceIcon(icon) }),
-        ...(appearance && { appearance }),
+        ...(icon && { icon }),
+        ...(appearance && { look: { ...space.look, appearance } }),
       });
       return { id: space.id };
     },
@@ -1089,30 +1108,32 @@ export function createAgentTools(deps: ToolDeps) {
 
     move_note_to_space: ({ noteId, spaceId, follow }) => {
       const note = noteOf(noteId);
+      const key = noteTab(note.id);
       const target = spaceOf(spaceId);
       const state = deps.spaces();
       const holds = (space: typeof state.spaces[number]) =>
-        space.pinned.includes(note.id) || spaceTabIds(space).includes(note.id);
+        space.pinned.includes(key) || spaceTabKeys(space).includes(key);
       const from =
         [activeSpaceOf(state), ...state.spaces].find(holds) ??
         activeSpaceOf(state);
       if (from.id !== target.id)
-        app.moveTabBetweenSpaces(note.id, from.id, target.id);
+        app.moveTabBetweenSpaces(key, from.id, target.id);
       if (follow) app.switchSpace(target.id);
       return { from: from.name, to: target.name };
     },
 
     manage_saved_query: ({ action, expression, name, tree }) => {
-      const queries = activeSpaceOf(deps.spaces()).queries;
+      const queries = foldersOf(activeSpaceOf(deps.spaces()));
       const existing = findFolder(queries, expression);
       if (action === "add") {
         if (existing)
           throw new Error("A folder with that expression already exists.");
         app.setSavedQueries((items) =>
           addFolder(items, {
+            id: crypto.randomUUID(),
             expression,
             name: name?.trim() || expression,
-            ...(tree && { tree }),
+            layout: tree ? { as: "tree", by: "path" } : { as: "list" },
           }),
         );
         return { added: name?.trim() || expression };
@@ -1129,7 +1150,9 @@ export function createAgentTools(deps: ToolDeps) {
         app.setSavedQueries((items) =>
           updateFolder(items, existing, {
             ...(name?.trim() && { name: name.trim() }),
-            ...(tree !== undefined && { tree }),
+            ...(tree !== undefined && {
+              layout: tree ? { as: "tree", by: "path" } : { as: "list" },
+            }),
           }),
         );
       return { done: action };

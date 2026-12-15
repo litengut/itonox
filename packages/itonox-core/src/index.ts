@@ -4,7 +4,7 @@ export * from "./bridge";
 export * from "./platform";
 export * from "./preferences";
 export * from "./session";
-export * from "./spaces";
+export * from "./spaces/index";
 export * from "./scrollRail";
 export * from "./commands/types";
 export * from "./commands/when";

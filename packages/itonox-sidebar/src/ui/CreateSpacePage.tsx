@@ -10,7 +10,7 @@ import {
   type SpaceCustomTheme,
   type SpaceIcon,
   type SpaceTheme,
-} from "@itonox/core/spaces";
+} from "../themes";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
 import { spaceIconNodes } from "../model";
@@ -43,7 +43,7 @@ export function CreateSpacePage(props: {
 
   function pickDefaults() {
     const spaces = app.spaces();
-    const usedThemes = new Set(spaces.map((space) => space.theme));
+    const usedThemes = new Set(spaces.map((space) => space.look.theme));
     const usedIcons = new Set(spaces.map((space) => space.icon));
     setName("");
     setUsingPreset(false);

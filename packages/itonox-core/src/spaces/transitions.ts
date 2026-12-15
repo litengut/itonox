@@ -7,6 +7,11 @@ import type {
 } from "./types";
 import { parseTabKey } from "./tabs";
 
+/** The active space, falling back to the first. */
+export function activeSpace(state: SpacesState): Space {
+  return state.spaces.find((space) => space.id === state.activeId) ?? state.spaces[0]!;
+}
+
 export function updateSpace(
   state: SpacesState,
   id: string,

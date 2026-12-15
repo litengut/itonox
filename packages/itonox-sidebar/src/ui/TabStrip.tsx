@@ -2,10 +2,9 @@
 import { LayoutGrid, Plus, X } from "lucide";
 import { createEffect, For, onCleanup, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
-import { isPageTab } from "@itonox/agent/chat";
-import { noteTitle, type Note } from "@itonox/core/notes";
+import type { Tab } from "@itonox/core/spaces";
 import { tabMime } from "@itonox/ui/dragMime";
-import { noteIcon, TitleInput } from "./TabRow";
+import { TitleInput } from "./TabRow";
 import { useSidebar } from "../state";
 import { Icon } from "@itonox/ui/Icon";
 import { keyComboToLabel, titleWithKey } from "@itonox/core/commands";
@@ -22,10 +21,10 @@ export function TabStrip() {
   const state = useSidebar();
   let scroller!: HTMLDivElement;
 
-  const ids = () => app.tabs().map((tab) => tab.id);
+  const ids = () => app.tabs().map((tab) => tab.key);
   const isTab = (id: string | null) => !!id && ids().includes(id);
   const isPinned = (id: string | null) =>
-    !!id && app.pinnedTabs().some((note) => note.id === id);
+    !!id && app.pinnedTabs().some((tab) => tab.key === id);
 
   // Keep the active tab in view, like a browser. Scrolls only the strip
   // (scrollIntoView would also scroll its ancestors).
@@ -115,10 +114,10 @@ export function TabStrip() {
         role="tablist"
         aria-label="Open notes"
       >
-        <For each={app.tabs()} keyed={(note) => note.id}>
-          {(note, index) => (
+        <For each={app.tabs()} keyed={(tab) => tab.key}>
+          {(tab, index) => (
             <StripTab
-              note={note()}
+              tab={tab()}
               index={index()}
               siblings={ids()}
               isTab={isTab}
@@ -141,14 +140,14 @@ export function TabStrip() {
 }
 
 function StripTab(props: {
-  note: Note;
+  tab: Tab;
   index: number;
   siblings: readonly string[];
   isTab: (id: string | null) => boolean;
 }) {
   const app = useApp();
   const state = useSidebar();
-  const id = () => props.note.id;
+  const id = () => props.tab.key;
   const selected = () => app.active() === id();
   const preview = () => app.previewTabId() === id();
   const renaming = () => state.renamingId() === `strip:${id()}`;
@@ -190,7 +189,8 @@ function StripTab(props: {
       }
       draggable={renaming() ? "false" : "true"}
       onDragStart={(event) => {
-        event.dataTransfer?.setData(tabMime, id());
+        if (props.tab.ref.type === "note")
+          event.dataTransfer?.setData(tabMime, props.tab.ref.id);
         if (event.dataTransfer) event.dataTransfer.effectAllowed = "copyMove";
         state.setDraggedTab(id());
       }}
@@ -218,10 +218,11 @@ function StripTab(props: {
         when={!renaming()}
         fallback={
           <TitleInput
-            title={noteTitle(props.note)}
+            title={props.tab.title}
             onDone={(next) => {
               state.setRenamingId(null);
-              if (next !== null) app.renameNote(id(), next);
+              if (next !== null && props.tab.ref.type === "note")
+                app.renameNote(props.tab.ref.id, next);
             }}
           />
         }
@@ -231,11 +232,11 @@ function StripTab(props: {
           class="strip-tab-main"
           role="tab"
           aria-selected={selected() ? "true" : "false"}
-          aria-label={noteTitle(props.note)}
+          aria-label={props.tab.title}
           aria-keyshortcuts={
             preview() ? undefined : "Alt+ArrowLeft Alt+ArrowRight"
           }
-          title={`${noteTitle(props.note)}${
+          title={`${props.tab.title}${
             shortcut() ? ` (${keyComboToLabel(`Mod+${shortcut()}`)})` : ""
           }${preview() ? " · Preview" : ""}`}
           onClick={() => app.open(id())}
@@ -246,7 +247,8 @@ function StripTab(props: {
           }}
           onDblClick={() => {
             app.keepTab(id());
-            if (!isPageTab(id())) state.setRenamingId(`strip:${id()}`);
+            if (props.tab.ref.type === "note")
+              state.setRenamingId(`strip:${id()}`);
           }}
           onKeyDown={(event) => {
             if (
@@ -273,14 +275,14 @@ function StripTab(props: {
             );
           }}
         >
-          <Icon icon={noteIcon(props.note)} size={13} class="strip-tab-icon" />
-          <span class="strip-tab-label">{noteTitle(props.note)}</span>
+          <Icon icon={props.tab.icon} size={13} class="strip-tab-icon" />
+          <span class="strip-tab-label">{props.tab.title}</span>
         </button>
         <button
           type="button"
           class="strip-tab-close"
-          aria-label={`Close ${noteTitle(props.note)}`}
-          title={`Close ${noteTitle(props.note)}`}
+          aria-label={`Close ${props.tab.title}`}
+          title={`Close ${props.tab.title}`}
           onClick={() => app.closeTab(id())}
         >
           <Icon icon={X} size={12} />

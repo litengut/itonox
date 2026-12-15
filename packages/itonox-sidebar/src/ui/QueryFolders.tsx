@@ -10,6 +10,7 @@ import {
 import { For, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
 import { noteTitle, specOf, type Note } from "@itonox/core/notes";
+import { noteTab, parseTabKey } from "@itonox/core/spaces";
 import { Icon, type IconNode } from "@itonox/ui/Icon";
 import { emptyTree, queryOpenKey, type BranchLook, type QueryTree, type QueryTreeNode } from "../model";
 import { useSidebar } from "../state";
@@ -91,7 +92,7 @@ export function QueryResult(props: { item: Note; selected: boolean }) {
     <button
       type="button"
       class="row result-row"
-      data-sidebar-note={props.item.id}
+      data-sidebar-note={noteTab(props.item.id)}
       data-active={props.selected ? "" : undefined}
       aria-current={props.selected ? "page" : undefined}
       title={noteTitle(props.item)}
@@ -136,7 +137,7 @@ export function QueryTreeLevel(props: {
       </For>
       <For each={props.tree.items} keyed={(item) => item.id}>
         {(item) => (
-          <QueryResult item={item()} selected={item().id === props.activeId} />
+          <QueryResult item={item()} selected={noteTab(item().id) === props.activeId} />
         )}
       </For>
     </>
@@ -179,9 +180,10 @@ function QueryTreeBranch(props: {
       onDrop={(event) => {
         const drop = look().drop;
         const dragged = state.draggedTab();
-        if (!drop || !dragged) return;
+        const ref = parseTabKey(dragged);
+        if (!drop || ref?.type !== "note") return;
         event.preventDefault();
-        drop(dragged);
+        drop(ref.id);
         state.endDrag();
       }}
     >
@@ -239,7 +241,7 @@ export function QueryFolder(props: {
             {(entry) => (
               <QueryResult
                 item={entry().item}
-                selected={entry().item.id === props.activeId}
+                selected={noteTab(entry().item.id) === props.activeId}
               />
             )}
           </For>

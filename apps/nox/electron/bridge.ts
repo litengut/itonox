@@ -64,7 +64,7 @@ export interface ItonoxBridge {
   load: () => Promise<Note[]>;
   save: (notes: Note[]) => Promise<void>;
   saveChanges: (changes: NoteChanges) => Promise<void>;
-  loadSpaces: () => Promise<string | null>;
+  loadSpaces: () => Promise<SpacesState | null>;
   saveSpaces: (spaces: SpacesState) => Promise<void>;
   migrateProperties: (migration: PropertyMigration) => Promise<void>;
   loadPropertyConfig: () => Promise<string | null>;

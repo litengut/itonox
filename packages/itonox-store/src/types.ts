@@ -19,7 +19,9 @@ import type { Note, NoteKind } from "@itonox/core/notes";
 import type { SidebarTag, TagAppearance } from "@itonox/properties/tags";
 import type { TagIcon } from "@itonox/property-types/look";
 import type { CommandService, KeybindingOverride } from "@itonox/core/commands";
-import type { Space, SpaceCustomTheme, SpacesState } from "@itonox/core/spaces";
+import type { Space, SpacesState, Tab, TabKey } from "@itonox/core/spaces";
+import type { SavedQuery } from "@itonox/query/savedQueries";
+import type { SpaceCustomTheme, SpaceTheme } from "@itonox/sidebar/themes";
 
 import type { Appearance } from "@itonox/core/register";
 import type { AgentHost } from "@itonox/agent/ui/agentTools";
@@ -138,9 +140,9 @@ export type AppStore = {
   switchSpaceBy: (delta: number) => boolean;
   addSpace: (options?: {
     name?: string;
-    theme?: Space["theme"];
-    customTheme?: Space["customTheme"];
-    icon?: Space["icon"];
+    theme?: SpaceTheme;
+    customTheme?: SpaceCustomTheme;
+    icon?: string;
   }) => void;
   editSpace: (id: string, change: Partial<Omit<Space, "id">>) => void;
   /** Space id whose theme editor is open, or null. */
@@ -161,31 +163,34 @@ export type AppStore = {
     targetId?: string,
     after?: boolean,
   ) => void;
-  essentials: Accessor<Note[]>;
-  toggleEssential: (id: string) => void;
-  /** Pinned notes of the active space. */
-  pinnedTabs: Accessor<Note[]>;
-  togglePin: (id: string) => void;
-  /** Open tabs of the active space (kept, then preview). The activity and Claude tabs are Note-shaped stubs. */
-  tabs: Accessor<Note[]>;
-  /** Note of a tab id, including the stubs of the activity and Claude tabs. */
-  tabNote: (id: string) => Note | undefined;
-  previewTabId: Accessor<string | null>;
-  /** The active space's shown tab id: a note id, the activity tab id, or null for All notes. */
-  active: Accessor<string | null>;
+  essentials: Accessor<Tab[]>;
+  toggleEssential: (key: TabKey) => void;
+  /** Pinned tabs of the active space. */
+  pinnedTabs: Accessor<Tab[]>;
+  togglePin: (key: TabKey) => void;
+  /** Open tabs of the active space (kept, then preview). */
+  tabs: Accessor<Tab[]>;
+  /** Resolve a tab key to a rendered Tab, if its note or page exists. */
+  tabOf: (key: TabKey) => Tab | undefined;
+  /** The currently shown tab, if any. */
+  activeTab: Accessor<Tab | undefined>;
+  previewTabId: Accessor<TabKey | null>;
+  /** The active space's shown tab key: `note:<id>`, `page:<id>`, or null for All notes. */
+  active: Accessor<TabKey | null>;
   activeNote: Accessor<Note | undefined>;
   /** True while the AI activity page is shown. */
   showingActivity: Accessor<boolean>;
   /**
-   * Show a note. `element` scrolls the canvas to and selects that element.
-   * `keep` keeps the tab instead of using the preview tab. null shows All notes.
+   * Show a note or tab (accepts a raw note id or a TabKey). `element` scrolls
+   * the canvas to and selects that element. `keep` keeps the tab instead of
+   * using the preview tab. null shows All notes.
    */
   open: (id: string | null, element?: string, keep?: boolean) => void;
-  keepTab: (id: string) => void;
-  closeTab: (id: string) => void;
+  keepTab: (key: TabKey) => void;
+  closeTab: (key: TabKey) => void;
   moveTab: (
-    id: string,
-    targetId: string,
+    key: TabKey,
+    targetKey: TabKey,
     after: boolean,
     spaceId?: string,
   ) => void;
@@ -196,9 +201,9 @@ export type AppStore = {
   goBack: () => void;
   goForward: () => void;
   /** Saved tag queries (folders) of the active space. */
-  savedQueries: Accessor<Space["queries"]>;
+  savedQueries: Accessor<readonly SavedQuery[]>;
   setSavedQueries: (
-    change: (queries: Space["queries"]) => Space["queries"],
+    change: (queries: SavedQuery[]) => SavedQuery[],
   ) => void;
 
   // ------------------------------------------------------------ sidebar

@@ -2,11 +2,12 @@
 import { LayoutGrid, Pin, Plus } from "lucide";
 import { createEffect, createMemo, For, onSettled, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
-import { spaceTabIds, type Space } from "@itonox/core/spaces";
-import { isPageTab } from "@itonox/agent/chat";
+import { points } from "@itonox/core/extensions";
+import { parseTabKey, spaceTabKeys, type Space } from "@itonox/core/spaces";
+import { foldersOf } from "@itonox/query/savedQueries";
 import { Icon } from "@itonox/ui/Icon";
 import { titleWithKey } from "@itonox/core/commands";
-import { spaceIconNodes } from "../model";
+import { spaceIconNode } from "../model";
 import { QueryFolder } from "./QueryFolders";
 import { useSidebar } from "../state";
 import { TabRow } from "./TabRow";
@@ -57,12 +58,17 @@ export function SpacePage(props: { space: Space; current: boolean }) {
   let tabsSection!: HTMLElement;
   let tabsHeight: number | null = null;
 
-  const exists = (id: string) =>
-    isPageTab(id) || app.notesById().has(id);
+  const exists = (key: string) => {
+    const ref = parseTabKey(key);
+    if (!ref) return false;
+    return ref.type === "page"
+      ? points.pages.items().some((page) => page.id === ref.id)
+      : app.notesById().has(ref.id);
+  };
   const sameIds = (a: readonly string[] | undefined, b: readonly string[]) =>
     !!a && a.length === b.length && a.every((id, i) => id === b[i]);
   const tabIds = createMemo<string[]>((prev) => {
-    const next = spaceTabIds(props.space).filter(exists);
+    const next = spaceTabKeys(props.space).filter(exists);
     return sameIds(prev, next) ? prev! : next;
   });
   const pinnedIds = createMemo<string[]>((prev) => {
@@ -105,7 +111,7 @@ export function SpacePage(props: { space: Space; current: boolean }) {
         title={state.railShown() ? props.space.name : undefined}
         onDblClick={() => state.setRenamingSpace(props.space.id)}
       >
-        <Icon icon={spaceIconNodes[props.space.icon]} size={15} class="row-icon" />
+        <Icon icon={spaceIconNode(props.space.icon)} size={15} class="row-icon" />
         <Show
           when={state.renamingSpace() !== props.space.id}
           fallback={
@@ -224,15 +230,15 @@ export function SpacePage(props: { space: Space; current: boolean }) {
           </nav>
         </section>
 
-        <Show when={!state.railShown() && props.space.queries.length > 0}>
+        <Show when={!state.railShown() && foldersOf(props.space).length > 0}>
           <div class="separator" role="separator" />
           <section class="tags-area" aria-label="Saved tag queries">
-            <For each={props.space.queries} keyed={(query) => query.expression}>
+            <For each={foldersOf(props.space)} keyed={(query) => query.expression}>
               {(query) => (
                 <QueryFolder
                   name={query().name}
                   expression={query().expression}
-                  tree={query().tree}
+                  tree={query().layout.as === "tree"}
                   saved
                   activeId={activeId()}
                 />

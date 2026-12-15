@@ -21,17 +21,23 @@ import {
   Switch,
 } from "solid-js";
 import { useApp } from "@itonox/core/context";
-import { libraryThemeId, spaceTabIds, spaceThemes } from "@itonox/core/spaces";
+import { noteTab, parseTabKey, spaceTabKeys } from "@itonox/core/spaces";
+import { foldersOf } from "@itonox/query/savedQueries";
+import {
+  customThemeFromLook,
+  libraryThemeId,
+  resolveSpaceTheme,
+  spaceThemes,
+} from "../themes";
 import { spaceTint } from "../tint";
 import { settingsSections } from "@itonox/core/settingsSections";
 import { rankSearchItems, searchTerms } from "@itonox/query/fuzzySearch";
 import { indexStatus, needsIndex } from "@itonox/agent/aiIndex";
-import { isPageTab } from "@itonox/agent/chat";
 import { noteTitle, specOf, type Note } from "@itonox/core/notes";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
 import { relativeTime } from "@itonox/ui/time";
-import { spaceIconNodes } from "../model";
+import { spaceIconNode } from "../model";
 import { PropertySettings } from "@itonox/properties/PropertySettings";
 import {
   groupByRelativeDate,
@@ -452,20 +458,19 @@ export function LibraryPage(props: {
                 <For each={app.spaces()} keyed={(space) => space.id}>
                   {(space) => {
                     const theme = () => ({
-                      label: space().customTheme
+                      label: customThemeFromLook(space().look)
                         ? "Custom"
-                        : spaceThemes[space().theme].label,
+                        : spaceThemes[resolveSpaceTheme(space().look.theme)].label,
                       ...spaceTint(space()),
                     });
-                    const pinnedNotes = () =>
-                      space()
-                        .pinned.map((id) => app.notesById().get(id))
-                        .filter((n): n is Note => !!n);
-                    const openNotes = () =>
-                      spaceTabIds(space())
-                        .filter((id) => !isPageTab(id))
-                        .map((id) => app.notesById().get(id))
-                        .filter((n): n is Note => !!n);
+                    const noteFromKey = (key: string): Note[] => {
+                      const ref = parseTabKey(key);
+                      const note =
+                        ref?.type === "note" ? app.notesById().get(ref.id) : undefined;
+                      return note ? [note] : [];
+                    };
+                    const pinnedNotes = () => space().pinned.flatMap(noteFromKey);
+                    const openNotes = () => spaceTabKeys(space()).flatMap(noteFromKey);
                     const isCurrentSpace = () =>
                       space().id === app.activeSpace().id;
                     const renderTabRow = (
@@ -499,7 +504,7 @@ export function LibraryPage(props: {
                           class="zen-space-card-row"
                           draggable="true"
                           data-active={
-                            space().active === note().id ? "" : undefined
+                            space().active === noteTab(note().id) ? "" : undefined
                           }
                           data-dragging={isDragging() ? "" : undefined}
                           data-drop={dropSide()}
@@ -547,17 +552,17 @@ export function LibraryPage(props: {
                             const after = afterMidY(event);
                             if (drag.spaceId === space().id) {
                               app.moveTab(
-                                drag.noteId,
-                                note().id,
+                                noteTab(drag.noteId),
+                                noteTab(note().id),
                                 after,
                                 space().id,
                               );
                             } else {
                               app.moveTabBetweenSpaces(
-                                drag.noteId,
+                                noteTab(drag.noteId),
                                 drag.spaceId,
                                 space().id,
-                                note().id,
+                                noteTab(note().id),
                                 after,
                               );
                             }
@@ -645,7 +650,7 @@ export function LibraryPage(props: {
                           if (tab && tab.spaceId !== space().id) {
                             event.preventDefault();
                             app.moveTabBetweenSpaces(
-                              tab.noteId,
+                              noteTab(tab.noteId),
                               tab.spaceId,
                               space().id,
                             );
@@ -672,7 +677,7 @@ export function LibraryPage(props: {
                         <header class="zen-space-card-head">
                           <div class="zen-space-card-title">
                             <Icon
-                              icon={spaceIconNodes[space().icon]}
+                              icon={spaceIconNode(space().icon)}
                               size={15}
                             />
                             <h3>{space().name}</h3>
@@ -684,7 +689,7 @@ export function LibraryPage(props: {
 
                         <div class="zen-space-card-list scroll-on-move">
                           <For
-                            each={space().queries}
+                            each={foldersOf(space())}
                             keyed={(q) => q.expression}
                           >
                             {(q) => (
@@ -702,7 +707,7 @@ export function LibraryPage(props: {
                           <Show
                             when={
                               (pinnedNotes().length > 0 ||
-                                space().queries.length > 0) &&
+                                foldersOf(space()).length > 0) &&
                               openNotes().length > 0
                             }
                           >
@@ -717,7 +722,7 @@ export function LibraryPage(props: {
                             when={
                               !pinnedNotes().length &&
                               !openNotes().length &&
-                              !space().queries.length
+                              !foldersOf(space()).length
                             }
                           >
                             <p class="zen-space-card-empty">
@@ -1043,7 +1048,7 @@ export function LibraryPage(props: {
                               type="button"
                               class="row result-row"
                               data-active={
-                                app.active() === note().id ? "" : undefined
+                                app.active() === noteTab(note().id) ? "" : undefined
                               }
                               onClick={() => openNoteAndReturn(null, note().id)}
                             >

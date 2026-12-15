@@ -10,12 +10,14 @@ import type {
   PropertyConfig,
 } from "./types";
 import type { Note } from "@itonox/core/notes/types";
+import type { SpacesState } from "@itonox/core/spaces";
 import {
   componentProps,
   migrateNoteFile,
   noteToFile,
   type DroppedNoteData,
 } from "./noteFile";
+import { migrateSpacesFile, spacesToFile } from "./spacesFile";
 
 export const filename = (id: string) =>
   encodeURIComponent(assertNoteId(id)) + ".json";
@@ -715,14 +717,26 @@ export function createLibrary(
       }
     });
 
-  async function loadSpaces() {
+  async function loadSpaces(): Promise<SpacesState | null> {
     await initialize();
-    return readOptional(spacesFile);
+    const raw = await readOptional(spacesFile);
+    if (raw === null) return null;
+    const parsed = parseJson(raw);
+    if (parsed === null) return null;
+    const { state, migrated } = migrateSpacesFile(parsed);
+    if (migrated) {
+      try {
+        await serial(() => writeJson(spacesFile, spacesToFile(state)));
+      } catch (error) {
+        console.warn("Could not rewrite spaces.json in the new format:", error);
+      }
+    }
+    return state;
   }
 
-  async function saveSpaces(spaces: unknown) {
+  async function saveSpaces(spaces: SpacesState) {
     await initialize();
-    await writeJson(spacesFile, spaces);
+    await serial(() => writeJson(spacesFile, spacesToFile(spaces)));
   }
 
   async function loadPropertyConfig() {

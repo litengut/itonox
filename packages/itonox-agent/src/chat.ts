@@ -1,4 +1,4 @@
-import { assembleNote, type Note } from "@itonox/core/notes";
+import { pageTab } from "@itonox/core/spaces";
 
 /** One step of an agent turn (tool call, reasoning, plan…), saved with chat messages. */
 export type AgentStep = {
@@ -33,16 +33,10 @@ export type Conversation = {
 /** The Claude chat shown when no note is open; it works across the library. */
 export const libraryChatId = "itonox:library-chat";
 
-export const activityTabId = "itonox:ai-activity";
-/** Full-screen Claude: the library chat, shown as a tab. */
-export const claudeTabId = "itonox:claude";
+/** Page ids contributed to `points.pages` by `@itonox/agent`. */
+export const claudePageId = "claude";
+export const activityPageId = "ai-activity";
 
-/** Note-shaped stubs for the app pages shown as tabs (they are not in the library). */
-const pageStub = (id: string, title: string): Note =>
-  assembleNote(id, { title, kind: "markdown", created: 0, modified: 0 }, { text: "" });
-export const activityTab = pageStub(activityTabId, "AI activity");
-export const claudeTab = pageStub(claudeTabId, "Claude");
-
-/** Tabs that show an app page instead of a note. */
-export const isPageTab = (id: string | null | undefined) =>
-  id === activityTabId || id === claudeTabId;
+/** Serialized tab keys for the agent's pages. */
+export const claudeTabKey = pageTab(claudePageId);
+export const activityTabKey = pageTab(activityPageId);

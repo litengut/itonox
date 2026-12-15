@@ -1,5 +1,6 @@
 /** @jsxImportSource @solidjs/web */
 import "./interactiveSetup";
+import { Dynamic } from "@solidjs/web";
 import { Loader, X } from "lucide";
 import {
   createEffect,
@@ -13,7 +14,10 @@ import { NoteBanners } from "@itonox/workspace/NoteBanners";
 import { extensions } from "./extensions";
 import { SettingsPage } from "./settings/SettingsPage";
 import { AppContext, PreviewContext, useApp } from "@itonox/core/context";
+import { points } from "@itonox/core/extensions";
 import { isKind } from "@itonox/core/notes";
+import { parseTabKey } from "@itonox/core/spaces";
+import { claudePageId } from "@itonox/agent/chat";
 import { createAppStore } from "@itonox/store/store";
 import { Canvas } from "@itonox/canvas/Canvas";
 import { ClaudePanel } from "@itonox/agent/ui/ClaudePanel";
@@ -31,7 +35,6 @@ import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
 import { isMac } from "@itonox/ui/Kbd";
 import { titleWithKey } from "@itonox/core/commands";
-import { ActivityPage } from "@itonox/agent/ui/ActivityPage";
 import { InteractiveView } from "@itonox/interactive/renderer/InteractiveView";
 import { startInteractivePreload } from "@itonox/interactive/renderer/preload";
 import { NoteView } from "@itonox/workspace/NoteView";
@@ -576,20 +579,26 @@ function Shell() {
     const scale = 0.96 + 0.04 * progress;
     return `opacity:${progress.toFixed(3)};transform:translate3d(${offset}px,0,0) scale(${scale.toFixed(4)})`;
   };
+  const activePage = () => {
+    if (app.settingsOpen()) return undefined;
+    const ref = parseTabKey(app.active());
+    if (ref?.type !== "page" || ref.id === claudePageId) return undefined;
+    const spec = points.pages.items().find((page) => page.id === ref.id);
+    return spec ? { spec, state: ref.state } : undefined;
+  };
   const showingOverview = () =>
     !app.settingsOpen() &&
-    !app.showingActivity() &&
+    !activePage() &&
     !app.claudeFullscreen() &&
     !app.activeNote();
   const showingKind = (kind: "canvas" | "markdown" | "interactive") => {
-    if (app.settingsOpen() || app.showingActivity()) return false;
+    if (app.settingsOpen() || activePage()) return false;
     const note = app.activeNote();
     return !!note && isKind(note, kind);
   };
   const showingCanvas = () => showingKind("canvas");
   const showingMarkdown = () => showingKind("markdown");
   const showingInteractive = () => showingKind("interactive");
-  const showingActivity = () => !app.settingsOpen() && app.showingActivity();
 
   let tintInitialized = false;
   let lastTintedSpaceId = "";
@@ -761,8 +770,14 @@ function Shell() {
                   <Match when={app.settingsOpen()}>
                     <SettingsPage />
                   </Match>
-                  <Match when={showingActivity()}>
-                    <ActivityPage />
+                  <Match when={activePage()}>
+                    {(page) => (
+                      <Dynamic
+                        component={page().spec.view}
+                        state={page().state}
+                        active={true}
+                      />
+                    )}
                   </Match>
                 </Switch>
                 <ScrollRail />

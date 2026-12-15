@@ -48,8 +48,8 @@ describe("migrateSpacesFile: legacy", () => {
       data: {
         query: {
           folders: [
-            { id: "q1", expression: "tag:work", name: "Work", tree: true, groupBy: "status" },
-            { id: "q2", expression: "tag:home", name: "Home" },
+            { id: "q1", expression: "tag:work", name: "Work", layout: { as: "groups", by: "status" } },
+            { id: "q2", expression: "tag:home", name: "Home", layout: { as: "list" } },
           ],
         },
       },

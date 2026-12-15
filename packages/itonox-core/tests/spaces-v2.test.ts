@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  closeInSpace, keepInSpace, moveInSpace, moveTabBetweenSpaces, neighborSpace,
+  activeSpace, closeInSpace, keepInSpace, moveInSpace, moveTabBetweenSpaces, neighborSpace,
   noteTab, openInSpace, pageTab, parseTabKey, pruneSpaces, setSpaceData,
   tabKey, togglePinInSpace, toggleEssential, pushHistory, back, forward,
   spacesFromLegacy, spacesToLegacy,
@@ -18,7 +18,6 @@ const state = (...spaces: Space[]): SpacesState => ({
 declare module "../src/spaces/types" {
   interface SpaceData {
     test: { x: number };
-    query: { folders: unknown[] };
   }
 }
 
@@ -68,6 +67,8 @@ describe("transitions", () => {
     const pruned = pruneSpaces(st, (ref) => ref.type === "page");
     expect(pruned.spaces[0]!.tabs).toEqual([]);
     expect(pruneSpaces(st, () => true)).toBe(st);
+    expect(activeSpace(st).id).toBe("a");
+    expect(activeSpace({ ...st, activeId: "missing" }).id).toBe("a");
     expect(neighborSpace(st, 1)?.id).toBe("b");
     expect(neighborSpace(st, -1)).toBeNull();
     const withData = setSpaceData(st, "a", "test", () => ({ x: 1 }));

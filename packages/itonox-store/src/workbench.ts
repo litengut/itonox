@@ -25,6 +25,7 @@ import { noteCountLabel, tagUsageCounts } from "@itonox/properties/optionUsage";
 import { normalizeTag } from "@itonox/query/tagQuery";
 import { tagIcons } from "@itonox/property-types/look";
 import { isTemplate, noteTitle } from "@itonox/core/notes";
+import { parseTabKey } from "@itonox/core/spaces";
 import { prop, withProp } from "@itonox/core/properties";
 import { readTags } from "@itonox/query/tags";
 import { touched } from "./noteService";
@@ -71,8 +72,10 @@ function workbenchSpecs(app: AppStore) {
     },
     {
       key: "activePage",
-      value: () =>
-        app.showingActivity() ? "activity" : app.claudeFullscreen() ? "claude" : undefined,
+      value: () => {
+        const ref = parseTabKey(app.active());
+        return ref?.type === "page" ? ref.id : undefined;
+      },
     },
     { key: "spaceCount", value: () => app.spaces().length },
     { key: "libraryReady", value: app.ready },

@@ -100,9 +100,10 @@ export const oneNoteExtension = defineExtension({
     });
     ext.contribute(points.dialogs, { component: OneNoteMappingDialog, open: oneNoteMappingOpen });
     ext.contribute(queryPoints.defaultQueries, {
+      id: "onenote",
       expression: "has:onenote-path",
       name: "OneNote",
-      tree: true,
+      layout: { as: "tree", by: "onenote:path" },
     });
     ext.contribute(queryPoints.treeDecorators, oneNoteTreeDecorator(actions));
     ext.contribute(queryPoints.operators, {

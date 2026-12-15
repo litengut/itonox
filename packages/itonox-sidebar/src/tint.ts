@@ -1,10 +1,12 @@
 import { writePreference } from "@itonox/core/preferences";
+import type { Space } from "@itonox/core/spaces";
 import {
+  customThemeFromLook,
+  resolveSpaceTheme,
   spaceThemes,
-  type Space,
   type SpaceCustomTheme,
   type SpaceTheme,
-} from "@itonox/core/spaces";
+} from "./themes";
 
 export type Tint = SpaceCustomTheme;
 
@@ -183,6 +185,6 @@ export function themeTint(theme: SpaceTheme): Tint {
   };
 }
 
-export function spaceTint(space: Pick<Space, "theme" | "customTheme">): Tint {
-  return space.customTheme ?? themeTint(space.theme);
+export function spaceTint(space: Pick<Space, "look">): Tint {
+  return customThemeFromLook(space.look) ?? themeTint(resolveSpaceTheme(space.look.theme));
 }

@@ -1,23 +1,14 @@
 /** @jsxImportSource @solidjs/web */
-import { Asterisk, FileText, Sparkles, X } from "lucide";
+import { X } from "lucide";
 import { createSignal, onSettled, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
-import { activityTabId, claudeTabId, isPageTab } from "@itonox/agent/chat";
-import { noteTitle, specOf, type Note } from "@itonox/core/notes";
+import { parseTabKey } from "@itonox/core/spaces";
 import { Icon } from "@itonox/ui/Icon";
 import { keyComboToLabel } from "@itonox/core/commands";
 import { Kbd } from "@itonox/ui/Kbd";
 import { useSidebar } from "../state";
 
 import { tabMime } from "@itonox/ui/dragMime";
-
-export function noteIcon(note: Note) {
-  return note.id === activityTabId
-    ? Sparkles
-    : note.id === claudeTabId
-      ? Asterisk
-      : (specOf(note)?.icon ?? FileText);
-}
 
 /** Inline title editor: Enter or blur saves, Escape cancels. */
 export function TitleInput(props: {
@@ -87,11 +78,8 @@ export function TabRow(props: {
 }) {
   const app = useApp();
   const state = useSidebar();
-  const note = () => app.tabNote(props.id);
-  const title = () => {
-    const current = note();
-    return current ? noteTitle(current) : "";
-  };
+  const tab = () => app.tabOf(props.id);
+  const title = () => tab()?.title ?? "";
   const shortcut = () =>
     props.pinned
       ? null
@@ -115,7 +103,7 @@ export function TabRow(props: {
     props.preview || dragged === app.previewTabId();
 
   return (
-    <Show when={note()}>
+    <Show when={tab()}>
       {(current) => (
         <div
           class="row tab"
@@ -133,7 +121,8 @@ export function TabRow(props: {
           }
           draggable={draggable() ? "true" : "false"}
           onDragStart={(event) => {
-            event.dataTransfer?.setData(tabMime, props.id);
+            const ref = parseTabKey(props.id);
+            if (ref?.type === "note") event.dataTransfer?.setData(tabMime, ref.id);
             if (event.dataTransfer) event.dataTransfer.effectAllowed = "copyMove";
             state.setDraggedTab(props.id);
           }}
@@ -162,10 +151,11 @@ export function TabRow(props: {
             when={!renaming()}
             fallback={
               <TitleInput
-                title={noteTitle(current())}
+                title={current().title}
                 onDone={(next) => {
                   state.setRenamingId(null);
-                  if (next !== null) app.renameNote(props.id, next);
+                  const ref = parseTabKey(props.id);
+                  if (next !== null && ref?.type === "note") app.renameNote(ref.id, next);
                 }}
               />
             }
@@ -190,12 +180,9 @@ export function TabRow(props: {
                 }
               }}
               onDblClick={() => {
-                if (isPageTab(props.id)) {
-                  app.keepTab(props.id);
-                  return;
-                }
                 app.keepTab(props.id);
-                state.setRenamingId(props.id);
+                if (parseTabKey(props.id)?.type === "note")
+                  state.setRenamingId(props.id);
               }}
               onKeyDown={(event) => {
                 if (
@@ -223,7 +210,7 @@ export function TabRow(props: {
                 }
               }}
             >
-              <Icon icon={noteIcon(current())} size={14} class="row-icon" />
+              <Icon icon={current().icon} size={14} class="row-icon" />
               <span class="row-label">{title()}</span>
             </button>
             <Show when={shortcut()}>

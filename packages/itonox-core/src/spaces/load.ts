@@ -38,8 +38,10 @@ const jsonSchema: z.ZodType<Json> = z.lazy(() =>
   ]),
 );
 
-/** The per-space data the legacy file carries: saved-query folders. */
-type LegacyData = { query: { folders: Json[] } };
+const dataRecordSchema = z.record(z.string(), jsonSchema);
+const spaceDataSchema = z.custom<NonNullable<Space["data"]>>(
+  (value) => dataRecordSchema.safeParse(value).success,
+);
 
 /** The saved-query folders in a space's data, if any. */
 const legacyFolders = (data: object | undefined): unknown =>
@@ -91,8 +93,7 @@ export function spacesFromLegacy(raw: unknown): SpacesState {
       active: typeof entry.active === "string" ? toKey(entry.active) : null,
     };
     if (entry.queries.length) {
-      const data: LegacyData = { query: { folders: entry.queries } };
-      space.data = data;
+      space.data = spaceDataSchema.parse({ query: { folders: entry.queries } });
     }
     return [space];
   });

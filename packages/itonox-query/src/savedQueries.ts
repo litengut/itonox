@@ -1,18 +1,31 @@
 /**
  * Saved-query folders: the shape, the defaults a new space starts with, and
- * the changes to a space's folders. They are stored on the space for now
- * (`Space.queries`); everything that reads or writes them goes through here.
+ * the changes to a space's folders. Stored in `space.data.query.folders`;
+ * everything that reads or writes them goes through here.
  */
+import "./augment";
+import type { PropertyId } from "@itonox/core/properties";
 import type { Space } from "@itonox/core/spaces";
 import { queryPoints } from "./points";
 
-export type SavedQuery = Space["queries"][number];
+export type SavedQueryLayout =
+  | { as: "list" }
+  | { as: "groups"; by: PropertyId }
+  | { as: "tree"; by: PropertyId };
+
+export type SavedQuery = {
+  id: string;
+  name: string;
+  expression: string;
+  layout: SavedQueryLayout;
+};
 
 /** The folders new spaces start with, as contributed to `queryPoints.defaultQueries`. */
 export const defaultQueries = () => queryPoints.defaultQueries.items();
 
 /** The folders of a space. */
-export const foldersOf = (space: Pick<Space, "queries">): readonly SavedQuery[] => space.queries;
+export const foldersOf = (space: Pick<Space, "data">): readonly SavedQuery[] =>
+  space.data?.query?.folders ?? [];
 
 /** The folder with this expression. */
 export const findFolder = (folders: readonly SavedQuery[], expression: string) =>
@@ -45,10 +58,18 @@ export const updateFolder = (
 ): SavedQuery[] => folders.map((item) => (item === folder ? { ...item, ...changes } : item));
 
 /** The space with its folders replaced by `change(folders)`; the same space when unchanged. */
-export function updateFolders<S extends Pick<Space, "queries">>(
+export function updateFolders<S extends Pick<Space, "data">>(
   space: S,
   change: (folders: SavedQuery[]) => SavedQuery[],
 ): S {
-  const queries = change(space.queries);
-  return queries === space.queries ? space : { ...space, queries };
+  const before = space.data?.query?.folders ?? [];
+  const folders = change(before);
+  if (folders === before) return space;
+  const data: NonNullable<Space["data"]> = { ...space.data };
+  if (folders.length) data.query = { folders };
+  else delete data.query;
+  if (Object.keys(data).length) return { ...space, data };
+  const next = { ...space };
+  delete next.data;
+  return next;
 }

@@ -16,7 +16,7 @@ import {
 import { defineExtension, points } from "@itonox/core/extensions";
 import { isMac } from "@itonox/core/platform";
 import { numberArg, stringArg, type CommandSpec, type KeybindingSpec } from "@itonox/core/commands";
-import { spaceIconNodes } from "./model";
+import { spaceIconNode } from "./model";
 
 /** Tabs, spaces and the sidebar: their commands and keys. */
 export const sidebarExtension = defineExtension({
@@ -33,7 +33,7 @@ export const sidebarExtension = defineExtension({
         .map((item) => ({
           title: item.name,
           args: { id: item.id },
-          icon: spaceIconNodes[item.icon] ?? Layers,
+          icon: spaceIconNode(item.icon),
         }));
     const tabId = () => app.active();
 
@@ -160,7 +160,7 @@ export const sidebarExtension = defineExtension({
           const index = numberArg(args, "index");
           const tabs = app.tabs();
           const target = index === 9 ? tabs.at(-1) : tabs[index - 1];
-          if (target) app.open(target.id);
+          if (target) app.open(target.key);
         },
       },
       {
@@ -172,10 +172,10 @@ export const sidebarExtension = defineExtension({
           const step = numberArg(args, "step") < 0 ? -1 : 1;
           const tabs = [...app.pinnedTabs(), ...app.tabs()];
           if (!tabs.length) return;
-          const index = tabs.findIndex((tab) => tab.id === app.active());
+          const index = tabs.findIndex((tab) => tab.key === app.active());
           const start = index < 0 && step === -1 ? 0 : index;
           const target = tabs[(start + step + tabs.length) % tabs.length];
-          if (target) app.open(target.id);
+          if (target) app.open(target.key);
         },
       },
       {

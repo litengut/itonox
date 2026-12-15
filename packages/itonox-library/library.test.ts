@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import { createLibrary, moveLibrary } from "./library";
 import type { Note } from "@itonox/core/notes/types";
+import type { SpacesState } from "@itonox/core/spaces";
 import { binaryFile, testNote } from "@itonox/core/testing";
 
 const tempDirs: string[] = [];
@@ -48,9 +49,22 @@ describe("createLibrary spaces storage", () => {
 
     expect(await library.loadSpaces()).toBeNull();
 
-    const spaces = {
-      spaces: [{ id: "work", name: "Work", expression: "work" }],
-      active: "work",
+    const spaces: SpacesState = {
+      version: 2,
+      spaces: [
+        {
+          id: "work",
+          name: "Work",
+          icon: "Briefcase",
+          look: { theme: "night" },
+          tabs: ["note:note-1"],
+          preview: null,
+          pinned: [],
+          active: "note:note-1",
+        },
+      ],
+      activeId: "work",
+      essentials: [],
     };
     await library.saveSpaces(spaces);
 
@@ -58,8 +72,8 @@ describe("createLibrary spaces storage", () => {
     const rawOnDisk = await fs.readFile(spacesPath, "utf8");
     expect(JSON.parse(rawOnDisk)).toEqual(spaces);
 
-    const loadedRaw = await library.loadSpaces();
-    expect(JSON.parse(loadedRaw!)).toEqual(spaces);
+    const loaded = await library.loadSpaces();
+    expect(loaded).toEqual(spaces);
 
     const note = makeNote("note-1");
     await library.save([note]);
@@ -68,7 +82,54 @@ describe("createLibrary spaces storage", () => {
     // Saving an empty notes list must not delete spaces.json.
     await library.save([]);
     expect(await library.load()).toEqual([]);
-    expect(JSON.parse((await library.loadSpaces())!)).toEqual(spaces);
+    expect(await library.loadSpaces()).toEqual(spaces);
+  });
+
+  it("migrates legacy spaces.json to v2 on load and rewrites it on disk", async () => {
+    const userData = await makeTempDir();
+    const library = createLibrary(userData);
+    const spacesPath = path.join(userData, "library", "notes", "spaces.json");
+    await fs.mkdir(path.dirname(spacesPath), { recursive: true });
+    await fs.writeFile(
+      spacesPath,
+      JSON.stringify({
+        spaces: [
+          {
+            id: "work",
+            name: "Work",
+            icon: "Briefcase",
+            theme: "ocean",
+            tabs: ["n1", "itonox:claude"],
+            preview: null,
+            pinned: [],
+            active: "n1",
+          },
+        ],
+        activeId: "work",
+        essentials: ["itonox:ai-activity"],
+      }),
+    );
+
+    const loaded = await library.loadSpaces();
+    expect(loaded).toEqual({
+      version: 2,
+      activeId: "work",
+      essentials: ["page:ai-activity"],
+      spaces: [
+        {
+          id: "work",
+          name: "Work",
+          icon: "Briefcase",
+          look: { theme: "ocean" },
+          tabs: ["note:n1", "page:claude"],
+          preview: null,
+          pinned: [],
+          active: "note:n1",
+        },
+      ],
+    });
+    const onDisk = JSON.parse(await fs.readFile(spacesPath, "utf8"));
+    expect(onDisk).toEqual(loaded);
   });
 
   it("saves and loads properties.json in library/notes without interfering with notes", async () => {

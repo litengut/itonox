@@ -1,4 +1,6 @@
 import type { Note } from "@itonox/core/notes/types";
+import type { SpacesState } from "@itonox/core/spaces";
+import type { PropertyConfig } from "./propertiesFile";
 
 export type NoteChanges = { upserts: Note[]; removed: string[] };
 export type Preferences = Record<string, unknown>;
@@ -9,5 +11,4 @@ export type PropertyMigration = {
     previousProperties?: Note["properties"];
   })[];
 };
-import type { PropertyConfig } from "./propertiesFile";
-export type { PropertyConfig };
+export type { PropertyConfig, SpacesState };

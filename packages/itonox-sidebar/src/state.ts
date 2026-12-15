@@ -225,7 +225,10 @@ export function createSidebarState() {
   function saveQuery() {
     const expression = draft();
     if (!expression) return;
-    app.setSavedQueries((items) => [...items, { expression, name: expression }]);
+    app.setSavedQueries((items) => [
+      ...items,
+      { id: crypto.randomUUID(), expression, name: expression, layout: { as: "list" } },
+    ]);
     expandQuery(expression, true);
   }
 
@@ -247,15 +250,17 @@ export function createSidebarState() {
 
   /** The property a saved query is grouped by, if it still exists. */
   function groupedBy(expression: string) {
-    const id = app
+    const layout = app
       .savedQueries()
-      .find((item) => item.expression === expression)?.groupBy;
-    return id ? app.properties.get(id)?.property : undefined;
+      .find((item) => item.expression === expression)?.layout;
+    return layout?.as === "groups" ? app.properties.get(layout.by)?.property : undefined;
   }
   function setGroupBy(expression: string, id: string | undefined) {
     app.setSavedQueries((items) =>
       items.map((item) =>
-        item.expression === expression ? { ...item, groupBy: id } : item,
+        item.expression === expression
+          ? { ...item, layout: id ? { as: "groups", by: id } : { as: "list" } }
+          : item,
       ),
     );
     if (id) expandQuery(expression, true);
@@ -280,8 +285,9 @@ export function createSidebarState() {
     lastIndexed = notes;
     lastDefinitions = definitions;
     const next = new Map<string, QueryView>();
-    for (const { expression, tree } of app.savedQueries()) {
+    for (const { expression, layout } of app.savedQueries()) {
       if (!queryOpen(expression)) continue;
+      const tree = layout.as === "tree";
       const key = viewKey(expression, tree);
       const group = groupedBy(expression);
       // Virtual values can change without any note or definition changing.

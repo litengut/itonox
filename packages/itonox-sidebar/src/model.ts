@@ -23,7 +23,7 @@ import { queryPoints } from "@itonox/query/points";
 import type { BranchLook, TreeDecorator } from "@itonox/query/treeDecorators";
 export type { BranchLook } from "@itonox/query/treeDecorators";
 import { normalizeTag, parseTagQuery } from "@itonox/query/tagQuery";
-import type { SpaceIcon } from "@itonox/core/spaces";
+import { resolveSpaceIcon, type SpaceIcon } from "./themes";
 import { findTagIcon, tagIcons } from "@itonox/property-types/look";
 import { emptyGroupKey, groupByProperty } from "@itonox/query/query";
 import { prop } from "@itonox/core/properties";
@@ -80,6 +80,10 @@ export const spaceIconNodes: Record<SpaceIcon, IconNode> = {
   Mountain,
   Rocket,
 };
+
+/** Resolve any space icon name (falling back to Sparkles for unknown names). */
+export const spaceIconNode = (name: string): IconNode =>
+  spaceIconNodes[resolveSpaceIcon(name)];
 
 export const emptyTree: QueryTree<Note> = { children: [], items: [] };
 
@@ -242,7 +246,9 @@ export function loadTreeOpen(): Set<string> {
   );
   // Default folders shown as trees (synced sources) start open.
   const fallback = new Set(
-    defaultQueries().flatMap((query) => (query.tree ? [queryOpenKey(query.expression)] : [])),
+    defaultQueries().flatMap((query) =>
+      query.layout.as === "tree" ? [queryOpenKey(query.expression)] : [],
+    ),
   );
   if (parsed === undefined) return fallback;
   return Array.isArray(parsed)

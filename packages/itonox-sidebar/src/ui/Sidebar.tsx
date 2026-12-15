@@ -23,7 +23,7 @@ import { useApp } from "@itonox/core/context";
 import {
   randomSpaceTheme,
   type SpaceCustomTheme,
-} from "@itonox/core/spaces";
+} from "../themes";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
 import { titleWithKey } from "@itonox/core/commands";

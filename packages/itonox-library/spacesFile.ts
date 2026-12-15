@@ -1,7 +1,14 @@
 import { z } from "zod";
 import type { Json } from "@itonox/core/properties/types";
-import { noteTab, pageTab, parseTabKey } from "@itonox/core/spaces/tabs";
-import type { Space, SpaceLook, SpacesState, TabKey } from "@itonox/core/spaces/types";
+import {
+  noteTab,
+  pageTab,
+  parseTabKey,
+  type Space,
+  type SpaceLook,
+  type SpacesState,
+  type TabKey,
+} from "@itonox/core/spaces";
 
 /**
  * The format of spaces.json (CONCEPT §5.1 and §8): `SpacesState` version 2.
@@ -10,6 +17,11 @@ import type { Space, SpaceLook, SpacesState, TabKey } from "@itonox/core/spaces/
  */
 
 const jsonSchema: z.ZodType<Json> = z.json();
+const dataRecordSchema = z.record(z.string(), jsonSchema);
+const spaceDataSchema = z.custom<NonNullable<Space["data"]>>(
+  (value) => dataRecordSchema.safeParse(value).success,
+  "space data must be a JSON object",
+);
 const tabKeySchema = z.string().refine((key) => parseTabKey(key) !== undefined, "not a tab key");
 
 const lookSchema = z.object({
@@ -26,7 +38,7 @@ const spaceSchema = z.object({
   tabs: z.array(tabKeySchema),
   preview: tabKeySchema.nullable(),
   pinned: z.array(tabKeySchema),
-  data: z.record(z.string(), jsonSchema).optional(),
+  data: spaceDataSchema.optional(),
   active: tabKeySchema.nullable(),
 });
 
@@ -127,6 +139,13 @@ const legacySpace = z.object({
   active: z.unknown().optional(),
 });
 
+const legacyLayout = (query: z.infer<typeof legacyQuery>) =>
+  query.groupBy
+    ? { as: "groups" as const, by: query.groupBy }
+    : query.tree
+      ? { as: "tree" as const, by: "path" }
+      : { as: "list" as const };
+
 function fromLegacy(raw: Record<string, unknown>): SpacesState {
   const file = legacyFile.parse(raw);
   const spaces = file.spaces.flatMap((item): Space[] => {
@@ -144,6 +163,18 @@ function fromLegacy(raw: Record<string, unknown>): SpacesState {
           return result.success ? [result.data] : [];
         })
       : [];
+    const data = queries.length
+      ? spaceDataSchema.parse({
+          query: {
+            folders: queries.map((query, index) => ({
+              id: `q${index + 1}`,
+              name: query.name,
+              expression: query.expression,
+              layout: legacyLayout(query),
+            })),
+          },
+        })
+      : undefined;
     return [
       {
         id: entry.id,
@@ -154,9 +185,7 @@ function fromLegacy(raw: Record<string, unknown>): SpacesState {
         preview: optionalKey(entry.preview),
         pinned: keys(entry.pinned),
         active: optionalKey(entry.active),
-        ...(queries.length
-          ? { data: { query: { folders: queries.map((query, index) => ({ id: `q${index + 1}`, ...query })) } } }
-          : {}),
+        ...(data ? { data } : {}),
       },
     ];
   });

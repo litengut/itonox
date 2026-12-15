@@ -56,7 +56,6 @@
         "@itonox/ext-pdf": "0.1.0",
         "@itonox/interactive": "0.1.0",
         "@itonox/library": "0.1.0",
-        "@itonox/notes": "0.1.0",
         "@itonox/properties": "0.1.0",
         "@itonox/property-types": "0.1.0",
         "@itonox/query": "0.1.0",
@@ -108,7 +107,6 @@
       "dependencies": {
         "@itonox/core": "0.1.0",
         "@itonox/library": "0.1.0",
-        "@itonox/notes": "0.1.0",
         "@itonox/ui": "0.1.0",
         "@solidjs/web": "2.0.5",
         "@ui-sdk/solid": "0.1.0-beta.24",
@@ -128,7 +126,6 @@
         "@itonox/core": "0.1.0",
         "@itonox/ext-pdf": "0.1.0",
         "@itonox/library": "0.1.0",
-        "@itonox/notes": "0.1.0",
         "@itonox/properties": "0.1.0",
         "@itonox/property-types": "0.1.0",
         "@itonox/query": "0.1.0",
@@ -282,7 +279,6 @@
         "@excalidraw/mermaid-to-excalidraw": "2.0.0-rfc3",
         "@itonox/core": "0.1.0",
         "@itonox/interactive": "0.1.0",
-        "@itonox/notes": "0.1.0",
         "@itonox/properties": "0.1.0",
         "@itonox/property-types": "0.1.0",
         "@itonox/query": "0.1.0",
@@ -307,7 +303,6 @@
         "@excalidraw/excalidraw": "0.18.0-79",
         "@itonox/core": "0.1.0",
         "@itonox/interactive": "0.1.0",
-        "@itonox/notes": "0.1.0",
         "@itonox/properties": "0.1.0",
         "@itonox/property-types": "0.1.0",
         "@itonox/query": "0.1.0",
@@ -317,6 +312,7 @@
         "react": "19.0.0",
         "react-dom": "19.0.0",
         "solid-js": "2.0.5",
+        "zod": "^4.1.13",
       },
     },
     "packages/itonox-core": {
@@ -345,7 +341,6 @@
         "@excalidraw/element": "0.18.0",
         "@excalidraw/excalidraw": "0.18.0-79",
         "@itonox/core": "0.1.0",
-        "@itonox/notes": "0.1.0",
         "@itonox/properties": "0.1.0",
         "@itonox/property-types": "0.1.0",
         "@itonox/ui": "0.1.0",
@@ -364,17 +359,7 @@
       "version": "0.1.0",
       "dependencies": {
         "@itonox/core": "0.1.0",
-        "@itonox/notes": "0.1.0",
         "zod": "^4.1.13",
-      },
-    },
-    "packages/itonox-notes": {
-      "name": "@itonox/notes",
-      "version": "0.1.0",
-      "dependencies": {
-        "@excalidraw/element": "0.18.0",
-        "@excalidraw/excalidraw": "0.18.0-79",
-        "@itonox/core": "0.1.0",
       },
     },
     "packages/itonox-properties": {
@@ -383,7 +368,6 @@
       "dependencies": {
         "@excalidraw/element": "0.18.0",
         "@itonox/core": "0.1.0",
-        "@itonox/notes": "0.1.0",
         "@itonox/property-types": "0.1.0",
         "@itonox/query": "0.1.0",
         "@itonox/ui": "0.1.0",
@@ -413,7 +397,6 @@
       "dependencies": {
         "@excalidraw/element": "0.18.0",
         "@itonox/core": "0.1.0",
-        "@itonox/notes": "0.1.0",
         "@itonox/property-types": "0.1.0",
         "@itonox/ui": "0.1.0",
         "date-fns": "4.1.0",
@@ -425,7 +408,6 @@
       "version": "0.1.0",
       "dependencies": {
         "@itonox/core": "0.1.0",
-        "@itonox/notes": "0.1.0",
         "@itonox/properties": "0.1.0",
         "@itonox/property-types": "0.1.0",
         "@itonox/query": "0.1.0",
@@ -450,7 +432,6 @@
         "@itonox/ext-onenote": "0.1.0",
         "@itonox/interactive": "0.1.0",
         "@itonox/library": "0.1.0",
-        "@itonox/notes": "0.1.0",
         "@itonox/properties": "0.1.0",
         "@itonox/property-types": "0.1.0",
         "@itonox/query": "0.1.0",
@@ -490,7 +471,6 @@
         "@itonox/canvas": "0.1.0",
         "@itonox/core": "0.1.0",
         "@itonox/interactive": "0.1.0",
-        "@itonox/notes": "0.1.0",
         "@itonox/properties": "0.1.0",
         "@itonox/property-types": "0.1.0",
         "@itonox/query": "0.1.0",
@@ -501,6 +481,7 @@
         "@ui-sdk/solid": "0.1.0-beta.24",
         "lucide": "0.554.0",
         "solid-js": "2.0.5",
+        "zod": "^4.1.13",
       },
     },
     "packages/math": {
@@ -959,8 +940,6 @@
     "@itonox/interactive": ["@itonox/interactive@workspace:packages/itonox-interactive"],
 
     "@itonox/library": ["@itonox/library@workspace:packages/itonox-library"],
-
-    "@itonox/notes": ["@itonox/notes@workspace:packages/itonox-notes"],
 
     "@itonox/properties": ["@itonox/properties@workspace:packages/itonox-properties"],
 

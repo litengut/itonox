@@ -2,6 +2,7 @@
 import { Search } from "lucide";
 import { For, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
+import { parseTabKey } from "@itonox/core/spaces";
 import { tagColorClass, tagForeground, tagIcons } from "@itonox/property-types/look";
 import { Icon } from "@itonox/ui/Icon";
 import { titleWithKey } from "@itonox/core/commands";
@@ -111,9 +112,10 @@ export function SearchBox() {
                   onDragLeave={(event) => state.leaveDropTarget(event)}
                   onDrop={(event) => {
                     const dragged = state.draggedTab();
-                    if (category().term || !dragged || !app.ready()) return;
+                    const ref = parseTabKey(dragged);
+                    if (category().term || ref?.type !== "note" || !app.ready()) return;
                     event.preventDefault();
-                    app.tagNote(dragged, category().tag);
+                    app.tagNote(ref.id, category().tag);
                     state.endDrag();
                   }}
                 >
