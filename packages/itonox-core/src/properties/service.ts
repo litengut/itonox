@@ -1,6 +1,6 @@
 import { createMemo, flush, type Accessor, type Component } from "solid-js";
 import { z } from "zod";
-import type { AppNote } from "../extensions/app";
+import type { Note } from "../notes/types";
 import { contributorOf, points } from "../extensions/points";
 import { isRecord } from "../guards";
 import { buildCatalogEntries, resolveEntry } from "./catalog";
@@ -37,10 +37,10 @@ export type PropertyCatalogHost = {
   /** True while the library loads or an operation holds it; edits are refused. */
   locked: () => boolean;
   /** The notes as of now (untracked). */
-  notes: () => readonly AppNote[];
-  commit: (notes: AppNote[]) => void;
+  notes: () => readonly Note[];
+  commit: (notes: Note[]) => void;
   /** Shown in "has a value that would be lost" messages. */
-  noteLabel: (note: AppNote) => string;
+  noteLabel: (note: Note) => string;
   /** The id of a new option; defaults to a random id. */
   optionId?: (property: Property, label: string) => string;
   /** Snapshot mode (sandbox): include every saved property regardless of owner, without live contributions. */
@@ -139,7 +139,7 @@ export function createPropertyCatalog(host: PropertyCatalogHost): PropertyCatalo
 
   const get = (id: string) => byId().get(id);
 
-  function read<Id extends string>(note: AppNote, id: Id): ValueOf<Id> | undefined {
+  function read<Id extends string>(note: Note, id: Id): ValueOf<Id> | undefined {
     const entry = get(id);
     if (!entry?.read) return prop(note, id);
     try {
@@ -275,7 +275,7 @@ export function createPropertyCatalog(host: PropertyCatalogHost): PropertyCatalo
       JSON.stringify({ ...before.type, options: undefined }) ===
         JSON.stringify({ ...property.type, options: undefined });
     const notes = host.notes();
-    const changed = new Map<string, AppNote>();
+    const changed = new Map<string, Note>();
     for (const note of notes) {
       const value = prop(note, property.id);
       if (value === undefined) continue;

@@ -52,7 +52,6 @@ describe("contributions through the host", () => {
         ext.contribute(points.settingsSections, section("sample.b", 20));
         ext.contribute(points.settingsSections, section("sample.a", 10));
         ext.contribute(points.dialogs, { component: Empty, open: () => true });
-        expect(() => ext.app).toThrow(/without one/);
       },
     });
     const host = createExtensionHost<readonly AnyExtension[]>({ events: createEventBus() });

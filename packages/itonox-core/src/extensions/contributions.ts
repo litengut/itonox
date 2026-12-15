@@ -1,7 +1,6 @@
 import type { Accessor, Component } from "solid-js";
 import type { IconNode } from "@itonox/ui/Icon";
-// Transitional: the app's note type until the core note model replaces it (phase 2).
-import type { AppNote as Note } from "./app";
+import type { Note } from "../notes/types";
 import { points } from "./points";
 
 /**

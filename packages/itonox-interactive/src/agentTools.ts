@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { defineCommand, type CommandContext } from "@itonox/core/commands";
-import type { ExtensionApp } from "@itonox/core/extensions";
+import type { Services } from "@itonox/core/extensions";
 import type { AgentTurn } from "@itonox/agent/augment";
 import { itonox } from "@itonox/core/bridge";
 import { cleanTitle } from "@itonox/agent/aiIndex";
@@ -50,16 +50,22 @@ function interactiveNote(note: AppNote): NoteOf<"interactive"> {
   return note;
 }
 
-function setAssets(app: ExtensionApp, id: string, assets: string[]) {
-  app.updateNote(id, (item) =>
-    isKind(item, "interactive")
-      ? withProp({ ...item, assets }, "modified", Date.now())
-      : item,
+function setAssets(
+  services: Pick<Services, "notes">,
+  id: string,
+  assets: string[],
+) {
+  services.notes.update(
+    id,
+    (item) => (isKind(item, "interactive") ? { ...item, assets } : item),
+    "agent",
   );
 }
 
 /** Agent-callable commands for reading, writing and embedding interactive notes. */
-export function interactiveCommands(app: ExtensionApp) {
+export function interactiveCommands(
+  services: Pick<Services, "notes" | "spaces">,
+) {
   return [
     defineCommand({
       id: "interactive.interactive_docs",
@@ -131,9 +137,9 @@ export function interactiveCommands(app: ExtensionApp) {
         );
         const withProps = withProperties(created, properties);
         trustSource(id, source, permissions?.length ? permissions : undefined);
-        app.commitNotes([withProps, ...app.latestNotes()]);
+        services.notes.commit([withProps, ...services.notes.latest()], "agent");
         touch(id);
-        if (open) app.openNote(id, undefined, true);
+        if (open) services.spaces.open({ type: "note", id }, { keep: true });
         return { id, title: noteTitle(created), opened: open };
       },
     }),
@@ -202,22 +208,26 @@ export function interactiveCommands(app: ExtensionApp) {
         if (nextSource !== current || permissions !== undefined) {
           trustSource(note.id, nextSource, nextPermissions);
         }
-        app.updateNote(note.id, (item) => {
-          if (!isKind(item, "interactive")) return item;
-          let next: NoteOf<"interactive"> = { ...item, source: nextSource };
-          if (permissions !== undefined) {
-            next = withProp(
-              next,
-              "interactive:permissions",
-              permissions.length ? permissions : undefined,
-            );
-          }
-          if (description !== undefined) {
-            const trimmed = description.trim();
-            next = withProp(next, "description", trimmed || undefined);
-          }
-          return withProp(next, "modified", Date.now());
-        });
+        services.notes.update(
+          note.id,
+          (item) => {
+            if (!isKind(item, "interactive")) return item;
+            let next: NoteOf<"interactive"> = { ...item, source: nextSource };
+            if (permissions !== undefined) {
+              next = withProp(
+                next,
+                "interactive:permissions",
+                permissions.length ? permissions : undefined,
+              );
+            }
+            if (description !== undefined) {
+              const trimmed = description.trim();
+              next = withProp(next, "description", trimmed || undefined);
+            }
+            return next;
+          },
+          "agent",
+        );
         return { updated: true, id: note.id, title: noteTitle(note) };
       },
     }),
@@ -285,7 +295,7 @@ export function interactiveCommands(app: ExtensionApp) {
           data = new TextEncoder().encode(content);
         }
         const assets = await itonox.interactive.writeAsset(note.id, name, data);
-        setAssets(app, note.id, assets);
+        setAssets(services, note.id, assets);
         return { written: name, assets };
       },
     }),
@@ -307,7 +317,7 @@ export function interactiveCommands(app: ExtensionApp) {
       run: async ({ noteId, name }, ctx) => {
         const note = interactiveNote(agentTurn(ctx).note(noteId));
         const assets = await itonox.interactive.removeAsset(note.id, name);
-        setAssets(app, note.id, assets);
+        setAssets(services, note.id, assets);
         return { removed: name, assets };
       },
     }),

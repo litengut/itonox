@@ -3,7 +3,6 @@ import { z } from "zod";
 import {
   extensionBridge,
 } from "../extensions";
-import type { ExtensionApp } from "./app";
 import { readPreference, writePreference } from "../preferences";
 import type { EventBus, CoreEvents } from "../reactive/events";
 import type { Disposer } from "../reactive/registry";
@@ -86,8 +85,6 @@ export type ExtensionContext<
   /** Calls into this extension's main-process half. */
   main: ExtensionBridge;
   log: Logger;
-  /** @deprecated Transitional narrow app API; removed in phase 6 when services replace it. */
-  app: ExtensionApp;
 };
 
 /** Keeps the literal id and requirements, so the app's list can be checked. */
@@ -155,8 +152,6 @@ export type ExtensionHost<List extends readonly AnyExtension[] = RegisteredExten
     extensions: List | readonly [],
     services: Partial<Services>,
     opts?: {
-      /** Transitional: the narrow app API handed to extensions as `ext.app`. */
-      app?: ExtensionApp;
       onError?: (id: string, error: unknown) => void;
     },
   ) => Disposer;
@@ -236,7 +231,6 @@ export function createExtensionHost<
   let registered: List | readonly [] = [];
   let installed: readonly AnyExtension[] = [];
   let sharedServices: Partial<Services> | undefined;
-  let sharedApp: ExtensionApp | undefined;
   let onError: (id: string, error: unknown) => void = () => {};
   const running = new Map<string, Disposer>();
   const [enabledState, setEnabledState] = createSignal<Record<string, boolean>>(
@@ -287,10 +281,6 @@ export function createExtensionHost<
         preferences: namespacedPreferences(preferences, extension.id),
         main: bridge(extension.id),
         log: createLogger(extension.id),
-        get app() {
-          if (!sharedApp) throw new Error(`Extension "${extension.id}" needs ext.app, but the host was installed without one.`);
-          return sharedApp;
-        },
       };
       const dispose = () => {
         for (const disposer of disposers.splice(0).reverse()) {
@@ -350,7 +340,6 @@ export function createExtensionHost<
       registered = extensions;
       installed = extensions;
       sharedServices = services;
-      sharedApp = opts?.app;
       onError = opts?.onError ?? (() => {});
       setEnabledState(readEnabled());
       reconcile();
@@ -359,7 +348,6 @@ export function createExtensionHost<
         registered = [];
         installed = [];
         sharedServices = undefined;
-        sharedApp = undefined;
         setActiveState(new Set<string>());
       };
     },

@@ -10,10 +10,10 @@ import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { Input } from "@ui-sdk/solid/input";
 import { Check, ChevronRight, Cloud, RefreshCw, TriangleAlert } from "lucide";
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
-import { useApp } from "@itonox/core/context";
-import type { ExtensionApp } from "@itonox/core/extensions";
-import { isKind, type Note } from "@itonox/core/notes";
+import { activeNoteOf } from "@itonox/core/extensions";
+import { isKind } from "@itonox/core/notes";
 import { prop } from "@itonox/core/properties";
+import type { OneNoteServices } from "../actions";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
 import { cn } from "@itonox/ui/cn";
@@ -48,14 +48,14 @@ const [syncVersion, setSyncVersion] = createSignal(0);
 export const oneNoteSyncVersion = syncVersion;
 export const bumpOneNoteSync = () => setSyncVersion((v) => v + 1);
 
-export function syncContext(app: ExtensionApp): OneNoteSyncContext {
+export function syncContext(services: OneNoteServices): OneNoteSyncContext {
   return {
-    getLatestNotes: app.latestNotes,
-    activeNote: app.activeNote(),
-    getActiveScene: app.activeScene,
-    onCommitNotes: app.commitNotes,
-    onReloadCanvas: app.reloadCanvas,
-    onStatusMessage: app.showMessage,
+    getLatestNotes: () => [...services.notes.latest()],
+    activeNote: activeNoteOf(services),
+    getActiveScene: services.canvas.activeScene,
+    onCommitNotes: (notes) => services.notes.commit(notes, "sync"),
+    onReloadCanvas: services.canvas.reload,
+    onStatusMessage: services.ui.message,
     onSynced: bumpOneNoteSync,
   };
 }
@@ -69,11 +69,11 @@ const [pendingAutoSync, setPendingAutoSync] = createSignal<OneNoteAutoSync>(fals
 
 /** Opens the OneNote settings section and syncs there (signing in first if needed). */
 export function syncFromSettings(
-  app: { openSettings: (section?: string) => void },
+  services: Pick<OneNoteServices, "ui">,
   mode: Exclude<OneNoteAutoSync, false> = "sync",
 ) {
   setPendingAutoSync(mode);
-  app.openSettings("onenote");
+  services.ui.openSettings("onenote");
 }
 
 /**
@@ -87,47 +87,33 @@ export { footerBusyLabel, setFooterBusyLabel };
  * Downloads OneNote changes in place, without opening Settings. Progress
  * shows in the sync footer; a missing sign-in opens Settings instead.
  */
-export async function pullFromOneNote(app: ExtensionApp) {
+export async function pullFromOneNote(services: OneNoteServices) {
   if (footerBusyLabel()) return;
   const latest = await oneNoteApi.invoke("state").catch(() => undefined);
   if (!latest?.signedInRead || !latest.selectedNotebookIds.length) {
-    app.showMessage("Sign in to OneNote and choose notebooks to pull from.");
-    app.openSettings("onenote");
+    services.ui.message("Sign in to OneNote and choose notebooks to pull from.");
+    services.ui.openSettings("onenote");
     return;
   }
   setFooterBusyLabel("Pulling from OneNote…");
   try {
-    const res = await runFullOneNoteSync(syncContext(app), setFooterBusyLabel, {
+    const res = await runFullOneNoteSync(syncContext(services), setFooterBusyLabel, {
       pullOnly: true,
     });
-    if (res.firstError) app.showMessage(res.firstError);
+    if (res.firstError) services.ui.message(res.firstError);
   } catch (err) {
     const msg = errorMessage(err);
     appendSyncLog("error", msg);
-    app.showMessage(msg);
+    services.ui.message(msg);
   } finally {
     setFooterBusyLabel(null);
     bumpOneNoteSync();
   }
 }
 
-function useSyncContext() {
-  const app = useApp();
-  return (): OneNoteSyncContext => ({
-    getLatestNotes: app.latestNotes,
-    activeNote: app.activeNote(),
-    getActiveScene: app.getActiveScene,
-    onCommitNotes: app.commit,
-    onReloadCanvas: app.reloadCanvas,
-    onStatusMessage: app.setMessage,
-    onSynced: bumpOneNoteSync,
-  });
-}
-
 /** Connection, sign-in and sync state behind the OneNote Settings section. */
-export function createOneNoteSettings() {
-  const app = useApp();
-  const context = useSyncContext();
+export function createOneNoteSettings(services: OneNoteServices) {
+  const context = () => syncContext(services);
   const [state, setState] = createSignal<OneNoteState>();
   const [config, setConfig] = createSignal<OneNoteConfig>({
     clientId: "",
@@ -248,13 +234,13 @@ export function createOneNoteSettings() {
   }
 
   const activeDiff = createMemo(() => {
-    const note = app.activeNote();
+    const note = activeNoteOf(services);
     oneNoteSyncVersion();
     const link = note ? prop(note, "onenote:link") : undefined;
     if (!note || !link || !isKind(note, "canvas")) return null;
     return diffSceneForOneNote(
       link.pageId,
-      app.getActiveScene().elements,
+      services.canvas.activeScene().elements,
       link.baselineText,
     );
   });
@@ -269,15 +255,15 @@ export function createOneNoteSettings() {
   };
 
   async function pushActiveNote() {
-    const note = app.activeNote();
+    const note = activeNoteOf(services);
     if (!note || !prop(note, "onenote:link")) return;
     await runAction("Syncing page to OneNote…", async () => {
-      const scene = app.getActiveScene();
+      const scene = services.canvas.activeScene();
       const result = await pushOneNoteScene(note, scene);
       setPushResult(result);
       setState(await oneNoteApi.invoke("state"));
       appendSyncLog("success", `Synced page to OneNote: ${result.name}`);
-      app.setMessage(`Synced to OneNote: ${result.name}`);
+      services.ui.message(`Synced to OneNote: ${result.name}`);
       bumpOneNoteSync();
     });
   }
@@ -291,8 +277,10 @@ export function createOneNoteSettings() {
 export type OneNoteSettings = ReturnType<typeof createOneNoteSettings>;
 
 /** OneNote sync card for the Settings page; state comes from `createOneNoteSettings`. */
-export function OneNoteSettingsSection(props: { settings: OneNoteSettings }) {
-  const app = useApp();
+export function OneNoteSettingsSection(props: {
+  services: OneNoteServices;
+  settings: OneNoteSettings;
+}) {
   const {
     state, setState, config, setConfig, showConfig, setShowConfig, deviceCode, busy, error,
     summary, pushResult, runAction, syncNow, signIn, discover, toggleNotebook, saveConfig,
@@ -495,12 +483,12 @@ export function OneNoteSettingsSection(props: { settings: OneNoteSettings }) {
         )}
       </Show>
 
-      <Show when={(() => { const n = app.activeNote(); return n && prop(n, "onenote:link") && activeDiff() ? activeDiff() : undefined; })()}>
+      <Show when={(() => { const n = activeNoteOf(props.services); return n && prop(n, "onenote:link") && activeDiff() ? activeDiff() : undefined; })()}>
         {(diff) => (
           <div class="border-t border-separator px-[18px] py-3 flex flex-wrap items-center justify-between gap-3">
             <div>
               <div class="font-medium">
-                Open page: {prop(app.activeNote()!, "onenote:link")!.sectionName}
+                Open page: {prop(activeNoteOf(props.services)!, "onenote:link")!.sectionName}
               </div>
               <div class="m-0 text-xs text-surface-muted">
                 {diff().textEdits.length} text edits · {diff().newTextBoxes.length} new boxes ·{" "}

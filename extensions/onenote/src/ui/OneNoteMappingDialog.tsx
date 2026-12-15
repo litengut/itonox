@@ -9,9 +9,10 @@ import {
   type MappingRow,
   type MappingStatus,
 } from "@itonox/ext-onenote/mappingDebug";
-import { useApp } from "@itonox/core/context";
+import { activeNoteOf } from "@itonox/core/extensions";
 import { isKind, noteTitle } from "@itonox/core/notes";
 import { prop } from "@itonox/core/properties";
+import type { OneNoteServices } from "../actions";
 import { Button } from "@itonox/ui/Button";
 import { cn } from "@itonox/ui/cn";
 import {
@@ -124,10 +125,10 @@ function RowPreview(props: {
  * Debug view: every element of the open OneNote-linked canvas, the OneNote
  * object it maps to, and whether the next sync would upload it.
  */
-export function OneNoteMappingDialog() {
-  const app = useApp();
+export function OneNoteMappingDialog(props: { services: OneNoteServices }) {
+  const { services } = props;
   const note = () => {
-    const active = app.activeNote();
+    const active = activeNoteOf(services);
     return active && isKind(active, "canvas") && prop(active, "onenote:link")
       ? active
       : undefined;
@@ -136,7 +137,7 @@ export function OneNoteMappingDialog() {
   const scene = createMemo<Scene>(() => {
     if (!open() || !note()) return { elements: [], files: {} };
     oneNoteSyncVersion();
-    const { elements, files } = app.getActiveScene();
+    const { elements, files } = services.canvas.activeScene();
     return { elements, files };
   });
   const rows = createMemo(() => {
@@ -235,7 +236,7 @@ export function OneNoteMappingDialog() {
                         const current = note();
                         if (!first || !current) return;
                         setOpen(false);
-                        app.open(current.id, first);
+                        services.spaces.open({ type: "note", id: current.id }, { focus: first });
                       }}
                     >
                       <td class="px-2 py-1.5 whitespace-nowrap">

@@ -1,8 +1,7 @@
 import type { Component } from "solid-js";
 import type { ZodType } from "zod";
 import type { IconNode } from "@itonox/ui/Icon";
-import type { ConflictInfo } from "../notes/types";
-import type { AppNote } from "../extensions/app";
+import type { ConflictInfo, Note } from "../notes/types";
 
 export type Scalar = string | number | boolean;
 export type Json = null | Scalar | Json[] | { [key: string]: Json };
@@ -49,7 +48,7 @@ export type PropertyOption = {
 };
 
 export type PropertyRenderProps = {
-  note: AppNote;
+  note: Note;
   property: Property;
   value: PropertyValue | undefined;
   /** Saves an option's look (choice types); set only when the user may edit the property. */
@@ -155,13 +154,13 @@ export type PropertyContribution =
   | {
       property: Omit<Property, "owner" | "render" | "access"> &
         Partial<Pick<Property, "render">> & { access?: "readonly" | "hidden" };
-      read: (note: AppNote) => PropertyValue | undefined;
+      read: (note: Note) => PropertyValue | undefined;
     };
 
 /** The catalog as everything reads it. */
 export type PropertyEntry = {
   property: Property;
-  read?: (note: AppNote) => PropertyValue | undefined; // set for derived ones
+  read?: (note: Note) => PropertyValue | undefined; // set for derived ones
 };
 
 /** The catalog as everything reads it. */
@@ -172,7 +171,7 @@ export type PropertyCatalog = {
   get: (id: PropertyId) => PropertyEntry | undefined;
   resolve: (idKeyOrName: string) => PropertyEntry | undefined;
   /** A note's value: derived properties compute it, stored ones validate it against the type. */
-  read: <Id extends string>(note: AppNote, id: Id) => ValueOf<Id> | undefined;
+  read: <Id extends string>(note: Note, id: Id) => ValueOf<Id> | undefined;
   /** The registered spec of a type id (custom types included). */
   spec: (typeId: string) => (AnyPropertyTypeSpec & { base?: string }) | undefined;
   /** Every registered type, custom ones included. */

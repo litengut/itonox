@@ -112,11 +112,12 @@ import {
   type CoreServices,
   type LibraryService,
   type RegisteredExtensions,
-  type ExtensionApp,
   type UiService,
 } from "@itonox/core/extensions";
 import type { CanvasElementSkeletons, CanvasService } from "@itonox/canvas";
 import type { SidebarService } from "@itonox/sidebar";
+import type { AgentHostService } from "@itonox/agent/augment";
+import type { WorkbenchService } from "./workbench";
 import {
   activeSpace as activeSpaceOf,
   back as historyBack,
@@ -1610,7 +1611,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     }
   }
 
-  /** See `ExtensionApp.insertCanvasElements`. */
+  /** See `CanvasService.insertElements`. */
   function insertCanvasElements(options: {
     title: string;
     elements: CanvasElementSkeletons;
@@ -2577,52 +2578,14 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     createTagged,
   };
 
-  // Extensions get a narrow API, not the store.
-  const extensionApp: ExtensionApp = {
-    notes,
-    latestNotes: () => notesNow,
-    activeNote,
-    activeScene: () => store.getActiveScene(),
-    canvasView: () => {
-      const state = canvasApi()?.getAppState();
-      const theme =
-        state?.theme ?? (canvasAppearance() === "dark" ? "dark" : "light");
-      return {
-        theme: theme === "dark" ? "dark" : "light",
-        selectedIds: state?.selectedElementIds ?? {},
-      };
-    },
-    insertCanvasElements,
-    removeNote: removeById,
-    commitNotes: commit,
-    reloadCanvas: (noteId, linksOnly) => store.reloadCanvas(noteId, linksOnly),
-    settingsOpen,
-    closeSettings,
-    ready,
-    libraryBusy: syncing,
-    withLibraryLock,
-    reloadLibrary,
-    savesSettled,
-    store,
-    updateNote: (id, change) => {
-      let changed = false;
-      const next = notesNow.map((item) => {
-        if (item.id !== id) return item;
-        const updated = change(item);
-        if (updated !== item) changed = true;
-        return updated;
-      });
-      if (changed) commit(next);
-    },
-    showMessage: setMessage,
-    openNote: open,
-    ask,
-    openSettings,
-  };
+  const workbenchService: WorkbenchService = { store };
+  const agentHostService: AgentHostService = { ...store.agentHost, app: store };
+  services.workbench = workbenchService;
+  services.agentHost = agentHostService;
+
   const uninstallExtensions = extensionHost.install(
     options.extensions,
     services,
-    { app: extensionApp },
   );
 
   onSettled(() => {

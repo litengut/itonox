@@ -10,7 +10,6 @@ export * from "./extensions/points";
 export * from "./extensions/contributions";
 export * from "./extensions/services";
 export * from "./extensions/extension";
-export * from "./extensions/app";
 
 export type Disposer = () => void;
 

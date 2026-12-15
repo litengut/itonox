@@ -4,7 +4,8 @@ import type { ToolArgs } from "./schemas";
 import { coreToolDefs, coreToolNames, type CoreToolDef, type CoreToolName } from "./schemas";
 import { itonox } from "@itonox/core/bridge";
 import type { CommandSpec } from "@itonox/core/commands";
-import { points, type ExtensionApp } from "@itonox/core/extensions";
+import { points, type CoreServices } from "@itonox/core/extensions";
+import type { CanvasService } from "@itonox/canvas/augment";
 import type { AgentTurn } from "../augment";
 import { settingsSections } from "@itonox/core/settingsSections";
 import { readDiagnostics } from "@itonox/interactive/renderer/runtime";
@@ -78,8 +79,8 @@ export type AgentHost = {
 
 export type ToolDeps = AgentHost & {
   app: AppStore;
-  /** The narrow app API handed to extension tools. */
-  extensionApp: ExtensionApp;
+  /** Core and canvas services provided by the extension host. */
+  services: CoreServices & { canvas: CanvasService };
 };
 
 type Handlers = {
@@ -166,8 +167,8 @@ function summary(catalog: PropertyCatalog, note: Note) {
  * contribute theirs beside them.
  */
 export function createAgentTools(deps: ToolDeps) {
-  const { app } = deps;
-  const notes = () => app.latestNotes();
+  const { app, services } = deps;
+  const notes = () => services.notes.latest();
   const canvasTools = createCanvasTools();
 
   /** The note a tool targets: the given ID, else the open note. */
@@ -208,23 +209,27 @@ export function createAgentTools(deps: ToolDeps) {
     return note;
   }
   const setMarkdown = (id: string, change: (text: string) => string) =>
-    app.update(id, (item) => {
-      if (!isKind(item, "markdown")) return item;
-      // Solid blocks the assistant writes wait for the user's approval.
-      const text = change(item.text);
-      return withProp({ ...item, text }, "modified", Date.now());
-    });
+    services.notes.update(
+      id,
+      (item) => {
+        if (!isKind(item, "markdown")) return item;
+        // Solid blocks the assistant writes wait for the user's approval.
+        const text = change(item.text);
+        return { ...item, text };
+      },
+      "agent",
+    );
   const canvas = (id?: string) => deps.waitForCanvas(noteOf(id).id);
   function spaceOf(id: string) {
     const space = deps.spaces().spaces.find((item) => item.id === id);
     if (!space) throw new Error("No space has that ID.");
     return space;
   }
-  const definitions = () => app.properties.visible().map((entry) => entry.property);
-  const brief = (note: Note) => summary(app.properties, note);
+  const definitions = () => services.properties.visible().map((entry) => entry.property);
+  const brief = (note: Note) => summary(services.properties, note);
   const validValue = (def: Property, value: PropertyValue | undefined) =>
-    value === undefined || app.properties.parse(def.type, value) !== undefined;
-  const readValue = (note: Note, def: Property) => app.properties.read(note, def.id);
+    value === undefined || services.properties.parse(def.type, value) !== undefined;
+  const readValue = (note: Note, def: Property) => services.properties.read(note, def.id);
 
   /** A property by ID, key or display name. */
   function propertyOf(ref: string | undefined) {
@@ -317,7 +322,7 @@ export function createAgentTools(deps: ToolDeps) {
     }
     return next;
   }
-  function describeProperty(def: Property, all: Note[]) {
+  function describeProperty(def: Property, all: readonly Note[]) {
     const hidden = new Set(deps.hiddenTags());
     const counts = new Map<string, number>();
     if (isChoice(def))
@@ -401,7 +406,7 @@ export function createAgentTools(deps: ToolDeps) {
         updated,
       );
     });
-    if (changed) app.commit(next);
+    if (changed) services.notes.commit(next, "agent");
     const def = propertyOf(id);
     app.saveProperty(
       withOptions(def, optionsOf(def.type).filter((item) => item.id !== optionId)),
@@ -477,7 +482,7 @@ export function createAgentTools(deps: ToolDeps) {
       findOptionByName(choices, option);
     if (action === "delete") {
       if (!found) throw new Error(`${def.name} has no option “${option}”.`);
-      app.ask({
+      services.ui.ask({
         title: `Delete “${found.name}”?`,
         label: "",
         value: "",
@@ -582,7 +587,7 @@ export function createAgentTools(deps: ToolDeps) {
         properties: definitions().map((def) => describeProperty(def, all)),
         settings: {
           appearance: app.appearance(),
-          canvasTheme: app.canvasAppearance(),
+          canvasTheme: services.canvas.appearance(),
           sidebarMode: app.sidebarMode(),
           sidebarCollapsed: app.sidebarCollapsed(),
           collapsedStyle: app.collapsedStyle(),
@@ -600,7 +605,7 @@ export function createAgentTools(deps: ToolDeps) {
     },
 
     find_notes: ({ query, filter, kind, limit, offset = 0 }) => {
-      const parsed = filter?.trim() ? parseTagQuery(filter, app.properties) : null;
+      const parsed = filter?.trim() ? parseTagQuery(filter, services.properties) : null;
       if (parsed?.error) throw new Error(parsed.error);
       const candidates = notes().filter(
         (note) =>
@@ -610,7 +615,7 @@ export function createAgentTools(deps: ToolDeps) {
       );
       const text = query?.trim();
       const found = text
-        ? searchNotes(candidates, text, app.properties).map(({ note }) => note)
+        ? searchNotes(candidates, text, services.properties).map(({ note }) => note)
         : candidates.sort((a, b) => noteModified(b) - noteModified(a));
       const size = limit ?? (text ? 20 : 50);
       // Format only the requested page: summaries read every property.
@@ -641,7 +646,7 @@ export function createAgentTools(deps: ToolDeps) {
         id: item.id,
         title: noteTitle(item),
         kind: String(item.properties.kind ?? ""),
-        properties: readableProperties(app.properties, item, app.properties.visible()),
+        properties: readableProperties(services.properties, item, services.properties.visible()),
         description: noteDescription(item),
         isOpenNote: item.id === deps.activeId(),
         markdown: isKind(item, "markdown")
@@ -699,13 +704,13 @@ export function createAgentTools(deps: ToolDeps) {
 
     open_note: ({ noteId, elementId, keep }) => {
       const note = noteOf(noteId);
-      app.open(note.id, elementId, keep);
+      services.spaces.open({ type: "note", id: note.id }, { focus: elementId, keep });
       return { opened: noteTitle(note) };
     },
 
     open_view: ({ view, filter, section }) => {
       if (view === "all_notes") {
-        app.open(null);
+        services.spaces.open(null);
         if (filter !== undefined) app.setFilter(filter);
       } else if (view === "activity") app.showActivity();
       else {
@@ -716,7 +721,7 @@ export function createAgentTools(deps: ToolDeps) {
               ", ",
             )}.`,
           );
-        app.openSettings(section);
+        services.ui.openSettings(section);
       }
       return { view };
     },
@@ -736,9 +741,9 @@ export function createAgentTools(deps: ToolDeps) {
           : { text: markdown ?? "" },
       );
       const created: Note = withValues(base, properties);
-      app.commit([created, ...notes()]);
+      services.notes.commit([created, ...notes()], "agent");
       deps.touchNote?.(created.id);
-      if (open) app.open(created.id, undefined, true);
+      if (open) services.spaces.open({ type: "note", id: created.id }, { keep: true });
       return { id: created.id, title: noteTitle(created), opened: open };
     },
 
@@ -760,7 +765,7 @@ export function createAgentTools(deps: ToolDeps) {
           throw new Error("Pass value, or add/remove, not both.");
         for (const id of ids) {
           const stored = storedValue(def, value);
-          if (!app.setProperty(id, def.id, stored))
+          if (!services.notes.setProperty(id, def.id, stored))
             throw new Error(
               `Could not set ${def.name}. It takes ${expected(def)}.`,
             );
@@ -771,7 +776,7 @@ export function createAgentTools(deps: ToolDeps) {
           notes: ids.length,
           value:
             ids.length === 1 && saved
-              ? readableProperties(app.properties, saved, app.properties.visible())[def.key] ?? null
+              ? readableProperties(services.properties, saved, services.properties.visible())[def.key] ?? null
               : undefined,
         };
       }
@@ -814,7 +819,7 @@ export function createAgentTools(deps: ToolDeps) {
         changed++;
         return withProp(withProp(item, def.id, stored), "modified", updated);
       });
-      if (changed) app.commit(next);
+      if (changed) services.notes.commit(next, "agent");
       return { property: def.key, notes: ids.length, changed };
     },
 
@@ -869,11 +874,11 @@ export function createAgentTools(deps: ToolDeps) {
         return { property: describeProperty(propertyOf(created.id), notes()) };
       }
       const def = propertyOf(propertyId);
-      if (app.properties.get(def.id)?.read) throw new Error(`${def.name} is managed automatically.`);
+      if (services.properties.get(def.id)?.read) throw new Error(`${def.name} is managed automatically.`);
       if (action === "delete") {
         if (def.owner !== "user")
           throw new Error(`${def.name} is built in and can't be deleted.`);
-        app.ask({
+        services.ui.ask({
           title: `Delete ${def.name}?`,
           label: "",
           value: "",
@@ -969,7 +974,8 @@ export function createAgentTools(deps: ToolDeps) {
     take_screenshot: async ({ noteId, ids, maxSize }) => {
       const note = noteOf(noteId);
       if (isKind(note, "interactive")) {
-        if (deps.activeId() !== note.id) app.open(note.id, undefined, true);
+        if (deps.activeId() !== note.id)
+          services.spaces.open({ type: "note", id: note.id }, { keep: true });
         const started = Date.now();
         let root: HTMLElement | null = null;
         while (Date.now() - started < 3000) {
@@ -1053,9 +1059,9 @@ export function createAgentTools(deps: ToolDeps) {
     },
 
     manage_tab: ({ action, noteId }) => {
-      if (action === "reopen_closed") return app.reopenTab();
-      if (action === "go_back") return app.goBack();
-      if (action === "go_forward") return app.goForward();
+      if (action === "reopen_closed") return services.spaces.reopenClosed();
+      if (action === "go_back") return services.spaces.back();
+      if (action === "go_forward") return services.spaces.forward();
       const note = noteOf(noteId);
       const key = noteTab(note.id);
       const state = deps.spaces();
@@ -1063,20 +1069,20 @@ export function createAgentTools(deps: ToolDeps) {
       const pinned = space.pinned.includes(key);
       const essential = state.essentials.includes(key);
       if (action === "keep") {
-        if (space.preview === key) app.keepTab(key);
+        if (space.preview === key) services.spaces.keep(key);
         else if (!space.tabs.includes(key) && !pinned && !essential)
-          app.open(note.id, undefined, true);
-      } else if (action === "close") app.closeTab(key);
+          services.spaces.open({ type: "note", id: note.id }, { keep: true });
+      } else if (action === "close") services.spaces.close(key);
       else if (action === "pin" || action === "unpin") {
-        if (pinned !== (action === "pin")) app.togglePin(key);
+        if (pinned !== (action === "pin")) services.spaces.togglePin(key);
       } else if (essential !== (action === "add_to_essentials"))
-        app.toggleEssential(key);
+        services.spaces.toggleEssential(key);
       return { done: action };
     },
 
     switch_space: ({ spaceId }) => {
       const space = spaceOf(spaceId);
-      app.switchSpace(space.id);
+      services.spaces.switchTo(space.id);
       return { space: space.name };
     },
 
@@ -1118,7 +1124,7 @@ export function createAgentTools(deps: ToolDeps) {
         activeSpaceOf(state);
       if (from.id !== target.id)
         app.moveTabBetweenSpaces(key, from.id, target.id);
-      if (follow) app.switchSpace(target.id);
+      if (follow) services.spaces.switchTo(target.id);
       return { from: from.name, to: target.name };
     },
 
@@ -1161,12 +1167,12 @@ export function createAgentTools(deps: ToolDeps) {
     set_preferences: (args) => {
       // Read before writing: Solid batches signal writes until the next flush.
       const appearance = app.appearance();
-      const flipped = app.canvasAppearance() !== appearance;
+      const flipped = services.canvas.appearance() !== appearance;
       if (args.appearance) app.setAppearance(args.appearance);
       if (args.canvasTheme) {
         const wantFlipped =
           args.canvasTheme !== (args.appearance ?? appearance);
-        if (wantFlipped !== flipped) app.toggleCanvasTheme();
+        if (wantFlipped !== flipped) services.canvas.toggleTheme();
       }
       if (args.sidebarMode) app.setSidebarMode(args.sidebarMode);
       if (args.sidebarCollapsed !== undefined)
@@ -1187,7 +1193,8 @@ export function createAgentTools(deps: ToolDeps) {
           "Only canvases export as SVG, PDF, or to an export target.",
         );
       if (isKind(note, "canvas")) await deps.waitForCanvas(note.id);
-      else if (deps.activeId() !== note.id) app.open(note.id, undefined, true);
+      else if (deps.activeId() !== note.id)
+        services.spaces.open({ type: "note", id: note.id }, { keep: true });
       const target = points.exporters.items().find((item) => item.id === format);
       if (target) {
         target.run();
@@ -1207,7 +1214,8 @@ export function createAgentTools(deps: ToolDeps) {
           )}.`,
         );
       }
-      await app.exportNote(format === "svg");
+      if (format === "svg") await services.canvas.exportSvg();
+      else await app.exportNote(false);
       return { status: "Saved the file to the user's downloads." };
     },
 

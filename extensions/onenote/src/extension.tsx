@@ -1,5 +1,6 @@
 /** @jsxImportSource @solidjs/web */
-import { defineExtension, points } from "@itonox/core/extensions";
+import "@itonox/canvas/augment";
+import { activeNoteOf, defineExtension, points } from "@itonox/core/extensions";
 import { isKind } from "@itonox/core/notes";
 import { prop } from "@itonox/core/properties";
 import "./augment";
@@ -19,7 +20,7 @@ import {
 } from "./ui/OneNoteMappingDialog";
 import { oneNoteConflictActions } from "./conflict";
 import { legacyConflict, migrateConflictLinks } from "./sync";
-import { createOneNoteActions } from "./actions";
+import { createOneNoteActions, type OneNoteServices } from "./actions";
 import { oneNoteContributions } from "./properties";
 import { oneNoteTreeDecorator } from "./tree";
 import { createOneNoteSyncProvider } from "./ui/OneNoteSyncProvider";
@@ -31,23 +32,26 @@ import {
 } from "./ui/OneNoteUI";
 
 /** The Settings section: sign-in, notebooks and sync. */
-function OneNoteSettingsPanel(props: { setBusy: (busy: boolean) => void }) {
-  const settings = createOneNoteSettings();
+function OneNoteSettingsPanel(props: {
+  setBusy: (busy: boolean) => void;
+  services: OneNoteServices;
+}) {
+  const settings = createOneNoteSettings(props.services);
   createEffect(
     () => !!settings.busy(),
     (busy) => props.setBusy(busy),
   );
-  return <OneNoteSettingsSection settings={settings} />;
+  return <OneNoteSettingsSection services={props.services} settings={settings} />;
 }
 
 export const oneNoteExtension = defineExtension({
   id: "onenote",
   name: "OneNote sync",
-  requires: ["query"],
+  requires: ["query", "canvas"],
   description: "Sync canvases with OneNote notebooks on SharePoint.",
   activate(ext) {
-    const { app } = ext;
-    const actions = createOneNoteActions(app);
+    const { services } = ext;
+    const actions = createOneNoteActions(services);
     ext.contribute(points.settingsSections, {
       id: "onenote",
       label: "OneNote sync",
@@ -55,13 +59,13 @@ export const oneNoteExtension = defineExtension({
       description: "Sign in, pick notebooks and keep them in sync with OneNote.",
       icon: Cloud,
       order: 600,
-      component: OneNoteSettingsPanel,
+      component: (props) => <OneNoteSettingsPanel {...props} services={services} />,
     });
-    ext.contribute(points.syncProviders, createOneNoteSyncProvider(app));
+    ext.contribute(points.syncProviders, createOneNoteSyncProvider(services));
     ext.contribute(points.contextKeys, {
       key: "onenoteLinked",
       value: () => {
-        const note = app.activeNote();
+        const note = activeNoteOf(services);
         return !!note && !!prop(note, "onenote:link") && isKind(note, "canvas");
       },
     });
@@ -74,9 +78,9 @@ export const oneNoteExtension = defineExtension({
         when: extra.when,
         run: () => void run(),
       });
-    cmd("onenote.sync", "Sync OneNote notebooks", RefreshCw, () => syncFromSettings(app));
-    cmd("onenote.forceSync", "Force sync OneNote notebooks", RefreshCw, () => syncFromSettings(app, "force"));
-    cmd("onenote.pull", "Pull from OneNote (download only)", RefreshCw, () => pullFromOneNote(app));
+    cmd("onenote.sync", "Sync OneNote notebooks", RefreshCw, () => syncFromSettings(services));
+    cmd("onenote.forceSync", "Force sync OneNote notebooks", RefreshCw, () => syncFromSettings(services, "force"));
+    cmd("onenote.pull", "Pull from OneNote (download only)", RefreshCw, () => pullFromOneNote(services));
     cmd("onenote.debugMapping", "Debug OneNote mapping", Search, openOneNoteMappingDebug, { when: "onenoteLinked" });
     cmd("onenote.exportCanvas", "Export canvas to OneNote", Upload, () => setOneNoteExportOpen(true), {
       category: "Canvas",
@@ -84,21 +88,24 @@ export const oneNoteExtension = defineExtension({
     });
     ext.contribute(points.conflictActions, {
       source: "onenote",
-      actions: (note, other) => oneNoteConflictActions(app, note, other),
+      actions: (note, other) => oneNoteConflictActions(services, note, other),
     });
     createEffect(
-      () => app.notes().some((n) => legacyConflict(n)),
+      () => services.notes.all().some((n) => legacyConflict(n)),
       (legacy) => {
-        if (legacy) app.commitNotes(migrateConflictLinks(app.latestNotes()));
+        if (legacy) services.notes.commit(migrateConflictLinks(services.notes.latest()), "sync");
       },
     );
     ext.contribute(points.noteDeleters, askDeleteOneNote);
-    ext.contribute(points.dialogs, { component: () => <OneNoteDeleteDialog app={app} /> });
+    ext.contribute(points.dialogs, { component: () => <OneNoteDeleteDialog services={services} /> });
     ext.contribute(points.dialogs, {
       component: () => <OneNoteExportDialog exportDrawing={actions.exportDrawing} />,
       open: oneNoteExportOpen,
     });
-    ext.contribute(points.dialogs, { component: OneNoteMappingDialog, open: oneNoteMappingOpen });
+    ext.contribute(points.dialogs, {
+      component: () => <OneNoteMappingDialog services={services} />,
+      open: oneNoteMappingOpen,
+    });
     ext.contribute(queryPoints.defaultQueries, {
       id: "onenote",
       expression: "has:onenote-path",

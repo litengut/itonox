@@ -20,9 +20,8 @@ export const interactiveExtension = defineExtension({
   description:
     "Reusable components for interactive notes and solid blocks, edited in the component library.",
   activate(ext) {
-    const { app } = ext;
     ext.contribute(points.noteKinds, interactiveKind);
-    ext.track(provideComponentNotes(app.notes));
+    ext.track(provideComponentNotes(ext.services.notes.all));
     ext.contribute(points.commands, {
       id: "interactive.componentLibrary",
       category: "Workspace",
@@ -30,7 +29,8 @@ export const interactiveExtension = defineExtension({
       icon: Component,
       run: () => openComponentLibrary(),
     });
-    for (const command of interactiveCommands(app)) ext.contribute(points.commands, command);
+    for (const command of interactiveCommands(ext.services))
+      ext.contribute(points.commands, command);
     ext.contribute(points.dialogs, {
       component: ComponentLibraryDialog,
       open: () => !!componentLibraryRequest(),

@@ -1,6 +1,8 @@
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import type { Note } from "@itonox/core/notes";
 import type { PropertyValue } from "@itonox/core/properties";
+import type { AppStore } from "@itonox/core/register";
+import type { AgentHost } from "./ui/agentTools";
 
 /** What a command run by the agent can use: the running chat and its helpers. */
 export type AgentTurn = {
@@ -23,6 +25,11 @@ export type AgentService = {
   turn: (chatId: string) => AgentTurn;
 };
 
+/** Store-owned host callbacks and store access provided to the agent extension. */
+export type AgentHostService = AgentHost & {
+  app: AppStore;
+};
+
 declare module "@itonox/core/commands/types" {
   interface CommandSources {
     agent: AgentTurn;
@@ -32,6 +39,7 @@ declare module "@itonox/core/commands/types" {
 declare module "@itonox/core/extensions/services" {
   interface Services {
     agent: AgentService;
+    agentHost: AgentHostService;
   }
   interface ServiceOwners {
     agent: "agent";

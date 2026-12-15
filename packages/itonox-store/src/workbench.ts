@@ -437,21 +437,35 @@ function workbenchSpecs(app: AppStore) {
   return { contextKeys, commands, keys };
 }
 
+/** Store access for the built-in workbench extension. */
+export type WorkbenchService = {
+  store: AppStore;
+};
+
+declare module "@itonox/core/extensions/services" {
+  interface Services {
+    workbench: WorkbenchService;
+  }
+}
+
 /**
  * The workbench: the app's own commands, keys and context keys (palette,
  * settings, new notes, tags, Claude, the open note). A locked built-in
- * extension; its commands drive the store, which it reaches through `ext.app`.
+ * extension; its commands drive the store via `ext.services.workbench`.
  */
 export const workbenchExtension = defineExtension({
   id: "workbench",
   name: "Workbench",
   locked: true,
   activate(ext) {
-    const { contextKeys, commands, keys } = workbenchSpecs(ext.app.store);
+    const workbench = ext.services.workbench;
+    if (!workbench)
+      throw new Error("Workbench extension requires the workbench service.");
+    const { contextKeys, commands, keys } = workbenchSpecs(workbench.store);
     for (const key of contextKeys) ext.contribute(points.contextKeys, key);
     for (const command of commands) ext.contribute(points.commands, command);
     for (const key of keys) ext.contribute(points.keybindings, key);
-    for (const property of workspaceProperties(ext.app.store))
+    for (const property of workspaceProperties(workbench.store))
       ext.contribute(points.properties, property);
   },
 });
