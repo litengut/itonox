@@ -7,19 +7,20 @@ export function createRegistry<T>() {
   // App setup and teardown register and dispose entries inside Solid owners.
   const [items, setItems] = createSignal<readonly T[]>([], { ownedWrite: true });
   const entries: { item: T }[] = [];
+  const current = () => entries.map((entry) => entry.item);
   function register(item: T): Disposer {
     // Wrap so registering the same value twice yields two removable entries.
     const entry = { item };
     entries.push(entry);
-    setItems(() => entries.map((e) => e.item));
+    setItems(current);
     let disposed = false;
     return () => {
       if (disposed) return;
       disposed = true;
       const index = entries.indexOf(entry);
       if (index >= 0) entries.splice(index, 1);
-      setItems(() => entries.map((e) => e.item));
+      setItems(current);
     };
   }
-  return { items: items as Accessor<readonly T[]>, register };
+  return { items: items as Accessor<readonly T[]>, current, register };
 }

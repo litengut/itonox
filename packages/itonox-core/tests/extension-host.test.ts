@@ -89,6 +89,29 @@ describe("extension host", () => {
     expect(ids()).toEqual(["a.one"]);
   });
 
+  it("honors disabled preferences before activation and reconciles every same-tick toggle", () => {
+    const { host, preferences } = setup();
+    preferences.data.extensions = { a: false };
+    const calls: string[] = [];
+    const a = defineExtension({
+      id: "a",
+      name: "A",
+      activate(ext) {
+        calls.push("start");
+        ext.track(() => calls.push("stop"));
+        ext.contribute(point, { id: "a.one" });
+      },
+    });
+    install(host, [a]);
+    expect(calls).toEqual([]);
+    host.setEnabled("a", true);
+    host.setEnabled("a", false);
+    host.setEnabled("a", true);
+    expect(calls).toEqual(["start", "stop", "start"]);
+    flush();
+    expect(ids()).toEqual(["a.one"]);
+  });
+
   it("cascades requires and activates in list order", () => {
     const { host } = setup();
     const order: string[] = [];

@@ -247,9 +247,9 @@ export function createExtensionHost<
     return saved.success ? { ...saved.data } : {};
   }
 
-  function isEnabled(extension: AnyExtension) {
+  function isEnabled(extension: AnyExtension, enabled: Record<string, boolean>) {
     if (extension.locked) return true;
-    return enabledState()[extension.id] ?? extension.defaultEnabled ?? true;
+    return enabled[extension.id] ?? extension.defaultEnabled ?? true;
   }
 
   function activate(extension: AnyExtension, services: Partial<Services>) {
@@ -311,15 +311,12 @@ export function createExtensionHost<
     dispose();
   }
 
-  function shouldRun(extension: AnyExtension) {
-    return (
-      isEnabled(extension) &&
-      (extension.requires ?? []).every((id) => running.has(id))
-    );
-  }
-
-  function reconcile() {
+  function reconcile(enabled: Record<string, boolean>) {
     if (!sharedServices) return;
+    setEnabledState(enabled);
+    const shouldRun = (extension: AnyExtension) =>
+      isEnabled(extension, enabled) &&
+      (extension.requires ?? []).every((id) => running.has(id));
     // Deactivate (dependents first) until nothing running has lost a requirement.
     for (let changed = true; changed; ) {
       changed = false;
@@ -341,8 +338,7 @@ export function createExtensionHost<
       installed = extensions;
       sharedServices = services;
       onError = opts?.onError ?? (() => {});
-      setEnabledState(readEnabled());
-      reconcile();
+      reconcile(readEnabled());
       return () => {
         for (const extension of [...installed].reverse()) deactivate(extension.id);
         registered = [];
@@ -353,8 +349,7 @@ export function createExtensionHost<
     },
     enabled(id) {
       const extension = installed.find((item) => item.id === id);
-      enabledState();
-      return extension ? isEnabled(extension) : false;
+      return extension ? isEnabled(extension, enabledState()) : false;
     },
     active: (id) => activeState().has(id),
     setEnabled(id, on) {
@@ -362,8 +357,7 @@ export function createExtensionHost<
       if (!extension || extension.locked) return;
       const next = { ...readEnabled(), [id]: on };
       preferences.set(extensionsPreferenceKey, next);
-      setEnabledState(next);
-      reconcile();
+      reconcile(next);
     },
     list: () => registered,
     emit: events.emit,

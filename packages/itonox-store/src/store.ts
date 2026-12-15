@@ -1039,18 +1039,18 @@ export function createAppStore(options: AppStoreOptions): AppStore {
   /** One-time library migrations, listed in the property config. */
   const magicTagsMigration = "magic-tags-to-properties";
   let migratedNow = new Set<string>();
-  function propertyConfig(): PropertyConfig {
+  function propertyConfig(properties = savedProperties()): PropertyConfig {
     return {
       version: 3,
-      properties: [...savedProperties()],
+      properties: [...properties],
       customTypes: [...customTypes()],
       hiddenOverviewTags: hiddenOverviewTagsNow,
       migrated: [...migratedNow],
     };
   }
-  function persistPropertyConfig() {
+  function persistPropertyConfig(properties = savedProperties()) {
     if (!propertiesLoaded) return latestPropertySave;
-    const snapshot = propertyConfig();
+    const snapshot = propertyConfig(properties);
     latestPropertySave = latestPropertySave
       .then(() => itonox.savePropertyConfig(snapshot))
       .then(() => {
@@ -1109,7 +1109,8 @@ export function createAppStore(options: AppStoreOptions): AppStore {
 
   function saveProperties(next: SavedProperty[]) {
     setSavedProperties(next);
-    void persistPropertyConfig();
+    // The signal still holds the previous definitions until Solid flushes.
+    void persistPropertyConfig(next);
   }
 
   const noteService = createNoteService({

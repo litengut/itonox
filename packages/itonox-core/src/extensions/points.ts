@@ -1,4 +1,4 @@
-import { untrack, type Accessor, type Component } from "solid-js";
+import type { Accessor, Component } from "solid-js";
 import { createRegistry, type Disposer } from "../reactive/registry";
 import type { Note, NoteKindSpec } from "../notes/types";
 import type {
@@ -48,7 +48,7 @@ export function defineExtensionPoint<T, Owned extends boolean = false>(
     items: registry.items,
     validate: options.validate,
     register: (item) => {
-      point.validate?.(item, untrack(registry.items));
+      point.validate?.(item, registry.current());
       return registry.register(item);
     },
   };
