@@ -35,6 +35,7 @@
     "@itonox/ext-pdf": "0.1.0",
     "@itonox/sidebar": "0.1.0",
     "@itonox/properties": "0.1.0",
+    "@itonox/property-types": "0.1.0",
     "@itonox/query": "0.1.0",
     "@itonox/ui": "0.1.0",
     "@solidjs/web": "2.0.5",

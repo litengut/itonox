@@ -1,15 +1,13 @@
 import type { ExcalidrawElement } from "@excalidraw/element/types";
-import { elementSearchText, needsIndex, noteSource, tagSearchName, type Note } from "@itonox/notes";
+import { elementSearchText, needsIndex, noteSource, readTags, tagSearchName, type Note } from "@itonox/notes";
+import type { PropertyCatalog } from "@itonox/core/properties";
 import { parseOperator } from "./tagQuery";
 import { indexSearchText, scoreSearchTerm, searchTerms } from "./fuzzySearch";
-
-import { propertyDefinitions, readTags } from "@itonox/properties/model";
 import {
   matchPropertyTerm,
   parsePropertyTerm,
   type PropertyTerm,
 } from "./query";
-import type { PropertyDefinition } from "@itonox/properties/types";
 
 
 function indexNote(note: Note) {
@@ -56,13 +54,12 @@ function unquoteTerm(term: string) {
 export function searchNotes(
   notes: Note[],
   query: string,
-  definitions?: readonly PropertyDefinition[],
+  catalog: PropertyCatalog,
 ) {
   const tags: string[] = [];
   const properties: PropertyTerm[] = [];
   const operators: NonNullable<ReturnType<typeof parseOperator>>[] = [];
   const words: string[] = [];
-  let defs = definitions;
   for (const raw of query.match(searchTokenPattern) ?? []) {
     // `date:` is the older name of the `created:` filter.
     const term = unquoteTerm(raw).replace(/^date:/i, "created:");
@@ -76,7 +73,7 @@ export function searchNotes(
       continue;
     }
     const property = term.includes(":")
-      ? parsePropertyTerm(term, (defs ??= propertyDefinitions()))
+      ? parsePropertyTerm(term, catalog)
       : null;
     if (property) properties.push(property);
     else words.push(term);
@@ -92,7 +89,7 @@ export function searchNotes(
           own.some((tag) => tag.toLowerCase() === name || tagSearchName(tag) === name),
         ) ||
         !operators.every(({ operator, argument }) => operator.match(note, argument)) ||
-        !properties.every((term) => matchPropertyTerm(term, note, undefined, now))
+        !properties.every((term) => matchPropertyTerm(term, note, catalog, now))
       )
         return [];
       if (!terms.length) return [{ note, match: undefined, score: 0 }];

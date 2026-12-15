@@ -1,8 +1,10 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import type { Note } from "@itonox/notes";
 import { searchNotes } from "@itonox/query/noteSearch";
-import { sidebarTags } from "@itonox/properties/sidebarModel";
+import { sidebarTags } from "@itonox/properties/tags";
 import { parseTagQuery } from "@itonox/query/tagQuery";
+import { createTestCatalog } from "@itonox/property-types/testing";
+import { openedProperty } from "../src/extension";
 import { inTimeBucket, recordOpened, timeBuckets } from "@itonox/query/timeTags";
 
 beforeEach(() => {
@@ -14,6 +16,7 @@ beforeEach(() => {
 });
 
 // Wednesday, 9 December 2026, noon local time.
+const { catalog } = createTestCatalog({ contributions: [openedProperty] });
 const now = new Date(2026, 11, 9, 12).getTime();
 const day = 86_400_000;
 const note = (id: string, updated: number) =>
@@ -44,13 +47,13 @@ test("opened:today works as a property filter and stays out of Tags", () => {
   const otherNote = note("other-note", recent - 90 * day);
   recordOpened(openedNote.id);
 
-  const found = searchNotes([openedNote, otherNote], "opened:today");
+  const found = searchNotes([openedNote, otherNote], "opened:today", catalog);
   expect(found.map(({ note }) => note.id)).toEqual(["opened-note"]);
   expect(
-    searchNotes([openedNote, otherNote], "opened:today mathe"),
+    searchNotes([openedNote, otherNote], "opened:today mathe", catalog),
   ).toHaveLength(1);
 
-  const { match } = parseTagQuery("opened:today & mathe");
+  const { match } = parseTagQuery("opened:today & mathe", catalog);
   expect(match!(new Set(["mathe"]), openedNote)).toBe(true);
   expect(match!(new Set(["mathe"]), otherNote)).toBe(false);
 

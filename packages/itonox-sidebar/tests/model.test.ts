@@ -1,13 +1,14 @@
+import { readTags } from "@itonox/notes";
 import { describe, expect, it } from "vitest";
 import type { Note } from "@itonox/notes";
 import { normalizeTag } from "@itonox/query/tagQuery";
-import { readTags } from "@itonox/properties/model";
 import {
   groupedView,
   queryTree,
   queryView,
   type IndexedNote,
 } from "../src/model";
+import { createTestCatalog } from "@itonox/property-types/testing";
 import type { TreeDecorator } from "@itonox/query/treeDecorators";
 
 function note(id: string, tags: string[]): Note {
@@ -32,6 +33,23 @@ function inPath(id: string, path: string, tags: string[] = ["work"]): Note {
   return { ...note(id, tags), properties: { tags, path } };
 }
 
+const stage = {
+  id: "p-stage",
+  key: "stage",
+  name: "Stage",
+  access: "editable" as const,
+  owner: "user",
+  type: {
+    id: "select" as const,
+    options: [
+      { id: "s1", name: "Draft" },
+      { id: "s2", name: "Done" },
+    ],
+  },
+};
+
+const { catalog } = createTestCatalog({ saved: [stage] });
+
 describe("queryTree", () => {
   it("lists a source's pages in its decorator's order", () => {
     const decorator: TreeDecorator = {
@@ -46,10 +64,10 @@ describe("queryTree", () => {
       creationDate,
     });
     const notes = [page("new", "2026-12-01"), page("old", "2025-01-01"), page("mid", "2026-03-01")];
-    const { tree } = queryTree(index(notes), "synced", [decorator]);
+    const { tree } = queryTree(index(notes), "synced", catalog, [decorator]);
     expect(tree.items.map((item) => item.id)).toEqual(["old", "mid", "new"]);
     // Without the decorator they keep their order.
-    expect(queryTree(index(notes), "synced", []).tree.items.map((item) => item.id)).toEqual([
+    expect(queryTree(index(notes), "synced", catalog, []).tree.items.map((item) => item.id)).toEqual([
       "new",
       "old",
       "mid",
@@ -64,7 +82,7 @@ describe("queryTree", () => {
       inPath("d", "Home//Garden"),
       note("e", ["work"]),
     ];
-    const { tree } = queryTree(index(notes), "work", []);
+    const { tree } = queryTree(index(notes), "work", catalog, []);
     expect(tree.children.map((node) => node.key)).toEqual(["path:Home", "path:Work"]);
     const work = tree.children[1]!;
     expect(work.items.map((item) => item.id)).toEqual(["c"]);
@@ -79,7 +97,7 @@ describe("queryTree", () => {
 
   it("only nests the query's matching notes", () => {
     const notes = [inPath("a", "Work/A", ["work"]), inPath("b", "Other/B", ["home"])];
-    const { tree } = queryTree(index(notes), "work", []);
+    const { tree } = queryTree(index(notes), "work", catalog, []);
     expect(tree.children.map((node) => node.key)).toEqual(["path:Work"]);
   });
 
@@ -90,7 +108,7 @@ describe("queryTree", () => {
         item.id === "a" ? [{ key: "root", label: "Source", icon: [] }] : undefined,
     };
     const notes = [inPath("a", "Work/A"), inPath("b", "Work/B")];
-    const { tree, looks } = queryTree(index(notes), "work", [decorator]);
+    const { tree, looks } = queryTree(index(notes), "work", catalog, [decorator]);
     expect(tree.children.map((node) => node.key).sort()).toEqual(["path:Work", "sync:root"]);
     expect(looks.get("sync:root")?.label).toBe("Source");
   });
@@ -114,7 +132,7 @@ describe("queryView", () => {
 
   it("places a source's notes by its path, with the source's looks", () => {
     const notes = index([synced("a", "Mathe", "Integrale"), synced("b", "Mathe", "Ableitung"), note("c", ["synced", "x"])]);
-    const view = queryView(notes, "synced", true, [decorator]);
+    const view = queryView(notes, "synced", catalog, true, [decorator]);
     const [mathe] = view.tree.children;
     expect(view.looks.get(mathe!.key)?.label).toBe("Mathe");
     expect(mathe!.children.map((node) => view.looks.get(node.key)?.label)).toEqual(["Ableitung", "Integrale"]);
@@ -124,26 +142,17 @@ describe("queryView", () => {
 
   it("skips looks for list queries", () => {
     const notes = index([synced("a", "Mathe", "Integrale")]);
-    expect(queryView(notes, "synced", false, [decorator]).looks.size).toBe(0);
+    expect(queryView(notes, "synced", catalog, false, [decorator]).looks.size).toBe(0);
   });
 });
 
 describe("groupedView", () => {
   it("groups a saved query's results by a property", () => {
-    const def = {
-      id: "p-stage",
-      key: "stage",
-      name: "Stage",
-      type: "select" as const,
-      options: [
-        { id: "s1", name: "Draft" },
-        { id: "s2", name: "Done" },
-      ],
-    };
+    const def = catalog.get("p-stage")!.property;
     const a = { ...note("a", ["work"]), properties: { tags: ["work"], "p-stage": "s2" } };
     const b = { ...note("b", ["work"]), properties: { tags: ["work"], "p-stage": "s1" } };
     const c = note("c", ["work"]);
-    const view = groupedView(index([a, b, c, note("d", ["home"])]), "work", def);
+    const view = groupedView(index([a, b, c, note("d", ["home"])]), "work", def, catalog);
     expect(view.results.map(({ item }) => item.id)).toEqual(["a", "b", "c"]);
     expect(
       view.tree.children.map((node) => [

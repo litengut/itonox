@@ -27,6 +27,7 @@
     "@itonox/interactive": "0.1.0",
     "@itonox/notes": "0.1.0",
     "@itonox/properties": "0.1.0",
+    "@itonox/property-types": "0.1.0",
     "@itonox/query": "0.1.0",
     "@itonox/ui": "0.1.0",
     "@lezer/highlight": "1.2.5",

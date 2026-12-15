@@ -88,7 +88,7 @@ export interface Services {
 }
 
 /** Services the app provides before any extension activates (the rest come from packages or are still transitional). */
-export type CoreProvidedServices = "commands";
+export type CoreProvidedServices = "commands" | "properties";
 
 /**
  * Service name -> id of the extension that provides it. A package that adds a

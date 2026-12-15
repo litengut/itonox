@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { newElement } from "@excalidraw/element";
 import { newNote, type Note } from "./notes";
-import { readTags, withTags } from "@itonox/properties/model";
+import { readTags, withTags } from "./notes";
 import { isTemplate, noteFromTemplate, setTemplate } from "./templates";
 
 const template: Note = withTags(

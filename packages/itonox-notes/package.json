@@ -6,6 +6,7 @@
   "exports": {
     ".": "./index.ts",
     "./notes": "./notes.ts",
+    "./legacy": "./legacy.ts",
     "./testing": "./testing.ts"
   },
   "dependencies": {

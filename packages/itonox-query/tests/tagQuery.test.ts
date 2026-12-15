@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { valuesMatching } from "@itonox/query/tagQuery";
+import { createTestCatalog } from "@itonox/property-types/testing";
+
+const { catalog } = createTestCatalog();
 
 describe("valuesMatching", () => {
   const tags = (expression: string, base: string[]) =>
-    valuesMatching(expression, { tags: base }).tags;
+    valuesMatching(expression, catalog, { tags: base }).tags;
   it("adds the fewest query terms a new note needs", () => {
     expect(tags("onenote", ["mathe", "integrale"])).toEqual([
       "mathe",

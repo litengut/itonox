@@ -1,19 +1,20 @@
+import { readTags } from "@itonox/notes";
 import { isSameDay } from "date-fns";
 import { createContext, createMemo, createSignal, useContext } from "solid-js";
 import { useApp } from "@itonox/core/context";
 import { rankSearchItems, searchTerms } from "@itonox/query/fuzzySearch";
 import { timeBuckets } from "@itonox/query/timeTags";
 import type { Note } from "@itonox/notes";
-import { propertyEquality } from "@itonox/properties/edit";
-import { propertyDefinition, propertyDefinitions, readTags } from "@itonox/properties/model";
+import { propertyEquality } from "@itonox/properties/optionUsage";
+import { optionsOf } from "@itonox/core/properties";
 import {
   normalizeTag,
   parseTagQuery,
   tagQueryTerm,
   valuesMatching,
 } from "@itonox/query/tagQuery";
-import type { TagColor, TagIcon } from "@itonox/properties/sidebarModel";
-import { tagIcons } from "@itonox/properties/sidebarModel";
+import { TagColor, TagIcon } from "@itonox/property-types/look";
+import { findTagIcon, tagIcons } from "@itonox/property-types/look";
 import { Folder } from "lucide";
 import {
   groupedView,
@@ -35,7 +36,7 @@ export type FilterChoice = {
   color: TagColor;
   icon: TagIcon;
   /** Property filters are not tags: they cannot be dropped on or tagged. */
-  automatic?: boolean;
+  term?: boolean;
 };
 
 export type ContextTarget = {
@@ -134,10 +135,10 @@ export function createSidebarState() {
     });
   });
   const usesDerived = (query: ReturnType<typeof parseTagQuery>) =>
-    query.atoms.some(atom => atom.property?.def.source);
+    query.atoms.some(atom => atom.property && app.properties.get(atom.property.property.id)?.read);
 
   // ------------------------------------------------------------ search
-  const parsed = createMemo(() => parseTagQuery(query()));
+  const parsed = createMemo(() => parseTagQuery(query(), app.properties));
   const draft = () => query().trim();
   const results = createMemo(() => {
     const query = parsed();
@@ -163,17 +164,17 @@ export function createSidebarState() {
       .tagOptions()
       .map(({ name, color, icon }) => ({ tag: name, color, icon }));
     const seen = new Set(choices.map(item => normalizeTag(item.tag)));
-    for (const def of propertyDefinitions()) {
+    for (const { property: def } of app.properties.visible()) {
       if (def.id === "tags") continue;
-      const terms = def.type === "automatic"
+      const terms = def.type.id === "datetime"
         ? timeBuckets.map(bucket => `${def.key}:${bucket}`)
         : [`has:${def.key}`, `${def.key}:empty`];
-      for (const option of def.options ?? []) terms.push(propertyEquality(def.key, option.name));
-      if (def.type === "array") terms.push(`${def.key}.length:>0`);
-      if (def.type === "checkbox") terms.push(`${def.key}:true`, `${def.key}:false`);
+      for (const option of optionsOf(def.type)) terms.push(propertyEquality(def.key, option.name));
+      if (def.type.id === "list") terms.push(`${def.key}.length:>0`);
+      if (def.type.id === "checkbox") terms.push(`${def.key}:true`, `${def.key}:false`);
       for (const tag of terms) {
         if (seen.has(tag)) continue;
-        choices.push({ tag, icon: def.icon ?? "Search", color: "slate-500", automatic: true });
+        choices.push({ tag, icon: findTagIcon(def.icon) ?? "Search", color: "slate-500", term: true });
         seen.add(tag);
       }
     }
@@ -245,7 +246,7 @@ export function createSidebarState() {
     const id = app
       .savedQueries()
       .find((item) => item.expression === expression)?.groupBy;
-    return id ? propertyDefinition(id) : undefined;
+    return id ? app.properties.get(id)?.property : undefined;
   }
   function setGroupBy(expression: string, id: string | undefined) {
     app.setSavedQueries((items) =>
@@ -268,7 +269,7 @@ export function createSidebarState() {
    */
   const queryViews = createMemo<Map<string, QueryView>>((prev) => {
     const notes = indexed();
-    const definitions = propertyDefinitions();
+    const definitions = app.properties.all();
     const reuse =
       notes === lastIndexed &&
       definitions === lastDefinitions;
@@ -280,20 +281,20 @@ export function createSidebarState() {
       const key = viewKey(expression, tree);
       const group = groupedBy(expression);
       // Virtual values can change without any note or definition changing.
-      const dynamic = group?.source || usesDerived(parseTagQuery(expression, definitions));
+      const dynamic = (group && app.properties.get(group.id)?.read) || usesDerived(parseTagQuery(expression, app.properties));
       const entries = dynamic ? currentIndex() : notes;
       const old = reuse && !dynamic ? prev?.get(key) : undefined;
       next.set(
         key,
         old ??
           (group
-            ? groupedView(entries, expression, group)
-            : queryView(entries, expression, tree)),
+            ? groupedView(entries, expression, group, app.properties)
+            : queryView(entries, expression, app.properties, tree)),
       );
     }
     return next;
   });
-  const emptyView = queryView([], "");
+  const emptyView = queryView([], "", app.properties);
   /** What an open saved query shows; a grouped query is always a tree. */
   function savedView(expression: string, tree = false) {
     return queryViews().get(viewKey(expression, tree)) ?? emptyView;
@@ -323,7 +324,7 @@ export function createSidebarState() {
     const look = branchLook(expression, node);
     if (look.create) return look.create();
     const inPath = node.key === pathBranchKey(node.path);
-    const { tags, properties } = valuesMatching(expression, {
+    const { tags, properties } = valuesMatching(expression, app.properties, {
       tags: inPath ? [] : node.path,
       properties: look.initial,
     });

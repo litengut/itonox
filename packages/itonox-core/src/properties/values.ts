@@ -1,5 +1,5 @@
-import type { Note } from "../notes/types";
 import type {
+  PropertyValues,
   PropertyId,
   PropertyType,
   AnyPropertyTypeSpec,
@@ -7,25 +7,28 @@ import type {
   ValueOf,
 } from "./types";
 
+/** Anything that carries stored property values. */
+type Carrier = { properties?: PropertyValues };
+
 type SpecLookup = (id: string) => AnyPropertyTypeSpec | undefined;
 
 /** Read a stored property value, typed through `PropertyTypes`. */
 export function prop<Id extends string>(
-  note: Note,
+  note: Carrier,
   id: Id,
 ): ValueOf<Id> | undefined {
-  return note.properties[id] as ValueOf<Id> | undefined;
+  return note.properties?.[id] as ValueOf<Id> | undefined;
 }
 
 /** Return a note with the property set; `undefined` deletes it. Same note if unchanged. */
-export function withProp<N extends Note, Id extends string>(
+export function withProp<N extends Carrier, Id extends string>(
   note: N,
   id: Id,
   value: ValueOf<Id> | undefined,
 ): N {
-  const current = note.properties[id];
+  const current = note.properties?.[id];
   if (value === undefined) {
-    if (!(id in note.properties)) return note;
+    if (!note.properties || !(id in note.properties)) return note;
     const { [id]: _removed, ...rest } = note.properties;
     return { ...note, properties: rest };
   }
@@ -86,5 +89,5 @@ export function convertValue(
   if (from.id === to.id) return value;
   const spec = lookup(to.id);
   if (!spec) return value;
-  return spec.convert?.(value, from);
+  return spec.convert?.(value, from, to);
 }

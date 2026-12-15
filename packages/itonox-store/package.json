@@ -23,6 +23,7 @@
     "@itonox/notes": "0.1.0",
     "@itonox/ext-onenote": "0.1.0",
     "@itonox/properties": "0.1.0",
+    "@itonox/property-types": "0.1.0",
     "@itonox/query": "0.1.0",
     "@itonox/ui": "0.1.0",
     "@ui-sdk/solid": "0.1.0-beta.24",

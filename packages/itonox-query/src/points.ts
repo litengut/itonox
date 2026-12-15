@@ -1,6 +1,6 @@
 import { defineExtensionPoint } from "@itonox/core/extensions";
 import type { Note } from "@itonox/notes";
-import type { PropertyType, PropertyValue } from "@itonox/properties/types";
+import type { PropertyType, PropertyValue } from "@itonox/core/properties";
 import type { SavedQuery } from "./savedQueries";
 import type { TreeDecorator } from "./treeDecorators";
 

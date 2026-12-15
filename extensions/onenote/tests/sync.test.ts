@@ -1,10 +1,10 @@
+import { withProp } from "@itonox/core/properties";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { diffSceneForOneNote } from "../src/format";
-import { newNote, type Note } from "@itonox/notes";
+import { newNote, type Note, readTags, withTags } from "@itonox/notes";
 import { binaryFile, fixtureElement } from "@itonox/notes/testing";
-import { readTags, withProperty, withTags } from "@itonox/properties/model";
 import {
   groupFallbackElements,
   mergeDownloadedSection,
@@ -157,7 +157,7 @@ describe("apps/nox/onenote/sync", () => {
     expect(readOnly.properties?.["read-only"]).toBe(true);
 
     const cleared = first.notes.map((note) =>
-      note.id === readOnly.id ? withProperty(note, "read-only", undefined) : note,
+      note.id === readOnly.id ? withProp(note, "read-only", undefined) : note,
     );
     const second = await mergeDownloadedSection(cleared, makeSection());
     expect(second.unchanged).toBe(2);

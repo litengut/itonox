@@ -153,6 +153,14 @@ export default defineConfig({
         replacement: resolve(extensions, "pdf/src") + "/$1",
       },
       {
+        find: /^@itonox\/property-types$/,
+        replacement: resolve(packages, "itonox-property-types/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/property-types\/(.+)$/,
+        replacement: resolve(packages, "itonox-property-types/src") + "/$1",
+      },
+      {
         find: /^@itonox\/properties$/,
         replacement: resolve(packages, "itonox-properties/src/index.ts"),
       },

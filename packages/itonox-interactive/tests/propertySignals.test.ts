@@ -1,13 +1,11 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { builtIns, publishDefinitions } from "@itonox/properties/model";
+import { describe, expect, it } from "vitest";
 import { createPropertySignals } from "../src/renderer/propertySignals";
 
-afterEach(() => publishDefinitions(builtIns));
-
-function setup() {
+function setup(resolveKey?: (name: string) => string | undefined) {
   const sent: [string, unknown][] = [];
-  const signals = createPropertySignals((key, value) =>
-    sent.push([key, value]),
+  const signals = createPropertySignals(
+    (key, value) => sent.push([key, value]),
+    resolveKey,
   );
   signals.receive({ title: "Book", rating: 2, status: "To do" });
   return { signals, sent };
@@ -41,11 +39,7 @@ describe("property signals", () => {
   });
 
   it("resolves display names and offers a signal pair", () => {
-    publishDefinitions([
-      ...builtIns,
-      { id: "p1", key: "due-date", name: "Due date", type: "date" },
-    ]);
-    const { signals, sent } = setup();
+    const { signals, sent } = setup((name) => (name === "Due date" ? "due-date" : undefined));
     const [due, setDue] = signals.use<string>("Due date");
     setDue("2026-12-31");
     expect(sent).toEqual([["due-date", "2026-12-31"]]);

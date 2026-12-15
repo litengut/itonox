@@ -2,8 +2,7 @@
 import { createEffect, createMemo, createSignal, mapArray, onCleanup, untrack } from "solid-js";
 import { registerRailFrame, reportRail, type RailSource } from "@itonox/core/scrollRail";
 import type { AppStore } from "@itonox/core/register";
-import { newNote, parseTags, untitledTitles, type Note } from "@itonox/notes";
-import { readProperty, withTags } from "@itonox/properties/model";
+import { newNote, type Note, parseTags, untitledTitles, withTags } from "@itonox/notes";
 import {
   sandboxConnectType,
   type HostToSandbox,
@@ -15,7 +14,8 @@ import {
   recordDiagnosticLog,
   reportRuntimeError,
 } from "./runtime";
-import type { PropertyDefinition } from "@itonox/properties/types";
+import type { PropertyCatalog, PropertyEntry } from "@itonox/core/properties";
+import { propertySnapshot } from "./propertySnapshot";
 import type { PropertySource } from "../properties";
 import { applyNoteChange } from "./sdk";
 import {
@@ -90,7 +90,7 @@ function stripNoteForSandbox(note: Note): Note {
 
 type DerivedCopy = {
   /** The derived definitions this copy was built with. */
-  defs: readonly PropertyDefinition[];
+  defs: readonly PropertyEntry[];
   /** Values of readers that depend on more than the note, as JSON. */
   live: string;
   note: Note;
@@ -98,28 +98,30 @@ type DerivedCopy = {
 /** The last copy with derived values per note, reused while those values hold. */
 const derivedNotes = new WeakMap<Note, DerivedCopy>();
 
-const sameDefs = (a: readonly PropertyDefinition[], b: readonly PropertyDefinition[]) =>
+const sameDefs = (a: readonly PropertyEntry[], b: readonly PropertyEntry[]) =>
   a.length === b.length && a.every((def, i) => def === b[i]);
 
 // Readers live in the host. Send only their values on the stripped copies,
 // never the reader functions, OneNote links or the original file payloads.
-function toSandboxNote(note: Note, derived: readonly PropertyDefinition[]): Note {
+function toSandboxNote(
+  catalog: PropertyCatalog,
+  note: Note,
+  derived: readonly PropertyEntry[],
+): Note {
   if (!derived.length) return stripNoteForSandbox(note);
-  // "computed" readers depend only on the note, so a note keeps its copy until
-  // it changes. Other readers can depend on app state and are read every time.
-  const live = derived.filter(def => def.source !== "computed");
-  const liveValues = live.map(def => readProperty(note, def));
-  const liveJson = JSON.stringify(liveValues);
+  // Readers can depend on app state, so each is read every time; the copy is
+  // reused while the values hold.
+  const values = derived.map(({ property }) => catalog.read(note, property.id));
+  const liveJson = JSON.stringify(values);
   const cached = derivedNotes.get(note);
   if (cached && cached.live === liveJson && sameDefs(cached.defs, derived))
     return cached.note;
   const stripped = stripNoteForSandbox(note);
   const properties = { ...stripped.properties };
-  for (const def of derived) {
-    const index = live.indexOf(def);
-    const value = index < 0 ? readProperty(note, def) : liveValues[index];
-    if (value !== undefined) properties[def.id] = value;
-  }
+  derived.forEach(({ property }, index) => {
+    const value = values[index];
+    if (value !== undefined) properties[property.id] = value;
+  });
   const copy = { ...stripped, properties };
   derivedNotes.set(note, { defs: derived, live: liveJson, note: copy });
   return copy;
@@ -161,7 +163,7 @@ function executeAction(
       if (!requireWrite()) return;
       const target = app.latestNotes().find((item) => item.id === action.id);
       if (!target) return;
-      const next = applyNoteChange(target, action.change ?? {});
+      const next = applyNoteChange(target, action.change ?? {}, app.properties);
       if (next !== target) app.update(action.id, () => next);
       return;
     }
@@ -258,12 +260,12 @@ export function SandboxFrame(props: {
   // Each note syncs on its own: one row per note id, whose sandbox copy
   // recomputes only when that note (or a live derived value) changes.
   // Changes collect into one patch per tick, carrying just those notes.
-  const derived = createMemo<PropertyDefinition[]>((prev) => {
-    const next = props.app.propertyDefinitions().filter((def) => def.source);
+  const derived = createMemo<PropertyEntry[]>((prev) => {
+    const next = props.app.properties.visible().filter((entry) => entry.read);
     return prev && sameDefs(prev, next) ? prev : next;
   });
   const meta = () => ({
-    definitions: props.app.propertyDefinitions(),
+    definitions: propertySnapshot(props.app.properties),
     tags: props.app
       .tagOptions()
       .map(({ name, color, icon }) => ({ tag: name, color, icon })),
@@ -302,7 +304,7 @@ export function SandboxFrame(props: {
     () => props.app.notes(),
     (note, index) => {
       const id = untrack(note).id;
-      const copy = createMemo(() => toSandboxNote(note(), derived()));
+      const copy = createMemo(() => toSandboxNote(props.app.properties, note(), derived()));
       createEffect(copy, (next) => {
         if (sent.get(id) === next) changed.delete(id);
         else changed.set(id, next);

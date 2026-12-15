@@ -22,13 +22,13 @@ import {
   X,
 } from "lucide";
 import { noteCountLabel, tagUsageCounts } from "@itonox/properties/optionUsage";
-import { readTags } from "@itonox/properties/model";
 import { normalizeTag } from "@itonox/query/tagQuery";
-import { tagIcons } from "@itonox/properties/sidebarModel";
-import { isTemplate, setTemplate } from "@itonox/notes";
+import { tagIcons } from "@itonox/property-types/look";
+import { isTemplate, readTags, setTemplate } from "@itonox/notes";
 import { defineExtension, extensionDialogOpen, points } from "@itonox/core/extensions";
 import { stringArg, type CommandSpec, type ContextKeySpec, type KeybindingSpec } from "@itonox/core/commands";
 import { propertyCommands } from "./propertyCommands";
+import { workspaceProperties } from "./workspaceProperties";
 import type { AppStore } from "./types";
 
 const inputFocused = () => {
@@ -440,5 +440,7 @@ export const workbenchExtension = defineExtension({
     for (const key of contextKeys) ext.contribute(points.contextKeys, key);
     for (const command of commands) ext.contribute(points.commands, command);
     for (const key of keys) ext.contribute(points.keybindings, key);
+    for (const property of workspaceProperties(ext.app.store))
+      ext.contribute(points.properties, property);
   },
 });

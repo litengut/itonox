@@ -1,42 +1,51 @@
 import { describe, expect, it } from "vitest";
-import { newNote, type Note } from "@itonox/notes";
+import { newNote, type Note, readTags } from "@itonox/notes";
 import { searchNotes } from "@itonox/query/noteSearch";
 import { parseTagQuery, valuesMatching } from "@itonox/query/tagQuery";
-import { builtIns, readTags } from "@itonox/properties/model";
 import {
   emptyGroupKey,
   groupByProperty,
   matchPropertyTerm,
   parsePropertyTerm,
 } from "@itonox/query/query";
-import type { PropertyDefinition, PropertyValues } from "@itonox/properties/types";
+import type { PropertyValues, SavedProperty } from "@itonox/core/properties";
+import { createTestCatalog } from "@itonox/property-types/testing";
 
-const defs: PropertyDefinition[] = [
-  ...builtIns,
-  {
-    id: "p-project",
-    key: "project",
-    name: "Project",
-    type: "select",
+const user = (id: string, key: string, name: string, type: SavedProperty["type"]): SavedProperty => ({
+  id,
+  key,
+  name,
+  type,
+  access: "editable",
+  owner: "user",
+});
+
+const saved: SavedProperty[] = [
+  user("p-project", "project", "Project", {
+    id: "select",
     options: [
       { id: "o-beta", name: "Beta" },
       { id: "o-alpha", name: "Alpha" },
     ],
-  },
-  { id: "p-deadline", key: "deadline", name: "Deadline", type: "date" },
-  { id: "p-priority", key: "priority", name: "Priority", type: "number" },
-  { id: "p-archived", key: "archived", name: "Archived", type: "checkbox" },
-  { id: "p-status", key: "status", name: "Status", type: "text" },
-  { id: "p-authors", key: "authors", name: "Authors", type: "array", itemType: "text" },
-  { id: "p-scores", key: "scores", name: "Scores", type: "array", itemType: "number" },
-  {
-    id: "p-resources",
-    key: "resources",
-    name: "Resources",
-    type: "array",
-    itemType: "url",
-  },
+  }),
+  user("p-deadline", "deadline", "Deadline", { id: "date" }),
+  user("p-priority", "priority", "Priority", { id: "number" }),
+  user("p-archived", "archived", "Archived", { id: "checkbox" }),
+  user("p-status", "status", "Status", { id: "text" }),
+  user("p-authors", "authors", "Authors", { id: "list", item: "text" }),
+  user("p-scores", "scores", "Scores", { id: "list", item: "number" }),
+  user("p-resources", "resources", "Resources", { id: "list", item: "url" }),
 ];
+
+const { catalog } = createTestCatalog({
+  saved,
+  contributions: [
+    {
+      property: { id: "p-derived", key: "derived", name: "Derived", type: { id: "number" } },
+      read: (note) => (note.title === "C" ? 3 : undefined),
+    },
+  ],
+});
 
 function note(title: string, properties: PropertyValues = {}): Note {
   return { ...newNote("markdown", title), properties };
@@ -66,7 +75,7 @@ const b = note(
 const c = note("C", { "p-archived": false });
 
 const matching = (query: string) => {
-  const { match, error } = parseTagQuery(query, defs);
+  const { match, error } = parseTagQuery(query, catalog);
   expect(error).toBeNull();
   return [a, b, c]
     .filter((item) => match!(new Set(readTags(item).map((t) => t.toLowerCase())), item))
@@ -75,24 +84,24 @@ const matching = (query: string) => {
 
 describe("parsePropertyTerm", () => {
   it("reads every term form", () => {
-    expect(parsePropertyTerm("has:deadline", defs)).toMatchObject({ kind: "has" });
-    expect(parsePropertyTerm("resources:empty", defs)).toMatchObject({ kind: "empty" });
-    expect(parsePropertyTerm("authors.length:>2", defs)).toMatchObject({
+    expect(parsePropertyTerm("has:deadline", catalog)).toMatchObject({ kind: "has" });
+    expect(parsePropertyTerm("resources:empty", catalog)).toMatchObject({ kind: "empty" });
+    expect(parsePropertyTerm("authors.length:>2", catalog)).toMatchObject({
       kind: "length",
       op: ">",
       value: 2,
     });
-    expect(parsePropertyTerm("priority:>=3", defs)).toMatchObject({
+    expect(parsePropertyTerm("priority:>=3", catalog)).toMatchObject({
       kind: "compare",
       op: ">=",
       value: "3",
     });
-    expect(parsePropertyTerm('status:"in progress"', defs)).toMatchObject({
+    expect(parsePropertyTerm('status:"in progress"', catalog)).toMatchObject({
       value: "in progress",
     });
-    expect(parsePropertyTerm("unknown:x", defs)).toBeNull();
-    expect(parsePropertyTerm("#project:alpha", defs)).toBeNull();
-    expect(parsePropertyTerm("priority:", defs)).toBeNull();
+    expect(parsePropertyTerm("unknown:x", catalog)).toBeNull();
+    expect(parsePropertyTerm("#project:alpha", catalog)).toBeNull();
+    expect(parsePropertyTerm("priority:", catalog)).toBeNull();
   });
 });
 
@@ -125,27 +134,27 @@ describe("tag queries with properties", () => {
 
   it("matches automatic dates", () => {
     const old = { ...note("Old"), creationDate: "2020-05-01" };
-    const { match } = parseTagQuery("created:<2021-01-01", defs);
+    const { match } = parseTagQuery("created:<2021-01-01", catalog);
     expect(match!(new Set(), old)).toBe(true);
     expect(match!(new Set(), a)).toBe(false);
   });
 
   it("gives a new note real values for the terms it can satisfy", () => {
     expect(
-      valuesMatching("project:alpha & priority:>3 & has:deadline & archived:false", {}, defs),
+      valuesMatching("project:alpha & priority:>3 & has:deadline & archived:false", catalog),
     ).toEqual({ tags: [], properties: { "p-project": "o-alpha" } });
-    expect(valuesMatching("work & priority:3 & authors:Ann", {}, defs)).toEqual({
+    expect(valuesMatching("work & priority:3 & authors:Ann", catalog)).toEqual({
       tags: ["work"],
       properties: { "p-priority": 3, "p-authors": ["Ann"] },
     });
-    expect(valuesMatching("project:gamma", {}, defs).properties).toEqual({});
+    expect(valuesMatching("project:gamma", catalog).properties).toEqual({});
   });
 });
 
 describe("searchNotes with properties", () => {
   it("filters by property terms and keeps text search", () => {
     const titles = (query: string) =>
-      searchNotes([a, b, c], query, defs)
+      searchNotes([a, b, c], query, catalog)
         .map(({ note }) => note.title)
         .sort();
     expect(titles("priority:>3")).toEqual(["A"]);
@@ -158,8 +167,8 @@ describe("searchNotes with properties", () => {
 
 describe("groupByProperty", () => {
   it("groups by option order, then notes without a value", () => {
-    const project = defs.find(({ id }) => id === "p-project")!;
-    const groups = groupByProperty([a, b, c], project, (n, def) => n.properties?.[def.id]);
+    const project = catalog.get("p-project")!.property;
+    const groups = groupByProperty([a, b, c], project, catalog);
     expect(
       groups.map(({ label, items }) => [label, items.map(({ title }) => title)]),
     ).toEqual([
@@ -172,16 +181,17 @@ describe("groupByProperty", () => {
   });
 
   it("puts a note in each of its array values once", () => {
-    const authors = defs.find(({ id }) => id === "p-authors")!;
-    const groups = groupByProperty([a], authors, (n, def) => n.properties?.[def.id]);
+    const authors = catalog.get("p-authors")!.property;
+    const groups = groupByProperty([a], authors, catalog);
     expect(groups.map(({ label, initial }) => [label, initial])).toEqual([
       ["Alice", ["Alice"]],
       ["Bob", ["Bob"]],
     ]);
   });
 
-  it("matches terms against a custom reader", () => {
-    const priority = parsePropertyTerm("priority:3", defs)!;
-    expect(matchPropertyTerm(priority, c, () => 3)).toBe(true);
+  it("matches terms against a derived property", () => {
+    const derived = parsePropertyTerm("derived:3", catalog)!;
+    expect(matchPropertyTerm(derived, c, catalog)).toBe(true);
+    expect(matchPropertyTerm(derived, a, catalog)).toBe(false);
   });
 });

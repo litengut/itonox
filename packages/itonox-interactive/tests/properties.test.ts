@@ -1,40 +1,48 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { newNote, type Note } from "@itonox/notes";
-import {
-  builtIns,
-  propertyDefinitions,
-  publishDefinitions,
-  withTags,
-} from "@itonox/properties/model";
-import type { PropertyDefinition } from "@itonox/properties/types";
-import { propertyActions } from "@itonox/properties/actions";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { newNote, type Note, withTags } from "@itonox/notes";
+import type { SavedProperty } from "@itonox/core/properties";
+import { createTestCatalog } from "@itonox/property-types/testing";
 import { createPropertySignals } from "../src/renderer/propertySignals";
 import { createNotePropertySource, inferPropertyType } from "../src/properties";
 
-const rating: PropertyDefinition = {
+// Exercise Solid's client scheduler: the catalog applies a definition right away.
+vi.mock("solid-js", async () => ({
+  ...(await vi.importActual<typeof import("solid-js")>("solid-js")),
+  ...(await import("@solidjs/signals")),
+}));
+
+const rating: SavedProperty = {
   id: "p-rating",
   key: "rating",
   name: "Rating",
-  type: "number",
+  type: { id: "number" },
+  access: "editable",
+  owner: "user",
 };
-const status: PropertyDefinition = {
+const status: SavedProperty = {
   id: "p-status",
   key: "status",
   name: "Status",
-  type: "select",
-  options: [
-    { id: "o-todo", name: "To do" },
-    { id: "o-done", name: "Done" },
-  ],
+  type: {
+    id: "select",
+    options: [
+      { id: "o-todo", name: "To do" },
+      { id: "o-done", name: "Done" },
+    ],
+  },
+  access: "editable",
+  owner: "user",
 };
 
 function setup() {
-  publishDefinitions([...builtIns, rating, status]);
+  const { catalog, dispose } = createTestCatalog({ saved: [rating, status] });
+  onTestFinished(dispose);
   let note: Note = withTags(
     { ...newNote("markdown", "Book"), properties: { "p-status": "o-todo" } },
     ["reading"],
   );
   const source = createNotePropertySource(
+    catalog,
     () => note,
     (edit) => {
       note = edit(note);
@@ -42,8 +50,6 @@ function setup() {
   );
   return { source, note: () => note };
 }
-
-afterEach(() => publishDefinitions(builtIns));
 
 describe("note property source", () => {
   it("reads the title and library properties by key, choices by name", () => {
@@ -86,66 +92,54 @@ describe("note property source", () => {
 
 describe("component-created properties", () => {
   it("shares definitions across notes and keeps labels, keys and values distinct", () => {
-    publishDefinitions(builtIns);
+    const { catalog, dispose } = createTestCatalog();
+    onTestFinished(dispose);
     let notes = [newNote("markdown", "First"), newNote("markdown", "Second")];
     const update = (id: string, edit: (note: Note) => Note) => {
       notes = notes.map((note) => (note.id === id ? edit(note) : note));
     };
-    const actions = propertyActions({
-      locked: () => false,
-      notes: () => notes,
-      definitions: propertyDefinitions,
-      save: publishDefinitions,
-      commit: (next) => {
-        notes = next;
-      },
-      update,
-      error: (message) => {
-        throw new Error(message);
-      },
-    });
     const [first, second] = notes.map(({ id }) =>
       createNotePropertySource(
+        catalog,
         () => notes.find((note) => note.id === id),
         (edit) => update(id, edit),
-        actions.createProperty,
+        (name, type) => catalog.define({ name, type }),
       ),
     );
-    const signals = createPropertySignals(first.set);
+    const signals = createPropertySignals(first.set, (name) => catalog.resolve(name)?.property.key);
     const [goal, setGoal] = signals.use<number>("Reading Goal");
     setGoal(12);
     expect(goal()).toBe(12);
     signals.receive(first.values());
     expect(goal()).toBe(12);
-    const def = propertyDefinitions().at(-1)!;
+    const def = catalog.resolve("Reading Goal")!.property;
     expect(def).toMatchObject({
       name: "Reading Goal",
       key: "reading-goal",
-      type: "number",
+      type: { id: "number" },
     });
     expect(second.get(def.id)).toBeUndefined();
-    expect(actions.saveProperty({ ...def, name: "Annual Target" })).toBe(true);
+    catalog.redefine({ ...def, name: "Annual Target" });
     expect(second.resolve("Reading Goal")?.id).toBe(def.id);
     expect(second.resolve("annual-target")?.id).toBe(def.id);
     second.set(" ANNUAL   target ", 8);
     expect(first.get(def.id)).toBe(12);
     expect(second.get(def.id)).toBe(8);
-    expect(propertyDefinitions()).toHaveLength(builtIns.length + 1);
     first.dispose();
     second.dispose();
   });
 
   it("infers only types that fit the whole value", () => {
-    expect(inferPropertyType("2026-02-29")).toEqual({ type: "text" });
-    expect(inferPropertyType("2028-02-29")).toEqual({ type: "date" });
-    expect(inferPropertyType("https://example.com")).toEqual({ type: "url" });
+    expect(inferPropertyType("2026-02-29")).toEqual({ id: "text" });
+    expect(inferPropertyType("2028-02-29")).toEqual({ id: "date" });
+    expect(inferPropertyType("https://example.com")).toEqual({ id: "url" });
     expect(inferPropertyType(["2026-01-01", "later"])).toEqual({
-      type: "array",
-      itemType: "text",
+      id: "list",
+      item: "text",
     });
     expect(inferPropertyType([false, true])).toEqual({
-      type: "array",
-      itemType: "checkbox",
+      id: "list",
+      item: "checkbox",
     });
     expect(inferPropertyType([1, false])).toBeUndefined();
     expect(inferPropertyType(Infinity)).toBeUndefined();

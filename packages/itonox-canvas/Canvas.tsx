@@ -1,4 +1,5 @@
 /** @jsxImportSource @solidjs/web */
+import { readTags } from "@itonox/notes";
 import { Icon } from "@itonox/ui/Icon";
 import { SlidersHorizontal } from "lucide";
 import { viewportCoordsToSceneCoords } from "@excalidraw/common";
@@ -23,8 +24,7 @@ import { cn } from "@itonox/ui/cn";
 import { Popover, PopoverContent, PopoverTrigger } from "@itonox/ui/Popover";
 import { fadeLayer } from "@itonox/ui/styles";
 import { NoteTags } from "@itonox/properties/ui/NoteTags";
-import { isEditable, isEmptyValue } from "@itonox/properties/edit";
-import { readProperty, readTags } from "@itonox/properties/model";
+import { isEmptyValue } from "@itonox/property-types/scalars";
 import { NoteProperties } from "@itonox/properties/NoteProperties";
 import { CanvasIsland } from "./CanvasIsland.react";
 
@@ -238,10 +238,10 @@ function CanvasTags(props: { note: Note }) {
   const app = useApp();
   const allTags = createMemo(() => readTags(props.note));
   const propertyCount = () =>
-    app
-      .propertyDefinitions()
-      .filter((def) => isEditable(def) && !isEmptyValue(readProperty(props.note, def)))
-      .length;
+    app.properties.visible().filter(({ property }) => {
+      const value = app.properties.read(props.note, property.id);
+      return property.access === "editable" && value !== undefined && !isEmptyValue(value);
+    }).length;
   const inlineTags = () => allTags().slice(0, maxInlineCanvasTags);
   const overflowCount = () => Math.max(0, allTags().length - maxInlineCanvasTags);
 

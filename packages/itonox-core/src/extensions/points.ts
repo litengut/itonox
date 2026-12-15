@@ -4,7 +4,7 @@ import type { NoteKindSpec } from "../notes/types";
 import type { AppNote } from "./app";
 import type {
   PropertyContribution,
-  PropertyTypeSpec,
+  AnyPropertyTypeSpec,
 } from "../properties/types";
 import type { PageSpec } from "../spaces/types";
 import type {
@@ -62,7 +62,15 @@ export function contributeTo<T, Owned extends boolean>(
   item: T,
   owner: string,
 ): Disposer {
+  if (typeof item === "object" && item !== null) contributors.set(item, owner);
   return point.register(item);
+}
+
+const contributors = new WeakMap<object, string>();
+
+/** The extension that contributed `item` (undefined for items registered directly). */
+export function contributorOf(item: object): string | undefined {
+  return contributors.get(item);
 }
 
 /** Rejects an item whose `field` value another item already has. */
@@ -96,7 +104,7 @@ export const points = {
   properties: defineExtensionPoint<PropertyContribution>("properties", {
     validate: unique("property id", (item) => item.property.id),
   }),
-  propertyTypes: defineExtensionPoint<PropertyTypeSpec>("propertyTypes", {
+  propertyTypes: defineExtensionPoint<AnyPropertyTypeSpec>("propertyTypes", {
     validate: unique("property type id", (item) => item.id),
   }),
   // workbench

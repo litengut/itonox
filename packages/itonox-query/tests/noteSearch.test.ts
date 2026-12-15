@@ -3,6 +3,9 @@ import { newElementWith, newImageElement } from "@excalidraw/element";
 import { expect, test } from "vitest";
 import { type Note } from "@itonox/notes";
 import { searchNotes } from "@itonox/query/noteSearch";
+import { createTestCatalog } from "@itonox/property-types/testing";
+
+const { catalog } = createTestCatalog();
 
 function note(id: string, fields: Partial<Note> = {}): Note {
   return {
@@ -25,16 +28,16 @@ test("ranks literal matches first and finds all notes matching every term across
     note("typo", { title: "Budjet", properties: { tags: ["travel/café"] }, updated: 3 }),
     note("missing", { title: "Budget" }),
   ];
-  expect(searchNotes(notes, "cafe budget").map(({ note }) => note.id)).toEqual([
+  expect(searchNotes(notes, "cafe budget", catalog).map(({ note }) => note.id)).toEqual([
     "exact",
     "partial",
     "typo",
   ]);
-  expect(searchNotes(notes, "cafe bugdet").map(({ note }) => note.id)).toEqual([
+  expect(searchNotes(notes, "cafe bugdet", catalog).map(({ note }) => note.id)).toEqual([
     "exact",
   ]);
-  expect(searchNotes(notes, "bud")).toHaveLength(4);
-  expect(searchNotes(notes, "cfe")).toHaveLength(0);
+  expect(searchNotes(notes, "bud", catalog)).toHaveLength(4);
+  expect(searchNotes(notes, "cfe", catalog)).toHaveLength(0);
 });
 
 test("jumps to the strongest matching PDF page and skips deleted elements", () => {
@@ -53,11 +56,11 @@ test("jumps to the strongest matching PDF page and skips deleted elements", () =
     kind: "canvas",
     elements: [page("deleted", "Classified", true), cover, appendix],
   });
-  expect(searchNotes([canvas], "reveneu reconsiliaton")[0]?.match).toBe(
+  expect(searchNotes([canvas], "reveneu reconsiliaton", catalog)[0]?.match).toBe(
     appendix,
   );
-  expect(searchNotes([canvas], "annual")).toHaveLength(1);
-  expect(searchNotes([canvas], "classifed")).toHaveLength(0);
+  expect(searchNotes([canvas], "annual", catalog)).toHaveLength(1);
+  expect(searchNotes([canvas], "classifed", catalog)).toHaveLength(0);
 });
 
 test("keeps explicit filters exact and only searches current AI metadata", () => {
@@ -71,15 +74,15 @@ test("keeps explicit filters exact and only searches current AI metadata", () =>
     [],
   );
   expect(
-    searchNotes([indexed], "onboadring #launch created:2026-12-05"),
+    searchNotes([indexed], "onboadring #launch created:2026-12-05", catalog),
   ).toHaveLength(1);
   // `date:` is the older name of `created:` and still works.
-  expect(searchNotes([indexed], "date:2026-12-05")).toHaveLength(1);
-  expect(searchNotes([indexed], "trainig #work/launch")).toHaveLength(1);
-  expect(searchNotes([indexed], "trainig #luanch")).toHaveLength(0);
-  expect(searchNotes([indexed], "created:2026-12-06")).toHaveLength(0);
+  expect(searchNotes([indexed], "date:2026-12-05", catalog)).toHaveLength(1);
+  expect(searchNotes([indexed], "trainig #work/launch", catalog)).toHaveLength(1);
+  expect(searchNotes([indexed], "trainig #luanch", catalog)).toHaveLength(0);
+  expect(searchNotes([indexed], "created:2026-12-06", catalog)).toHaveLength(0);
   expect(
-    searchNotes([{ ...indexed, markdown: "Changed" }], "onboadring"),
+    searchNotes([{ ...indexed, markdown: "Changed" }], "onboadring", catalog),
   ).toHaveLength(0);
 });
 
@@ -93,7 +96,7 @@ test("AI descriptions are searchable and stale notes need indexing", () => {
     [],
   );
   expect(needsIndex(fresh)).toBe(false);
-  expect(searchNotes([fresh], "kubernetes")).toHaveLength(1);
+  expect(searchNotes([fresh], "kubernetes", catalog)).toHaveLength(1);
   expect(needsIndex({ ...fresh, title: "Renamed" })).toBe(true);
   expect(needsIndex(newNote("canvas", "Empty"))).toBe(false);
 });

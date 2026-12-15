@@ -19,7 +19,6 @@ import {
   readOptional,
   reservedNoteFiles,
   propertiesFileName,
-  type PropertyConfig,
   syncedFilePattern,
   tmpExclude,
   validateNote,
@@ -27,6 +26,7 @@ import {
   writeJson,
   type createLibrary,
 } from "@itonox/library";
+import { mergePropertyConfigs, migratePropertiesFile } from "@itonox/library/propertiesFile";
 import type { Note } from "@itonox/notes";
 import type {
   GitLogEntry,
@@ -513,47 +513,12 @@ export function createGitSync(userData: string, library: Library) {
         continue;
       }
       if (name === propertiesFileName) {
-        const local: PropertyConfig = JSON.parse(ours);
-        const remote: PropertyConfig = JSON.parse(theirs);
-        if (
-          !local.definitions ||
-          !remote.definitions ||
-          local.version !== 2 ||
-          remote.version !== 2
-        )
-          throw new Error("Cannot merge incompatible property definitions.");
-        // Keep local settings on a conflict, but retain IDs used by remote notes.
-        const merged = new Map(local.definitions.map((def) => [def.id, def]));
-        for (const def of remote.definitions) {
-          const current = merged.get(def.id);
-          if (!current) merged.set(def.id, def);
-          else if (
-            current.type !== def.type ||
-            current.itemType !== def.itemType
-          )
-            throw new Error(
-              `Conflicting types for property “${def.name}”. Resolve the type before syncing.`,
-            );
-          else if (def.options) {
-            const ids = new Set(current.options?.map((option) => option.id));
-            const extra = def.options.filter((option) => !ids.has(option.id));
-            if (extra.length)
-              current.options = [...(current.options ?? []), ...extra];
-          }
-        }
-        await keep(
-          JSON.stringify(
-            {
-              ...local,
-              definitions: [...merged.values()],
-              ...((local.migrated || remote.migrated) && {
-                migrated: [...new Set([...(local.migrated ?? []), ...(remote.migrated ?? [])])],
-              }),
-            },
-            null,
-            2,
-          ) + "\n",
+        // Either side may still be in an older format; the merge writes the current one.
+        const merged = mergePropertyConfigs(
+          migratePropertiesFile(JSON.parse(ours)).config,
+          migratePropertiesFile(JSON.parse(theirs)).config,
         );
+        await keep(JSON.stringify(merged, null, 2) + "\n");
         continue;
       }
       if (reservedNoteFiles.has(name)) {

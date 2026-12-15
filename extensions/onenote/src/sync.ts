@@ -1,3 +1,4 @@
+import { withProp } from "@itonox/core/properties";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type { BinaryFiles } from "@excalidraw/excalidraw/types";
 import {
@@ -7,7 +8,6 @@ import {
   syncOneNoteSection,
 } from "./format";
 import { noteDateKey, type Note } from "@itonox/notes";
-import { withProperty } from "@itonox/properties/model";
 import type {
   DownloadedSection,
   OneNotePushImage,
@@ -17,7 +17,7 @@ import type {
 
 function applyViewMode(note: Note, readOnly: boolean | undefined): Note {
   if (!readOnly || note.properties?.["read-only"] === true) return note;
-  return withProperty(note, "read-only", true);
+  return withProp(note, "read-only", true);
 }
 
 const unsyncedCache = new WeakMap<

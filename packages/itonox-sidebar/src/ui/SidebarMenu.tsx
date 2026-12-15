@@ -50,14 +50,13 @@ import {
   spaceThemes,
 } from "@itonox/core/spaces";
 import { queryPoints } from "@itonox/query/points";
-import { isPageTab } from "@itonox/notes";
+import { hasTag, isPageTab } from "@itonox/notes";
 import { normalizeTag } from "@itonox/query/tagQuery";
 import { TagMenuItems } from "@itonox/properties/ui/TagMenu";
 import { Icon } from "@itonox/ui/Icon";
 import { Kbd, shortcutLabel } from "@itonox/ui/Kbd";
 import { MenuIcon } from "@itonox/ui/MenuIcon";
 import { spaceIconNodes } from "../model";
-import { hasTag } from "@itonox/properties/model";
 import { useSidebar } from "../state";
 import { spaceTint } from "../tint";
 
@@ -261,7 +260,7 @@ export function SidebarMenu(props: {
                   </Show>
                 </MenuItem>
                 <MenuSeparator />
-                <For each={app.propertyDefinitions()}>
+                <For each={app.properties.visible().map((entry) => entry.property)}>
                   {(def) => (
                     <MenuItem
                       value={`group-by-${def.id}`}

@@ -1,18 +1,13 @@
 /** @jsxImportSource @solidjs/web */
+import { readTags } from "@itonox/notes";
 import { MenuItem, MenuSeparator } from "@ui-sdk/solid/menu";
 import { Filter, FilterX, X } from "lucide";
 import { createMemo, For, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { useApp } from "@itonox/core/context";
 import type { Note } from "@itonox/notes";
-import { readTags } from "@itonox/properties/model";
-import {
-  tagColorClass,
-  tagForeground,
-  tagIcons,
-  tagLook,
-  type SidebarTag,
-} from "@itonox/properties/sidebarModel";
+import { tagColorClass, tagForeground, tagIcons } from "@itonox/property-types/look";
+import { tagLook, type SidebarTag } from "@itonox/properties/tags";
 import { normalizeTag } from "@itonox/query/tagQuery";
 import { TagContextMenu } from "./TagMenu";
 import { Icon } from "@itonox/ui/Icon";

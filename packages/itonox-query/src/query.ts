@@ -1,14 +1,12 @@
-import type { Note } from "@itonox/notes";
-import { inTimeBucket, timeBuckets } from "./timeTags";
+import { noteDateKey, type Note } from "@itonox/notes";
 import {
-  isChoice,
-  isReadOnlyProperty,
-  propertyDefinitions,
-  propertyText,
-  readProperty,
-  validValue,
-} from "@itonox/properties/model";
-import type { PropertyDefinition, PropertyValue, Scalar } from "@itonox/properties/types";
+  optionsOf,
+  type Property,
+  type PropertyCatalog,
+  type PropertyValue,
+  type Scalar,
+} from "@itonox/core/properties";
+import { inTimeBucket, timeBuckets } from "./timeTags";
 
 export type PropertyOperator = "=" | "!=" | ">" | ">=" | "<" | "<=";
 
@@ -17,37 +15,24 @@ export type PropertyOperator = "=" | "!=" | ">" | ">=" | "<" | "<=";
  * `authors.length:>2`, `priority:>3`, `project:alpha`.
  */
 export type PropertyTerm =
-  | { kind: "has"; def: PropertyDefinition }
-  | { kind: "empty"; def: PropertyDefinition }
+  | { kind: "has"; property: Property }
+  | { kind: "empty"; property: Property }
   | {
       kind: "length";
-      def: PropertyDefinition;
+      property: Property;
       op: PropertyOperator;
       value: number;
     }
   | {
       kind: "compare";
-      def: PropertyDefinition;
+      property: Property;
       op: PropertyOperator;
       value: string;
     };
 
-export type PropertyReader = (
-  note: Note,
-  def: PropertyDefinition,
-) => PropertyValue | undefined;
-
-const slug = (value: string) => value.trim().toLowerCase().replace(/\s+/g, "-");
-
 /** The property a query names by its key, display name or id, ignoring case. */
-export function findProperty(definitions: readonly PropertyDefinition[], name: string) {
-  const wanted = slug(name);
-  if (!wanted) return undefined;
-  return (
-    definitions.find((def) => slug(def.key) === wanted) ??
-    definitions.find((def) => slug(def.name) === wanted) ??
-    definitions.find((def) => def.id === name)
-  );
+export function findProperty(catalog: PropertyCatalog, name: string) {
+  return name.trim() ? catalog.resolve(name)?.property : undefined;
 }
 
 function unquote(value: string) {
@@ -65,19 +50,19 @@ function unquote(value: string) {
  */
 export function parsePropertyTerm(
   text: string,
-  definitions: readonly PropertyDefinition[] = propertyDefinitions(),
+  catalog: PropertyCatalog,
 ): PropertyTerm | null {
   const term = unquote(text.trim());
   if (!term || term.startsWith("#")) return null;
   const has = /^has:(.+)$/is.exec(term);
   if (has) {
-    const def = findProperty(definitions, unquote(has[1]!));
-    if (def) return { kind: "has", def };
+    const property = findProperty(catalog, unquote(has[1]!));
+    if (property) return { kind: "has", property };
   }
   const parts = /^([^:<>=!]+?)(\.length)?:(.*)$/is.exec(term);
   if (!parts) return null;
-  const def = findProperty(definitions, parts[1]!);
-  if (!def) return null;
+  const property = findProperty(catalog, parts[1]!);
+  if (!property) return null;
   const [, op = "=", rawValue = ""] = /^(>=|<=|!=|>|<|=)?(.*)$/s.exec(parts[3]!) ?? [];
   const value = unquote(rawValue.trim()).trim();
   if (!value) return null;
@@ -85,14 +70,14 @@ export function parsePropertyTerm(
   if (parts[2]) {
     const length = Number(value);
     return Number.isFinite(length)
-      ? { kind: "length", def, op: operator, value: length }
+      ? { kind: "length", property, op: operator, value: length }
       : null;
   }
   if (value.toLowerCase() === "empty" && !parts[3]?.startsWith("=")) {
-    if (operator === "=") return { kind: "empty", def };
-    if (operator === "!=") return { kind: "has", def };
+    if (operator === "=") return { kind: "empty", property };
+    if (operator === "!=") return { kind: "has", property };
   }
-  return { kind: "compare", def, op: operator, value };
+  return { kind: "compare", property, op: operator, value };
 }
 
 const isEmptyScalar = (value: unknown) =>
@@ -100,18 +85,41 @@ const isEmptyScalar = (value: unknown) =>
 
 function scalars(value: PropertyValue | undefined): Scalar[] {
   if (value === undefined || value === null) return [];
-  return (Array.isArray(value) ? value : [value]).filter((item) => !isEmptyScalar(item));
+  const items: PropertyValue[] = Array.isArray(value) ? value : [value];
+  return items.filter(
+    (item): item is Scalar =>
+      (typeof item === "string" || typeof item === "number" || typeof item === "boolean") &&
+      !isEmptyScalar(item),
+  );
 }
 
-const itemType = (def: PropertyDefinition) =>
-  def.type === "array" ? def.itemType ?? "text" : def.type;
-const isDateType = (def: PropertyDefinition) =>
-  itemType(def) === "date" || def.type === "automatic";
+/** What a property's values are, looking through lists to their items. */
+function kindOf(catalog: PropertyCatalog, property: Property) {
+  const { type } = property;
+  const is = (id: string) => catalog.isTypeOf(type, id);
+  return {
+    choice: is("select") || is("multi-select"),
+    many: is("list") || is("multi-select"),
+    checkbox: is("checkbox"),
+    // Moments (created, modified…) are compared by their day, like dates.
+    datetime: is("datetime"),
+    date:
+      is("date") ||
+      is("datetime") ||
+      (type.id === "list" && type.item === "date"),
+    number: is("number") || (type.id === "list" && type.item === "number"),
+  };
+}
+
+/** A note's values of a property as scalars; moments read as their day. */
+function readItems(catalog: PropertyCatalog, note: Note, property: Property): Scalar[] {
+  const items = scalars(catalog.read(note, property.id));
+  return kindOf(catalog, property).datetime
+    ? items.map((item) => (typeof item === "number" ? noteDateKey(item) : item))
+    : items;
+}
+
 const datePattern = /^\d{4}-\d{2}-\d{2}/;
-
-function optionName(def: PropertyDefinition, id: Scalar) {
-  return def.options?.find((option) => option.id === id)?.name ?? String(id);
-}
 
 const truthy = new Set(["true", "yes", "1", "checked", "on"]);
 const falsy = new Set(["false", "no", "0", "unchecked", "off"]);
@@ -134,7 +142,7 @@ function compareOrder(order: number, op: PropertyOperator) {
 }
 
 function compareScalar(
-  def: PropertyDefinition,
+  kind: ReturnType<typeof kindOf>,
   actual: Scalar,
   op: PropertyOperator,
   wanted: string,
@@ -142,7 +150,7 @@ function compareScalar(
 ) {
   const target = Number(wanted);
   if (
-    (itemType(def) === "number" || typeof actual === "number") &&
+    (kind.number || typeof actual === "number") &&
     wanted.trim() !== "" &&
     Number.isFinite(target)
   ) {
@@ -151,7 +159,7 @@ function compareScalar(
     return compareOrder(number - target, op);
   }
   const text = String(actual);
-  if (isDateType(def) || (datePattern.test(text) && datePattern.test(wanted))) {
+  if (kind.date || (datePattern.test(text) && datePattern.test(wanted))) {
     const bucket = wanted.toLowerCase();
     if ((timeBuckets as readonly string[]).includes(bucket) && (op === "=" || op === "!=")) {
       const time = Date.parse(text.length === 10 ? text + "T00:00:00" : text);
@@ -177,15 +185,16 @@ function compareScalar(
 export function matchPropertyTerm(
   term: PropertyTerm,
   note: Note,
-  read: PropertyReader = readProperty,
+  catalog: PropertyCatalog,
   now = Date.now(),
 ) {
-  const { def } = term;
-  const value = read(note, def);
-  const items =
-    def.type === "checkbox"
-      ? scalars(value).filter((item) => item === true || item === "true")
-      : scalars(value);
+  const { property } = term;
+  const kind = kindOf(catalog, property);
+  const value = catalog.read(note, property.id);
+  const read = readItems(catalog, note, property);
+  const items = kind.checkbox
+    ? read.filter((item) => item === true || item === "true")
+    : read;
   if (term.kind === "has") return items.length > 0;
   if (term.kind === "empty") return items.length === 0;
   if (term.kind === "length") {
@@ -195,39 +204,50 @@ export function matchPropertyTerm(
     return compareOrder(length - term.value, term.op);
   }
   const wanted = term.value;
-  if (def.type === "checkbox") {
+  if (kind.checkbox) {
     const lower = wanted.toLowerCase();
     if (!truthy.has(lower) && !falsy.has(lower)) return false;
     const equal = items.length > 0 === truthy.has(lower);
     return term.op === "!=" ? !equal : term.op === "=" ? equal : false;
   }
-  const candidates = isChoice(def) ? items.map((id) => optionName(def, id)) : items;
+  const candidates = kind.choice
+    ? items.map((id) => catalog.toText(property.type, id))
+    : items;
   const matches = (item: Scalar, index: number) =>
-    compareScalar(def, item, term.op === "!=" ? "=" : term.op, wanted, now) ||
-    (isChoice(def) && (term.op === "=" || term.op === "!=") && items[index] === wanted);
+    compareScalar(kind, item, term.op === "!=" ? "=" : term.op, wanted, now) ||
+    (kind.choice && (term.op === "=" || term.op === "!=") && items[index] === wanted);
   // `!=` means no item equals the value; the others need one item to match.
   return term.op === "!=" ? !candidates.some(matches) : candidates.some(matches);
 }
 
+/** Whether users can set the property's values (not derived, not owned by code). */
+const writable = (catalog: PropertyCatalog, property: Property) =>
+  property.access === "editable" && !catalog.get(property.id)?.read;
+
 /**
  * The value a new note needs to match a term: equality on an editable
  * property (`project:alpha` gives the option's id, `priority:3` gives 3).
- * Comparisons, presence checks and automatic or derived properties give none.
+ * Comparisons, presence checks and read-only or derived properties give none.
  */
-export function termValue(term: PropertyTerm): PropertyValue | undefined {
+export function termValue(
+  term: PropertyTerm,
+  catalog: PropertyCatalog,
+): PropertyValue | undefined {
   if (term.kind !== "compare" || term.op !== "=") return undefined;
-  const { def, value } = term;
-  if (def.builtIn || isReadOnlyProperty(def)) return undefined;
+  const { property, value } = term;
+  if (property.owner !== "user" || !writable(catalog, property)) return undefined;
   const lower = value.toLowerCase();
-  const type = itemType(def);
+  const kind = kindOf(catalog, property);
   let item: Scalar | undefined = value;
-  if (isChoice(def))
-    item = def.options?.find((option) => option.id === value || option.name.toLowerCase() === lower)?.id;
-  else if (type === "number") item = Number(value);
-  else if (type === "checkbox") item = truthy.has(lower) ? true : falsy.has(lower) ? false : undefined;
+  if (kind.choice)
+    item = optionsOf(property.type).find(
+      (option) => option.id === value || option.name.toLowerCase() === lower,
+    )?.id;
+  else if (kind.number) item = Number(value);
+  else if (kind.checkbox) item = truthy.has(lower) ? true : falsy.has(lower) ? false : undefined;
   if (item === undefined) return undefined;
-  const result = def.type === "array" || def.type === "multi-select" ? [item] : item;
-  return validValue(def, result) ? result : undefined;
+  const result = kind.many ? [item] : item;
+  return catalog.parse(property.type, result);
 }
 
 export type PropertyGroup = {
@@ -248,39 +268,36 @@ export const emptyGroupKey = "\u0000empty";
  */
 export function groupByProperty(
   notes: readonly Note[],
-  def: PropertyDefinition,
-  read: PropertyReader = readProperty,
-  text: (def: PropertyDefinition, value: PropertyValue) => string = propertyText,
+  property: Property,
+  catalog: PropertyCatalog,
 ): PropertyGroup[] {
   const groups = new Map<string, PropertyGroup>();
   const empty: Note[] = [];
-  const many = def.type === "array" || def.type === "multi-select";
-  const writable = !isReadOnlyProperty(def);
+  const kind = kindOf(catalog, property);
+  const settable = writable(catalog, property);
   for (const note of notes) {
-    const value = read(note, def);
-    let items = scalars(value);
-    if (def.type === "checkbox")
-      items = [items.some((item) => item === true || item === "true")];
+    let items = readItems(catalog, note, property);
+    if (kind.checkbox) items = [items.some((item) => item === true || item === "true")];
     if (!items.length) {
       empty.push(note);
       continue;
     }
     const seen = new Set<string>();
     for (const item of items) {
-      const day = isDateType(def) && datePattern.test(String(item));
+      const day = kind.date && datePattern.test(String(item));
       const key = day ? String(item).slice(0, 10) : String(item);
       if (seen.has(key)) continue;
       seen.add(key);
       let group = groups.get(key);
       if (!group) {
         const shown: Scalar = day ? key : item;
-        const label = isChoice(def)
-          ? optionName(def, item)
-          : text(def, many ? [shown] : shown);
+        const label = day
+          ? key
+          : catalog.toText(property.type, kind.many && !kind.choice ? [shown] : shown);
         group = {
           key,
           label: label || key,
-          ...(writable && { initial: many ? [shown] : shown }),
+          ...(settable && { initial: kind.many ? [shown] : shown }),
           items: [],
         };
         groups.set(key, group);
@@ -288,19 +305,19 @@ export function groupByProperty(
       group.items.push(note);
     }
   }
-  const options = def.options?.map((option) => option.id) ?? [];
+  const options = optionsOf(property.type).map((option) => option.id);
   const sorted = [...groups.values()].sort((a, b) => {
-    if (isChoice(def)) {
+    if (kind.choice) {
       const order = options.indexOf(a.key) - options.indexOf(b.key);
       if (order) return order;
     }
-    if (isDateType(def)) return b.key.localeCompare(a.key);
+    if (kind.date) return b.key.localeCompare(a.key);
     return a.label.localeCompare(b.label, undefined, {
       sensitivity: "base",
       numeric: true,
     });
   });
   if (empty.length)
-    sorted.push({ key: emptyGroupKey, label: `No ${def.name}`, items: empty });
+    sorted.push({ key: emptyGroupKey, label: `No ${property.name}`, items: empty });
   return sorted;
 }

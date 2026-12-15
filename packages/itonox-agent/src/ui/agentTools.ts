@@ -8,47 +8,33 @@ import { points, type ExtensionApp } from "@itonox/core/extensions";
 import type { AgentTurn } from "../augment";
 import { settingsSections } from "@itonox/core/settingsSections";
 import { readDiagnostics } from "@itonox/interactive/renderer/runtime";
-import {
-  activityTabId,
-  claudeTabId,
-  isPageTab,
-  cleanTitle,
-  elementText,
-  newNote,
-  noteDescription,
-  parseTags,
-  preview,
-  type Note,
-} from "@itonox/notes";
+import { activityTabId, claudeTabId, cleanTitle, elementText, isPageTab, newNote, type Note, noteDescription, parseTags, preview, readTags } from "@itonox/notes";
 import { searchNotes } from "@itonox/query/noteSearch";
 import {
+  findTagIcon,
+  loadTagColor,
+  lookValue,
+  readLook,
   tagHues,
   tagShades,
-  type TagAppearance,
-  type TagColor,
-  type TagIcon,
-} from "@itonox/properties/sidebarModel";
-import { setTagLook } from "@itonox/properties/tagOptions";
+} from "@itonox/property-types/look";
+import { type TagAppearance } from "@itonox/properties/tags";
+import { setTagLook } from "@itonox/properties/tags";
 import { addFolder, findFolder, removeFolder, updateFolder } from "@itonox/query/savedQueries";
 import { normalizeTag, parseTagQuery } from "@itonox/query/tagQuery";
+import { findOptionByName } from "@itonox/property-types/choice";
+import { asList, isEmptyValue } from "@itonox/property-types/scalars";
 import {
-  asList,
-  findOptionByName,
-  isEmptyValue,
-} from "@itonox/properties/edit";
-import {
-  isChoice,
-  isReadOnlyProperty,
-  readProperty,
-  readTags,
-  validValue,
-  withProperty,
-} from "@itonox/properties/model";
-import type {
-  PropertyDefinition,
-  PropertyValue,
-  Scalar,
-} from "@itonox/properties/types";
+  optionsOf,
+  withProp,
+  type Property,
+  type PropertyCatalog,
+  type PropertyOption,
+  type PropertyType,
+  type PropertyValue,
+  type Json,
+  type Scalar,
+} from "@itonox/core/properties";
 import {
   activeSpace as activeSpaceOf,
   spaceIcons,
@@ -97,30 +83,61 @@ const hasTagOrChild = (note: Note, tag: string) => {
   });
 };
 
+const isChoice = (def: Property) => def.type.id === "select" || def.type.id === "multi-select";
+const isList = (def: Property) => def.type.id === "list" || def.type.id === "multi-select";
+
+/** The property with its choice options replaced; other types have none. */
+function withOptions(def: Property, options: readonly PropertyOption[]): Property {
+  const { type } = def;
+  return type.id === "select" || type.id === "multi-select"
+    ? { ...def, type: { ...type, options: [...options] } }
+    : def;
+}
+
+/** The type the agent's `type` and `itemType` name; a change keeps a choice's options. */
+function typeFor(
+  type: "text" | "number" | "date" | "checkbox" | "url" | "select" | "multi-select" | "array",
+  itemType: "text" | "number" | "date" | "checkbox" | "url" | undefined,
+  previous?: PropertyType,
+): PropertyType {
+  switch (type) {
+    case "array":
+      return { id: "list", item: itemType ?? "text" };
+    case "select":
+    case "multi-select":
+      return { id: type, options: previous ? [...optionsOf(previous)] : [] };
+    default:
+      return { id: type };
+  }
+}
+
 /** A note's set property values by key, with option names instead of IDs. */
-function readableProperties(note: Note, defs: readonly PropertyDefinition[]) {
+function readableProperties(
+  catalog: PropertyCatalog,
+  note: Note,
+  entries: ReturnType<PropertyCatalog["visible"]>,
+) {
   const values: Record<string, PropertyValue> = {};
-  for (const def of defs) {
-    if (def.type === "automatic") continue;
-    const value = readProperty(note, def);
+  for (const { property: def } of entries) {
+    if (def.type.id === "datetime" || def.id === "kind") continue;
+    const value = catalog.read(note, def.id);
     if (value === undefined || isEmptyValue(value)) continue;
-    const name = (item: Scalar) =>
-      def.options?.find((option) => option.id === item)?.name ?? item;
-    values[def.key] = isChoice(def)
-      ? Array.isArray(value)
-        ? value.map(name)
-        : name(value)
-      : value;
+    const options = optionsOf(def.type);
+    const name = (item: Json): Json =>
+      typeof item === "object" && item !== null
+        ? item
+        : (options.find((option) => option.id === item)?.name ?? item);
+    values[def.key] = isChoice(def) ? (Array.isArray(value) ? value.map(name) : name(value)) : value;
   }
   return values;
 }
 
-function summary(note: Note, defs: readonly PropertyDefinition[]) {
+function summary(catalog: PropertyCatalog, note: Note) {
   return {
     id: note.id,
     title: note.title,
     kind: note.kind,
-    properties: readableProperties(note, defs),
+    properties: readableProperties(catalog, note, catalog.visible()),
     updated: new Date(note.updated).toISOString(),
     description: noteDescription(note),
   };
@@ -178,8 +195,11 @@ export function createAgentTools(deps: ToolDeps) {
       );
     return icon as SpaceIcon;
   }
-  const definitions = () => app.propertyDefinitions();
-  const brief = (note: Note) => summary(note, definitions());
+  const definitions = () => app.properties.visible().map((entry) => entry.property);
+  const brief = (note: Note) => summary(app.properties, note);
+  const validValue = (def: Property, value: PropertyValue | undefined) =>
+    value === undefined || app.properties.parse(def.type, value) !== undefined;
+  const readValue = (note: Note, def: Property) => app.properties.read(note, def.id);
 
   /** A property by ID, key or display name. */
   function propertyOf(ref: string | undefined) {
@@ -201,38 +221,42 @@ export function createAgentTools(deps: ToolDeps) {
   }
   function writableProperty(ref: string) {
     const def = propertyOf(ref);
-    if (isReadOnlyProperty(def)) throw new Error(`${def.name} is set automatically.`);
+    if (def.access !== "editable") throw new Error(`${def.name} is set automatically.`);
     return def;
   }
-  const expected = (def: PropertyDefinition) =>
-    def.id === "tags"
-      ? "an array of tag names"
-      : def.type === "array"
-      ? `an array of ${def.itemType} values`
-      : def.type === "multi-select"
-      ? "an array of option IDs or names"
-      : def.type === "select"
-      ? "one option ID or name"
-      : def.type === "date"
-      ? "a YYYY-MM-DD date"
-      : def.type === "checkbox"
-      ? "true or false"
-      : def.type === "number"
-      ? "a number"
-      : def.type === "url"
-      ? "an http(s) link"
-      : "text";
+  const expected = (def: Property) => {
+    if (def.id === "tags") return "an array of tag names";
+    switch (def.type.id) {
+      case "list":
+        return `an array of ${"item" in def.type ? def.type.item : "text"} values`;
+      case "multi-select":
+        return "an array of option IDs or names";
+      case "select":
+        return "one option ID or name";
+      case "date":
+        return "a YYYY-MM-DD date";
+      case "checkbox":
+        return "true or false";
+      case "number":
+        return "a number";
+      case "url":
+        return "an http(s) link";
+      default:
+        return "text";
+    }
+  };
   function cleanTags(values: readonly Scalar[]) {
     return parseTags(values.map(String).join(","));
   }
   /** An option ID for an ID or name; a new name becomes an option. */
-  function choiceId(def: PropertyDefinition, item: Scalar, create = true) {
+  function choiceId(def: Property, item: Json, create = true) {
     if (typeof item !== "string")
       throw new Error(`${def.name} takes ${expected(def)}.`);
     const current = propertyOf(def.id);
+    const options = optionsOf(current.type);
     const option =
-      current.options?.find((o) => o.id === item) ??
-      findOptionByName(current, item) ??
+      options.find((o) => o.id === item) ??
+      findOptionByName({ options }, item) ??
       (create ? app.addPropertyOption(def.id, item) : null);
     if (!option && create)
       throw new Error(`Could not add “${item}” to ${def.name}.`);
@@ -240,17 +264,17 @@ export function createAgentTools(deps: ToolDeps) {
   }
   /** Turns an agent's value into the stored form for `def`. */
   function storedValue(
-    def: PropertyDefinition,
+    def: Property,
     value: PropertyValue | null | undefined,
   ): PropertyValue | undefined {
     if (value === null || value === undefined) return undefined;
     let next: PropertyValue;
     if (def.id === "tags") next = cleanTags(asList(value));
-    else if (def.type === "select") {
+    else if (def.type.id === "select") {
       if (Array.isArray(value))
         throw new Error(`${def.name} takes ${expected(def)}.`);
       next = choiceId(def, value)!;
-    } else if (def.type === "multi-select")
+    } else if (def.type.id === "multi-select")
       next = [...new Set(asList(value).map((item) => choiceId(def, item)!))];
     else next = value;
     if (Array.isArray(next) && !next.length) return undefined;
@@ -264,16 +288,16 @@ export function createAgentTools(deps: ToolDeps) {
     for (const [ref, value] of Object.entries(values ?? {})) {
       const def = writableProperty(ref);
       const stored = storedValue(def, value);
-      if (stored !== undefined) next = withProperty(next, def.id, stored);
+      if (stored !== undefined) next = withProp(next, def.id, stored);
     }
     return next;
   }
-  function describeProperty(def: PropertyDefinition, all: Note[]) {
+  function describeProperty(def: Property, all: Note[]) {
     const hidden = new Set(deps.hiddenTags());
     const counts = new Map<string, number>();
     if (isChoice(def))
       for (const note of all)
-        for (const item of asList(readProperty(note, def))) {
+        for (const item of asList(readValue(note, def))) {
           const key = String(item).toLowerCase();
           counts.set(key, (counts.get(key) ?? 0) + 1);
         }
@@ -287,21 +311,23 @@ export function createAgentTools(deps: ToolDeps) {
                 .length,
               hiddenOnCards: hidden.has(normalizeTag(tag.name)) || undefined,
             }))
-        : def.options?.map((option) => ({
-            id: option.id,
-            name: option.name,
-            color: option.color,
-            icon: option.icon,
-            notes: counts.get(option.id.toLowerCase()) ?? 0,
-          }));
+        : isChoice(def)
+          ? optionsOf(def.type).map((option) => ({
+              id: option.id,
+              name: option.name,
+              color: readLook(option).color,
+              icon: readLook(option).icon,
+              notes: counts.get(option.id.toLowerCase()) ?? 0,
+            }))
+          : undefined;
     return {
       id: def.id,
       key: def.key,
       name: def.name,
-      type: def.type,
-      itemType: def.itemType,
-      builtIn: def.builtIn,
-      readOnly: isReadOnlyProperty(def),
+      type: def.type.id === "list" ? "array" : def.type.id,
+      itemType: def.type.id === "list" && "item" in def.type ? def.type.item : undefined,
+      builtIn: def.owner !== "user",
+      readOnly: def.access !== "editable",
       icon: def.icon,
       showOnCard: !!def.showOnCard,
       hideWhenEmpty: def.hideWhenEmpty,
@@ -345,16 +371,25 @@ export function createAgentTools(deps: ToolDeps) {
         ? value.filter((item) => item !== optionId)
         : [];
       return {
-        ...withProperty(note, id, kept.length ? kept : undefined),
+        ...withProp(note, id, kept.length ? kept : undefined),
         updated,
       };
     });
     if (changed) app.commit(next);
     const def = propertyOf(id);
-    app.saveProperty({
-      ...def,
-      options: def.options?.filter((item) => item.id !== optionId),
+    app.saveProperty(
+      withOptions(def, optionsOf(def.type).filter((item) => item.id !== optionId)),
+    );
+  }
+
+  /** The option's `look` after a color and icon change (checked by `checkLook`). */
+  function lookChange(option: PropertyOption, color?: string, icon?: string) {
+    const current = readLook(option);
+    const look = lookValue({
+      color: loadTagColor(color) ?? current.color,
+      icon: findTagIcon(icon) ?? current.icon,
     });
+    return { look };
   }
 
   function tagOf(tag: string) {
@@ -390,9 +425,11 @@ export function createAgentTools(deps: ToolDeps) {
           status: `Asked the user to confirm deleting “${existing.name}” in a dialog.`,
         };
       }
+      const tagColor = loadTagColor(color);
+      const tagIcon = findTagIcon(icon);
       const look: TagAppearance = {
-        ...(color && { color: color as TagColor }),
-        ...(icon && { icon: icon as TagIcon }),
+        ...(tagColor && { color: tagColor }),
+        ...(tagIcon && { icon: tagIcon }),
       };
       if (existing) {
         if (Object.keys(look).length) setTagLook(app, existing.name, look);
@@ -408,9 +445,10 @@ export function createAgentTools(deps: ToolDeps) {
       );
     if (hiddenOnCards !== undefined)
       throw new Error("hiddenOnCards applies only to tags.");
+    const choices = { options: optionsOf(def.type) };
     const found =
-      def.options?.find((item) => item.id === option) ??
-      findOptionByName(def, option);
+      choices.options.find((item) => item.id === option) ??
+      findOptionByName(choices, option);
     if (action === "delete") {
       if (!found) throw new Error(`${def.name} has no option “${option}”.`);
       app.ask({
@@ -430,23 +468,22 @@ export function createAgentTools(deps: ToolDeps) {
     if (!target) throw new Error(`Could not add “${option}” to ${def.name}.`);
     const current = propertyOf(def.id);
     if (newName || color || icon) {
-      const options = (current.options ?? []).map((item) =>
+      const options = optionsOf(current.type).map((item) =>
         item.id === target.id
           ? {
               ...item,
               ...(newName?.trim() && { name: newName.trim() }),
-              ...(color && { color: color as TagColor }),
-              ...(icon && { icon: icon as TagIcon }),
+              ...lookChange(item, color, icon),
             }
           : item,
       );
-      if (!app.saveProperty({ ...current, options }))
+      if (!app.saveProperty(withOptions(current, options)))
         throw new Error(
           `Could not update “${target.name}”. Option names must be unique.`,
         );
     }
     const saved =
-      propertyOf(def.id).options?.find((item) => item.id === target.id) ??
+      optionsOf(propertyOf(def.id).type).find((item) => item.id === target.id) ??
       target;
     return {
       property: def.key,
@@ -525,7 +562,7 @@ export function createAgentTools(deps: ToolDeps) {
     },
 
     find_notes: ({ query, filter, kind, limit, offset = 0 }) => {
-      const parsed = filter?.trim() ? parseTagQuery(filter) : null;
+      const parsed = filter?.trim() ? parseTagQuery(filter, app.properties) : null;
       if (parsed?.error) throw new Error(parsed.error);
       const candidates = notes().filter(
         (note) =>
@@ -535,7 +572,7 @@ export function createAgentTools(deps: ToolDeps) {
       );
       const text = query?.trim();
       const found = text
-        ? searchNotes(candidates, text).map(({ note }) => note)
+        ? searchNotes(candidates, text, app.properties).map(({ note }) => note)
         : candidates.sort((a, b) => b.updated - a.updated);
       const size = limit ?? (text ? 20 : 50);
       // Format only the requested page: summaries read every property.
@@ -565,7 +602,7 @@ export function createAgentTools(deps: ToolDeps) {
         id: item.id,
         title: item.title,
         kind: item.kind,
-        properties: readableProperties(item, definitions()),
+        properties: readableProperties(app.properties, item, app.properties.visible()),
         description: noteDescription(item),
         isOpenNote: item.id === deps.activeId(),
         markdown:
@@ -702,11 +739,11 @@ export function createAgentTools(deps: ToolDeps) {
           notes: ids.length,
           value:
             ids.length === 1 && saved
-              ? readableProperties(saved, definitions())[def.key] ?? null
+              ? readableProperties(app.properties, saved, app.properties.visible())[def.key] ?? null
               : undefined,
         };
       }
-      if (def.type !== "multi-select" && def.type !== "array")
+      if (!isList(def))
         throw new Error(`${def.name} holds one value. Pass value.`);
       if (!add.length && !remove.length)
         throw new Error("Pass value, or values to add or remove.");
@@ -716,14 +753,14 @@ export function createAgentTools(deps: ToolDeps) {
           ? a.toLowerCase() === b.toLowerCase()
           : a === b;
       const removed =
-        def.type === "multi-select" && def.id !== "tags"
+        def.type.id === "multi-select" && def.id !== "tags"
           ? remove.flatMap((item) => choiceId(def, item, false) ?? [])
           : remove;
       const updated = Date.now();
       let changed = 0;
       const next = notes().map((item) => {
         if (!wanted.has(item.id)) return item;
-        const current = asList(readProperty(item, def));
+        const current = asList(readValue(item, def));
         const kept = current.filter(
           (current) => !removed.some((r) => same(r, current)),
         );
@@ -732,7 +769,7 @@ export function createAgentTools(deps: ToolDeps) {
             ? cleanTags(add).filter(
                 (tag) => !kept.some((existing) => same(existing, tag)),
               )
-            : def.type === "multi-select"
+            : def.type.id === "multi-select"
             ? add
                 .map((entry) => choiceId(def, entry)!)
                 .filter((id) => !kept.includes(id))
@@ -743,7 +780,7 @@ export function createAgentTools(deps: ToolDeps) {
         if (!validValue(propertyOf(def.id), stored))
           throw new Error(`${def.name} takes ${expected(def)}.`);
         changed++;
-        return { ...withProperty(item, def.id, stored), updated };
+        return { ...withProp(item, def.id, stored), updated };
       });
       if (changed) app.commit(next);
       return { property: def.key, notes: ids.length, changed };
@@ -786,7 +823,7 @@ export function createAgentTools(deps: ToolDeps) {
       );
       if (action === "create") {
         if (!name?.trim() || !type) throw new Error("Pass a name and type.");
-        const created = app.createProperty(name, type, itemType);
+        const created = app.createProperty(name, typeFor(type, itemType));
         if (!created)
           throw new Error(
             `Could not create “${name}”. Names must be unique and can't use : & | ! ( ) " # ,`,
@@ -794,15 +831,15 @@ export function createAgentTools(deps: ToolDeps) {
         if (icon || Object.keys(settings).length)
           app.saveProperty({
             ...propertyOf(created.id),
-            ...(icon && { icon: icon as PropertyDefinition["icon"] }),
+            ...(icon && { icon }),
             ...settings,
           });
         return { property: describeProperty(propertyOf(created.id), notes()) };
       }
       const def = propertyOf(propertyId);
-      if (def.source) throw new Error(`${def.name} is managed automatically.`);
+      if (app.properties.get(def.id)?.read) throw new Error(`${def.name} is managed automatically.`);
       if (action === "delete") {
-        if (def.builtIn)
+        if (def.owner !== "user")
           throw new Error(`${def.name} is built in and can't be deleted.`);
         app.ask({
           title: `Delete ${def.name}?`,
@@ -817,20 +854,15 @@ export function createAgentTools(deps: ToolDeps) {
           status: `Asked the user to confirm deleting ${def.name} in a dialog. It is not deleted yet.`,
         };
       }
-      if (def.builtIn && (name || type || itemType))
+      if (def.owner !== "user" && (name || type || itemType))
         throw new Error(
           `${def.name} is built in. Only its icon and card settings can change.`,
         );
-      const next: PropertyDefinition = {
+      const next: Property = {
         ...def,
         ...(name?.trim() && { name: name.trim() }),
-        ...(type && { type }),
-        ...(itemType && { itemType }),
-        ...(type &&
-          type !== def.type &&
-          (type === "select" || type === "multi-select") &&
-          !def.options && { options: [] }),
-        ...(icon && { icon: icon as PropertyDefinition["icon"] }),
+        ...(type && { type: typeFor(type, itemType, def.type) }),
+        ...(icon && { icon }),
         ...settings,
       };
       if (!app.saveProperty(next))

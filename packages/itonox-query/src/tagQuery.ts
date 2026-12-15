@@ -1,5 +1,5 @@
 import { newNote, type Note } from "@itonox/notes";
-import { propertyDefinitions } from "@itonox/properties/model";
+import type { PropertyCatalog, PropertyValues } from "@itonox/core/properties";
 import { queryPoints, type QueryOperator } from "./points";
 import {
   matchPropertyTerm,
@@ -7,7 +7,6 @@ import {
   termValue,
   type PropertyTerm,
 } from "./query";
-import type { PropertyDefinition, PropertyValues } from "@itonox/properties/types";
 
 export function normalizeTag(tag: string) {
   return tag.toLowerCase();
@@ -46,7 +45,7 @@ export function parseOperator(term: string) {
   return operator ? { operator, argument: term.slice(colon + 1) } : null;
 }
 
-function parse(value: string, definitions: readonly PropertyDefinition[]) {
+function parse(value: string, catalog: PropertyCatalog) {
   const tokens = value.match(tokenPattern) ?? [];
   const atoms: Atom[] = [];
   let index = 0;
@@ -70,10 +69,10 @@ function parse(value: string, definitions: readonly PropertyDefinition[]) {
     // Operators (`in:onenote`) are matched before property terms.
     const operator = token.startsWith("#") ? null : parseOperator(text);
     if (operator) return { operator };
-    const property = token.startsWith("#") ? null : parsePropertyTerm(text, definitions);
+    const property = token.startsWith("#") ? null : parsePropertyTerm(text, catalog);
     if (!property) return { tag: normalizeTag(text) };
     // `tags:work` is the plain tag `work`.
-    if (property.def.id === "tags" && property.kind === "compare" && property.op === "=")
+    if (property.property.id === "tags" && property.kind === "compare" && property.op === "=")
       return { tag: normalizeTag(property.value) };
     return { property };
   }
@@ -119,19 +118,16 @@ function parse(value: string, definitions: readonly PropertyDefinition[]) {
  * and parentheses. `match` takes a note's normalized plain tags and the note;
  * `terms` are the plain tags the query names.
  */
-export function parseTagQuery(
-  value: string,
-  definitions: readonly PropertyDefinition[] = propertyDefinitions(),
-) {
+export function parseTagQuery(value: string, catalog: PropertyCatalog) {
   try {
-    const { evaluate, atoms } = parse(value, definitions);
+    const { evaluate, atoms } = parse(value, catalog);
     const terms = new Set(atoms.flatMap(({ tag }) => (tag === undefined ? [] : [tag])));
     const match = (tags: ReadonlySet<string>, note: Note) =>
       evaluate((atom) =>
         atom.operator
           ? atom.operator.operator.match(note, atom.operator.argument)
           : atom.property
-            ? matchPropertyTerm(atom.property, note)
+            ? matchPropertyTerm(atom.property, note, catalog)
             : tags.has(atom.tag),
       );
     return { match, evaluate, atoms, terms: terms as ReadonlySet<string>, error: null };
@@ -144,7 +140,9 @@ export function parseTagQuery(
       error:
         error instanceof RangeError
           ? "This query has too many nested groups."
-          : (error as Error).message,
+          : error instanceof Error
+            ? error.message
+            : String(error),
     };
   }
 }
@@ -152,18 +150,23 @@ export function parseTagQuery(
 /** Plain tags and property values for a new note. */
 export type NewNoteValues = { tags: string[]; properties: PropertyValues };
 
-function withAtom(values: NewNoteValues, atom: Atom): NewNoteValues {
+function withAtom(catalog: PropertyCatalog) {
+  return (values: NewNoteValues, atom: Atom): NewNoteValues => addAtom(values, atom, catalog);
+}
+
+function addAtom(values: NewNoteValues, atom: Atom, catalog: PropertyCatalog): NewNoteValues {
   // Operators and terms no value can satisfy add nothing to a new note.
   if (atom.operator) return values;
   if (!atom.property) return { ...values, tags: [...values.tags, atom.tag] };
-  const { def } = atom.property;
-  const value = termValue(atom.property)!;
-  const previous = values.properties[def.id];
+  const { property } = atom.property;
+  const value = termValue(atom.property, catalog);
+  if (value === undefined) return values;
+  const previous = values.properties[property.id];
   const merged =
     Array.isArray(value) && Array.isArray(previous)
       ? [...new Set([...previous, ...value])]
       : value;
-  return { ...values, properties: { ...values.properties, [def.id]: merged } };
+  return { ...values, properties: { ...values.properties, [property.id]: merged } };
 }
 
 /**
@@ -175,22 +178,22 @@ function withAtom(values: NewNoteValues, atom: Atom): NewNoteValues {
  */
 export function valuesMatching(
   expression: string,
+  catalog: PropertyCatalog,
   base: { tags?: readonly string[]; properties?: PropertyValues } = {},
-  definitions?: readonly PropertyDefinition[],
 ): NewNoteValues {
   const start: NewNoteValues = {
     tags: [...new Set((base.tags ?? []).map(normalizeTag))],
     properties: { ...base.properties },
   };
-  const { evaluate, atoms } = parseTagQuery(expression, definitions);
+  const { evaluate, atoms } = parseTagQuery(expression, catalog);
   if (!evaluate) return start;
   const seen = new Set<string>();
   const extra = atoms
     .filter((atom) => {
       if (atom.operator) return false;
-      if (atom.property ? termValue(atom.property) === undefined : start.tags.includes(atom.tag))
+      if (atom.property ? termValue(atom.property, catalog) === undefined : start.tags.includes(atom.tag))
         return false;
-      const key = atom.property ? JSON.stringify([atom.property.def.id, termValue(atom.property)]) : atom.tag;
+      const key = atom.property ? JSON.stringify([atom.property.property.id, termValue(atom.property, catalog)]) : atom.tag;
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
@@ -204,14 +207,14 @@ export function valuesMatching(
     for (let mask = 0; mask < 1 << extra.length; mask++) {
       const picked = extra.filter((_, index) => mask & (1 << index));
       if (picked.length >= size) continue;
-      const values = picked.reduce(withAtom, start);
+      const values = picked.reduce(withAtom(catalog), start);
       const tags = new Set(values.tags);
       const note = { ...blank, properties: { ...values.properties, tags: values.tags } };
       const ok = evaluate((atom) => {
         if (atom.operator) return assume;
         if (!atom.property) return tags.has(atom.tag);
-        const met = matchPropertyTerm(atom.property, note);
-        return termValue(atom.property) === undefined ? met || assume : met;
+        const met = matchPropertyTerm(atom.property, note, catalog);
+        return termValue(atom.property, catalog) === undefined ? met || assume : met;
       });
       if (ok) {
         best = values;

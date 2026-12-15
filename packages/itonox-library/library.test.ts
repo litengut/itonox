@@ -73,8 +73,9 @@ describe("createLibrary spaces storage", () => {
     expect(await library.loadPropertyConfig()).toBeNull();
 
     const tags = {
-      version: 2 as const,
-      definitions: [],
+      version: 3 as const,
+      properties: [],
+      customTypes: [],
       hiddenOverviewTags: ["onenote", "archive"],
     };
     await library.savePropertyConfig(tags);

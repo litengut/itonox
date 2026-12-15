@@ -1,5 +1,6 @@
 import { defineExtension, points } from "@itonox/core/extensions";
 import { createAgentTools } from "./ui/agentTools";
+import { agentProperties } from "./properties";
 import "./augment";
 
 /**
@@ -18,6 +19,7 @@ export const agentExtension = defineExtension({
       extensionApp: ext.app,
     });
     for (const command of commands) ext.contribute(points.commands, command);
+    for (const property of agentProperties) ext.contribute(points.properties, property);
     ext.provide("agent", { turn });
   },
 });

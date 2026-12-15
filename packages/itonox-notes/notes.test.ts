@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { mergeAITags, needsIndex, newNote, withAIIndex } from "./notes";
-import { withTags } from "@itonox/properties/model";
+import { withTags } from "./notes";
 
 test("AI tags merge without re-adding removed suggestions", () => {
   const note = withTags(

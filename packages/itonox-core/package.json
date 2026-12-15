@@ -25,6 +25,7 @@
     "./next": "./src/next.ts",
     "./notes": "./src/notes/index.ts",
     "./properties": "./src/properties/index.ts",
+    "./properties/types": "./src/properties/types.ts",
     "./commands": "./src/commands/index.ts",
     "./commands/types": "./src/commands/types.ts",
     "./reactive": "./src/reactive/index.ts",

@@ -7,15 +7,16 @@ import type {
 } from "@excalidraw/excalidraw/types";
 import type { Accessor } from "solid-js";
 import type {
-  PropertyDefinition,
+  Property,
+  PropertyCatalog,
   PropertyOption,
   PropertyType,
   PropertyValue,
   PropertyValues,
-  ScalarType,
-} from "@itonox/properties/types";
+} from "@itonox/core/properties";
 import type { Conversation, Note } from "@itonox/notes";
-import type { SidebarTag, TagAppearance, TagColor, TagIcon } from "@itonox/properties/sidebarModel";
+import type { SidebarTag, TagAppearance } from "@itonox/properties/tags";
+import type { TagIcon } from "@itonox/property-types/look";
 import type { CommandService, KeybindingOverride } from "@itonox/core/commands";
 import type { Space, SpaceCustomTheme, SpacesState } from "@itonox/core/spaces";
 
@@ -230,18 +231,17 @@ export type AppStore = {
   keybindingCustomized: (commandId: string) => boolean;
 
   // --------------------------------------------------------------- tags
-  propertyDefinitions: Accessor<PropertyDefinition[]>;
-  /** One property definition by id, tracking only that property. */
-  propertyDefinition: (id: string) => PropertyDefinition | undefined;
+  /** The property catalog: definitions, derived readers and types. */
+  properties: PropertyCatalog;
+  /** Defines a property of the user's. `preset` fixes the id (synced state). Null with a message when refused. */
   createProperty: (
     name: string,
     type: PropertyType,
-    itemType?: ScalarType,
-    /** The whole definition to add, with its own ID (synced state's fixed one). */
-    preset?: PropertyDefinition,
-  ) => PropertyDefinition | null;
-  saveProperty: (def: PropertyDefinition) => boolean;
+    preset?: Pick<Property, "id" | "key" | "icon" | "showOnCard" | "hideWhenEmpty">,
+  ) => Property | null;
+  saveProperty: (property: Property) => boolean;
   deleteProperty: (id: string) => void;
+  /** The user/agent write path: refuses readonly and hidden properties. */
   setProperty: (
     noteId: string,
     id: string,

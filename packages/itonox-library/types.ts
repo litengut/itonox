@@ -6,10 +6,5 @@ export type PropertyMigration = {
   config: PropertyConfig;
   notes: (Pick<Note, "id" | "kind" | "properties"> & { previousProperties?: Note["properties"] })[];
 };
-export type PropertyConfig = {
-  version: 2;
-  definitions: import("@itonox/properties/types").PropertyDefinition[];
-  hiddenOverviewTags: string[];
-  /** One-time library migrations already applied (so they never run again). */
-  migrated?: string[];
-};
+import type { PropertyConfig } from "./propertiesFile";
+export type { PropertyConfig };

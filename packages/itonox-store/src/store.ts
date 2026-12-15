@@ -1,34 +1,30 @@
-import { registerNoteProperties, registerWorkspaceProperties } from "./noteProperties";
 import {
-  builtIns,
-  loadDefinitions,
-  propertyDefinition,
-  propertyDefinitions,
-  publishDefinitions,
-  readTags,
-  withTags,
-} from "@itonox/properties/model";
-import { propertyActions } from "@itonox/properties/actions";
+  createPropertyCatalog,
+  type CustomPropertyType,
+  type Property,
+  type SavedProperty,
+} from "@itonox/core/properties";
+import { propertyActions } from "./propertyActions";
 import {
-  adoptShadowedBuiltIns,
-  categoriesToTagOptions,
-  moveShadowedValues,
-  parseCategories,
-  tagsToProperties,
-  type LegacyNote,
-} from "@itonox/properties/legacy";
-import type {
-  PropertyDefinition,
-  PropertyValues,
-} from "@itonox/properties/types";
+  emptyPropertyConfig,
+  migratePropertiesFile,
+  type PropertyConfig as StoredPropertyConfig,
+} from "@itonox/library/propertiesFile";
+import { aiToProperties, tagsToProperties, type LegacyNote } from "@itonox/notes/legacy";
+import type { PropertyValues } from "@itonox/core/properties";
 import type { PropertyConfig, PropertyMigration } from "@itonox/library/types";
 import { itonox } from "@itonox/core/bridge";
 import { CaptureUpdateAction } from "@excalidraw/element";
 import {
+  parseHiddenOverviewTags,
+  sidebarTags,
+  tagOptionsOf,
   withRenamedTagOption,
   withTagOption,
   withoutTagOption,
-} from "@itonox/properties/tagOptions";
+  type SidebarTag,
+} from "@itonox/properties/tags";
+import { iconPalette } from "@itonox/property-types/look";
 import {
   convertToExcalidrawElements,
   exportToSvg,
@@ -44,7 +40,6 @@ import { createEffect, createMemo, createSignal, onSettled } from "solid-js";
 import type { Accessor } from "solid-js";
 import type { ToolCall } from "@itonox/agent/tools";
 import { appBranch } from "@itonox/core/branch";
-import { aiToProperties } from "@itonox/properties/legacy";
 import {
   activityTab,
   activityTabId,
@@ -52,6 +47,7 @@ import {
   claudeTabId,
   isPageTab,
   cleanTitle,
+  hasTag,
   indexInput,
   isUntitled,
   libraryChatId,
@@ -62,20 +58,15 @@ import {
   noteDateKey,
   noteFromTemplate,
   parseTags,
+  readTags,
   untitledTitles,
+  withTags,
   type ChatMessage,
   type Conversation,
   type Note,
 } from "@itonox/notes";
 import { parseConversation, parseSavedChats } from "./savedPreferences";
 import { searchNotes } from "@itonox/query/noteSearch";
-import {
-  parseHiddenOverviewTags,
-  sidebarTags,
-  tagIcons,
-  type SidebarTag,
-  type TagIcon,
-} from "@itonox/properties/sidebarModel";
 import { defaultQueries, updateFolders } from "@itonox/query/savedQueries";
 import { normalizeTag } from "@itonox/query/tagQuery";
 import {
@@ -111,7 +102,6 @@ import {
   tabLayoutKey,
   sidebarWidthKey,
 } from "./helpers";
-import { hasTag } from "@itonox/properties/model";
 import { readableError } from "@itonox/ui/errors";
 import {
   flushPreferences,
@@ -237,7 +227,6 @@ export function createAppStore(options: AppStoreOptions): AppStore {
   let saveFailed = false;
   let closedTabs: string[] = [];
   let hiddenOverviewTagsNow: string[] = [];
-  let definitionsNow = builtIns;
   let propertySaveFailed = false;
   let propertiesLoaded = false;
   let latestPropertySave: Promise<void> = Promise.resolve();
@@ -957,11 +946,34 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     }, 200);
   };
 
+  // ------------------------------------------------------------- properties
+  const [savedProperties, setSavedProperties] = createSignal<readonly SavedProperty[]>(
+    [],
+    { ownedWrite: true },
+  );
+  const [customTypes, setCustomTypes] = createSignal<readonly CustomPropertyType[]>([], {
+    ownedWrite: true,
+  });
+  const propertyCatalog = createPropertyCatalog({
+    saved: savedProperties,
+    customTypes,
+    save: saveProperties,
+    locked: () => !loaded || syncLock,
+    notes: () => notesNow,
+    commit,
+    noteLabel: (note) => note.title,
+    // Tag values are names, so a tag option's ID is its name.
+    optionId: (property, label) => (property.id === "tags" ? label : crypto.randomUUID()),
+  });
+
   // ------------------------------------------------------------------- tags
   const sameTag = (a: SidebarTag, b: SidebarTag) =>
     a.name === b.name && a.color === b.color && a.icon === b.icon;
   const tagOptions = createMemo<SidebarTag[]>((prev) => {
-    const next = sidebarTags(notes(), propertyDefinition("tags")?.options ?? []);
+    const next = sidebarTags(
+      notes(),
+      tagOptionsOf(propertyCatalog.get("tags")?.property),
+    );
     if (
       prev &&
       prev.length === next.length &&
@@ -979,8 +991,9 @@ export function createAppStore(options: AppStoreOptions): AppStore {
   let migratedNow = new Set<string>();
   function propertyConfig(): PropertyConfig {
     return {
-      version: 2,
-      definitions: definitionsNow,
+      version: 3,
+      properties: [...savedProperties()],
+      customTypes: [...customTypes()],
       hiddenOverviewTags: hiddenOverviewTagsNow,
       migrated: [...migratedNow],
     };
@@ -1001,34 +1014,46 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     return latestPropertySave;
   }
 
+  /** The saved properties and custom types of a file, checked against the registered types. */
+  function readStoredProperties(config: StoredPropertyConfig) {
+    const saved = config.properties.flatMap((stored): SavedProperty[] => {
+      const type = propertyCatalog.parseType(stored.type);
+      if (!type) {
+        console.warn(`Ignoring property “${stored.name}”: its type settings are invalid.`);
+        return [];
+      }
+      return [{ ...stored, type }];
+    });
+    const custom = config.customTypes.flatMap((stored): CustomPropertyType[] => {
+      const base = propertyCatalog.parseType(stored.base);
+      return base ? [{ ...stored, base }] : [];
+    });
+    return { saved, custom };
+  }
+
   async function loadProperties(items: LegacyNote[], raw: string | null) {
-    type SavedConfig = Partial<Omit<PropertyConfig, "version">> & {
-      version?: number;
-      /** Saved before tag looks moved onto the tags property's options. */
-      categories?: unknown;
-      groups?: unknown;
-    };
-    const config: SavedConfig = raw === null ? {} : JSON.parse(raw);
-    if (!config || typeof config !== "object" || Array.isArray(config))
-      throw new Error("Unrecognized library properties format.");
-    if (raw !== null && config.version !== 2)
-      throw new Error(
-        "This library was saved by an older version of Nox (properties.json is not version 2). Open it once in an earlier release to upgrade it.",
-      );
-    // Saved categories and groups are read once, merged into the tags
-    // property's options below, and dropped from the saved config.
-    const legacyConfig = config.categories !== undefined || config.groups !== undefined;
-    const categories = parseCategories(config.categories);
+    let loadedFile: ReturnType<typeof migratePropertiesFile> | undefined;
+    if (raw !== null) {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        throw new Error("Unrecognized library properties format.");
+      }
+      loadedFile = migratePropertiesFile(parsed);
+    }
+    const { config, legacy } = loadedFile ?? { config: emptyPropertyConfig, legacy: false };
     hiddenOverviewTagsNow = parseHiddenOverviewTags(config.hiddenOverviewTags);
-    const adopted = adoptShadowedBuiltIns(loadDefinitions(config.definitions));
-    definitionsNow = adopted.definitions;
+    const stored = readStoredProperties(config);
+    setSavedProperties(stored.saved);
+    setCustomTypes(stored.custom);
     const done = new Set(config.migrated ?? []);
     // Only once: afterwards `template` and `view-mode` are ordinary tags.
     const moveTags = !done.has(magicTagsMigration);
     migratedNow = new Set([...done, magicTagsMigration]);
     const migration: PropertyMigration["notes"] = [];
     const next = items.map((note) => {
-      let converted = moveShadowedValues(aiToProperties(note), adopted.moves);
+      let converted = aiToProperties(note);
       if (moveTags) converted = tagsToProperties(converted);
       if (converted === note) return note;
       migration.push({
@@ -1039,19 +1064,11 @@ export function createAppStore(options: AppStoreOptions): AppStore {
       });
       return converted;
     });
-    definitionsNow = categoriesToTagOptions(definitionsNow, categories);
-    if (
-      migration.length ||
-      !config.definitions ||
-      legacyConfig ||
-      moveTags ||
-      adopted.changed
-    )
+    if (migration.length || raw === null || legacy || moveTags)
       await itonox.migrateProperties({
         config: propertyConfig(),
         notes: migration,
       });
-    publishDefinitions(definitionsNow);
     setHiddenOverviewTagsSignal(hiddenOverviewTagsNow);
     return next;
   }
@@ -1059,25 +1076,22 @@ export function createAppStore(options: AppStoreOptions): AppStore {
   /** State that interactive notes and blocks saved before it became properties. */
   function moveSyncedStateToProperties() {
     if (!loaded || syncLock) return;
-    const moved = migrateSyncedState(notesNow, definitionsNow);
+    const moved = migrateSyncedState(notesNow, savedProperties());
     if (!moved) return;
-    if (moved.definitions.length !== definitionsNow.length)
-      saveDefinitions(moved.definitions);
+    if (moved.definitions.length !== savedProperties().length)
+      saveProperties(moved.definitions);
     commit(moved.notes);
   }
 
-  function saveDefinitions(next: PropertyDefinition[]) {
-    definitionsNow = next;
-    publishDefinitions(next);
+  function saveProperties(next: SavedProperty[]) {
+    setSavedProperties(next);
     void persistPropertyConfig();
   }
 
   const properties = propertyActions({
+    catalog: propertyCatalog,
     locked: () => !loaded || syncLock,
     notes: () => notesNow,
-    definitions: () => definitionsNow,
-    save: saveDefinitions,
-    commit,
     update,
     error: setMessage,
   });
@@ -1092,7 +1106,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     if (!showingOverview() && prev) return prev;
     openedBucketSignal();
     today();
-    return searchNotes(notes(), filter());
+    return searchNotes(notes(), filter(), propertyCatalog);
   });
   function setHiddenOverviewTags(tags: string[]) {
     hiddenOverviewTagsNow = tags;
@@ -1106,10 +1120,9 @@ export function createAppStore(options: AppStoreOptions): AppStore {
   const closeForm = () => setForm(null);
 
   /** Replaces the tags property's options. Tag looks live only there. */
-  function writeTagOptions(change: (def: PropertyDefinition) => PropertyDefinition) {
-    saveDefinitions(
-      definitionsNow.map((def) => (def.id === "tags" ? change(def) : def)),
-    );
+  function writeTagOptions(change: (property: Property) => Property) {
+    const property = propertyCatalog.get("tags")?.property;
+    if (property) properties.saveProperty(change(property));
   }
 
   function promptAddTag() {
@@ -2265,8 +2278,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     keybindingCustomized: keybindingState.isCustomized,
 
     ...properties,
-    propertyDefinitions,
-    propertyDefinition,
+    properties: propertyCatalog,
     tagOptions,
     tagOptionsByName,
     promptAddTag,
@@ -2280,7 +2292,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     setEditingTag,
     hiddenOverviewTags,
     setHiddenOverviewTags,
-    tagIconNames: Object.keys(tagIcons) as TagIcon[],
+    tagIconNames: iconPalette,
 
     filter,
     setFilter,
@@ -2406,13 +2418,11 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     ask,
     openSettings,
   };
-  // Before the library loads, so the extensions' hooks and migrations run first.
-  const disposeProperties = [
-    registerNoteProperties(),
-    registerWorkspaceProperties(store),
-  ];
-  // Transitional: only the command service so far; extensions use `ext.app` until phase 6.
-  const services: Partial<Services> = { commands: commandService.service };
+  // Transitional: the command service and the property catalog; extensions use `ext.app` until phase 6.
+  const services: Partial<Services> = {
+    commands: commandService.service,
+    properties: propertyCatalog,
+  };
   const uninstallExtensions = extensionHost.install(
     options.extensions,
     services,
@@ -2483,7 +2493,6 @@ export function createAppStore(options: AppStoreOptions): AppStore {
       window.removeEventListener("beforeunload", flushBeforeUnload);
       flushBeforeUnload();
       uninstallExtensions();
-      for (const dispose of disposeProperties) dispose();
     };
   });
 

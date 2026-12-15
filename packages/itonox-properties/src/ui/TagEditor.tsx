@@ -2,8 +2,9 @@
 import { Check } from "lucide";
 import { For, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
-import { tagIcons, type SidebarTag } from "@itonox/properties/sidebarModel";
-import { setTagLook } from "../tagOptions";
+import { tagIcons } from "@itonox/property-types/look";
+import { type SidebarTag } from "@itonox/properties/tags";
+import { setTagLook } from "../tags";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
 import { TagColorPicker } from "./TagMenu";

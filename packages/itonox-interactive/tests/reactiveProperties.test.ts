@@ -1,7 +1,7 @@
-import { expect, test, vi } from "vitest";
+import { createTestCatalog } from "@itonox/property-types/testing";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { createEffect, createRoot, createSignal, flush } from "solid-js";
 import { newNote, type Note } from "@itonox/notes";
-import { builtIns, publishDefinitions } from "@itonox/properties/model";
 import { createNotePropertySource } from "../src/properties";
 import { createPropertySignals } from "../src/renderer/propertySignals";
 
@@ -12,16 +12,18 @@ vi.mock("solid-js", async () => ({
 }));
 
 test("one property write updates only its Solid readers across frames", () => {
-  publishDefinitions([
-    ...builtIns,
-    { id: "p1", key: "rating", name: "Rating", type: "number" },
-    { id: "p2", key: "status", name: "Status", type: "text" },
-  ]);
+  const { catalog, dispose: disposeCatalog } = createTestCatalog({
+    saved: [
+      { id: "p1", key: "rating", name: "Rating", type: { id: "number" }, access: "editable", owner: "user" },
+      { id: "p2", key: "status", name: "Status", type: { id: "text" }, access: "editable", owner: "user" },
+    ],
+  });
+  onTestFinished(disposeCatalog);
   const [note, setNote] = createSignal<Note>({
     ...newNote("markdown", "Book"),
     properties: { p1: 1, p2: "Draft" },
   });
-  const source = createNotePropertySource(note, (edit) => setNote(edit));
+  const source = createNotePropertySource(catalog, note, (edit) => setNote(edit));
   const frame = createPropertySignals(source.set);
   frame.receive(source.values());
   const delivery = vi.fn(frame.receive);
@@ -70,7 +72,6 @@ test("one property write updates only its Solid readers across frames", () => {
     dispose();
     unsubscribe();
     source.dispose();
-    publishDefinitions(builtIns);
     flush();
   }
 });

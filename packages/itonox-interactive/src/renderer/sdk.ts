@@ -6,30 +6,17 @@ import {
   type Accessor,
 } from "solid-js";
 import {
-  propertyDefinitions,
-  readTags,
-  validValue,
-  withProperty,
-  withTags,
-} from "@itonox/properties/model";
-import type {
-  PropertyValue,
-  PropertyValues,
-} from "@itonox/properties/types";
+  withProp,
+  type PropertyCatalog,
+  type PropertyValue,
+  type PropertyValues,
+} from "@itonox/core/properties";
+import { propertySnapshot } from "./propertySnapshot";
 import type { Appearance } from "@itonox/core/register";
 import type { UseProperty } from "./propertySignals";
 import type { NodeAction, TagSummary } from "./protocol";
 import { decodeState, encodeState, stateProperty } from "../syncedState";
-import {
-  newNote,
-  noteCreationDate,
-  noteDescription,
-  parseTags,
-  preview,
-  untitledTitles,
-  type InteractivePermission,
-  type Note,
-} from "@itonox/notes";
+import { type InteractivePermission, newNote, type Note, noteCreationDate, noteDescription, parseTags, preview, readTags, untitledTitles, withTags } from "@itonox/notes";
 
 /** What interactive notes see of a note. */
 export type NoteInfo = {
@@ -84,7 +71,11 @@ export function noteInfo(note: Note): NoteInfo {
   return info;
 }
 
-type NoteSearch = (notes: Note[], query: string) => { note: Note }[];
+type NoteSearch = (
+  notes: Note[],
+  query: string,
+  catalog: PropertyCatalog,
+) => { note: Note }[];
 let searchNotes: NoteSearch = () => {
   throw new Error(
     "Note search was not provided (call provideNoteSearch at startup)",
@@ -96,14 +87,18 @@ export function provideNoteSearch(search: NoteSearch) {
 }
 
 /** Notes matching a search query (#tags, text, created:), newest first without one. */
-export function queryNotes(notes: Note[], query = "") {
+export function queryNotes(catalog: PropertyCatalog, notes: Note[], query = "") {
   if (!query.trim())
     return [...notes].sort((a, b) => b.updated - a.updated).map(noteInfo);
-  return searchNotes(notes, query).map((result) => noteInfo(result.note));
+  return searchNotes(notes, query, catalog).map((result) => noteInfo(result.note));
 }
 
 /** Applies an SDK note change; throws a readable Error for invalid ones. */
-export function applyNoteChange(note: Note, change: NoteChange): Note {
+export function applyNoteChange(
+  note: Note,
+  change: NoteChange,
+  catalog: PropertyCatalog,
+): Note {
   let next: Note = { ...note };
   if (change.title !== undefined) {
     const title = String(change.title).trim().slice(0, 80);
@@ -132,12 +127,18 @@ export function applyNoteChange(note: Note, change: NoteChange): Note {
     next = withTags(next, [...kept, ...added]);
   }
   if (change.properties) {
-    const definitions = propertyDefinitions();
     for (const [id, value] of Object.entries(change.properties)) {
-      const def = definitions.find((item) => item.id === id);
-      if (!def || def.builtIn || !validValue(def, value ?? undefined))
+      const property = catalog.get(id)?.property;
+      const parsed =
+        property && value !== null ? catalog.parse(property.type, value) : undefined;
+      if (
+        !property ||
+        property.owner !== "user" ||
+        property.access !== "editable" ||
+        (value !== null && parsed === undefined)
+      )
         throw new Error(`Invalid value for custom property ${id}.`);
-      next = withProperty(next, id, value ?? undefined);
+      next = withProp(next, id, parsed);
     }
   }
   const changed =
@@ -162,6 +163,8 @@ export type SandboxSdkHost = {
   blockId?: string;
   /** One property of the note as a signal pair (see propertySignals.ts). */
   useProperty: UseProperty;
+  /** The properties the note's frame knows, for queries and definitions. */
+  catalog: PropertyCatalog;
 };
 
 /**
@@ -188,7 +191,7 @@ export function createNodeSdk(host: SandboxSdkHost, noteId: string) {
   const sdk = {
     useNotes(query?: string | (() => string)): Accessor<NoteInfo[]> {
       return createMemo(() =>
-        queryNotes(host.notes(), typeof query === "function" ? query() : query),
+        queryNotes(host.catalog, host.notes(), typeof query === "function" ? query() : query),
       );
     },
     useNote(id: string | (() => string)): Accessor<NoteInfo | undefined> {
@@ -199,14 +202,14 @@ export function createNodeSdk(host: SandboxSdkHost, noteId: string) {
       });
     },
     getNotes(query?: string) {
-      return queryNotes(latestNotes(), query);
+      return queryNotes(host.catalog, latestNotes(), query);
     },
     getNote(id: string) {
       const note = latestNotes().find((item) => item.id === id);
       return note && noteInfo(note);
     },
     propertyDefinitions() {
-      return structuredClone(propertyDefinitions());
+      return structuredClone(propertySnapshot(host.catalog));
     },
     tags() {
       return host.tags();
@@ -215,7 +218,7 @@ export function createNodeSdk(host: SandboxSdkHost, noteId: string) {
       require("notes:write");
       const note = latestNotes().find((item) => item.id === id);
       if (!note) throw new Error(`No note has the ID ${id}.`);
-      const next = applyNoteChange(note, change ?? {});
+      const next = applyNoteChange(note, change ?? {}, host.catalog);
       if (next !== note) {
         host.apply(next);
         host.dispatch({ type: "update", id, change: change ?? {} });

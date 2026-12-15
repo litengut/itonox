@@ -2,8 +2,7 @@ import { isRecord } from "@itonox/core/guards";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type { BinaryFiles } from "@excalidraw/excalidraw/types";
 import type { OneNoteLink } from "./oneNoteLink";
-import { readTags } from "@itonox/properties/model";
-import type { PropertyValues } from "@itonox/properties/types";
+import { prop, withProp, type PropertyValues } from "@itonox/core/properties";
 
 /** One step of an agent turn (tool call, reasoning, plan…), saved with chat messages. */
 export type AgentStep = {
@@ -414,6 +413,28 @@ export function noteDateKey(timestamp: number) {
 
 export function noteCreationDate(note: Note) {
   return note.creationDate ?? noteDateKey(note.updated);
+}
+
+/** A note's tags (the `tags` property), without anything that is not text. */
+export function readTags(note: Pick<Note, "properties">): string[] {
+  const tags = prop(note, "tags");
+  return Array.isArray(tags)
+    ? tags.filter((tag): tag is string => typeof tag === "string")
+    : [];
+}
+
+/** Whether a note's tags include `tag`, ignoring case. */
+export function hasTag(note: Pick<Note, "properties"> | undefined, tag: string) {
+  const key = tag.toLowerCase();
+  return !!note && readTags(note).some((item) => item.toLowerCase() === key);
+}
+
+export function withTags<N extends Pick<Note, "properties">>(
+  note: N,
+  tags: readonly string[],
+): N {
+  if (!tags.length && !note.properties?.tags) return note;
+  return withProp(note, "tags", tags.length ? [...tags] : undefined);
 }
 
 export function tagSearchName(tag: string) {

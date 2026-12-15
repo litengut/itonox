@@ -690,7 +690,12 @@ export function createLibrary(
   async function loadPropertyConfig() {
     await initialize();
     const raw = await readOptional(propertiesFile);
-    if (raw !== null && !Array.isArray(parseJson(raw)?.definitions))
+    const parsed = raw === null ? null : parseJson(raw);
+    if (
+      raw !== null &&
+      !Array.isArray(parsed?.properties) &&
+      !Array.isArray(parsed?.definitions)
+    )
       throw new Error(
         "Cannot read properties.json. Check the file before reopening the library.",
       );
@@ -704,7 +709,7 @@ export function createLibrary(
 
   async function migrateProperties({ config, notes }: PropertyMigration) {
     await initialize();
-    if (!config.definitions || config.version !== 2)
+    if (!config.properties || config.version !== 3)
       throw new Error("Missing property definitions.");
     const backup = path.join(userData, "property-backups", randomUUID());
     const changes: {

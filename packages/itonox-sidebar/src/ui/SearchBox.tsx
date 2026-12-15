@@ -2,7 +2,7 @@
 import { Search } from "lucide";
 import { For, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
-import { tagColorClass, tagForeground, tagIcons } from "@itonox/properties/sidebarModel";
+import { tagColorClass, tagForeground, tagIcons } from "@itonox/property-types/look";
 import { Icon } from "@itonox/ui/Icon";
 import { titleWithKey } from "@itonox/core/commands";
 import { Kbd } from "@itonox/ui/Kbd";
@@ -92,7 +92,7 @@ export function SearchBox() {
                 <button
                   type="button"
                   class="chip"
-                  data-sidebar-tag={category().automatic ? undefined : category().tag}
+                  data-sidebar-tag={category().term ? undefined : category().tag}
                   data-drop-target={
                     state.dropTarget() === `tag:${category().tag}` ? "" : undefined
                   }
@@ -100,9 +100,9 @@ export function SearchBox() {
                   title={category().tag}
                   // Keep the focus (and the caret) in the search field.
                   onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => state.insertTag(category().tag, category().automatic)}
+                  onClick={() => state.insertTag(category().tag, category().term)}
                   onDragOver={(event) => {
-                    if (category().automatic || !state.draggedTab() || !app.ready())
+                    if (category().term || !state.draggedTab() || !app.ready())
                       return;
                     event.preventDefault();
                     if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
@@ -111,7 +111,7 @@ export function SearchBox() {
                   onDragLeave={(event) => state.leaveDropTarget(event)}
                   onDrop={(event) => {
                     const dragged = state.draggedTab();
-                    if (category().automatic || !dragged || !app.ready()) return;
+                    if (category().term || !dragged || !app.ready()) return;
                     event.preventDefault();
                     app.tagNote(dragged, category().tag);
                     state.endDrag();

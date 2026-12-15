@@ -1,4 +1,5 @@
 /** @jsxImportSource @solidjs/web */
+import { readTags } from "@itonox/notes";
 import {
   Menu,
   MenuContent,
@@ -21,18 +22,9 @@ import {
 import { For, onSettled, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { useApp } from "@itonox/core/context";
-import { readTags } from "@itonox/properties/model";
-import { setTagLook } from "../tagOptions";
-import {
-  tagColorClass,
-  tagColorName,
-  tagForeground,
-  tagHues,
-  tagPalette,
-  tagShades,
-  type SidebarTag,
-  type TagColor,
-} from "@itonox/properties/sidebarModel";
+import { setTagLook } from "../tags";
+import { tagColorClass, tagColorName, tagForeground, tagHues, tagPalette, tagShades, type TagColor } from "@itonox/property-types/look";
+import { type SidebarTag } from "@itonox/properties/tags";
 import { createMenuController } from "@ui-sdk/solid/menu";
 import { cn } from "@itonox/ui/cn";
 import { Icon } from "@itonox/ui/Icon";

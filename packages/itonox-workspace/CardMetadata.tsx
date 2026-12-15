@@ -2,10 +2,9 @@
 import { Eye, History } from "lucide";
 import { createMemo, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
-import { hasDrawing, noteCreationDate, noteDescription, noteSummary, preview, type Note } from "@itonox/notes";
+import { hasDrawing, type Note, noteCreationDate, noteDescription, noteSummary, preview, readTags } from "@itonox/notes";
 import { normalizeTag } from "@itonox/query/tagQuery";
 import { NoteTags } from "@itonox/properties/ui/NoteTags";
-import { readTags } from "@itonox/properties/model";
 import { PropertyBadges } from "@itonox/properties/PropertyBadges";
 import { TimeBadge } from "./TimeBadge";
 
@@ -24,12 +23,12 @@ export function CardMetadata(props: {
 }) {
   const app = useApp();
   const shown = createMemo(
-    () => new Set(app.propertyDefinitions().filter((def) => def.showOnCard).map((def) => def.id)),
+    () => new Set(app.properties.visible().filter(({ property }) => property.showOnCard).map(({ property }) => property.id)),
   );
   // The AI description already fills the description line, so it never
   // repeats as a badge.
   const badgeDefs = createMemo(() =>
-    app.propertyDefinitions().filter((def) => def.id !== "description"),
+    app.properties.visible().filter(({ property }) => property.id !== "description"),
   );
   const tags = () =>
     shown().has("tags")
@@ -52,7 +51,7 @@ export function CardMetadata(props: {
       />
       <PropertyBadges
         note={props.note}
-        definitions={badgeDefs()}
+        entries={badgeDefs()}
         isActive={props.isActive}
         onFilter={props.onFilter}
       />

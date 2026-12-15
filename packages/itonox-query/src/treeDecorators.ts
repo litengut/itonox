@@ -11,7 +11,7 @@ export type TreeAction = { id: string; label: string; icon: IconNode; run: () =>
 
 /** How a tag tree branch looks and what it does. */
 export type BranchLook = {
-  initial?: import("@itonox/properties/types").PropertyValues;
+  initial?: import("@itonox/core/properties").PropertyValues;
   label: string;
   icon: IconNode;
   /** Takes a note dragged onto the branch (e.g. uploads it there). */

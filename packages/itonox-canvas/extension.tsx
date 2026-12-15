@@ -10,6 +10,7 @@ import {
 import { defineExtension, points } from "@itonox/core/extensions";
 import { stringArg, type CommandSpec } from "@itonox/core/commands";
 import { insertInteractiveEmbed } from "@itonox/interactive/renderer/embed";
+import { canvasProperties } from "./properties";
 
 const tools = [
   { title: "Selection tool", type: "selection" },
@@ -37,6 +38,8 @@ export const canvasExtension = defineExtension({
         document.activeElement instanceof Element &&
         !!document.activeElement.closest(".excalidraw"),
     });
+
+    for (const property of canvasProperties) ext.contribute(points.properties, property);
 
     const commands: CommandSpec[] = [
       {

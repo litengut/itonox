@@ -23,11 +23,15 @@ import { queryPoints } from "@itonox/query/points";
 import type { BranchLook, TreeDecorator } from "@itonox/query/treeDecorators";
 export type { BranchLook } from "@itonox/query/treeDecorators";
 import { normalizeTag, parseTagQuery } from "@itonox/query/tagQuery";
-import { pathSegments } from "@itonox/properties/model";
 import type { SpaceIcon } from "@itonox/core/spaces";
-import { tagIcons } from "@itonox/properties/sidebarModel";
+import { findTagIcon, tagIcons } from "@itonox/property-types/look";
 import { emptyGroupKey, groupByProperty } from "@itonox/query/query";
-import type { PropertyDefinition } from "@itonox/properties/types";
+import { prop } from "@itonox/core/properties";
+import type { Property, PropertyCatalog } from "@itonox/core/properties";
+
+/** The folders of a note's Path property ("Work/Clients/Acme"). */
+const pathSegments = (note: Note) =>
+  (prop(note, "path") ?? "").split("/").map((part) => part.trim()).filter(Boolean);
 
 export type IndexedNote = {
   item: Note;
@@ -88,9 +92,10 @@ export const emptyTree: QueryTree<Note> = { children: [], items: [] };
 export function queryTree(
   indexed: readonly IndexedNote[],
   expression: string,
+  catalog: PropertyCatalog,
   decorators: readonly TreeDecorator[] = queryPoints.treeDecorators.items(),
 ) {
-  const { match } = parseTagQuery(expression);
+  const { match } = parseTagQuery(expression, catalog);
   const looks = new Map<string, Partial<BranchLook>>();
   if (!match) return { results: [] as IndexedNote[], tree: emptyTree, looks };
   const results = indexed.filter(({ tags, item }) => match(tags, item));
@@ -175,10 +180,11 @@ export type QueryView = ReturnType<typeof queryTree> & {
 export function queryView(
   indexed: readonly IndexedNote[],
   expression: string,
+  catalog: PropertyCatalog,
   tree = false,
   decorators: readonly TreeDecorator[] = queryPoints.treeDecorators.items(),
 ): QueryView {
-  const shown = queryTree(indexed, expression, decorators);
+  const shown = queryTree(indexed, expression, catalog, decorators);
   return tree ? shown : { ...shown, looks: new Map() };
 }
 
@@ -190,22 +196,25 @@ export function queryView(
 export function groupedView(
   indexed: readonly IndexedNote[],
   expression: string,
-  def: PropertyDefinition,
+  def: Property,
+  catalog: PropertyCatalog,
 ): QueryView {
-  const { match } = parseTagQuery(expression);
+  const { match } = parseTagQuery(expression, catalog);
   if (!match) return { results: [], tree: emptyTree, looks: new Map() };
   const results = indexed.filter(({ tags, item }) => match(tags, item));
   const looks = new Map<string, Partial<BranchLook>>();
+  const iconName = findTagIcon(def.icon);
   const children = groupByProperty(
     results.map(({ item }) => item),
     def,
+    catalog,
   ).map((group): QueryTreeNode<Note> => {
     const key = `${def.id}=${group.key}`;
     const tag = def.id === "tags" && group.key !== emptyGroupKey ? normalizeTag(group.key) : "";
     looks.set(key, {
       label: group.label,
       ...(!tag && group.initial !== undefined && { initial: { [def.id]: group.initial } }),
-      ...(def.icon && group.key !== emptyGroupKey && { icon: tagIcons[def.icon] }),
+      ...(iconName && group.key !== emptyGroupKey && { icon: tagIcons[iconName] }),
     });
     return {
       key,

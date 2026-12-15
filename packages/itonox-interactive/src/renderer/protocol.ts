@@ -1,4 +1,5 @@
 import type { Appearance } from "@itonox/core/register";
+import type { SavedProperty } from "@itonox/core/properties";
 import type { Note } from "@itonox/notes";
 import type { NoteChange } from "./sdk";
 
@@ -6,7 +7,7 @@ export type TagSummary = { tag: string; color?: string; icon?: string };
 
 export type SandboxSnapshot = {
   notes: Note[];
-  definitions: import("@itonox/properties/types").PropertyDefinition[];
+  definitions: SavedProperty[];
   tags: TagSummary[];
   appearance: Appearance;
   localState?: Record<string, unknown>;

@@ -17,7 +17,7 @@ import {
 import { oneNoteConflictActions } from "./conflict";
 import { legacyConflict, migrateConflictLinks } from "./sync";
 import { createOneNoteActions } from "./actions";
-import { registerOneNoteProperties } from "./properties";
+import { oneNoteContributions } from "./properties";
 import { oneNoteTreeDecorator } from "./tree";
 import { createOneNoteSyncProvider } from "./ui/OneNoteSyncProvider";
 import {
@@ -109,7 +109,7 @@ export const oneNoteExtension = defineExtension({
       match: (note, argument) =>
         argument.toLowerCase() === "onenote" && !!note.oneNote,
     });
-    ext.track(registerOneNoteProperties());
+    for (const property of oneNoteContributions) ext.contribute(points.properties, property);
     ext.contribute(points.exporters, {
       id: "onenote",
       label: "OneNote",

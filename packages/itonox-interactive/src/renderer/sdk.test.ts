@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { newNote } from "@itonox/notes";
-import { readTags, withTags } from "@itonox/properties/model";
+import { newNote, readTags, withTags } from "@itonox/notes";
+import { createTestCatalog } from "@itonox/property-types/testing";
 import { applyNoteChange, noteInfo } from "./sdk";
+
+const { catalog } = createTestCatalog();
 
 describe("interactive SDK tags", () => {
   const base = () => {
@@ -17,7 +19,7 @@ describe("interactive SDK tags", () => {
     const next = applyNoteChange(base(), {
       addTags: ["research"],
       removeTags: ["DRAFT"],
-    });
+    }, catalog);
     expect(readTags(next)).toEqual(["Work", "research"]);
     expect(next.properties?.status).toBe("open");
     expect(next).not.toHaveProperty("tags");
@@ -25,8 +27,8 @@ describe("interactive SDK tags", () => {
 
   it("clears tags and leaves unchanged notes alone", () => {
     const note = base();
-    expect(applyNoteChange(note, { addTags: ["work"] })).toBe(note);
-    const cleared = applyNoteChange(note, { tags: [] });
+    expect(applyNoteChange(note, { addTags: ["work"] }, catalog)).toBe(note);
+    const cleared = applyNoteChange(note, { tags: [] }, catalog);
     expect(readTags(cleared)).toEqual([]);
     expect(cleared.properties).toEqual({ status: "open" });
   });

@@ -23,14 +23,7 @@ import type { IconNode } from "@itonox/ui/Icon";
 import { rankSearchItems, searchTerms } from "@itonox/query/fuzzySearch";
 import { elementText, noteKindLabels, preview, tagSearchName } from "@itonox/notes";
 import { searchNotes } from "@itonox/query/noteSearch";
-import {
-  defaultTagColor,
-  tagColorClass,
-  tagColorValue,
-  tagForeground,
-  tagIcons,
-  type TagIcon,
-} from "@itonox/properties/sidebarModel";
+import { defaultTagColor, tagColorClass, tagColorValue, tagForeground, tagIcons, type TagIcon } from "@itonox/property-types/look";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@itonox/ui/Dialog";
 import { Icon } from "@itonox/ui/Icon";
 import { cn } from "@itonox/ui/cn";
@@ -159,7 +152,7 @@ export function CommandPalette() {
     // Time tags (opened:today, …) depend on these too.
     app.openedBucket();
     app.today();
-    return searchNotes(app.notes(), query());
+    return searchNotes(app.notes(), query(), app.properties);
   });
   const visibleNotes = () =>
     searching() ? noteResults() : noteResults().slice(0, 4);

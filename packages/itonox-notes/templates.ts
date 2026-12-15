@@ -1,4 +1,4 @@
-import { withProperty } from "@itonox/properties/model";
+import { withProp } from "@itonox/core/properties";
 import { aiPropertyKeys, isStatePropertyId, newNote, untitledTitles, type Note } from "./notes";
 
 /**
@@ -16,7 +16,7 @@ export function isTemplate(note: Note) {
 
 /** The note with the template property set or cleared. */
 export function setTemplate(note: Note, on: boolean): Note {
-  return withProperty(note, templateProperty, on ? true : undefined);
+  return withProp(note, templateProperty, on ? true : undefined);
 }
 
 /** A new note with a copy of the template's content (not its state). */
