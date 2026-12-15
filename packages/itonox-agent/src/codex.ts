@@ -12,6 +12,8 @@ import { agentInstructions, toolDetail, toolLabels } from "./tools";
 import {
   augmentedEnv,
   createAgentBridge,
+  createStepTracker,
+  resumeSessionId,
   resolveBinary,
   type AgentResult,
   type ParsedAgentRequest,
@@ -22,14 +24,9 @@ import {
   localMcpServerName,
   startItonoxMcpServer,
 } from "./mcpServer";
+import { providerModelIds } from "./models";
 
-const codexModels = [
-  "gpt-6.2-sol",
-  "gpt-6.2-astra",
-  "gpt-6.1-terra",
-  "gpt-6-sol",
-  "gpt-6-luna",
-] as const;
+const codexModels = providerModelIds("codex");
 const sessionPrefix = "codex:";
 
 const mimeExtension: Record<string, string> = {
@@ -101,9 +98,7 @@ export async function runCodexAssistant(
       tempImages.push(filePath);
     }
 
-    const resumeId = parsed.threadId?.startsWith(sessionPrefix)
-      ? parsed.threadId.slice(sessionPrefix.length)
-      : undefined;
+    const resumeId = resumeSessionId(parsed, sessionPrefix);
 
     const sharedFlags = [
       "--json",
@@ -147,11 +142,7 @@ export async function runCodexAssistant(
       if (stderrChunks.length > 20) stderrChunks.shift();
     });
 
-    const steps = new Map<string, AgentStep>();
-    const putStep = (step: AgentStep) => {
-      steps.set(step.id, step);
-      bridge.emit({ step });
-    };
+    const { steps, putStep } = createStepTracker(bridge);
 
     let sessionId: string | undefined = resumeId;
     let text = "";

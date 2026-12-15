@@ -16,7 +16,6 @@
     "./tagParents": "./src/tagParents.ts",
     "./tagGroups": "./src/tagGroups.ts",
     "./sidebarModel": "./src/sidebarModel.ts",
-    "./noteTags": "./src/noteTags.ts",
     "./timeTags": "./src/timeTags.ts",
     "./ui/TagEditor": "./src/ui/TagEditor.tsx",
     "./ui/TagMenu": "./src/ui/TagMenu.tsx",

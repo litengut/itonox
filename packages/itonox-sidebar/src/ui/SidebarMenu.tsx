@@ -56,7 +56,8 @@ import { TagMenuItems } from "@itonox/tags/ui/TagMenu";
 import { Icon } from "@itonox/ui/Icon";
 import { ctrlAltLabel, Kbd, shortcutLabel } from "@itonox/ui/Kbd";
 import { MenuIcon } from "@itonox/ui/MenuIcon";
-import { hasTag, spaceIconNodes } from "../model";
+import { spaceIconNodes } from "../model";
+import { hasTag } from "@itonox/tags/properties/model";
 import { tabNote, useSidebar } from "../state";
 import { spaceTint } from "../tint";
 

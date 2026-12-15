@@ -357,6 +357,12 @@ export function getEffectiveKeys(
   return SHORTCUT_BY_ID.get(id)?.defaultKeys ?? [];
 }
 
+/** Label of a shortcut's first active combo, if it has one. */
+export function shortcutLabel(id: string, overrides: Record<string, string>) {
+  const first = getEffectiveKeys(id, overrides)[0];
+  return first ? keyComboToLabel(first) : undefined;
+}
+
 /** Whether the user has customized (or unbound) this shortcut. */
 export function isCustomized(
   id: string,

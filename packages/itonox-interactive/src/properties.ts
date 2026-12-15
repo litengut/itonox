@@ -4,9 +4,11 @@ import {
   createRoot,
   createMemo,
   getObserver,
+  onCleanup,
   untrack,
   type Accessor,
 } from "solid-js";
+import type { AppStore } from "@itonox/core/register";
 import type { Note } from "@itonox/notes";
 import {
   inferPropertyType,
@@ -145,7 +147,7 @@ export function notePropertyValues(
   return values;
 }
 
-export function formatPropertyValue(value: unknown, def?: PropertyDef): string {
+export function formatPropertyValue(value: unknown): string {
   if (value === undefined || value === null) return "";
   if (Array.isArray(value))
     return value.map((item) => formatPropertyValue(item)).join(", ");
@@ -304,3 +306,15 @@ export function createNotePropertySource(
 /** Values of a source without tracking (for one-off reads outside Solid). */
 export const readProperties = (source: PropertySource) =>
   untrack(() => source.values());
+
+/** The property source of note `id` in the app, disposed with the current owner. */
+export function createAppNoteProperties(app: AppStore, id: string) {
+  const properties = createNotePropertySource(
+    () => app.notesById().get(id),
+    (edit) =>
+      app.update(id, (item) => ({ ...edit(item), updated: Date.now() })),
+    app.createProperty,
+  );
+  onCleanup(properties.dispose);
+  return properties;
+}

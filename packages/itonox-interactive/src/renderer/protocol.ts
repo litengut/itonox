@@ -37,7 +37,7 @@ export type HostToSandbox =
       code: string;
       css: string;
       snapshot: SandboxSnapshot;
-      /** Report the main scroller and hide its scrollbar (see app/scrollRail.ts). */
+      /** Report the main scroller and hide its scrollbar (see packages/itonox-core/src/scrollRail.ts). */
       rail?: boolean;
       /** The `solid` block this frame renders, inside note `noteId`. */
       blockId?: string;

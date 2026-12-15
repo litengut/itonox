@@ -1,4 +1,3 @@
-import { slugSegment } from "./tags";
 import type { OneNoteLink } from "./types";
 
 /** Something to open in OneNote: a notebook, section group, section or page. */
@@ -21,23 +20,17 @@ export function pageTarget(link: OneNoteLink, title: string): OneNoteOpenTarget 
   };
 }
 
-/**
- * The notebook, section group or section a synced page's tag stands for, or
- * undefined if the tag isn't one of its levels.
- */
-export function levelTarget(link: OneNoteLink, tag: string): OneNoteOpenTarget | undefined {
+/** Keep the ordered display names separate from the server-relative file paths. */
+export function oneNotePath(link: OneNoteLink) {
+  return [link.notebookName, ...(link.groupPath ?? []), link.sectionName];
+}
+
+export function levelTarget(link: OneNoteLink, depth: number): OneNoteOpenTarget {
   const groups = link.groupPath ?? [];
-  if (slugSegment(link.sectionName) === tag)
-    return { siteUrl: link.siteUrl, path: link.sectionPath };
-  for (let i = groups.length - 1; i >= 0; i--)
-    if (slugSegment(groups[i]!) === tag)
-      return {
-        siteUrl: link.siteUrl,
-        path: [link.notebookId, ...groups.slice(0, i + 1)].join("/"),
-      };
-  if (slugSegment(link.notebookName) === tag)
-    return { siteUrl: link.siteUrl, path: link.notebookId };
-  return undefined;
+  const path = depth === groups.length + 1
+    ? link.sectionPath
+    : [link.notebookId, ...groups.slice(0, depth)].join("/");
+  return { siteUrl: link.siteUrl, path };
 }
 
 /**

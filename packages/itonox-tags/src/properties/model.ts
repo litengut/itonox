@@ -3,7 +3,6 @@ import { noteCreationDate, noteDateKey, type Note } from "@itonox/notes";
 import { lastOpenedSignal } from "@itonox/tags/timeTags";
 import type {
   PropertyDefinition,
-  PropertyOption,
   PropertyType,
   PropertyValue,
   Scalar,
@@ -411,6 +410,12 @@ export function convertValue(
 export function readTags(note: Note): string[] {
   const tags = note.properties?.tags;
   return Array.isArray(tags) ? tags as string[] : [];
+}
+
+/** Whether a note's tags include `tag`, ignoring case. */
+export function hasTag(note: Note | undefined, tag: string) {
+  const key = tag.toLowerCase();
+  return !!note && readTags(note).some((item) => item.toLowerCase() === key);
 }
 
 export function withTags(note: Note, tags: readonly string[]): Note {

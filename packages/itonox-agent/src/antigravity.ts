@@ -8,6 +8,8 @@ import { agentInstructions, toolDefinitions, toolDetail, toolLabels } from "./to
 import {
   augmentedEnv,
   createAgentBridge,
+  createStepTracker,
+  resumeSessionId,
   resolveBinary,
   type AgentResult,
   type ParsedAgentRequest,
@@ -18,12 +20,9 @@ import {
   localMcpServerName,
   startItonoxMcpServer,
 } from "./mcpServer";
+import { providerModelIds } from "./models";
 
-const antigravityModels = [
-  "gemini-4-neon",
-  "gemini-4-carbon",
-  "gemini-4-hydrogen",
-] as const;
+const antigravityModels = providerModelIds("antigravity");
 const sessionPrefix = "antigravity:";
 
 type JsonRpcMessage = {
@@ -250,11 +249,7 @@ export async function runAntigravityAssistant(
       pendingRpc.clear();
     });
 
-    const steps = new Map<string, AgentStep>();
-    const putStep = (step: AgentStep) => {
-      steps.set(step.id, step);
-      bridge.emit({ step });
-    };
+    const { steps, putStep } = createStepTracker(bridge);
 
     let liveText = "";
     let thoughtText = "";
@@ -445,9 +440,7 @@ export async function runAntigravityAssistant(
       { type: "http", name: hostedMcpServerName, url: hostedMcpUrl, headers: [] },
     ];
     const cwd = app.getPath("userData");
-    const resumeId = parsed.threadId?.startsWith(sessionPrefix)
-      ? parsed.threadId.slice(sessionPrefix.length)
-      : undefined;
+    const resumeId = resumeSessionId(parsed, sessionPrefix);
 
     let session: AcpSessionResponse | undefined;
     if (resumeId) {

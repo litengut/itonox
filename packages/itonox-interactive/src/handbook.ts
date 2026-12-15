@@ -33,4 +33,3 @@ export const handbook = new Map([
   ["workspace", workspace],
 ]);
 
-export { sdk as interactiveReference };

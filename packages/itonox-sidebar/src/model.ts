@@ -20,12 +20,11 @@ import type { IconNode } from "@itonox/ui/Icon";
 import type { Note } from "@itonox/notes";
 import { treeDecorators, type BranchLook, type TreeDecorator } from "./treeDecorators";
 export type { BranchLook } from "./treeDecorators";
-import { isCreatedTag, normalizeTag, parseTagQuery } from "@itonox/tags/tagQuery";
+import { normalizeTag, parseTagQuery } from "@itonox/tags/tagQuery";
 import { readTags } from "@itonox/tags/properties/model";
 import {
   buildTagTree,
   ownedTags,
-  walkTagTree,
   type TagTree,
   type TagTreeNode,
 } from "@itonox/tags/tagTree";
@@ -39,7 +38,7 @@ import {
 import type { SpaceIcon } from "@itonox/core/spaces";
 import { tagIcons } from "@itonox/tags/sidebarModel";
 import { emptyGroupKey, groupByProperty } from "@itonox/tags/properties/query";
-import type { PropertyDefinition, PropertyValues } from "@itonox/tags/properties/types";
+import type { PropertyDefinition } from "@itonox/tags/properties/types";
 
 export type IndexedNote = {
   item: Note;
@@ -109,8 +108,8 @@ export function structuralTags(notes: readonly Note[]) {
 export const emptyTree: TagTree<Note> = { children: [], items: [] };
 
 /**
- * Run a query and arrange its results as a tree of plain tags. Notes carrying tags with
- * parents (tag settings, OneNote) are placed by those; the rest form a tree
+ * Place notes with explicit source paths first. Remaining notes use declared
+ * tag parents or a tree
  * inferred from their own tags. Tags set to "always" or "never" be folders
  * override what the tree would infer.
  */
@@ -122,17 +121,46 @@ export function queryTree(
   decorators: readonly TreeDecorator[] = treeDecorators(),
 ) {
   const { match, terms } = parseTagQuery(expression);
-  if (!match) return { results: [] as IndexedNote[], tree: emptyTree };
+  const looks = new Map<string, Partial<BranchLook>>();
+  if (!match) return { results: [] as IndexedNote[], tree: emptyTree, looks };
   const matched = indexed.map(({ tags, item }) => match(tags, item));
   const facets = ownedTags(indexed, (index) => matched[index]!, terms);
   for (const tag of folders.never) facets.delete(tag);
   for (const tag of folders.always) if (!terms.has(tag)) facets.add(tag);
   const results = indexed.filter((_, index) => matched[index]);
+  const roots: TagTreeNode<Note>[] = [];
+  const branches = new Map<string, TagTreeNode<Note>>();
+  const rest = results.filter(({ item }) => {
+    for (const decorator of decorators) {
+      const path = decorator.path?.(item);
+      if (!path?.length) continue;
+      let children = roots;
+      for (const level of path) {
+        const key = decorator.id + ":" + level.key;
+        let node = branches.get(key);
+        if (!node) {
+          node = { key, tag: "", path: [], children: [], items: [], all: [] };
+          branches.set(key, node);
+          looks.set(key, level);
+          children.push(node);
+        }
+        node.all.push(item);
+        if (level === path.at(-1)) node.items.push(item);
+        children = node.children;
+      }
+      return false;
+    }
+    return true;
+  });
+  const sort = (nodes: TagTreeNode<Note>[]) => {
+    nodes.sort((a, b) => looks.get(a.key)!.label!.localeCompare(looks.get(b.key)!.label!));
+    for (const node of nodes) sort(node.children);
+  };
+  sort(roots);
   const declared = buildParentTree(
-    results.map((entry) => ({
+    rest.map((entry) => ({
       item: entry,
       tags: entry.tags,
-      home: homeOf(entry.item, decorators),
     })),
     parents,
     terms,
@@ -151,15 +179,8 @@ export function queryTree(
     facets,
   );
   const tree = mergeTrees(mapTree(declared.tree, ({ item }) => item), inferred);
-  return { results, tree: sourceOrder(tree, decorators) };
-}
-
-function homeOf(note: Note, decorators: readonly TreeDecorator[]) {
-  for (const decorator of decorators) {
-    const home = decorator.home?.(note);
-    if (home) return home;
-  }
-  return undefined;
+  tree.children.unshift(...roots);
+  return { results, tree: sourceOrder(tree, decorators), looks };
 }
 
 /**
@@ -192,31 +213,6 @@ function mapTree<A, B>(tree: TagTree<A>, map: (item: A) => B): TagTree<B> {
   return { children: tree.children.map(node), items: tree.items.map(map) };
 }
 
-/**
- * How branches of a query tree look beyond their tag: a branch whose tag
- * stands for a location of a synced source takes the look its decorator
- * gives (name, icon, drop and menu actions). Any query shown as a tree gets
- * this; the tree itself is plain tags.
- */
-export function branchLooks(
-  tree: TagTree<Note>,
-  decorators: readonly TreeDecorator[] = treeDecorators(),
-) {
-  const looks = new Map<string, Partial<BranchLook>>();
-  const decorating = decorators.filter((decorator) => decorator.branch);
-  if (!decorating.length) return looks;
-  walkTagTree(tree.children, (node) => {
-    for (const item of node.all)
-      for (const decorator of decorating) {
-        const look = decorator.branch!(node.tag, item);
-        if (!look) continue;
-        looks.set(node.key, look);
-        return;
-      }
-  });
-  return looks;
-}
-
 /** A saved query and everything shown for it while open. */
 export type QueryView = ReturnType<typeof queryTree> & {
   looks: Map<string, Partial<BranchLook>>;
@@ -231,7 +227,7 @@ export function queryView(
   decorators: readonly TreeDecorator[] = treeDecorators(),
 ): QueryView {
   const shown = queryTree(indexed, expression, folders, parents, decorators);
-  return { ...shown, looks: tree ? branchLooks(shown.tree, decorators) : new Map() };
+  return tree ? shown : { ...shown, looks: new Map() };
 }
 
 /**
@@ -301,7 +297,3 @@ export function saveTreeOpen(open: ReadonlySet<string>) {
   writePreference(treeOpenStorageKey, [...open], "itonox-query-tree-open");
 }
 
-/** Whether a note's tags include `tag`, ignoring case. */
-export function hasTag(note: Note | undefined, tag: string) {
-  return !!note && readTags(note).some((item) => item.toLowerCase() === tag.toLowerCase());
-}

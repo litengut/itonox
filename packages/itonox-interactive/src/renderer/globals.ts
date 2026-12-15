@@ -1,6 +1,6 @@
 /**
  * The globals every interactive note sees, loaded as one lazy chunk the first
- * time an interactive note opens (see runtime.ts). Everything here is the
+ * time an interactive note opens (see sandbox.tsx). Everything here is the
  * app's own module instance: one Solid runtime, one ui-sdk, one theme.
  *
  * Documented for Claude in docs/interactive-sdk.md; keep the two in sync.
@@ -111,7 +111,7 @@ const Kit = Object.freeze({
 /** What the compiled JSX helpers resolve against (`__web`). */
 export const web: Record<string, unknown> = Object.freeze({ ...solid, ...Web });
 
-/** Globals shared by every note. Per-note ones are added in runtime.ts. */
+/** Globals shared by every note. Per-note ones are added in sandbox.tsx. */
 export const shared: Record<string, unknown> = Object.freeze({
   ...solid,
   Portal: Web.Portal,
@@ -126,7 +126,7 @@ export const shared: Record<string, unknown> = Object.freeze({
   lib: Object.freeze({ dateFns }),
 });
 
-/** Globals each note gets its own copy of (see runtime.ts). */
+/** Globals each note gets its own copy of (see sandbox.tsx). */
 export const perNote = [
   "itonox",
   "properties",

@@ -24,7 +24,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@itonox/ui/Popover";
 import { fadeLayer } from "@itonox/ui/styles";
 import { NoteTags } from "@itonox/tags/ui/NoteTags";
 import { isEditable, isEmptyValue } from "@itonox/tags/properties/edit";
-import { readProperty, readTags } from "@itonox/tags/properties/model";
+import { hasTag, readProperty, readTags } from "@itonox/tags/properties/model";
 import { NoteProperties } from "@itonox/tags/properties/NoteProperties";
 import { CanvasIsland } from "./CanvasIsland.react";
 
@@ -47,8 +47,7 @@ function CanvasSlot(props: { id: string; active: boolean }) {
   let lastHeight = 0;
   let switching = false;
   const viewMode = createMemo(() => {
-    const note = app.notesById().get(props.id);
-    return !!note && readTags(note).some((tag) => tag.toLowerCase() === "view-mode");
+    return hasTag(app.notesById().get(props.id), "view-mode");
   });
 
   function renderIsland(note: Note) {

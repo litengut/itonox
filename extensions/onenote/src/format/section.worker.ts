@@ -6,19 +6,13 @@ export type SectionResponse =
 
 self.onmessage = async ({
   data,
-}: MessageEvent<{
-  bytes: ArrayBuffer;
-  importedPageIds: string[];
-  sync?: boolean;
-}>) => {
+}: MessageEvent<{ bytes: ArrayBuffer }>) => {
   try {
-    const content = readSection(data.bytes, data.importedPageIds);
+    const content = readSection(data.bytes);
     const transfers = [...content.pdfs.values()].flatMap((pdfs) => [
       ...pdfs.values(),
     ]);
-    const fingerprints = data.sync
-      ? await sectionPageFingerprints(content)
-      : new Map<string, string>();
+    const fingerprints = await sectionPageFingerprints(content);
     const response: SectionResponse = { content, fingerprints };
     self.postMessage(response, { transfer: transfers });
   } catch (error) {

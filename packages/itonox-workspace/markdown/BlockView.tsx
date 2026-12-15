@@ -11,7 +11,6 @@ import {
 } from "lucide";
 import {
   createEffect,
-  createMemo,
   For,
   onCleanup,
   Show,
@@ -19,14 +18,11 @@ import {
 } from "solid-js";
 import { AppContext } from "@itonox/core/context";
 import { blockScope } from "@itonox/interactive/blocks/fence";
-import {
-  componentsByName,
-  componentTrustKey,
-} from "@itonox/interactive/components/library";
+import { componentsByName } from "@itonox/interactive/components/library";
 import { openComponentLibrary } from "@itonox/interactive/components/open";
 import {
   createBuild,
-  untrustedComponents,
+  createRunTrust,
 } from "@itonox/interactive/renderer/build";
 import { listenForBlockEdit } from "@itonox/interactive/renderer/blockEdit";
 import { SandboxFrame } from "@itonox/interactive/renderer/SandboxFrame";
@@ -36,7 +32,7 @@ import {
 } from "@itonox/interactive/renderer/runtime";
 import { resetBlockState } from "@itonox/interactive/renderer/state";
 import { approveBlock } from "@itonox/interactive/blocks/approvals";
-import { isTrusted, trustSource } from "@itonox/interactive/renderer/trust";
+import { isTrusted } from "@itonox/interactive/renderer/trust";
 import { Icon } from "@itonox/ui/Icon";
 import {
   Menu,
@@ -67,19 +63,11 @@ function BlockView(props: BlockViewProps) {
   const key = host.key;
   onCleanup(listenForBlockEdit(host.el, () => props.actions.edit(key)));
   const scope = blockScope(props.noteId, key);
-  const pendingComponents = createMemo(() =>
-    untrustedComponents(host.runSource()),
+  const { pendingComponents, trusted, approve } = createRunTrust(
+    host.runSource,
+    () => isTrusted(scope, host.runSource()),
+    () => approveBlock(props.noteId, key, untrack(host.runSource)),
   );
-  const trusted = createMemo(
-    () => isTrusted(scope, host.runSource()) && !pendingComponents().length,
-  );
-  const approve = () => {
-    approveBlock(props.noteId, key, untrack(host.runSource));
-    for (const name of pendingComponents()) {
-      const component = componentsByName().get(name);
-      if (component) trustSource(componentTrustKey(name), component.source);
-    }
-  };
   const { building, compiled, compileError } = createBuild(() => ({
     scope,
     source: host.runSource(),

@@ -1,6 +1,4 @@
 import type { AgentEvent } from "@itonox/agent/types";
-import type { Note } from "@itonox/notes";
-import { readTags } from "@itonox/tags/properties/model";
 import {
   defaultTagColor,
   loadTagColor,
@@ -32,22 +30,6 @@ export function readStorage(key: string) {
   } catch {
     return null;
   }
-}
-
-export function writeStorage(key: string, value: string | null) {
-  try {
-    if (value === null) localStorage.removeItem(key);
-    else localStorage.setItem(key, value);
-  } catch {}
-}
-
-
-/** Strip Electron's "Error invoking remote method" prefix from an error. */
-export function readableError(error: unknown) {
-  return String(error instanceof Error ? error.message : error).replace(
-    /^(Error: )?Error invoking remote method '[^']+': Error: /,
-    "",
-  );
 }
 
 export function loadIndexLog(): IndexLogEntry[] {
@@ -133,5 +115,3 @@ export function download(name: string, content: string, type: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export const hasTag = (note: Note, tag: string) =>
-  !!readTags(note).some((value) => value.toLowerCase() === tag.toLowerCase());

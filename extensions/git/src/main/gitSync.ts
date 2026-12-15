@@ -269,7 +269,6 @@ export function createGitSync(userData: string, library: Library) {
     return commitChanges();
   }
 
-  /** Note files that differ from the last synced commit, without touching the index. */
   /** Note ids of repository paths that are note files. */
   const noteIds = (files: Iterable<string>) => [
     ...new Set(
@@ -298,7 +297,6 @@ export function createGitSync(userData: string, library: Library) {
     const synced = await git("rev-parse", "--verify", "-q", syncedRef).catch(
       () => "",
     );
-    const exclude = tmpExclude;
     const untracked = (
       await git(
         "ls-files",
@@ -307,14 +305,14 @@ export function createGitSync(userData: string, library: Library) {
         "-z",
         "--",
         "notes",
-        exclude,
+        tmpExclude,
       )
     )
       .split("\0")
       .filter(Boolean);
     if (!synced) {
       // Never synced: every note is waiting.
-      const tracked = (await git("ls-files", "-z", "--", "notes", exclude))
+      const tracked = (await git("ls-files", "-z", "--", "notes", tmpExclude))
         .split("\0")
         .filter(Boolean);
       return noteIds([...tracked, ...untracked]);
@@ -329,7 +327,7 @@ export function createGitSync(userData: string, library: Library) {
         synced,
         "--",
         "notes",
-        exclude,
+        tmpExclude,
       )
     )
       .split("\0")
@@ -479,38 +477,19 @@ export function createGitSync(userData: string, library: Library) {
         await writeAtomic(target, text);
         await git("add", "--", file);
       };
-      // A component file: the copy whose component.json was edited last wins.
       const component = componentOf(file);
-      if (component) {
-        const updated = async (revision: string) => {
-          const text = await git(
-            "show",
-            `${revision}:notes/${componentsDirName}/${component}/${componentMetaFileName}`,
-          ).catch(() => "");
-          const value = parseJson(text)?.updated;
-          return Number.isFinite(value) ? (value as number) : 0;
-        };
-        const [local, remote] = await Promise.all([
-          updated("HEAD"),
-          updated("FETCH_HEAD"),
-        ]);
-        const kept = remote > local ? theirs ?? ours : ours ?? theirs;
-        if (kept === null) await git("rm", "--cached", "-q", "--", file);
-        else {
-          await fs.mkdir(path.dirname(target), { recursive: true });
-          await keep(kept);
-        }
-        continue;
-      }
-      // A file of an interactive note: the copy whose node.json was edited
-      // last wins, file by file. No conflict copy is made.
+      // A component file or a file of an interactive note: the copy whose
+      // component.json / node.json was edited last wins, file by file. No
+      // conflict copy is made.
       const folder = interactiveFolder(file);
-      if (folder) {
+      const metaFile = component
+        ? `notes/${componentsDirName}/${component}/${componentMetaFileName}`
+        : folder && `notes/${folder}/${metaFileName}`;
+      if (metaFile) {
         const updated = async (revision: string) => {
-          const text = await git(
-            "show",
-            `${revision}:notes/${folder}/${metaFileName}`,
-          ).catch(() => "");
+          const text = await git("show", `${revision}:${metaFile}`).catch(
+            () => "",
+          );
           const value = parseJson(text)?.updated;
           return Number.isFinite(value) ? (value as number) : 0;
         };

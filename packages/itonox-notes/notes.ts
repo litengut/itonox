@@ -1,8 +1,8 @@
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type { BinaryFiles } from "@excalidraw/excalidraw/types";
 import type { OneNoteLink } from "./oneNoteLink";
-import { propertyDefinitions, readTags } from "@itonox/tags/properties/model";
-import type { PropertyDefinition, PropertyValues } from "@itonox/tags/properties/types";
+import { readTags } from "@itonox/tags/properties/model";
+import type { PropertyValues } from "@itonox/tags/properties/types";
 
 /** One step of an agent turn (tool call, reasoning, plan…), saved with chat messages. */
 export type AgentStep = {
@@ -315,4 +315,9 @@ export function noteCreationDate(note: Note) {
 
 export function tagSearchName(tag: string) {
   return (tag.slice(tag.lastIndexOf("/") + 1) || tag).toLowerCase();
+}
+
+/** A canvas with at least one visible element. */
+export function hasDrawing(note: Note) {
+  return note.kind === "canvas" && note.elements.some((element) => !element.isDeleted);
 }

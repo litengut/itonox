@@ -1,5 +1,4 @@
 /** @jsxImportSource @solidjs/web */
-import { readTags, withTags } from "@itonox/tags/properties/model";
 import { itonox } from "@itonox/core/bridge";
 import { diffSceneForOneNote } from "../format";
 import { Checkbox, CheckboxIndicator } from "@ui-sdk/solid/checkbox";
@@ -132,7 +131,7 @@ export function OneNoteConflictBanner(props: { note: Note }) {
   const view = createMemo(() => {
     const note = props.note;
     const notes = app.notes();
-    const isConflict = (n: Note) => readTags(n).includes("onenote-conflict");
+    const isConflict = (n: Note) => !!n.oneNote?.conflictOf;
     const isConflictCopy = isConflict(note);
     const counterpart = isConflictCopy
       ? notes.find(
@@ -171,7 +170,6 @@ export function OneNoteConflictBanner(props: { note: Note }) {
     if (!v || !remoteNote) return;
     const notes = app.latestNotes();
     const cleanTitle = remoteNote.title.replace(/\s*\(OneNote conflict\)$/i, "");
-    const cleanTags = readTags(remoteNote).filter((t) => t !== "onenote-conflict");
     const cleanLink = remoteNote.oneNote
       ? {
           ...remoteNote.oneNote,
@@ -188,7 +186,7 @@ export function OneNoteConflictBanner(props: { note: Note }) {
           .map((n) =>
             n.id === localNote.id
               ? {
-                  ...withTags(n, cleanTags),
+                  ...n,
                   title: cleanTitle,
                   elements: remoteNote.elements,
                   files: remoteNote.files,
@@ -203,7 +201,7 @@ export function OneNoteConflictBanner(props: { note: Note }) {
       app.commit(
         notes.map((n) =>
           n.id === remoteNote.id
-            ? { ...withTags(n, cleanTags), title: cleanTitle, oneNote: cleanLink }
+            ? { ...n, title: cleanTitle, oneNote: cleanLink }
             : n,
         ),
       );
@@ -258,7 +256,7 @@ export function OneNoteConflictBanner(props: { note: Note }) {
       app.latestNotes().map((n) =>
         n.id === remoteNote.id
           ? {
-              ...withTags(n, readTags(n).filter((t) => t !== "onenote-conflict")),
+              ...n,
               title: n.title.replace(/\s*\(OneNote conflict\)$/i, " (Copy)"),
               oneNote: undefined,
             }

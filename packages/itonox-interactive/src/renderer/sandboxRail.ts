@@ -4,7 +4,7 @@ import type { RailReport } from "./protocol";
  * Inside the sandbox: finds the note's main vertical scroller (the one under
  * the frame's right edge, where the host's Claude handle sits), hides its
  * native scrollbar and reports its scroll position, so the handle can act as
- * its scrollbar (see app/scrollRail.ts).
+ * its scrollbar (see packages/itonox-core/src/scrollRail.ts).
  */
 export function startSandboxRail(post: (report: RailReport) => void) {
   let rail: HTMLElement | null = null;

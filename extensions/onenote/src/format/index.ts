@@ -16,19 +16,13 @@ export {
   type SceneWritePlan,
 } from "./sync-diff";
 
-async function parseBytes(
-  bytes: ArrayBuffer,
-  importedPageIds: string[],
-  sync = false,
-) {
+async function parseBytes(bytes: ArrayBuffer) {
   if (bytes.byteLength > 512 * 1024 * 1024) {
     throw new Error("OneNote section exceeds the 512 MiB input limit.");
   }
   if (typeof Worker === "undefined") {
-    const content = readSection(bytes, importedPageIds);
-    const fingerprints = sync
-      ? await sectionPageFingerprints(content)
-      : new Map<string, string>();
+    const content = readSection(bytes);
+    const fingerprints = await sectionPageFingerprints(content);
     return { content, fingerprints };
   }
   const worker = new Worker(new URL("./section.worker.ts", import.meta.url), {
@@ -46,7 +40,7 @@ async function parseBytes(
         reject(new Error("Could not read the OneNote section."));
       worker.onmessageerror = () =>
         reject(new Error("Could not read the OneNote pages."));
-      worker.postMessage({ bytes, importedPageIds, sync }, [bytes]);
+      worker.postMessage({ bytes }, [bytes]);
     });
   } finally {
     worker.terminate();
@@ -67,38 +61,11 @@ function convertPage(
   });
 }
 
-export async function importOneNote(
-  file: File,
-  importedPageIds: string[] = [],
-) {
-  if (file.size > 512 * 1024 * 1024) {
-    throw new Error("OneNote section exceeds the 512 MiB input limit.");
-  }
-  const { content } = await parseBytes(
-    await file.arrayBuffer(),
-    importedPageIds,
-  );
-  const { pages, pdfs, positions, skipped } = content;
-  if (!pages.length && !skipped) {
-    throw new Error("This OneNote section contains no importable pages.");
-  }
-  const canvases = [];
-  for (const page of pages) {
-    canvases.push({
-      ...(await convertPage(page, pdfs.get(page.id))),
-      position: positions.get(page.id)!,
-      level: page.level,
-    });
-    pdfs.delete(page.id);
-  }
-  return { canvases, skipped };
-}
-
 export async function syncOneNoteSection(
   bytes: ArrayBuffer,
   shouldConvert: (pageId: string, revision: string) => boolean,
 ) {
-  const { content, fingerprints } = await parseBytes(bytes, [], true);
+  const { content, fingerprints } = await parseBytes(bytes);
   const canvases = [];
   for (const page of content.pages) {
     const revision = fingerprints.get(page.id)!;
@@ -112,11 +79,9 @@ export async function syncOneNoteSection(
   }
   return {
     canvases,
-    outline: content.pages.map(({ id, level, readOnly }, position) => ({
+    outline: content.pages.map(({ id, readOnly }) => ({
       readOnly: !!readOnly,
       id,
-      level,
-      position,
     })),
   };
 }

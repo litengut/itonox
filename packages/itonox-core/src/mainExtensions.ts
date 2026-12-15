@@ -48,8 +48,6 @@ export type MainExtensionContext = {
 
 export type MainExtension = {
   id: string;
-  /** Matches the renderer half's `defaultEnabled`. Default true. */
-  defaultEnabled?: boolean;
   activateMain: (ext: MainExtensionContext) => void;
 };
 

@@ -19,10 +19,6 @@ export default defineConfig({
         replacement: path.resolve(__dirname, "./extensions/git/src") + "/$1",
       },
       {
-        find: /^@itonox\/ext-onenote$/,
-        replacement: path.resolve(__dirname, "./extensions/onenote/src/index.ts"),
-      },
-      {
         find: /^@itonox\/ext-onenote\/(.+)$/,
         replacement: path.resolve(__dirname, "./extensions/onenote/src") + "/$1",
       },
@@ -73,10 +69,6 @@ export default defineConfig({
       {
         find: /^@itonox\/agent\/(.+)$/,
         replacement: path.resolve(__dirname, "./packages/itonox-agent/src") + "/$1",
-      },
-      {
-        find: /^@itonox\/interactive$/,
-        replacement: path.resolve(__dirname, "./packages/itonox-interactive/src/index.ts"),
       },
       {
         find: /^@itonox\/interactive\/(.+)$/,

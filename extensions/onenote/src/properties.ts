@@ -3,11 +3,8 @@ import { registerDerivedProperty } from "@itonox/tags/properties/model";
 import type { PropertyDefinition, PropertyValue } from "@itonox/tags/properties/types";
 import { unsyncedChangeCount } from "./sync";
 
-/**
- * Read-only properties for a synced page's place in OneNote, read from its
- * `oneNote` link on demand. Nothing is stored: the link sync writes is the
- * only source, and the location tags stay as they are.
- */
+import { oneNotePath } from "./links";
+
 type ManagedProperty = {
   def: Omit<PropertyDefinition, "builtIn" | "source" | "showOnCard">;
   read: (link: NonNullable<Note["oneNote"]>, note: Note) => PropertyValue | undefined;
@@ -16,6 +13,10 @@ type ManagedProperty = {
 const text = (value: string | undefined) => value?.trim() || undefined;
 
 export const oneNoteProperties: ManagedProperty[] = [
+  {
+    def: { id: "onenote:path", key: "onenote-path", name: "OneNote path", type: "text", icon: "Folder" },
+    read: (link) => oneNotePath(link).join("/"),
+  },
   {
     def: { id: "onenote:source", key: "onenote-source", name: "OneNote source", type: "text" },
     read: () => "OneNote",
@@ -68,7 +69,7 @@ export const oneNoteProperties: ManagedProperty[] = [
   },
 ];
 
-/** Synced pages only: interactive notes never sync, like the OneNote tag group. */
+/** Synced pages only: interactive notes never sync. */
 const syncedLink = (note: Note) =>
   note.oneNote && note.kind !== "interactive" ? note.oneNote : undefined;
 
