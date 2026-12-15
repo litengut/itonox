@@ -1,6 +1,6 @@
 /** @jsxImportSource @solidjs/web */
 import { Component } from "lucide";
-import { defineExtension } from "@itonox/core/extensions";
+import { defineExtension, points } from "@itonox/core/extensions";
 import { interactiveAgentTools } from "./agentTools";
 import { ComponentLibraryDialog } from "./components/ComponentLibrary";
 import { provideComponentNotes } from "./components/library";
@@ -16,7 +16,8 @@ export const interactiveExtension = defineExtension({
   name: "Component library",
   description:
     "Reusable components for interactive notes and solid blocks, edited in the component library.",
-  activate(ext, app) {
+  activate(ext) {
+    const { app } = ext;
     ext.track(provideComponentNotes(app.notes));
     ext.registerCommands(() => [
       {
@@ -28,7 +29,7 @@ export const interactiveExtension = defineExtension({
       },
     ]);
     ext.registerAgentTools(interactiveAgentTools());
-    ext.registerDialog({
+    ext.contribute(points.dialogs, {
       component: ComponentLibraryDialog,
       open: () => !!componentLibraryRequest(),
     });

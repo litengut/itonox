@@ -4,7 +4,7 @@ import {
   getEffectiveKeys,
   SHORTCUT_DEFINITIONS,
 } from "./keybindings";
-import { extensionDialogOpen } from "./extensions";
+import { extensionDialogOpen } from "./extensions/contributions";
 import type { AppStore } from "./register";
 
 /**

@@ -12,7 +12,7 @@ import { createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
-import { fileImporterFor, fileImporters } from "@itonox/core/extensions";
+import { fileImporterFor, points } from "@itonox/core/extensions";
 import {
   insertInteractiveEmbed,
   mountInteractiveEmbed,
@@ -183,7 +183,7 @@ function CanvasSlot(props: { id: string; active: boolean }) {
         return;
       }
     }
-    const importers = fileImporters();
+    const importers = points.importers.items();
     const file = Array.from(event.dataTransfer?.files ?? []).find(
       (item) => !!fileImporterFor(item, importers),
     );

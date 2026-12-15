@@ -1,7 +1,7 @@
 /** @jsxImportSource @solidjs/web */
 import { Dynamic } from "@solidjs/web";
 import { useApp } from "@itonox/core/context";
-import { pickSyncProvider, syncProviders } from "@itonox/core/extensions";
+import { pickSyncProvider, points } from "@itonox/core/extensions";
 import { shortcutLabel } from "@itonox/core/keybindings";
 import { Button } from "@itonox/ui/Button";
 import { cn } from "@itonox/ui/cn";
@@ -17,11 +17,11 @@ export function SyncFooter() {
   const [open, setOpen] = createSignal(false);
   const close = () => setOpen(false);
 
-  const active = createMemo(() => pickSyncProvider(syncProviders(), app.activeNote()));
+  const active = createMemo(() => pickSyncProvider(points.syncProviders.items(), app.activeNote()));
   // The reported provider first, then the others.
   const ordered = createMemo(() => {
     const first = active();
-    return first ? [first, ...syncProviders().filter((p) => p !== first)] : [];
+    return first ? [first, ...points.syncProviders.items().filter((p) => p !== first)] : [];
   });
 
   return (

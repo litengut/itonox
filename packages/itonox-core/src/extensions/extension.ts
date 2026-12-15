@@ -1,5 +1,13 @@
 import { createRoot, createSignal } from "solid-js";
-import { extensionBridge } from "../extensions";
+import {
+  extensionBridge,
+  registerAgentTools,
+  registerCommands,
+  type AgentTool,
+  type CommandFactory,
+} from "../extensions";
+import { registerShortcut, type ShortcutDefinition } from "../keybindings";
+import type { ExtensionApp } from "./app";
 import { readPreference, writePreference } from "../preferences";
 import type { EventBus, CoreEvents } from "../reactive/events";
 import type { Disposer } from "../reactive/registry";
@@ -47,6 +55,14 @@ export type ExtensionContext = {
   /** Calls into this extension's main-process half. */
   main: ExtensionBridge;
   log: Logger;
+  /** @deprecated Transitional narrow app API; removed in phase 6 when services replace it. */
+  app: ExtensionApp;
+  /** @deprecated Transitional: command factories until commands are contributions (phase 6). */
+  registerCommands: (factory: CommandFactory) => Disposer;
+  /** @deprecated Transitional: agent tools until commands are agent tools (phase 6). */
+  registerAgentTools: (tools: readonly AgentTool[]) => Disposer;
+  /** @deprecated Transitional: shortcuts until keybindings are contributions (phase 6). */
+  registerShortcut: (def: ShortcutDefinition, before?: string) => Disposer;
 };
 
 export function defineExtension(extension: Extension): Extension {
@@ -57,7 +73,11 @@ export type ExtensionHost = {
   install: (
     extensions: readonly Extension[],
     services: Services,
-    opts?: { onError?: (id: string, error: unknown) => void },
+    opts?: {
+      /** Transitional: the narrow app API handed to extensions as `ext.app`. */
+      app?: ExtensionApp;
+      onError?: (id: string, error: unknown) => void;
+    },
   ) => Disposer;
   /** The user's on/off choice (always true for locked extensions). Reactive. */
   enabled: (id: string) => boolean;
@@ -65,6 +85,8 @@ export type ExtensionHost = {
   active: (id: string) => boolean;
   setEnabled: (id: string, on: boolean) => void;
   list: () => readonly Extension[];
+  /** Emit a core event to the extensions' listeners (`ext.on`). */
+  emit: EventBus["emit"];
 };
 
 /** The preference key holding `{ [extensionId]: boolean }`. */
@@ -129,6 +151,7 @@ export function createExtensionHost(options: {
 
   let installed: readonly Extension[] = [];
   let sharedServices: Services | undefined;
+  let sharedApp: ExtensionApp | undefined;
   let onError: (id: string, error: unknown) => void = () => {};
   const running = new Map<string, Disposer>();
   const [enabledState, setEnabledState] = createSignal<Record<string, boolean>>(
@@ -179,6 +202,10 @@ export function createExtensionHost(options: {
         preferences: namespacedPreferences(preferences, extension.id),
         main: bridge(extension.id),
         log: createLogger(extension.id),
+        app: sharedApp as ExtensionApp,
+        registerCommands: (factory) => track(registerCommands(factory)),
+        registerAgentTools: (tools) => track(registerAgentTools(tools)),
+        registerShortcut: (def, before) => track(registerShortcut(def, before)),
       };
       const dispose = () => {
         for (const disposer of disposers.splice(0).reverse()) {
@@ -237,6 +264,7 @@ export function createExtensionHost(options: {
     install(extensions, services, opts) {
       installed = extensions;
       sharedServices = services;
+      sharedApp = opts?.app;
       onError = opts?.onError ?? (() => {});
       setEnabledState(readEnabled());
       reconcile();
@@ -244,6 +272,7 @@ export function createExtensionHost(options: {
         for (const extension of [...installed].reverse()) deactivate(extension.id);
         installed = [];
         sharedServices = undefined;
+        sharedApp = undefined;
         setActiveState(new Set<string>());
       };
     },
@@ -262,5 +291,6 @@ export function createExtensionHost(options: {
       reconcile();
     },
     list: () => installed,
+    emit: events.emit,
   };
 }

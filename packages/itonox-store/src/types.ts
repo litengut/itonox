@@ -1,4 +1,5 @@
 import type { SettingsSection } from "@itonox/core/settingsSections";
+import type { ExtensionHost } from "@itonox/core/extensions";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type {
   BinaryFiles,
@@ -388,6 +389,8 @@ export type AppStore = {
   /** Lets the user pick a new notes folder; resolves to the folder in use. */
   changeLibraryFolder: () => Promise<string | null>;
 
+  /** The extension engine: which extensions exist and which are on (Settings > Extensions). */
+  extensionHost: ExtensionHost;
   settingsOpen: Accessor<boolean>;
   settingsSection: Accessor<SettingsSection>;
   /** Open Settings at `section`, or at the section last shown. */

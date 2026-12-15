@@ -1,6 +1,8 @@
 import type { Accessor, Component } from "solid-js";
 import type { IconNode } from "@itonox/ui/Icon";
-import type { Note } from "../notes/types";
+// Transitional: the app's note type until the core note model replaces it (phase 2).
+import type { AppNote as Note } from "./app";
+import { points } from "./points";
 
 /**
  * Takes over deleting a note, e.g. to offer deleting it at its source too.
@@ -83,3 +85,41 @@ export type SettingsSectionSpec = {
 
 /** The part of a section the settings list shows. */
 export type SettingsSectionInfo = Omit<SettingsSectionSpec, "component">;
+
+/**
+ * The provider the sync footer reports for the open note (or the library):
+ * the most relevant one, the first registered on a tie.
+ */
+export function pickSyncProvider(
+  providers: readonly SyncProvider[],
+  note: Note | undefined,
+): SyncProvider | undefined {
+  let best: SyncProvider | undefined;
+  let bestScore = -Infinity;
+  for (const provider of providers) {
+    const score = provider.relevance(note);
+    if (score > bestScore) {
+      best = provider;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+/** The registered importer for `file`, by MIME type or name extension. */
+export function fileImporterFor(
+  file: File,
+  importers: readonly FileImporter[] = points.importers.items(),
+) {
+  const name = file.name.toLowerCase();
+  return importers.find(
+    (importer) =>
+      (!!file.type && importer.mimeTypes?.includes(file.type)) ||
+      importer.extensions.some((extension) => name.endsWith(extension.toLowerCase())),
+  );
+}
+
+/** True while an extension's dialog is open (blocks the app's shortcuts). */
+export function extensionDialogOpen() {
+  return points.dialogs.items().some((entry) => entry.open?.() ?? false);
+}

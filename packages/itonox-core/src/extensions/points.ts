@@ -1,6 +1,7 @@
 import type { Accessor, Component } from "solid-js";
 import { createRegistry, type Disposer } from "../reactive/registry";
-import type { Note, NoteKindSpec } from "../notes/types";
+import type { NoteKindSpec } from "../notes/types";
+import type { AppNote } from "./app";
 import type {
   PropertyContribution,
   PropertyTypeSpec,
@@ -78,7 +79,7 @@ export const points = {
   noteKinds: defineExtensionPoint<NoteKindSpec>("noteKinds", {
     validate: unique("kind", (item) => item.kind),
   }),
-  noteBanners: defineExtensionPoint<Component<{ note: Note }>>("noteBanners"),
+  noteBanners: defineExtensionPoint<Component<{ note: AppNote }>>("noteBanners"),
   noteDeleters: defineExtensionPoint<NoteDeleter>("noteDeleters"),
   conflictActions:
     defineExtensionPoint<ConflictActionsEntry>("conflictActions"),

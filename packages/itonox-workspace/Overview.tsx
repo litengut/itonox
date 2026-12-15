@@ -17,7 +17,7 @@ import {
 } from "lucide";
 import { createMemo, For, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
-import { pickSyncProvider, syncProviders } from "@itonox/core/extensions";
+import { pickSyncProvider, points } from "@itonox/core/extensions";
 import { isCardBodyClick } from "./cardClick";
 import { noteKindLabels } from "@itonox/notes";
 import { Button } from "@itonox/ui/Button";
@@ -41,7 +41,7 @@ export function Overview() {
   const app = useApp();
   const hidden = createMemo(() => new Set(app.hiddenOverviewTags()));
   // The library's sync (the sync footer's choice with no note open).
-  const sync = createMemo(() => pickSyncProvider(syncProviders(), undefined));
+  const sync = createMemo(() => pickSyncProvider(points.syncProviders.items(), undefined));
   const syncLabel = () => {
     const provider = sync();
     if (!provider) return "";

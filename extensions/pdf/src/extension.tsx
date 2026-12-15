@@ -1,5 +1,5 @@
 /** @jsxImportSource @solidjs/web */
-import { defineExtension } from "@itonox/core/extensions";
+import { defineExtension, points } from "@itonox/core/extensions";
 import { ArrowDownToLine } from "lucide";
 import { createPdfState } from "./state";
 import { PdfExportDialog } from "./ui/PdfExportDialog";
@@ -10,7 +10,8 @@ export const pdfExtension = defineExtension({
   id: "pdf",
   name: "PDF",
   description: "Import PDF pages onto a canvas and export canvases as PDF.",
-  activate(ext, app) {
+  activate(ext) {
+    const { app } = ext;
     const pdf = createPdfState(app);
     const openExport = () => {
       if (app.activeNote()?.kind !== "canvas") {
@@ -19,13 +20,13 @@ export const pdfExtension = defineExtension({
       }
       pdf.setExportOpen(true);
     };
-    ext.registerFileImporter({
+    ext.contribute(points.importers, {
       id: "pdf",
       extensions: [".pdf"],
       mimeTypes: ["application/pdf"],
       import: (file, at) => pdf.importPdf(file, at),
     });
-    ext.registerExportTarget({ id: "pdf", label: "PDF", run: openExport });
+    ext.contribute(points.exporters, { id: "pdf", label: "PDF", run: openExport });
     ext.registerCommands(() => [
       {
         group: "Canvas" as const,
@@ -34,11 +35,11 @@ export const pdfExtension = defineExtension({
         run: openExport,
       },
     ]);
-    ext.registerDialog({
+    ext.contribute(points.dialogs, {
       component: () => <PdfExportDialog app={app} state={pdf} />,
       open: () => pdf.exportOpen(),
     });
-    ext.registerDialog({
+    ext.contribute(points.dialogs, {
       component: () => <PdfImportDialog state={pdf} />,
       open: () => !!pdf.importRequest(),
     });

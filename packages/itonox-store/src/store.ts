@@ -119,15 +119,15 @@ import {
 import { persistInSession, restoredFromSession } from "@itonox/core/session";
 import { installShortcuts } from "@itonox/core/shortcuts";
 import { getEffectiveKeys, keyComboToLabel } from "@itonox/core/keybindings";
+import { createEventBus } from "@itonox/core/reactive";
 import {
   agentToolSpecs,
   callAgentTool,
+  createExtensionHost,
   fileImporterFor,
-  fileImporters,
-  installExtensions,
-  noteDeleters,
+  points,
   registerAgentTools,
-  savedListeners,
+  type Services,
   type CanvasElementSkeletons,
   type Extension,
   type ExtensionApp,
@@ -187,6 +187,8 @@ export type AppStoreOptions = {
 };
 
 export function createAppStore(options: AppStoreOptions = {}): AppStore {
+  const events = createEventBus();
+  const extensionHost = createExtensionHost({ events });
   const appTitle = appBranch ? `Nox (${appBranch})` : "Nox";
 
   // ------------------------------------------------------------- appearance
@@ -625,7 +627,9 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
       })
       .then(() => {
         if (version === saveVersion) setSaveStatus("Saved locally");
-        for (const listener of savedListeners()) listener();
+        events.emit("notes.saved", {
+          ids: [...upserts.map((item) => item.id), ...previous.keys()],
+        });
       })
       .catch((error) => {
         saveFailed = true;
@@ -1022,7 +1026,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
       .then(() => itonox.savePropertyConfig(snapshot))
       .then(() => {
         propertySaveFailed = false;
-        for (const listener of savedListeners()) listener();
+        events.emit("notes.saved", { ids: [] });
       })
       .catch((error) => {
         propertySaveFailed = true;
@@ -1360,7 +1364,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   function deleteNote(id: string) {
     const target = notesNow.find((item) => item.id === id);
     if (!target) return;
-    if (noteDeleters().some((deleter) => deleter(target))) return;
+    if (points.noteDeleters.items().some((deleter) => deleter(target))) return;
     ask({
       title: "Delete note",
       label: "",
@@ -1653,7 +1657,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     const input = document.createElement("input");
     input.type = "file";
     input.accept = [
-      ...fileImporters().flatMap((importer) => importer.extensions),
+      ...points.importers.items().flatMap((importer) => importer.extensions),
       ".md",
       ".excalidraw",
       ".json",
@@ -2197,6 +2201,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   let commandsMemo!: Accessor<ReturnType<typeof buildCommands>>;
 
   const store: AppStore = {
+    extensionHost,
     appearance,
     setAppearance,
     canvasAppearance,
@@ -2429,9 +2434,11 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     registerNoteProperties(),
     registerWorkspaceProperties(store),
   ];
-  const uninstallExtensions = installExtensions(
+  // Transitional: no services yet; extensions use `ext.app` until phase 6.
+  const uninstallExtensions = extensionHost.install(
     options.extensions ?? [],
-    extensionApp,
+    {} as Services,
+    { app: extensionApp },
   );
 
   const { tools: coreAgentTools, context: agentToolContext } = createAgentTools({

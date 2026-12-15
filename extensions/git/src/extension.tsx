@@ -1,5 +1,5 @@
 /** @jsxImportSource @solidjs/web */
-import { defineExtension, type ExtensionApp } from "@itonox/core/extensions";
+import { defineExtension, points, type ExtensionApp } from "@itonox/core/extensions";
 import { GitBranch, RefreshCw } from "lucide";
 import { createGitState, type GitState } from "./state";
 import { gitAgentTools } from "./agentTools";
@@ -31,7 +31,8 @@ export const gitExtension = defineExtension({
   name: "Git sync",
   description:
     "Commit edits to local Git history and sync note files with a Git remote.",
-  activate(ext, app) {
+  activate(ext) {
+    const { app } = ext;
     const git = createGitState(app);
     ext.registerShortcut(
       {
@@ -44,18 +45,19 @@ export const gitExtension = defineExtension({
       },
       "open-settings",
     );
-    ext.registerSettingsSection({
+    ext.contribute(points.settingsSections, {
       id: "git",
       label: "Git sync",
       hint: "Remote backup",
       description: "Back up note files and conversations to a Git remote.",
       icon: GitBranch,
+      order: 500,
       component: () => <GitSettingsSection state={git} />,
     });
-    ext.registerSyncProvider(createGitSyncProvider(app, git));
+    ext.contribute(points.syncProviders, createGitSyncProvider(app, git));
     ext.registerCommands(() => gitCommands(app, git));
-    ext.registerDialog({ component: () => <GitDialog state={git} />, open: () => !!git.form() });
-    ext.registerOnSaved(git.onSaved);
+    ext.contribute(points.dialogs, { component: () => <GitDialog state={git} />, open: () => !!git.form() });
+    ext.on("notes.saved", () => git.onSaved());
     ext.registerAgentTools(gitAgentTools(git));
   },
 });

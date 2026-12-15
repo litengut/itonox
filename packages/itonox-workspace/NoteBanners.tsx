@@ -1,18 +1,18 @@
 /** @jsxImportSource @solidjs/web */
 import { Dynamic } from "@solidjs/web";
 import { For } from "solid-js";
-import { noteBanners, type NoteBanner } from "@itonox/core/extensions";
-
+import { points } from "@itonox/core/extensions";
+import type { Note } from "@itonox/notes";
 import { ConflictBanner } from "./ConflictBanner";
 
-type BannerNote = Parameters<NoteBanner>[0]["note"];
+type BannerNote = Note;
 
 /** The banners extensions registered above a note (each renders nothing when it doesn't apply). */
 export function NoteBanners(props: { note: BannerNote }) {
   return (
     <>
       <ConflictBanner note={props.note} />
-      <For each={noteBanners()}>
+      <For each={points.noteBanners.items()}>
       {(banner) => <Dynamic component={banner} note={props.note} />}
       </For>
     </>

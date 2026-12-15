@@ -1,5 +1,5 @@
 /** @jsxImportSource @solidjs/web */
-import { defineExtension, type ExtensionApp } from "@itonox/core/extensions";
+import { defineExtension, points, type ExtensionApp } from "@itonox/core/extensions";
 import { registerDefaultQuery } from "@itonox/core/spaces";
 import { registerTreeDecorator } from "@itonox/sidebar/treeDecorators";
 import { Cloud, RefreshCw, Search, Upload } from "lucide";
@@ -86,36 +86,41 @@ export const oneNoteExtension = defineExtension({
   id: "onenote",
   name: "OneNote sync",
   description: "Sync canvases with OneNote notebooks on SharePoint.",
-  activate(ext, app) {
+  activate(ext) {
+    const { app } = ext;
     const actions = createOneNoteActions(app);
-    ext.registerSettingsSection({
+    ext.contribute(points.settingsSections, {
       id: "onenote",
       label: "OneNote sync",
       hint: "Notebooks & account",
       description: "Sign in, pick notebooks and keep them in sync with OneNote.",
       icon: Cloud,
+      order: 600,
       component: OneNoteSettingsPanel,
     });
-    ext.registerSyncProvider(createOneNoteSyncProvider(app));
+    ext.contribute(points.syncProviders, createOneNoteSyncProvider(app));
     ext.registerCommands(() => oneNoteCommands(app));
-    ext.registerConflictActions("onenote", (note, other) => oneNoteConflictActions(app, note, other));
+    ext.contribute(points.conflictActions, {
+      source: "onenote",
+      actions: (note, other) => oneNoteConflictActions(app, note, other),
+    });
     createEffect(
       () => app.notes().some((n) => legacyConflict(n)),
       (legacy) => {
         if (legacy) app.commitNotes(migrateConflictLinks(app.latestNotes()));
       },
     );
-    ext.registerNoteDeleter(askDeleteOneNote);
-    ext.registerDialog({ component: () => <OneNoteDeleteDialog app={app} /> });
-    ext.registerDialog({
+    ext.contribute(points.noteDeleters, askDeleteOneNote);
+    ext.contribute(points.dialogs, { component: () => <OneNoteDeleteDialog app={app} /> });
+    ext.contribute(points.dialogs, {
       component: () => <OneNoteExportDialog exportDrawing={actions.exportDrawing} />,
       open: oneNoteExportOpen,
     });
-    ext.registerDialog({ component: OneNoteMappingDialog, open: oneNoteMappingOpen });
+    ext.contribute(points.dialogs, { component: OneNoteMappingDialog, open: oneNoteMappingOpen });
     ext.track(registerDefaultQuery({ expression: "has:onenote-path", name: "OneNote", tree: true }));
     ext.track(registerTreeDecorator(oneNoteTreeDecorator(actions)));
     ext.track(registerOneNoteProperties());
-    ext.registerExportTarget({
+    ext.contribute(points.exporters, {
       id: "onenote",
       label: "OneNote",
       run: () => setOneNoteExportOpen(true),

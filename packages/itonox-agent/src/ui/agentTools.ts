@@ -4,7 +4,7 @@ import { coreToolDefs, type CoreToolName } from "./schemas";
 import { itonox } from "@itonox/core/bridge";
 import {
   agentTools,
-  exportTargets,
+  points,
   type AgentTool,
   type AgentToolContext,
   type ExtensionApp,
@@ -1124,7 +1124,7 @@ export function createAgentTools(deps: ToolDeps) {
         );
       if (note.kind === "canvas") await deps.waitForCanvas(note.id);
       else if (deps.activeId() !== note.id) app.open(note.id, undefined, true);
-      const target = exportTargets().find((item) => item.id === format);
+      const target = points.exporters.items().find((item) => item.id === format);
       if (target) {
         target.run();
         return {
@@ -1135,7 +1135,7 @@ export function createAgentTools(deps: ToolDeps) {
         const formats = [
           "file",
           "svg",
-          ...exportTargets().map((item) => item.id),
+          ...points.exporters.items().map((item) => item.id),
         ];
         throw new Error(
           `Export to ${format} isn't available (its extension may be turned off). Formats: ${formats.join(

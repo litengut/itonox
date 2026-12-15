@@ -2,7 +2,7 @@
 import { TriangleAlert } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
-import { conflictActionEntries } from "@itonox/core/extensions";
+import { points } from "@itonox/core/extensions";
 import type { Note } from "@itonox/notes";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
@@ -11,7 +11,7 @@ const copySuffix = /\s*\((?:conflict copy|OneNote conflict)\)$/i;
 
 /**
  * Banner above a conflict copy and the note it was split from, for any sync
- * source. Sources add buttons with `registerConflictActions`.
+ * source. Sources add buttons with `points.conflictActions`.
  */
 export function ConflictBanner(props: { note: Note }) {
   const app = useApp();
@@ -31,7 +31,7 @@ export function ConflictBanner(props: { note: Note }) {
   const extra = () => {
     const v = view();
     if (!v) return [];
-    return conflictActionEntries()
+    return points.conflictActions.items()
       .filter((entry) => entry.source === v.copy.conflict?.source)
       .flatMap((entry) => entry.actions(props.note, v.other));
   };
