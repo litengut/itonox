@@ -159,17 +159,14 @@ export function createSidebarState() {
     searchCustomQueries(draft(), queryPoints.customQueries.items(), app.savedQueries()),
   );
   const exactCustom = () => customMatches().find((entry) => entry.exact);
+  const [revealQuery, setRevealQuery] = createSignal<{ expression: string } | null>(null);
   function openCustom(folder: SavedQuery) {
     if (!app.savedQueries().some((item) => item.expression === folder.expression)) {
       app.setSavedQueries((items) => [...items, { ...folder }]);
     }
     expandQuery(folder.expression, true);
     setQuery("");
-    requestAnimationFrame(() => {
-      const root = searchInput?.closest(".sidebar-inner");
-      root?.querySelector(`[data-current] [data-sidebar-query="${CSS.escape(folder.expression)}"]`)
-        ?.scrollIntoView({ block: "nearest" });
-    });
+    setRevealQuery({ expression: folder.expression });
   }
   const canSave = () =>
     !exactCustom() &&
@@ -440,6 +437,7 @@ export function createSidebarState() {
     customMatches,
     exactCustom,
     openCustom,
+    revealQuery,
     canSave,
     expectsOperand,
     partial,

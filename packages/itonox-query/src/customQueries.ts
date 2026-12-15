@@ -65,6 +65,12 @@ export type TreeQueryDefinition = Omit<CustomQuery, "component" | "build"> & {
   build: NonNullable<CustomQuery["build"]>;
 };
 
+/** A plain search saved before the extension was installed defaults to
+ * its expression as the title. Preserve deliberate renames. */
+export function customFolder(definition: SavedQuery, saved: SavedQuery): SavedQuery {
+  return saved.name === saved.expression ? { ...saved, name: definition.name } : saved;
+}
+
 export function searchCustomQueries(
   input: string,
   queries: readonly CustomQuery[],
@@ -78,7 +84,7 @@ export function searchCustomQueries(
     const names = [folder.name, folder.expression, ...(aliases ?? [])];
     if (current) names.push(current.name);
     return {
-      folder: current ?? folder,
+      folder: current ? customFolder(folder, current) : folder,
       saved: !!current,
       exact: names.some((name) => normalizeSearch(name) === term),
       text: names.join(" "),

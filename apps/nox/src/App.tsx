@@ -11,14 +11,13 @@ import {
   Switch,
 } from "solid-js";
 import { NoteBanners } from "@itonox/workspace/NoteBanners";
-import { extensions } from "./extensions";
 import { SettingsPage } from "./settings/SettingsPage";
 import { AppContext, PreviewContext, useApp } from "@itonox/core/context";
 import { points, ServicesContext } from "@itonox/core/extensions";
 import { isKind } from "@itonox/core/notes";
 import { parseTabKey } from "@itonox/core/spaces";
 import { claudePageId } from "@itonox/agent/chat";
-import { createAppStore } from "@itonox/store/store";
+import type { AppStore } from "@itonox/store/types";
 import { Canvas } from "@itonox/canvas/Canvas";
 import { ClaudePanel } from "@itonox/agent/ui/ClaudePanel";
 import { AppDialogs } from "./dialogs/AppDialogs";
@@ -835,8 +834,8 @@ function Shell() {
   );
 }
 
-export function App() {
-  const app = createAppStore({ extensions });
+export function App(props: { app: AppStore }) {
+  const app = props.app;
   return (
     <AppContext value={app}>
       <ServicesContext value={app.services}>

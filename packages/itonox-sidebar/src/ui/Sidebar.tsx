@@ -826,6 +826,23 @@ export function Sidebar(props: { state: SidebarState }) {
     },
   );
 
+  // Both the palette and sidebar search can open an extension query.
+  // Reveal the active space without changing the user's sidebar preferences.
+  createEffect(state.revealQuery, (request) => {
+    if (!request) return;
+    if (currentSlot() !== activeIndex() + 1) scrollToActiveSpace();
+    const frame = requestAnimationFrame(() => {
+      showPeek();
+      requestAnimationFrame(() => {
+        const selector = `[data-current] [data-sidebar-query="${CSS.escape(request.expression)}"]`;
+        const row = viewport.querySelector<HTMLElement>(selector);
+        row?.scrollIntoView({ block: "nearest", inline: "nearest" });
+        row?.focus({ preventScroll: true });
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  });
+
   // Settings live in the Library drawer: opening them (⌘, the palette, a
   // menu) slides the drawer open on its Settings list.
   createEffect(

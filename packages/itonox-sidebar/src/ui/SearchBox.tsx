@@ -83,24 +83,6 @@ export function SearchBox() {
         </button>
       </div>
 
-      <Show when={state.customMatches().length}>
-        <div class="chips" aria-label="Custom queries">
-          <For each={state.customMatches()} keyed={(entry) => entry.folder.expression}>
-            {(entry) => (
-              <button
-                type="button"
-                class="chip"
-                title={entry().saved ? "Open query" : "Add query to this space"}
-                onClick={() => state.openCustom(entry().folder)}
-              >
-                <Icon icon={entry().saved ? Bookmark : Plus} size={12} />
-                <span class="chip-label">{entry().folder.name}</span>
-              </button>
-            )}
-          </For>
-        </div>
-      </Show>
-
       <Show when={error()}>
         <p class="search-error" id="note-query-error" role="alert">
           {error()}
@@ -108,9 +90,27 @@ export function SearchBox() {
       </Show>
 
       <Show
-        when={!state.exactCustom() && state.draft() && (state.partial() || state.expectsOperand())}
+        when={
+          state.customMatches().length ||
+          (state.draft() && (state.partial() || state.expectsOperand()))
+        }
       >
-        <div class="chips" aria-label="Tag and property filters">
+        <div class="chips" aria-label="Queries and filters">
+          <For each={state.customMatches()} keyed={(entry) => entry.folder.expression}>
+            {(entry) => (
+              <button
+                type="button"
+                class="chip"
+                title={entry().saved ? "Open query" : "Add query to this space"}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => state.openCustom(entry().folder)}
+              >
+                <Icon icon={entry().saved ? Bookmark : Plus} size={12} />
+                <span class="chip-label">{entry().folder.name}</span>
+              </button>
+            )}
+          </For>
+          <Show when={!state.exactCustom() && state.draft() && (state.partial() || state.expectsOperand())}>
           <For each={state.suggestions()} keyed={(category) => category.tag}>
             {(category) => (
                 <button
@@ -155,6 +155,7 @@ export function SearchBox() {
                 </button>
             )}
           </For>
+          </Show>
         </div>
       </Show>
 

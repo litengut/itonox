@@ -5,6 +5,7 @@ import { createEffect, createMemo, For, onSettled, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
 import { points } from "@itonox/core/extensions";
 import { parseTabKey, spaceTabKeys, type Space } from "@itonox/core/spaces";
+import { customFolder } from "@itonox/query/customQueries";
 import { customQuery, foldersOf } from "@itonox/query/savedQueries";
 import { Icon } from "@itonox/ui/Icon";
 import { titleWithKey } from "@itonox/core/commands";
@@ -267,7 +268,7 @@ export function SpacePage(props: { space: Space; current: boolean }) {
                   {(owner) => (
                     <Dynamic
                       component={owner().component}
-                      folder={query()}
+                      folder={customFolder(owner().folder, query())}
                       activeId={activeId()}
                       notes={app.notes()}
                       catalog={app.properties}
