@@ -1,4 +1,4 @@
-import type { ExtensionApp } from "@itonox/core/extensions";
+import type { CoreServices } from "@itonox/core/extensions";
 import { readableError } from "@itonox/ui/errors";
 import { createEffect, createSignal, onCleanup } from "solid-js";
 import { gitApi } from "./client";
@@ -14,7 +14,7 @@ const statusDelay = 3_000;
  * and syncing. Create it inside the extension's activation; its timers stop
  * when the extension is turned off, so nothing commits while Git is off.
  */
-export function createGitState(app: ExtensionApp) {
+export function createGitState(services: CoreServices) {
   const [status, setStatus] = createSignal<GitStatus | null>(null);
   /** The settings being edited in the Git dialog; null when it is closed. */
   const [form, setForm] = createSignal<GitSettings | null>(null);
@@ -53,9 +53,9 @@ export function createGitState(app: ExtensionApp) {
   async function autoCommit() {
     commitTimer = undefined;
     // Sync commits on its own; try again after it if edits keep coming.
-    if (app.libraryBusy()) return;
+    if (services.library.busy()) return;
     try {
-      if (!(await app.savesSettled())) return;
+      if (!(await services.notes.saved())) return;
       const committed = await gitApi.invoke("auto-commit");
       if (committed) void refreshStatus();
     } catch (error) {
@@ -66,7 +66,7 @@ export function createGitState(app: ExtensionApp) {
 
   // Once the library has loaded: pick up edits a crash or forced quit left uncommitted.
   createEffect(
-    () => app.ready(),
+    () => services.library.ready(),
     (ready) => {
       if (ready) void refreshStatus().then(() => scheduleAutoCommit());
     },
@@ -76,7 +76,7 @@ export function createGitState(app: ExtensionApp) {
     try {
       setForm(await gitApi.invoke("settings"));
     } catch (error) {
-      app.showMessage(readableError(error));
+      services.ui.message(readableError(error));
     }
   }
 
@@ -88,7 +88,7 @@ export function createGitState(app: ExtensionApp) {
     }
     setForm(null);
     void refreshStatus();
-    app.showMessage(
+    services.ui.message(
       settings.remote.trim()
         ? "Git settings saved. Use Sync notes with Git to sync."
         : settings.autoCommit
@@ -99,14 +99,14 @@ export function createGitState(app: ExtensionApp) {
 
   /** Pulls and pushes the library; asks for a remote first when none is set. */
   async function sync() {
-    if (!app.ready() || app.libraryBusy()) return;
+    if (!services.library.ready() || services.library.busy()) return;
     try {
       const settings = await gitApi.invoke("settings");
       if (!settings.remote) {
         setForm(settings);
         return;
       }
-      await app.withLibraryLock(async () => {
+      await services.library.withLock(async () => {
         let message: string;
         try {
           message = (await gitApi.invoke("sync")).message;
@@ -115,11 +115,11 @@ export function createGitState(app: ExtensionApp) {
         }
         // A pull can succeed even if pushing fails: always reload the files
         // before editing resumes.
-        await app.reloadLibrary();
-        app.showMessage(message);
+        await services.library.reload();
+        services.ui.message(message);
       });
     } catch (error) {
-      app.showMessage(readableError(error));
+      services.ui.message(readableError(error));
     } finally {
       void refreshStatus();
     }
@@ -136,7 +136,7 @@ export function createGitState(app: ExtensionApp) {
     test: (settings: GitRemote) => gitApi.invoke("test", settings),
     log: (options?: { noteId?: string; limit?: number }) => gitApi.invoke("log", options),
     sync,
-    syncing: app.libraryBusy,
+    syncing: services.library.busy,
   };
 }
 

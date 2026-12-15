@@ -16,6 +16,7 @@ import {
 import { defineExtension, points } from "@itonox/core/extensions";
 import { isMac } from "@itonox/core/platform";
 import { numberArg, stringArg, type CommandSpec, type KeybindingSpec } from "@itonox/core/commands";
+import "./augment";
 import { spaceIconNode } from "./model";
 
 /** Tabs, spaces and the sidebar: their commands and keys. */
@@ -24,18 +25,19 @@ export const sidebarExtension = defineExtension({
   name: "Sidebar",
   locked: true,
   activate(ext) {
-    const app = ext.app.store;
+    const { spaces, ui } = ext.services;
+    const sidebar = () => ext.services.sidebar;
     const hasTab = "activeTab != none";
     const otherSpaces = () =>
-      app
-        .spaces()
-        .filter((item) => item.id !== app.activeSpace().id)
+      spaces
+        .state()
+        .spaces.filter((item) => item.id !== spaces.active().id)
         .map((item) => ({
           title: item.name,
           args: { id: item.id },
           icon: spaceIconNode(item.icon),
         }));
-    const tabId = () => app.active();
+    const tabId = () => spaces.active().active;
 
     const commands: CommandSpec[] = [
       {
@@ -43,45 +45,45 @@ export const sidebarExtension = defineExtension({
         category: "Workspace",
         title: "Toggle compact mode",
         icon: PanelLeft,
-        run: () => app.toggleSidebar(),
+        run: () => sidebar()?.toggleCompact(),
       },
       {
         id: "sidebar.toggleCollapsed",
         category: "Workspace",
         get title() {
-          return app.sidebarCollapsed() ? "Expand sidebar" : "Collapse sidebar";
+          return sidebar()?.collapsed() ? "Expand sidebar" : "Collapse sidebar";
         },
         icon: PanelLeft,
-        run: () => app.toggleSidebarCollapsed(),
+        run: () => sidebar()?.toggleCollapsed(),
       },
       {
         id: "sidebar.toggleCollapsedStyle",
         category: "Workspace",
         get title() {
-          return app.collapsedStyle() === "rail"
+          return sidebar()?.collapsedStyle() === "rail"
             ? "Hide sidebar when collapsed"
             : "Collapse to icon rail";
         },
         icon: PanelLeft,
-        run: () => app.toggleCollapsedStyle(),
+        run: () => sidebar()?.toggleCollapsedStyle(),
       },
       {
         id: "sidebar.toggleTabLayout",
         category: "Workspace",
         get title() {
-          return app.tabLayout() === "horizontal"
+          return sidebar()?.tabLayout() === "horizontal"
             ? "Show tabs in the sidebar"
             : "Show tabs on top (horizontal tabs)";
         },
         icon: PanelTop,
-        run: () => app.toggleTabLayout(),
+        run: () => sidebar()?.toggleTabLayout(),
       },
       {
         id: "tabs.reopen",
         category: "Workspace",
         title: "Reopen closed tab",
         icon: FileText,
-        run: () => app.reopenTab(),
+        run: () => spaces.reopenClosed(),
       },
       {
         id: "tabs.keep",
@@ -91,7 +93,7 @@ export const sidebarExtension = defineExtension({
         when: hasTab,
         run: () => {
           const id = tabId();
-          if (id) app.keepTab(id);
+          if (id) spaces.keep(id);
         },
       },
       {
@@ -102,7 +104,7 @@ export const sidebarExtension = defineExtension({
         when: hasTab,
         run: () => {
           const id = tabId();
-          if (id) app.closeTab(id);
+          if (id) spaces.close(id);
         },
       },
       {
@@ -110,16 +112,16 @@ export const sidebarExtension = defineExtension({
         category: "Spaces",
         get title() {
           const id = tabId();
-          return id && app.activeSpace().pinned.includes(id) ? "Unpin tab" : "Pin tab in space";
+          return id && spaces.active().pinned.includes(id) ? "Unpin tab" : "Pin tab in space";
         },
         get icon() {
           const id = tabId();
-          return id && app.activeSpace().pinned.includes(id) ? PinOff : Pin;
+          return id && spaces.active().pinned.includes(id) ? PinOff : Pin;
         },
         when: hasTab,
         run: () => {
           const id = tabId();
-          if (id) app.togglePin(id);
+          if (id) spaces.togglePin(id);
         },
       },
       {
@@ -127,7 +129,7 @@ export const sidebarExtension = defineExtension({
         category: "Spaces",
         get title() {
           const id = tabId();
-          return id && app.spacesState().essentials.includes(id)
+          return id && spaces.state().essentials.includes(id)
             ? "Remove from Essentials"
             : "Add to Essentials";
         },
@@ -135,7 +137,7 @@ export const sidebarExtension = defineExtension({
         when: hasTab,
         run: () => {
           const id = tabId();
-          if (id) app.toggleEssential(id);
+          if (id) spaces.toggleEssential(id);
         },
       },
       {
@@ -147,7 +149,7 @@ export const sidebarExtension = defineExtension({
         choices: otherSpaces,
         run: (args) => {
           const id = tabId();
-          if (id) app.moveTabToSpace(id, stringArg(args, "id"));
+          if (id) spaces.moveToSpace(id, stringArg(args, "id"));
         },
       },
       {
@@ -158,9 +160,9 @@ export const sidebarExtension = defineExtension({
         run: (args) => {
           // ⌘1–9 address the open tabs, matching the hints on the tab rows; 9 is the last.
           const index = numberArg(args, "index");
-          const tabs = app.tabs();
+          const tabs = spaces.tabs();
           const target = index === 9 ? tabs.at(-1) : tabs[index - 1];
-          if (target) app.open(target.key);
+          if (target) spaces.open(target.ref);
         },
       },
       {
@@ -170,12 +172,12 @@ export const sidebarExtension = defineExtension({
         palette: false,
         run: (args) => {
           const step = numberArg(args, "step") < 0 ? -1 : 1;
-          const tabs = [...app.pinnedTabs(), ...app.tabs()];
+          const tabs = [...spaces.pinned(), ...spaces.tabs()];
           if (!tabs.length) return;
-          const index = tabs.findIndex((tab) => tab.key === app.active());
+          const index = tabs.findIndex((tab) => tab.key === spaces.active().active);
           const start = index < 0 && step === -1 ? 0 : index;
           const target = tabs[(start + step + tabs.length) % tabs.length];
-          if (target) app.open(target.key);
+          if (target) spaces.open(target.ref);
         },
       },
       {
@@ -183,21 +185,21 @@ export const sidebarExtension = defineExtension({
         category: "Spaces",
         title: "New space",
         icon: Layers,
-        run: () => app.addSpace(),
+        run: () => sidebar()?.newSpace(),
       },
       {
         id: "spaces.next",
         category: "Spaces",
         title: "Next space",
         icon: ArrowRight,
-        run: () => void app.switchSpaceBy(1),
+        run: () => void spaces.switchBy(1),
       },
       {
         id: "spaces.previous",
         category: "Spaces",
         title: "Previous space",
         icon: ArrowLeft,
-        run: () => void app.switchSpaceBy(-1),
+        run: () => void spaces.switchBy(-1),
       },
       {
         id: "spaces.switch",
@@ -206,14 +208,14 @@ export const sidebarExtension = defineExtension({
         icon: Layers,
         when: "spaceCount > 1",
         choices: otherSpaces,
-        run: (args) => app.switchSpace(stringArg(args, "id")),
+        run: (args) => spaces.switchTo(stringArg(args, "id")),
       },
       {
         id: "spaces.editTheme",
         category: "Spaces",
         title: "Edit space theme",
         icon: Palette,
-        run: () => app.openThemeEditor(app.activeSpace().id),
+        run: () => sidebar()?.openThemeEditor(spaces.active().id),
       },
       {
         id: "spaces.rename",
@@ -221,15 +223,15 @@ export const sidebarExtension = defineExtension({
         title: "Rename space",
         icon: PenLine,
         run: () => {
-          const space = app.activeSpace();
-          app.ask({
+          const space = spaces.active();
+          ui.ask({
             title: "Rename space",
             label: "Space name",
             value: space.name,
             confirm: (value) => {
               const name = value.trim();
               if (!name) throw new Error("Enter a space name.");
-              app.editSpace(space.id, { name });
+              spaces.edit(space.id, (current) => ({ ...current, name }));
             },
           });
         },

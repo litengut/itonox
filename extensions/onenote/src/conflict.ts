@@ -1,12 +1,13 @@
-import type { ConflictAction, ExtensionApp } from "@itonox/core/extensions";
+import type { ConflictAction } from "@itonox/core/extensions";
 import { isConflictCopy, isKind, noteTitle, type Note } from "@itonox/core/notes";
 import { prop } from "@itonox/core/properties";
+import type { OneNoteServices } from "./actions";
 import { appendSyncLog, applyOneNotePush, errorMessage, pushOneNoteScene } from "./syncActions";
 import { bumpOneNoteSync } from "./ui/OneNoteUI";
 
 /** OneNote's extra conflict action: upload the local version over the OneNote page. */
 export function oneNoteConflictActions(
-  app: ExtensionApp,
+  services: OneNoteServices,
   note: Note,
   other: Note | undefined,
 ): ConflictAction[] {
@@ -21,33 +22,34 @@ export function oneNoteConflictActions(
         try {
           const scene =
             note.id === local.id
-              ? app.activeScene()
+              ? services.canvas.activeScene()
               : isKind(local, "canvas")
                 ? { elements: local.elements, files: local.files, background: "#ffffff" }
                 : { elements: [], files: {}, background: "#ffffff" };
           const pushed = await pushOneNoteScene(local, scene);
-          app.commitNotes(
-            app
-              .latestNotes()
+          services.notes.commit(
+            services.notes
+              .latest()
               .filter((n) => n.id !== copy?.id)
               .map((n) =>
                 n.id === local.id && prop(n, "onenote:link")
                   ? applyOneNotePush(n, pushed, Date.now())
                   : n,
               ),
+            "sync",
           );
-          app.openNote(local.id, undefined, true);
+          services.spaces.open({ type: "note", id: local.id }, { keep: true });
           const title = noteTitle(local);
           appendSyncLog(
             "success",
             `Resolved conflict for "${title}" (kept local version & overwrote OneNote).`,
           );
-          app.showMessage(`Resolved conflict: kept local "${title}" and updated OneNote.`);
+          services.ui.message(`Resolved conflict: kept local "${title}" and updated OneNote.`);
           bumpOneNoteSync();
         } catch (err) {
           const msg = errorMessage(err);
           appendSyncLog("error", `Conflict resolution failed: ${msg}`);
-          app.showMessage(msg);
+          services.ui.message(msg);
         }
       },
     },

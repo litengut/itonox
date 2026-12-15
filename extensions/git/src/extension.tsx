@@ -13,8 +13,8 @@ export const gitExtension = defineExtension({
   description:
     "Commit edits to local Git history and sync note files with a Git remote.",
   activate(ext) {
-    const { app } = ext;
-    const git = createGitState(app);
+    const { services } = ext;
+    const git = createGitState(services);
     ext.contribute(
       points.commands,
       defineCommand({
@@ -52,7 +52,7 @@ export const gitExtension = defineExtension({
       order: 500,
       component: () => <GitSettingsSection state={git} />,
     });
-    ext.contribute(points.syncProviders, createGitSyncProvider(app, git));
+    ext.contribute(points.syncProviders, createGitSyncProvider(services, git));
     ext.contribute(points.dialogs, { component: () => <GitDialog state={git} />, open: () => !!git.form() });
     ext.on("notes.saved", () => git.onSaved());
   },

@@ -80,6 +80,7 @@ export type SpacesService = {
   close: (key: TabKey) => void;
   keep: (key: TabKey) => void;
   move: (key: TabKey, targetKey: TabKey, after: boolean, spaceId?: string) => void;
+  moveToSpace: (key: TabKey, spaceId: string) => void;
   togglePin: (key: TabKey) => void;
   toggleEssential: (key: TabKey) => void;
   reopenClosed: () => void;

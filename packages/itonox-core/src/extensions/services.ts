@@ -87,8 +87,21 @@ export interface Services {
   library: LibraryService;
 }
 
-/** Services the app provides before any extension activates (the rest come from packages or are still transitional). */
-export type CoreProvidedServices = "commands" | "properties" | "spaces";
+/** Services the app provides before any extension activates. */
+export type CoreProvidedServices =
+  | "notes"
+  | "properties"
+  | "spaces"
+  | "commands"
+  | "ui"
+  | "library";
+
+/**
+ * The services object provided to the app (`ServicesContext` / `useServices()`):
+ * all core services are present; extension-provided services are optional
+ * because their extension may be disabled.
+ */
+export type CoreServices = Pick<Services, CoreProvidedServices> & Partial<Services>;
 
 /**
  * Service name -> id of the extension that provides it. A package that adds a
@@ -110,10 +123,18 @@ export type ServicesFor<Requires extends readonly string[]> = string extends Req
   ? Partial<Services>
   : Pick<Services, CoreProvidedServices> & Partial<Services> & Pick<Services, OwnedServiceNames<Requires>>;
 
-export const ServicesContext = createContext<Services>();
+export const ServicesContext = createContext<CoreServices>();
 
-export function useServices(): Services {
+export function useServices(): CoreServices {
   const services = useContext(ServicesContext);
   if (!services) throw new Error("useServices() outside a ServicesContext");
   return services;
+}
+
+/** The note shown in the active tab, if any. */
+export function activeNoteOf(
+  services: Pick<Services, "notes" | "spaces">,
+): Note | undefined {
+  const tab = services.spaces.activeTab();
+  return tab?.ref.type === "note" ? services.notes.get(tab.ref.id) : undefined;
 }

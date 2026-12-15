@@ -30,8 +30,9 @@ export const canvasExtension = defineExtension({
   name: "Canvas",
   locked: true,
   activate(ext) {
-    const app = ext.app.store;
-    const api = () => app.canvasApi();
+    const { notes } = ext.services;
+    const canvas = () => ext.services.canvas;
+    const api = () => canvas()?.api() ?? null;
     const onCanvas = "activeNoteKind == canvas";
 
     ext.contribute(points.noteKinds, canvasKind);
@@ -51,14 +52,14 @@ export const canvasExtension = defineExtension({
         id: "canvas.toggleTheme",
         category: "Settings and sync",
         get title() {
-          return app.canvasAppearance() === "dark"
+          return canvas()?.appearance() === "dark"
             ? "Switch canvas to light theme"
             : "Switch canvas to dark theme";
         },
         get icon() {
-          return app.canvasAppearance() === "dark" ? Sun : Moon;
+          return canvas()?.appearance() === "dark" ? Sun : Moon;
         },
-        run: () => app.toggleCanvasTheme(),
+        run: () => canvas()?.toggleTheme(),
       },
       {
         id: "canvas.embedInteractive",
@@ -67,13 +68,13 @@ export const canvasExtension = defineExtension({
         icon: Blocks,
         when: onCanvas,
         choices: () =>
-          app
-            .notes()
+          notes
+            .all()
             .filter((item) => isKind(item, "interactive"))
             .map((item) => ({ title: noteTitle(item) || "Untitled", args: { id: item.id }, icon: Blocks })),
         run: (args) => {
-          const canvas = api();
-          if (canvas) insertInteractiveEmbed(canvas, stringArg(args, "id"));
+          const current = api();
+          if (current) insertInteractiveEmbed(current, stringArg(args, "id"));
         },
       },
       {
@@ -122,7 +123,7 @@ export const canvasExtension = defineExtension({
         title: "Export canvas as SVG",
         icon: ArrowDownToLine,
         when: onCanvas,
-        run: () => void app.exportNote(true),
+        run: () => void canvas()?.exportSvg(),
       },
       {
         id: "canvas.fit",

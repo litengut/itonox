@@ -109,11 +109,14 @@ import {
   createExtensionHost,
   fileImporterFor,
   points,
-  type Services,
-  type CanvasElementSkeletons,
+  type CoreServices,
+  type LibraryService,
   type RegisteredExtensions,
   type ExtensionApp,
+  type UiService,
 } from "@itonox/core/extensions";
+import type { CanvasElementSkeletons, CanvasService } from "@itonox/canvas";
+import type { SidebarService } from "@itonox/sidebar";
 import {
   activeSpace as activeSpaceOf,
   back as historyBack,
@@ -2258,8 +2261,139 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     showMessage: setMessage,
   });
 
+  const openThemeEditor = (spaceId?: string) => {
+    const target = spaceId ?? activeSpace().id;
+    if (target !== libraryThemeId && target !== activeSpace().id)
+      switchSpace(target);
+    setEditingThemeSpaceId(target);
+  };
+
+  const spacesService: SpacesService = {
+    state: spacesState,
+    active: activeSpace,
+    activeTab,
+    tabs,
+    pinned: pinnedTabs,
+    essentials,
+    open: (ref, opts) => {
+      open(ref ? tabKey(ref) : null, opts?.focus, opts?.keep);
+    },
+    close: closeTab,
+    keep: keepTab,
+    move: moveTab,
+    moveToSpace: moveTabToSpace,
+    togglePin,
+    toggleEssential,
+    reopenClosed: reopenTab,
+    back: () => goTo(-1),
+    forward: () => goTo(1),
+    switchTo: switchSpace,
+    switchBy: switchSpaceBy,
+    add: (input) => {
+      const state = spacesNow;
+      const count = state.spaces.length;
+      const space: Space = {
+        ...createSpace(input.name.trim() || `Space ${count + 1}`),
+        ...input,
+        id: input.id ?? crypto.randomUUID(),
+        name: input.name.trim() || `Space ${count + 1}`,
+      };
+      writeSpaces(
+        (current) => ({
+          ...current,
+          spaces: [...current.spaces, space],
+          activeId: space.id,
+        }),
+        false,
+      );
+      return space;
+    },
+    edit: (spaceId, change) => {
+      writeSpaces((state) => updateSpace(state, spaceId, change), false);
+    },
+    remove: deleteSpace,
+    reorder: (spaceId, toIndex) => {
+      writeSpaces((state) => {
+        const list = state.spaces;
+        const fromIndex = list.findIndex((space) => space.id === spaceId);
+        if (fromIndex < 0) return state;
+        const clamped = Math.max(0, Math.min(list.length - 1, toIndex));
+        if (clamped === fromIndex) return state;
+        const next = [...list];
+        const [moving] = next.splice(fromIndex, 1);
+        next.splice(clamped, 0, moving!);
+        return { ...state, spaces: next };
+      }, false);
+    },
+    setData: <O extends keyof SpaceData>(
+      spaceId: string,
+      owner: O,
+      change: (data: SpaceData[O] | undefined) => SpaceData[O] | undefined,
+    ) => {
+      writeSpaces((state) => setSpaceData(state, spaceId, owner, change), false);
+    },
+  };
+
+  const uiService: UiService = {
+    ask,
+    message: setMessage,
+    openSettings,
+    closeSettings,
+    settingsOpen,
+  };
+
+  const libraryService: LibraryService = {
+    ready,
+    busy: syncing,
+    withLock: withLibraryLock,
+    reload: reloadLibrary,
+  };
+
+  const canvasService: CanvasService = {
+    api: canvasApi,
+    appearance: canvasAppearance,
+    toggleTheme: toggleCanvasTheme,
+    activeScene: getActiveScene,
+    view: () => {
+      const state = canvasApi()?.getAppState();
+      const theme =
+        state?.theme ?? (canvasAppearance() === "dark" ? "dark" : "light");
+      return {
+        theme: theme === "dark" ? "dark" : "light",
+        selectedIds: state?.selectedElementIds ?? {},
+      };
+    },
+    insertElements: insertCanvasElements,
+    reload: reloadCanvas,
+    exportSvg: () => exportNote(true),
+  };
+
+  const sidebarService: SidebarService = {
+    toggleCompact: toggleSidebar,
+    collapsed: sidebarCollapsed,
+    toggleCollapsed: toggleSidebarCollapsed,
+    collapsedStyle,
+    toggleCollapsedStyle,
+    tabLayout,
+    toggleTabLayout,
+    openThemeEditor,
+    newSpace: () => addSpace(),
+  };
+
+  const services: CoreServices = {
+    notes: noteService,
+    properties: propertyCatalog,
+    spaces: spacesService,
+    commands: commandService.service,
+    ui: uiService,
+    library: libraryService,
+    canvas: canvasService,
+    sidebar: sidebarService,
+  };
+
   const store: AppStore = {
     extensionHost,
+    services,
     appearance,
     setAppearance,
     canvasAppearance,
@@ -2297,12 +2431,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     addSpace,
     editSpace,
     editingThemeSpaceId,
-    openThemeEditor: (spaceId?: string) => {
-      const target = spaceId ?? activeSpace().id;
-      if (target !== libraryThemeId && target !== activeSpace().id)
-        switchSpace(target);
-      setEditingThemeSpaceId(target);
-    },
+    openThemeEditor,
     closeThemeEditor: () => setEditingThemeSpaceId(null),
     deleteSpace,
     moveSpace,
@@ -2489,78 +2618,6 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     openNote: open,
     ask,
     openSettings,
-  };
-  const spacesService: SpacesService = {
-    state: spacesState,
-    active: activeSpace,
-    activeTab,
-    tabs,
-    pinned: pinnedTabs,
-    essentials,
-    open: (ref, opts) => {
-      open(ref ? tabKey(ref) : null, opts?.focus, opts?.keep);
-    },
-    close: closeTab,
-    keep: keepTab,
-    move: moveTab,
-    togglePin,
-    toggleEssential,
-    reopenClosed: reopenTab,
-    back: () => goTo(-1),
-    forward: () => goTo(1),
-    switchTo: switchSpace,
-    switchBy: switchSpaceBy,
-    add: (input) => {
-      const state = spacesNow;
-      const count = state.spaces.length;
-      const space: Space = {
-        ...createSpace(input.name.trim() || `Space ${count + 1}`),
-        ...input,
-        id: input.id ?? crypto.randomUUID(),
-        name: input.name.trim() || `Space ${count + 1}`,
-      };
-      writeSpaces(
-        (current) => ({
-          ...current,
-          spaces: [...current.spaces, space],
-          activeId: space.id,
-        }),
-        false,
-      );
-      return space;
-    },
-    edit: (spaceId, change) => {
-      writeSpaces((state) => updateSpace(state, spaceId, change), false);
-    },
-    remove: deleteSpace,
-    reorder: (spaceId, toIndex) => {
-      writeSpaces((state) => {
-        const list = state.spaces;
-        const fromIndex = list.findIndex((space) => space.id === spaceId);
-        if (fromIndex < 0) return state;
-        const clamped = Math.max(0, Math.min(list.length - 1, toIndex));
-        if (clamped === fromIndex) return state;
-        const next = [...list];
-        const [moving] = next.splice(fromIndex, 1);
-        next.splice(clamped, 0, moving!);
-        return { ...state, spaces: next };
-      }, false);
-    },
-    setData: <O extends keyof SpaceData>(
-      spaceId: string,
-      owner: O,
-      change: (data: SpaceData[O] | undefined) => SpaceData[O] | undefined,
-    ) => {
-      writeSpaces((state) => setSpaceData(state, spaceId, owner, change), false);
-    },
-  };
-
-  // Transitional: the command service, property catalog, notes, and spaces; extensions use `ext.app` until phase 6.
-  const services: Partial<Services> = {
-    commands: commandService.service,
-    properties: propertyCatalog,
-    notes: noteService,
-    spaces: spacesService,
   };
   const uninstallExtensions = extensionHost.install(
     options.extensions,

@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./index.ts",
+    "./augment": "./augment.ts",
     "./Canvas": "./Canvas.tsx",
     "./extension": "./extension.tsx",
     "./properties": "./properties.ts",

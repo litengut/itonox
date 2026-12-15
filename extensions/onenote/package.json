@@ -29,6 +29,7 @@
     "@excalidraw/element": "0.18.0",
     "@excalidraw/excalidraw": "0.18.0-79",
     "@excalidraw/math": "0.18.0",
+    "@itonox/canvas": "0.1.0",
     "@itonox/core": "0.1.0",
     "@itonox/library": "0.1.0",
     "@itonox/ext-pdf": "0.1.0",

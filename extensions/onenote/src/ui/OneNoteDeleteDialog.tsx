@@ -2,7 +2,7 @@
 import { Checkbox, CheckboxIndicator } from "@ui-sdk/solid/checkbox";
 import { Check } from "lucide";
 import { createEffect, createSignal, Show } from "solid-js";
-import type { ExtensionApp } from "@itonox/core/extensions";
+import type { CoreServices } from "@itonox/core/extensions";
 import { noteTitle, type Note } from "@itonox/core/notes";
 import { prop } from "@itonox/core/properties";
 import { Button, buttonClass } from "@itonox/ui/Button";
@@ -31,7 +31,7 @@ export function askDeleteOneNote(note: Note) {
 }
 
 /** Asks whether to delete a synced page from OneNote too, or only the local copy. */
-export function OneNoteDeleteDialog(props: { app: ExtensionApp }) {
+export function OneNoteDeleteDialog(props: { services: CoreServices }) {
   const [ack, setAck] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal("");
@@ -47,11 +47,11 @@ export function OneNoteDeleteDialog(props: { app: ExtensionApp }) {
 
   /** Deletes the local copy, or (remote) the OneNote page too. */
   async function remove(note: Note, remote: boolean) {
-    const { app } = props;
+    const { services } = props;
     const title = noteTitle(note);
     if (!remote) {
-      app.removeNote(note.id);
-      app.showMessage(
+      services.notes.remove(note.id);
+      services.ui.message(
         `Removed local copy of “${title}”. It will return on the next OneNote sync unless deleted in OneNote.`,
       );
       return;
@@ -62,9 +62,9 @@ export function OneNoteDeleteDialog(props: { app: ExtensionApp }) {
       sectionPath: link.sectionPath,
       pageId: link.pageId,
     });
-    app.removeNote(note.id);
+    services.notes.remove(note.id);
     bumpOneNoteSync();
-    app.showMessage(
+    services.ui.message(
       `Permanently deleted “${title}” from ${link.sectionName} in OneNote.`,
     );
   }

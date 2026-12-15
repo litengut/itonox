@@ -14,7 +14,7 @@ import { NoteBanners } from "@itonox/workspace/NoteBanners";
 import { extensions } from "./extensions";
 import { SettingsPage } from "./settings/SettingsPage";
 import { AppContext, PreviewContext, useApp } from "@itonox/core/context";
-import { points } from "@itonox/core/extensions";
+import { points, ServicesContext } from "@itonox/core/extensions";
 import { isKind } from "@itonox/core/notes";
 import { parseTabKey } from "@itonox/core/spaces";
 import { claudePageId } from "@itonox/agent/chat";
@@ -839,9 +839,11 @@ export function App() {
   const app = createAppStore({ extensions });
   return (
     <AppContext value={app}>
-      <PreviewContext value={app}>
-        <Shell />
-      </PreviewContext>
+      <ServicesContext value={app.services}>
+        <PreviewContext value={app}>
+          <Shell />
+        </PreviewContext>
+      </ServicesContext>
     </AppContext>
   );
 }

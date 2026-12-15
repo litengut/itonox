@@ -1,5 +1,5 @@
 import type { SettingsSection } from "@itonox/core/settingsSections";
-import type { ExtensionHost } from "@itonox/core/extensions";
+import type { CoreServices, ExtensionHost } from "@itonox/core/extensions";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type {
   BinaryFiles,
@@ -372,6 +372,8 @@ export type AppStore = {
 
   /** The extension engine: which extensions exist and which are on (Settings > Extensions). */
   extensionHost: ExtensionHost;
+  /** The shared services provided to extensions and components (`ServicesContext`). */
+  services: CoreServices;
   settingsOpen: Accessor<boolean>;
   settingsSection: Accessor<SettingsSection>;
   /** Open Settings at `section`, or at the section last shown. */
