@@ -13,6 +13,7 @@ import type { Note } from "@itonox/core/notes/types";
 import type { SpacesState } from "@itonox/core/spaces";
 import {
   componentProps,
+  magicTagsMigration,
   migrateNoteFile,
   noteToFile,
   type DroppedNoteData,
@@ -200,6 +201,7 @@ const kindOf = (note: Note) => note.properties.kind;
 export function readNoteFile(
   raw: unknown,
   name?: string,
+  preserveTags = false,
 ): { note: Note; migrated: boolean; dropped: DroppedNoteData } | null {
   let id: string;
   try {
@@ -209,7 +211,7 @@ export function readNoteFile(
       if (filename(id) !== name && folderName(id) !== name) return null;
     } else if (decoded) id = decoded;
     else return null;
-    const { note, migrated, dropped } = migrateNoteFile(raw, { id, now: Date.now() });
+    const { note, migrated, dropped } = migrateNoteFile(raw, { id, now: Date.now(), preserveTags });
     return {
       note: { ...note.data, id: note.id, properties: note.properties },
       migrated,
@@ -220,17 +222,21 @@ export function readNoteFile(
   }
 }
 
+export function hasMigratedTags(config: unknown): boolean {
+  return isRecord(config) && Array.isArray(config.migrated) && config.migrated.includes(magicTagsMigration);
+}
+
 /** The title of a note file's JSON, in either format ("" when missing). */
 export function noteFileTitle(raw: unknown): string {
   if (!isRecord(raw)) return "";
-  const title = isRecord(raw.properties) ? raw.properties.title : raw.title;
+  const title = raw.version === 2 && isRecord(raw.properties) ? raw.properties.title : raw.title;
   return typeof title === "string" ? title : "";
 }
 
 /** When a note file's JSON last changed (epoch ms), in either format; 0 when unknown. */
 export function noteFileModified(raw: unknown): number {
   if (!isRecord(raw)) return 0;
-  const modified = isRecord(raw.properties) ? raw.properties.modified : raw.updated;
+  const modified = raw.version === 2 && isRecord(raw.properties) ? raw.properties.modified : raw.updated;
   return typeof modified === "number" && Number.isFinite(modified) ? modified : 0;
 }
 
@@ -432,8 +438,7 @@ export function createLibrary(
     }
   }
 
-  /** Notes read in an older format (or with inline images), by ID: rewritten as version 2. */
-  const unwritten = new Set<string>();
+  type LoadContext = { pending: Note[]; preserveTags: boolean };
   /** Writes one after another: two writes never share a temporary file. */
   let writes: Promise<unknown> = Promise.resolve();
   const serial = <T>(task: () => Promise<T>): Promise<T> => {
@@ -454,22 +459,31 @@ export function createLibrary(
   }
 
   /** Reads a note JSON file; null when it is not a valid note. */
-  async function loadJsonNote(name: string): Promise<Note | null> {
+  async function loadJsonNote(name: string, context: LoadContext): Promise<Note | null> {
     const contents = await readOptional(path.join(directory, name));
-    const read = contents === null ? null : readNoteFile(parseJson(contents), name);
+    const read = contents === null ? null : readNoteFile(parseJson(contents), name, context.preserveTags);
     if (!read) return null;
     reportDropped(read.note.id, read.dropped);
-    const note = await hydrate(read.note);
+
     // Notes saved before assets existed carry their images inline.
     const inline = storedFiles(Reflect.get(read.note, "files")).some(
       ([, file]) => file.asset === undefined && typeof file.dataURL === "string",
     );
-    if (read.migrated || inline) unwritten.add(note.id);
-    return note;
+    // Migrate the stored data, including references that cannot be hydrated yet.
+    if (read.migrated || inline) context.pending.push(read.note);
+    return hydrate(read.note);
   }
 
-  async function load() {
+  const load = () => serial(loadUnlocked);
+
+  // Both load and full save own the write queue for the entire migration.
+  async function loadUnlocked() {
     await initialize();
+    const config = parseJson((await readOptional(propertiesFile)) ?? "");
+    const context: LoadContext = {
+      pending: [],
+      preserveTags: hasMigratedTags(config),
+    };
     const entries = await fs.readdir(directory, { withFileTypes: true });
     const files = entries.filter(
       (entry) =>
@@ -489,8 +503,8 @@ export function createLibrary(
           const index = next++;
           const name = files[index].name;
           notes[index] = files[index].isDirectory()
-            ? await loadInteractive(name)
-            : await loadJsonNote(name);
+            ? await loadInteractive(name, context)
+            : await loadJsonNote(name, context);
         }
       }),
     );
@@ -498,25 +512,14 @@ export function createLibrary(
       ...notes.filter((note): note is Note => note !== null),
       ...(await migrateComponents(notes)),
     ];
-    // Write what was read in an older format as version 2, in the background;
-    // anything saved meanwhile is skipped (it is already version 2).
-    const pending = loaded.filter((note) => unwritten.has(note.id));
-    if (pending.length) void rewriteMigrated(pending);
-    return loaded;
-  }
-
-  /** The one-time background rewrite of notes migrated on load. A failure only logs: the next save of the note writes it. */
-  async function rewriteMigrated(pending: Note[]) {
-    for (const note of pending) {
+    for (const note of context.pending) {
       try {
-        await serial(async () => {
-          if (!unwritten.has(note.id)) return;
-          await writeNote(note);
-        });
+        await writeNote(note);
       } catch (error) {
         console.warn(`Could not rewrite note ${note.id} in the new format:`, error);
       }
     }
+    return loaded;
   }
 
   /**
@@ -564,7 +567,7 @@ export function createLibrary(
               : {}),
           },
         };
-        await serial(() => writeNote(note));
+        await writeNote(note);
         migrated.push(note);
       }
       // Remove only the files the note now holds; anything else stays put.
@@ -580,7 +583,7 @@ export function createLibrary(
   }
 
   /** Reads an interactive note's folder; null when it is not one. */
-  async function loadInteractive(name: string): Promise<Note | null> {
+  async function loadInteractive(name: string, context: LoadContext): Promise<Note | null> {
     const folder = path.join(directory, name);
     const [metaText, source, stateText, assets] = await Promise.all([
       readOptional(path.join(folder, metaFileName)),
@@ -603,6 +606,7 @@ export function createLibrary(
         ...(assets.length && { assets }),
       },
       name,
+      context.preserveTags,
     );
     if (!read) return null;
     reportDropped(read.note.id, read.dropped);
@@ -610,8 +614,8 @@ export function createLibrary(
     if (kindOf(note) !== "interactive") {
       // A folder is an interactive note whatever its file says.
       note.properties = { ...note.properties, kind: "interactive" };
-      unwritten.add(note.id);
-    } else if (read.migrated) unwritten.add(note.id);
+      context.pending.push(note);
+    } else if (read.migrated) context.pending.push(note);
     return note;
   }
 
@@ -635,9 +639,8 @@ export function createLibrary(
     }
   }
 
-  /** Writes the note as version 2. Also clears it from the notes still to be rewritten. */
+  /** Writes the note as version 2. */
   async function writeNote(note: Note) {
-    unwritten.delete(note.id);
     const interactive = kindOf(note) === "interactive";
     if (!interactive && reservedNoteFiles.has(filename(note.id).toLowerCase()))
       throw new Error("Reserved note ID.");
@@ -695,12 +698,11 @@ export function createLibrary(
 
   const save = (notes: Note[]) =>
     serial(async () => {
-      const current = await load();
+      const current = await loadUnlocked();
       const byId = new Map(current.map((note) => [note.id, note]));
       for (const note of notes) {
         const json = JSON.stringify(note);
-        // A note read in an older format is written even when nothing changed.
-        if (unwritten.has(note.id) || JSON.stringify(byId.get(note.id)) !== json)
+        if (JSON.stringify(byId.get(note.id)) !== json)
           await writeNote(note);
         byId.delete(note.id);
       }
@@ -711,10 +713,7 @@ export function createLibrary(
     serial(async () => {
       await initialize();
       for (const note of upserts) await writeNote(note);
-      for (const id of removed) {
-        unwritten.delete(id);
-        await removeNote(id);
-      }
+      for (const id of removed) await removeNote(id);
     });
 
   async function loadSpaces(): Promise<SpacesState | null> {
@@ -763,6 +762,8 @@ export function createLibrary(
     await initialize();
     if (!config.properties || config.version !== 3)
       throw new Error("Missing property definitions.");
+    const raw = await readOptional(propertiesFile);
+    const preserveTags = hasMigratedTags(parseJson(raw ?? ""));
     const backup = path.join(userData, "property-backups", randomUUID());
     const changes: {
       id: string;
@@ -782,6 +783,7 @@ export function createLibrary(
       const stored = migrateNoteFile(JSON.parse(original), {
         id: note.id,
         now: Date.now(),
+        preserveTags,
       });
       const current = JSON.stringify(stored.note.properties);
       // A file in an older format is rewritten as version 2 even when its properties stay.
@@ -797,7 +799,6 @@ export function createLibrary(
       changes.push({ id: note.id, file, copy, properties: note.properties });
     }
     // Back up every affected file before replacing the first.
-    const raw = await readOptional(propertiesFile);
     if (raw !== null) {
       await fs.mkdir(backup, { recursive: true, mode: 0o700 });
       await writeAtomic(path.join(backup, propertiesFileName), raw);
@@ -810,6 +811,7 @@ export function createLibrary(
       const { note } = migrateNoteFile(JSON.parse(original), {
         id,
         now: Date.now(),
+        preserveTags,
       });
       // An interactive note's source and assets live in other files; node.json holds `meta` only.
       const fields =

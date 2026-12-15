@@ -7,6 +7,7 @@ import {
   assetsDirName,
   exists,
   filename,
+  hasMigratedTags,
   folderName,
   componentMetaFileName,
   componentOf,
@@ -452,6 +453,9 @@ export function createGitSync(userData: string, library: Library) {
    */
   async function resolveConflicts(files: string[]) {
     const copies: string[] = [];
+    const preserveTags = async (revision: string) =>
+      hasMigratedTags(parseJson(await git("show", `${revision}:notes/${propertiesFileName}`).catch(() => "")));
+    const [localTags, remoteTags] = await Promise.all([preserveTags("HEAD"), preserveTags("FETCH_HEAD")]);
     for (const file of files) {
       const stage = (n: 2 | 3) =>
         git("show", `:${n}:${file}`).then(
@@ -527,8 +531,8 @@ export function createGitSync(userData: string, library: Library) {
         await keep(ours);
         continue;
       }
-      const local = readNoteFile(parseJson(ours), name)?.note;
-      const remote = readNoteFile(parseJson(theirs), name)?.note;
+      const local = readNoteFile(parseJson(ours), name, localTags)?.note;
+      const remote = readNoteFile(parseJson(theirs), name, remoteTags)?.note;
       if (!local || !remote) {
         throw new Error(
           `Git sync stopped because ${file} changed in both copies and could not be read.`,

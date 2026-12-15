@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
-import { createLibrary, moveLibrary } from "./library";
+import { createLibrary, moveLibrary, noteFileModified, noteFileTitle } from "./library";
 import type { Note } from "@itonox/core/notes/types";
 import type { SpacesState } from "@itonox/core/spaces";
 import { binaryFile, testNote } from "@itonox/core/testing";
@@ -275,8 +275,6 @@ describe("binary assets", () => {
 
     const library = createLibrary(userData);
     expect(await library.load()).toEqual([imageNote("old")]);
-    // Writes are serialized: this waits for the background rewrite.
-    await library.saveChanges({ upserts: [], removed: [] });
     const stored = JSON.parse(
       await fs.readFile(path.join(dir, "old.json"), "utf8"),
     );
@@ -474,8 +472,6 @@ describe("notes written before version 2", () => {
     });
     expect(note).not.toHaveProperty("markdown");
 
-    // Writes are serialized: this waits for the background rewrite.
-    await library.saveChanges({ upserts: [], removed: [] });
     const stored = JSON.parse(await fs.readFile(path.join(dir, "old.json"), "utf8"));
     expect(stored.version).toBe(2);
     expect(stored.text).toBe("# hello");
@@ -530,12 +526,59 @@ describe("notes written before version 2", () => {
     expect(await fs.readFile(path.join(dir, "index.jsx"), "utf8")).toBe("// src\n");
   });
 
+  it("keeps ordinary tags when the library already migrated magic tags", async () => {
+    const userData = await makeTempDir();
+    const dir = path.join(userData, "library", "notes");
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(dir, "properties.json"), JSON.stringify({
+      version: 2, definitions: [], migrated: ["magic-tags-to-properties"],
+    }));
+    await fs.writeFile(path.join(dir, "old.json"), JSON.stringify(legacyMarkdown));
+    const [note] = await createLibrary(userData).load();
+    expect(note?.properties.tags).toEqual(["a", "template"]);
+    expect(note?.properties.template).toBeUndefined();
+  });
+
+  it("finishes rewrites before load resolves and retains missing asset references", async () => {
+    const userData = await makeTempDir();
+    const dir = path.join(userData, "library", "notes");
+    await fs.mkdir(dir, { recursive: true });
+    const files = { img: { asset: "a".repeat(64) + ".png", mimeType: "image/png" } };
+    for (const id of ["one", "two"])
+      await fs.writeFile(path.join(dir, id + ".json"), JSON.stringify({
+        ...legacyMarkdown, id, kind: "canvas", files,
+      }));
+    await createLibrary(userData).load();
+    for (const id of ["one", "two"])
+      expect(JSON.parse(await fs.readFile(path.join(dir, id + ".json"), "utf8")))
+        .toMatchObject({ version: 2, files });
+  });
+
+  it("reads legacy Git metadata even with stored properties", () => {
+    expect(noteFileTitle(legacyMarkdown)).toBe("Old note");
+    expect(noteFileModified(legacyMarkdown)).toBe(time);
+  });
+
+  it("can discover a legacy component during a full save", async () => {
+    const userData = await makeTempDir();
+    const folder = path.join(userData, "library", "notes", "components", "Meter");
+    await fs.mkdir(folder, { recursive: true });
+    await fs.writeFile(path.join(folder, "index.jsx"), "// legacy");
+    const library = createLibrary(userData);
+    await library.save([makeNote("one")]);
+    expect(await library.load()).toEqual([makeNote("one")]);
+  });
+
   it("skips files that are not notes", async () => {
     const userData = await makeTempDir();
     const dir = path.join(userData, "library", "notes");
     await fs.mkdir(dir, { recursive: true });
+    const metadata = path.join(dir, "metadata.json");
+    const contents = JSON.stringify({ id: "metadata", unrelated: true });
+    await fs.writeFile(metadata, contents);
     await fs.writeFile(path.join(dir, "bad.json"), "{");
     await fs.writeFile(path.join(dir, "wrong.json"), JSON.stringify({ ...legacyMarkdown, id: "other" }));
     expect(await createLibrary(userData).load()).toEqual([]);
+    expect(await fs.readFile(metadata, "utf8")).toBe(contents);
   });
 });

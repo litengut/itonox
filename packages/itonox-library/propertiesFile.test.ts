@@ -111,7 +111,7 @@ describe("mergePropertyConfigs", () => {
     const text = { ...property([]), type: { id: "text" } };
     expect(() => mergePropertyConfigs(config(property(["a"])), config(text))).toThrow(/Conflicting/);
   });
-  it("deduplicates remote options by name and merges hiddenOverviewTags", () => {
+  it("preserves remote IDs with conflicting names and merges hiddenOverviewTags", () => {
     const local = {
       ...config({
         id: "p",
@@ -143,6 +143,7 @@ describe("mergePropertyConfigs", () => {
     const merged = mergePropertyConfigs(local, remote);
     expect(merged.properties[0]?.type.options).toEqual([
       { id: "id-1", name: "High" },
+      { id: "id-2", name: "high (2)" },
       { id: "id-3", name: "Low" },
     ]);
     expect(merged.hiddenOverviewTags).toEqual(["a", "b"]);

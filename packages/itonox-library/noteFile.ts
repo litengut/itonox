@@ -80,6 +80,7 @@ const componentName = /^[A-Za-z_$][\w$]*$/;
 const aiFingerprintKey = "ai-fingerprint";
 const aiSuggestedKey = "ai-suggested";
 /** Magic tags that became properties. */
+export const magicTagsMigration = "magic-tags-to-properties";
 const magicTags = new Map([
   ["template", "template"],
   ["view-mode", "read-only"],
@@ -167,7 +168,7 @@ const tagList = (value: unknown): string[] =>
     : [];
 
 /** Any pre-version note file (or a `node.json` with its source filled in). */
-function fromLegacy(raw: unknown, ctx: { id: string; now: number }): NoteFileMigration {
+function fromLegacy(raw: unknown, ctx: { id: string; now: number; preserveTags?: boolean }): NoteFileMigration {
   const parsed = legacyNote.safeParse(raw);
   if (!parsed.success) throw new Error(`Note ${ctx.id} is not a valid note file: ${describe(parsed.error)}`);
   const legacy = parsed.data;
@@ -191,6 +192,13 @@ function fromLegacy(raw: unknown, ctx: { id: string; now: number }): NoteFileMig
           ? "markdown"
           : "canvas"));
 
+  // Only rewrite recognizable note content. Other JSON files may share this folder.
+  if (!legacy.id || !(
+    (kind === "canvas" && Array.isArray(legacy.elements)) ||
+    (kind === "markdown" && typeof legacy.markdown === "string") ||
+    (kind === "interactive" && (interactive || typeof legacy.source === "string" || isRecord(legacy.meta)))
+  )) throw new Error(`Note ${id}: missing note id or valid elements, markdown or interactive data.`);
+
   // shared metadata
   if (legacy.title !== undefined) properties.title = legacy.title;
   properties.kind = kind;
@@ -202,11 +210,12 @@ function fromLegacy(raw: unknown, ctx: { id: string; now: number }): NoteFileMig
 
   // tags: top-level (older files) merged into properties.tags; magic tags became properties
   const tags = [...new Set([...tagList(properties.tags), ...tagList(legacy.tags)])];
-  const plainTags = tags.filter((tag) => !magicTags.has(tag.toLowerCase()));
-  for (const tag of tags) {
-    const target = magicTags.get(tag.toLowerCase());
-    if (target) properties[target] = true;
-  }
+  const plainTags = tags.filter((tag) => {
+    const target = ctx.preserveTags ? undefined : magicTags.get(tag.toLowerCase());
+    if (!target) return true;
+    properties[target] = true;
+    return false;
+  });
   if (plainTags.length) properties.tags = plainTags;
   else delete properties.tags;
 
@@ -288,7 +297,7 @@ function fromLegacy(raw: unknown, ctx: { id: string; now: number }): NoteFileMig
  */
 export function migrateNoteFile(
   raw: unknown,
-  ctx: { id: string; now: number },
+  ctx: { id: string; now: number; preserveTags?: boolean },
 ): NoteFileMigration {
   if (!isRecord(raw)) throw new Error(`Note file ${ctx.id} is not an object.`);
   if (raw.version === undefined) return fromLegacy(raw, ctx);

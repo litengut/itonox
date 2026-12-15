@@ -265,12 +265,15 @@ export function mergePropertyConfigs(
     const localOptions = storedOptions(current.type);
     const ids = new Set(localOptions.map((option) => option.id));
     const names = new Set(localOptions.map((option) => option.name.trim().toLowerCase()));
-    const extra = storedOptions(property.type).filter((option) => {
-      const normalized = option.name.trim().toLowerCase();
-      if (ids.has(option.id) || names.has(normalized)) return false;
+    // Remote notes reference IDs. Disambiguate labels without orphaning their values.
+    const extra = storedOptions(property.type).flatMap((option) => {
+      if (ids.has(option.id)) return [];
+      let name = option.name;
+      for (let n = 2; names.has(name.trim().toLowerCase()); n++)
+        name = `${option.name.trim()} (${n})`;
       ids.add(option.id);
-      names.add(normalized);
-      return true;
+      names.add(name.trim().toLowerCase());
+      return [{ ...option, name }];
     });
     if (extra.length)
       merged.set(property.id, {
