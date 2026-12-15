@@ -213,6 +213,8 @@ export type PropertyRenderProps = {
   node: Node;
   property: Property;
   value: PropertyValue | undefined;
+  /** Saves an option's look (choice types); set only when the user may edit the property. */
+  onLookChange?: (optionId: string, look: Json | undefined) => void;
   /** Where it is shown; the renderer picks its density. */
   place: "card" | "panel" | "inline";
   /** Set only when the property is editable. */
@@ -258,8 +260,11 @@ export type PropertyType = {
 export type PropertyOption = {
   id: string;
   name: string;
-  color?: ColorToken;                        // was TagColor; core keeps it a string token
-  icon?: IconToken;                          // was TagIcon
+  /**
+   * How the option looks (a tag's color and icon today). Opaque to core:
+   * the property's renderer reads it, and writes it through `onLookChange`.
+   */
+  look?: Json;
 };
 
 /** What a type knows how to do. Registered on `points.propertyTypes`. */
@@ -296,7 +301,7 @@ export function definePropertyType<K extends string, C extends object>(
   return spec;
 }
 
-const option = z.object({ id: z.string(), name: z.string(), color: z.string().optional(), icon: z.string().optional() });
+const option = z.object({ id: z.string(), name: z.string(), look: z.json().optional() });
 const none = z.object({});
 
 export const builtinPropertyTypes = [
@@ -361,7 +366,14 @@ code, what `model.ts`/`edit.ts` do today); `@itonox/properties` contributes
 them together with their renderers. "automatic" disappears: Created,
 Modified and Last opened are ordinary read-only `datetime` properties (§4.3).
 
-`ColorToken`/`IconToken` are plain strings in core; `@itonox/properties` (UI) owns the palettes (`tagHues`, `tagIcons`) and validates them. Core stays free of Tailwind class names.
+**Looks belong to the renderer.** Core has no colors or icons for options:
+an option is an id and a name, plus an opaque `look`. The renderer decides
+what a look is and how it shows. `@itonox/properties` renders select and
+multi-select options as today's tags, with `look = { color: TagColor, icon: TagIcon }`.
+It owns the palettes (`tagHues`, `tagIcons`), validates the look it reads,
+and offers the color/icon picker. Another renderer could ignore `look` or
+store something else in it (an emoji, an image id). Core stays free of
+Tailwind class names, and `ColorToken`/`IconToken` are gone.
 
 **Typed values by augmentation.** Hidden properties carry structured values, so their types are declared where they're owned:
 
@@ -527,7 +539,7 @@ export type TabKey = string; // the serialized form; what lists store
 export type Space = {
   id: string;
   name: string;
-  icon: IconToken;
+  icon: string; // icon name; the sidebar maps and validates it
   /** Opaque look; the sidebar package defines and validates it. */
   look: SpaceLook;
   tabs: TabKey[]; // kept, in order
@@ -853,7 +865,8 @@ export type CommandChoice = {
   title: string;
   args: unknown;
   icon?: IconNode;
-  color?: ColorToken;
+  /** An option's look, drawn by its property's renderer (e.g. a tag command's tint). */
+  look?: { property: PropertyId; option: string };
 };
 
 export type CommandService = {
