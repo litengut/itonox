@@ -62,7 +62,7 @@ export const oneNoteExtension = defineExtension({
         return !!note?.oneNote && note.kind === "canvas";
       },
     });
-    const cmd = (id: string, title: string, icon: IconNode, run: () => unknown, extra: { category?: string; when?: string } = {}) =>
+    const cmd = (id: `onenote.${string}`, title: string, icon: IconNode, run: () => unknown, extra: { category?: string; when?: string } = {}) =>
       ext.contribute(points.commands, {
         id,
         title,

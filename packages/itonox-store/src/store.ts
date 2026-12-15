@@ -92,7 +92,6 @@ import { migrateSyncedState } from "@itonox/interactive/syncedState";
 import { createAgentTools } from "@itonox/agent/ui/agentTools";
 import { createCommandService } from "./commandService";
 import { createKeybindingOverrides } from "./keybindingOverrides";
-import { createWorkbenchExtension } from "./workbench";
 import {
   appearanceKey,
   applyAgentEvent,
@@ -129,7 +128,7 @@ import {
   registerAgentTools,
   type Services,
   type CanvasElementSkeletons,
-  type Extension,
+  type RegisteredExtensions,
   type ExtensionApp,
 } from "@itonox/core/extensions";
 import {
@@ -182,11 +181,11 @@ const chatHistoryKey = "claudeChatHistory";
 const chatHistoryLimit = 50;
 
 export type AppStoreOptions = {
-  /** Built-in extensions; the enabled ones activate before the library loads. */
-  extensions?: readonly Extension[];
+  /** Every extension to install, in activation order (the app's `extensions` list); the enabled ones activate before the library loads. */
+  extensions: RegisteredExtensions | readonly [];
 };
 
-export function createAppStore(options: AppStoreOptions = {}): AppStore {
+export function createAppStore(options: AppStoreOptions): AppStore {
   const events = createEventBus();
   const extensionHost = createExtensionHost({ events });
   const appTitle = appBranch ? `Nox (${appBranch})` : "Nox";
@@ -2410,7 +2409,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   // Transitional: only the command service so far; extensions use `ext.app` until phase 6.
   const services: Partial<Services> = { commands: commandService.service };
   const uninstallExtensions = extensionHost.install(
-    [createWorkbenchExtension(store), ...(options.extensions ?? [])],
+    options.extensions,
     services,
     { app: extensionApp },
   );

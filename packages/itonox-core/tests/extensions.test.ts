@@ -2,6 +2,7 @@ import { flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createExtensionHost,
+  type AnyExtension,
   defineExtension,
   extensionDialogOpen,
   fileImporterFor,
@@ -34,7 +35,7 @@ afterEach(() => {
 
 describe("contributions through the host", () => {
   it("lists settings sections by order and reports open dialogs, until disabled", () => {
-    const section = (id: string, order: number) => ({
+    const section = (id: `sample.${string}`, order: number) => ({
       id,
       label: id,
       hint: "",
@@ -53,7 +54,7 @@ describe("contributions through the host", () => {
         expect(() => ext.app).toThrow(/without one/);
       },
     });
-    const host = createExtensionHost({ events: createEventBus() });
+    const host = createExtensionHost<readonly AnyExtension[]>({ events: createEventBus() });
     uninstall = host.install([sample], {});
     flush();
     expect(settingsSections().map((s) => s.id)).toEqual(["sample.a", "sample.b"]);

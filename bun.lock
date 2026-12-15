@@ -134,6 +134,7 @@
         "@ui-sdk/solid": "0.1.0-beta.24",
         "lucide": "0.554.0",
         "solid-js": "2.0.5",
+        "zod": "^4.1.13",
       },
       "peerDependencies": {
         "electron": "^39.2.6",
@@ -153,6 +154,7 @@
         "lucide": "0.554.0",
         "pdfjs-dist": "4.10.38",
         "solid-js": "2.0.5",
+        "zod": "^4.1.13",
       },
     },
     "packages/common": {
@@ -352,6 +354,7 @@
       "name": "@itonox/library",
       "version": "0.1.0",
       "dependencies": {
+        "@itonox/core": "0.1.0",
         "@itonox/notes": "0.1.0",
       },
     },
@@ -361,6 +364,7 @@
       "dependencies": {
         "@excalidraw/element": "0.18.0",
         "@excalidraw/excalidraw": "0.18.0-79",
+        "@itonox/core": "0.1.0",
       },
     },
     "packages/itonox-properties": {
@@ -412,6 +416,7 @@
         "@ui-sdk/solid": "0.1.0-beta.24",
         "lucide": "0.554.0",
         "solid-js": "2.0.5",
+        "zod": "^4.1.13",
       },
     },
     "packages/itonox-ui": {

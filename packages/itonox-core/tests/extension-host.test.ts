@@ -6,7 +6,8 @@ import {
   defineExtension,
   defineExtensionPoint,
   points,
-  type ExtensionHost,
+  type AnyExtension,
+  type ExtensionHost as TypedHost,
   type PreferenceStore,
   type Services,
 } from "../src/next";
@@ -36,6 +37,8 @@ const fakeUi: Services["ui"] = {
   settingsOpen: () => false,
 };
 
+type ExtensionHost = TypedHost<readonly AnyExtension[]>;
+
 const point = defineExtensionPoint<{ id: string }>("test", {
   validate: (item, existing) => {
     if (existing.some((other) => other.id === item.id)) throw new Error("dup");
@@ -45,7 +48,7 @@ const point = defineExtensionPoint<{ id: string }>("test", {
 function setup() {
   const events = createEventBus();
   const preferences = memoryPreferences();
-  const host = createExtensionHost({
+  const host = createExtensionHost<readonly AnyExtension[]>({
     events,
     preferences,
     main: () => ({ invoke: async () => undefined, on: () => () => {} }),

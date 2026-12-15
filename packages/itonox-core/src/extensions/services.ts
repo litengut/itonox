@@ -87,6 +87,29 @@ export interface Services {
   library: LibraryService;
 }
 
+/** Services the app provides before any extension activates (the rest come from packages or are still transitional). */
+export type CoreProvidedServices = "commands";
+
+/**
+ * Service name -> id of the extension that provides it. A package that adds a
+ * service to `Services` also adds its owner here (in its `augment.ts`), so the
+ * service is required, not optional, for extensions that `requires` the owner.
+ */
+export interface ServiceOwners {}
+
+type OwnedServiceNames<Requires extends readonly string[]> = {
+  [N in Extract<keyof ServiceOwners, keyof Services>]: ServiceOwners[N] extends Requires[number] ? N : never;
+}[Extract<keyof ServiceOwners, keyof Services>];
+
+/**
+ * What `ext.services` holds for an extension that requires `Requires`: the
+ * core services the app provides, plus the services of required extensions;
+ * everything else is optional. Plain `Partial<Services>` when not specific.
+ */
+export type ServicesFor<Requires extends readonly string[]> = string extends Requires[number]
+  ? Partial<Services>
+  : Pick<Services, CoreProvidedServices> & Partial<Services> & Pick<Services, OwnedServiceNames<Requires>>;
+
 export const ServicesContext = createContext<Services>();
 
 export function useServices(): Services {

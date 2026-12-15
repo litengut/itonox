@@ -10,7 +10,7 @@ import {
   Switch,
 } from "solid-js";
 import { NoteBanners } from "@itonox/workspace/NoteBanners";
-import { builtinExtensions } from "./extensions";
+import { extensions } from "./extensions";
 import { SettingsPage } from "./settings/SettingsPage";
 import { AppContext, PreviewContext, useApp } from "@itonox/core/context";
 import { createAppStore } from "@itonox/store/store";
@@ -824,7 +824,7 @@ function Shell() {
 }
 
 export function App() {
-  const app = createAppStore({ extensions: builtinExtensions });
+  const app = createAppStore({ extensions });
   return (
     <AppContext value={app}>
       <PreviewContext value={app}>

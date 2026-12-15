@@ -40,12 +40,7 @@ const inputFocused = () => {
   );
 };
 
-/**
- * The workbench: the app's own commands, keys and context keys (palette,
- * settings, new notes, tags, Claude, the open note). A locked built-in
- * extension, created from the store because its commands drive it.
- */
-export function createWorkbenchExtension(app: AppStore) {
+function workbenchSpecs(app: AppStore) {
   const contextKeys: ContextKeySpec[] = [
     {
       key: "modalOpen",
@@ -428,14 +423,22 @@ export function createWorkbenchExtension(app: AppStore) {
     { key: "Mod+Shift+F", command: "claude.toggleFullscreen" },
   ];
 
-  return defineExtension({
-    id: "workbench",
-    name: "Workbench",
-    locked: true,
-    activate(ext) {
-      for (const key of contextKeys) ext.contribute(points.contextKeys, key);
-      for (const command of commands) ext.contribute(points.commands, command);
-      for (const key of keys) ext.contribute(points.keybindings, key);
-    },
-  });
+  return { contextKeys, commands, keys };
 }
+
+/**
+ * The workbench: the app's own commands, keys and context keys (palette,
+ * settings, new notes, tags, Claude, the open note). A locked built-in
+ * extension; its commands drive the store, which it reaches through `ext.app`.
+ */
+export const workbenchExtension = defineExtension({
+  id: "workbench",
+  name: "Workbench",
+  locked: true,
+  activate(ext) {
+    const { contextKeys, commands, keys } = workbenchSpecs(ext.app.store);
+    for (const key of contextKeys) ext.contribute(points.contextKeys, key);
+    for (const command of commands) ext.contribute(points.commands, command);
+    for (const key of keys) ext.contribute(points.keybindings, key);
+  },
+});

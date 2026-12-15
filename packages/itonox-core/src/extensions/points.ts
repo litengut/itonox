@@ -23,8 +23,15 @@ import type {
   SyncProvider,
 } from "./contributions";
 
-export type ExtensionPoint<T> = {
+/**
+ * `Owned` marks points whose items' ids are checked against the contributing
+ * extension's id at compile time (commands, pages, settings sections); the
+ * host checks every point with an id at run time.
+ */
+export type ExtensionPoint<T, Owned extends boolean = false> = {
   id: string;
+  /** Type-only marker for `Owned`; never set. */
+  owned?: Owned;
   items: Accessor<readonly T[]>;
   /** Validate a contribution (e.g. unique ids). Throws to reject it. */
   validate?: (item: T, existing: readonly T[]) => void;
@@ -32,12 +39,12 @@ export type ExtensionPoint<T> = {
   register: (item: T) => Disposer;
 };
 
-export function defineExtensionPoint<T>(
+export function defineExtensionPoint<T, Owned extends boolean = false>(
   id: string,
   options: { validate?: ExtensionPoint<T>["validate"] } = {},
-): ExtensionPoint<T> {
+): ExtensionPoint<T, Owned> {
   const registry = createRegistry<T>();
-  const point: ExtensionPoint<T> = {
+  const point: ExtensionPoint<T, Owned> = {
     id,
     items: registry.items,
     validate: options.validate,
@@ -50,8 +57,8 @@ export function defineExtensionPoint<T>(
 }
 
 /** Adds `item` to `point` on behalf of `owner`. Used by the extension host. */
-export function contributeTo<T>(
-  point: ExtensionPoint<T>,
+export function contributeTo<T, Owned extends boolean>(
+  point: ExtensionPoint<T, Owned>,
   item: T,
   owner: string,
 ): Disposer {
@@ -93,10 +100,10 @@ export const points = {
     validate: unique("property type id", (item) => item.id),
   }),
   // workbench
-  pages: defineExtensionPoint<PageSpec>("pages", {
+  pages: defineExtensionPoint<PageSpec, true>("pages", {
     validate: unique("page id", (item) => item.id),
   }),
-  commands: defineExtensionPoint<CommandSpec>("commands", {
+  commands: defineExtensionPoint<CommandSpec, true>("commands", {
     validate: unique("command id", (item) => item.id),
   }),
   keybindings: defineExtensionPoint<KeybindingSpec>("keybindings"),
@@ -105,7 +112,7 @@ export const points = {
     validate: unique("context key", (item) => item.key),
   }),
   dialogs: defineExtensionPoint<DialogEntry>("dialogs"),
-  settingsSections: defineExtensionPoint<SettingsSectionSpec>(
+  settingsSections: defineExtensionPoint<SettingsSectionSpec, true>(
     "settingsSections",
     { validate: unique("settings section id", (item) => item.id) },
   ),

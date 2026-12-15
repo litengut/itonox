@@ -11,7 +11,8 @@ import type { EventBus, CoreEvents } from "../reactive/events";
 import type { Disposer } from "../reactive/registry";
 import type { PreferenceStore } from "../storage/contract";
 import { contributeTo, type ExtensionPoint } from "./points";
-import type { Services } from "./services";
+import type { Register } from "../register";
+import type { Services, ServicesFor } from "./services";
 
 export type ExtensionBridge = ReturnType<typeof extensionBridge>;
 
@@ -22,23 +23,56 @@ export type Logger = {
   error: (message: string, ...details: unknown[]) => void;
 };
 
-export type Extension = {
+/** The ids an extension may use for what it contributes: its own, or prefixed by it. */
+export type OwnerId<Id extends string, Locked extends boolean> = Locked extends true
+  ? string
+  : Id | `${Id}.${string}` | `${Id}:${string}`;
+
+/** Requires an owned point's item id (or its property's id) to be one the owner may use. */
+export type OwnerConstraint<T, Owner extends string> = T extends {
+  property: { id: string };
+}
+  ? { property: { id: Owner } }
+  : T extends { id: string }
+    ? { id: Owner }
+    : unknown;
+
+export type Extension<
+  Id extends string = string,
+  Requires extends readonly string[] = readonly string[],
+  Locked extends boolean = boolean,
+> = {
   /** Also the owner of its properties, its channel and its command prefix. */
-  id: string;
+  id: Id;
   name: string;
   description?: string;
   /** Whether a fresh install has it on. Default true. */
   defaultEnabled?: boolean;
-  /** Always on and not listed in Settings (built-in property types, note kinds). */
-  locked?: boolean;
-  /** Ids of extensions this one needs active (activation order + disable cascade). */
-  requires?: string[];
-  activate: (ext: ExtensionContext) => void;
+  /** Always on and not listed in Settings (built-in property types, note kinds). May contribute any id. */
+  locked?: Locked;
+  /**
+   * Ids of extensions this one needs active (activation order + disable cascade).
+   * They must come earlier in the app's list; `checkExtensions` verifies that.
+   */
+  requires?: Requires;
+  activate(ext: ExtensionContext<Id, Locked, ServicesFor<Requires>>): void;
 };
 
-export type ExtensionContext = {
-  id: string;
-  contribute: <T>(point: ExtensionPoint<T>, item: T) => Disposer;
+/** Any extension, whatever its id and requirements. */
+export type AnyExtension = Extension;
+
+export type ExtensionContext<
+  Id extends string = string,
+  Locked extends boolean = boolean,
+  Available extends Partial<Services> = Partial<Services>,
+> = {
+  id: Id;
+  /** Items with an `id` must use the extension's id as owner prefix (unless it is locked). */
+  contribute<T, Owned extends boolean>(
+    point: ExtensionPoint<T, Owned>,
+    item: NoInfer<T> &
+      (Owned extends true ? OwnerConstraint<NoInfer<T>, OwnerId<Id, Locked>> : unknown),
+  ): Disposer;
   on: <E extends keyof CoreEvents>(
     event: E,
     fn: (payload: CoreEvents[E]) => void,
@@ -46,9 +80,9 @@ export type ExtensionContext = {
   /** Any disposer (an effect, a timer, a package-owned registration). */
   track: (dispose: Disposer) => Disposer;
   /** The services provided so far: a package's own appear once its extension has activated. */
-  services: Partial<Services>;
+  services: Available;
   /** Offer a service under a name a package added to `Services`; removed on disable. */
-  provide: <N extends keyof Services>(name: N, service: Services[N]) => Disposer;
+  provide<N extends keyof Services>(name: N, service: Services[N]): Disposer;
   /** Per-extension preferences, namespaced under `ext.<id>.`. */
   preferences: PreferenceStore;
   /** Calls into this extension's main-process half. */
@@ -60,13 +94,69 @@ export type ExtensionContext = {
   registerAgentTools: (tools: readonly AgentTool[]) => Disposer;
 };
 
-export function defineExtension(extension: Extension): Extension {
+/** Keeps the literal id and requirements, so the app's list can be checked. */
+export function defineExtension<
+  const Id extends string,
+  const Requires extends readonly string[] = [],
+  const Locked extends boolean = false,
+>(
+  extension: Extension<Id, Requires, Locked>,
+): Extension<Id, Requires, Locked> {
   return extension;
 }
 
-export type ExtensionHost = {
+type MissingRequirements<E extends AnyExtension, Before extends string> = Exclude<
+  NonNullable<E["requires"]>[number],
+  Before
+>;
+
+/** What `CheckOrder` resolves to when an extension needs one that is not listed before it. */
+export type ExtensionOrderError<Id extends string, Missing extends string> = {
+  error: `Extension "${Id}" requires "${Missing}", which must be listed before it`;
+  extension: Id;
+  missing: Missing;
+};
+
+/**
+ * The list itself when every `requires` id appears earlier in it, otherwise an
+ * `ExtensionOrderError` naming the extension and the missing id.
+ */
+export type CheckOrder<
+  List extends readonly AnyExtension[],
+  Before extends string = never,
+> = List extends readonly [
+  infer Head extends AnyExtension,
+  ...infer Rest extends readonly AnyExtension[],
+]
+  ? [MissingRequirements<Head, Before>] extends [never]
+    ? CheckOrder<Rest, Before | Head["id"]> extends infer Checked
+      ? Checked extends ExtensionOrderError<string, string>
+        ? Checked
+        : List
+      : never
+    : ExtensionOrderError<Head["id"], MissingRequirements<Head, Before>>
+  : List;
+
+/** Returns the list unchanged; a requirement listed after (or without) its extension is a type error. */
+export function checkExtensions<const List extends readonly AnyExtension[]>(
+  list: List & CheckOrder<List>,
+): List {
+  return list;
+}
+
+/** The app's extension list, as registered with `Register["extensions"]`. */
+export type RegisteredExtensions = Register extends {
+  extensions: infer List extends readonly AnyExtension[];
+}
+  ? List
+  : readonly AnyExtension[];
+
+/** The ids of the registered extensions (`string` until the app registers its list). */
+export type ExtensionId = RegisteredExtensions[number]["id"];
+
+export type ExtensionHost<List extends readonly AnyExtension[] = RegisteredExtensions> = {
   install: (
-    extensions: readonly Extension[],
+    extensions: List | readonly [],
     services: Partial<Services>,
     opts?: {
       /** Transitional: the narrow app API handed to extensions as `ext.app`. */
@@ -75,11 +165,11 @@ export type ExtensionHost = {
     },
   ) => Disposer;
   /** The user's on/off choice (always true for locked extensions). Reactive. */
-  enabled: (id: string) => boolean;
+  enabled: (id: List[number]["id"]) => boolean;
   /** Whether the extension is running now (enabled and its requirements are). Reactive. */
-  active: (id: string) => boolean;
-  setEnabled: (id: string, on: boolean) => void;
-  list: () => readonly Extension[];
+  active: (id: List[number]["id"]) => boolean;
+  setEnabled: (id: List[number]["id"], on: boolean) => void;
+  list: () => List | readonly [];
   /** Emit a core event to the extensions' listeners (`ext.on`). */
   emit: EventBus["emit"];
 };
@@ -136,16 +226,19 @@ function checkPrefix(extensionId: string, point: string, item: unknown) {
   );
 }
 
-export function createExtensionHost(options: {
+export function createExtensionHost<
+  List extends readonly AnyExtension[] = RegisteredExtensions,
+>(options: {
   events: EventBus;
   preferences?: PreferenceStore;
   main?: (id: string) => ExtensionBridge;
-}): ExtensionHost {
+}): ExtensionHost<List> {
   const { events } = options;
   const preferences = options.preferences ?? defaultPreferences;
   const bridge = options.main ?? ((id: string) => extensionBridge(id));
 
-  let installed: readonly Extension[] = [];
+  let registered: List | readonly [] = [];
+  let installed: readonly AnyExtension[] = [];
   let sharedServices: Partial<Services> | undefined;
   let sharedApp: ExtensionApp | undefined;
   let onError: (id: string, error: unknown) => void = () => {};
@@ -164,12 +257,12 @@ export function createExtensionHost(options: {
     return saved.success ? { ...saved.data } : {};
   }
 
-  function isEnabled(extension: Extension) {
+  function isEnabled(extension: AnyExtension) {
     if (extension.locked) return true;
     return enabledState()[extension.id] ?? extension.defaultEnabled ?? true;
   }
 
-  function activate(extension: Extension, services: Partial<Services>) {
+  function activate(extension: AnyExtension, services: Partial<Services>) {
     // Each activation gets its own root, so memos and effects it creates are
     // disposed together with its registrations.
     createRoot((disposeRoot) => {
@@ -231,7 +324,7 @@ export function createExtensionHost(options: {
     dispose();
   }
 
-  function shouldRun(extension: Extension) {
+  function shouldRun(extension: AnyExtension) {
     return (
       isEnabled(extension) &&
       (extension.requires ?? []).every((id) => running.has(id))
@@ -257,6 +350,7 @@ export function createExtensionHost(options: {
 
   return {
     install(extensions, services, opts) {
+      registered = extensions;
       installed = extensions;
       sharedServices = services;
       sharedApp = opts?.app;
@@ -265,6 +359,7 @@ export function createExtensionHost(options: {
       reconcile();
       return () => {
         for (const extension of [...installed].reverse()) deactivate(extension.id);
+        registered = [];
         installed = [];
         sharedServices = undefined;
         sharedApp = undefined;
@@ -285,7 +380,7 @@ export function createExtensionHost(options: {
       setEnabledState(next);
       reconcile();
     },
-    list: () => installed,
+    list: () => registered,
     emit: events.emit,
   };
 }
