@@ -143,7 +143,7 @@ export function createSidebarState() {
     });
   });
   const usesDerived = (query: ReturnType<typeof parseTagQuery>) =>
-    query.atoms.some(atom => atom.property && app.properties.get(atom.property.property.id)?.read);
+    query.atoms.some(atom => atom.operator || (atom.property && app.properties.get(atom.property.property.id)?.read));
 
   // ------------------------------------------------------------ search
   const parsed = createMemo(() => parseTagQuery(query(), app.properties));
@@ -186,6 +186,15 @@ export function createSidebarState() {
       .tagOptions()
       .map(({ name, color, icon }) => ({ tag: name, color, icon }));
     const seen = new Set(choices.map(item => normalizeTag(item.tag)));
+    for (const operator of queryPoints.operators.items()) {
+      for (const value of operator.suggest?.() ?? []) {
+        const tag = `${operator.prefix}:${value}`;
+        const key = normalizeTag(tag);
+        if (seen.has(key)) continue;
+        choices.push({ tag, icon: "Search", color: "slate-500", term: true });
+        seen.add(key);
+      }
+    }
     for (const { property: def } of app.properties.visible()) {
       if (def.id === "tags") continue;
       const terms = def.type.id === "datetime"

@@ -1,7 +1,7 @@
 /** @jsxImportSource @solidjs/web */
 import "@itonox/canvas/augment";
 import { activeNoteOf, defineExtension, points } from "@itonox/core/extensions";
-import { isKind } from "@itonox/core/notes";
+import { isConflictCopy, isKind } from "@itonox/core/notes";
 import { prop } from "@itonox/core/properties";
 import "./augment";
 import { startAutomaticSync } from "./automaticSync";
@@ -21,7 +21,7 @@ import {
   openOneNoteMappingDebug,
 } from "./ui/OneNoteMappingDialog";
 import { oneNoteConflictActions } from "./conflict";
-import { legacyConflict, migrateConflictLinks } from "./sync";
+import { legacyConflict, migrateConflictLinks, unsyncedChangeCount } from "./sync";
 import { createOneNoteActions, type OneNoteServices } from "./actions";
 import { oneNoteContributions } from "./properties";
 import { oneNoteQuery, oneNoteTreeDecorator } from "./tree";
@@ -125,6 +125,18 @@ export const oneNoteExtension = defineExtension({
       suggest: () => ["onenote"],
       match: (note, argument) =>
         argument.toLowerCase() === "onenote" && !!prop(note, "onenote:link"),
+    });
+    ext.contribute(queryPoints.operators, {
+      prefix: "onenote",
+      description: "OneNote sync state (onenote:linked, onenote:unsynced)",
+      suggest: () => ["linked", "unsynced"],
+      match: (note, argument) => {
+        if (!prop(note, "onenote:link") || isKind(note, "interactive")) return false;
+        const term = argument.toLowerCase();
+        if (term === "linked") return true;
+        if (term === "unsynced") return !isConflictCopy(note) && unsyncedChangeCount(note) > 0;
+        return false;
+      },
     });
     for (const property of oneNoteContributions) ext.contribute(points.properties, property);
     ext.contribute(points.exporters, {
