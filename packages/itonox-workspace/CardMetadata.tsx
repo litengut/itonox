@@ -3,10 +3,10 @@ import { Eye, History } from "lucide";
 import { createMemo, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
 import { hasDrawing, noteCreationDate, noteDescription, noteSummary, preview, type Note } from "@itonox/notes";
-import { normalizeTag } from "@itonox/tags/tagQuery";
-import { NoteTags } from "@itonox/tags/ui/NoteTags";
-import { readTags } from "@itonox/tags/properties/model";
-import { PropertyBadges } from "@itonox/tags/properties/PropertyBadges";
+import { normalizeTag } from "@itonox/properties/tagQuery";
+import { NoteTags } from "@itonox/properties/ui/NoteTags";
+import { readTags } from "@itonox/properties/model";
+import { PropertyBadges } from "@itonox/properties/PropertyBadges";
 import { TimeBadge } from "./TimeBadge";
 
 /**
@@ -29,7 +29,7 @@ export function CardMetadata(props: {
   // The AI description already fills the description line, so it never
   // repeats as a badge.
   const badgeDefs = createMemo(() =>
-    app.propertyDefinitions().filter((def) => def.id !== "ai-description"),
+    app.propertyDefinitions().filter((def) => def.id !== "description"),
   );
   const tags = () =>
     shown().has("tags")

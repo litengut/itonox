@@ -7,11 +7,11 @@ import type {
   Preferences,
   PropertyMigration,
   PropertyConfig,
-  StoredComponent,
 } from "./types";
 import {
   interactivePermissions,
   noteDateKey,
+  parseComponentProps,
   type InteractiveMeta,
   type Note,
 } from "@itonox/notes";
@@ -64,8 +64,9 @@ export const reservedNoteFiles = new Set([
   propertiesFileName,
 ]);
 /**
- * The component library: `notes/components/<Name>/index.jsx` and
- * `component.json`, synced with Git like notes.
+ * The old component library format, `notes/components/<Name>/index.jsx` and
+ * `component.json`. Components are interactive notes now; `load` moves these
+ * folders into notes once, and sync still accepts them from older devices.
  */
 export const componentsDirName = "components";
 export const componentMetaFileName = "component.json";
@@ -75,11 +76,6 @@ export const componentOf = (file: string) =>
   /^notes\/components\/([A-Z][A-Za-z0-9]{0,63})\/(?:index\.jsx|component\.json)$/.exec(
     file,
   )?.[1] ?? null;
-export function assertComponentName(name: string) {
-  if (typeof name !== "string" || !componentNamePattern.test(name))
-    throw new Error("Invalid component name.");
-  return name;
-}
 
 /**
  * Images and other binary files of notes live in `notes/assets`, named by the
@@ -222,11 +218,16 @@ function parseMeta(value: unknown): InteractiveMeta {
   const permissions = interactivePermissions.filter((item) =>
     rawPermissions.includes(item),
   );
+  const component =
+    meta.component && typeof meta.component === "object"
+      ? parseComponentProps((meta.component as { props?: unknown }).props)
+      : undefined;
   return {
     ...(typeof meta.description === "string" && {
       description: meta.description,
     }),
     ...(permissions.length && { permissions }),
+    ...(component && { component: component.length ? { props: component } : {} }),
   };
 }
 
@@ -318,11 +319,11 @@ export function createLibrary(
 ) {
   const directory = path.join(repository, "notes");
   const assetsDir = path.join(directory, assetsDirName);
+  const componentsDir = path.join(directory, componentsDirName);
   /** Data URLs of assets already read or written, by asset name. */
   const assetCache = new Map<string, string>();
   const spacesFile = path.join(directory, spacesFileName);
   const propertiesFile = path.join(directory, propertiesFileName);
-  const tagsFile = path.join(directory, tagsFileName);
   const preferencesFile = path.join(userData, "preferences.json");
 
   let relocated: Promise<void> | undefined;
@@ -473,7 +474,72 @@ export function createLibrary(
         }
       }),
     );
-    return notes.filter((note): note is Note => note !== null);
+    return [
+      ...notes.filter((note): note is Note => note !== null),
+      ...(await migrateComponents(notes)),
+    ];
+  }
+
+  /**
+   * Moves `notes/components/<Name>/` folders (the old component format) into
+   * interactive notes marked as components, once. The note ID is
+   * `component-<Name>`, so devices that migrate the same component end up
+   * with the same note.
+   */
+  async function migrateComponents(existing: (Note | null)[]) {
+    const entries = await fs
+      .readdir(componentsDir, { withFileTypes: true })
+      .catch(() => []);
+    const migrated: Note[] = [];
+    for (const entry of entries) {
+      if (!entry.isDirectory() || !componentNamePattern.test(entry.name))
+        continue;
+      const folder = path.join(componentsDir, entry.name);
+      const id = `component-${entry.name}`;
+      const [source, json] = await Promise.all([
+        readOptional(path.join(folder, sourceFileName)),
+        readOptional(path.join(folder, componentMetaFileName)),
+      ]);
+      if (source === null) continue;
+      if (!existing.some((note) => note?.id === id)) {
+        const legacy = parseJson(json ?? "") ?? {};
+        const props = parseComponentProps(legacy.props);
+        const updated =
+          Number.isFinite(legacy.updated) && legacy.updated > 0
+            ? (legacy.updated as number)
+            : Date.now();
+        const note: Note = {
+          id,
+          title: entry.name,
+          kind: "interactive",
+          updated,
+          creationDate: noteDateKey(updated),
+          markdown: "",
+          elements: [],
+          files: {},
+          interactive: {
+            source,
+            meta: {
+              ...(typeof legacy.description === "string" && {
+                description: legacy.description,
+              }),
+              component: props.length ? { props } : {},
+            },
+          },
+        };
+        await writeNote(note);
+        migrated.push(note);
+      }
+      // Remove only the files the note now holds; anything else stays put.
+      await Promise.all(
+        [sourceFileName, componentMetaFileName].map((file) =>
+          fs.rm(path.join(folder, file), { force: true }),
+        ),
+      );
+      await fs.rmdir(folder).catch(() => {});
+    }
+    if (entries.length) await fs.rmdir(componentsDir).catch(() => {});
+    return migrated;
   }
 
   /** Reads an interactive note's folder; null when it is not one. */
@@ -594,51 +660,6 @@ export function createLibrary(
     return listAssetsIn(path.join(directory, folderName(id)));
   }
 
-  const componentsDir = path.join(directory, componentsDirName);
-
-  /** Every component in `notes/components`; folders without `index.jsx` are skipped. */
-  async function loadComponents(): Promise<StoredComponent[]> {
-    await initialize();
-    const entries = await fs
-      .readdir(componentsDir, { withFileTypes: true })
-      .catch(() => []);
-    const components: StoredComponent[] = [];
-    for (const entry of entries) {
-      if (!entry.isDirectory() || !componentNamePattern.test(entry.name))
-        continue;
-      const folder = path.join(componentsDir, entry.name);
-      const [source, json] = await Promise.all([
-        readOptional(path.join(folder, sourceFileName)),
-        readOptional(path.join(folder, componentMetaFileName)),
-      ]);
-      if (source === null) continue;
-      components.push({ name: entry.name, source, json: json ?? "{}" });
-    }
-    return components.sort((a, b) => (a.name < b.name ? -1 : 1));
-  }
-
-  async function saveComponent(component: StoredComponent) {
-    await initialize();
-    const name = assertComponentName(component.name);
-    if (
-      typeof component.source !== "string" ||
-      typeof component.json !== "string"
-    )
-      throw new Error("Invalid component.");
-    const folder = path.join(componentsDir, name);
-    await fs.mkdir(folder, { recursive: true, mode: 0o700 });
-    await writeAtomic(path.join(folder, sourceFileName), component.source);
-    await writeAtomic(path.join(folder, componentMetaFileName), component.json);
-  }
-
-  async function removeComponent(name: string) {
-    await initialize();
-    await fs.rm(path.join(componentsDir, assertComponentName(name)), {
-      recursive: true,
-      force: true,
-    });
-  }
-
   async function save(notes: Note[]) {
     const current = await load();
     const byId = new Map(current.map((note) => [note.id, note]));
@@ -673,7 +694,7 @@ export function createLibrary(
       throw new Error(
         "Cannot read properties.json. Check the file before reopening the library.",
       );
-    return raw ?? readOptional(tagsFile);
+    return raw;
   }
 
   async function savePropertyConfig(config: PropertyConfig) {
@@ -704,11 +725,8 @@ export function createLibrary(
       if (stored.id !== note.id || !note.properties)
         throw new Error("Invalid note migration.");
       const current = JSON.stringify(stored.properties);
-      if (!stored.tags && current === JSON.stringify(note.properties)) continue;
-      if (
-        current !== JSON.stringify(note.previousProperties) ||
-        JSON.stringify(stored.tags) !== JSON.stringify(note.tags)
-      )
+      if (current === JSON.stringify(note.properties) && !stored.ai) continue;
+      if (current !== JSON.stringify(note.previousProperties))
         throw new Error(
           "Properties changed during migration. Reopen the library.",
         );
@@ -717,29 +735,20 @@ export function createLibrary(
       await writeAtomic(copy, original);
       changes.push({ file, copy, properties: note.properties });
     }
-    // Back up every affected file before replacing the first. Writing the
-    // catalog first lets interrupted upgrades resume from remaining legacy notes.
-    for (const source of [tagsFile, propertiesFile]) {
-      const raw = await readOptional(source);
-      if (raw === null) continue;
+    // Back up every affected file before replacing the first.
+    const raw = await readOptional(propertiesFile);
+    if (raw !== null) {
       await fs.mkdir(backup, { recursive: true, mode: 0o700 });
-      await writeAtomic(path.join(backup, path.basename(source)), raw);
+      await writeAtomic(path.join(backup, propertiesFileName), raw);
     }
-    // Keep v1 until nested legacy tags have been converted. After an interruption
-    // the next load must still scan properties.tags, even without top-level tags.
-    const upgrading = notes.some(
-      (note) => note.previousProperties && !note.tags,
-    );
-    if (upgrading) await writeJson(propertiesFile, { ...config, version: 1 });
-    else await savePropertyConfig(config);
+    await savePropertyConfig(config);
     for (const { file, copy, properties } of changes) {
       const original = await fs.readFile(copy, "utf8");
       if (original !== (await fs.readFile(file, "utf8")))
         throw new Error("A note changed during migration. Reopen the library.");
-      const { tags, ...fields } = JSON.parse(original);
+      const { ai, ...fields } = JSON.parse(original);
       await writeJson(file, { ...fields, properties });
     }
-    if (upgrading) await savePropertyConfig(config);
   }
 
   function loadPreferencesSync(): Preferences | null {
@@ -765,9 +774,6 @@ export function createLibrary(
     assetPath,
     writeAsset,
     removeAsset,
-    loadComponents,
-    saveComponent,
-    removeComponent,
     loadSpaces,
     saveSpaces,
     loadPropertyConfig,

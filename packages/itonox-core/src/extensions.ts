@@ -13,11 +13,13 @@
 import { createRoot, createSignal, type Accessor, type Component } from "solid-js";
 import type { IconNode } from "@itonox/ui/Icon";
 import { itonox } from "./bridge";
+import { registerShortcut, type ShortcutDefinition } from "./keybindings";
 import { readPreference, writePreference } from "./preferences";
 import type { AppStore } from "./register";
 import type { ActiveScene } from "./scene";
 import type { convertToExcalidrawElements } from "@excalidraw/excalidraw";
-import type { BinaryFiles } from "@excalidraw/excalidraw/types";
+import type { BinaryFiles, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+import { z } from "zod";
 
 export type Disposer = () => void;
 
@@ -119,6 +121,8 @@ export type ExtensionApp = {
   }) => number;
   /** Replace a note with `change(note)`; no-op for unknown ids. */
   updateNote: (id: string, change: (note: AppNote) => AppNote) => void;
+  /** Remove a note from this device without asking, closing its tab. */
+  removeNote: (id: string) => void;
   /** Replace the whole note list (bulk changes such as a sync) and save it. */
   commitNotes: (notes: AppNote[]) => void;
   /** Show a note changed outside the editor in its open canvas; `linksOnly` copies just customData. */
@@ -228,6 +232,24 @@ const noteBannerRegistry = createRegistry<NoteBanner>();
 export const noteBanners = noteBannerRegistry.items;
 export const registerNoteBanner = noteBannerRegistry.register;
 
+/** A button a source adds to the conflict banner (see `registerConflictActions`). */
+export type ConflictAction = {
+  label: string;
+  primary?: boolean;
+  run: () => void | Promise<void>;
+};
+type ConflictActionsEntry = {
+  source: string;
+  actions: (note: AppNote, other: AppNote | undefined) => ConflictAction[];
+};
+const conflictActionRegistry = createRegistry<ConflictActionsEntry>();
+export const conflictActionEntries = conflictActionRegistry.items;
+/** Extra banner actions for conflict copies made by `source`; `other` is the counterpart note. */
+export const registerConflictActions = (
+  source: string,
+  actions: ConflictActionsEntry["actions"],
+) => conflictActionRegistry.register({ source, actions });
+
 /** An app-level dialog; `open` blocks the app's keyboard shortcuts while true. */
 export type DialogEntry = { component: Component; open?: Accessor<boolean> };
 const dialogRegistry = createRegistry<DialogEntry>();
@@ -239,6 +261,15 @@ export type SavedListener = () => void;
 const savedRegistry = createRegistry<SavedListener>();
 export const savedListeners = savedRegistry.items;
 export const registerOnSaved = savedRegistry.register;
+
+/**
+ * Takes over deleting a note, e.g. to offer deleting it at its source too.
+ * Returns true when it handled the note; otherwise the app asks as usual.
+ */
+export type NoteDeleter = (note: AppNote) => boolean;
+const noteDeleterRegistry = createRegistry<NoteDeleter>();
+export const noteDeleters = noteDeleterRegistry.items;
+export const registerNoteDeleter = noteDeleterRegistry.register;
 
 /** Somewhere a canvas can be exported to (the agent's export_note lists these). */
 export type ExportTarget = { id: string; label: string; run: () => void };
@@ -273,6 +304,76 @@ export function fileImporterFor(file: File, importers = fileImporters()) {
   );
 }
 
+/** What an agent tool's handler may use besides the narrow app API. */
+export type AgentToolContext = {
+  app: ExtensionApp;
+  /** Runs `task` once the agent's reply has finished (e.g. work that pauses editing). */
+  afterTurn: (task: () => void) => void;
+  /** The note with this ID, else the open note; throws when there is none. Marks it as used by the chat. */
+  note: (id?: string) => AppNote;
+  /** Marks a note the tool created or changed as used by the chat. */
+  touch: (noteId: string) => void;
+  /** Opens a canvas if needed and resolves with its live API. */
+  canvas: (noteId: string) => Promise<ExcalidrawImperativeAPI>;
+  /** Applies property values (by property ID or key) to a note, as create_note does. */
+  withProperties: (note: AppNote, values?: Record<string, unknown>) => AppNote;
+};
+
+/**
+ * A tool the AI agent can call. The schema and texts also travel to the main
+ * process with each agent request (as JSON Schema, see `agentToolSpecs`) so it
+ * can build the MCP server; the handler stays here and runs on a tool call.
+ */
+export type AgentTool<Shape extends z.ZodRawShape = z.ZodRawShape> = {
+  name: string;
+  description: string;
+  /** Past-tense step label, e.g. "Created note". */
+  label: string;
+  /** Arguments shown next to the label: the first string one, else counts of the list ones. */
+  detail?: readonly string[];
+  /** A command-palette command ID this tool does instead when `run_command` runs that command. */
+  commandId?: string;
+  inputSchema: Shape;
+  run: (args: z.output<z.ZodObject<Shape>>, ctx: AgentToolContext) => unknown;
+};
+
+/** Defines an agent tool with its handler's arguments typed by the schema. */
+export function defineAgentTool<Shape extends z.ZodRawShape>(tool: AgentTool<Shape>): AgentTool {
+  return tool as unknown as AgentTool;
+}
+
+/** Parses `args` with the tool's schema and runs it; throws for an unknown tool. */
+export function callAgentTool(name: string, args: unknown, ctx: AgentToolContext) {
+  const tool = agentTools().find((item) => item.name === name);
+  if (!tool) throw new Error(`No tool named ${name}.`);
+  return tool.run(z.object(tool.inputSchema).parse(args ?? {}), ctx);
+}
+
+/** A tool as the main process receives it: texts plus the schema as JSON Schema. */
+export type AgentToolSpec = Pick<AgentTool, "name" | "description" | "label" | "detail"> & {
+  inputSchema: Record<string, unknown>;
+};
+
+const agentToolRegistry = createRegistry<AgentTool>();
+export const agentTools = agentToolRegistry.items;
+export function registerAgentTools(tools: readonly AgentTool[]): Disposer {
+  const disposers = tools.map((tool) => agentToolRegistry.register(tool));
+  return () => disposers.forEach((dispose) => dispose());
+}
+
+/** The registered tools in a form that can cross to the main process. */
+export function agentToolSpecs(tools = agentTools()): AgentToolSpec[] {
+  return tools.map(({ name, description, label, detail, inputSchema }) => ({
+    name,
+    description,
+    label,
+    detail,
+    inputSchema: (({ $schema: _, ...schema }) => schema)(
+      z.toJSONSchema(z.object(inputSchema), { io: "input" }) as Record<string, unknown>,
+    ),
+  }));
+}
+
 // ---------------------------------------------------------------- extensions
 
 export type ExtensionContext = {
@@ -282,10 +383,14 @@ export type ExtensionContext = {
   registerSyncProvider: (provider: SyncProvider) => Disposer;
   registerCommands: (factory: CommandFactory) => Disposer;
   registerNoteBanner: (banner: NoteBanner) => Disposer;
+  registerConflictActions: (source: string, actions: ConflictActionsEntry["actions"]) => Disposer;
   registerDialog: (entry: DialogEntry) => Disposer;
   registerExportTarget: (target: ExportTarget) => Disposer;
   registerOnSaved: (listener: SavedListener) => Disposer;
   registerFileImporter: (importer: FileImporter) => Disposer;
+  registerNoteDeleter: (deleter: NoteDeleter) => Disposer;
+  registerAgentTools: (tools: readonly AgentTool[]) => Disposer;
+  registerShortcut: (def: ShortcutDefinition, before?: string) => Disposer;
 };
 
 export type Extension = {
@@ -335,10 +440,15 @@ function activate(extension: Extension, app: ExtensionApp) {
       registerSyncProvider: (provider) => track(registerSyncProvider(provider)),
       registerCommands: (factory) => track(registerCommands(factory)),
       registerNoteBanner: (banner) => track(registerNoteBanner(banner)),
+      registerConflictActions: (source, actions) =>
+        track(registerConflictActions(source, actions)),
       registerDialog: (entry) => track(registerDialog(entry)),
       registerExportTarget: (target) => track(registerExportTarget(target)),
       registerOnSaved: (listener) => track(registerOnSaved(listener)),
       registerFileImporter: (importer) => track(registerFileImporter(importer)),
+      registerNoteDeleter: (deleter) => track(registerNoteDeleter(deleter)),
+      registerAgentTools: (tools) => track(registerAgentTools(tools)),
+      registerShortcut: (def, before) => track(registerShortcut(def, before)),
     };
     const dispose = () => {
       for (const disposer of disposers.splice(0).reverse()) {

@@ -3,7 +3,6 @@
  * the open note or every selected notebook, and the persisted sync log.
  * The Solid panels in OneNotePanel.tsx and the app store call these.
  */
-import { itonox } from "@itonox/core/bridge";
 import { createSignal } from "solid-js";
 import { exportToSvg } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
@@ -49,14 +48,14 @@ export type SyncLogEntry = {
 };
 
 import { readPreference, writePreference } from "@itonox/core/preferences";
+import { oneNoteApi } from "./client";
 
 const SYNC_LOG_KEY = "oneNoteSyncLog";
 const MAX_SYNC_LOGS = 40;
 
 function loadSyncLog(): SyncLogEntry[] {
   const parsed = readPreference<unknown>(
-    SYNC_LOG_KEY,
-    "itonox-onenote-sync-log",
+    SYNC_LOG_KEY
   );
   return Array.isArray(parsed)
     ? (parsed.slice(0, MAX_SYNC_LOGS) as SyncLogEntry[])
@@ -80,12 +79,12 @@ export function appendSyncLog(level: SyncLogEntry["level"], message: string) {
   };
   const next = [entry, ...syncLog()].slice(0, MAX_SYNC_LOGS);
   setSyncLog(next);
-  writePreference(SYNC_LOG_KEY, next, "itonox-onenote-sync-log");
+  writePreference(SYNC_LOG_KEY, next);
 }
 
 export function clearSyncLog() {
   setSyncLog([]);
-  writePreference(SYNC_LOG_KEY, undefined, "itonox-onenote-sync-log");
+  writePreference(SYNC_LOG_KEY, undefined);
 }
 
 export function formatLogTime(ts: number): string {
@@ -131,7 +130,7 @@ export function pushOneNoteScene(note: Note, scene: ActiveScene) {
     scene.files,
     (elements, files) =>
       renderFallbackElementPng(elements, files, scene.background),
-    (request) => itonox.oneNote.pushSection(request),
+    (request) => oneNoteApi.invoke("push", request),
   );
 }
 
@@ -228,7 +227,7 @@ export async function uploadNoteToOneNoteSection(
   const { offsetX, offsetY } = oneNotePageOffset(newTextBoxes, images);
 
   try {
-    const res = await itonox.oneNote.createPage({
+    const res = await oneNoteApi.invoke("create-page", {
       siteUrl: section.siteUrl,
       sectionPath: section.sectionPath,
       title: note.title || "Untitled",
@@ -289,7 +288,7 @@ export async function syncSingleNote(
   if (!note?.oneNote) {
     throw new Error("This note is not linked to a OneNote page.");
   }
-  const currentState = await itonox.oneNote.getState();
+  const currentState = await oneNoteApi.invoke("state");
   if (!currentState.signedInWrite) {
     throw new Error("Enable OneNote write access in Settings first.");
   }
@@ -328,7 +327,7 @@ export async function syncSingleNote(
     ),
   );
   ctx.onReloadCanvas?.(note.id, true);
-  const nextState = await itonox.oneNote.getState();
+  const nextState = await oneNoteApi.invoke("state");
   const summary = `Synced "${note.title}" (${diff.textEdits.length} edits, ${diff.newTextBoxes.length} boxes, ${diff.fallbackElementIds.length} drawings).`;
   appendSyncLog("success", summary);
   ctx.onStatusMessage(summary);
@@ -386,7 +385,7 @@ export async function runFullOneNoteSync(
   onProgress: (label: string) => void,
   { force = false, pullOnly = false }: { force?: boolean; pullOnly?: boolean } = {},
 ): Promise<{ state?: OneNoteState; summary: string; firstError?: string }> {
-  const currentState = await itonox.oneNote.getState();
+  const currentState = await oneNoteApi.invoke("state");
   const errors: string[] = [];
 
   // Upload local edits of every linked canvas before pulling. Each upload
@@ -401,7 +400,7 @@ export async function runFullOneNoteSync(
     // Without write access nothing can be uploaded: report the notes that
     // have edits waiting rather than skipping them silently.
     const waiting = ctx.getLatestNotes().filter((n) => {
-      if (n.kind !== "canvas" || !n.oneNote || n.oneNote.conflictOf) return false;
+      if (n.kind !== "canvas" || !n.oneNote || n.conflict) return false;
       const elements =
         n.id === ctx.activeNote?.id ? ctx.getActiveScene().elements : n.elements;
       const diff = diffSceneForOneNote(n.oneNote.pageId, elements, n.oneNote.baselineText);
@@ -419,11 +418,11 @@ export async function runFullOneNoteSync(
   } else {
     const linked = ctx
       .getLatestNotes()
-      .filter((n) => n.kind === "canvas" && n.oneNote && !n.oneNote.conflictOf);
+      .filter((n) => n.kind === "canvas" && n.oneNote && !n.conflict);
     const hasConflictCopy = new Set(
       ctx
         .getLatestNotes()
-        .flatMap((n) => (n.oneNote?.conflictOf ? [n.oneNote.conflictOf] : [])),
+        .flatMap((n) => (n.conflict ? [n.conflict.of] : [])),
     );
     for (const candidate of linked) {
       // A conflict the user is still resolving: leave both copies alone.
@@ -439,7 +438,7 @@ export async function runFullOneNoteSync(
   }
 
   onProgress("Listing OneNote sections…");
-  const listed = await itonox.oneNote.listSyncSections();
+  const listed = await oneNoteApi.invoke("list-sections");
   for (const err of listed.errors) {
     appendSyncLog("error", err);
   }
@@ -454,7 +453,7 @@ export async function runFullOneNoteSync(
     const meta = listed.sections[i]!;
     onProgress(`Syncing ${i + 1}/${listed.sections.length}: ${meta.sectionName}…`);
     try {
-      const downloaded = await itonox.oneNote.downloadSection(meta, { force });
+      const downloaded = await oneNoteApi.invoke("download-section", meta, { force });
       if (downloaded.status === "unchanged") {
         skipped++;
         continue;
@@ -480,7 +479,7 @@ export async function runFullOneNoteSync(
         );
       }
       if (downloaded.section.eTag) {
-        latestState = await itonox.oneNote.ackSections({
+        latestState = await oneNoteApi.invoke("ack", {
           [downloaded.section.sectionPath]: downloaded.section.eTag,
         });
       }
@@ -492,7 +491,7 @@ export async function runFullOneNoteSync(
   }
 
   if (!latestState) {
-    latestState = await itonox.oneNote.ackSections({});
+    latestState = await oneNoteApi.invoke("ack", {});
   }
 
   const pushedPart = pushedCount

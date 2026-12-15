@@ -16,7 +16,7 @@ A definition belongs to the library. Each note has its own value for that defini
 | Select, multi-select | `Planning`, `["Red", "Blue"]` | Choose one option or several. |
 | Array | `["Sam", "Jo", "Sam"]` | Ordered items of one scalar type. Duplicates are allowed. Drag a handle or focus it and press ↑ or ↓. |
 
-**Created**, **Modified** and **Last opened** are automatic. Last opened is device-local. **Tags** is a built-in multi-select with free tag names. Use `work/design` to group related tags. Use **Customize tag** to change its appearance. Hiding a tag from All notes and removing it from notes are separate operations. **Delete all notes with tag** deletes the matching notes themselves.
+**Created**, **Modified** and **Last opened** are automatic. Last opened is device-local. **Tags** is a built-in multi-select with free tag names. Use `work/design` to group related tags. Use **Customize tag** to change a tag's color and icon; they are saved as that tag's option on the Tags property. Hiding a tag from All notes and removing it from notes are separate operations. **Delete all notes with tag** deletes the matching notes themselves.
 
 ## Filter notes
 
@@ -34,7 +34,7 @@ Use free text in All notes to find matching titles and content. Add property ter
 | `authors:alice` or `scores:>90` | At least one matching list item |
 | `authors.length:>2` | More than two items |
 
-In the sidebar, combine expressions with `&` (and), `|` (or), `!` (exclude) and parentheses. Try `(#work | #school) & !status:done`. Save a query in a space to reuse it. **Group by** creates branches by property value. A tag tree organizes results by tag hierarchy instead. A new note created within a query can inherit simple values such as `project:alpha`. Check the result for range tests such as `priority:>3`, which do not specify a single value.
+In the sidebar, combine expressions with `&` (and), `|` (or), `!` (exclude) and parentheses. Try `(#work | #school) & !status:done`. Save a query in a space to reuse it. **Group by** creates branches by property value. A tree query nests results by the built-in **Path** property, a text value of folder names separated by `/` such as `Work/Clients/Acme`. Notes without a path are listed after the folders. Dropping a note on a folder sets its path, and a new note created in a folder gets that path. A new note created within a query can inherit simple values such as `project:alpha`. Check the result for range tests such as `priority:>3`, which do not specify a single value.
 
 ## Keys and IDs
 

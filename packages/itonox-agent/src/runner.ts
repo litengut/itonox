@@ -12,6 +12,7 @@ import type {
   ToolReply,
 } from "./types";
 import type { AgentStep } from "./types";
+import type { AgentToolSpec } from "@itonox/core/extensions";
 import type { CallTool } from "./tools";
 import {
   defaultModel,
@@ -42,7 +43,14 @@ export type ParsedAgentRequest = {
   provider: AgentProvider;
   threadId?: string;
   chatId: string;
+  /** Instructions of a one-off run with no tools or saved session (indexing). */
+  system?: string;
+  /** Tools the app offers (none for a one-off `system` run). */
+  tools: AgentToolSpec[];
 };
+
+/** Chat ID of indexing runs; their progress is not sent to the sidebar. */
+export const indexChatId = "index";
 
 export type AgentResult = {
   text: string;
@@ -56,6 +64,18 @@ export type AgentBridge = {
   emit: (event: Omit<AgentEvent, "chatId">) => void;
   cleanup: (endReason: string) => void;
 };
+
+const toolSpecsSchema = z
+  .array(
+    z.object({
+      name: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/),
+      description: z.string().max(4000),
+      label: z.string().max(80),
+      detail: z.array(z.string().max(40)).max(8).optional(),
+      inputSchema: z.record(z.string(), z.unknown()),
+    }),
+  )
+  .max(200);
 
 const attachmentSchema = z
   .array(
@@ -138,6 +158,7 @@ export function parseAgentRequest(request: AgentRequest): ParsedAgentRequest {
     provider,
     threadId: request.threadId,
     chatId: request.chatId,
+    tools: toolSpecsSchema.parse(request.tools ?? []),
   };
 }
 
@@ -173,7 +194,8 @@ export function createAgentBridge(
     });
 
   const emit = (event: Omit<AgentEvent, "chatId">) => {
-    if (!sender.isDestroyed()) sender.send("agent:event", { chatId, ...event });
+    if (chatId !== indexChatId && !sender.isDestroyed())
+      sender.send("agent:event", { chatId, ...event });
   };
 
   const cleanup = (endReason: string) => {
@@ -241,7 +263,14 @@ export async function runAssistant(
   request: AgentRequest,
   signal: AbortSignal,
 ): Promise<AgentResult> {
-  const parsed = parseAgentRequest(request);
+  return runParsed(sender, parseAgentRequest(request), signal);
+}
+
+export async function runParsed(
+  sender: WebContents,
+  parsed: ParsedAgentRequest,
+  signal: AbortSignal,
+): Promise<AgentResult> {
   if (parsed.provider === "antigravity") {
     const { runAntigravityAssistant } = await import("./antigravity");
     return runAntigravityAssistant(sender, parsed, signal);

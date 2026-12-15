@@ -127,31 +127,31 @@ export type OneNoteDeletePageResult = {
   eTag?: string;
 };
 
-export interface OneNoteBridge {
-  getState: () => Promise<OneNoteState>;
-  saveConfig: (config: OneNoteConfig) => Promise<OneNoteState>;
-  signIn: (resource: "read" | "write") => Promise<OneNoteState>;
-  cancelSignIn: () => void;
-  signOut: () => Promise<OneNoteState>;
-  discoverNotebooks: () => Promise<{ state: OneNoteState; errors: string[] }>;
-  selectNotebooks: (ids: string[]) => Promise<OneNoteState>;
-  listSyncSections: () => Promise<SectionListResult>;
+/**
+ * OneNote's main-process methods on `ext:onenote:<method>`, called with
+ * `oneNoteApi.invoke(method, ...args)`. Sign-in progress arrives as the
+ * `device-code` event (an `OneNoteSignInStatus`).
+ */
+export type OneNoteApi = {
+  state: () => Promise<OneNoteState>;
+  "save-config": (config: OneNoteConfig) => Promise<OneNoteState>;
+  "sign-in": (resource: "read" | "write") => Promise<OneNoteState>;
+  "cancel-sign-in": () => Promise<void>;
+  "sign-out": () => Promise<OneNoteState>;
+  discover: () => Promise<{ state: OneNoteState; errors: string[] }>;
+  select: (ids: string[]) => Promise<OneNoteState>;
+  "list-sections": () => Promise<SectionListResult>;
   /** With `force`, downloads even when the section's eTag is unchanged. */
-  downloadSection: (
+  "download-section": (
     meta: SyncSectionMeta,
     options?: { force?: boolean },
   ) => Promise<SectionDownloadResult>;
-  ackSections: (etags: Record<string, string>) => Promise<OneNoteState>;
-  pushSection: (request: OneNotePushRequest) => Promise<OneNotePushResult>;
-  createPage: (
-    request: OneNoteCreatePageRequest,
-  ) => Promise<OneNoteCreatePageResult>;
-  deletePage: (
-    request: OneNoteDeletePageRequest,
-  ) => Promise<OneNoteDeletePageResult>;
-  onDeviceCode: (
-    listener: (status: OneNoteSignInStatus) => void,
-  ) => () => void;
+  ack: (etags: Record<string, string>) => Promise<OneNoteState>;
+  push: (request: OneNotePushRequest) => Promise<OneNotePushResult>;
+  "create-page": (request: OneNoteCreatePageRequest) => Promise<OneNoteCreatePageResult>;
+  "delete-page": (request: OneNoteDeletePageRequest) => Promise<OneNoteDeletePageResult>;
   /** Open in the OneNote app, or OneNote on the web when it isn't installed. */
   open: (target: OneNoteOpenTarget) => Promise<"app" | "web">;
-}
+  /** Publish a canvas image to a SharePoint section through the local publish service. */
+  publish: (sectionPath: string, png: ArrayBuffer) => Promise<{ name: string; href: string }>;
+};

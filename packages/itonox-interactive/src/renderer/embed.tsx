@@ -13,7 +13,7 @@ import { createAppNoteProperties } from "../properties";
 import { SandboxFrame } from "./SandboxFrame";
 import { createBuild, createRunTrust } from "./build";
 import { readDiagnostics } from "./runtime";
-import { isTrusted } from "./trust";
+import { isTrusted, trustPending } from "./trust";
 
 export const interactiveEmbedPrefix = "itonox://interactive/";
 
@@ -41,10 +41,11 @@ function InteractiveEmbed(props: { noteId: string }) {
   const exists = () => note()?.kind === "interactive";
   const source = createMemo(() => note()?.interactive?.source ?? "");
   const permissions = createMemo(() => note()?.interactive?.meta.permissions);
-  const { trusted } = createRunTrust(
+  const { trusted, checking } = createRunTrust(
     source,
     () => isTrusted(id, source(), permissions()),
     () => {},
+    () => trustPending(id, source(), permissions()),
   );
   const [reload, setReload] = createSignal(0);
   const diagnostics = () => readDiagnostics(id);
@@ -109,7 +110,7 @@ function InteractiveEmbed(props: { noteId: string }) {
             </div>
           }
         >
-          <Show when={!trusted()}>
+          <Show when={!trusted() && !checking()}>
             <div class="interactive-embed-empty">
               <Icon icon={ShieldAlert} size={18} class="text-warning" />
               <span>Review this note's code before running it.</span>

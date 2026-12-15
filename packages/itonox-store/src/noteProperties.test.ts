@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { newNote, type Note } from "@itonox/notes";
-import { propertyDefinitions, readProperty } from "@itonox/tags/properties/model";
-import { matchPropertyTerm, parsePropertyTerm } from "@itonox/tags/properties/query";
+import { propertyDefinitions, readProperty } from "@itonox/properties/model";
+import { matchPropertyTerm, parsePropertyTerm } from "@itonox/properties/query";
 import {
   attachmentCount,
   attachmentsProperty,

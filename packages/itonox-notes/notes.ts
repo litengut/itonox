@@ -1,8 +1,8 @@
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type { BinaryFiles } from "@excalidraw/excalidraw/types";
 import type { OneNoteLink } from "./oneNoteLink";
-import { readTags } from "@itonox/tags/properties/model";
-import type { PropertyValues } from "@itonox/tags/properties/types";
+import { readTags } from "@itonox/properties/model";
+import type { PropertyValues } from "@itonox/properties/types";
 
 /** One step of an agent turn (tool call, reasoning, plan…), saved with chat messages. */
 export type AgentStep = {
@@ -27,40 +27,70 @@ export type ChatMessage = {
   attachmentNames?: string[];
 };
 
-export type NoteAI = {
-  fingerprint: string;
-  terms: string;
-  summary?: string;
-  description?: string;
-  /** Tags the indexer suggested; removed ones are not re-added. */
-  tags?: string[];
-  indexedAt?: number;
-};
-
 /** Capabilities an interactive note declares in its `node.json`. */
 export type InteractivePermission = "notes:write";
 export const interactivePermissions: readonly InteractivePermission[] = [
   "notes:write",
 ];
 
+/** A prop of a component, for autocomplete and docs. */
+export type ComponentProp = {
+  name: string;
+  /** A hint: "number", "string", "boolean"... */
+  type?: string;
+  description?: string;
+  /** Example or default value, as source text (inserted by autocomplete). */
+  default?: string;
+};
+
+/** The valid props of untrusted JSON (`node.json`), in order. */
+export function parseComponentProps(value: unknown): ComponentProp[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item): ComponentProp[] => {
+    if (!item || typeof item !== "object") return [];
+    const prop = item as Record<string, unknown>;
+    if (typeof prop.name !== "string" || !/^[A-Za-z_$][\w$]*$/.test(prop.name))
+      return [];
+    return [
+      {
+        name: prop.name,
+        ...(typeof prop.type === "string" && { type: prop.type }),
+        ...(typeof prop.description === "string" && {
+          description: prop.description,
+        }),
+        ...(typeof prop.default === "string" && { default: prop.default }),
+      },
+    ];
+  });
+}
+
 /** `node.json` settings of an interactive note, besides the note fields. */
 export type InteractiveMeta = {
   /** One sentence about what the component does. */
   description?: string;
+  /**
+   * Marks the note as a library component: its title is the component name
+   * and `<Name />` in blocks and interactive notes renders its source.
+   * Holds the component's props.
+   */
+  component?: { props?: ComponentProp[] };
   /** Reading notes is always allowed; changing them needs `notes:write`. */
   permissions?: InteractivePermission[];
 };
 
 /**
  * An interactive note: a Solid component (`index.jsx`) rendered in the note
- * view, stored as a folder with `node.json`, `state.json` and `assets/`.
+ * view, stored as a folder with `node.json`, `index.jsx` and `assets/`.
  */
 export type InteractiveNote = {
   source: string;
   meta: InteractiveMeta;
   /** File names in the folder's `assets/` directory (read from disk). */
   assets?: string[];
-  /** Values the component saved with `itonox.useState` (`state.json`). */
+  /**
+   * Legacy `state.json` values, read once so they can move into properties
+   * (see `migrateSyncedState`); only values that could not move stay.
+   */
   state?: Record<string, unknown>;
 };
 
@@ -82,14 +112,18 @@ export type Note = {
   properties?: PropertyValues;
   elements: readonly ExcalidrawElement[];
   files: BinaryFiles;
-  conversation?: Conversation;
-  ai?: NoteAI;
   oneNote?: OneNoteLink;
+  /**
+   * Set on a conflict copy: the note `of` it was split from when `source` (a
+   * sync like "git" or "onenote") found both changed, at time `at`. The
+   * banner above both notes resolves it.
+   */
+  conflict?: { of: string; source: string; at: number; summary?: string };
   /** Only on interactive notes. */
   interactive?: InteractiveNote;
   /**
-   * Synced state of the note's `solid` blocks (`itonox.useSyncedState`),
-   * by block id. Markdown notes only.
+   * Legacy synced state of the note's `solid` blocks, by block id. Read once
+   * so it can move into properties; only values that could not move stay.
    */
   blocks?: Record<string, Record<string, unknown>>;
 };
@@ -246,24 +280,59 @@ export function cleanTitle(value: string) {
     .slice(0, 80);
 }
 
-export function noteSummary(note: Note) {
-  return note.ai?.fingerprint === indexInput(note).fingerprint
-    ? note.ai.summary
-    : undefined;
+/**
+ * What the AI indexer writes: `summary`, `description` and `terms` are ordinary
+ * text properties the user may edit. Two hidden keys track freshness and the
+ * tags the indexer already suggested (so removed ones stay removed).
+ */
+export const aiFingerprintKey = "ai-fingerprint";
+export const aiSuggestedKey = "ai-suggested";
+export const aiPropertyKeys = [
+  "summary",
+  "description",
+  "terms",
+  aiFingerprintKey,
+  aiSuggestedKey,
+];
+
+/**
+ * Properties holding `useSyncedState` values have IDs starting with this
+ * prefix (see `@itonox/interactive/syncedState`). They are widget state, not
+ * note content: templates don't copy them.
+ */
+export const statePropertyPrefix = "state/";
+export const isStatePropertyId = (id: string) => id.startsWith(statePropertyPrefix);
+
+function textProperty(note: Note, key: string) {
+  const value = note.properties?.[key];
+  return typeof value === "string" ? value : undefined;
 }
 
-/** AI description; kept while stale so cards do not flicker during edits. */
+export function noteSummary(note: Note) {
+  return textProperty(note, "summary");
+}
+
 export function noteDescription(note: Note) {
-  return note.ai?.description || note.ai?.summary || undefined;
+  return textProperty(note, "description") || noteSummary(note) || undefined;
 }
 
 export function needsIndex(note: Note) {
   const input = indexInput(note);
-  if (!input.body.trim() && !note.ai) return false;
-  return (
-    note.ai?.fingerprint !== input.fingerprint ||
-    note.ai.description === undefined
-  );
+  const fingerprint = textProperty(note, aiFingerprintKey);
+  if (!input.body.trim() && fingerprint === undefined) return false;
+  return fingerprint !== input.fingerprint;
+}
+
+/** Whether the AI index of a note is current, outdated or missing. */
+export function indexStatus(note: Note) {
+  const indexed = textProperty(note, aiFingerprintKey) !== undefined;
+  if (needsIndex(note)) return indexed ? "stale" : "pending";
+  return indexed ? "indexed" : undefined;
+}
+
+function suggestedTags(note: Note) {
+  const value = note.properties?.[aiSuggestedKey];
+  return Array.isArray(value) ? value.map(String) : [];
 }
 
 /**
@@ -271,7 +340,7 @@ export function needsIndex(note: Note) {
  * drop tags extensions manage (sync tags) first.
  */
 export function mergeAITags(note: Note, suggested: string[]) {
-  const previous = new Set(note.ai?.tags ?? []);
+  const previous = new Set(suggestedTags(note));
   const current = readTags(note);
   const have = new Set(current.map((tag) => tag.toLowerCase()));
   const added = parseTags(suggested.join(","))
@@ -279,6 +348,27 @@ export function mergeAITags(note: Note, suggested: string[]) {
     .filter((tag) => !previous.has(tag) && !have.has(tag))
     .slice(0, 4);
   return added.length ? [...current, ...added] : current;
+}
+
+/** Write an index result into a note's properties; empty text clears a property. */
+export function withAIIndex(
+  note: Note,
+  result: { summary: string; description: string; terms: string },
+  suggested: string[],
+) {
+  const values: Record<string, string | string[]> = {
+    summary: result.summary.trim(),
+    description: result.description.trim(),
+    terms: result.terms.trim(),
+    [aiFingerprintKey]: indexInput(note).fingerprint,
+    [aiSuggestedKey]: [...new Set([...suggestedTags(note), ...suggested])],
+  };
+  const properties = { ...note.properties };
+  for (const [key, value] of Object.entries(values)) {
+    if (value.length) properties[key] = value;
+    else delete properties[key];
+  }
+  return { ...note, properties };
 }
 
 export function parseTags(value: string) {

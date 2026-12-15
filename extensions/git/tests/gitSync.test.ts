@@ -103,6 +103,7 @@ describe("Git sync", () => {
     const copy = result.notes.find((note) => note.id !== "shared");
     expect(copy?.markdown).toBe("from a");
     expect(copy?.title).toBe("Note shared (conflict copy)");
+    expect(copy?.conflict).toMatchObject({ of: "shared", source: "git" });
 
     // The resolved merge reaches the other copy too.
     const back = await a.sync();
@@ -305,43 +306,5 @@ describe("interactive notes in Git", () => {
       encoding: "utf8",
     });
     expect(log.trim()).toBe('Add "Note canvas-1" and "Note node-1"');
-  });
-});
-
-describe("component library", () => {
-  const meter = {
-    name: "Meter",
-    source: "export default (props) => <progress value={props.value} />;\n",
-    json: '{\n  "name": "Meter",\n  "updated": 1\n}\n',
-  };
-
-  it("syncs components with Git, newest edit winning a conflict", async () => {
-    const remote = path.join(await makeTempDir(), "notes.git");
-    execFileSync("git", ["init", "--bare", "-q", remote]);
-    const a = createLibrary(await makeTempDir());
-    const b = createLibrary(await makeTempDir());
-    await a.configure({ remote, branch: "main" });
-    await b.configure({ remote, branch: "main" });
-
-    await a.saveComponent(meter);
-    await a.sync();
-    await b.sync();
-    expect(await b.loadComponents()).toEqual([meter]);
-
-    await a.saveComponent({
-      ...meter,
-      source: "// a\n",
-      json: '{\n  "name": "Meter",\n  "updated": 5\n}\n',
-    });
-    await a.sync();
-    await b.saveComponent({
-      ...meter,
-      source: "// b\n",
-      json: '{\n  "name": "Meter",\n  "updated": 9\n}\n',
-    });
-    await b.sync();
-    expect((await b.loadComponents())[0].source).toBe("// b\n");
-    await a.sync();
-    expect((await a.loadComponents())[0].source).toBe("// b\n");
   });
 });

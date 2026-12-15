@@ -1,6 +1,6 @@
 import { sameProperty } from "../propertyValue";
 import { createSignal } from "solid-js";
-import { resolveProperty, propertyKey } from "@itonox/tags/properties/model";
+import { resolveProperty, propertyKey } from "@itonox/properties/model";
 
 /**
  * A note's properties inside the sandbox. Reading

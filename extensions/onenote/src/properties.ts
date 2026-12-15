@@ -1,6 +1,6 @@
 import { noteDateKey, type Note } from "@itonox/notes";
-import { registerDerivedProperty } from "@itonox/tags/properties/model";
-import type { PropertyDefinition, PropertyValue } from "@itonox/tags/properties/types";
+import { registerDerivedProperty } from "@itonox/properties/model";
+import type { PropertyDefinition, PropertyValue } from "@itonox/properties/types";
 import { unsyncedChangeCount } from "./sync";
 
 import { oneNotePath } from "./links";
@@ -49,7 +49,7 @@ export const oneNoteProperties: ManagedProperty[] = [
     },
     // Same rule as the sync footer: unsynced means sync has something to upload.
     read: (link, note) =>
-      link.conflictOf
+      note.conflict
         ? "Conflict copy"
         : unsyncedChangeCount(note) > 0
           ? "Unsynced changes"

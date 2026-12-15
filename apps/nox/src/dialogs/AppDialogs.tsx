@@ -23,9 +23,8 @@ import {
   fieldLabel,
 } from "@itonox/ui/styles";
 import { dialogs } from "@itonox/core/extensions";
-import { TagCustomizeDialog } from "@itonox/tags/ui/TagCustomizeDialog";
+import { TagCustomizeDialog } from "@itonox/properties/ui/TagCustomizeDialog";
 import { ThemeEditorDialog } from "@itonox/sidebar/ui/ThemeEditorDialog";
-import { ComponentLibraryDialog } from "@itonox/workspace/ComponentLibrary";
 
 /** Every app-level dialog: form prompts, PDF, tag customize, and the extensions' dialogs. */
 export function AppDialogs() {
@@ -37,7 +36,6 @@ export function AppDialogs() {
       </For>
       <TagCustomizeDialog />
       <ThemeEditorDialog />
-      <ComponentLibraryDialog />
     </>
   );
 }

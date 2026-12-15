@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { diffSceneForOneNote } from "../src/format";
 import { newNote, type Note } from "@itonox/notes";
-import { readTags, withTags } from "@itonox/tags/properties/model";
+import { readTags, withProperty, withTags } from "@itonox/properties/model";
 import {
   groupFallbackElements,
   mergeDownloadedSection,
@@ -133,7 +133,7 @@ describe("apps/nox/onenote/sync", () => {
       (n) => n.title === "Synthetic section (OneNote conflict)",
     );
     expect(conflict).toBeDefined();
-    expect(conflict!.oneNote?.conflictOf).toBe(imported.id);
+    expect(conflict!.conflict?.of).toBe(imported.id);
 
     // Grouping keeps bound labels with their container while leaving independent elements separate
     const units = groupFallbackElements([
@@ -146,33 +146,27 @@ describe("apps/nox/onenote/sync", () => {
     expect(units[1]!.elements.map((e) => e.id)).toEqual(["other"]);
   });
 
-  it("tags read-only pages for view mode and backfills unchanged notes", async () => {
+  it("marks read-only pages with the read-only property and backfills unchanged notes", async () => {
     const first = await mergeDownloadedSection([], makeSection());
     const editable = first.notes.find(
       (note) => note.title === "Synthetic section",
     )!;
     const readOnly = first.notes.find((note) => note.id !== editable.id)!;
-    expect(readTags(editable)).not.toContain("view-mode");
-    expect(readTags(readOnly)).toContain("view-mode");
+    expect(editable.properties?.["read-only"]).toBeUndefined();
+    expect(readOnly.properties?.["read-only"]).toBe(true);
 
-    const withoutTag = first.notes.map((note) =>
-      note.id === readOnly.id
-        ? withTags(note, [
-            ...readTags(note).filter((tag) => tag !== "view-mode"),
-            "personal",
-          ])
-        : note,
+    const cleared = first.notes.map((note) =>
+      note.id === readOnly.id ? withProperty(note, "read-only", undefined) : note,
     );
-    const second = await mergeDownloadedSection(withoutTag, makeSection());
+    const second = await mergeDownloadedSection(cleared, makeSection());
     expect(second.unchanged).toBe(2);
     expect(second.updated).toBe(0);
-    expect(readTags(second.notes.find((note) => note.id === readOnly.id)!)).toEqual([
-      "personal",
-      "view-mode",
-    ]);
     expect(
-      readTags(second.notes.find((note) => note.id === editable.id)!),
-    ).not.toContain("view-mode");
+      second.notes.find((note) => note.id === readOnly.id)!.properties?.["read-only"],
+    ).toBe(true);
+    expect(
+      second.notes.find((note) => note.id === editable.id)!.properties?.["read-only"],
+    ).toBeUndefined();
   });
 
   it("maps pushed Excalidraw drawings to OneNote PNGs and preserves real elements (applying moves) on pull", () => {

@@ -25,12 +25,6 @@ const bridge: ItonoxBridge = {
   libraryFolder: () => ipcRenderer.invoke("library:location"),
   chooseLibraryFolder: () => ipcRenderer.invoke("library:choose"),
   revealLibraryFolder: () => ipcRenderer.invoke("library:reveal"),
-  publishDrawing: (path, png) => ipcRenderer.invoke("onenote:publish", path, png),
-  components: {
-    load: () => ipcRenderer.invoke("components:load"),
-    save: (component) => ipcRenderer.invoke("components:save", component),
-    remove: (name) => ipcRenderer.invoke("components:remove", name),
-  },
   interactive: {
     compile: (request) => ipcRenderer.invoke("interactive:compile", request),
     writeAsset: (noteId, name, data) =>
@@ -40,24 +34,7 @@ const bridge: ItonoxBridge = {
     docs: (topic, query) => ipcRenderer.invoke("interactive:docs", topic, query),
     capture: (rect) => ipcRenderer.invoke("interactive:capture", rect),
   },
-  oneNote: {
-    getState: () => ipcRenderer.invoke("onenote:state"),
-    saveConfig: (cfg) => ipcRenderer.invoke("onenote:save-config", cfg),
-    signIn: (resource) => ipcRenderer.invoke("onenote:sign-in", resource),
-    cancelSignIn: () => ipcRenderer.send("onenote:cancel-sign-in"),
-    signOut: () => ipcRenderer.invoke("onenote:sign-out"),
-    discoverNotebooks: () => ipcRenderer.invoke("onenote:discover"),
-    selectNotebooks: (ids) => ipcRenderer.invoke("onenote:select", ids),
-    listSyncSections: () => ipcRenderer.invoke("onenote:list-sections"),
-    downloadSection: (meta, options) =>
-      ipcRenderer.invoke("onenote:download-section", meta, options),
-    ackSections: (etags) => ipcRenderer.invoke("onenote:ack", etags),
-    pushSection: (req) => ipcRenderer.invoke("onenote:push", req),
-    createPage: (req) => ipcRenderer.invoke("onenote:create-page", req),
-    deletePage: (req) => ipcRenderer.invoke("onenote:delete-page", req),
-    open: (target) => ipcRenderer.invoke("onenote:open", target),
-    onDeviceCode: (listener) => subscribe("onenote:device-code", listener),
-  },
+
   ext: {
     invoke: (id, method, ...args) =>
       ipcRenderer.invoke(extensionChannel(id, method), ...args),
@@ -65,8 +42,8 @@ const bridge: ItonoxBridge = {
   },
   stopAgent: () => ipcRenderer.send("agent:stop"),
   agent: (request) => ipcRenderer.invoke("agent:run", request),
-  index: (notes, vocabulary) =>
-    ipcRenderer.invoke("agent:index", notes, vocabulary),
+  index: (notes, vocabulary, model) =>
+    ipcRenderer.invoke("agent:index", notes, vocabulary, model),
   onAgentEvent: (listener) => subscribe("agent:event", listener),
   onTool: (listener) => subscribe("agent:tool", listener),
   reply: (reply) => ipcRenderer.send("agent:reply", reply),

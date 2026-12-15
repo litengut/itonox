@@ -10,11 +10,11 @@ import {
   parseScalar,
   propertyFilterTerm,
   scalarTypeOf,
-} from "@itonox/tags/properties/edit";
-import { optionFilter } from "@itonox/tags/properties/optionUsage";
-import { propertyText, readProperty } from "@itonox/tags/properties/model";
-import type { PropertyDefinition, PropertyValue, Scalar } from "@itonox/tags/properties/types";
-import { tagIcons } from "@itonox/tags/sidebarModel";
+} from "@itonox/properties/edit";
+import { optionFilter } from "@itonox/properties/optionUsage";
+import { propertyText, readProperty } from "@itonox/properties/model";
+import type { PropertyDefinition, PropertyValue, Scalar } from "@itonox/properties/types";
+import { tagIcons } from "@itonox/properties/sidebarModel";
 import type { AppStore, LayoutCommand } from "./types";
 
 const icon = (def: PropertyDefinition, fallback: IconNode): IconNode =>

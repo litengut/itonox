@@ -1,5 +1,4 @@
 /** @jsxImportSource @solidjs/web */
-import { itonox } from "@itonox/core/bridge";
 import type { ExtensionApp, SyncProvider, SyncStatus } from "@itonox/core/extensions";
 import { Button } from "@itonox/ui/Button";
 import { cn } from "@itonox/ui/cn";
@@ -26,6 +25,7 @@ import {
   setFooterBusyLabel as setBusyLabel,
   syncContext,
 } from "./OneNoteUI";
+import { oneNoteApi } from "../client";
 
 const dotColor: Record<SyncLogEntry["level"], string> = {
   info: "bg-fg-faint",
@@ -44,8 +44,8 @@ export function createOneNoteSyncProvider(app: ExtensionApp): SyncProvider {
   createEffect(
     () => oneNoteSyncVersion(),
     () => {
-      void itonox.oneNote
-        .getState()
+      void oneNoteApi
+        .invoke("state")
         .then((loaded) => setState(loaded))
         .catch(() => {});
     },
@@ -60,7 +60,7 @@ export function createOneNoteSyncProvider(app: ExtensionApp): SyncProvider {
 
   async function runSyncAll(close?: () => void) {
     if (busyLabel()) return;
-    const latest = await itonox.oneNote.getState().catch(() => state());
+    const latest = await oneNoteApi.invoke("state").catch(() => state());
     if (!latest?.signedInRead || !latest.selectedNotebookIds.length) {
       openSettings(close);
       return;

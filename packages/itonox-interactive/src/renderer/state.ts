@@ -1,102 +1,5 @@
 import type { AppStore } from "@itonox/core/register";
-import type { Note } from "@itonox/notes";
-
-const stateDelay = 1000;
-/** state.json stays small: it syncs with Git like the rest of the note. */
-export const maxStateBytes = 64 * 1024;
-const encoder = new TextEncoder();
-
-export function stateSize(json: string) {
-  return json.length > maxStateBytes
-    ? json.length
-    : encoder.encode(json).byteLength;
-}
-
-/** JSON with sorted object keys, so equal values serialize the same. */
-export function canonicalJson(value: unknown): string {
-  return JSON.stringify(value ?? null, (_, item: unknown) =>
-    item && typeof item === "object" && !Array.isArray(item)
-      ? Object.fromEntries(
-          Object.entries(item as Record<string, unknown>).sort(([a], [b]) =>
-            a < b ? -1 : a > b ? 1 : 0,
-          ),
-        )
-      : item,
-  );
-}
-
-type Pending = {
-  noteId: string;
-  /** A `solid` block of a Markdown note; state.json of the note when unset. */
-  blockId?: string;
-  values: Map<string, unknown>;
-  timer: ReturnType<typeof setTimeout>;
-};
-
-const pendingKey = (noteId: string, blockId?: string) =>
-  blockId === undefined ? noteId : `${noteId}\0${blockId}`;
-
-function withState(
-  note: Note,
-  blockId: string | undefined,
-  values: Map<string, unknown>,
-): Note {
-  const current =
-    blockId === undefined
-      ? note.interactive?.state ?? {}
-      : note.blocks?.[blockId] ?? {};
-  if (blockId === undefined && !note.interactive) return note;
-  const state = { ...current, ...Object.fromEntries(values) };
-  if (canonicalJson(state) === canonicalJson(current)) return note;
-  if (stateSize(canonicalJson(state)) > maxStateBytes) {
-    console.warn(
-      "Interactive note state is over 64 KB; keep large data in notes or assets.",
-    );
-    return note;
-  }
-  return blockId === undefined
-    ? { ...note, interactive: { ...note.interactive!, state } }
-    : { ...note, blocks: { ...note.blocks, [blockId]: state } };
-}
-
-const pendingByApp = new Map<AppStore, Map<string, Pending>>();
-
-export function flushInteractiveState(app: AppStore, onlyNoteId: string) {
-  const pending = pendingByApp.get(app);
-  if (!pending) return;
-  for (const [key, { noteId, blockId, timer, values }] of [...pending]) {
-    if (noteId !== onlyNoteId) continue;
-    clearTimeout(timer);
-    pending.delete(key);
-    app.update(noteId, (note) => withState(note, blockId, values));
-  }
-  if (!pending.size) pendingByApp.delete(app);
-}
-
-export function queueInteractiveState(
-  app: AppStore,
-  id: string,
-  key: string,
-  value: unknown,
-  blockId?: string,
-) {
-  let pending = pendingByApp.get(app);
-  if (!pending) pendingByApp.set(app, (pending = new Map()));
-  const slot = pendingKey(id, blockId);
-  const entry = pending.get(slot);
-  const values = new Map(entry?.values);
-  values.set(key, value);
-  if (stateSize(canonicalJson(Object.fromEntries(values))) > maxStateBytes) {
-    throw new Error("Interactive note state exceeds 64 KB.");
-  }
-  clearTimeout(entry?.timer);
-  pending.set(slot, {
-    noteId: id,
-    ...(blockId !== undefined && { blockId }),
-    values,
-    timer: setTimeout(() => flushInteractiveState(app, id), stateDelay),
-  });
-}
+import { isBlockStateId } from "../syncedState";
 
 function localStatePrefix(id: string) {
   return `itonox-interactive:${id}:`;
@@ -127,22 +30,20 @@ export function saveInteractiveLocalState(
   } catch {}
 }
 
-/** Forgets a `solid` block's synced and local state. */
+/** Forgets a `solid` block's synced state (its properties) and local state. */
 export function resetBlockState(
   app: AppStore,
   noteId: string,
   blockId: string,
 ) {
-  const pending = pendingByApp.get(app);
-  const entry = pending?.get(pendingKey(noteId, blockId));
-  if (entry) {
-    clearTimeout(entry.timer);
-    pending!.delete(pendingKey(noteId, blockId));
-  }
   app.update(noteId, (note) => {
-    if (!note.blocks || !(blockId in note.blocks)) return note;
-    const { [blockId]: _removed, ...blocks } = note.blocks;
-    return { ...note, blocks };
+    const ids = Object.keys(note.properties ?? {}).filter((id) =>
+      isBlockStateId(id, blockId),
+    );
+    if (!ids.length) return note;
+    const properties = { ...note.properties };
+    for (const id of ids) delete properties[id];
+    return { ...note, properties };
   });
   const prefix = localStatePrefix(`${noteId}#${blockId}`);
   try {

@@ -1,5 +1,5 @@
 /** @jsxImportSource @solidjs/web */
-import { publishDefinitions } from "@itonox/tags/properties/model";
+import { publishDefinitions } from "@itonox/properties/model";
 import { Dynamic, render } from "@solidjs/web";
 import {
   createEffect,
@@ -310,7 +310,6 @@ function SandboxApp() {
     dispatch({ type: "property", revision, id, json: JSON.stringify(value) }),
   );
   let localState: Record<string, unknown> = {};
-  let syncedState: Record<string, unknown> | undefined;
   let renderSeq = 0;
 
   const notesById = createMemo(
@@ -362,7 +361,6 @@ function SandboxApp() {
       setTags(message.snapshot.tags);
       setAppearance(message.snapshot.appearance);
       localState = message.snapshot.localState ?? {};
-      syncedState = message.snapshot.syncedState;
       properties.reset(message.properties ?? {});
       const root = document.getElementById("root");
       isBlock = message.blockId !== undefined;
@@ -394,7 +392,9 @@ function SandboxApp() {
                   note,
                   apply: setNote,
                   localState,
-                  syncedState,
+                  ...(message.blockId !== undefined && {
+                    blockId: message.blockId,
+                  }),
                   useProperty: properties.use,
                 },
                 noteId,

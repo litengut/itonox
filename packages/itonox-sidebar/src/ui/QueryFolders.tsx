@@ -12,9 +12,8 @@ import {
 import { For, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
 import type { Note } from "@itonox/notes";
-import type { TagTree, TagTreeNode } from "@itonox/tags/tagTree";
 import { Icon, type IconNode } from "@itonox/ui/Icon";
-import { emptyTree, queryOpenKey, type BranchLook } from "../model";
+import { emptyTree, queryOpenKey, type BranchLook, type QueryTree, type QueryTreeNode } from "../model";
 import { useSidebar } from "../state";
 import { tabMime } from "@itonox/ui/dragMime";
 
@@ -123,19 +122,19 @@ export function QueryResult(props: { item: Note; selected: boolean }) {
   );
 }
 
-/** A tag tree level: its branches first, then the notes no branch covers. */
-export function TagTreeLevel(props: {
-  tree: TagTree<Note>;
+/** A query tree level: its branches first, then the notes no branch covers. */
+export function QueryTreeLevel(props: {
+  tree: QueryTree<Note>;
   /** The saved query this tree belongs to; keeps open state apart. */
   expression: string;
-  look: (node: TagTreeNode<Note>) => BranchLook;
+  look: (node: QueryTreeNode<Note>) => BranchLook;
   activeId: string | null;
 }) {
   return (
     <>
       <For each={props.tree.children} keyed={(node) => node.key}>
         {(node) => (
-          <TagTreeBranch
+          <QueryTreeBranch
             node={node()}
             expression={props.expression}
             look={props.look}
@@ -152,10 +151,10 @@ export function TagTreeLevel(props: {
   );
 }
 
-function TagTreeBranch(props: {
-  node: TagTreeNode<Note>;
+function QueryTreeBranch(props: {
+  node: QueryTreeNode<Note>;
   expression: string;
-  look: (node: TagTreeNode<Note>) => BranchLook;
+  look: (node: QueryTreeNode<Note>) => BranchLook;
   activeId: string | null;
 }) {
   const state = useSidebar();
@@ -194,7 +193,7 @@ function TagTreeBranch(props: {
         state.endDrag();
       }}
     >
-      <TagTreeLevel
+      <QueryTreeLevel
         tree={props.node}
         expression={props.expression}
         look={props.look}
@@ -254,7 +253,7 @@ export function QueryFolder(props: {
           </For>
         }
       >
-        <TagTreeLevel
+        <QueryTreeLevel
           tree={shown().tree ?? emptyTree}
           expression={props.expression}
           look={(node) => state.branchLook(props.expression, node)}

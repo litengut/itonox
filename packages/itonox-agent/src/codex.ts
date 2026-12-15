@@ -8,7 +8,7 @@ import { app, type WebContents } from "electron";
 import { z } from "zod";
 import type { AgentEvent } from "./types";
 import type { AgentStep } from "./types";
-import { agentInstructions, toolDetail, toolLabels } from "./tools";
+import { agentInstructions, toolStep } from "./tools";
 import {
   augmentedEnv,
   createAgentBridge,
@@ -73,7 +73,9 @@ export async function runCodexAssistant(
 ): Promise<AgentResult> {
   const model = z.enum(codexModels).catch(codexModels[0]).parse(parsed.model);
   const bridge = createAgentBridge(sender, parsed.chatId, signal);
-  const mcpServer = await startItonoxMcpServer(bridge.call);
+  const mcpServer = parsed.system
+    ? undefined
+    : await startItonoxMcpServer(bridge.call, parsed.tools);
 
   const tempImages: string[] = [];
   let child: ChildProcessWithoutNullStreams | null = null;
@@ -113,14 +115,18 @@ export async function runCodexAssistant(
       ...(parsed.reasoning
         ? ["-c", `model_reasoning_effort=${JSON.stringify(parsed.reasoning)}`]
         : []),
+      ...(mcpServer
+        ? [
+            "-c",
+            `mcp_servers.${localMcpServerName}.url=${JSON.stringify(mcpServer.url)}`,
+            "-c",
+            `mcp_servers.${hostedMcpServerName}.url=${JSON.stringify(hostedMcpUrl)}`,
+            "-c",
+            `mcp_servers.${hostedMcpServerName}.enabled_tools=["read_me","export_to_excalidraw"]`,
+          ]
+        : ["--ephemeral"]),
       "-c",
-      `mcp_servers.${localMcpServerName}.url=${JSON.stringify(mcpServer.url)}`,
-      "-c",
-      `mcp_servers.${hostedMcpServerName}.url=${JSON.stringify(hostedMcpUrl)}`,
-      "-c",
-      `mcp_servers.${hostedMcpServerName}.enabled_tools=["read_me","export_to_excalidraw"]`,
-      "-c",
-      `developer_instructions=${JSON.stringify(agentInstructions)}`,
+      `developer_instructions=${JSON.stringify(parsed.system ?? agentInstructions)}`,
       ...tempImages.flatMap((file) => ["-i", file]),
     ];
 
@@ -216,10 +222,8 @@ export async function runCodexAssistant(
           putStep({
             id,
             kind: "tool",
-            label: toolLabels[item.tool] ?? item.tool.replace(/_/g, " "),
-            detail:
-              (hasError ? item.error?.message : undefined) ||
-              toolDetail(item.tool, item.arguments),
+            ...toolStep(parsed.tools, item.tool, item.arguments),
+            ...(hasError && item.error?.message && { detail: item.error.message }),
             status,
           });
           return;
@@ -296,7 +300,7 @@ export async function runCodexAssistant(
       child.kill("SIGTERM");
     }
     await Promise.all([
-      mcpServer.close(),
+      mcpServer?.close(),
       ...tempImages.map((file) => rm(file, { force: true })),
     ]);
     bridge.cleanup("Codex turn ended.");

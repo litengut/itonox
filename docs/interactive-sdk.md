@@ -2,7 +2,7 @@
 
 Start with [Interactive notes](interactive-notes.md) for a full view or [Solid blocks](solid-blocks.md) for Markdown. See [Property previews](property-previews.md) and [Component library](component-library.md) for reusable controls.
 
-An interactive note folder contains index.jsx (a Solid 2 component), node.json (metadata and permissions), state.json (values saved with itonox.useSyncedState) and assets/ (images and data files). It renders in the note view like any other note.
+An interactive note folder contains index.jsx (a Solid 2 component), node.json (metadata and permissions), and assets/ (images and data files). It renders in the note view like any other note.
 
 ## index.jsx
 
@@ -54,7 +54,7 @@ Reading and opening notes need no permissions. Only request "notes:write" for fe
 - itonox.self() returns this note's NoteInfo plus { permissions, assets }, or undefined.
 - Where data lives: domain data (tasks, statuses, items) belongs in notes and their properties, through useNotes and updateNote, so the rest of the app sees it. Component state goes in one of these:
   - itonox.useLocalState(key, initial) → [get, set], like createSignal but remembered on this device only: the open tab, filters, zoom, playback position.
-  - itonox.useSyncedState(key, initial) → [get, set], saved in the note's state.json and synced with it: durable settings such as the chosen project tag, columns, or presets. JSON values only, at most 64 KB, written about a second after the last change. Never per-frame simulation state.
+  - itonox.useSyncedState(key, initial) → [get, set], saved as a text property of the note named "state/<key>" (inside a Markdown solid block, "state/<block id>/<key>", with the key escaped so distinct keys never share a property), so it syncs with the note. Plain text is stored as it is; any other JSON value is stored as JSON text, so a key can hold values of any type. Templates don't copy it. For durable settings such as the chosen project tag, columns, or presets. Prefer itonox.useProperty for values the notebook should see as typed properties, and never use it for per-frame simulation state. Notes from earlier versions that kept this state in state.json (or per block in the note) are moved into properties when the library loads or a sync brings them in.
 - itonox.signal: an AbortSignal aborted when the note unmounts. Pass it to window/document listeners and fetch: window.addEventListener("resize", onResize, { signal: itonox.signal }).
 - itonox.asset(name) → URL of `assets/<name>` (for `<img src>`, fetch, CSS url()). itonox.assets() lists them.
 - itonox.appearance() → "light" | "dark".
@@ -140,4 +140,4 @@ For sliders, preview on input, commit on change, and cancel on Escape.
 
 ## Component library
 
-Reusable components live in `notes/components/<Name>/index.jsx` (a default export) with component.json ({ description, props: [{ name, type, default, description }] }). Solid blocks and interactive notes use them by name without importing: `<ProgressBar value={properties.progress} />`. Components can use each other. Editing a component updates every use.
+Reusable components are interactive notes marked as components (meta.component in node.json, with props: [{ name, type, default, description }]). The note's title is the component name and its index.jsx is the component (a default export). Solid blocks and interactive notes use them by name without importing: `<ProgressBar value={properties.progress} />`. Components can use each other. Editing a component updates every use.

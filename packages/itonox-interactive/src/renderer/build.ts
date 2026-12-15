@@ -7,7 +7,7 @@ import {
   type BundleError,
   type CompileMode,
 } from "./runtime";
-import { isTrusted, trustSource } from "./trust";
+import { isTrusted, trustPending, trustSource } from "./trust";
 
 /**
  * The shared run loop of interactive code (interactive notes, their canvas
@@ -41,15 +41,26 @@ export function untrustedComponents(source: string) {
 /**
  * Whether the code may run: `codeTrusted` plus every library component it
  * uses; `approve` trusts the code (via `approveCode`) and those components.
+ * `checking` is true while saved approvals are still being verified
+ * (`codePending` for the code itself), when neither running nor asking fits.
  */
 export function createRunTrust(
   source: () => string,
   codeTrusted: () => boolean,
   approveCode: () => void,
+  codePending: () => boolean = () => false,
 ) {
   const pendingComponents = createMemo(() => untrustedComponents(source()));
   const trusted = createMemo(
     () => codeTrusted() && !pendingComponents().length,
+  );
+  const checking = createMemo(
+    () =>
+      codePending() ||
+      pendingComponents().some((name) => {
+        const component = componentsByName().get(name);
+        return !!component && trustPending(componentTrustKey(name), component.source);
+      }),
   );
   const approve = () => {
     approveCode();
@@ -58,7 +69,7 @@ export function createRunTrust(
       if (component) trustSource(componentTrustKey(name), component.source);
     }
   };
-  return { pendingComponents, trusted, approve };
+  return { pendingComponents, trusted, checking, approve };
 }
 
 export function createBuild(input: () => BuildInput) {

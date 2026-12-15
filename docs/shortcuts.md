@@ -20,7 +20,7 @@
 | Show or hide Claude / full screen | Mod+Shift+J / Mod+Shift+F |
 | Sync notes with Git | Mod+Shift+G |
 
-Canvas focus reserves Mod+[ and Mod+] for Excalidraw ordering. **Keep note open** pins down a temporary tab. Nox saves edits automatically.
+Canvas focus reserves Mod+[ and Mod+] for Excalidraw ordering, and Mod+Alt+E opens Excalidraw's image export dialog (stock Excalidraw uses Mod+Shift+E, which collapses the sidebar in Nox). **Keep note open** pins down a temporary tab. Nox saves edits automatically.
 
 ## Markdown
 

@@ -19,8 +19,6 @@ import { cpSync, existsSync, readFileSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { publishDrawing } from "@itonox/ext-onenote/main/publish";
-import { registerOneNoteIpc } from "@itonox/ext-onenote/main/service";
 import { loadWindowState, trackWindowState } from "./windowState";
 import { activateMainExtensions, runBeforeQuit } from "./extensionHost";
 import { builtinMainExtensions } from "./extensions";
@@ -72,10 +70,7 @@ function loadLibraryFolder() {
     const folder = (saved as { path?: unknown } | null)?.path;
     if (typeof folder === "string" && path.isAbsolute(folder)) return folder;
   } catch {}
-  const legacy = path.join(app.getPath("documents"), "Itonox");
-  return existsSync(legacy)
-    ? legacy
-    : path.join(app.getPath("documents"), "Nox");
+  return path.join(app.getPath("documents"), "Nox");
 }
 let libraryFolder = loadLibraryFolder();
 const devUrl = !app.isPackaged && process.env.ITONOX_DEV_URL;
@@ -156,9 +151,6 @@ const libraryChannels = {
   "notes:load": "load",
   "notes:save": "save",
   "notes:save-changes": "saveChanges",
-  "components:load": "loadComponents",
-  "components:save": "saveComponent",
-  "components:remove": "removeComponent",
   "spaces:load": "loadSpaces",
   "spaces:save": "saveSpaces",
   "properties:migrate": "migrateProperties",
@@ -200,10 +192,6 @@ ipcMain.handle("library:choose", async (event) => {
     return { canceled: false as const, path: libraryFolder, result };
   });
 });
-ipcMain.handle("onenote:publish", (_, sectionPath, png) =>
-  publishDrawing(sectionPath, png),
-);
-registerOneNoteIpc(ipcMain, libraryUserData, logger);
 activateMainExtensions(builtinMainExtensions, {
   userData: libraryUserData,
   library: () => library,
@@ -314,12 +302,26 @@ ipcMain.on("agent:stop", ({ sender }) => agentRuns.get(sender.id)?.abort());
 ipcMain.handle(
   "agent:index",
   async (
-    _,
+    { sender },
     notes: Parameters<ItonoxBridge["index"]>[0],
     vocabulary: Parameters<ItonoxBridge["index"]>[1],
+    model: Parameters<ItonoxBridge["index"]>[2],
   ) => {
-    const { indexNotes } = await import("@itonox/agent/claude");
-    return indexNotes(notes, Array.isArray(vocabulary) ? vocabulary : []);
+    const { indexNotes } = await import("@itonox/agent/indexing");
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    sender.once("destroyed", cancel);
+    try {
+      return await indexNotes(
+        sender,
+        notes,
+        Array.isArray(vocabulary) ? vocabulary : [],
+        model,
+        controller.signal,
+      );
+    } finally {
+      sender.removeListener("destroyed", cancel);
+    }
   },
 );
 

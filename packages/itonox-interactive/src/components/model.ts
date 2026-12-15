@@ -1,24 +1,17 @@
+import type { ComponentProp, Note } from "@itonox/notes";
 import { findSolidFences } from "../blocks/fence";
 
 /**
- * The component library: reusable Solid components stored as ordinary files
- * in the notes library, so Git sync carries them like notes:
- *
- *   notes/components/<Name>/index.jsx       the component (default export)
- *   notes/components/<Name>/component.json  description, props, updated
+ * The component library: reusable Solid components that are ordinary
+ * interactive notes marked `meta.component` (see `InteractiveMeta`). The
+ * note's title is the component's name, its source the component (default
+ * export), and `meta.component.props` its props.
  *
  * Components are referenced, not copied: `<ProgressBar value={3} />` in a
  * `solid` block or an interactive note uses the library's current version.
  */
 
-export type ComponentProp = {
-  name: string;
-  /** A hint for autocomplete and docs: "number", "string", "boolean"… */
-  type?: string;
-  description?: string;
-  /** Example or default value, as source text (inserted by autocomplete). */
-  default?: string;
-};
+export type { ComponentProp };
 
 export type ComponentMeta = {
   description?: string;
@@ -26,7 +19,9 @@ export type ComponentMeta = {
 };
 
 export type ComponentFile = {
-  /** PascalCase identifier; also the folder name. */
+  /** The component note's ID. */
+  id: string;
+  /** PascalCase identifier: the note's title. */
   name: string;
   source: string;
   meta: ComponentMeta;
@@ -76,63 +71,23 @@ export const componentStarter = (
 }
 `;
 
-/** `component.json` as stored: the meta fields plus `name` and `updated`. */
-export function parseComponentJson(text: string | null): {
-  meta: ComponentMeta;
-  updated: number;
-} {
-  let value: unknown = null;
-  try {
-    value = text ? JSON.parse(text) : null;
-  } catch {}
-  const record = (value && typeof value === "object" ? value : {}) as Record<
-    string,
-    unknown
-  >;
-  const props = Array.isArray(record.props)
-    ? record.props.flatMap((item): ComponentProp[] => {
-        if (!item || typeof item !== "object") return [];
-        const prop = item as Record<string, unknown>;
-        if (
-          typeof prop.name !== "string" ||
-          !/^[A-Za-z_$][\w$]*$/.test(prop.name)
-        )
-          return [];
-        return [
-          {
-            name: prop.name,
-            ...(typeof prop.type === "string" && { type: prop.type }),
-            ...(typeof prop.description === "string" && {
-              description: prop.description,
-            }),
-            ...(typeof prop.default === "string" && { default: prop.default }),
-          },
-        ];
-      })
-    : [];
+/** A library component's name is its note's title, when that is a valid name. */
+export function componentFromNote(note: Note): ComponentFile | null {
+  const component = note.interactive?.meta.component;
+  const name = note.title.trim();
+  if (note.kind !== "interactive" || !component || componentNameProblem(name))
+    return null;
+  const { description } = note.interactive!.meta;
   return {
+    id: note.id,
+    name,
+    source: note.interactive!.source,
     meta: {
-      ...(typeof record.description === "string" && {
-        description: record.description,
-      }),
-      ...(props.length && { props }),
+      ...(description && { description }),
+      ...(component.props?.length && { props: component.props }),
     },
-    updated: Number.isFinite(record.updated) ? (record.updated as number) : 0,
+    updated: note.updated,
   };
-}
-
-export function componentJson(component: ComponentFile) {
-  return (
-    JSON.stringify(
-      {
-        name: component.name,
-        ...component.meta,
-        updated: component.updated,
-      },
-      null,
-      2,
-    ) + "\n"
-  );
 }
 
 /** Capitalized identifiers in a source: candidates for component references. */
@@ -221,14 +176,13 @@ type UsageNote = {
   title: string;
   kind: string;
   markdown: string;
-  interactive?: { source: string };
+  interactive?: { source: string; meta?: { component?: unknown } };
 };
 
 /** Notes, blocks and components that use `name`. */
 export function findComponentUsages(
   name: string,
   notes: readonly UsageNote[],
-  components: readonly ComponentFile[] = [],
 ): ComponentUsage[] {
   const usages: ComponentUsage[] = [];
   for (const note of notes) {
@@ -244,17 +198,15 @@ export function findComponentUsages(
     } else if (
       note.kind === "interactive" &&
       note.interactive &&
+      note.title.trim() !== name &&
       usesComponent(note.interactive.source, name)
     ) {
-      usages.push({ noteId: note.id, title: note.title, kind: "interactive" });
+      usages.push({
+        noteId: note.id,
+        title: note.title,
+        kind: note.interactive.meta?.component ? "component" : "interactive",
+      });
     }
   }
-  for (const component of components)
-    if (component.name !== name && usesComponent(component.source, name))
-      usages.push({
-        noteId: component.name,
-        title: component.name,
-        kind: "component",
-      });
   return usages;
 }

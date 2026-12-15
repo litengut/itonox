@@ -1,24 +1,24 @@
 import { randomUUID } from "node:crypto";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
+import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import {
-  toolDefinitions,
-  type CallTool,
-  type ToolArgs,
-  type ToolName,
-} from "./tools";
+  CallToolRequestSchema,
+  ListToolsRequestSchema,
+} from "@modelcontextprotocol/sdk/types.js";
+import type { AgentToolSpec } from "@itonox/core/extensions";
+import type { CallTool } from "./tools";
 
 export const localMcpServerName = "itonox";
 export const hostedMcpServerName = "excalidraw_hosted";
 export const hostedMcpUrl = "https://mcp.excalidraw.com/mcp";
 
 /** Turns a tool call into MCP result content (shared by the Claude SDK server and the HTTP one). */
-export async function callToolForMcp(call: CallTool, name: ToolName, args: unknown) {
+export async function callToolForMcp(call: CallTool, name: string, args: unknown) {
   try {
-    const result = await call(name, args as ToolArgs[ToolName]);
+    const result = await call(name, args);
     // Screenshots come back as an image the agent can inspect.
     if (result && typeof result === "object" && "__image" in result) {
       const { __image: image, ...rest } = result as {
@@ -51,17 +51,24 @@ export async function callToolForMcp(call: CallTool, name: ToolName, args: unkno
   }
 }
 
-function buildMcpServer(call: CallTool) {
-  const server = new McpServer({
-    name: localMcpServerName,
-    version: "0.1.0",
+/** An MCP server offering the tools the app sent with the request, with their JSON Schemas as-is. */
+export function buildMcpServer(call: CallTool, tools: readonly AgentToolSpec[]) {
+  const server = new Server(
+    { name: localMcpServerName, version: "0.1.0" },
+    { capabilities: { tools: {} } },
+  );
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({
+    tools: tools.map(({ name, description, inputSchema }) => ({
+      name,
+      description,
+      inputSchema: inputSchema as { type: "object" },
+    })),
+  }));
+  server.setRequestHandler(CallToolRequestSchema, (request) => {
+    if (!tools.some((tool) => tool.name === request.params.name))
+      throw new Error(`Unknown tool ${request.params.name}.`);
+    return callToolForMcp(call, request.params.name, request.params.arguments ?? {});
   });
-  for (const name of Object.keys(toolDefinitions) as ToolName[]) {
-    const def = toolDefinitions[name];
-    server.tool(name, def.description, def.inputSchema, (args: unknown) =>
-      callToolForMcp(call, name, args),
-    );
-  }
   return server;
 }
 
@@ -71,11 +78,12 @@ export type LocalMcpServer = {
 };
 
 /**
- * Starts a local-only stateless Streamable HTTP MCP server exposing all
- * Itonox tools on an ephemeral loopback port under a random secret path.
+ * Starts a local-only stateless Streamable HTTP MCP server exposing the
+ * app's agent tools on an ephemeral loopback port under a random secret path.
  */
 export async function startItonoxMcpServer(
   call: CallTool,
+  tools: readonly AgentToolSpec[],
 ): Promise<LocalMcpServer> {
   const secretPath = `/mcp/${randomUUID()}`;
   const server = http.createServer(async (req, res) => {
@@ -84,7 +92,7 @@ export async function startItonoxMcpServer(
       res.writeHead(404).end("Not Found");
       return;
     }
-    const mcp = buildMcpServer(call);
+    const mcp = buildMcpServer(call, tools);
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
     });

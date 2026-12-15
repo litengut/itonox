@@ -2,7 +2,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { newNote, type Note } from "@itonox/notes";
 import { runFullOneNoteSync, type OneNoteSyncContext } from "../src/syncActions";
 
-const bridge = vi.hoisted(() => ({ oneNote: {} as Record<string, unknown> }));
+const bridge = vi.hoisted(() => {
+  const bridge = {
+    oneNote: {} as Record<string, (...args: unknown[]) => unknown>,
+    ext: {
+      invoke: (_id: string, method: string, ...args: unknown[]) => bridge.oneNote[method]!(...args),
+    },
+  };
+  return bridge;
+});
 vi.mock("@itonox/core/bridge", () => ({ itonox: bridge }));
 
 function linkedNote(id: string, text: string): Note {
@@ -54,13 +62,13 @@ describe("runFullOneNoteSync", () => {
       return { path: "p", name: "Roadmap.one", byteLength: 1, revision: "r2" };
     });
     bridge.oneNote = {
-      getState: async () => ({ signedInWrite: true }),
-      pushSection,
-      listSyncSections: async () => {
+      state: async () => ({ signedInWrite: true }),
+      push: pushSection,
+      "list-sections": async () => {
         calls.push("pull");
         return { sections: [], errors: [] };
       },
-      ackSections: async () => ({}),
+      ack: async () => ({}),
     };
     const ctx: OneNoteSyncContext = {
       getLatestNotes: () => notes,

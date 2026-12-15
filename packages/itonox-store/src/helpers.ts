@@ -1,18 +1,10 @@
 import type { AgentEvent } from "@itonox/agent/types";
-import {
-  defaultTagColor,
-  loadTagColor,
-  loadTagIcon,
-  type Category,
-} from "@itonox/tags/sidebarModel";
-import { normalizeTag } from "@itonox/tags/tagQuery";
 import { readPreference, writePreference } from "@itonox/core/preferences";
 import type { IndexLogEntry, LiveTurn } from "./types";
 
 export const autoIndexKey = "autoIndex";
 export const autoTagKey = "autoTag";
 export const indexLogKey = "indexLog";
-export const categoryKey = "itonox-sidebar-categories";
 export const appearanceKey = "appearance";
 export const sidebarModeKey = "sidebarMode";
 export const sidebarWidthKey = "sidebarWidth";
@@ -33,7 +25,7 @@ export function readStorage(key: string) {
 }
 
 export function loadIndexLog(): IndexLogEntry[] {
-  const value = readPreference<unknown>(indexLogKey, "itonox-index-log");
+  const value = readPreference<unknown>(indexLogKey);
   return Array.isArray(value) ? (value as IndexLogEntry[]) : [];
 }
 
@@ -60,46 +52,13 @@ export function applyAgentEvent(turn: LiveTurn, event: AgentEvent): LiveTurn {
   return { ...turn, steps };
 }
 
-export function parseCategories(categories: unknown): Category[] {
-  if (!Array.isArray(categories)) return [];
-  return categories.flatMap((entry) => {
-    if (typeof entry === "string")
-      return { tag: entry, color: defaultTagColor(entry), icon: "Tag" as const };
-    if (typeof entry?.tag !== "string") return [];
-    return {
-      tag: entry.tag,
-      color: loadTagColor(entry.color) ?? defaultTagColor(entry.tag),
-      icon: loadTagIcon(entry.icon),
-      ...(typeof entry.folder === "boolean" && { folder: entry.folder }),
-      ...(Array.isArray(entry.parents) && {
-        parents: [
-          ...new Set<string>(
-            entry.parents
-              .filter((item: unknown) => typeof item === "string")
-              .map(normalizeTag)
-              .filter(Boolean),
-          ),
-        ],
-      }),
-    };
-  });
-}
-
-export function loadCategories(): Category[] {
-  try {
-    return parseCategories(JSON.parse(readStorage(categoryKey) ?? "[]"));
-  } catch {
-    return [];
-  }
-}
-
 export function clampSidebarWidth(width: number) {
   return Math.round(Math.max(minSidebarWidth, Math.min(maxSidebarWidth, width)));
 }
 
 export function loadSidebarWidth() {
   const saved = Number(
-    readPreference<number | string>(sidebarWidthKey, "itonox-sidebar-width"),
+    readPreference<number | string>(sidebarWidthKey),
   );
   return Number.isFinite(saved) && saved > 0
     ? clampSidebarWidth(saved)

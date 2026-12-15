@@ -30,8 +30,8 @@ import {
   rememberUntrustedBlocks,
 } from "@itonox/interactive/blocks/approvals";
 import { isTrusted, trustSource } from "@itonox/interactive/renderer/trust";
-import { NoteProperties } from "@itonox/tags/properties/NoteProperties";
-import { NoteTags } from "@itonox/tags/ui/NoteTags";
+import { NoteProperties } from "@itonox/properties/NoteProperties";
+import { NoteTags } from "@itonox/properties/ui/NoteTags";
 import { Icon } from "@itonox/ui/Icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@itonox/ui/Popover";
 import { BlockManager, type BlockActions } from "./blockManager";

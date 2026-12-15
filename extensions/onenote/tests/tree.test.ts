@@ -1,9 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Note } from "@itonox/notes";
-import { normalizeTag } from "@itonox/tags/tagQuery";
-import { readTags } from "@itonox/tags/properties/model";
-import { walkTagTree } from "@itonox/tags/tagTree";
-import { queryTree, queryView, structuralTags, type IndexedNote } from "@itonox/sidebar/model";
+import { normalizeTag } from "@itonox/properties/tagQuery";
+import { readTags } from "@itonox/properties/model";
+import { queryTree, queryView, type IndexedNote } from "@itonox/sidebar/model";
 import type { OneNoteActions } from "../src/actions";
 import { registerOneNoteProperties } from "../src/properties";
 import { oneNoteTreeDecorator } from "../src/tree";
@@ -15,11 +14,7 @@ const decorators = [oneNoteTreeDecorator(actions)];
 registerOneNoteProperties();
 
 function index(notes: Note[]): IndexedNote[] {
-  const structure = structuralTags(notes);
-  return notes.map((item, i) => {
-    const order = [...new Set(readTags(item).map(normalizeTag))];
-    return { item, order, structure: structure(i, order), tags: new Set(order) };
-  });
+  return notes.map((item) => ({ item, tags: new Set(readTags(item).map(normalizeTag)) }));
 }
 
 const page = (
@@ -55,7 +50,7 @@ describe("OneNote tree decorator", () => {
       page("old", "Mathe", "Integrale", "2025-01-01"),
       page("mid", "Mathe", "Integrale", "2026-03-01"),
     ];
-    const { tree } = queryTree(index(notes), "has:onenote-path", undefined, undefined, decorators);
+    const { tree } = queryTree(index(notes), "has:onenote-path", decorators);
     const [notebook] = tree.children;
     expect(notebook!.children[0]!.items.map((item) => item.id)).toEqual(["old", "mid", "new"]);
   });
@@ -67,11 +62,15 @@ describe("OneNote tree decorator", () => {
       // Same names in another notebook stay separate.
       page("c", "Physik", "Integrale"),
     ]);
-    const view = queryView(notes, "has:onenote-path", undefined, true, undefined, decorators);
+    const view = queryView(notes, "has:onenote-path", true, decorators);
     const labels: string[] = [];
-    walkTagTree(view.tree.children, (node) => {
-      labels.push(view.looks.get(node.key)?.label ?? node.tag);
-    });
+    const walk = (nodes: typeof view.tree.children) => {
+      for (const node of nodes) {
+        labels.push(view.looks.get(node.key)?.label ?? node.tag);
+        walk(node.children);
+      }
+    };
+    walk(view.tree.children);
     expect(labels).toEqual(["Mathe", "Integrale", "LK", "Ableitung", "Physik", "Integrale"]);
 
     const integrale = view.tree.children[0]!.children.find(

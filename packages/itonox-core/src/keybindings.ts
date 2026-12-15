@@ -211,14 +211,6 @@ export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
     rebindable: true,
   },
   {
-    id: "git-sync",
-    label: "Sync notes with Git",
-    category: "Claude & sync",
-    defaultKeys: ["Mod+Shift+G"],
-    when: "Global",
-    rebindable: true,
-  },
-  {
     id: "open-settings",
     label: "Settings",
     category: "Claude & sync",
@@ -231,6 +223,25 @@ export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
 export const SHORTCUT_BY_ID = new Map(
   SHORTCUT_DEFINITIONS.map((def) => [def.id, def]),
 );
+
+/** Lets an extension contribute a shortcut, listed just before `before`. */
+export function registerShortcut(
+  def: ShortcutDefinition,
+  before?: string,
+): () => void {
+  const index = SHORTCUT_DEFINITIONS.findIndex((item) => item.id === before);
+  SHORTCUT_DEFINITIONS.splice(
+    index < 0 ? SHORTCUT_DEFINITIONS.length : index,
+    0,
+    def,
+  );
+  SHORTCUT_BY_ID.set(def.id, def);
+  return () => {
+    const at = SHORTCUT_DEFINITIONS.indexOf(def);
+    if (at >= 0) SHORTCUT_DEFINITIONS.splice(at, 1);
+    SHORTCUT_BY_ID.delete(def.id);
+  };
+}
 
 const MODIFIER_KEYS = new Set([
   "Shift",

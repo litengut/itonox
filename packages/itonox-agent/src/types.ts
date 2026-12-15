@@ -1,3 +1,4 @@
+import type { AgentToolSpec } from "@itonox/core/extensions";
 import type { PromptEffort, PromptModel } from "./models";
 
 import type { AgentStep } from "@itonox/notes";
@@ -18,6 +19,8 @@ export type AgentRequest = {
   chatId: string;
   /** What the user is looking at, prepended to the prompt for Claude. */
   context?: string;
+  /** The tools the app offers the agent, with JSON Schemas (see `agentToolSpecs`). */
+  tools?: AgentToolSpec[];
 };
 
 export type AgentUsage = { input: number; output: number };

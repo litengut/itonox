@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { newNote } from "@itonox/notes";
-import { readTags, withTags } from "@itonox/tags/properties/model";
+import { readTags, withTags } from "@itonox/properties/model";
 import { applyNoteChange, noteInfo } from "./sdk";
 
 describe("interactive SDK tags", () => {

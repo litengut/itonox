@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { newNote, type Note } from "./notes";
-import { readTags, withTags } from "@itonox/tags/properties/model";
+import { readTags, withTags } from "@itonox/properties/model";
 import { isTemplate, noteFromTemplate, setTemplate } from "./templates";
 
 const template: Note = withTags(
@@ -9,25 +9,24 @@ const template: Note = withTags(
     markdown:
       '# {{title}}\n\nCreated {{created}}\n\n```solid id="agenda"\n<Agenda items={3} />\n```\n',
     blocks: { agenda: { done: [1, 2] } },
-    ai: { fingerprint: "x", terms: "meeting" },
-    properties: { "p-rating": 3 },
+    properties: { template: true, "p-rating": 3, summary: "Weekly sync", "ai-fingerprint": "x", "state/count": "json:3" },
   },
-  ["Template", "work"],
+  ["work"],
 );
 
 describe("templates", () => {
-  it("are notes tagged template", () => {
+  it("are notes with the template property", () => {
     expect(isTemplate(template)).toBe(true);
     const plain = newNote("markdown", "Plain");
     expect(isTemplate(withTags(plain, ["work"]))).toBe(false);
     expect(isTemplate(plain)).toBe(false);
-    expect(readTags(setTemplate(plain, true))).toEqual(["template"]);
+    expect(setTemplate(plain, true).properties?.template).toBe(true);
     expect(isTemplate(setTemplate(setTemplate(plain, true), false))).toBe(
       false,
     );
   });
 
-  it("copy the content into a new note, without the template tag or state", () => {
+  it("copy the content into a new note, without the template property or state", () => {
     const created = noteFromTemplate(template);
     expect(created.id).not.toBe(template.id);
     expect(created.kind).toBe("markdown");
@@ -39,7 +38,7 @@ describe("templates", () => {
     expect(created.properties?.["p-rating"]).toBe(3);
     expect(created.properties).not.toBe(template.properties);
     expect(created.blocks).toBeUndefined();
-    expect(created.ai).toBeUndefined();
+    expect(created.properties).toEqual({ "p-rating": 3, tags: ["work"] });
     expect(created.updated).toBeGreaterThanOrEqual(template.updated);
   });
 

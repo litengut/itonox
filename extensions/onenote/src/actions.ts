@@ -1,5 +1,4 @@
 import { exportToBlob } from "@excalidraw/excalidraw";
-import { itonox } from "@itonox/core/bridge";
 import type { ExtensionApp } from "@itonox/core/extensions";
 import { newNote, type Note } from "@itonox/notes";
 import { readableError } from "@itonox/ui/errors";
@@ -7,6 +6,7 @@ import type { OneNoteOpenTarget } from "./links";
 import { uploadNoteToOneNoteSection } from "./syncActions";
 import type { OneNoteSectionTarget } from "./types";
 import { bumpOneNoteSync } from "./ui/OneNoteUI";
+import { oneNoteApi } from "./client";
 
 /** The section a synced page lives in. */
 export function sectionOf(note: Note): OneNoteSectionTarget | undefined {
@@ -85,7 +85,7 @@ export function createOneNoteActions(app: ExtensionApp) {
   /** Open a notebook, group, section or page in OneNote (the app, else the web). */
   async function open(target: OneNoteOpenTarget) {
     try {
-      const where = await itonox.oneNote.open(target);
+      const where = await oneNoteApi.invoke("open", target);
       if (where === "web") app.showMessage("Opened in OneNote on the web.");
     } catch (error) {
       app.showMessage(readableError(error));
@@ -105,7 +105,7 @@ export function createOneNoteActions(app: ExtensionApp) {
       appState: { exportBackground: true, viewBackgroundColor: scene.background },
       maxWidthOrHeight: 4096,
     });
-    return itonox.publishDrawing(sectionPath, await png.arrayBuffer());
+    return oneNoteApi.invoke("publish", sectionPath, await png.arrayBuffer());
   }
 
   return { upload, create, open, exportDrawing };

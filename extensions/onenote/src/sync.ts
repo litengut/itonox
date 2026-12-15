@@ -7,7 +7,7 @@ import {
   syncOneNoteSection,
 } from "./format";
 import { noteDateKey, type Note } from "@itonox/notes";
-import { hasTag, readTags, withTags } from "@itonox/tags/properties/model";
+import { withProperty } from "@itonox/properties/model";
 import type {
   DownloadedSection,
   OneNotePushImage,
@@ -16,8 +16,8 @@ import type {
 } from "./types";
 
 function applyViewMode(note: Note, readOnly: boolean | undefined): Note {
-  if (!readOnly) return note;
-  return hasTag(note, "view-mode") ? note : withTags(note, [...readTags(note), "view-mode"]);
+  if (!readOnly || note.properties?.["read-only"] === true) return note;
+  return withProperty(note, "read-only", true);
 }
 
 const unsyncedCache = new WeakMap<
@@ -300,7 +300,7 @@ export async function mergeDownloadedSection(
   const bySectionPage = new Map<string, Note>();
   const byNotebookPage = new Map<string, Note>();
   for (const note of notes) {
-    if (!note.oneNote || note.oneNote.conflictOf) continue;
+    if (!note.oneNote || note.conflict) continue;
     bySectionPage.set(
       `${note.oneNote.sectionPath}::${note.oneNote.pageId}`,
       note,
@@ -387,7 +387,6 @@ export async function mergeDownloadedSection(
       properties: existing?.properties,
       elements: reconciled.elements,
       files: reconciled.files,
-      conversation: existing?.conversation,
       oneNote: {
         ...baseLink,
         revision: canvas.revision,
@@ -420,7 +419,7 @@ export async function mergeDownloadedSection(
           : "",
         plan.unsupportedCount ? `${plan.unsupportedCount} other edits` : "",
       ].filter(Boolean);
-      const conflictSummary = parts.length
+      const summary = parts.length
         ? `OneNote changed while you had ${parts.join(", ")} locally.`
         : "This page changed in OneNote while you also had unsynced local edits.";
 
@@ -431,18 +430,16 @@ export async function mergeDownloadedSection(
           : undefined,
       });
 
-      const existingConflict = notes.find((n) => n.oneNote?.conflictOf === existing.id);
+      const existingConflict = notes.find(
+        (n) => n.conflict?.of === existing.id && n.conflict.source === "onenote",
+      );
       const conflictNote: Note = applyViewMode({
         ...merged,
         id: existingConflict?.id ?? crypto.randomUUID(),
         title: `${merged.title} (OneNote conflict)`,
         properties: existingConflict?.properties,
-        conversation: undefined,
-        oneNote: {
-          ...merged.oneNote!,
-          conflictOf: existing.id,
-          conflictSummary,
-        },
+        oneNote: merged.oneNote,
+        conflict: { of: existing.id, source: "onenote", at: Date.now(), summary },
       }, item.readOnly);
       if (existingConflict) {
         replacements.set(existingConflict.id, conflictNote);
@@ -767,3 +764,29 @@ export async function pushNoteToOneNote(
     nextBaselineText: stamped.baselineText,
   };
 }
+
+type Legacy = { conflictOf?: string; conflictSummary?: string };
+const legacyLink = (note: Note) => note.oneNote as (Note["oneNote"] & Legacy) | undefined;
+
+/** True for a note still carrying the pre-shared-model OneNote conflict fields. */
+export const legacyConflict = (note: Note) => !!legacyLink(note)?.conflictOf;
+
+/** Moves the old `oneNote.conflictOf/conflictSummary` fields to `note.conflict`. */
+export function migrateConflictLinks<T extends Note>(notes: readonly T[]): T[] {
+  return notes.map((note) => {
+    const link = legacyLink(note);
+    if (!link?.conflictOf) return note;
+    const { conflictOf, conflictSummary, ...oneNote } = link;
+    return {
+      ...note,
+      oneNote,
+      conflict: {
+        of: conflictOf,
+        source: "onenote",
+        at: note.updated,
+        ...(conflictSummary && { summary: conflictSummary }),
+      },
+    };
+  });
+}
+

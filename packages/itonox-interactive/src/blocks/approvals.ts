@@ -1,24 +1,29 @@
 import type { Note } from "@itonox/notes";
-import { isTrusted, trustSource } from "../renderer/trust";
+import {
+  hasSavedApproval,
+  isTrusted,
+  isTrustedNow,
+  trustSource,
+} from "../renderer/trust";
 import { blockScope, blocksToApprove, findSolidFences } from "./fence";
 
 /**
  * Code approved to run in `from` stays approved in `to`, a copy of it (a
  * note created from a template). Code that wasn't approved stays unapproved.
  */
-export function copyApprovals(from: Note, to: Note) {
+export async function copyApprovals(from: Note, to: Note) {
   if (
     from.interactive &&
     to.interactive &&
-    isTrusted(
+    (await isTrustedNow(
       from.id,
       from.interactive.source,
       from.interactive.meta.permissions,
-    )
+    ))
   )
     trustSource(to.id, to.interactive.source, to.interactive.meta.permissions);
   for (const fence of findSolidFences(to.markdown))
-    if (isTrusted(blockScope(from.id, fence.key), fence.source))
+    if (await isTrustedNow(blockScope(from.id, fence.key), fence.source))
       trustSource(blockScope(to.id, fence.key), fence.source);
 }
 
@@ -31,12 +36,17 @@ const untrustedSeen = new Set<string>();
 
 /** Remembers every unapproved block of a note's Markdown. */
 export function rememberUntrustedBlocks(noteId: string, markdown: string) {
-  for (const fence of findSolidFences(markdown))
-    if (
-      fence.source.trim() &&
-      !isTrusted(blockScope(noteId, fence.key), fence.source)
-    )
-      untrustedSeen.add(fence.source);
+  for (const fence of findSolidFences(markdown)) {
+    const scope = blockScope(noteId, fence.key);
+    if (!fence.source.trim() || isTrusted(scope, fence.source)) continue;
+    // An approval saved by an earlier session may match once its digest is
+    // computed; only then is the block known to be unapproved.
+    if (hasSavedApproval(scope))
+      void isTrustedNow(scope, fence.source).then((trusted) => {
+        if (!trusted) untrustedSeen.add(fence.source);
+      });
+    else untrustedSeen.add(fence.source);
+  }
 }
 
 /** The user approved this code after reviewing it. */

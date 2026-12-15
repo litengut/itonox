@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
 import { createEffect, createRoot, createSignal, flush } from "solid-js";
 import { newNote, type Note } from "@itonox/notes";
-import { builtIns, publishDefinitions } from "@itonox/tags/properties/model";
+import { builtIns, publishDefinitions } from "@itonox/properties/model";
 import { createNotePropertySource } from "../src/properties";
 import { createPropertySignals } from "../src/renderer/propertySignals";
 

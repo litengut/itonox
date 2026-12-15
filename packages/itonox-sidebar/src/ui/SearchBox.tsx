@@ -2,7 +2,7 @@
 import { Search } from "lucide";
 import { For, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
-import { tagColorClass, tagForeground, tagIcons } from "@itonox/tags/sidebarModel";
+import { tagColorClass, tagForeground, tagIcons } from "@itonox/properties/sidebarModel";
 import { Icon } from "@itonox/ui/Icon";
 import { Kbd, shortcutLabel } from "@itonox/ui/Kbd";
 import { QueryFolder } from "./QueryFolders";

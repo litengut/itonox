@@ -11,15 +11,15 @@ import {
   validValue,
   withProperty,
   withTags,
-} from "@itonox/tags/properties/model";
+} from "@itonox/properties/model";
 import type {
   PropertyValue,
   PropertyValues,
-} from "@itonox/tags/properties/types";
+} from "@itonox/properties/types";
 import type { Appearance } from "@itonox/core/register";
 import type { UseProperty } from "./propertySignals";
 import type { NodeAction, TagSummary } from "./protocol";
-import { canonicalJson } from "./state";
+import { decodeState, encodeState, stateProperty } from "../syncedState";
 import {
   newNote,
   noteCreationDate,
@@ -158,8 +158,8 @@ export type SandboxSdkHost = {
   /** Shows a change right away; the host's next snapshot replaces it. */
   apply: (note: Note) => void;
   localState: Record<string, unknown>;
-  /** Saved synced state of a `solid` block (blocks don't use state.json). */
-  syncedState?: Record<string, unknown>;
+  /** The `solid` block this code renders; its synced state is its own. */
+  blockId?: string;
   /** One property of the note as a signal pair (see propertySignals.ts). */
   useProperty: UseProperty;
 };
@@ -276,29 +276,26 @@ export function createNodeSdk(host: SandboxSdkHost, noteId: string) {
     }),
     signal: controller.signal,
     /**
-     * Like createSignal, saved in the note's state.json, so it syncs with
-     * the note. For durable settings (chosen project, columns, presets).
+     * Like createSignal, saved as a property of the note named after `key`
+     * (so it syncs with the note). For durable settings (chosen project,
+     * columns, presets).
      */
     useSyncedState<T>(
       key: string,
       initial: T,
     ): [Accessor<T>, (value: T | ((previous: T) => T)) => T] {
-      const saved = host.syncedState ?? untrack(self)?.interactive?.state;
-      const [value, setValue] = createSignal<T>(
-        (saved && key in saved ? (saved[key] as T) : initial) as Exclude<
-          T,
-          Function
-        >,
-      );
+      const name = stateProperty(key, host.blockId);
+      const [stored, setStored] = host.useProperty<PropertyValue>(name);
+      const value = () => {
+        const saved = stored();
+        return (saved === undefined ? initial : decodeState(saved)) as T;
+      };
       const set = (next: T | ((previous: T) => T)) => {
         const resolved =
           typeof next === "function"
             ? (next as (previous: T) => T)(untrack(value))
             : next;
-        setValue(() => resolved);
-        const json = canonicalJson(resolved);
-        if (host.syncedState) host.syncedState[key] = resolved;
-        host.dispatch({ type: "state", key, json });
+        setStored(encodeState(resolved) ?? null);
         return resolved;
       };
       return [value, set];

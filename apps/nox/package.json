@@ -28,7 +28,7 @@
     "@itonox/notes": "0.1.0",
     "@itonox/sidebar": "0.1.0",
     "@itonox/store": "0.1.0",
-    "@itonox/tags": "0.1.0",
+    "@itonox/properties": "0.1.0",
     "@itonox/ui": "0.1.0",
     "@itonox/workspace": "0.1.0",
     "@modelcontextprotocol/sdk": "^1.27.1",

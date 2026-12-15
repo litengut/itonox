@@ -9,7 +9,8 @@ import {
   type Accessor,
 } from "solid-js";
 import type { AppStore } from "@itonox/core/register";
-import type { Note } from "@itonox/notes";
+import { isStatePropertyId, type Note } from "@itonox/notes";
+import { stateDefinition } from "./syncedState";
 import {
   inferPropertyType,
   isChoice,
@@ -20,20 +21,20 @@ import {
   resolveProperty,
   validValue,
   withProperty,
-} from "@itonox/tags/properties/model";
+} from "@itonox/properties/model";
 import type {
   PropertyDefinition,
   PropertyType,
   PropertyValue,
   Scalar,
   ScalarType,
-} from "@itonox/tags/properties/types";
+} from "@itonox/properties/types";
 
 /**
  * Properties: a note's data and reactive variables. `{{rating}}` in Markdown
  * and `properties.rating` / `setProperty("rating", 4)` in `solid` blocks all
  * go through `PropertySource`, backed by the library's typed property system
- * (`@itonox/tags/properties`), plus the note's title.
+ * (`@itonox/properties/properties`), plus the note's title.
  *
  * Properties are referenced by their key (the stable query name, like
  * `rating` or `due-date`) or display name; internally everything resolves to
@@ -313,7 +314,11 @@ export function createAppNoteProperties(app: AppStore, id: string) {
     () => app.notesById().get(id),
     (edit) =>
       app.update(id, (item) => ({ ...edit(item), updated: Date.now() })),
-    app.createProperty,
+    // Synced state gets its fixed text definition, whatever the value looks like.
+    (name, type, itemType) =>
+      isStatePropertyId(name)
+        ? app.createProperty(name, "text", undefined, stateDefinition(name))
+        : app.createProperty(name, type, itemType),
   );
   onCleanup(properties.dispose);
   return properties;

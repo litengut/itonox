@@ -4,6 +4,7 @@ import {
   Camera,
   Code,
   FlaskConical,
+  Folder,
   Globe,
   GraduationCap,
   Heart,
@@ -20,44 +21,40 @@ import type { IconNode } from "@itonox/ui/Icon";
 import type { Note } from "@itonox/notes";
 import { treeDecorators, type BranchLook, type TreeDecorator } from "./treeDecorators";
 export type { BranchLook } from "./treeDecorators";
-import { normalizeTag, parseTagQuery } from "@itonox/tags/tagQuery";
-import { readTags } from "@itonox/tags/properties/model";
-import {
-  buildTagTree,
-  ownedTags,
-  type TagTree,
-  type TagTreeNode,
-} from "@itonox/tags/tagTree";
-import {
-  buildParentTree,
-  mergeTrees,
-  noParents,
-  parentTreeTags,
-  type TagParents,
-} from "@itonox/tags/tagParents";
+import { normalizeTag, parseTagQuery } from "@itonox/properties/tagQuery";
+import { pathSegments } from "@itonox/properties/model";
 import type { SpaceIcon } from "@itonox/core/spaces";
-import { tagIcons } from "@itonox/tags/sidebarModel";
-import { emptyGroupKey, groupByProperty } from "@itonox/tags/properties/query";
-import type { PropertyDefinition } from "@itonox/tags/properties/types";
+import { tagIcons } from "@itonox/properties/sidebarModel";
+import { emptyGroupKey, groupByProperty } from "@itonox/properties/query";
+import type { PropertyDefinition } from "@itonox/properties/types";
 
 export type IndexedNote = {
   item: Note;
-  /** Normalized tags in the note's own order. */
-  order: readonly string[];
-  /** Tags that may form tree branches, in the note's order (structuralTags). */
-  structure: readonly string[];
   tags: ReadonlySet<string>;
 };
 
-/** Tags the user set to always or never be folders (the Folder tag option). */
-export type FolderOverrides = {
-  always: ReadonlySet<string>;
-  never: ReadonlySet<string>;
+/** A branch of a query tree. */
+export type QueryTreeNode<T> = {
+  /** Stable id: "path:" and the folders from the root, or a source's key. */
+  key: string;
+  /** The branch's plain tag; empty for path and property group branches. */
+  tag: string;
+  /** The folder names from the root down to this node (a group's tag). */
+  path: readonly string[];
+  children: QueryTreeNode<T>[];
+  /** Notes at this level that no child branch covers. */
+  items: T[];
+  /** Every note in this branch, including its children. */
+  all: T[];
 };
-export const noOverrides: FolderOverrides = {
-  always: new Set(),
-  never: new Set(),
+
+export type QueryTree<T> = {
+  children: QueryTreeNode<T>[];
+  items: T[];
 };
+
+/** Key of the branch for the folder `segments` of the Path property. */
+export const pathBranchKey = (segments: readonly string[]) => "path:" + segments.join("/");
 
 /** Lucide icons a space can use, by the names in `spaceIcons`. */
 export const spaceIconNodes: Record<SpaceIcon, IconNode> = {
@@ -79,115 +76,81 @@ export const spaceIconNodes: Record<SpaceIcon, IconNode> = {
   Rocket,
 };
 
-/**
- * Tags the AI indexer suggested are topics, not structure: a tag the AI put
- * on most of the notes that carry it doesn't form tree branches. A tag that is
- * mostly applied by hand or by sync still counts on every note, even where
- * the AI suggested it too.
- */
-export function structuralTags(notes: readonly Note[]) {
-  const lower = (tags?: readonly string[]) =>
-    new Set((tags ?? []).map(normalizeTag));
-  const byHand = new Map<string, number>();
-  const byAI = new Map<string, number>();
-  const suggested = notes.map((note) => lower(note.ai?.tags));
-  notes.forEach((note, index) => {
-    for (const tag of lower(readTags(note))) {
-      const count = suggested[index]!.has(tag) ? byAI : byHand;
-      count.set(tag, (count.get(tag) ?? 0) + 1);
-    }
-  });
-  return (index: number, tags: readonly string[]) =>
-    tags.filter(
-      (tag) =>
-        !suggested[index]!.has(tag) ||
-        (byHand.get(tag) ?? 0) >= (byAI.get(tag) ?? 0),
-    );
-}
-
-export const emptyTree: TagTree<Note> = { children: [], items: [] };
+export const emptyTree: QueryTree<Note> = { children: [], items: [] };
 
 /**
- * Place notes with explicit source paths first. Remaining notes use declared
- * tag parents or a tree
- * inferred from their own tags. Tags set to "always" or "never" be folders
- * override what the tree would infer.
+ * Nest the query's matching notes. A note a tree decorator claims sits in
+ * that source's folders; any other note sits in the folders of its Path
+ * property ("Work/Clients/Acme"). Notes without a path are listed after the
+ * branches at the root.
  */
 export function queryTree(
   indexed: readonly IndexedNote[],
   expression: string,
-  folders: FolderOverrides = noOverrides,
-  parents: TagParents = noParents,
   decorators: readonly TreeDecorator[] = treeDecorators(),
 ) {
-  const { match, terms } = parseTagQuery(expression);
+  const { match } = parseTagQuery(expression);
   const looks = new Map<string, Partial<BranchLook>>();
   if (!match) return { results: [] as IndexedNote[], tree: emptyTree, looks };
-  const matched = indexed.map(({ tags, item }) => match(tags, item));
-  const facets = ownedTags(indexed, (index) => matched[index]!, terms);
-  for (const tag of folders.never) facets.delete(tag);
-  for (const tag of folders.always) if (!terms.has(tag)) facets.add(tag);
-  const results = indexed.filter((_, index) => matched[index]);
-  const roots: TagTreeNode<Note>[] = [];
-  const branches = new Map<string, TagTreeNode<Note>>();
-  const rest = results.filter(({ item }) => {
-    for (const decorator of decorators) {
-      const path = decorator.path?.(item);
-      if (!path?.length) continue;
-      let children = roots;
-      for (const level of path) {
-        const key = decorator.id + ":" + level.key;
-        let node = branches.get(key);
-        if (!node) {
-          node = { key, tag: "", path: [], children: [], items: [], all: [] };
-          branches.set(key, node);
-          looks.set(key, level);
-          children.push(node);
-        }
-        node.all.push(item);
-        if (level === path.at(-1)) node.items.push(item);
-        children = node.children;
+  const results = indexed.filter(({ tags, item }) => match(tags, item));
+  const roots: QueryTreeNode<Note>[] = [];
+  const branches = new Map<string, QueryTreeNode<Note>>();
+  const rootItems: Note[] = [];
+  const place = (item: Note, levels: { key: string; path: readonly string[]; look: Partial<BranchLook> }[]) => {
+    let children = roots;
+    levels.forEach((level, depth) => {
+      let node = branches.get(level.key);
+      if (!node) {
+        node = { key: level.key, tag: "", path: level.path, children: [], items: [], all: [] };
+        branches.set(level.key, node);
+        looks.set(level.key, level.look);
+        children.push(node);
       }
-      return false;
+      node.all.push(item);
+      if (depth === levels.length - 1) node.items.push(item);
+      children = node.children;
+    });
+  };
+  for (const { item } of results) {
+    const decorated = decorators.flatMap((decorator) => {
+      const path = decorator.path?.(item);
+      return path?.length ? [{ decorator, path }] : [];
+    })[0];
+    if (decorated) {
+      place(
+        item,
+        decorated.path.map((level) => ({
+          key: decorated.decorator.id + ":" + level.key,
+          path: [],
+          look: level,
+        })),
+      );
+      continue;
     }
-    return true;
-  });
-  const sort = (nodes: TagTreeNode<Note>[]) => {
+    const segments = pathSegments(item);
+    if (!segments.length) rootItems.push(item);
+    else
+      place(
+        item,
+        segments.map((label, depth) => {
+          const path = segments.slice(0, depth + 1);
+          return { key: pathBranchKey(path), path, look: { label, icon: Folder } };
+        }),
+      );
+  }
+  const sort = (nodes: QueryTreeNode<Note>[]) => {
     nodes.sort((a, b) => looks.get(a.key)!.label!.localeCompare(looks.get(b.key)!.label!));
     for (const node of nodes) sort(node.children);
   };
   sort(roots);
-  const declared = buildParentTree(
-    rest.map((entry) => ({
-      item: entry,
-      tags: entry.tags,
-    })),
-    parents,
-    terms,
-    folders.never,
-  );
-  for (const tag of parentTreeTags(parents)) facets.delete(tag);
-  const inferred = buildTagTree(
-    declared.rest.map(({ item: { item, order, structure } }) => ({
-      item,
-      tags: folders.always.size
-        ? order.filter(
-            (tag) => structure.includes(tag) || folders.always.has(tag),
-          )
-        : structure,
-    })),
-    facets,
-  );
-  const tree = mergeTrees(mapTree(declared.tree, ({ item }) => item), inferred);
-  tree.children.unshift(...roots);
-  return { results, tree: sourceOrder(tree, decorators), looks };
+  return { results, tree: sourceOrder({ children: roots, items: rootItems }, decorators), looks };
 }
 
 /**
  * Levels holding nothing but one source's notes are listed in that source's
  * order (a sync's pages oldest first); ties keep their order.
  */
-function sourceOrder(tree: TagTree<Note>, decorators: readonly TreeDecorator[]): TagTree<Note> {
+function sourceOrder(tree: QueryTree<Note>, decorators: readonly TreeDecorator[]): QueryTree<Note> {
   const ordering = decorators.flatMap((decorator) => (decorator.order ? [decorator.order] : []));
   if (!ordering.length) return tree;
   const order = (items: Note[]) => {
@@ -195,22 +158,12 @@ function sourceOrder(tree: TagTree<Note>, decorators: readonly TreeDecorator[]):
     const by = ordering.find((entry) => items.every(entry.owns));
     return by ? [...items].sort(by.compare) : items;
   };
-  const node = (n: TagTreeNode<Note>): TagTreeNode<Note> => ({
+  const node = (n: QueryTreeNode<Note>): QueryTreeNode<Note> => ({
     ...n,
     children: n.children.map(node),
     items: order(n.items),
   });
   return { children: tree.children.map(node), items: order(tree.items) };
-}
-
-function mapTree<A, B>(tree: TagTree<A>, map: (item: A) => B): TagTree<B> {
-  const node = (n: TagTreeNode<A>): TagTreeNode<B> => ({
-    ...n,
-    children: n.children.map(node),
-    items: n.items.map(map),
-    all: n.all.map(map),
-  });
-  return { children: tree.children.map(node), items: tree.items.map(map) };
 }
 
 /** A saved query and everything shown for it while open. */
@@ -221,12 +174,10 @@ export type QueryView = ReturnType<typeof queryTree> & {
 export function queryView(
   indexed: readonly IndexedNote[],
   expression: string,
-  folders: FolderOverrides = noOverrides,
   tree = false,
-  parents: TagParents = noParents,
   decorators: readonly TreeDecorator[] = treeDecorators(),
 ): QueryView {
-  const shown = queryTree(indexed, expression, folders, parents, decorators);
+  const shown = queryTree(indexed, expression, decorators);
   return tree ? shown : { ...shown, looks: new Map() };
 }
 
@@ -247,7 +198,7 @@ export function groupedView(
   const children = groupByProperty(
     results.map(({ item }) => item),
     def,
-  ).map((group): TagTreeNode<Note> => {
+  ).map((group): QueryTreeNode<Note> => {
     const key = `${def.id}=${group.key}`;
     const tag = def.id === "tags" && group.key !== emptyGroupKey ? normalizeTag(group.key) : "";
     looks.set(key, {
@@ -277,8 +228,7 @@ export const queryOpenKey = (expression: string) => `query:${expression}`;
 
 export function loadTreeOpen(): Set<string> {
   const parsed = readPreference<unknown>(
-    treeOpenStorageKey,
-    "itonox-query-tree-open",
+    treeOpenStorageKey
   );
   // Default folders shown as trees (synced sources) start open.
   const fallback = new Set(
@@ -294,6 +244,6 @@ export function loadTreeOpen(): Set<string> {
 }
 
 export function saveTreeOpen(open: ReadonlySet<string>) {
-  writePreference(treeOpenStorageKey, [...open], "itonox-query-tree-open");
+  writePreference(treeOpenStorageKey, [...open]);
 }
 

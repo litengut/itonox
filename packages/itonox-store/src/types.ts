@@ -12,10 +12,9 @@ import type {
   PropertyValue,
   PropertyValues,
   ScalarType,
-} from "@itonox/tags/properties/types";
+} from "@itonox/properties/types";
 import type { Conversation, Note } from "@itonox/notes";
-import type { Category, TagColor, TagIcon } from "@itonox/tags/sidebarModel";
-import type { TagGroup } from "@itonox/tags/tagGroups";
+import type { SidebarTag, TagAppearance, TagColor, TagIcon } from "@itonox/properties/sidebarModel";
 import type { IconNode } from "@itonox/ui/Icon";
 import type { Space, SpaceCustomTheme, SpacesState } from "@itonox/core/spaces";
 
@@ -43,14 +42,13 @@ export type {
   PromptAttachment,
   PromptSubmission,
   SavedChat,
-  TagAppearance,
 } from "@itonox/agent/ui/types";
+export type { TagAppearance };
 import type {
   IndexLogEntry,
   LiveTurn,
   PromptSubmission,
   SavedChat,
-  TagAppearance,
 } from "@itonox/agent/ui/types";
 
 export const commandGroups = [
@@ -135,7 +133,7 @@ export type AppStore = {
   /** A new note with a copy of a template note's content. */
   createFromTemplate: (templateId: string) => void;
   renameNote: (id: string, title: string) => void;
-  /** Asks first; OneNote pages get the OneNote delete dialog. */
+  /** Asks first, unless an extension's note deleter takes over. */
   deleteNote: (id: string) => void;
   /** Asks first; deletes every note carrying the tag from this device. */
   deleteNotesWithTag: (tag: string) => void;
@@ -255,7 +253,6 @@ export type AppStore = {
   resetAllKeybindings: () => void;
 
   // --------------------------------------------------------------- tags
-  /** Tags shown in the sidebar and suggestions, with their colors and icons. */
   propertyDefinitions: Accessor<PropertyDefinition[]>;
   /** One property definition by id, tracking only that property. */
   propertyDefinition: (id: string) => PropertyDefinition | undefined;
@@ -263,6 +260,8 @@ export type AppStore = {
     name: string,
     type: PropertyType,
     itemType?: ScalarType,
+    /** The whole definition to add, with its own ID (synced state's fixed one). */
+    preset?: PropertyDefinition,
   ) => PropertyDefinition | null;
   saveProperty: (def: PropertyDefinition) => boolean;
   deleteProperty: (id: string) => void;
@@ -272,31 +271,21 @@ export type AppStore = {
     value: PropertyValue | undefined,
   ) => boolean;
   addPropertyOption: (id: string, name: string) => PropertyOption | null;
-  categories: Accessor<Category[]>;
-  categoriesByName: Accessor<Map<string, Category>>;
-  /** User-made tag groups, in order. */
-  tagGroups: Accessor<TagGroup[]>;
-  /** Asks for a name; `members` (tag entry ids) move into the new group. */
-  addTagGroup: (members?: string[]) => void;
-  renameTagGroup: (id: string) => void;
-  /** Its tags become ungrouped. */
-  deleteTagGroup: (id: string) => void;
-  /** Moves a tag entry (see `tagEntryId`) into a group, or out with null. */
-  setTagGroup: (entryId: string, groupId: string | null) => void;
-  moveTagGroup: (id: string, offset: number) => void;
-  addCategory: () => void;
-  removeCategory: (tag: string) => void;
-  setTagAppearance: (tag: string, appearance: TagAppearance) => void;
+  /** Every tag, from the tags property's options and the notes, with its look. */
+  tagOptions: Accessor<SidebarTag[]>;
+  tagOptionsByName: Accessor<Map<string, SidebarTag>>;
+  /** Asks for a name, then adds the tag to the tags property. */
+  promptAddTag: () => void;
   /** Asks first; removes the tag from every note and the sidebar. */
   deleteTag: (tag: string) => void;
   /** Asks for a new name; renames the tag on every note and the sidebar. */
   renameTag: (tag: string, onRenamed?: (tag: string) => void) => void;
   /** Renames a tag without asking. Throws a readable Error. Returns the new name. */
   renameTagTo: (tag: string, value: string) => string;
-  /** Adds a tag to the sidebar without asking. Throws if it is already there. */
+  /** Adds a tag option without asking. Throws if it is already there. */
   addTag: (tag: string, appearance?: TagAppearance) => void;
-  copiedTag: Accessor<Category | null>;
-  setCopiedTag: (tag: Category | null) => void;
+  copiedTag: Accessor<SidebarTag | null>;
+  setCopiedTag: (tag: SidebarTag | null) => void;
   /** Tag whose customize dialog is open. */
   editingTag: Accessor<string | null>;
   setEditingTag: (tag: string | null) => void;
@@ -396,8 +385,6 @@ export type AppStore = {
   /** Lets the user pick a new notes folder; resolves to the folder in use. */
   changeLibraryFolder: () => Promise<string | null>;
 
-  // ------------------------------------------------------------ OneNote
-  /** Bumped after every OneNote sync so status readers refresh. */
   settingsOpen: Accessor<boolean>;
   settingsSection: Accessor<SettingsSection>;
   /** Open Settings at `section`, or at the section last shown. */
@@ -409,9 +396,4 @@ export type AppStore = {
     place: string,
     initial?: PropertyValues,
   ) => void;
-  /** Note whose OneNote delete dialog is open. */
-  deleteOneNoteTarget: Accessor<Note | null>;
-  closeDeleteOneNote: () => void;
-  /** Deletes the local copy, or (remote) the OneNote page too. Throws with a readable message. */
-  confirmDeleteOneNote: (remote: boolean) => Promise<void>;
 };

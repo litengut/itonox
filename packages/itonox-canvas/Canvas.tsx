@@ -22,10 +22,10 @@ import { tabMime } from "@itonox/ui/dragMime";
 import { cn } from "@itonox/ui/cn";
 import { Popover, PopoverContent, PopoverTrigger } from "@itonox/ui/Popover";
 import { fadeLayer } from "@itonox/ui/styles";
-import { NoteTags } from "@itonox/tags/ui/NoteTags";
-import { isEditable, isEmptyValue } from "@itonox/tags/properties/edit";
-import { hasTag, readProperty, readTags } from "@itonox/tags/properties/model";
-import { NoteProperties } from "@itonox/tags/properties/NoteProperties";
+import { NoteTags } from "@itonox/properties/ui/NoteTags";
+import { isEditable, isEmptyValue } from "@itonox/properties/edit";
+import { readProperty, readTags } from "@itonox/properties/model";
+import { NoteProperties } from "@itonox/properties/NoteProperties";
 import { CanvasIsland } from "./CanvasIsland.react";
 
 /** Minimum number of recently viewed canvases to keep warm in memory. */
@@ -47,7 +47,7 @@ function CanvasSlot(props: { id: string; active: boolean }) {
   let lastHeight = 0;
   let switching = false;
   const viewMode = createMemo(() => {
-    return hasTag(app.notesById().get(props.id), "view-mode");
+    return app.notesById().get(props.id)?.properties?.["read-only"] === true;
   });
 
   function renderIsland(note: Note) {
@@ -75,7 +75,7 @@ function CanvasSlot(props: { id: string; active: boolean }) {
     });
   }
 
-  // Update React props only when appearance or the view-mode tag changes.
+  // Update React props only when appearance or the read-only property changes.
   createEffect(
     () => ({ appearance: app.canvasAppearance(), viewMode: viewMode() }),
     () => {

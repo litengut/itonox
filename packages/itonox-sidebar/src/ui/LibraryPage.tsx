@@ -26,18 +26,18 @@ import { useApp } from "@itonox/core/context";
 import { libraryThemeId, spaceTabIds, spaceThemes } from "@itonox/core/spaces";
 import { spaceTint } from "../tint";
 import { settingsSections } from "@itonox/core/settingsSections";
-import { rankSearchItems, searchTerms } from "@itonox/tags/fuzzySearch";
-import { activityTabId, needsIndex, type Note } from "@itonox/notes";
+import { rankSearchItems, searchTerms } from "@itonox/properties/fuzzySearch";
+import { activityTabId, indexStatus, needsIndex, type Note } from "@itonox/notes";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
 import { relativeTime } from "@itonox/ui/time";
 import { spaceIconNodes } from "../model";
-import { PropertySettings } from "@itonox/tags/properties/PropertySettings";
+import { PropertySettings } from "@itonox/properties/PropertySettings";
 import {
   groupByRelativeDate,
   lastActivityAt,
   sortByProperty,
-} from "@itonox/tags/properties/sorting";
+} from "@itonox/properties/sorting";
 import { RailIcon } from "./RailIcon";
 import { ShortcutsPanel } from "./ShortcutsPanel";
 
@@ -202,7 +202,7 @@ export function LibraryPage(props: {
     let indexed = 0;
     let pending = 0;
     for (const note of notes) {
-      if (note.ai?.indexedAt) indexed++;
+      if (indexStatus(note) === "indexed") indexed++;
       if (needsIndex(note)) pending++;
     }
     let chats = 0;

@@ -1,100 +1,90 @@
-import { createMemo, createRoot, createSignal } from "solid-js";
-import { hasBridge, itonox } from "@itonox/core/bridge";
+import { createMemo, createRoot, createSignal, type Accessor } from "solid-js";
+import type { AppStore } from "@itonox/core/register";
+import { newNote, type Note } from "@itonox/notes";
 import { trustSource } from "../renderer/trust";
 import {
-  componentJson,
+  componentFromNote,
   componentNameProblem,
-  parseComponentJson,
   type ComponentFile,
+  type ComponentMeta,
 } from "./model";
 
 /**
- * The component library in the app window: loaded from
- * `notes/components/` once, written back through the bridge, and reloaded
- * after Git sync (`reloadComponents`).
+ * The component library: the interactive notes marked `meta.component`,
+ * found among the app's notes (see `componentFromNote`). Git sync and every
+ * other note feature carry them like any note.
  */
 
-const [components, setComponents] = createSignal<ComponentFile[]>([]);
-let loading: Promise<void> | undefined;
+const none = { notes: (): readonly Note[] => [] };
+const [source, setSource] = createSignal(none, { ownedWrite: true });
+
+/** Reads the library's notes from `notes` until the returned disposer runs. */
+export function provideComponentNotes(notes: Accessor<readonly Note[]>) {
+  const mine = { notes };
+  setSource(mine);
+  return () => {
+    if (source() === mine) setSource(none);
+  };
+}
 
 export const componentTrustKey = (name: string) => `component:${name}`;
 
-/** Loads the library; later calls reuse the first load. */
-export function loadComponents() {
-  if (!hasBridge()) return Promise.resolve();
-  return (loading ??= reloadComponents());
-}
-
-/** Reads the components from disk again (after Git sync). */
-export async function reloadComponents() {
-  if (!hasBridge()) return;
-  try {
-    const stored = await itonox.components.load();
-    setComponents(
-      stored.map(({ name, source, json }) => ({
-        name,
-        source,
-        ...parseComponentJson(json),
-      })),
-    );
-  } catch (error) {
-    console.error("Could not load the component library", error);
-  }
-}
-
-/** Every component, by name (reactive). Starts loading on first use. */
-export const componentList = () => {
-  void loadComponents();
-  return components();
-};
-
-const byName = createRoot(() =>
-  createMemo(() => new Map(components().map((item) => [item.name, item]))),
+const list = createRoot(() =>
+  createMemo(() =>
+    source()
+      .notes()
+      .flatMap((note) => componentFromNote(note) ?? [])
+      .sort((a, b) => (a.name < b.name ? -1 : 1)),
+  ),
 );
-export const componentsByName = () => {
-  void loadComponents();
-  return byName();
-};
+const byName = createRoot(() =>
+  createMemo(() => {
+    const map = new Map<string, ComponentFile>();
+    // The first of two notes with one title is the one in use.
+    for (const item of list()) if (!map.has(item.name)) map.set(item.name, item);
+    return map;
+  }),
+);
+
+/** Every component, by name (reactive). */
+export const componentList = () => list();
+/** Every component by name (reactive). */
+export const componentsByName = () => byName();
 
 /**
- * Saves a component (created or edited on this device, so its code is
- * approved to run here). Renaming moves its folder; usages keep the old name.
+ * Saves a component as a note: creates it, or updates the note `id`
+ * (renaming moves the title; usages keep the old name). It was created or
+ * edited on this device, so its code is approved to run here.
  */
-export async function saveComponent(
-  component: Omit<ComponentFile, "updated">,
-  previousName?: string,
+export function saveComponent(
+  app: AppStore,
+  component: { name: string; source: string; meta: ComponentMeta },
+  id?: string,
 ) {
   const problem = componentNameProblem(component.name);
   if (problem) throw new Error(problem);
-  if (
-    component.name !== previousName &&
-    components().some((item) => item.name === component.name)
-  )
+  if (list().some((item) => item.name === component.name && item.id !== id))
     throw new Error(`A component named ${component.name} already exists.`);
-  const saved: ComponentFile = { ...component, updated: Date.now() };
-  trustSource(componentTrustKey(saved.name), saved.source);
-  if (hasBridge()) {
-    await itonox.components.save({
-      name: saved.name,
-      source: saved.source,
-      json: componentJson(saved),
-    });
-    if (previousName && previousName !== saved.name)
-      await itonox.components.remove(previousName);
-  }
-  setComponents((list) =>
-    [
-      ...list.filter(
-        (item) => item.name !== saved.name && item.name !== previousName,
-      ),
-      saved,
-    ].sort((a, b) => (a.name < b.name ? -1 : 1)),
-  );
-  return saved;
+  const props = component.meta.props?.length
+    ? { props: component.meta.props }
+    : {};
+  const apply = (note: Note): Note => {
+    const meta = { ...note.interactive?.meta, component: props };
+    if (component.meta.description) meta.description = component.meta.description;
+    else delete meta.description;
+    return {
+      ...note,
+      title: component.name,
+      updated: Date.now(),
+      interactive: { ...note.interactive, source: component.source, meta },
+    };
+  };
+  const current = id && app.latestNotes().find((note) => note.id === id);
+  if (id && !current) throw new Error("This component no longer exists.");
+  const saved = apply(current || newNote("interactive", component.name));
+  if (current) app.update(saved.id, () => saved);
+  else app.commit([saved, ...app.latestNotes()]);
+  trustSource(componentTrustKey(component.name), component.source);
+  trustSource(saved.id, component.source, saved.interactive?.meta.permissions);
+  return componentFromNote(saved)!;
 }
-
-export async function removeComponent(name: string) {
-  if (hasBridge()) await itonox.components.remove(name);
-  setComponents((list) => list.filter((item) => item.name !== name));
-}
-

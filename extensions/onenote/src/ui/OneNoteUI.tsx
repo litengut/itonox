@@ -1,5 +1,4 @@
 /** @jsxImportSource @solidjs/web */
-import { itonox } from "@itonox/core/bridge";
 import { diffSceneForOneNote } from "../format";
 import { Checkbox, CheckboxIndicator } from "@ui-sdk/solid/checkbox";
 import {
@@ -41,6 +40,7 @@ import type {
   OneNoteSignInStatus,
   OneNoteState,
 } from "@itonox/ext-onenote/types";
+import { oneNoteApi } from "../client";
 
 /** Bumped after every OneNote change, so views that read OneNote state refresh. */
 const [syncVersion, setSyncVersion] = createSignal(0);
@@ -88,7 +88,7 @@ export { footerBusyLabel, setFooterBusyLabel };
  */
 export async function pullFromOneNote(app: ExtensionApp) {
   if (footerBusyLabel()) return;
-  const latest = await itonox.oneNote.getState().catch(() => undefined);
+  const latest = await oneNoteApi.invoke("state").catch(() => undefined);
   if (!latest?.signedInRead || !latest.selectedNotebookIds.length) {
     app.showMessage("Sign in to OneNote and choose notebooks to pull from.");
     app.openSettings("onenote");
@@ -121,202 +121,6 @@ function useSyncContext() {
     onStatusMessage: app.setMessage,
     onSynced: bumpOneNoteSync,
   });
-}
-
-/** Banner above a note that has a OneNote conflict copy. */
-export function OneNoteConflictBanner(props: { note: Note }) {
-  const app = useApp();
-  const [busy, setBusy] = createSignal(false);
-
-  const view = createMemo(() => {
-    const note = props.note;
-    const notes = app.notes();
-    const isConflict = (n: Note) => !!n.oneNote?.conflictOf;
-    const isConflictCopy = isConflict(note);
-    const counterpart = isConflictCopy
-      ? notes.find(
-          (n) =>
-            n.id !== note.id &&
-            !isConflict(n) &&
-            (n.id === note.oneNote?.conflictOf ||
-              (note.oneNote?.pageId && n.oneNote?.pageId === note.oneNote.pageId)),
-        )
-      : notes.find(
-          (n) =>
-            n.id !== note.id &&
-            isConflict(n) &&
-            (n.oneNote?.conflictOf === note.id ||
-              (note.oneNote?.pageId && n.oneNote?.pageId === note.oneNote.pageId)),
-        );
-    if (!isConflictCopy && !counterpart) return undefined;
-    const localNote = isConflictCopy ? counterpart : note;
-    const remoteNote = isConflictCopy ? note : counterpart;
-    return {
-      isConflictCopy,
-      counterpart,
-      localNote,
-      remoteNote,
-      summary:
-        remoteNote?.oneNote?.conflictSummary ??
-        "This page changed in OneNote while you also had unsynced local edits.",
-    };
-  });
-
-  const open = (id: string) => app.open(id, undefined, true);
-
-  function useRemoteVersion() {
-    const v = view();
-    const remoteNote = v?.remoteNote;
-    if (!v || !remoteNote) return;
-    const notes = app.latestNotes();
-    const cleanTitle = remoteNote.title.replace(/\s*\(OneNote conflict\)$/i, "");
-    const cleanLink = remoteNote.oneNote
-      ? {
-          ...remoteNote.oneNote,
-          conflictOf: undefined,
-          conflictSummary: undefined,
-          lastSyncedAt: Date.now(),
-        }
-      : undefined;
-    const localNote = v.localNote;
-    if (localNote) {
-      app.commit(
-        notes
-          .filter((n) => n.id !== remoteNote.id)
-          .map((n) =>
-            n.id === localNote.id
-              ? {
-                  ...n,
-                  title: cleanTitle,
-                  elements: remoteNote.elements,
-                  files: remoteNote.files,
-                  updated: Date.now(),
-                  oneNote: cleanLink,
-                }
-              : n,
-          ),
-      );
-      open(localNote.id);
-    } else {
-      app.commit(
-        notes.map((n) =>
-          n.id === remoteNote.id
-            ? { ...n, title: cleanTitle, oneNote: cleanLink }
-            : n,
-        ),
-      );
-    }
-    appendSyncLog("success", `Resolved conflict for "${cleanTitle}" (kept OneNote version).`);
-    app.setMessage(`Resolved conflict: using OneNote version of "${cleanTitle}".`);
-    bumpOneNoteSync();
-  }
-
-  async function keepLocalAndPush() {
-    const v = view();
-    const localNote = v?.localNote;
-    if (!v || !localNote?.oneNote || busy()) return;
-    setBusy(true);
-    try {
-      const scene =
-        props.note.id === localNote.id
-          ? app.getActiveScene()
-          : { elements: localNote.elements, files: localNote.files, background: "#ffffff" };
-      const pushed = await pushOneNoteScene(localNote, scene);
-      app.commit(
-        app
-          .latestNotes()
-          .filter((n) => n.id !== v.remoteNote?.id)
-          .map((n) =>
-            n.id === localNote.id && n.oneNote
-              ? applyOneNotePush(n, pushed, Date.now())
-              : n,
-          ),
-      );
-      open(localNote.id);
-      appendSyncLog(
-        "success",
-        `Resolved conflict for "${localNote.title}" (kept local version & overwrote OneNote).`,
-      );
-      app.setMessage(`Resolved conflict: kept local "${localNote.title}" and updated OneNote.`);
-      bumpOneNoteSync();
-    } catch (err) {
-      const msg = errorMessage(err);
-      appendSyncLog("error", `Conflict resolution failed: ${msg}`);
-      app.setMessage(msg);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function keepBoth() {
-    const v = view();
-    const remoteNote = v?.remoteNote;
-    if (!v || !remoteNote) return;
-    app.commit(
-      app.latestNotes().map((n) =>
-        n.id === remoteNote.id
-          ? {
-              ...n,
-              title: n.title.replace(/\s*\(OneNote conflict\)$/i, " (Copy)"),
-              oneNote: undefined,
-            }
-          : n,
-      ),
-    );
-    appendSyncLog("info", `Kept both versions of "${v.localNote?.title ?? remoteNote.title}".`);
-    app.setMessage("Kept both notes as separate copies.");
-    bumpOneNoteSync();
-  }
-
-  return (
-    <Show when={view()}>
-      {(v) => (
-        <div
-          class="flex flex-wrap items-center justify-between gap-2.5 border-b border-[color-mix(in_oklch,var(--warning)_35%,transparent)] bg-[color-mix(in_oklch,var(--warning)_12%,transparent)] px-4 py-[9px] text-xs"
-          role="alert"
-        >
-          <div class="flex min-w-0 items-start gap-2.5">
-            <Icon icon={TriangleAlert} size={15} class="mt-0.5 text-warning" />
-            <div>
-              <div class="font-medium">
-                {v().isConflictCopy
-                  ? "OneNote conflict copy (remote version)"
-                  : "OneNote conflict detected (your local version)"}
-              </div>
-              <p class="m-0 text-xs text-surface-muted">{v().summary}</p>
-            </div>
-          </div>
-          <div class="flex flex-wrap gap-1.5">
-            <Show when={v().counterpart}>
-              {(other) => (
-                <Button size="xs" disabled={busy()} onClick={() => open(other().id)}>
-                  {v().isConflictCopy ? "View local version" : "View OneNote version"}
-                </Button>
-              )}
-            </Show>
-            <Show when={v().localNote?.oneNote}>
-              <Button
-                size="xs"
-                variant="primary"
-                disabled={busy()}
-                onClick={() => void keepLocalAndPush()}
-              >
-                Keep local &amp; overwrite OneNote
-              </Button>
-            </Show>
-            <Show when={v().remoteNote}>
-              <Button size="xs" variant="outline" disabled={busy()} onClick={useRemoteVersion}>
-                Use OneNote version
-              </Button>
-              <Button size="xs" disabled={busy()} onClick={keepBoth}>
-                Keep both
-              </Button>
-            </Show>
-          </div>
-        </div>
-      )}
-    </Show>
-  );
 }
 
 /** Connection, sign-in and sync state behind the OneNote Settings section. */
@@ -380,9 +184,9 @@ export function createOneNoteSettings() {
   );
 
   onSettled(() => {
-    const off = itonox.oneNote.onDeviceCode((status) => setDeviceCode(status));
-    void itonox.oneNote
-      .getState()
+    const off = oneNoteApi.on<OneNoteSignInStatus>("device-code", (status) => setDeviceCode(status));
+    void oneNoteApi
+      .invoke("state")
       .then((loaded) => {
         setState(loaded);
         setConfig(loaded.config);
@@ -403,11 +207,11 @@ export function createOneNoteSettings() {
         ? "Waiting for Microsoft sign-in (Read)…"
         : "Waiting for Microsoft sign-in…",
       async () => {
-        const next = await itonox.oneNote.signIn(resource);
+        const next = await oneNoteApi.invoke("sign-in", resource);
         setState(next);
         bumpOneNoteSync();
         if (!next.notebooks.length) {
-          const discovered = await itonox.oneNote.discoverNotebooks();
+          const discovered = await oneNoteApi.invoke("discover");
           setState(discovered.state);
           if (discovered.errors.length) setError(discovered.errors[0]!);
         }
@@ -417,7 +221,7 @@ export function createOneNoteSettings() {
 
   async function discover() {
     await runAction("Discovering SharePoint notebooks…", async () => {
-      const discovered = await itonox.oneNote.discoverNotebooks();
+      const discovered = await oneNoteApi.invoke("discover");
       setState(discovered.state);
       if (discovered.errors.length) setError(discovered.errors[0]!);
     });
@@ -429,13 +233,13 @@ export function createOneNoteSettings() {
     const selected = current.selectedNotebookIds.includes(id)
       ? current.selectedNotebookIds.filter((item) => item !== id)
       : [...current.selectedNotebookIds, id];
-    setState(await itonox.oneNote.selectNotebooks(selected));
+    setState(await oneNoteApi.invoke("select", selected));
   }
 
   async function saveConfig(event: SubmitEvent) {
     event.preventDefault();
     await runAction("Saving connection…", async () => {
-      const next = await itonox.oneNote.saveConfig(config());
+      const next = await oneNoteApi.invoke("save-config", config());
       setState(next);
       setConfig(next.config);
       setShowConfig(false);
@@ -469,7 +273,7 @@ export function createOneNoteSettings() {
       const scene = app.getActiveScene();
       const result = await pushOneNoteScene(note, scene);
       setPushResult(result);
-      setState(await itonox.oneNote.getState());
+      setState(await oneNoteApi.invoke("state"));
       appendSyncLog("success", `Synced page to OneNote: ${result.name}`);
       app.setMessage(`Synced to OneNote: ${result.name}`);
       bumpOneNoteSync();
@@ -563,7 +367,7 @@ export function OneNoteSettingsSection(props: { settings: OneNoteSettings }) {
               disabled={!!busy()}
               onClick={() =>
                 void runAction("Signing out…", async () => {
-                  setState(await itonox.oneNote.signOut());
+                  setState(await oneNoteApi.invoke("sign-out"));
                   bumpOneNoteSync();
                 })
               }
@@ -590,7 +394,7 @@ export function OneNoteSettingsSection(props: { settings: OneNoteSettings }) {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => itonox.oneNote.cancelSignIn()}
+              onClick={() => void oneNoteApi.invoke("cancel-sign-in")}
             >
               Cancel
             </Button>

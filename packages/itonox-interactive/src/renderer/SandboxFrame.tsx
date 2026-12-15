@@ -3,7 +3,7 @@ import { createEffect, createMemo, createSignal, mapArray, onCleanup, untrack } 
 import { registerRailFrame, reportRail, type RailSource } from "@itonox/core/scrollRail";
 import type { AppStore } from "@itonox/core/register";
 import { newNote, parseTags, untitledTitles, type Note } from "@itonox/notes";
-import { readProperty, withTags } from "@itonox/tags/properties/model";
+import { readProperty, withTags } from "@itonox/properties/model";
 import {
   sandboxConnectType,
   type HostToSandbox,
@@ -15,12 +15,10 @@ import {
   recordDiagnosticLog,
   reportRuntimeError,
 } from "./runtime";
-import type { PropertyDefinition } from "@itonox/tags/properties/types";
+import type { PropertyDefinition } from "@itonox/properties/types";
 import type { PropertySource } from "../properties";
 import { applyNoteChange } from "./sdk";
 import {
-  flushInteractiveState,
-  queueInteractiveState,
   readInteractiveLocalState,
   saveInteractiveLocalState,
 } from "./state";
@@ -86,13 +84,11 @@ function stripNoteForSandbox(note: Note): Note {
     elements: textElements as unknown as Note["elements"],
     files: {},
     ...(note.properties && { properties: note.properties }),
-    ...(note.ai && { ai: note.ai }),
     ...(note.interactive && {
       interactive: {
         source: "",
         meta: note.interactive.meta,
         ...(note.interactive.assets && { assets: note.interactive.assets }),
-        ...(note.interactive.state && { state: note.interactive.state }),
       },
     }),
   };
@@ -212,20 +208,6 @@ function executeAction(
       }
       return;
     }
-    case "state": {
-      try {
-        queueInteractiveState(
-          app,
-          noteId,
-          action.key,
-          JSON.parse(action.json),
-          blockId,
-        );
-      } catch (error) {
-        reportRuntimeError(scope, error);
-      }
-      return;
-    }
     case "local": {
       saveInteractiveLocalState(scope, action.key, action.json);
       return;
@@ -275,15 +257,6 @@ export function SandboxFrame(props: {
   let acknowledged = 0;
   const scope = () => props.scope ?? props.noteId;
 
-  const syncedState = () => {
-    const note = untrack(props.app.notesById).get(props.noteId);
-    const state =
-      props.blockId === undefined
-        ? note?.interactive?.state
-        : note?.blocks?.[props.blockId];
-    return { ...state };
-  };
-
   const post = (message: HostToSandbox) => {
     if (!ready || !port) return false;
     port.postMessage(message);
@@ -300,8 +273,8 @@ export function SandboxFrame(props: {
   const meta = () => ({
     definitions: props.app.propertyDefinitions(),
     tags: props.app
-      .categories()
-      .map(({ tag, color, icon }) => ({ tag, color, icon })),
+      .tagOptions()
+      .map(({ name, color, icon }) => ({ tag: name, color, icon })),
     appearance: props.app.appearance(),
   });
   /** The copy of each note the sandbox has. */
@@ -418,7 +391,6 @@ export function SandboxFrame(props: {
       snapshot: {
         ...current,
         localState: readInteractiveLocalState(scope()),
-        syncedState: syncedState(),
       },
     });
     if (!posted) return;
@@ -498,7 +470,6 @@ export function SandboxFrame(props: {
   );
 
   onCleanup(() => {
-    flushInteractiveState(props.app, props.noteId);
     ready = false;
     port?.close();
     port = null;

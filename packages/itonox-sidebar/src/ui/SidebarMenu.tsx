@@ -51,13 +51,13 @@ import {
 } from "@itonox/core/spaces";
 import { treeDecorators } from "../treeDecorators";
 import { activityTabId } from "@itonox/notes";
-import { normalizeTag } from "@itonox/tags/tagQuery";
-import { TagMenuItems } from "@itonox/tags/ui/TagMenu";
+import { normalizeTag } from "@itonox/properties/tagQuery";
+import { TagMenuItems } from "@itonox/properties/ui/TagMenu";
 import { Icon } from "@itonox/ui/Icon";
 import { ctrlAltLabel, Kbd, shortcutLabel } from "@itonox/ui/Kbd";
 import { MenuIcon } from "@itonox/ui/MenuIcon";
 import { spaceIconNodes } from "../model";
-import { hasTag } from "@itonox/tags/properties/model";
+import { hasTag } from "@itonox/properties/model";
 import { tabNote, useSidebar } from "../state";
 import { spaceTint } from "../tint";
 
@@ -81,8 +81,8 @@ export function SidebarMenu(props: {
     const name = ctx().tag;
     return name
       ? app
-          .categories()
-          .find((item) => normalizeTag(item.tag) === normalizeTag(name))
+          .tagOptions()
+          .find((item) => normalizeTag(item.name) === normalizeTag(name))
       : undefined;
   };
   const branch = () =>
@@ -381,14 +381,14 @@ export function SidebarMenu(props: {
             </Show>
             <Show when={app.copiedTag()}>
               {(copied) => (
-                <Show when={realNote() && !copied().automatic}>
+                <Show when={realNote()}>
                   <MenuItem
                     value="paste-tag-on-note"
-                    disabled={!app.ready() || hasTag(current(), copied().tag)}
-                    onSelect={() => app.tagNote(current().id, copied().tag)}
+                    disabled={!app.ready() || hasTag(current(), copied().name)}
+                    onSelect={() => app.tagNote(current().id, copied().name)}
                   >
                     <MenuIcon icon={ClipboardPaste} />
-                    Paste tag “{copied().tag}”
+                    Paste tag “{copied().name}”
                   </MenuItem>
                 </Show>
               )}
@@ -440,20 +440,20 @@ export function SidebarMenu(props: {
               disabled={
                 !state.partial() && !state.expectsOperand() && !state.parsed().match
               }
-              onSelect={() => state.insertTag(current().tag)}
+              onSelect={() => state.insertTag(current().name)}
             >
               <MenuIcon icon={Search} />
               Use tag in query
             </MenuItem>
-            <Show when={!current().automatic && activeNote()}>
+            <Show when={activeNote()}>
               {(open) => (
                 <MenuItem
                   value="toggle-tag"
                   disabled={!app.ready()}
-                  onSelect={() => app.toggleTag(open().id, current().tag)}
+                  onSelect={() => app.toggleTag(open().id, current().name)}
                 >
-                  <MenuIcon icon={hasTag(open(), current().tag) ? X : Tag} />
-                  {hasTag(open(), current().tag)
+                  <MenuIcon icon={hasTag(open(), current().name) ? X : Tag} />
+                  {hasTag(open(), current().name)
                     ? "Remove tag from open note"
                     : "Add tag to open note"}
                 </MenuItem>
@@ -515,7 +515,7 @@ export function SidebarMenu(props: {
             Save current query
           </MenuItem>
         </Show>
-        <MenuItem value="add-tag" onSelect={() => app.addCategory()}>
+        <MenuItem value="add-tag" onSelect={() => app.promptAddTag()}>
           <MenuIcon icon={Tags} />
           Add tag…
         </MenuItem>
