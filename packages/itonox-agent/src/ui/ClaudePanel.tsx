@@ -512,26 +512,8 @@ function Chat(props: { chatId: string }) {
       aria-label={full() ? "Claude" : "Claude sidebar"}
       data-view={view()}
       data-full={full() ? "" : undefined}
-        style={`--composer-h:${composerHeight()}px`}
-      >
-      <Show when={full()}>
-        <aside class="claude-rail" aria-label="Chats">
-          <div class="claude-rail-head">
-            <span class="claude-rail-title">Chats</span>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              title="New chat"
-              aria-label="New chat"
-              disabled={running() || !messages().length}
-              onClick={startNewChat}
-            >
-              <Icon icon={MessageSquarePlus} size={14} />
-            </Button>
-          </div>
-          <ChatList autoFocus={false} onOpen={returnToChat} />
-        </aside>
-      </Show>
+      style={`--composer-h:${composerHeight()}px`}
+    >
       <div class="claude-main">
         <header
           class="claude-header"
