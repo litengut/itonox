@@ -1,4 +1,5 @@
 import { createRoot, createSignal } from "solid-js";
+import { z } from "zod";
 import {
   extensionBridge,
   registerAgentTools,
@@ -44,7 +45,8 @@ export type ExtensionContext = {
   ) => Disposer;
   /** Any disposer (an effect, a timer, a package-owned registration). */
   track: (dispose: Disposer) => Disposer;
-  services: Services;
+  /** The services provided so far: a package's own appear once its extension has activated. */
+  services: Partial<Services>;
   /** Offer a service under a name a package added to `Services`; removed on disable. */
   provide: <N extends keyof Services>(name: N, service: Services[N]) => Disposer;
   /** Per-extension preferences, namespaced under `ext.<id>.`. */
@@ -65,7 +67,7 @@ export function defineExtension(extension: Extension): Extension {
 export type ExtensionHost = {
   install: (
     extensions: readonly Extension[],
-    services: Services,
+    services: Partial<Services>,
     opts?: {
       /** Transitional: the narrow app API handed to extensions as `ext.app`. */
       app?: ExtensionApp;
@@ -84,9 +86,10 @@ export type ExtensionHost = {
 
 /** The preference key holding `{ [extensionId]: boolean }`. */
 export const extensionsPreferenceKey = "extensions";
+const enabledSchema = z.record(z.string(), z.boolean());
 
 const defaultPreferences: PreferenceStore = {
-  get: <T>(key: string) => readPreference<T>(key),
+  get: (key) => readPreference(key),
   set: (key, value) => writePreference(key, value),
 };
 
@@ -143,7 +146,7 @@ export function createExtensionHost(options: {
   const bridge = options.main ?? ((id: string) => extensionBridge(id));
 
   let installed: readonly Extension[] = [];
-  let sharedServices: Services | undefined;
+  let sharedServices: Partial<Services> | undefined;
   let sharedApp: ExtensionApp | undefined;
   let onError: (id: string, error: unknown) => void = () => {};
   const running = new Map<string, Disposer>();
@@ -157,10 +160,8 @@ export function createExtensionHost(options: {
   );
 
   function readEnabled(): Record<string, boolean> {
-    const saved = preferences.get<unknown>(extensionsPreferenceKey);
-    return saved && typeof saved === "object" && !Array.isArray(saved)
-      ? { ...(saved as Record<string, boolean>) }
-      : {};
+    const saved = enabledSchema.safeParse(preferences.get(extensionsPreferenceKey));
+    return saved.success ? { ...saved.data } : {};
   }
 
   function isEnabled(extension: Extension) {
@@ -168,7 +169,7 @@ export function createExtensionHost(options: {
     return enabledState()[extension.id] ?? extension.defaultEnabled ?? true;
   }
 
-  function activate(extension: Extension, services: Services) {
+  function activate(extension: Extension, services: Partial<Services>) {
     // Each activation gets its own root, so memos and effects it creates are
     // disposed together with its registrations.
     createRoot((disposeRoot) => {
@@ -189,13 +190,16 @@ export function createExtensionHost(options: {
         provide: (name, service) => {
           services[name] = service;
           return track(() => {
-            if (services[name] === service) delete (services as Partial<Services>)[name];
+            if (services[name] === service) delete services[name];
           });
         },
         preferences: namespacedPreferences(preferences, extension.id),
         main: bridge(extension.id),
         log: createLogger(extension.id),
-        app: sharedApp as ExtensionApp,
+        get app() {
+          if (!sharedApp) throw new Error(`Extension "${extension.id}" needs ext.app, but the host was installed without one.`);
+          return sharedApp;
+        },
         registerAgentTools: (tools) => track(registerAgentTools(tools)),
       };
       const dispose = () => {

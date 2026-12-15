@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { z } from "zod";
 import { app, clipboard, safeStorage, shell } from "electron";
 import { defineMainExtension } from "@itonox/core/mainExtensions";
 import { publishDrawing } from "./publish";
@@ -67,13 +68,43 @@ const EMPTY_CACHE: CacheData = {
   eTagsVersion: ETAGS_VERSION,
 };
 
-async function readJson<T>(file: string): Promise<T | null> {
+/** The parsed file, or null when it is missing or not JSON. Validate it before use. */
+async function readJson(file: string): Promise<unknown> {
   try {
-    return JSON.parse(await fs.readFile(file, "utf8")) as T;
+    return JSON.parse(await fs.readFile(file, "utf8"));
   } catch {
     return null;
   }
 }
+
+const sessionSchema = z.object({
+  accessToken: z.string(),
+  refreshToken: z.string(),
+  expiresAt: z.number(),
+});
+const authStoreSchema = z.object({
+  read: sessionSchema.optional(),
+  write: sessionSchema.optional(),
+});
+const notebookSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  siteUrl: z.string(),
+  folder: z.string(),
+});
+const configField = z.string().catch("");
+/** The cache file, repaired field by field: a bad field falls back, the rest is kept. */
+const cacheSchema = z.object({
+  config: z
+    .object({ clientId: configField, tenant: configField, sharePointOrigin: configField })
+    .catch({ clientId: "", tenant: "", sharePointOrigin: "" }),
+  notebooks: z.array(notebookSchema).catch([]),
+  selectedNotebookIds: z.array(z.string()).catch([]),
+  sectionETags: z.record(z.string(), z.string()).catch({}),
+  eTagsVersion: z.number().optional().catch(undefined),
+  lastSyncedAt: z.number().optional().catch(undefined),
+});
+const encryptedAuthSchema = z.object({ encrypted: z.string() });
 
 function toWriterTextBox(box: OneNotePushRequest["newTextBoxes"][number]) {
   return {
@@ -108,32 +139,19 @@ function createOneNoteService(userData: string) {
 
   async function loadCache(): Promise<CacheData> {
     if (cache) return cache;
-    const raw = await readJson<Partial<CacheData>>(cachePath);
+    const parsed = cacheSchema.safeParse(await readJson(cachePath));
+    const raw = parsed.success ? parsed.data : undefined;
     cache = {
-      config: {
-        clientId: typeof raw?.config?.clientId === "string" ? raw.config.clientId : "",
-        tenant: typeof raw?.config?.tenant === "string" ? raw.config.tenant : "",
-        sharePointOrigin:
-          typeof raw?.config?.sharePointOrigin === "string"
-            ? raw.config.sharePointOrigin
-            : "",
-      },
-      notebooks: Array.isArray(raw?.notebooks) ? raw.notebooks : [],
-      selectedNotebookIds: Array.isArray(raw?.selectedNotebookIds)
-        ? raw.selectedNotebookIds
-        : [],
+      config: raw?.config ?? EMPTY_CACHE.config,
+      notebooks: raw?.notebooks ?? [],
+      selectedNotebookIds: raw?.selectedNotebookIds ?? [],
       // eTags from an older version may mark sections as pulled when they
       // hold OneNote edits that were never imported: drop them once, so the
       // next sync downloads every section again.
       sectionETags:
-        raw?.eTagsVersion === ETAGS_VERSION &&
-        raw.sectionETags &&
-        typeof raw.sectionETags === "object"
-          ? raw.sectionETags
-          : {},
+        raw?.eTagsVersion === ETAGS_VERSION ? raw.sectionETags : {},
       eTagsVersion: ETAGS_VERSION,
-      lastSyncedAt:
-        typeof raw?.lastSyncedAt === "number" ? raw.lastSyncedAt : undefined,
+      lastSyncedAt: raw?.lastSyncedAt,
     };
     return cache;
   }
@@ -147,11 +165,11 @@ function createOneNoteService(userData: string) {
     if (sessions) return sessions;
     sessions = {};
     if (!safeStorage.isEncryptionAvailable()) return sessions;
-    const raw = await readJson<{ encrypted?: string }>(authPath);
-    if (typeof raw?.encrypted !== "string") return sessions;
+    const raw = encryptedAuthSchema.safeParse(await readJson(authPath));
+    if (!raw.success) return sessions;
     try {
-      const json = safeStorage.decryptString(Buffer.from(raw.encrypted, "base64"));
-      const parsed = JSON.parse(json) as AuthStore;
+      const json = safeStorage.decryptString(Buffer.from(raw.data.encrypted, "base64"));
+      const parsed = authStoreSchema.parse(JSON.parse(json));
       sessions = { read: parsed.read, write: parsed.write };
     } catch {
       sessions = {};

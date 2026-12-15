@@ -5,7 +5,7 @@ import { coreToolDefs } from "@itonox/agent/ui/schemas";
 
 const specs = agentToolSpecs(
   Object.entries(coreToolDefs).map(
-    ([name, def]) => ({ name, ...def, run: () => null }) as unknown as AgentTool,
+    ([name, def]): AgentTool => ({ name, ...def, run: () => null }),
   ),
 );
 

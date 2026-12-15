@@ -96,8 +96,8 @@ export type PropertyTypeSpec<
   label: string; // "Multi-select"
   icon: IconNode;
   /** Validate/coerce an untrusted value (disk, agent, sync); undefined = invalid. */
-  parse: (raw: unknown, type: { id: K } & C) => PropertyValue | undefined;
-  toText: (value: PropertyValue, type: { id: K } & C) => string;
+  parse(raw: unknown, type: { id: K } & C): PropertyValue | undefined;
+  toText(value: PropertyValue, type: { id: K } & C): string;
   isEmpty?: (value: PropertyValue) => boolean;
   /** Sorting, and `>` / `<` for whoever compares. */
   compare?: (a: PropertyValue, b: PropertyValue) => number;
@@ -113,7 +113,13 @@ export type PropertyTypeSpec<
 };
 
 /** The settings type of a spec. */
-export type ConfigOf<B> = B extends PropertyTypeSpec<any, infer C> ? C : never;
+export type ConfigOf<B> = B extends PropertyTypeSpec<string, infer C> ? C : never;
+
+/**
+ * A spec with its id and settings erased, for registries and lookups.
+ * `parse` and `toText` are methods (bivariant) so any concrete spec fits.
+ */
+export type AnyPropertyTypeSpec = PropertyTypeSpec<string, object>;
 
 export type PropertyContribution =
   /** Stored: the definition is registered, values live on notes. */

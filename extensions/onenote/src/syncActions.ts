@@ -54,7 +54,7 @@ const SYNC_LOG_KEY = "oneNoteSyncLog";
 const MAX_SYNC_LOGS = 40;
 
 function loadSyncLog(): SyncLogEntry[] {
-  const parsed = readPreference<unknown>(
+  const parsed = readPreference(
     SYNC_LOG_KEY
   );
   return Array.isArray(parsed)

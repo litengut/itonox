@@ -7,11 +7,10 @@ import {
   fileImporterFor,
   pickSyncProvider,
   points,
-  type ExtensionApp,
-  type Services,
   type SyncProvider,
 } from "../src/extensions";
 import { settingsSections } from "../src/settingsSections";
+import { newNote, type Note } from "@itonox/notes";
 import { createEventBus } from "../src/reactive/events";
 
 vi.mock("../src/preferences", () => {
@@ -51,11 +50,11 @@ describe("contributions through the host", () => {
         ext.contribute(points.settingsSections, section("sample.b", 20));
         ext.contribute(points.settingsSections, section("sample.a", 10));
         ext.contribute(points.dialogs, { component: Empty, open: () => true });
-        expect(ext.app).toBeDefined();
+        expect(() => ext.app).toThrow(/without one/);
       },
     });
     const host = createExtensionHost({ events: createEventBus() });
-    uninstall = host.install([sample], {} as Services, { app: {} as ExtensionApp });
+    uninstall = host.install([sample], {});
     flush();
     expect(settingsSections().map((s) => s.id)).toEqual(["sample.a", "sample.b"]);
     expect(extensionDialogOpen()).toBe(true);
@@ -67,14 +66,19 @@ describe("contributions through the host", () => {
 });
 
 describe("pickSyncProvider", () => {
-  const provider = (id: string, relevance: (note: unknown) => number) =>
-    ({ id, relevance }) as unknown as SyncProvider;
+  const provider = (id: string, relevance: (note: Note | undefined) => number): SyncProvider => ({
+    id,
+    label: id,
+    relevance,
+    status: () => ({ label: id, title: id, icon: [], busy: false }),
+    sync: () => {},
+  });
   const git = provider("git", (note) => (note ? 1 : 0));
-  const linked = provider("linked", (note) => ((note as { linked?: boolean })?.linked ? 2 : 0));
+  const linked = provider("linked", (note) => (note?.title === "linked" ? 2 : 0));
 
   it("reports the most relevant provider, the first registered on a tie", () => {
-    expect(pickSyncProvider([git, linked], { linked: true } as never)?.id).toBe("linked");
-    expect(pickSyncProvider([git, linked], {} as never)?.id).toBe("git");
+    expect(pickSyncProvider([git, linked], newNote("markdown", "linked"))?.id).toBe("linked");
+    expect(pickSyncProvider([git, linked], newNote("markdown", "other"))?.id).toBe("git");
     expect(pickSyncProvider([linked, git], undefined)?.id).toBe("linked");
     expect(pickSyncProvider([], undefined)).toBeUndefined();
   });

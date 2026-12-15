@@ -765,16 +765,13 @@ export async function pushNoteToOneNote(
   };
 }
 
-type Legacy = { conflictOf?: string; conflictSummary?: string };
-const legacyLink = (note: Note) => note.oneNote as (Note["oneNote"] & Legacy) | undefined;
-
 /** True for a note still carrying the pre-shared-model OneNote conflict fields. */
-export const legacyConflict = (note: Note) => !!legacyLink(note)?.conflictOf;
+export const legacyConflict = (note: Note) => !!note.oneNote?.conflictOf;
 
 /** Moves the old `oneNote.conflictOf/conflictSummary` fields to `note.conflict`. */
 export function migrateConflictLinks<T extends Note>(notes: readonly T[]): T[] {
   return notes.map((note) => {
-    const link = legacyLink(note);
+    const link = note.oneNote;
     if (!link?.conflictOf) return note;
     const { conflictOf, conflictSummary, ...oneNote } = link;
     return {

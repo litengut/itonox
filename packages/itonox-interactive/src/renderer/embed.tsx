@@ -1,11 +1,11 @@
 /** @jsxImportSource @solidjs/web */
-import { CaptureUpdateAction, getCommonBounds } from "@excalidraw/element";
+import { CaptureUpdateAction, getCommonBounds, newEmbeddableElement } from "@excalidraw/element";
 import { restoreElements } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { render } from "@solidjs/web";
 import { Blocks, ExternalLink, Loader, RotateCw, ShieldAlert } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
-import { AppContext, useApp } from "@itonox/core/context";
+import { AppContext, PreviewContext, useApp } from "@itonox/core/context";
 import type { AppStore } from "@itonox/core/register";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
@@ -185,7 +185,9 @@ export function mountInteractiveEmbed(
   return render(
     () => (
       <AppContext value={app}>
-        <InteractiveEmbed noteId={noteId} />
+        <PreviewContext value={app}>
+          <InteractiveEmbed noteId={noteId} />
+        </PreviewContext>
       </AppContext>
     ),
     host,
@@ -222,7 +224,7 @@ export function insertInteractiveEmbed(
   }
   const [created] = restoreElements(
     [
-      {
+      newEmbeddableElement({
         type: "embeddable",
         x,
         y,
@@ -233,8 +235,8 @@ export function insertInteractiveEmbed(
         strokeWidth: 1,
         roughness: 0,
         roundness: { type: 3 },
-      },
-    ] as unknown as Parameters<typeof restoreElements>[0],
+      }),
+    ],
     null,
     { refreshDimensions: false },
   );

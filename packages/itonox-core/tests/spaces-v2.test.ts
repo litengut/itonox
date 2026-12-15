@@ -15,6 +15,13 @@ const state = (...spaces: Space[]): SpacesState => ({
   version: 2, spaces, activeId: spaces[0]!.id, essentials: [],
 });
 
+declare module "../src/spaces/types" {
+  interface SpaceData {
+    test: { x: number };
+    query: { folders: unknown[] };
+  }
+}
+
 describe("tab keys", () => {
   it("round trips", () => {
     expect(tabKey({ type: "note", id: "a" })).toBe("note:a");
@@ -63,9 +70,9 @@ describe("transitions", () => {
     expect(pruneSpaces(st, () => true)).toBe(st);
     expect(neighborSpace(st, 1)?.id).toBe("b");
     expect(neighborSpace(st, -1)).toBeNull();
-    const withData = setSpaceData(st, "a", "query" as never, () => ({ x: 1 }) as never);
-    expect((withData.spaces[0] as any).data.query).toEqual({ x: 1 });
-    expect(setSpaceData(withData, "a", "query" as never, () => undefined).spaces[0]!.data).toBeUndefined();
+    const withData = setSpaceData(st, "a", "test", () => ({ x: 1 }));
+    expect(withData.spaces[0]!.data?.test).toEqual({ x: 1 });
+    expect(setSpaceData(withData, "a", "test", () => undefined).spaces[0]!.data).toBeUndefined();
   });
 });
 
@@ -104,14 +111,18 @@ describe("legacy", () => {
       pinned: ["page:ai-activity"], active: "note:n1",
       look: { theme: "sand", appearance: "dark", custom: { h: 10, c: 0.05 } },
     });
-    expect((st.spaces[0] as any).data.query.folders[0]).toMatchObject({ name: "Todo", expression: "tag:todo" });
+    expect(st.spaces[0]!.data).toMatchObject({ query: { folders: [{ name: "Todo", expression: "tag:todo" }] } });
     expect(st.essentials).toEqual(["note:n3"]);
-    const legacy: any = spacesToLegacy(st);
-    expect(legacy.spaces[0]).toMatchObject({
-      tabs: raw.spaces[0]!.tabs, preview: "n2", pinned: ["itonox:ai-activity"],
-      theme: "sand", appearance: "dark", customTheme: { h: 10, c: 0.05 }, active: "n1",
+    const legacy = spacesToLegacy(st);
+    expect(legacy).toMatchObject({
+      spaces: [
+        {
+          tabs: raw.spaces[0]!.tabs, preview: "n2", pinned: ["itonox:ai-activity"],
+          theme: "sand", appearance: "dark", customTheme: { h: 10, c: 0.05 }, active: "n1",
+          queries: [{ name: "Todo", tree: true }],
+        },
+      ],
+      essentials: ["n3"],
     });
-    expect(legacy.spaces[0].queries[0]).toMatchObject({ name: "Todo", tree: true });
-    expect(legacy.essentials).toEqual(["n3"]);
   });
 });

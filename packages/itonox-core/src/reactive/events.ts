@@ -24,22 +24,36 @@ export type EventBus = {
   emit: <E extends keyof CoreEvents>(event: E, payload: CoreEvents[E]) => void;
 };
 
+type Listener<E extends keyof CoreEvents> = (payload: CoreEvents[E]) => void;
+
+/**
+ * The listeners of one event, created on first use. The map is keyed by event
+ * name only, so the single cast here restates that each key's set holds
+ * listeners for that key's payload.
+ */
+function listenersOf<E extends keyof CoreEvents>(
+  map: Map<keyof CoreEvents, Set<Listener<keyof CoreEvents>>>,
+  event: E,
+): Set<Listener<E>> {
+  let set = map.get(event);
+  if (!set) map.set(event, (set = new Set()));
+  return set as Set<Listener<E>>;
+}
+
 export function createEventBus(): EventBus {
-  const listeners = new Map<string, Set<{ fn: (payload: never) => void }>>();
+  const listeners = new Map<keyof CoreEvents, Set<Listener<keyof CoreEvents>>>();
   return {
     on(event, fn) {
-      const entry = { fn: fn as (payload: never) => void };
-      let set = listeners.get(event);
-      if (!set) listeners.set(event, (set = new Set()));
-      set.add(entry);
+      const set = listenersOf(listeners, event);
+      set.add(fn);
       return () => {
-        set.delete(entry);
+        set.delete(fn);
       };
     },
     emit(event, payload) {
-      for (const { fn } of [...(listeners.get(event) ?? [])]) {
+      for (const fn of [...listenersOf(listeners, event)]) {
         try {
-          fn(payload as never);
+          fn(payload);
         } catch (error) {
           console.error(`Listener for "${event}" failed`, error);
         }

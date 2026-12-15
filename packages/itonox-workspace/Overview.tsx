@@ -1,4 +1,5 @@
 /** @jsxImportSource @solidjs/web */
+import type { JSX } from "@solidjs/web";
 import { Input } from "@ui-sdk/solid/input";
 import {
   Tooltip,
@@ -27,7 +28,7 @@ import { DrawingPreview } from "@itonox/canvas/DrawingPreview";
 import { CardMetadata } from "./CardMetadata";
 import "./views.css";
 
-function IconTip(props: { label: string; children: (p: Record<string, unknown>) => any }) {
+function IconTip(props: { label: string; children: (p: Record<string, unknown>) => JSX.Element }) {
   return (
     <Tooltip>
       <TooltipTrigger render={(part) => props.children(part)} />

@@ -9,7 +9,7 @@ import { oneNoteTreeDecorator } from "../src/tree";
 
 vi.mock("../src/ui/OneNoteUI", () => ({ bumpOneNoteSync: () => {} }));
 
-const actions = { upload: vi.fn(), create: vi.fn(), open: vi.fn() } as unknown as OneNoteActions;
+const actions: OneNoteActions = { upload: vi.fn(), create: vi.fn(), open: vi.fn(), exportDrawing: vi.fn() };
 const decorators = [oneNoteTreeDecorator(actions)];
 registerOneNoteProperties();
 
@@ -40,7 +40,9 @@ const page = (
     sectionName,
     groupPath,
     pageId: id,
-  } as unknown as Note["oneNote"],
+    revision: "",
+    baselineText: {},
+  },
 });
 
 describe("OneNote tree decorator", () => {

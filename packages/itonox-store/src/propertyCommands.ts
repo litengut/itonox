@@ -1,6 +1,6 @@
 import { Eraser, Filter, PenLine, Tags, type IconNode } from "lucide";
 import { parseTags, type Note } from "@itonox/notes";
-import type { CommandSpec } from "@itonox/core/commands";
+import { stringArg, type CommandSpec } from "@itonox/core/commands";
 import {
   asList,
   findOptionByName,
@@ -140,7 +140,7 @@ export function propertyCommands(app: AppStore): CommandSpec[] {
   };
   const withDef = (args: unknown, use: (note: Note, def: PropertyDefinition) => void) => {
     const current = note();
-    const def = app.propertyDefinitions().find((item) => item.id === (args as { id: string }).id);
+    const def = app.propertyDefinitions().find((item) => item.id === stringArg(args, "id"));
     if (current && def) use(current, def);
   };
 
@@ -214,7 +214,7 @@ export function propertyCommands(app: AppStore): CommandSpec[] {
         ),
       run: (args) => {
         app.open(null);
-        app.setFilter((args as { query: string }).query);
+        app.setFilter(stringArg(args, "query"));
       },
     },
   ];

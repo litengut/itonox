@@ -13,8 +13,8 @@ import {
   type Component,
   type Signal,
 } from "solid-js";
-import { AppContext } from "@itonox/core/context";
-import type { Appearance, AppStore } from "@itonox/core/register";
+import { PreviewContext, type PreviewApp } from "@itonox/core/context";
+import type { Appearance } from "@itonox/core/register";
 import type { Note } from "@itonox/notes";
 import { describeError } from "./diagnostics";
 import { listenForBlockEdit } from "./blockEdit";
@@ -327,12 +327,14 @@ function SandboxApp() {
     post({ type: "action", noteId: currentNoteId, action });
   };
 
-  // Minimal AppContext for Kit.NotePreview / Kit.NotePreviewCard inside the sandbox.
-  const previewApp = {
+  // The sandbox has no store: it provides just what Kit.NotePreview / Kit.NotePreviewCard read.
+  const previewApp: PreviewApp = {
     notesById,
     appearance,
-    open: (id: string) => dispatch({ type: "open", id }),
-  } as unknown as AppStore;
+    open: (id) => {
+      if (id) dispatch({ type: "open", id });
+    },
+  };
 
   const handleMessage = (message: HostToSandbox) => {
     if (message.type === "scroll") {
@@ -467,7 +469,7 @@ function SandboxApp() {
   });
 
   return (
-    <AppContext value={previewApp}>
+    <PreviewContext value={previewApp}>
       <Show when={mounted()}>
         {(current) => (
           <>
@@ -483,7 +485,7 @@ function SandboxApp() {
           </>
         )}
       </Show>
-    </AppContext>
+    </PreviewContext>
   );
 }
 

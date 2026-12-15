@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { Json } from "../properties/types";
 import { noteTab, pageTab, parseTabKey } from "./tabs";
 import type { Space, SpaceLook, SpacesState, TabKey } from "./types";
@@ -26,58 +27,84 @@ const strings = (value: unknown): string[] =>
     : [];
 const keys = (value: unknown): TabKey[] => [...new Set(strings(value).map(toKey))];
 
+const jsonSchema: z.ZodType<Json> = z.lazy(() =>
+  z.union([
+    z.null(),
+    z.string(),
+    z.number(),
+    z.boolean(),
+    z.array(jsonSchema),
+    z.record(z.string(), jsonSchema),
+  ]),
+);
+
+/** The per-space data the legacy file carries: saved-query folders. */
+type LegacyData = { query: { folders: Json[] } };
+
+/** The saved-query folders in a space's data, if any. */
+const legacyFolders = (data: object | undefined): unknown =>
+  data && "query" in data && typeof data.query === "object" && data.query && "folders" in data.query
+    ? data.query.folders
+    : undefined;
+
+const legacyFile = z.object({
+  spaces: z.array(z.unknown()).catch([]),
+  activeId: z.unknown(),
+  essentials: z.unknown(),
+});
+
+const legacySpace = z.object({
+  id: z.string(),
+  name: z.unknown(),
+  icon: z.unknown(),
+  theme: z.unknown(),
+  appearance: z.enum(["auto", "light", "dark"]).optional().catch(undefined),
+  customTheme: z.record(z.string(), z.number()).optional().catch(undefined),
+  tabs: z.unknown(),
+  preview: z.unknown(),
+  pinned: z.unknown(),
+  queries: z.array(z.record(z.string(), jsonSchema)).catch([]),
+  active: z.unknown(),
+});
+
 /** Today's spaces.json (a parsed object) → SpacesState v2. */
 export function spacesFromLegacy(raw: unknown): SpacesState {
-  const value = (raw ?? {}) as Record<string, any>;
-  const spaces: Space[] = (Array.isArray(value.spaces) ? value.spaces : []).flatMap(
-    (entry: any): Space[] => {
-      if (!entry || typeof entry.id !== "string") return [];
-      const look: SpaceLook = {
-        theme: typeof entry.theme === "string" ? entry.theme : "night",
-        ...(entry.appearance === "auto" ||
-        entry.appearance === "light" ||
-        entry.appearance === "dark"
-          ? { appearance: entry.appearance }
-          : {}),
-        ...(entry.customTheme && typeof entry.customTheme === "object"
-          ? { custom: entry.customTheme as Record<string, number> }
-          : {}),
-      };
-      const queries: any[] = Array.isArray(entry.queries) ? entry.queries : [];
-      const space: Space = {
-        id: entry.id,
-        name: typeof entry.name === "string" && entry.name.trim() ? entry.name : "Space",
-        icon: typeof entry.icon === "string" ? entry.icon : "Sparkles",
-        look,
-        tabs: keys(entry.tabs),
-        preview: typeof entry.preview === "string" ? toKey(entry.preview) : null,
-        pinned: keys(entry.pinned),
-        active: typeof entry.active === "string" ? toKey(entry.active) : null,
-      };
-      if (queries.length) {
-        const folders = queries.map(({ id, name, expression, layout, ...rest }) => ({
-          ...rest,
-          id,
-          name,
-          expression,
-          layout,
-        })) as Json;
-        (space as any).data = { query: { folders } };
-      }
-      return [space];
-    },
-  );
-  const activeId = spaces.some((space) => space.id === value.activeId)
-    ? (value.activeId as string)
-    : (spaces[0]?.id ?? "");
-  return { version: 2, spaces, activeId, essentials: keys(value.essentials) };
+  const value = legacyFile.safeParse(raw ?? {});
+  const file = value.success ? value.data : { spaces: [], activeId: undefined, essentials: undefined };
+  const spaces: Space[] = file.spaces.flatMap((item): Space[] => {
+    const parsed = legacySpace.safeParse(item);
+    if (!parsed.success) return [];
+    const entry = parsed.data;
+    const look: SpaceLook = {
+      theme: typeof entry.theme === "string" ? entry.theme : "night",
+      ...(entry.appearance ? { appearance: entry.appearance } : {}),
+      ...(entry.customTheme ? { custom: entry.customTheme } : {}),
+    };
+    const space: Space = {
+      id: entry.id,
+      name: typeof entry.name === "string" && entry.name.trim() ? entry.name : "Space",
+      icon: typeof entry.icon === "string" ? entry.icon : "Sparkles",
+      look,
+      tabs: keys(entry.tabs),
+      preview: typeof entry.preview === "string" ? toKey(entry.preview) : null,
+      pinned: keys(entry.pinned),
+      active: typeof entry.active === "string" ? toKey(entry.active) : null,
+    };
+    if (entry.queries.length) {
+      const data: LegacyData = { query: { folders: entry.queries } };
+      space.data = data;
+    }
+    return [space];
+  });
+  const activeId = spaces.find((space) => space.id === file.activeId)?.id ?? spaces[0]?.id ?? "";
+  return { version: 2, spaces, activeId, essentials: keys(file.essentials) };
 }
 
 /** SpacesState v2 → today's spaces.json shape (the disk format is unchanged). */
 export function spacesToLegacy(state: SpacesState): Record<string, unknown> {
   return {
     spaces: state.spaces.map((space) => {
-      const folders = (space.data as any)?.query?.folders;
+      const folders = legacyFolders(space.data);
       return {
         id: space.id,
         name: space.name,

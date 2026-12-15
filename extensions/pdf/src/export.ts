@@ -3,6 +3,8 @@
  * Excalidraw plugin's `exportUtils.ts` and `PDFExportSettingsComponent.ts`.
  */
 
+import { z } from "zod";
+
 export const PDF_DPI = 96;
 
 export type PDFPageAlignment =
@@ -72,6 +74,33 @@ export const STANDARD_PAGE_SIZES = {
 } as const;
 
 export type PageSize = keyof typeof STANDARD_PAGE_SIZES;
+
+/** The saved export settings, as stored in preferences (untrusted, possibly partial). */
+export const savedPdfSettingsSchema = z
+  .object({
+    pageSize: z.custom<PageSize>((value) => typeof value === "string" && Object.hasOwn(STANDARD_PAGE_SIZES, value)),
+    pageOrientation: z.enum(["portrait", "landscape"]),
+    fitToPage: z.number(),
+    paperColor: z.enum(["white", "scene", "custom"]),
+    customPaperColor: z.string(),
+    alignment: z.enum([
+      "center",
+      "center-left",
+      "center-right",
+      "top-left",
+      "top-center",
+      "top-right",
+      "bottom-left",
+      "bottom-center",
+      "bottom-right",
+    ]),
+    margin: z.enum(["none", "tiny", "normal"]),
+    padding: z.number(),
+    scale: z.number(),
+    transparent: z.boolean(),
+    openAfterExport: z.boolean(),
+  })
+  .partial();
 
 export const PAGE_SIZE_OPTIONS = Object.keys(STANDARD_PAGE_SIZES) as PageSize[];
 

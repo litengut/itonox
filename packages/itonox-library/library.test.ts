@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import { createLibrary, moveLibrary } from "./library";
 import type { Note } from "@itonox/notes";
+import { binaryFile } from "@itonox/notes/testing";
 
 const tempDirs: string[] = [];
 
@@ -170,9 +171,7 @@ describe("binary assets", () => {
     return {
       ...makeNote(id),
       kind: "canvas",
-      files: {
-        img: { id: "img", dataURL: png, mimeType: "image/png", created: 1 },
-      } as unknown as Note["files"],
+      files: { img: binaryFile("img", png, "image/png", 1) },
     };
   }
 
@@ -294,9 +293,7 @@ describe("createLibrary interactive note folder storage", () => {
     const canvas: Note = {
       ...makeNote("canvas-1"),
       kind: "canvas",
-      files: {
-        img: { id: "img", dataURL: png, mimeType: "image/png", created: 1 },
-      } as unknown as Note["files"],
+      files: { img: binaryFile("img", png, "image/png", 1) },
     };
     const interactive: Note = {
       ...makeNote("node-1"),

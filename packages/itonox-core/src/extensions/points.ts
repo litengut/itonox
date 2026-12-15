@@ -28,11 +28,9 @@ export type ExtensionPoint<T> = {
   items: Accessor<readonly T[]>;
   /** Validate a contribution (e.g. unique ids). Throws to reject it. */
   validate?: (item: T, existing: readonly T[]) => void;
+  /** Adds an item. Only `contributeTo` (the extension host) calls this. */
+  register: (item: T) => Disposer;
 };
-
-type Register = (item: never, owner: string) => Disposer;
-// Not part of the public type: only `ExtensionContext.contribute` adds items.
-const registers = new WeakMap<object, Register>();
 
 export function defineExtensionPoint<T>(
   id: string,
@@ -43,11 +41,11 @@ export function defineExtensionPoint<T>(
     id,
     items: registry.items,
     validate: options.validate,
+    register: (item) => {
+      point.validate?.(item, registry.items());
+      return registry.register(item);
+    },
   };
-  registers.set(point, (item: T) => {
-    point.validate?.(item, registry.items());
-    return registry.register(item);
-  });
   return point;
 }
 
@@ -57,9 +55,7 @@ export function contributeTo<T>(
   item: T,
   owner: string,
 ): Disposer {
-  const register = registers.get(point);
-  if (!register) throw new Error(`Unknown extension point "${point.id}"`);
-  return (register as unknown as (item: T, owner: string) => Disposer)(item, owner);
+  return point.register(item);
 }
 
 /** Rejects an item whose `field` value another item already has. */

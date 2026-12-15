@@ -56,6 +56,7 @@
     "typecheck": "bun --bun run --cwd apps/nox typecheck",
     "test:all": "bun run test:typecheck && bun run test:code && bun run test:other && bun run test:app --watch=false",
     "test:app": "vitest",
+    "lint:itonox": "eslint --max-warnings=0 --ext .ts,.tsx packages/itonox-* extensions",
     "test:code": "eslint --max-warnings=0 --ext .js,.ts,.tsx .",
     "test:other": "bun run prettier --list-different",
     "test:typecheck": "tsc",

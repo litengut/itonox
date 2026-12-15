@@ -24,6 +24,7 @@
     "./format/writer": "./src/format/writer/index.ts"
   },
   "dependencies": {
+    "zod": "^4.1.13",
     "@excalidraw/common": "0.18.0",
     "@excalidraw/element": "0.18.0",
     "@excalidraw/excalidraw": "0.18.0-79",

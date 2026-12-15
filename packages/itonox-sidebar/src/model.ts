@@ -227,7 +227,7 @@ export const treeOpenStorageKey = "queryTreeOpen";
 export const queryOpenKey = (expression: string) => `query:${expression}`;
 
 export function loadTreeOpen(): Set<string> {
-  const parsed = readPreference<unknown>(
+  const parsed = readPreference(
     treeOpenStorageKey
   );
   // Default folders shown as trees (synced sources) start open.

@@ -10,6 +10,13 @@ import {
   noteFromTemplate,
   splitConflict,
 } from "../src/notes";
+import type { Property, PropertyEntry } from "../src/properties/types";
+
+declare module "../src/notes/types" {
+  interface NoteKinds {
+    markdown: { text: string };
+  }
+}
 
 const base = assembleNote("a", { kind: "markdown", title: "T", tags: ["x"] }, { text: "hello" });
 
@@ -19,7 +26,7 @@ describe("notes", () => {
     expect(noteData(base)).toEqual({ text: "hello" });
     expect(() => assembleNote("a", {}, { id: "x" })).toThrow();
     expect(() => assembleNote("a", {}, { properties: {} })).toThrow();
-    expect(isKind(base, "markdown" as never)).toBe(true);
+    expect(isKind(base, "markdown")).toBe(true);
   });
   it("splits a conflict copy", () => {
     const copy = splitConflict(base, "git", { newId: "b", at: 5, summary: "s" });
@@ -27,7 +34,7 @@ describe("notes", () => {
     expect(conflictOf(copy)).toEqual({ of: "a", source: "git", at: 5, summary: "s" });
     expect(isConflictCopy(copy)).toBe(true);
     expect(isConflictCopy(base)).toBe(false);
-    expect((copy as any).text).toBe("hello");
+    expect(noteData(copy)).toEqual({ text: "hello" });
   });
   it("creates from a template", () => {
     const tpl = assembleNote("t", { template: true, title: "Tpl", tags: ["x"], kind: "markdown" }, { text: "body" });
@@ -38,10 +45,12 @@ describe("notes", () => {
     });
     expect(n.id).toBe("n");
     expect(n.properties).toEqual({ tags: ["x"], kind: "markdown" });
-    expect((n as any).text).toBe("body");
+    expect(noteData(n)).toEqual({ text: "body" });
   });
   it("derives the default copy rule", () => {
-    const e = (id: string, access: string) => ({ property: { id, access } }) as never;
+    const e = (id: string, access: Property["access"]): PropertyEntry => ({
+      property: { id, key: id, name: id, type: { id: "custom:text" }, access, owner: "user", render: () => () => null },
+    });
     expect(defaultCopiesProperty(e("tags", "editable"))).toBe(true);
     expect(defaultCopiesProperty(e("title", "editable"))).toBe(false);
     expect(defaultCopiesProperty(e("template", "editable"))).toBe(false);

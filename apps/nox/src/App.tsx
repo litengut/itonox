@@ -12,7 +12,7 @@ import {
 import { NoteBanners } from "@itonox/workspace/NoteBanners";
 import { builtinExtensions } from "./extensions";
 import { SettingsPage } from "./settings/SettingsPage";
-import { AppContext, useApp } from "@itonox/core/context";
+import { AppContext, PreviewContext, useApp } from "@itonox/core/context";
 import { createAppStore } from "@itonox/store/store";
 import { Canvas } from "@itonox/canvas/Canvas";
 import { ClaudePanel } from "@itonox/agent/ui/ClaudePanel";
@@ -49,7 +49,7 @@ const railWidth = 56;
 
 function loadClaudeWidth() {
   const saved = Number(
-    readPreference<number | string>(claudeWidthKey),
+    readPreference(claudeWidthKey),
   );
   if (Number.isFinite(saved) && saved >= minClaude) return saved;
   return 380;
@@ -827,7 +827,9 @@ export function App() {
   const app = createAppStore({ extensions: builtinExtensions });
   return (
     <AppContext value={app}>
-      <Shell />
+      <PreviewContext value={app}>
+        <Shell />
+      </PreviewContext>
     </AppContext>
   );
 }

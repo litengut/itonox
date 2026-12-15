@@ -1,3 +1,4 @@
+import { isRecord } from "@itonox/core/guards";
 import { readFileSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -134,14 +135,18 @@ type StoredFile = Record<string, unknown> & {
   mimeType?: unknown;
   asset?: unknown;
 };
+/** The file entries of a note's JSON (as stored on disk), skipping malformed ones. */
+function storedFiles(files: unknown): [string, StoredFile][] {
+  if (!isRecord(files)) return [];
+  return Object.entries(files).flatMap(([id, file]): [string, StoredFile][] =>
+    isRecord(file) ? [[id, file]] : [],
+  );
+}
+
 /** Asset names a note's JSON (as stored on disk) refers to. */
 function assetRefs(note: { files?: unknown } | null) {
-  const files =
-    note?.files && typeof note.files === "object"
-      ? Object.values(note.files as Record<string, StoredFile>)
-      : [];
-  return files.flatMap((file) =>
-    typeof file?.asset === "string" && assetName.test(file.asset)
+  return storedFiles(note?.files).flatMap(([, file]) =>
+    typeof file.asset === "string" && assetName.test(file.asset)
       ? [file.asset]
       : [],
   );
@@ -208,10 +213,7 @@ export function validateNote(
 }
 
 function parseMeta(value: unknown): InteractiveMeta {
-  const meta = (value && typeof value === "object" ? value : {}) as Record<
-    string,
-    unknown
-  >;
+  const meta = isRecord(value) ? value : {};
   const rawPermissions = Array.isArray(meta.permissions)
     ? meta.permissions
     : [];
@@ -219,8 +221,8 @@ function parseMeta(value: unknown): InteractiveMeta {
     rawPermissions.includes(item),
   );
   const component =
-    meta.component && typeof meta.component === "object"
-      ? parseComponentProps((meta.component as { props?: unknown }).props)
+    isRecord(meta.component)
+      ? parseComponentProps(meta.component.props)
       : undefined;
   return {
     ...(typeof meta.description === "string" && {
@@ -374,10 +376,8 @@ export function createLibrary(
   /** The note as the app uses it: asset references turned back into data URLs. */
   async function hydrate(note: Note) {
     const files: Record<string, unknown> = {};
-    for (const [id, file] of Object.entries(
-      note.files as Record<string, StoredFile>,
-    )) {
-      const { asset, ...rest } = file ?? {};
+    for (const [id, file] of storedFiles(note.files)) {
+      const { asset, ...rest } = file;
       if (asset === undefined) {
         files[id] = file;
         continue;

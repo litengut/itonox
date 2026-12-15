@@ -15,7 +15,7 @@ import {
 } from "lucide";
 import { defineExtension, points } from "@itonox/core/extensions";
 import { isMac } from "@itonox/core/platform";
-import type { CommandSpec, KeybindingSpec } from "@itonox/core/commands";
+import { numberArg, stringArg, type CommandSpec, type KeybindingSpec } from "@itonox/core/commands";
 import { spaceIconNodes } from "./model";
 
 /** Tabs, spaces and the sidebar: their commands and keys. */
@@ -147,7 +147,7 @@ export const sidebarExtension = defineExtension({
         choices: otherSpaces,
         run: (args) => {
           const id = tabId();
-          if (id) app.moveTabToSpace(id, (args as { id: string }).id);
+          if (id) app.moveTabToSpace(id, stringArg(args, "id"));
         },
       },
       {
@@ -157,7 +157,7 @@ export const sidebarExtension = defineExtension({
         palette: false,
         run: (args) => {
           // ⌘1–9 address the open tabs, matching the hints on the tab rows; 9 is the last.
-          const { index } = args as { index: number };
+          const index = numberArg(args, "index");
           const tabs = app.tabs();
           const target = index === 9 ? tabs.at(-1) : tabs[index - 1];
           if (target) app.open(target.id);
@@ -169,7 +169,7 @@ export const sidebarExtension = defineExtension({
         title: "Next / previous tab",
         palette: false,
         run: (args) => {
-          const { step } = args as { step: 1 | -1 };
+          const step = numberArg(args, "step") < 0 ? -1 : 1;
           const tabs = [...app.pinnedTabs(), ...app.tabs()];
           if (!tabs.length) return;
           const index = tabs.findIndex((tab) => tab.id === app.active());
@@ -206,7 +206,7 @@ export const sidebarExtension = defineExtension({
         icon: Layers,
         when: "spaceCount > 1",
         choices: otherSpaces,
-        run: (args) => app.switchSpace((args as { id: string }).id),
+        run: (args) => app.switchSpace(stringArg(args, "id")),
       },
       {
         id: "spaces.editTheme",

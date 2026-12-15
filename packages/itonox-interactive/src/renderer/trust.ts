@@ -1,4 +1,5 @@
 import { createSignal } from "solid-js";
+import { z } from "zod";
 import { readPreference, writePreference } from "@itonox/core/preferences";
 import type { InteractivePermission } from "@itonox/notes";
 
@@ -48,8 +49,10 @@ export const sourceHash = (
   permissions?: readonly InteractivePermission[],
 ) => sha256(approvalText(source, permissions));
 
+const approvedSchema = z.record(z.string(), z.string());
+
 const [approved, setApproved] = createSignal<Record<string, string>>(
-  readPreference<Record<string, string>>(key) ?? {},
+  approvedSchema.catch({}).parse(readPreference(key)),
 );
 
 /**

@@ -1,48 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { isArrowElement } from "@excalidraw/element";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
-import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { createCanvasTools } from "@itonox/agent/ui/canvasTools";
-
-/** Just enough of Excalidraw's imperative API for the canvas tools. */
-function fakeApi() {
-  let elements: ExcalidrawElement[] = [];
-  let updates = 0;
-  const api = {
-    getSceneElementsIncludingDeleted: () => elements,
-    getSceneElements: () => elements.filter((element) => !element.isDeleted),
-    getSceneElementsMapIncludingDeleted: () =>
-      new Map(elements.map((element) => [element.id, element])),
-    updateScene: ({ elements: next }: { elements?: ExcalidrawElement[] }) => {
-      if (next) elements = [...next];
-      updates++;
-    },
-    getAppState: () => ({
-      scrollX: 0,
-      scrollY: 0,
-      width: 1200,
-      height: 800,
-      zoom: { value: 1 },
-      viewBackgroundColor: "#ffffff",
-      selectedElementIds: {},
-      selectedGroupIds: {},
-      editingGroupId: null,
-    }),
-    scrollToContent: () => {},
-    addFiles: () => {},
-    getFiles: () => ({}),
-  };
-  return {
-    api: api as unknown as ExcalidrawImperativeAPI,
-    live: () => elements.filter((element) => !element.isDeleted),
-    get: (id: string) => elements.find((element) => element.id === id)!,
-    updates: () => updates,
-  };
-}
+import { fakeCanvas } from "./fakeCanvas";
 
 describe("canvas tools", () => {
   it("binds arrows to new and existing shapes, with labels", () => {
-    const canvas = fakeApi();
+    const canvas = fakeCanvas();
     const tools = createCanvasTools();
     const first = tools.addElements(canvas.api, [
       { id: "a", type: "rectangle", x: 0, y: 0, width: 120, height: 60, label: "Start" },
@@ -68,7 +32,7 @@ describe("canvas tools", () => {
   });
 
   it("moves labels and attached arrows with their shape", () => {
-    const canvas = fakeApi();
+    const canvas = fakeCanvas();
     const tools = createCanvasTools();
     const { ids } = tools.addElements(canvas.api, [
       { id: "a", type: "rectangle", x: 0, y: 0, width: 100, height: 50, label: "A" },
@@ -93,7 +57,7 @@ describe("canvas tools", () => {
   });
 
   it("aligns, groups, duplicates, and deletes in single updates", () => {
-    const canvas = fakeApi();
+    const canvas = fakeCanvas();
     const tools = createCanvasTools();
     const { ids } = tools.addElements(canvas.api, [
       { id: "a", type: "rectangle", x: 0, y: 0, width: 100, height: 50 },
@@ -126,7 +90,7 @@ describe("canvas tools", () => {
   });
 
   it("edits in one batch and reports locked and missing elements", () => {
-    const canvas = fakeApi();
+    const canvas = fakeCanvas();
     const tools = createCanvasTools();
     const { ids } = tools.addElements(canvas.api, [
       { id: "a", type: "rectangle", x: 0, y: 0, width: 100, height: 50, locked: true },
@@ -147,7 +111,7 @@ describe("canvas tools", () => {
   });
 
   it("draws tables and charts as groups beside existing content", () => {
-    const canvas = fakeApi();
+    const canvas = fakeCanvas();
     const tools = createCanvasTools();
     tools.addElements(canvas.api, [{ type: "rectangle", x: 0, y: 0, width: 100, height: 100 }]);
     const table = tools.table(canvas.api, { columns: ["Name", "Age"], rows: [["Ada", "36"], ["Alan", "41"]] });
@@ -165,7 +129,7 @@ describe("canvas tools", () => {
   });
 
   it("describes connections, searches, and checks layout", () => {
-    const canvas = fakeApi();
+    const canvas = fakeCanvas();
     const tools = createCanvasTools();
     const { ids } = tools.addElements(canvas.api, [
       { id: "a", type: "rectangle", x: 0, y: 0, width: 100, height: 50, label: "Client" },
@@ -195,7 +159,7 @@ describe("canvas tools", () => {
   });
 
   it("restores snapshots", () => {
-    const canvas = fakeApi();
+    const canvas = fakeCanvas();
     const tools = createCanvasTools();
     const { ids } = tools.addElements(canvas.api, [{ id: "a", type: "rectangle", x: 0, y: 0, width: 10, height: 10 }]);
     tools.snapshot(canvas.api, "note", { action: "save", name: "before" });

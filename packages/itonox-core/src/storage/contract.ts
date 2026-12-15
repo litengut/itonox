@@ -36,6 +36,7 @@ export type LibraryAdapter = {
 
 /** Key-value preferences; `undefined` removes the key. */
 export type PreferenceStore = {
-  get: <T = Json>(key: string) => T | undefined;
+  /** Untrusted: narrow or parse the value. */
+  get: (key: string) => unknown;
   set: (key: string, value: Json | undefined) => void;
 };

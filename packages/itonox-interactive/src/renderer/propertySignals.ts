@@ -181,7 +181,8 @@ export function createPropertySignals(
    * The `properties` global: read-only, each field its own signal. The
    * target stays extensible (and empty) so `Object.keys(properties)` works.
    */
-  const proxy = new Proxy({} as Record<string, unknown>, {
+  const target: Record<string, unknown> = {};
+  const proxy = new Proxy(target, {
     get: (_, key) => (typeof key === "string" ? read(key) : undefined),
     has: (_, key) => typeof key === "string" && keys().includes(key),
     ownKeys: () => keys(),

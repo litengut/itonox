@@ -45,5 +45,6 @@
       "browser-fs-access": ["./node_modules/browser-fs-access/index.d.ts"]
     }
   },
-  "include": ["src", "electron", "scripts", "vite", "../../packages/excalidraw/global.d.ts", "../../packages/excalidraw/css.d.ts", "*.ts"]
+  "include": ["src", "electron", "scripts", "vite", "../../packages/excalidraw/global.d.ts", "../../packages/excalidraw/css.d.ts", "*.ts", "../../packages/itonox-*/**/*.ts", "../../packages/itonox-*/**/*.tsx", "../../extensions/*/src/**/*.ts", "../../extensions/*/src/**/*.tsx", "../../extensions/*/tests/**/*.ts", "../../extensions/*/tests/**/*.tsx"],
+  "exclude": ["**/node_modules"]
 }

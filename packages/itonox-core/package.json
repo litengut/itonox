@@ -9,6 +9,7 @@
     "./bridge": "./src/bridge.ts",
     "./context": "./src/context.ts",
     "./extensions": "./src/extensions.ts",
+    "./guards": "./src/guards.ts",
     "./log": "./src/log.ts",
     "./logFormat": "./src/logFormat.ts",
     "./mainExtensions": "./src/mainExtensions.ts",

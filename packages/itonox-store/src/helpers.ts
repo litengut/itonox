@@ -1,5 +1,6 @@
 import type { AgentEvent } from "@itonox/agent/types";
 import { readPreference, writePreference } from "@itonox/core/preferences";
+import { parseIndexLog } from "./savedPreferences";
 import type { IndexLogEntry, LiveTurn } from "./types";
 
 export const autoIndexKey = "autoIndex";
@@ -27,12 +28,11 @@ export function readStorage(key: string) {
 }
 
 export function loadIndexLog(): IndexLogEntry[] {
-  const value = readPreference<unknown>(indexLogKey);
-  return Array.isArray(value) ? (value as IndexLogEntry[]) : [];
+  return parseIndexLog(readPreference(indexLogKey));
 }
 
 export function loadFlag(key: string) {
-  const value = readPreference<boolean | string>(key);
+  const value = readPreference(key);
   if (typeof value === "boolean") return value;
   return value !== "off";
 }
@@ -60,7 +60,7 @@ export function clampSidebarWidth(width: number) {
 
 export function loadSidebarWidth() {
   const saved = Number(
-    readPreference<number | string>(sidebarWidthKey),
+    readPreference(sidebarWidthKey),
   );
   return Number.isFinite(saved) && saved > 0
     ? clampSidebarWidth(saved)

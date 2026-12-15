@@ -2,12 +2,12 @@ import type { Note } from "../notes/types";
 import type {
   PropertyId,
   PropertyType,
-  PropertyTypeSpec,
+  AnyPropertyTypeSpec,
   PropertyValue,
   ValueOf,
 } from "./types";
 
-type SpecLookup = (id: string) => PropertyTypeSpec<any, any> | undefined;
+type SpecLookup = (id: string) => AnyPropertyTypeSpec | undefined;
 
 /** Read a stored property value, typed through `PropertyTypes`. */
 export function prop<Id extends string>(

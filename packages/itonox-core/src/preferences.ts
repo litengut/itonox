@@ -60,16 +60,18 @@ function ensureCache(): Preferences {
   return cache;
 }
 
-export function readPreference<T>(key: string): T | undefined {
+/** A saved preference, untrusted: narrow or parse it before use. */
+export function readPreference(key: string): unknown {
   if (hasBridge()) {
-    return ensureCache()[key] as T | undefined;
+    return ensureCache()[key];
   }
   const raw = readStorage(key);
   if (raw === null) return undefined;
   try {
-    return JSON.parse(raw) as T;
+    const parsed: unknown = JSON.parse(raw);
+    return parsed;
   } catch {
-    return raw as unknown as T;
+    return raw;
   }
 }
 

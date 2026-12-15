@@ -54,10 +54,10 @@ function isOverride(value: unknown): value is KeybindingOverride {
 }
 
 function readOverrides(): KeybindingOverride[] {
-  const saved = readPreference<unknown>(keybindingOverridesKey);
+  const saved = readPreference(keybindingOverridesKey);
   if (Array.isArray(saved)) return saved.filter(isOverride);
   // One-time migration from the old record.
-  const next = migrateKeybindings(readPreference<unknown>(keybindingsKey));
+  const next = migrateKeybindings(readPreference(keybindingsKey));
   writePreference(keybindingOverridesKey, next);
   return next;
 }

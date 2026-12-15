@@ -12,7 +12,7 @@ export type LastOpened = Record<string, number>;
 const lastOpenedKey = "lastOpened";
 
 export function loadLastOpened(): LastOpened {
-  const value = readPreference<unknown>(lastOpenedKey);
+  const value = readPreference(lastOpenedKey);
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   return Object.fromEntries(
     Object.entries(value).filter(

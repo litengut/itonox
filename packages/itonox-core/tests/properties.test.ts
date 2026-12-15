@@ -10,11 +10,14 @@ import {
   withProp,
   compareValues,
 } from "../src/properties";
+import type { Component } from "solid-js";
+import type { IconNode } from "@itonox/ui/Icon";
 import type { Note } from "../src/notes";
+import type { Property, PropertyRenderProps, PropertyType } from "../src/properties/types";
 
 const note: Note = { id: "n1", properties: { title: "Hi" } };
-const icon = [] as never;
-const render = (() => null) as never;
+const icon: IconNode = [];
+const render: Component<PropertyRenderProps> = () => null;
 
 describe("prop / withProp", () => {
   it("reads, sets and deletes without mutating", () => {
@@ -50,7 +53,7 @@ describe("extendPropertyType", () => {
   const specs: Record<string, { base?: string }> = { date: {}, deadline: { base: deadline.base } };
   it("inherits, merges config and records base", () => {
     expect(deadline.base).toBe("date");
-    expect(deadline.parse("x", { id: "deadline" } as never)).toBe("x");
+    expect(deadline.parse("x", { id: "deadline", format: "iso", warnDays: 3 })).toBe("x");
     expect(deadline.config.parse({ format: "a", warnDays: 1 })).toEqual({
       format: "a",
       warnDays: 1,
@@ -62,22 +65,22 @@ describe("extendPropertyType", () => {
     expect(isTypeOf({ id: "date" }, "deadline", lookup)).toBe(false);
   });
   it("compares as text for unregistered types", () => {
-    const t = { id: "nope" } as never;
+    const t: PropertyType = { id: "custom:nope" };
     expect(compareValues(() => undefined, t, "a", "b")).toBeLessThan(0);
   });
 });
 
 describe("catalog", () => {
-  const def = (id: string, key: string, name: string) =>
+  const def = (id: string, key: string, name: string): Property =>
     ({
       id,
       key,
       name,
-      type: { id: "text" },
+      type: { id: "custom:text" },
       access: "editable",
       owner: "user",
-      render,
-    }) as never;
+      render: () => render,
+    });
   it("prefixes colliding contributed keys with system-", () => {
     const entries = buildCatalogEntries(
       [def("u1", "summary", "Summary")],
@@ -89,9 +92,9 @@ describe("catalog", () => {
               id: "summary",
               key: "summary",
               name: "Summary",
-              type: { id: "text" },
+              type: { id: "custom:text" },
               access: "readonly",
-            } as never,
+            },
             stored: true,
           },
         },

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { fixtureElement } from "@itonox/notes/testing";
 import {
   diffSceneForOneNote,
   extractOneNoteBaseline,
@@ -490,7 +491,7 @@ describe("@itonox/onenote SharePoint REST client", () => {
         const body = uploaded.get("section");
         return new Response(
           body
-            ? body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength)
+            ? body.slice()
             : null,
           { status: 200, headers: { etag: '"etag-2"' } },
         );
@@ -502,7 +503,7 @@ describe("@itonox/onenote SharePoint REST client", () => {
     const client = new SharePointClient(
       "https://school.sharepoint.com",
       async () => "fake-token",
-      mockFetch as unknown as typeof fetch,
+      mockFetch,
     );
 
     const { notebooks, errors } = await client.discoverNotebooks();
@@ -618,11 +619,11 @@ describe("@itonox/onenote diffSceneForOneNote", () => {
         width: 10,
         height: 10,
       },
-    ] as unknown as Parameters<typeof diffSceneForOneNote>[1];
+    ].map(fixtureElement);
 
     const baseline = extractOneNoteBaseline([
-      { ...elements[1], rawText: "Original line" },
-    ] as unknown as Parameters<typeof extractOneNoteBaseline>[0]);
+      fixtureElement({ ...elements[1], rawText: "Original line" }),
+    ]);
     expect(baseline).toEqual({ "obj-1": "Original line" });
 
     const plan = diffSceneForOneNote(pageId, elements, baseline);
@@ -643,9 +644,7 @@ describe("@itonox/onenote diffSceneForOneNote", () => {
     // Multi-line edit and deleted baseline object are reported as unsupported
     const withUnsupported = diffSceneForOneNote(
       pageId,
-      [{ ...elements[1], rawText: "Line 1\nLine 2" }] as unknown as Parameters<
-        typeof diffSceneForOneNote
-      >[1],
+      [fixtureElement({ ...elements[1], rawText: "Line 1\nLine 2" })],
       { "obj-1": "Original line", "obj-deleted": "Gone" },
     );
     expect(withUnsupported.textEdits).toEqual([]);

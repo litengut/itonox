@@ -9,6 +9,7 @@
     "./types": "./types.ts"
   },
   "dependencies": {
+    "@itonox/core": "0.1.0",
     "@itonox/notes": "0.1.0"
   }
 }

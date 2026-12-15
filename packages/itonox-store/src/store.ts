@@ -67,6 +67,7 @@ import {
   type Conversation,
   type Note,
 } from "@itonox/notes";
+import { parseConversation, parseSavedChats } from "./savedPreferences";
 import { searchNotes } from "@itonox/properties/noteSearch";
 import {
   parseHiddenOverviewTags,
@@ -192,7 +193,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
 
   // ------------------------------------------------------------- appearance
   const [globalAppearance, setGlobalAppearance] = createSignal<Appearance>(
-    readPreference<string>(appearanceKey) === "light"
+    readPreference(appearanceKey) === "light"
       ? "light"
       : "dark",
   );
@@ -228,8 +229,8 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   let indexBackoff = 0;
   let runningNow: string | null = null;
   let liveTurnNow: LiveTurn | null = null;
-  let libraryChatNow = readPreference<Conversation>(libraryChatKey);
-  let chatHistoryNow = readPreference<SavedChat[]>(chatHistoryKey) ?? [];
+  let libraryChatNow = parseConversation(readPreference(libraryChatKey));
+  let chatHistoryNow = parseSavedChats(readPreference(chatHistoryKey));
   /** Work a tool asked for that must wait until Claude's turn ends. */
   let afterTurn: (() => void)[] = [];
   let apiNow: ExcalidrawImperativeAPI | null = null;
@@ -294,28 +295,28 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     hiddenOverviewTagsNow,
   );
   const [sidebarMode, setSidebarModeSignal] = createSignal<SidebarMode>(
-    readPreference<string>(sidebarModeKey) === "compact"
+    readPreference(sidebarModeKey) === "compact"
       ? "compact"
       : "expanded",
   );
   const [sidebarCollapsed, setSidebarCollapsedSignal] = createSignal(
-    readPreference<boolean | string>(
+    readPreference(
       sidebarCollapsedKey
     ) === true ||
-      readPreference<boolean | string>(
+      readPreference(
         sidebarCollapsedKey
       ) === "true",
   );
   const [collapsedStyle, setCollapsedStyleSignal] =
     createSignal<SidebarCollapsedStyle>(
-      readPreference<string>(
+      readPreference(
         sidebarCollapsedStyleKey
       ) === "hidden"
         ? "hidden"
         : "rail",
     );
   const [tabLayout, setTabLayoutSignal] = createSignal<TabLayout>(
-    readPreference<string>(tabLayoutKey) === "horizontal"
+    readPreference(tabLayoutKey) === "horizontal"
       ? "horizontal"
       : "vertical",
   );
@@ -346,7 +347,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   );
   // The canvas can be flipped to the opposite theme of the app (⌥⇧D).
   const [canvasThemeFlipped, setCanvasThemeFlipped] = createSignal(
-    readPreference<boolean>("canvasThemeFlipped") === true,
+    readPreference("canvasThemeFlipped") === true,
   );
   const canvasAppearance = createMemo<Appearance>(() => {
     const value = appearance();
@@ -360,7 +361,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   };
   // The Library drawer has its own theme, separate from every space's.
   const [libraryTint, setLibraryTintSignal] = createSignal<SpaceCustomTheme>(
-    parseCustomTheme(readPreference<unknown>("libraryTheme")) ??
+    parseCustomTheme(readPreference("libraryTheme")) ??
       defaultLibraryTint(),
   );
   const setLibraryTint = (tint: SpaceCustomTheme) => {
@@ -2407,7 +2408,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     registerWorkspaceProperties(store),
   ];
   // Transitional: only the command service so far; extensions use `ext.app` until phase 6.
-  const services = { commands: commandService.service } as Services;
+  const services: Partial<Services> = { commands: commandService.service };
   const uninstallExtensions = extensionHost.install(
     [createWorkbenchExtension(store), ...(options.extensions ?? [])],
     services,

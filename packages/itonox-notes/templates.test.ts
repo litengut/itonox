@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { newElement } from "@excalidraw/element";
 import { newNote, type Note } from "./notes";
 import { readTags, withTags } from "@itonox/properties/model";
 import { isTemplate, noteFromTemplate, setTemplate } from "./templates";
@@ -45,17 +46,14 @@ describe("templates", () => {
   it("is a copy: later edits to the template don't reach the note", () => {
     const canvas: Note = {
       ...newNote("canvas", "Board"),
-      elements: [
-        { id: "e1", type: "rectangle" },
-      ] as unknown as Note["elements"],
+      elements: [newElement({ type: "rectangle", x: 0, y: 0 })],
     };
     const created = noteFromTemplate(canvas, "My board");
     expect(created.title).toBe("My board");
     expect(readTags(created)).toEqual([]);
     expect(created.elements).toEqual(canvas.elements);
     expect(created.elements).not.toBe(canvas.elements);
-    (canvas.elements[0] as unknown as { id: string }).id = "changed";
-    expect((created.elements[0] as unknown as { id: string }).id).toBe("e1");
+    expect(created.elements[0]).not.toBe(canvas.elements[0]);
   });
 
   it("copy an interactive note's code and settings, not its state", () => {

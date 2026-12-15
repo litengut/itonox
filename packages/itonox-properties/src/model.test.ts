@@ -182,7 +182,7 @@ describe("derived properties", () => {
     const app = fixture();
     const [one, two] = app.notes() as [Note, Note];
     const unregister = registerDerivedProperty(words, (note) =>
-      note.id === one.id ? 12 : note.id === two.id ? ("bad" as never) : undefined,
+      note.id === one.id ? 12 : note.id === two.id ? "bad" : undefined,
     );
     const def = propertyDefinitions().find((d) => d.id === "words")!;
     expect(def.source).toBe("computed");

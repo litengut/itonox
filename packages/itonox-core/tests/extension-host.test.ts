@@ -20,13 +20,21 @@ function memoryPreferences(): PreferenceStore & { data: Record<string, unknown> 
   const data: Record<string, unknown> = {};
   return {
     data,
-    get: (key) => data[key] as never,
+    get: (key) => data[key],
     set: (key, value) => {
       if (value === undefined) delete data[key];
       else data[key] = value;
     },
   };
 }
+
+const fakeUi: Services["ui"] = {
+  ask: () => {},
+  message: () => {},
+  openSettings: () => {},
+  closeSettings: () => {},
+  settingsOpen: () => false,
+};
 
 const point = defineExtensionPoint<{ id: string }>("test", {
   validate: (item, existing) => {
@@ -40,7 +48,7 @@ function setup() {
   const host = createExtensionHost({
     events,
     preferences,
-    main: () => ({}) as never,
+    main: () => ({ invoke: async () => undefined, on: () => () => {} }),
   });
   return { events, preferences, host };
 }
@@ -52,7 +60,7 @@ afterEach(() => {
   flush();
 });
 
-const install = (host: ExtensionHost, exts: Parameters<ExtensionHost["install"]>[0], services = {} as Services) => {
+const install = (host: ExtensionHost, exts: Parameters<ExtensionHost["install"]>[0], services: Partial<Services> = {}) => {
   uninstall = host.install(exts, services);
   flush();
 };
@@ -115,7 +123,7 @@ describe("extension host", () => {
         defineExtension({ id: "colon", name: "Colon", activate: (ext) => ext.contribute(point, { id: "colon:x" }) }),
         defineExtension({ id: "builtin", name: "B", locked: true, activate: (ext) => ext.contribute(point, { id: "canvas" }) }),
       ],
-      {} as Services,
+      {},
       { onError: (id) => errors.push(id) },
     );
     flush();
@@ -135,10 +143,13 @@ describe("extension host", () => {
           id: "git",
           name: "Git",
           activate: (ext) =>
-            ext.contribute(points.properties, { property: { id: "title" }, stored: true } as never),
+            ext.contribute(points.properties, {
+              property: { id: "title", key: "title", name: "Title", type: { id: "custom:text" }, access: "editable" },
+              stored: true,
+            }),
         }),
       ],
-      {} as Services,
+      {},
       { onError: (id) => errors.push(id) },
     );
     expect(errors).toEqual(["git"]);
@@ -159,7 +170,7 @@ describe("extension host", () => {
           },
         }),
       ],
-      {} as Services,
+      {},
       { onError: (id) => errors.push(id) },
     );
     flush();
@@ -169,8 +180,8 @@ describe("extension host", () => {
 
   it("provides a service and removes it on disable", () => {
     const { host } = setup();
-    const services = {} as Services;
-    const service = {} as Services["ui"];
+    const services: Partial<Services> = {};
+    const service = fakeUi;
     install(
       host,
       [defineExtension({ id: "p", name: "P", activate: (ext) => void ext.provide("ui", service) })],

@@ -1,3 +1,4 @@
+import { isRecord } from "@itonox/core/guards";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type { BinaryFiles } from "@excalidraw/excalidraw/types";
 import type { OneNoteLink } from "./oneNoteLink";
@@ -47,8 +48,8 @@ export type ComponentProp = {
 export function parseComponentProps(value: unknown): ComponentProp[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((item): ComponentProp[] => {
-    if (!item || typeof item !== "object") return [];
-    const prop = item as Record<string, unknown>;
+    if (!isRecord(item)) return [];
+    const prop = item;
     if (typeof prop.name !== "string" || !/^[A-Za-z_$][\w$]*$/.test(prop.name))
       return [];
     return [

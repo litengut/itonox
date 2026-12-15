@@ -1,4 +1,5 @@
 import type { ExcalidrawElement } from "@excalidraw/element/types";
+import { newElementWith, newImageElement } from "@excalidraw/element";
 import { expect, test } from "vitest";
 import { type Note } from "@itonox/notes";
 import { searchNotes } from "@itonox/properties/noteSearch";
@@ -38,12 +39,13 @@ test("ranks literal matches first and finds all notes matching every term across
 
 test("jumps to the strongest matching PDF page and skips deleted elements", () => {
   function page(id: string, pdfText: string, isDeleted = false) {
-    return {
-      id,
+    const element = newImageElement({
       type: "image",
-      isDeleted,
+      x: 0,
+      y: 0,
       customData: { pdfName: "Annual report.pdf", pdfText },
-    } as unknown as ExcalidrawElement;
+    });
+    return newElementWith({ ...element, id }, { isDeleted });
   }
   const cover = page("cover", "Revenue");
   const appendix = page("appendix", "Revenue reconciliation");

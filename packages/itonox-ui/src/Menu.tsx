@@ -12,7 +12,7 @@ import {
   MenuSubTrigger as MenuSubTriggerPrimitive,
   MenuTrigger,
 } from "@ui-sdk/solid/menu";
-import type { ComponentProps } from "@solidjs/web";
+import type { ComponentProps, ValidComponent } from "@solidjs/web";
 import { omit } from "solid-js";
 import { cn } from "./cn";
 import { popupItem, popupSurface } from "./styles";
@@ -24,7 +24,7 @@ import { popupItem, popupSurface } from "./styles";
 
 export { Menu, MenuContextTrigger, MenuGroup, MenuSub, MenuTrigger };
 
-type WithClass<T extends (props: any) => any> = Omit<
+type WithClass<T extends ValidComponent> = Omit<
   ComponentProps<T>,
   "class"
 > & { class?: string };

@@ -36,25 +36,28 @@ const mimeExtension: Record<string, string> = {
   "image/webp": ".webp",
 };
 
-type CodexEvent = {
-  type?: string;
-  thread_id?: string;
-  message?: string;
-  error?: { message?: string };
-  usage?: { input_tokens?: number; output_tokens?: number };
-  item?: {
-    id?: string;
-    type?: string;
-    text?: string;
-    server?: string;
-    tool?: string;
-    arguments?: unknown;
-    command?: string;
-    status?: string;
-    error?: { message?: string } | null;
-    items?: { text?: string; completed?: boolean }[];
-  };
-};
+const codexEventSchema = z.object({
+  type: z.string().optional(),
+  thread_id: z.string().optional(),
+  message: z.string().optional(),
+  error: z.object({ message: z.string().optional() }).optional(),
+  usage: z.object({ input_tokens: z.number().optional(), output_tokens: z.number().optional() }).optional(),
+  item: z
+    .object({
+      id: z.string().optional(),
+      type: z.string().optional(),
+      text: z.string().optional(),
+      server: z.string().optional(),
+      tool: z.string().optional(),
+      arguments: z.unknown().optional(),
+      command: z.string().optional(),
+      status: z.string().optional(),
+      error: z.object({ message: z.string().optional() }).nullable().optional(),
+      items: z.array(z.object({ text: z.string().optional(), completed: z.boolean().optional() })).optional(),
+    })
+    .optional(),
+});
+type CodexEvent = z.infer<typeof codexEventSchema>;
 
 function mapItemStatus(
   status: string | undefined,
@@ -160,7 +163,9 @@ export async function runCodexAssistant(
       if (!line.trim()) return;
       let event: CodexEvent;
       try {
-        event = JSON.parse(line) as CodexEvent;
+        const parsed = codexEventSchema.safeParse(JSON.parse(line));
+        if (!parsed.success) return;
+        event = parsed.data;
       } catch {
         return;
       }

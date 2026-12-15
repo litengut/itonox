@@ -3,7 +3,7 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
@@ -53,10 +53,10 @@ export async function callToolForMcp(call: CallTool, name: string, args: unknown
 
 /** An MCP server offering the tools the app sent with the request, with their JSON Schemas as-is. */
 export function buildMcpServer(call: CallTool, tools: readonly AgentToolSpec[]) {
-  const server = new Server(
-    { name: localMcpServerName, version: "0.1.0" },
-    { capabilities: { tools: {} } },
-  );
+  const mcp = new McpServer({ name: localMcpServerName, version: "0.1.0" });
+  // Tools are handled on the low-level server: their schemas are already JSON Schema.
+  const server = mcp.server;
+  server.registerCapabilities({ tools: {} });
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
     tools: tools.map(({ name, description, inputSchema }) => ({
       name,
@@ -69,7 +69,7 @@ export function buildMcpServer(call: CallTool, tools: readonly AgentToolSpec[]) 
       throw new Error(`Unknown tool ${request.params.name}.`);
     return callToolForMcp(call, request.params.name, request.params.arguments ?? {});
   });
-  return server;
+  return mcp;
 }
 
 export type LocalMcpServer = {

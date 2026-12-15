@@ -7,7 +7,7 @@ import {
 } from "@ui-sdk/solid/hover-card";
 import { Blocks, ExternalLink, FileText, PenLine } from "lucide";
 import { For, Show } from "solid-js";
-import { useApp } from "@itonox/core/context";
+import { usePreviewApp } from "@itonox/core/context";
 import { hasDrawing, noteDescription, noteKindLabels, preview, type Note } from "@itonox/notes";
 import { DrawingPreview } from "@itonox/canvas/DrawingPreview";
 import { Button } from "@itonox/ui/Button";
@@ -35,7 +35,7 @@ export function NotePreviewCard(props: {
   class?: string;
   onOpen?: () => void;
 }) {
-  const app = useApp();
+  const app = usePreviewApp();
   const note = () => app.notesById().get(props.noteId);
 
   return (

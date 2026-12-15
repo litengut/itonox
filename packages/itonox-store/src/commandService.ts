@@ -56,7 +56,7 @@ export function createCommandService(options: CommandServiceOptions) {
     }
     if (!holds(spec.when) || !holds(spec.enabled)) return;
     if (ctx.source === "key" && !keepsPalette.has(id)) options.setPaletteOpen(false);
-    await spec.run(args as never, ctx);
+    await spec.run(args, ctx);
   }
 
   const service: CommandService = {

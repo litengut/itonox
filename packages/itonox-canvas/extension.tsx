@@ -8,7 +8,7 @@ import {
   Sun,
 } from "lucide";
 import { defineExtension, points } from "@itonox/core/extensions";
-import type { CommandSpec } from "@itonox/core/commands";
+import { stringArg, type CommandSpec } from "@itonox/core/commands";
 import { insertInteractiveEmbed } from "@itonox/interactive/renderer/embed";
 
 const tools = [
@@ -65,7 +65,7 @@ export const canvasExtension = defineExtension({
             .map((item) => ({ title: item.title || "Untitled", args: { id: item.id }, icon: Blocks })),
         run: (args) => {
           const canvas = api();
-          if (canvas) insertInteractiveEmbed(canvas, (args as { id: string }).id);
+          if (canvas) insertInteractiveEmbed(canvas, stringArg(args, "id"));
         },
       },
       {
@@ -75,7 +75,11 @@ export const canvasExtension = defineExtension({
         icon: PenLine,
         when: onCanvas,
         choices: () => tools.map(({ title, type }) => ({ title, args: { type }, icon: PenLine })),
-        run: (args) => api()?.setActiveTool({ type: (args as { type: (typeof tools)[number]["type"] }).type }),
+        run: (args) => {
+          const type = stringArg(args, "type");
+          const tool = tools.find((item) => item.type === type);
+          if (tool) api()?.setActiveTool({ type: tool.type });
+        },
       },
       {
         id: "canvas.excalidrawCommands",

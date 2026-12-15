@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createLibrary as createBareLibrary } from "@itonox/library";
 import type { Note } from "@itonox/notes";
+import { binaryFile } from "@itonox/notes/testing";
 import { commitMessage, createGitSync } from "../src/main/gitSync";
 
 const tempDirs: string[] = [];
@@ -55,7 +56,7 @@ describe("Git sync", () => {
   async function remoteAndTwoLibraries() {
     const remote = path.join(await makeTempDir(), "notes.git");
     execFileSync("git", ["init", "--bare", "-q", remote]);
-    const settings = { remote, branch: "main" };
+    const settings = { remote, branch: "main", autoCommit: false };
     const a = createLibrary(await makeTempDir());
     const b = createLibrary(await makeTempDir());
     await a.configure(settings);
@@ -115,7 +116,7 @@ describe("Git sync", () => {
 
   it("records the last error and tests remotes", async () => {
     const { a } = await remoteAndTwoLibraries();
-    const missing = { remote: "/nonexistent/notes.git", branch: "main" };
+    const missing = { remote: "/nonexistent/notes.git", branch: "main", autoCommit: false };
     await expect(a.testRemote(missing)).rejects.toThrow();
     await a.configure(missing);
     await a.save([makeNote("one")]);
@@ -197,9 +198,7 @@ describe("binary assets in Git", () => {
     return {
       ...makeNote(id),
       kind: "canvas",
-      files: {
-        img: { id: "img", dataURL: png, mimeType: "image/png", created: 1 },
-      } as unknown as Note["files"],
+      files: { img: binaryFile("img", png, "image/png", 1) },
     };
   }
 
@@ -233,8 +232,8 @@ describe("binary assets in Git", () => {
     execFileSync("git", ["init", "--bare", "-q", remote]);
     const a = createLibrary(await makeTempDir());
     const b = createLibrary(await makeTempDir());
-    await a.configure({ remote, branch: "main" });
-    await b.configure({ remote, branch: "main" });
+    await a.configure({ remote, branch: "main", autoCommit: false });
+    await b.configure({ remote, branch: "main", autoCommit: false });
 
     await a.save([imageNote("one")]);
     await a.sync();
@@ -285,9 +284,7 @@ describe("interactive notes in Git", () => {
     const canvas: Note = {
       ...makeNote("canvas-1"),
       kind: "canvas",
-      files: {
-        img: { id: "img", dataURL: png, mimeType: "image/png", created: 1 },
-      } as unknown as Note["files"],
+      files: { img: binaryFile("img", png, "image/png", 1) },
     };
     const interactive: Note = {
       ...makeNote("node-1"),

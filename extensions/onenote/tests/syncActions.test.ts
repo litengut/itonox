@@ -1,10 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { newNote, type Note } from "@itonox/notes";
+import { fixtureElement } from "@itonox/notes/testing";
 import { runFullOneNoteSync, type OneNoteSyncContext } from "../src/syncActions";
 
+/** A handler with any parameters; declared as a method so typed mocks fit (bivariant). */
+type Handler = { handler(...args: unknown[]): unknown }["handler"];
+
 const bridge = vi.hoisted(() => {
+  const oneNote: Record<string, Handler> = {};
   const bridge = {
-    oneNote: {} as Record<string, (...args: unknown[]) => unknown>,
+    oneNote,
     ext: {
       invoke: (_id: string, method: string, ...args: unknown[]) => bridge.oneNote[method]!(...args),
     },
@@ -18,7 +23,7 @@ function linkedNote(id: string, text: string): Note {
     ...newNote("canvas", `Note ${id}`),
     id,
     elements: [
-      {
+      fixtureElement({
         id: `${id}-text`,
         type: "text",
         isDeleted: false,
@@ -29,7 +34,7 @@ function linkedNote(id: string, text: string): Note {
         text,
         originalText: text,
         customData: { oneNote: { pageId: `page-${id}`, objectIds: [`obj-${id}`] } },
-      } as any,
+      }),
     ],
     oneNote: {
       siteUrl: "https://school.sharepoint.com/sites/Team",
@@ -41,7 +46,7 @@ function linkedNote(id: string, text: string): Note {
       pageId: `page-${id}`,
       revision: "r1",
       baselineText: { [`obj-${id}`]: "before" },
-    } as Note["oneNote"],
+    },
   };
 }
 

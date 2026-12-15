@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Note } from "@itonox/notes";
+import { newNote, type Note } from "@itonox/notes";
 import {
   choiceKey,
   compatibleTypes,
@@ -8,7 +8,7 @@ import {
   parseChoiceKey,
   sortDefinitions,
 } from "./propertySettingsModel";
-import type { PropertyDefinition } from "./types";
+import type { PropertyDefinition, PropertyValue } from "./types";
 
 const def = (patch: Partial<PropertyDefinition>): PropertyDefinition => ({
   id: "p",
@@ -91,8 +91,11 @@ describe("choice keys", () => {
 });
 
 describe("optionsForValues", () => {
-  const note = (value: unknown) =>
-    ({ id: String(value), title: "", properties: { p: value } } as unknown as Note);
+  const note = (value: PropertyValue): Note => ({
+    ...newNote("markdown", ""),
+    id: String(value),
+    properties: { p: value },
+  });
 
   it("keeps existing options and adds one per new distinct value", () => {
     let n = 0;

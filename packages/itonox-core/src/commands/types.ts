@@ -1,5 +1,5 @@
 import type { Accessor } from "solid-js";
-import type { ZodObject } from "zod";
+import type { ZodObject, ZodRawShape } from "zod";
 import type { IconNode } from "@itonox/ui/Icon";
 import type { NoteKind } from "../notes/types";
 import type { PropertyId } from "../properties/types";
@@ -43,7 +43,7 @@ export type CommandSpec<Id extends string = string> = {
   /** Greyed out when false. */
   enabled?: string;
   /** Arguments as a zod schema. Required for commands the agent may call. */
-  args?: ZodObject<any>;
+  args?: ZodObject<ZodRawShape>;
   /** Makes the command an agent tool, named by its id. */
   agent?: {
     /** What the model reads to decide when to call it. */

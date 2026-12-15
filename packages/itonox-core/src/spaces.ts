@@ -8,6 +8,8 @@
  */
 
 
+import { isRecord } from "./guards";
+import { z } from "zod";
 import { createRegistry } from "./extensions";
 export type SavedQuery = {
   expression: string;
@@ -180,8 +182,8 @@ const wrapHue = (value: number) => ((value % 360) + 360) % 360;
 
 /** Sanitize a saved customTheme object, returning undefined if invalid. */
 export function parseCustomTheme(raw: unknown): SpaceCustomTheme | undefined {
-  if (!raw || typeof raw !== "object") return undefined;
-  const obj = raw as Record<string, unknown>;
+  if (!isRecord(raw)) return undefined;
+  const obj = raw;
   if (typeof obj.h !== "number" || !Number.isFinite(obj.h)) return undefined;
   if (typeof obj.c !== "number" || !Number.isFinite(obj.c)) return undefined;
   const out: SpaceCustomTheme = {
@@ -207,49 +209,83 @@ export function parseCustomTheme(raw: unknown): SpaceCustomTheme | undefined {
   return out;
 }
 
+const savedQuerySchema = z.object({
+  expression: z.string(),
+  name: z.string(),
+  tree: z.boolean().optional(),
+  groupBy: z.string().optional(),
+});
+
+const appearanceSchema = z.enum(["auto", "light", "dark"]);
+
+/** Saved spaces on disk; each entry is repaired field by field, not rejected. */
+const savedSpacesSchema = z.object({
+  spaces: z.array(z.unknown()).min(1),
+  activeId: z.unknown().optional(),
+  essentials: z.unknown().optional(),
+});
+
+const savedSpaceSchema = z.object({
+  id: z.string(),
+  name: z.unknown().optional(),
+  icon: z.unknown().optional(),
+  theme: z.unknown().optional(),
+  appearance: z.unknown().optional(),
+  customTheme: z.unknown().optional(),
+  tabs: z.unknown().optional(),
+  preview: z.unknown().optional(),
+  pinned: z.unknown().optional(),
+  queries: z.unknown().optional(),
+  active: z.unknown().optional(),
+});
+
+const isSpaceIcon = (value: unknown): value is SpaceIcon =>
+  spaceIcons.some((icon) => icon === value);
+const isSpaceTheme = (value: unknown): value is SpaceTheme =>
+  typeof value === "string" && Object.hasOwn(spaceThemes, value);
+
 /** Read saved spaces, repairing anything malformed. */
 export function loadSpaces(raw: string | null): SpacesState {
   try {
-    const value = raw ? JSON.parse(raw) : null;
-    if (!value || !Array.isArray(value.spaces) || !value.spaces.length)
-      return defaultSpaces();
-    const spaces: Space[] = value.spaces.flatMap((entry: any): Space[] => {
-      if (!entry || typeof entry.id !== "string") return [];
-      const queries: SavedQuery[] = Array.isArray(entry.queries)
-        ? entry.queries
-            .filter(
-              (query: any) =>
-                typeof query?.expression === "string" &&
-                typeof query?.name === "string",
-            )
+    const parsed = savedSpacesSchema.safeParse(raw ? JSON.parse(raw) : null);
+    if (!parsed.success) return defaultSpaces();
+    const value = parsed.data;
+    const spaces: Space[] = value.spaces.flatMap((item): Space[] => {
+      const entry = savedSpaceSchema.safeParse(item);
+      if (!entry.success) return [];
+      const saved = entry.data;
+      const queries: SavedQuery[] = Array.isArray(saved.queries)
+        ? saved.queries.flatMap((query) => {
+            const result = savedQuerySchema.safeParse(query);
+            return result.success ? [result.data] : [];
+          })
         : [];
-      const customTheme = parseCustomTheme(entry.customTheme);
-      const appearance: SpaceAppearance | undefined =
-        entry.appearance === "auto" ||
-        entry.appearance === "light" ||
-        entry.appearance === "dark"
-          ? entry.appearance
-          : undefined;
+      const customTheme = parseCustomTheme(saved.customTheme);
+      const appearance = appearanceSchema.safeParse(saved.appearance);
       return [
         {
-          id: entry.id,
-          name: typeof entry.name === "string" && entry.name.trim() ? entry.name : "Space",
-          icon: spaceIcons.includes(entry.icon) ? entry.icon : "Sparkles",
-          theme: entry.theme in spaceThemes ? entry.theme : "night",
-          ...(appearance ? { appearance } : {}),
+          id: saved.id,
+          name:
+            typeof saved.name === "string" && saved.name.trim()
+              ? saved.name
+              : "Space",
+          icon: isSpaceIcon(saved.icon) ? saved.icon : "Sparkles",
+          theme: isSpaceTheme(saved.theme) ? saved.theme : "night",
+          ...(appearance.success ? { appearance: appearance.data } : {}),
           ...(customTheme ? { customTheme } : {}),
-          tabs: [...new Set(strings(entry.tabs))],
-          preview: typeof entry.preview === "string" ? entry.preview : null,
-          pinned: [...new Set(strings(entry.pinned))],
+          tabs: [...new Set(strings(saved.tabs))],
+          preview: typeof saved.preview === "string" ? saved.preview : null,
+          pinned: [...new Set(strings(saved.pinned))],
           queries,
-          active: typeof entry.active === "string" ? entry.active : null,
+          active: typeof saved.active === "string" ? saved.active : null,
         },
       ];
     });
-    if (!spaces.length) return defaultSpaces();
+    const first = spaces[0];
+    if (!first) return defaultSpaces();
     const activeId = spaces.some((space) => space.id === value.activeId)
-      ? value.activeId
-      : spaces[0]!.id;
+      ? String(value.activeId)
+      : first.id;
     return { spaces, activeId, essentials: [...new Set(strings(value.essentials))] };
   } catch {
     return defaultSpaces();

@@ -2,6 +2,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createInterface } from "node:readline";
 import { app, type WebContents } from "electron";
 import { z } from "zod";
+import { isRecord } from "@itonox/core/guards";
 import type { AgentEvent } from "./types";
 import type { AgentStep } from "./types";
 import type { AgentToolSpec } from "@itonox/core/extensions";
@@ -26,14 +27,34 @@ import { providerModelIds } from "./models";
 const antigravityModels = providerModelIds("antigravity");
 const sessionPrefix = "antigravity:";
 
-type JsonRpcMessage = {
-  jsonrpc?: string;
-  id?: number | string;
-  method?: string;
-  params?: Record<string, unknown>;
-  result?: unknown;
-  error?: { code?: number; message?: string; data?: unknown };
-};
+const jsonRpcMessageSchema = z.object({
+  jsonrpc: z.string().optional(),
+  id: z.union([z.number(), z.string()]).optional(),
+  method: z.string().optional(),
+  params: z.record(z.string(), z.unknown()).optional(),
+  result: z.unknown().optional(),
+  error: z
+    .object({ code: z.number().optional(), message: z.string().optional(), data: z.unknown().optional() })
+    .optional(),
+});
+type JsonRpcMessage = z.infer<typeof jsonRpcMessageSchema>;
+
+type PermissionOption = { optionId?: string; kind?: string };
+
+/** The options of a permission request, keeping only well-formed entries. */
+function permissionOptions(value: unknown): PermissionOption[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item): PermissionOption[] =>
+    isRecord(item)
+      ? [
+          {
+            ...(typeof item.optionId === "string" && { optionId: item.optionId }),
+            ...(typeof item.kind === "string" && { kind: item.kind }),
+          },
+        ]
+      : [],
+  );
+}
 
 type AcpConfigOption = {
   id: string;
@@ -72,11 +93,9 @@ function mapToolUpdate(
 
   const rawName = typeof update.name === "string" ? update.name : "";
   const rawArgs =
-    update.args && typeof update.args === "object"
-      ? (update.args as Record<string, unknown>)
-      : update.rawInput && typeof update.rawInput === "object"
-        ? (update.rawInput as Record<string, unknown>)
-        : {};
+    (isRecord(update.args) ? update.args : undefined) ??
+    (isRecord(update.rawInput) ? update.rawInput : undefined) ??
+    {};
 
   if (isInternalMcpSchemaRead(rawName, rawArgs)) return null;
 
@@ -265,7 +284,9 @@ export async function runAntigravityAssistant(
       if (!line.trim()) return;
       let msg: JsonRpcMessage;
       try {
-        msg = JSON.parse(line) as JsonRpcMessage;
+        const parsed = jsonRpcMessageSchema.safeParse(JSON.parse(line));
+        if (!parsed.success) return;
+        msg = parsed.data;
       } catch {
         return;
       }
@@ -286,16 +307,15 @@ export async function runAntigravityAssistant(
       // Only auto-approve Itonox/hosted MCP tool calls and their schema reads;
       // deny shell execution and arbitrary filesystem writes.
       if (msg.id !== undefined && msg.method === "session/request_permission") {
-        const toolCall = (msg.params?.toolCall ?? {}) as Record<string, unknown>;
+        const toolCallValue = msg.params?.toolCall;
+        const toolCall = isRecord(toolCallValue) ? toolCallValue : {};
         const rawName = typeof toolCall.name === "string" ? toolCall.name : "";
         const rawTitle = typeof toolCall.title === "string" ? toolCall.title : "";
         const rawKind = typeof toolCall.kind === "string" ? toolCall.kind : "";
         const rawArgs =
-          toolCall.rawInput && typeof toolCall.rawInput === "object"
-            ? (toolCall.rawInput as Record<string, unknown>)
-            : toolCall.args && typeof toolCall.args === "object"
-              ? (toolCall.args as Record<string, unknown>)
-              : {};
+          (isRecord(toolCall.rawInput) ? toolCall.rawInput : undefined) ??
+          (isRecord(toolCall.args) ? toolCall.args : undefined) ??
+          {};
         const serverName =
           typeof rawArgs.ServerName === "string"
             ? rawArgs.ServerName
@@ -323,9 +343,7 @@ export async function runAntigravityAssistant(
             isAllowedServer ||
             isMcpSchemaPath ||
             isItonoxToolName);
-        const options = Array.isArray(msg.params?.options)
-          ? (msg.params.options as { optionId?: string; kind?: string }[])
-          : [];
+        const options = permissionOptions(msg.params?.options);
         const allow = isSafeMcp
           ? (options.find(
               (o) => o.kind === "allow_once" || o.kind === "allow_always",
@@ -347,7 +365,7 @@ export async function runAntigravityAssistant(
       }
 
       if (msg.method !== "session/update") return;
-      const update = msg.params?.update as Record<string, unknown> | undefined;
+      const update = isRecord(msg.params?.update) ? msg.params.update : undefined;
       if (!update) return;
       const kind = update.sessionUpdate;
 

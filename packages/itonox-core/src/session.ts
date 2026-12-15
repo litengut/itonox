@@ -8,15 +8,15 @@
  * on `beforeunload`, from the getters registered with `persistInSession`.
  */
 
+import { isRecord } from "./guards";
+
 const storageKey = "itonox-session";
 
 function readSaved(): Record<string, unknown> {
   try {
     const raw = sessionStorage.getItem(storageKey);
     const parsed: unknown = raw ? JSON.parse(raw) : null;
-    return parsed && typeof parsed === "object"
-      ? (parsed as Record<string, unknown>)
-      : {};
+    return isRecord(parsed) ? parsed : {};
   } catch {
     return {};
   }

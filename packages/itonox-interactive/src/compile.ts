@@ -170,8 +170,7 @@ function wrapFactory(globals: ReadonlySet<string>): PluginObject {
         exit(path) {
           path.scope.crawl();
           const used = Object.keys(
-            (path.scope as unknown as { globals: Record<string, unknown> })
-              .globals,
+            path.scope.globals,
           ).filter((name) => globals.has(name));
 
           const web: t.ObjectProperty[] = [];

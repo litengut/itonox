@@ -47,31 +47,23 @@ function stripNoteForSandbox(note: Note): Note {
                 typeof element.customData?.text === "string"),
           )
           .slice(0, 200)
-          .map((element) => ({
-            id: element.id,
-            type: element.type,
-            subtype: element.subtype,
-            isDeleted: false,
-            ...("text" in element && typeof element.text === "string"
-              ? { text: element.text }
-              : {}),
-            ...("originalText" in element &&
-            typeof element.originalText === "string"
-              ? { originalText: element.originalText }
-              : {}),
-            ...(element.customData
+          .map((element) => {
+            const { customData } = element;
+            return customData
               ? {
+                  ...element,
+                  // Only the text-bearing fields; other custom data can be large.
                   customData: {
-                    ...(typeof element.customData.text === "string"
-                      ? { text: element.customData.text }
+                    ...(typeof customData.text === "string"
+                      ? { text: customData.text }
                       : {}),
-                    ...(typeof element.customData.latex === "string"
-                      ? { latex: element.customData.latex }
+                    ...(typeof customData.latex === "string"
+                      ? { latex: customData.latex }
                       : {}),
                   },
                 }
-              : {}),
-          }))
+              : element;
+          })
       : [];
 
   const stripped: Note = {
@@ -81,7 +73,7 @@ function stripNoteForSandbox(note: Note): Note {
     updated: note.updated,
     ...(note.creationDate && { creationDate: note.creationDate }),
     markdown: note.kind === "markdown" ? note.markdown : "",
-    elements: textElements as unknown as Note["elements"],
+    elements: textElements,
     files: {},
     ...(note.properties && { properties: note.properties }),
     ...(note.interactive && {

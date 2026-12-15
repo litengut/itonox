@@ -1,6 +1,7 @@
 import type { ZodType } from "zod";
 import { z } from "zod";
 import type {
+  AnyPropertyTypeSpec,
   ConfigOf,
   CustomPropertyType,
   PropertyTypeSpec,
@@ -13,26 +14,38 @@ export function definePropertyType<K extends string, C extends object>(
   return spec;
 }
 
+/**
+ * The settings schema of an extended type: the base's, or both intersected.
+ * The one cast here: zod cannot express that `B["config"]` outputs
+ * `ConfigOf<B>`, which holds by the definition of `ConfigOf`.
+ */
+function extendConfig<B extends AnyPropertyTypeSpec, C extends object>(
+  base: B,
+  extra: ZodType<C> | undefined,
+): ZodType<ConfigOf<B> & C> {
+  const merged: ZodType<object> = extra
+    ? z.intersection(base.config, extra)
+    : base.config;
+  return merged as ZodType<ConfigOf<B> & C>;
+}
+
 /** A type that reuses a base type's value, parsing, sorting and queries. */
 export function extendPropertyType<
-  B extends PropertyTypeSpec<any, any>,
+  B extends AnyPropertyTypeSpec,
   K extends string,
-  C extends object = {},
+  C extends object = object,
 >(
   base: B,
   spec: { id: K; label: string; config?: ZodType<C> } & Partial<
     Omit<PropertyTypeSpec<K, ConfigOf<B> & C>, "id" | "label" | "config">
   >,
 ): PropertyTypeSpec<K, ConfigOf<B> & C> & { base: B["id"] } {
-  const config = (
-    spec.config
-      ? z.intersection(base.config as ZodType, spec.config as ZodType)
-      : base.config
-  ) as ZodType<ConfigOf<B> & C>;
-  return { ...base, ...spec, config, base: base.id } as PropertyTypeSpec<
-    K,
-    ConfigOf<B> & C
-  > & { base: B["id"] };
+  return {
+    ...base,
+    ...spec,
+    config: extendConfig(base, spec.config),
+    base: base.id,
+  };
 }
 
 /** True when `type` is `typeId` or extends it (walks the `base` chain). */
@@ -57,22 +70,20 @@ export function isTypeOf(
  */
 export function customTypeToSpec(
   custom: CustomPropertyType,
-  lookupSpec: (id: string) => PropertyTypeSpec<any, any> | undefined,
-): (PropertyTypeSpec<any, any> & { base: string }) | undefined {
+  lookupSpec: (id: string) => AnyPropertyTypeSpec | undefined,
+): (AnyPropertyTypeSpec & { base: string }) | undefined {
   const base = lookupSpec(custom.base.id);
   if (!base) return undefined;
-  const { id: _id, ...fixed } = custom.base as { id: string } & object;
+  const { id: _id, ...fixed } = custom.base;
   const withFixed = <T extends { id: string }>(type: T) => ({
     ...type,
     ...fixed,
   });
-  const spec = extendPropertyType(base, {
+  return extendPropertyType(base, {
     id: custom.id,
     label: custom.name,
-    config: z.object({}) as ZodType<{}>,
-    parse: (raw: unknown, type: any) => base.parse(raw, withFixed(type)),
-    toText: (value: any, type: any) => base.toText(value, withFixed(type)),
+    config: z.object({}),
+    parse: (raw, type) => base.parse(raw, withFixed(type)),
+    toText: (value, type) => base.toText(value, withFixed(type)),
   });
-  return spec as PropertyTypeSpec<any, any> & { base: string };
 }
-

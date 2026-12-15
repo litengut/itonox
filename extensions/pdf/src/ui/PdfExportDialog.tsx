@@ -16,6 +16,7 @@ import {
   type PDFPageAlignment,
   type PDFPageMarginString,
   type PDFPaperColorMode,
+  savedPdfSettingsSchema,
 } from "../export";
 import type { ExtensionApp } from "@itonox/core/extensions";
 import type { PdfState } from "../state";
@@ -67,10 +68,10 @@ const PDF_PREF_KEY = "pdfExportSettings";
 const selectClass = `${fieldInput} pr-7 cursor-default`;
 
 function loadSavedPdfSettings(): PDFExportSettings {
-  const saved = readPreference<Partial<PDFExportSettings>>(PDF_PREF_KEY);
+  const saved = savedPdfSettingsSchema.safeParse(readPreference(PDF_PREF_KEY));
   return {
     ...DEFAULT_PDF_EXPORT_SETTINGS,
-    ...(saved && typeof saved === "object" ? saved : {}),
+    ...(saved.success ? saved.data : {}),
   };
 }
 

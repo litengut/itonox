@@ -1,6 +1,6 @@
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import type { ToolArgs } from "./schemas";
-import { coreToolDefs, type CoreToolName } from "./schemas";
+import { coreToolDefs, isCoreToolName, type CoreToolName } from "./schemas";
 import { itonox } from "@itonox/core/bridge";
 import { visibleInPalette } from "@itonox/core/commands";
 import {
@@ -1211,13 +1211,15 @@ export function createAgentTools(deps: ToolDeps) {
       withValues(note, values as Record<string, PropertyValue>),
   };
 
-  const tools: AgentTool[] = (Object.keys(handlers) as CoreToolName[]).map(
-    (name) =>
-      ({
-        name,
-        ...coreToolDefs[name],
-        run: (args: unknown) => (handlers[name] as (args: unknown) => unknown)(args),
-      }) as AgentTool,
-  );
+  /**
+   * The one unavoidable cast: `handlers` is correlated by tool name (each takes
+   * its own schema's output) and TS cannot express that for a name known only
+   * at runtime. The agent runner has already parsed `args` with that tool's schema.
+   */
+  const callHandler = (name: CoreToolName, args: unknown) =>
+    (handlers[name] as (args: unknown) => unknown)(args);
+  const tools: AgentTool[] = Object.keys(handlers)
+    .filter(isCoreToolName)
+    .map((name) => ({ name, ...coreToolDefs[name], run: (args: unknown) => callHandler(name, args) }));
   return { tools, context };
 }

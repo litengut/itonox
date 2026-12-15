@@ -27,7 +27,7 @@ import { normalizeTag } from "@itonox/properties/tagQuery";
 import { tagIcons } from "@itonox/properties/sidebarModel";
 import { isTemplate, setTemplate } from "@itonox/notes";
 import { defineExtension, extensionDialogOpen, points } from "@itonox/core/extensions";
-import type { CommandSpec, ContextKeySpec, KeybindingSpec } from "@itonox/core/commands";
+import { stringArg, type CommandSpec, type ContextKeySpec, type KeybindingSpec } from "@itonox/core/commands";
 import { propertyCommands } from "./propertyCommands";
 import type { AppStore } from "./types";
 
@@ -182,7 +182,7 @@ export function createWorkbenchExtension(app: AppStore) {
           .notes()
           .filter(isTemplate)
           .map((item) => ({ title: item.title || "Untitled", args: { id: item.id }, icon: Copy })),
-      run: (args) => app.createFromTemplate((args as { id: string }).id),
+      run: (args) => app.createFromTemplate(stringArg(args, "id")),
     },
     // --------------------------------------------------------- current note
     {
@@ -286,7 +286,7 @@ export function createWorkbenchExtension(app: AppStore) {
         })),
       run: (args) => {
         if (app.sidebarMode() === "compact") app.setSidebarMode("expanded");
-        app.setEditingTag((args as { tag: string }).tag);
+        app.setEditingTag(stringArg(args, "tag"));
       },
     },
     {
@@ -312,7 +312,7 @@ export function createWorkbenchExtension(app: AppStore) {
             : [];
         });
       },
-      run: (args) => app.deleteNotesWithTag((args as { tag: string }).tag),
+      run: (args) => app.deleteNotesWithTag(stringArg(args, "tag")),
     },
     {
       id: "tags.toggleOnNote",
@@ -334,7 +334,7 @@ export function createWorkbenchExtension(app: AppStore) {
       },
       run: (args) => {
         const note = app.activeNote();
-        if (note) app.toggleTag(note.id, (args as { tag: string }).tag);
+        if (note) app.toggleTag(note.id, stringArg(args, "tag"));
       },
     },
     // ----------------------------------------------------------- Claude

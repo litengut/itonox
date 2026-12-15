@@ -1,3 +1,4 @@
+import { isRecord } from "@itonox/core/guards";
 import type { AgentToolSpec } from "@itonox/core/extensions";
 
 export const agentInstructions = String.raw`You are the assistant in Nox, a desktop notebook for Markdown, Excalidraw canvases, and interactive notes. Use the local itonox tools to work in the user's live library.
@@ -60,7 +61,7 @@ export function toolStep(
   args: unknown,
 ) {
   const spec = specs.find((item) => item.name === name);
-  const value = (args && typeof args === "object" ? args : {}) as Record<string, unknown>;
+  const value = isRecord(args) ? args : {};
   const strings = (spec?.detail ?? []).flatMap((key) =>
     typeof value[key] === "string" && value[key] ? [(value[key] as string).replace(/_/g, " ")] : [],
   );

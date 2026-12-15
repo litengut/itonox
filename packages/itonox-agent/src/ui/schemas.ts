@@ -661,6 +661,7 @@ export const coreToolDefs = {
 };
 
 export type CoreToolName = keyof typeof coreToolDefs;
+export const isCoreToolName = (name: string): name is CoreToolName => Object.hasOwn(coreToolDefs, name);
 export type ToolArgs = {
   [T in CoreToolName]: z.output<
     z.ZodObject<typeof coreToolDefs[T]["inputSchema"]>

@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { newImageElement } from "@excalidraw/element";
+import type { ExcalidrawElement } from "@excalidraw/element/types";
 import { newNote, type Note } from "@itonox/notes";
+import { binaryFile, fileId } from "@itonox/notes/testing";
 import { propertyDefinitions, readProperty } from "@itonox/properties/model";
 import { matchPropertyTerm, parsePropertyTerm } from "@itonox/properties/query";
 import {
@@ -9,14 +12,16 @@ import {
   typeProperty,
 } from "./noteProperties";
 
-const file = (id: string) => ({ id, dataURL: "data:,", mimeType: "image/png", created: 0 });
-const image = (fileId: string, isDeleted = false) => ({ id: fileId + "-el", type: "image", fileId, isDeleted });
+const image = (id: string, isDeleted = false): ExcalidrawElement => ({
+  ...newImageElement({ type: "image", x: 0, y: 0, fileId: fileId(id) }),
+  isDeleted,
+});
 
-function canvas(elements: unknown[], files: string[]): Note {
+function canvas(elements: ExcalidrawElement[], files: string[]): Note {
   return {
     ...newNote("canvas", "Board"),
-    elements: elements as Note["elements"],
-    files: Object.fromEntries(files.map((id) => [id, file(id)])) as unknown as Note["files"],
+    elements,
+    files: Object.fromEntries(files.map((id) => [id, binaryFile(id)])),
   };
 }
 

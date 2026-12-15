@@ -2,12 +2,13 @@ import { elementSyncSignature } from "../src/format";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import { describe, expect, it } from "vitest";
 import { newNote, type Note } from "@itonox/notes";
+import { fixtureElement } from "@itonox/notes/testing";
 import { oneNoteMapping } from "../src/mappingDebug";
 
 const pageId = "{page}";
 
 function el(id: string, type: string, extra: Record<string, unknown> = {}) {
-  return {
+  return fixtureElement({
     id,
     type,
     x: 0,
@@ -19,7 +20,7 @@ function el(id: string, type: string, extra: Record<string, unknown> = {}) {
     backgroundColor: "transparent",
     isDeleted: false,
     ...extra,
-  } as unknown as ExcalidrawElement;
+  });
 }
 
 function stamped(element: ExcalidrawElement, objectId: string, unitKey: string) {
@@ -43,9 +44,10 @@ function linked(elements: ExcalidrawElement[], baselineText: Record<string, stri
       sectionName: "Section",
       groupPath: [],
       pageId,
+      revision: "r1",
       baselineText,
     },
-  } as Note;
+  };
 }
 
 describe("oneNoteMapping", () => {

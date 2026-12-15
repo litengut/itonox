@@ -21,8 +21,7 @@ export type Disposer = () => void;
 
 // -------------------------------------------------------------- IPC bridge
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type ApiMethods = Record<string, (...args: any[]) => Promise<unknown>>;
+type ApiMethods = Record<string, (...args: never[]) => Promise<unknown>>;
 
 /**
  * Calls an extension's main-process handlers (`ext.handle` in its
@@ -96,12 +95,13 @@ export type AgentTool<Shape extends z.ZodRawShape = z.ZodRawShape> = {
   /** A command-palette command ID this tool does instead when `run_command` runs that command. */
   commandId?: string;
   inputSchema: Shape;
-  run: (args: z.output<z.ZodObject<Shape>>, ctx: AgentToolContext) => unknown;
+  /** A method, so a tool with a narrower schema fits the erased `AgentTool`. */
+  run(args: z.output<z.ZodObject<Shape>>, ctx: AgentToolContext): unknown;
 };
 
 /** Defines an agent tool with its handler's arguments typed by the schema. */
 export function defineAgentTool<Shape extends z.ZodRawShape>(tool: AgentTool<Shape>): AgentTool {
-  return tool as unknown as AgentTool;
+  return tool;
 }
 
 /** Parses `args` with the tool's schema and runs it; throws for an unknown tool. */
