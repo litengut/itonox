@@ -89,22 +89,18 @@ export function pageTransfers(services: OneNoteServices) {
       return;
     }
     setFooterBusyLabel("Uploading to OneNote…");
+    if (copy) return void pasteCopy(note, section, scene);
     try {
-      // Keep page header markers until the uploader has excluded them.
-      const target = copy ? localCopy(note, true) : note;
-      const linked = await uploadNoteToOneNoteSection(target, section, scene);
-      if (source && !copy && !prop(linked, "onenote:link")?.revision) {
+      const linked = await uploadNoteToOneNoteSection(note, section, scene);
+      if (source && !prop(linked, "onenote:link")?.revision) {
         ui.message("The destination could not be verified. Kept the original. Sync OneNote to check both sections.");
         return;
       }
-      if (copy || get(id) !== note) {
-        const created = copy ? linked : { ...linked, id: newNoteId() };
-        notes.commit([created, ...notes.latest()], "sync");
+      if (get(id) !== note) {
+        notes.commit([{ ...linked, id: newNoteId() }, ...notes.latest()], "sync");
         bumpOneNoteSync();
         ui.message(
-          copy
-            ? "Copied page to " + section.sectionName
-            : "The note changed during upload. Kept the original and added a copy.",
+          "The note changed during upload. Kept the original and added a copy.",
         );
         return;
       }
@@ -130,6 +126,40 @@ export function pageTransfers(services: OneNoteServices) {
       }
       ui.message("Moved note to " + section.sectionName);
     } catch (error) {
+      ui.message(readableError(error));
+    } finally {
+      setFooterBusyLabel(null);
+    }
+  }
+
+  /**
+   * Shows the copy in the destination section right away, then swaps in the
+   * linked note once OneNote has created the page (or drops it on failure).
+   */
+  async function pasteCopy(
+    note: Note,
+    section: OneNoteSectionTarget,
+    scene: Parameters<typeof uploadNoteToOneNoteSection>[2],
+  ) {
+    // Keep page header markers until the uploader has excluded them.
+    const target = localCopy(note, true);
+    const pending = withProp(target, "onenote:link", {
+      ...section,
+      pageId: "",
+      revision: "",
+      baselineText: {},
+    });
+    notes.commit([pending, ...notes.latest()], "sync");
+    try {
+      const linked = await uploadNoteToOneNoteSection(target, section, scene);
+      notes.update(target.id, () => linked, "sync");
+      bumpOneNoteSync();
+      ui.message("Copied page to " + section.sectionName);
+    } catch (error) {
+      notes.commit(
+        notes.latest().filter((n) => n.id !== target.id),
+        "sync",
+      );
       ui.message(readableError(error));
     } finally {
       setFooterBusyLabel(null);
