@@ -1479,6 +1479,24 @@ html[data-resizing] * {
   margin-left: 14px;
   animation: folder-in 160ms var(--ease-out);
 }
+/* Indent guides inside query trees: a faint line under each open branch's
+   chevron, so deep notebook > section > page levels stay easy to follow. */
+.folder-body .folder-body {
+  position: relative;
+}
+.folder-body .folder-body::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: -1px;
+  width: 1px;
+  background: color-mix(in oklch, var(--fg-faint) 35%, transparent);
+  pointer-events: none;
+}
+.folder-body .folder-body:hover::before {
+  background: color-mix(in oklch, var(--fg-faint) 70%, transparent);
+}
 .result-row {
   height: 30px;
   font-weight: 400;
