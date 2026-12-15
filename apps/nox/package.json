@@ -10,6 +10,11 @@
     "dev": "bun scripts/dev.ts",
     "build": "bun run --cwd ../../extensions/onenote build:writer && vite build && bun scripts/buildDesktop.ts",
     "start": "bun scripts/start.ts",
+    "dist:desktop:artifact": "bun scripts/buildDesktopArtifact.ts",
+    "dist:desktop:app": "bun scripts/buildDesktopArtifact.ts --platform mac --target dir",
+    "dist:desktop:dmg": "bun scripts/buildDesktopArtifact.ts --platform mac --target dmg",
+    "dist:desktop:dmg:arm64": "bun scripts/buildDesktopArtifact.ts --platform mac --target dmg --arch arm64",
+    "dist:desktop:dmg:x64": "bun scripts/buildDesktopArtifact.ts --platform mac --target dmg --arch x64",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
@@ -53,6 +58,7 @@
   "devDependencies": {
     "@solidjs/vite-plugin": "3.0.1",
     "@tailwindcss/postcss": "4",
-    "electron": "^39.2.6"
+    "electron": "^39.2.6",
+    "electron-builder": "^26.18.0"
   }
 }
