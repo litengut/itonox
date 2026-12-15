@@ -91,6 +91,13 @@ export const promptModels = [
     efforts: agyXHighEfforts,
   },
   {
+    value: "gpt-6.3-astra",
+    label: "GPT-6.3-Astra",
+    provider: "codex",
+    defaultEffort: "low",
+    efforts: allEfforts,
+  },
+  {
     value: "gpt-6.2-sol",
     label: "GPT-6.2-Sol",
     provider: "codex",
