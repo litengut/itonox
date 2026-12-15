@@ -337,6 +337,9 @@ export function SidebarMenu(props: {
                 <MenuItem value={`note-action-${action.id}`} onSelect={action.run}>
                   <MenuIcon icon={action.icon} />
                   {action.label}
+                  <Show when={action.shortcut}>
+                    {(key) => <Kbd class="menu-kbd">{shortcutLabel(key().toUpperCase())}</Kbd>}
+                  </Show>
                 </MenuItem>
               )}
             </For>
@@ -433,6 +436,9 @@ export function SidebarMenu(props: {
                   <MenuItem value={`branch-action-${action.id}`} onSelect={action.run}>
                     <MenuIcon icon={action.icon} />
                     {action.label}
+                    <Show when={action.shortcut}>
+                      {(key) => <Kbd class="menu-kbd">{shortcutLabel(key().toUpperCase())}</Kbd>}
+                    </Show>
                   </MenuItem>
                 )}
               </For>

@@ -123,6 +123,8 @@ describe("OneNote custom query", () => {
     const destinations = [...view.looks.values()].filter((look) => look.actions?.some((a) => a.id === "paste"));
     expect(destinations.map((look) => look.label)).toEqual(["First", "Second"]);
     expect(destinations[1]!.dropEffect!("a")).toBe("move");
+    const paste = owner.noteActions!(notes[1]!).find((a) => a.id === "paste");
+    expect(paste?.shortcut).toBe("v");
   });
 
   it("creates an independent local clone without changing the original link", () => {

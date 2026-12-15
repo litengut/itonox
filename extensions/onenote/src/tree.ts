@@ -212,8 +212,25 @@ export function oneNoteQuery(
             " this page.",
         );
       };
+      const entry = clipboard();
+      const paste =
+        entry && transfers.mode(entry.id, section)
+          ? [
+              {
+                id: "paste",
+                label: "Paste page here",
+                icon: ClipboardPaste,
+                shortcut: "v" as const,
+                run: () => {
+                  transfers.drop(entry.id, section, !entry.cut);
+                  if (entry.cut) setClipboard(null);
+                },
+              },
+            ]
+          : [];
       return [
         ...(base.noteActions?.(note) ?? []),
+        ...paste,
         {
           id: "copy",
           label: "Copy page",
