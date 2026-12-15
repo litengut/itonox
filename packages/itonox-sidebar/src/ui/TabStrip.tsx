@@ -7,7 +7,7 @@ import { tabMime } from "@itonox/ui/dragMime";
 import { noteIcon, TitleInput } from "./TabRow";
 import { useSidebar } from "../state";
 import { Icon } from "@itonox/ui/Icon";
-import { shortcutLabel } from "@itonox/ui/Kbd";
+import { keyComboToLabel, titleWithKey } from "@itonox/core/commands";
 import "./tabStrip.css";
 
 /**
@@ -103,7 +103,7 @@ export function TabStrip() {
         data-active={app.active() === null ? "" : undefined}
         aria-current={app.active() === null ? "page" : undefined}
         aria-label="All notes"
-        title={`All notes (${shortcutLabel("O")})`}
+        title={titleWithKey("All notes", app.commands.keyLabel("workbench.allNotes"))}
         onClick={() => app.open(null)}
       >
         <Icon icon={LayoutGrid} size={14} />
@@ -128,7 +128,7 @@ export function TabStrip() {
           type="button"
           class="strip-new"
           aria-label="New note"
-          title={`New Excalidraw canvas (${shortcutLabel("T")})`}
+          title={titleWithKey("New Excalidraw canvas", app.commands.keyLabel("notes.newCanvas"))}
           disabled={!app.ready()}
           onClick={() => app.create("canvas")}
         >
@@ -235,7 +235,7 @@ function StripTab(props: {
             preview() ? undefined : "Alt+ArrowLeft Alt+ArrowRight"
           }
           title={`${props.note.title}${
-            shortcut() ? ` (${shortcutLabel(String(shortcut()))})` : ""
+            shortcut() ? ` (${keyComboToLabel(`Mod+${shortcut()}`)})` : ""
           }${preview() ? " · Preview" : ""}`}
           onClick={() => app.open(id())}
           onAuxClick={(event) => {

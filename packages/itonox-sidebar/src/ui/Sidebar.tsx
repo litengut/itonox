@@ -26,7 +26,8 @@ import {
 } from "@itonox/core/spaces";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
-import { isMac, shortcutLabel } from "@itonox/ui/Kbd";
+import { titleWithKey } from "@itonox/core/commands";
+import { isMac } from "@itonox/ui/Kbd";
 import { CreateSpacePage } from "./CreateSpacePage";
 import { Essentials } from "./Essentials";
 import { LibraryPage } from "./LibraryPage";
@@ -75,7 +76,7 @@ function NavButtons(props: { collapsed?: boolean }) {
         aria-expanded={collapsed() ? "false" : "true"}
         aria-controls="note-sidebar"
         aria-keyshortcuts="Meta+Shift+E Control+Shift+E"
-        title={`${collapsed() ? "Expand" : "Collapse"} sidebar (${shortcutLabel("Shift+E")})`}
+        title={titleWithKey(`${collapsed() ? "Expand" : "Collapse"} sidebar`, app.commands.keyLabel("sidebar.toggleCollapsed"))}
         onClick={() => app.toggleSidebarCollapsed()}
       >
         <Icon icon={collapsed() ? PanelLeftOpen : PanelLeftClose} size={16} />
@@ -1042,7 +1043,7 @@ export function Sidebar(props: { state: SidebarState }) {
                   variant="ghost"
                   size="icon-sm"
                   aria-label="Search"
-                  title={`Search (${shortcutLabel("K")})`}
+                  title={titleWithKey("Search", app.commands.keyLabel("workbench.palette"))}
                   onClick={() => {
                     app.setPaletteQuery("");
                     app.setPaletteOpen(true);

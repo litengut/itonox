@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./extension": "./src/extension.tsx",
     "./model": "./src/model.ts",
     "./state": "./src/state.ts",
     "./tint": "./src/tint.ts",

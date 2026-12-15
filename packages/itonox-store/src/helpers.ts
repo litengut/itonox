@@ -11,7 +11,9 @@ export const sidebarWidthKey = "sidebarWidth";
 export const sidebarCollapsedKey = "sidebarCollapsed";
 export const sidebarCollapsedStyleKey = "sidebarCollapsedStyle";
 export const tabLayoutKey = "tabLayout";
+/** The old `{ shortcutId: combo }` record; read once to migrate. */
 export const keybindingsKey = "keybindings";
+export const keybindingOverridesKey = "keybindingOverrides";
 
 export const minSidebarWidth = 200;
 export const maxSidebarWidth = 420;

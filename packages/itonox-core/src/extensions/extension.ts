@@ -2,11 +2,8 @@ import { createRoot, createSignal } from "solid-js";
 import {
   extensionBridge,
   registerAgentTools,
-  registerCommands,
   type AgentTool,
-  type CommandFactory,
 } from "../extensions";
-import { registerShortcut, type ShortcutDefinition } from "../keybindings";
 import type { ExtensionApp } from "./app";
 import { readPreference, writePreference } from "../preferences";
 import type { EventBus, CoreEvents } from "../reactive/events";
@@ -57,12 +54,8 @@ export type ExtensionContext = {
   log: Logger;
   /** @deprecated Transitional narrow app API; removed in phase 6 when services replace it. */
   app: ExtensionApp;
-  /** @deprecated Transitional: command factories until commands are contributions (phase 6). */
-  registerCommands: (factory: CommandFactory) => Disposer;
   /** @deprecated Transitional: agent tools until commands are agent tools (phase 6). */
   registerAgentTools: (tools: readonly AgentTool[]) => Disposer;
-  /** @deprecated Transitional: shortcuts until keybindings are contributions (phase 6). */
-  registerShortcut: (def: ShortcutDefinition, before?: string) => Disposer;
 };
 
 export function defineExtension(extension: Extension): Extension {
@@ -203,9 +196,7 @@ export function createExtensionHost(options: {
         main: bridge(extension.id),
         log: createLogger(extension.id),
         app: sharedApp as ExtensionApp,
-        registerCommands: (factory) => track(registerCommands(factory)),
         registerAgentTools: (tools) => track(registerAgentTools(tools)),
-        registerShortcut: (def, before) => track(registerShortcut(def, before)),
       };
       const dispose = () => {
         for (const disposer of disposers.splice(0).reverse()) {

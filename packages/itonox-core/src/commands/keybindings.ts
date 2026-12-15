@@ -23,11 +23,21 @@ export function resolveKeybindings(
           r.command === b.command && normalizeCombo(r.key) === normalizeCombo(b.key),
       ),
   );
-  const added = overrides.flatMap((o): KeybindingSpec[] =>
-    "remove" in o
-      ? []
-      : [{ key: o.key, command: o.command, args: o.args, when: o.when, weight: "user" }],
-  );
+  // A rebound key keeps how the command's own binding behaves (when, allow).
+  const added = overrides.flatMap((o): KeybindingSpec[] => {
+    if ("remove" in o) return [];
+    const base = defaults.find((b) => b.command === o.command);
+    return [
+      {
+        key: o.key,
+        command: o.command,
+        args: o.args,
+        when: o.when ?? base?.when,
+        allow: base?.allow,
+        weight: "user",
+      },
+    ];
+  });
   return [...kept, ...added];
 }
 
@@ -49,9 +59,9 @@ export function dispatchKey(
   combo: string,
   bindings: KeybindingSpec[],
   isTrue: (when?: string) => boolean,
-): { command: string; args?: unknown } | undefined {
+): { command: string; args?: unknown; allow?: KeybindingSpec["allow"] } | undefined {
   const hit = candidatesFor(combo, bindings).find((b) => isTrue(b.when));
-  return hit && { command: hit.command, args: hit.args };
+  return hit && { command: hit.command, args: hit.args, allow: hit.allow };
 }
 
 /** Label of the command's best binding ("⌘K"), or undefined. */

@@ -2,7 +2,7 @@
 import { Dynamic } from "@solidjs/web";
 import { useApp } from "@itonox/core/context";
 import { pickSyncProvider, points } from "@itonox/core/extensions";
-import { shortcutLabel } from "@itonox/core/keybindings";
+import { titleWithKey } from "@itonox/core/commands";
 import { Button } from "@itonox/ui/Button";
 import { cn } from "@itonox/ui/cn";
 import { Icon } from "@itonox/ui/Icon";
@@ -92,7 +92,7 @@ export function SyncFooter() {
         class="text-fg-muted"
         aria-label="Settings"
         aria-pressed={app.settingsOpen() ? "true" : "false"}
-        title={`Settings${shortcutLabel("open-settings", app.keybindings()) ? ` (${shortcutLabel("open-settings", app.keybindings())})` : ""}`}
+        title={titleWithKey("Settings", app.commands.keyLabel("workbench.settings"))}
         onClick={() => {
           close();
           if (app.settingsOpen()) app.closeSettings();

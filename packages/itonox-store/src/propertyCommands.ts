@@ -1,5 +1,6 @@
 import { Eraser, Filter, PenLine, Tags, type IconNode } from "lucide";
 import { parseTags, type Note } from "@itonox/notes";
+import type { CommandSpec } from "@itonox/core/commands";
 import {
   asList,
   findOptionByName,
@@ -15,7 +16,7 @@ import { optionFilter } from "@itonox/properties/optionUsage";
 import { propertyText, readProperty } from "@itonox/properties/model";
 import type { PropertyDefinition, PropertyValue, Scalar } from "@itonox/properties/types";
 import { tagIcons } from "@itonox/properties/sidebarModel";
-import type { AppStore, LayoutCommand } from "./types";
+import type { AppStore } from "./types";
 
 const icon = (def: PropertyDefinition, fallback: IconNode): IconNode =>
   (def.icon && tagIcons[def.icon]) || fallback;
@@ -126,84 +127,95 @@ function filterChoices(def: PropertyDefinition): [label: string, query: string][
 /**
  * Property commands: edit or clear a property on the current note, and show
  * the notes with a given value. Each is one palette entry whose properties or
- * values are picker options, so the list stays short. Built from the catalog
- * and the current note only: opening the palette never scans every note.
+ * values are choices, so the list stays short. Built from the catalog and the
+ * current note only: opening the palette never scans every note.
  */
-export function buildPropertyCommands(app: AppStore, note: Note | undefined): LayoutCommand[] {
-  const defs = app.propertyDefinitions();
+export function propertyCommands(app: AppStore): CommandSpec[] {
+  const note = () => app.activeNote();
   // Automatic and derived properties are read-only: never edited or cleared.
-  const writable = note ? defs.filter(isEditable) : [];
-  const commands: LayoutCommand[] = [];
+  const writable = () => (note() ? app.propertyDefinitions().filter(isEditable) : []);
+  const shown = (current: Note, def: PropertyDefinition) => {
+    const value = readProperty(current, def);
+    return isEmptyValue(value) ? "" : propertyText(def, value!);
+  };
+  const withDef = (args: unknown, use: (note: Note, def: PropertyDefinition) => void) => {
+    const current = note();
+    const def = app.propertyDefinitions().find((item) => item.id === (args as { id: string }).id);
+    if (current && def) use(current, def);
+  };
 
-  // The long-standing tags command keeps its label and works before load.
-  const tagsDef = writable.find(isTagsDefinition);
-  if (note && tagsDef)
-    commands.push({
-      group: "Current note",
-      label: "Edit note tags",
+  return [
+    // The long-standing tags command keeps its label and works before load.
+    {
+      id: "properties.editTags",
+      category: "Current note",
+      title: "Edit note tags",
       icon: Tags,
-      run: () => editPropertyForm(app, note, tagsDef),
-    });
-
-  // The rest may add options or filter the library, so waits until it loads.
-  if (!app.ready()) return commands;
-
-  if (note) {
-    const values = new Map(writable.map((def) => [def, readProperty(note, def)]));
-    const shown = (def: PropertyDefinition) => {
-      const value = values.get(def);
-      return isEmptyValue(value) ? "" : propertyText(def, value!);
-    };
-    const editable = writable.filter((def) => def !== tagsDef);
-    if (editable.length)
-      commands.push({
-        group: "Current note",
-        label: "Edit note property",
-        icon: PenLine,
-        run: () => {},
-        options: editable.map((def) => ({
-          group: "Current note" as const,
-          label: shown(def) ? `${def.name}: ${shown(def)}` : def.name,
-          icon: icon(def, PenLine),
-          run: () => editProperty(app, note, def),
-        })),
-      });
-
-    const filled = writable.filter((def) => shown(def));
-    if (filled.length)
-      commands.push({
-        group: "Current note",
-        label: "Clear note property",
-        icon: Eraser,
-        run: () => {},
-        options: filled.map((def) => ({
-          group: "Current note" as const,
-          label: `${def.name}: ${shown(def)}`,
-          icon: icon(def, Eraser),
-          run: () => app.setProperty(note.id, def.id, undefined),
-        })),
-      });
-  }
-
-  const filters = defs.flatMap((def) =>
-    filterChoices(def).map(([label, query]) => ({
-      group: "Workspace" as const,
-      label: `${def.name}: ${label}`,
-      icon: icon(def, Filter),
+      when: "activeNoteKind",
       run: () => {
-        app.open(null);
-        app.setFilter(query);
+        const current = note();
+        const def = writable().find(isTagsDefinition);
+        if (current && def) editPropertyForm(app, current, def);
       },
-    })),
-  );
-  if (filters.length)
-    commands.push({
-      group: "Workspace",
-      label: "Show notes with property",
+    },
+    // The rest may add options or filter the library, so wait until it loads.
+    {
+      id: "properties.edit",
+      category: "Current note",
+      title: "Edit note property",
+      icon: PenLine,
+      when: "activeNoteKind && libraryReady",
+      choices: () => {
+        const current = note();
+        if (!current) return [];
+        return writable()
+          .filter((def) => !isTagsDefinition(def))
+          .map((def) => ({
+            title: shown(current, def) ? `${def.name}: ${shown(current, def)}` : def.name,
+            args: { id: def.id },
+            icon: icon(def, PenLine),
+          }));
+      },
+      run: (args) => withDef(args, (current, def) => editProperty(app, current, def)),
+    },
+    {
+      id: "properties.clear",
+      category: "Current note",
+      title: "Clear note property",
+      icon: Eraser,
+      when: "activeNoteKind && libraryReady",
+      choices: () => {
+        const current = note();
+        if (!current) return [];
+        return writable()
+          .filter((def) => shown(current, def))
+          .map((def) => ({
+            title: `${def.name}: ${shown(current, def)}`,
+            args: { id: def.id },
+            icon: icon(def, Eraser),
+          }));
+      },
+      run: (args) =>
+        withDef(args, (current, def) => app.setProperty(current.id, def.id, undefined)),
+    },
+    {
+      id: "properties.showNotes",
+      category: "Workspace",
+      title: "Show notes with property",
       icon: Filter,
-      run: () => {},
-      options: filters,
-    });
-
-  return commands;
+      when: "libraryReady",
+      choices: () =>
+        app.propertyDefinitions().flatMap((def) =>
+          filterChoices(def).map(([label, query]) => ({
+            title: `${def.name}: ${label}`,
+            args: { query },
+            icon: icon(def, Filter),
+          })),
+        ),
+      run: (args) => {
+        app.open(null);
+        app.setFilter((args as { query: string }).query);
+      },
+    },
+  ];
 }

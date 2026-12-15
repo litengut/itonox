@@ -1,30 +1,11 @@
 /** @jsxImportSource @solidjs/web */
-import { defineExtension, points, type ExtensionApp } from "@itonox/core/extensions";
+import { defineExtension, points } from "@itonox/core/extensions";
 import { GitBranch, RefreshCw } from "lucide";
 import { createGitState, type GitState } from "./state";
 import { gitAgentTools } from "./agentTools";
 import { GitDialog } from "./ui/GitDialog";
 import { GitSettingsSection } from "./ui/GitSettingsSection";
 import { createGitSyncProvider } from "./ui/gitSyncProvider";
-
-function gitCommands(app: ExtensionApp, git: GitState) {
-  return [
-    {
-      id: "git-sync",
-      group: "Settings and sync" as const,
-      label: "Sync notes with Git",
-      icon: RefreshCw,
-      shortcutLabel: app.shortcutLabel("git-sync"),
-      run: () => void git.sync(),
-    },
-    {
-      group: "Settings and sync" as const,
-      label: "Git sync settings",
-      icon: GitBranch,
-      run: () => void git.showSettings(),
-    },
-  ];
-}
 
 export const gitExtension = defineExtension({
   id: "git",
@@ -34,17 +15,21 @@ export const gitExtension = defineExtension({
   activate(ext) {
     const { app } = ext;
     const git = createGitState(app);
-    ext.registerShortcut(
-      {
-        id: "git-sync",
-        label: "Sync notes with Git",
-        category: "Claude & sync",
-        defaultKeys: ["Mod+Shift+G"],
-        when: "Global",
-        rebindable: true,
-      },
-      "open-settings",
-    );
+    ext.contribute(points.commands, {
+      id: "git.sync",
+      category: "Settings and sync",
+      title: "Sync notes with Git",
+      icon: RefreshCw,
+      run: () => void git.sync(),
+    });
+    ext.contribute(points.commands, {
+      id: "git.settings",
+      category: "Settings and sync",
+      title: "Git sync settings",
+      icon: GitBranch,
+      run: () => void git.showSettings(),
+    });
+    ext.contribute(points.keybindings, { key: "Mod+Shift+G", command: "git.sync", weight: "extension" });
     ext.contribute(points.settingsSections, {
       id: "git",
       label: "Git sync",
@@ -55,7 +40,6 @@ export const gitExtension = defineExtension({
       component: () => <GitSettingsSection state={git} />,
     });
     ext.contribute(points.syncProviders, createGitSyncProvider(app, git));
-    ext.registerCommands(() => gitCommands(app, git));
     ext.contribute(points.dialogs, { component: () => <GitDialog state={git} />, open: () => !!git.form() });
     ext.on("notes.saved", () => git.onSaved());
     ext.registerAgentTools(gitAgentTools(git));

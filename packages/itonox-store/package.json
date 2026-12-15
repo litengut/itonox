@@ -8,7 +8,6 @@
     "./store": "./src/store.ts",
     "./types": "./src/types.ts",
     "./helpers": "./src/helpers.ts",
-    "./commands": "./src/commands.ts",
     "./ui/CommandPalette": "./src/ui/CommandPalette.tsx"
   },
   "dependencies": {

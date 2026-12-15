@@ -28,7 +28,8 @@ import {
 } from "@itonox/sidebar/tint";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
-import { isMac, shortcutLabel } from "@itonox/ui/Kbd";
+import { isMac } from "@itonox/ui/Kbd";
+import { titleWithKey } from "@itonox/core/commands";
 import { ActivityPage } from "@itonox/agent/ui/ActivityPage";
 import { InteractiveView } from "@itonox/interactive/renderer/InteractiveView";
 import { startInteractivePreload } from "@itonox/interactive/renderer/preload";
@@ -412,7 +413,7 @@ function ClaudeHandle(props: {
   }
 
   const label = () =>
-    `${app.showClaude() ? "Close" : "Open"} Claude (${shortcutLabel("Shift+J")})`;
+    titleWithKey(`${app.showClaude() ? "Close" : "Open"} Claude`, app.commands.keyLabel("claude.toggle"));
 
   return (
     <button

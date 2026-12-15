@@ -1,6 +1,5 @@
 /** @jsxImportSource @solidjs/web */
 import { useApp } from "@itonox/core/context";
-import { shortcutLabel } from "@itonox/core/keybindings";
 import { settingsSectionInfo, settingsSections } from "@itonox/core/settingsSections";
 import { Dynamic } from "@solidjs/web";
 import { Button } from "@itonox/ui/Button";
@@ -60,7 +59,7 @@ export function SettingsPage() {
               <p class="m-0 text-xs text-surface-muted">{current().description}</p>
             </div>
           </div>
-          <Show when={shortcutLabel("open-settings", app.keybindings())}>
+          <Show when={app.commands.keyLabel("workbench.settings")}>
             {(label) => <Kbd>{label()}</Kbd>}
           </Show>
         </header>

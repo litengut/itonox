@@ -1,5 +1,4 @@
 /** @jsxImportSource @solidjs/web */
-import { getEffectiveKeys, keyComboToLabel } from "@itonox/core/keybindings";
 import {
   createEffect,
   createMemo,
@@ -422,11 +421,7 @@ function Chat(props: { chatId: string }) {
     requestAnimationFrame(focusInput);
   };
   const shortcut = () => {
-    const combo = getEffectiveKeys(
-      "toggle-claude-fullscreen",
-      app.keybindings(),
-    )[0];
-    return combo ? keyComboToLabel(combo) : "";
+    return app.commands.keyLabel("claude.toggleFullscreen");
   };
 
   // The rail lists every chat in full screen, so the popover list closes.

@@ -100,3 +100,8 @@ export function normalizeCombo(combo: string): string {
   });
   return [...MODIFIER_ORDER.filter((m) => mods.has(m)), main].filter(Boolean).join("+");
 }
+
+/** "All notes (⌘O)": the title with its key label, or the title alone without one. */
+export function titleWithKey(title: string, label: string): string {
+  return label ? `${title} (${label})` : title;
+}

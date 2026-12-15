@@ -78,12 +78,17 @@ describe("canvas tools", () => {
     const label = () =>
       canvas.live().find((element) => (element as { containerId?: string }).containerId === ids.b)!;
     const before = label().x;
-    const arrowBefore = canvas.get(ids.ab!) as { points: [number, number][]; x: number };
+    const arrow = () => {
+      const element = canvas.get(ids.ab!);
+      if (element?.type !== "arrow") throw new Error("expected the arrow");
+      return element;
+    };
+    const arrowBefore = arrow();
     const endBefore = arrowBefore.x + arrowBefore.points.at(-1)![0];
     const result = tools.updateElements(canvas.api, [{ id: ids.b!, x: 500 }]);
     expect(result.updated).toBe(1);
     expect(label().x - before).toBe(200);
-    const arrowAfter = canvas.get(ids.ab!) as { points: [number, number][]; x: number };
+    const arrowAfter = arrow();
     expect(arrowAfter.x + arrowAfter.points.at(-1)![0]).toBeGreaterThan(endBefore + 150);
   });
 

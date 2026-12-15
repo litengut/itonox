@@ -11,29 +11,41 @@ import {
 } from "lucide";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
+import { points } from "@itonox/core/extensions";
 import {
   eventToKeyCombo,
-  getEffectiveKeys,
-  isCustomized,
   keyComboToCaps,
   keyComboToLabel,
-  SHORTCUT_DEFINITIONS,
-  type ShortcutCategory,
-  type ShortcutDefinition,
-} from "@itonox/core/keybindings";
+  type CommandSpec,
+} from "@itonox/core/commands";
 import { searchTerms } from "@itonox/properties/fuzzySearch";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
 
-type CategoryFilter = "all" | ShortcutCategory | "modified";
+type CategoryFilter = string;
 
-const CATEGORIES: { id: CategoryFilter; label: string }[] = [
-  { id: "all", label: "All" },
-  { id: "Navigation", label: "Navigation" },
-  { id: "Notes", label: "Notes" },
-  { id: "Workspace", label: "Workspace" },
-  { id: "Claude & sync", label: "Claude & sync" },
-];
+/** One command with its keys. Bindings with arguments (⌘1–9) are fixed, not rebindable. */
+type ShortcutRow = {
+  id: string;
+  title: string;
+  category: string;
+  when: string;
+  rebindable: boolean;
+  effectiveKeys: string[];
+  fixed: string[][];
+  custom: boolean;
+  conflicts: string[];
+};
+
+/** Caps of fixed bindings; keys that differ only by a trailing digit show as a range ("⌘ 1–9"). */
+function fixedCaps(keys: string[]): string[][] {
+  const digit = /^(.*)\+([1-9])$/;
+  const matches = keys.map((key) => digit.exec(key));
+  const prefix = matches[0]?.[1];
+  if (keys.length > 1 && prefix && matches.every((m) => m?.[1] === prefix))
+    return [[...keyComboToCaps(prefix), "1–9"]];
+  return keys.map((key) => keyComboToCaps(key));
+}
 
 function KeyCaps(props: { caps: string[]; size?: "sm" | "lg" }) {
   const isLg = () => props.size === "lg";
@@ -67,71 +79,84 @@ export function ShortcutsPanel(props: {
   const [recordedSearchCombo, setRecordedSearchCombo] = createSignal<string | null>(
     null,
   );
-  const [editing, setEditing] = createSignal<ShortcutDefinition | null>(null);
+  const [editing, setEditing] = createSignal<ShortcutRow | null>(null);
   const [pendingCombo, setPendingCombo] = createSignal<string | null>(null);
   const [selectedId, setSelectedId] = createSignal<string | null>(null);
 
-  // Map combo -> list of shortcut IDs using it, for instant conflict detection.
-  const comboOwners = createMemo(() => {
-    const overrides = app.keybindings();
-    const map = new Map<string, string[]>();
-    for (const def of SHORTCUT_DEFINITIONS) {
-      if (!def.rebindable) continue;
-      for (const combo of getEffectiveKeys(def.id, overrides)) {
-        const list = map.get(combo) ?? [];
-        list.push(def.id);
-        map.set(combo, list);
-      }
-    }
-    return map;
-  });
+  const commandOf = (id: string): CommandSpec | undefined =>
+    app.commands.all().find((command) => command.id === id);
 
-  const modifiedCount = createMemo(() => {
-    const overrides = app.keybindings();
-    return SHORTCUT_DEFINITIONS.filter(
-      (def) => def.rebindable && isCustomized(def.id, overrides),
-    ).length;
-  });
-
+  /** Every command that has a default or a user key, in contribution order. */
   const rows = createMemo(() => {
-    const overrides = app.keybindings();
+    const bindings = app.commands.bindings();
+    const ids = [
+      ...new Set([
+        ...points.keybindings.items().map((binding) => binding.command),
+        ...bindings.map((binding) => binding.command),
+      ]),
+    ];
+    const owners = new Map<string, string[]>();
+    for (const binding of bindings) {
+      if (binding.args !== undefined) continue;
+      const list = owners.get(binding.key) ?? [];
+      list.push(binding.command);
+      owners.set(binding.key, list);
+    }
+    return ids.flatMap((id): ShortcutRow[] => {
+      const command = commandOf(id);
+      if (!command) return [];
+      const own = bindings.filter((binding) => binding.command === id);
+      const effectiveKeys = own.filter((b) => b.args === undefined).map((b) => b.key);
+      const fixed = own.filter((b) => b.args !== undefined).map((b) => b.key);
+      const defaults = points.keybindings.items().find((b) => b.command === id);
+      return [
+        {
+          id,
+          title: command.title,
+          category: command.category ?? "Workspace",
+          when: defaults?.when ?? command.when ?? "Global",
+          rebindable: fixed.length === 0,
+          effectiveKeys,
+          fixed: fixedCaps(fixed),
+          custom: app.keybindingCustomized(id),
+          conflicts: effectiveKeys.flatMap((combo) =>
+            (owners.get(combo) ?? [])
+              .filter((other) => other !== id)
+              .map((other) => commandOf(other)?.title ?? other),
+          ),
+        },
+      ];
+    });
+  });
+
+  const categories = createMemo(() => [
+    { id: "all", label: "All" },
+    ...[...new Set(rows().map((row) => row.category))].map((name) => ({
+      id: name,
+      label: name,
+    })),
+  ]);
+
+  const modifiedCount = createMemo(
+    () => rows().filter((row) => row.rebindable && row.custom).length,
+  );
+
+  const filtered = createMemo(() => {
     const cat = category();
     const recorded = recordedSearchCombo();
     const terms = searchTerms(props.query);
-    const owners = comboOwners();
-
-    return SHORTCUT_DEFINITIONS.filter((def) => {
-      const effectiveKeys = getEffectiveKeys(def.id, overrides);
-      const custom = isCustomized(def.id, overrides);
-
-      if (cat === "modified" && !custom) return false;
-      if (cat !== "all" && cat !== "modified" && def.category !== cat)
-        return false;
-
-      if (recorded) {
-        return effectiveKeys.includes(recorded);
-      }
-
+    return rows().filter((row) => {
+      if (cat === "modified" && !row.custom) return false;
+      if (cat !== "all" && cat !== "modified" && row.category !== cat) return false;
+      if (recorded) return row.effectiveKeys.includes(recorded);
       if (!terms.length) return true;
-      const keyStrings = def.rebindable
-        ? effectiveKeys.map((c) => `${c} ${keyComboToLabel(c)}`).join(" ")
-        : (def.displayCaps ?? []).map((caps) => caps.join(" ")).join(" ");
-      const source = custom ? "user modified custom" : "default";
+      const keyStrings = row.rebindable
+        ? row.effectiveKeys.map((c) => `${c} ${keyComboToLabel(c)}`).join(" ")
+        : row.fixed.map((caps) => caps.join(" ")).join(" ");
+      const source = row.custom ? "user modified custom" : "default";
       const haystack =
-        `${def.label} ${def.category} ${def.when} ${source} ${keyStrings}`.toLowerCase();
+        `${row.title} ${row.category} ${row.when} ${source} ${keyStrings}`.toLowerCase();
       return terms.every((term) => haystack.includes(term));
-    }).map((def) => {
-      const effectiveKeys = getEffectiveKeys(def.id, overrides);
-      const custom = isCustomized(def.id, overrides);
-      const conflicts = effectiveKeys.flatMap((combo) =>
-        (owners.get(combo) ?? []).filter((id) => id !== def.id),
-      );
-      return {
-        def,
-        effectiveKeys,
-        custom,
-        conflicts,
-      };
     });
   });
 
@@ -219,37 +244,27 @@ export function ShortcutsPanel(props: {
     const target = editing();
     const combo = pendingCombo();
     if (!target || !combo) return [];
-    const overrides = app.keybindings();
-    return SHORTCUT_DEFINITIONS.filter(
-      (def) =>
-        def.id !== target.id &&
-        def.rebindable &&
-        getEffectiveKeys(def.id, overrides).includes(combo),
+    return rows().filter(
+      (row) => row.id !== target.id && row.rebindable && row.effectiveKeys.includes(combo),
     );
   });
 
-  const openEditor = (def: ShortcutDefinition) => {
-    if (!def.rebindable) return;
+  const openEditor = (row: ShortcutRow) => {
+    if (!row.rebindable) return;
     setRecordingSearch(false);
     setPendingCombo(null);
-    setEditing(def);
+    setEditing(row);
   };
 
   const runShortcut = (id: string) => {
-    if (id === "palette") {
-      props.onReturnToSpace();
-      app.setPaletteQuery("");
-      app.setPaletteOpen(true);
-      return;
-    }
-    const cmd = app.commands().find((c) => c.id === id);
-    if (!cmd) return;
     props.onReturnToSpace();
-    cmd.run();
+    app.commands
+      .execute(id, undefined, { source: "palette" })
+      .catch((error) => app.setMessage(String(error)));
   };
 
-  const canRun = (id: string) =>
-    id === "palette" || app.commands().some((c) => c.id === id);
+  const canRun = (row: ShortcutRow) =>
+    row.rebindable && app.commands.isEnabled(row.id);
 
   return (
     <div
@@ -274,7 +289,7 @@ export function ShortcutsPanel(props: {
           </div>
           <div class="flex items-center gap-2">
             <span class="rounded-full bg-[var(--field)] px-2.5 py-1 text-[11px] font-medium text-[var(--fg-muted)]">
-              {rows().length} of {SHORTCUT_DEFINITIONS.length}
+              {filtered().length} of {rows().length}
             </span>
             <Show when={modifiedCount() > 0}>
               <Button
@@ -367,7 +382,7 @@ export function ShortcutsPanel(props: {
 
         {/* Category filter pills */}
         <div class="flex flex-wrap items-center gap-1" role="tablist">
-          <For each={CATEGORIES} keyed={(c) => c.id}>
+          <For each={categories()} keyed={(c) => c.id}>
             {(item) => (
               <button
                 type="button"
@@ -409,7 +424,7 @@ export function ShortcutsPanel(props: {
         {/* Scrollable rows */}
         <div class="min-h-0 flex-1 overflow-y-auto scroll-on-move">
           <Show
-            when={rows().length > 0}
+            when={filtered().length > 0}
             fallback={
               <div class="flex flex-col items-center justify-center gap-2 py-14 text-center text-[13px] text-[var(--fg-muted)]">
                 <Icon icon={Keyboard} size={22} />
@@ -436,9 +451,9 @@ export function ShortcutsPanel(props: {
             }
           >
             <div class="divide-y divide-[color-mix(in_oklch,var(--fg)_5%,transparent)]">
-              <For each={rows()} keyed={(row) => row.def.id}>
+              <For each={filtered()} keyed={(row) => row.id}>
                 {(row) => {
-                  const selected = () => selectedId() === row().def.id;
+                  const selected = () => selectedId() === row().id;
                   return (
                     <div
                       class="group grid grid-cols-[minmax(0,1.6fr)_minmax(0,1.15fr)_minmax(0,0.8fr)_74px] items-center gap-3 px-3.5 py-2.5 text-[12.5px] transition-colors hover:bg-[var(--hover)]"
@@ -447,28 +462,28 @@ export function ShortcutsPanel(props: {
                           ? "background: color-mix(in oklch, var(--active) 70%, transparent)"
                           : undefined
                       }
-                      onClick={() => setSelectedId(row().def.id)}
-                      onDblClick={() => openEditor(row().def)}
+                      onClick={() => setSelectedId(row().id)}
+                      onDblClick={() => openEditor(row())}
                     >
                       {/* Command + hover quick actions */}
                       <div class="flex min-w-0 items-center justify-between gap-2">
                         <div class="min-w-0">
                           <div class="truncate font-medium text-[var(--fg)]">
-                            {row().def.label}
+                            {row().title}
                           </div>
                           <div class="text-[11px] text-[var(--fg-faint)]">
-                            {row().def.category}
+                            {row().category}
                           </div>
                         </div>
                         <div class="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
-                          <Show when={row().def.rebindable}>
+                          <Show when={row().rebindable}>
                             <button
                               type="button"
                               class="inline-flex h-6 w-6 items-center justify-center rounded-[6px] border-0 bg-transparent text-[var(--fg-muted)] hover:bg-[var(--active)] hover:text-[var(--fg)]"
                               title="Change keybinding (double-click)"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                openEditor(row().def);
+                                openEditor(row());
                               }}
                             >
                               <Icon icon={Pencil} size={12} />
@@ -481,20 +496,20 @@ export function ShortcutsPanel(props: {
                               title="Reset to default"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                app.resetKeybinding(row().def.id);
+                                app.resetKeybinding(row().id);
                               }}
                             >
                               <Icon icon={RotateCcw} size={12} />
                             </button>
                           </Show>
-                          <Show when={canRun(row().def.id)}>
+                          <Show when={canRun(row())}>
                             <button
                               type="button"
                               class="inline-flex h-6 w-6 items-center justify-center rounded-[6px] border-0 bg-transparent text-[var(--fg-muted)] hover:bg-[var(--active)] hover:text-[var(--fg)]"
                               title="Run command"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                runShortcut(row().def.id);
+                                runShortcut(row().id);
                               }}
                             >
                               <Icon icon={Play} size={11} />
@@ -506,9 +521,9 @@ export function ShortcutsPanel(props: {
                       {/* Keybinding */}
                       <div class="flex flex-wrap items-center gap-1.5">
                         <Show
-                          when={row().def.rebindable}
+                          when={row().rebindable}
                           fallback={
-                            <For each={row().def.displayCaps ?? []}>
+                            <For each={row().fixed}>
                               {(caps, idx) => (
                                 <>
                                   <Show when={idx() > 0}>
@@ -558,7 +573,7 @@ export function ShortcutsPanel(props: {
                       {/* When */}
                       <div class="min-w-0">
                         <span class="inline-block max-w-full truncate rounded-[5px] bg-[color-mix(in_oklch,var(--fg)_6%,transparent)] px-1.5 py-0.5 font-mono text-[10.5px] text-[var(--fg-muted)]">
-                          {row().def.when}
+                          {row().when}
                         </span>
                       </div>
 
@@ -592,7 +607,7 @@ export function ShortcutsPanel(props: {
           class="absolute inset-0 z-30 flex items-center justify-center rounded-[14px] bg-[oklch(0_0_0/42%)] p-4 backdrop-blur-[4px]"
           role="dialog"
           aria-modal="true"
-          aria-label={`Change keybinding for ${editing()!.label}`}
+          aria-label={`Change keybinding for ${editing()!.title}`}
           onClick={() => {
             setEditing(null);
             setPendingCombo(null);
@@ -605,7 +620,7 @@ export function ShortcutsPanel(props: {
             <div class="flex items-start justify-between gap-3">
               <div>
                 <h3 class="m-0 text-[14.5px] font-[650] text-[var(--fg)]">
-                  {editing()!.label}
+                  {editing()!.title}
                 </h3>
                 <p class="mt-0.5 mb-0 text-[12px] text-[var(--fg-muted)]">
                   Press desired key combination and then press Enter.
@@ -643,7 +658,7 @@ export function ShortcutsPanel(props: {
                   Already assigned to{" "}
                   <strong>
                     {pendingConflicts()
-                      .map((c) => c.label)
+                      .map((c) => c.title)
                       .join(", ")}
                   </strong>
                   .
@@ -667,7 +682,7 @@ export function ShortcutsPanel(props: {
                   <Icon icon={Trash2} size={12} />
                   Unbind
                 </Button>
-                <Show when={isCustomized(editing()!.id, app.keybindings())}>
+                <Show when={app.keybindingCustomized(editing()!.id)}>
                   <Button
                     variant="ghost"
                     size="xs"

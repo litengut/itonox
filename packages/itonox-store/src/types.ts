@@ -16,7 +16,7 @@ import type {
 } from "@itonox/properties/types";
 import type { Conversation, Note } from "@itonox/notes";
 import type { SidebarTag, TagAppearance, TagColor, TagIcon } from "@itonox/properties/sidebarModel";
-import type { IconNode } from "@itonox/ui/Icon";
+import type { CommandService, KeybindingOverride } from "@itonox/core/commands";
 import type { Space, SpaceCustomTheme, SpacesState } from "@itonox/core/spaces";
 
 import type { Appearance } from "@itonox/core/register";
@@ -51,38 +51,6 @@ import type {
   PromptSubmission,
   SavedChat,
 } from "@itonox/agent/ui/types";
-
-export const commandGroups = [
-  "Quick actions",
-  "Current tab",
-  "Current note",
-  "Canvas",
-  "Spaces",
-  "Workspace",
-  "Tags",
-  "Claude",
-  "Settings and sync",
-] as const;
-
-export type LayoutCommand = {
-  /** Optional stable ID for keybinding lookup/overrides. */
-  id?: string;
-  group: typeof commandGroups[number];
-  label: string;
-  icon: IconNode;
-  run: () => void;
-  /** Shortcut like "Shift+J" (shown as ⌘⇧J); handled by the app's key handler. */
-  shortcut?: string;
-  /** Shown instead of the label derived from `shortcut` (e.g. "Ctrl+Alt+C"). */
-  shortcutLabel?: string;
-  /** Tinted icon background, for commands that stand for a tag. */
-  color?: TagColor;
-  /**
-   * Choices listed only once the query starts with this command's label.
-   * Selecting the command, or pressing Tab on it, completes the label.
-   */
-  options?: LayoutCommand[];
-};
 
 import type { ActiveScene } from "@itonox/core/scene";
 export type { ActiveScene };
@@ -250,11 +218,15 @@ export type AppStore = {
   setSidebarWidth: (width: number) => void;
   libraryMode: Accessor<LibraryMode>;
   setLibraryMode: (mode: LibraryMode) => void;
-  /** User-customized keyboard shortcut overrides (`shortcutId -> canonical combo`, `""` = unbound). */
-  keybindings: Accessor<Record<string, string>>;
-  setKeybinding: (id: string, combo: string) => void;
-  resetKeybinding: (id: string) => void;
+  /** The user's keybinding overrides, persisted. */
+  keybindings: Accessor<KeybindingOverride[]>;
+  /** Replaces a command's default keys with one combo (`""` unbinds it). */
+  setKeybinding: (commandId: string, combo: string) => void;
+  /** Back to the command's default keys. */
+  resetKeybinding: (commandId: string) => void;
   resetAllKeybindings: () => void;
+  /** Whether the user changed the command's keys. */
+  keybindingCustomized: (commandId: string) => boolean;
 
   // --------------------------------------------------------------- tags
   propertyDefinitions: Accessor<PropertyDefinition[]>;
@@ -328,7 +300,7 @@ export type AppStore = {
   setPaletteOpen: (open: boolean) => void;
   paletteQuery: Accessor<string>;
   setPaletteQuery: (query: string) => void;
-  commands: Accessor<LayoutCommand[]>;
+  commands: CommandService;
 
   // ------------------------------------------------------------- Claude
   showClaude: Accessor<boolean>;

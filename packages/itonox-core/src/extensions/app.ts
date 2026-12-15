@@ -84,7 +84,10 @@ export type ExtensionApp = {
   reloadLibrary: () => Promise<void>;
   /** Waits for pending note saves; false when the last one failed. */
   savesSettled: () => Promise<boolean>;
-  /** The label of a shortcut's current keys (e.g. "⌘⇧G"), for a command's `shortcutLabel`. */
-  shortcutLabel: (shortcutId: string) => string | undefined;
+  /**
+   * The whole app store, for built-in packages that contribute commands which
+   * drive tabs, spaces or the canvas. Removed in phase 6 with services.
+   */
+  store: AppStore;
 };
 

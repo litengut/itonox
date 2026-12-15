@@ -191,9 +191,9 @@ describe("compileBundle", () => {
     });
     expect(compile).toHaveBeenCalledTimes(3);
     expect(compile.mock.calls[0][0]).toMatchObject({ mode: "block" });
-    expect(
-      (compile.mock.calls[0][0] as { globals: string[] }).globals,
-    ).toContain("Meter");
+    expect(compile.mock.calls[0][0]).toMatchObject({
+      globals: expect.arrayContaining(["Meter"]),
+    });
 
     // Same block again (or the note re-rendered around it): all cached.
     await compileBundle("n#a", "<Meter value={1} />", "block", library);

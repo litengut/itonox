@@ -19,15 +19,13 @@ export const interactiveExtension = defineExtension({
   activate(ext) {
     const { app } = ext;
     ext.track(provideComponentNotes(app.notes));
-    ext.registerCommands(() => [
-      {
-        id: "component-library",
-        group: "Workspace" as const,
-        label: "Component library",
-        icon: Component,
-        run: () => openComponentLibrary(),
-      },
-    ]);
+    ext.contribute(points.commands, {
+      id: "interactive.componentLibrary",
+      category: "Workspace",
+      title: "Component library",
+      icon: Component,
+      run: () => openComponentLibrary(),
+    });
     ext.registerAgentTools(interactiveAgentTools());
     ext.contribute(points.dialogs, {
       component: ComponentLibraryDialog,

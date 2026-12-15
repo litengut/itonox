@@ -5,7 +5,7 @@ import { useApp } from "@itonox/core/context";
 import { spaceTabIds, type Space } from "@itonox/core/spaces";
 import { isPageTab } from "@itonox/notes";
 import { Icon } from "@itonox/ui/Icon";
-import { shortcutLabel } from "@itonox/ui/Kbd";
+import { titleWithKey } from "@itonox/core/commands";
 import { spaceIconNodes } from "../model";
 import { QueryFolder } from "./QueryFolders";
 import { useSidebar } from "../state";
@@ -131,7 +131,7 @@ export function SpacePage(props: { space: Space; current: boolean }) {
           data-active={activeId() === null ? "" : undefined}
           aria-current={activeId() === null ? "page" : undefined}
           aria-keyshortcuts="Meta+O Control+O"
-          title={`All notes (${shortcutLabel("O")})`}
+          title={titleWithKey("All notes", app.commands.keyLabel("workbench.allNotes"))}
           aria-label="All notes"
           onClick={() => app.open(null)}
         >
@@ -201,7 +201,7 @@ export function SpacePage(props: { space: Space; current: boolean }) {
           <button
             type="button"
             class="row new-row"
-            title={`New Excalidraw canvas (${shortcutLabel("T")})`}
+            title={titleWithKey("New Excalidraw canvas", app.commands.keyLabel("notes.newCanvas"))}
             aria-label="New note"
             disabled={!app.ready()}
             onClick={() => app.create("canvas")}

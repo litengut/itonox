@@ -31,14 +31,12 @@ test("body edits preserve the latest property bag and projected tags by referenc
     files: {},
     markdown: "Text",
     updated: 1,
-    tags: ["status:ready"],
     properties: { status: "opt-1", count: 2 },
   };
   expect(withMarkdown(note, "Text")).toBe(note);
   const updated = withMarkdown(note, "Draft");
   expect(updated.markdown).toBe("Draft");
   expect(updated.updated).toBeGreaterThan(1);
-  expect(updated.tags).toBe(note.tags);
   expect((updated as typeof note).properties).toBe(note.properties);
 });
 

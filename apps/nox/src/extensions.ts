@@ -1,5 +1,7 @@
 import type { Extension } from "@itonox/core/extensions";
 import { appSettingsExtension } from "./settings/builtinSections";
+import { canvasExtension } from "@itonox/canvas/extension";
+import { sidebarExtension } from "@itonox/sidebar/extension";
 import { interactiveExtension } from "@itonox/interactive/extension";
 import { gitExtension } from "@itonox/ext-git/extension";
 import { oneNoteExtension } from "@itonox/ext-onenote/extension";
@@ -12,7 +14,9 @@ import { pdfExtension } from "@itonox/ext-pdf/extension";
  */
 export const builtinExtensions: readonly Extension[] = [
   appSettingsExtension,
+  canvasExtension,
   interactiveExtension,
+  sidebarExtension,
   gitExtension,
   oneNoteExtension,
   pdfExtension,

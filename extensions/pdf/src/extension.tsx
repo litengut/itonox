@@ -27,14 +27,13 @@ export const pdfExtension = defineExtension({
       import: (file, at) => pdf.importPdf(file, at),
     });
     ext.contribute(points.exporters, { id: "pdf", label: "PDF", run: openExport });
-    ext.registerCommands(() => [
-      {
-        group: "Canvas" as const,
-        label: "Export canvas as PDF",
-        icon: ArrowDownToLine,
-        run: openExport,
-      },
-    ]);
+    ext.contribute(points.commands, {
+      id: "pdf.exportCanvas",
+      category: "Canvas",
+      title: "Export canvas as PDF",
+      icon: ArrowDownToLine,
+      run: openExport,
+    });
     ext.contribute(points.dialogs, {
       component: () => <PdfExportDialog app={app} state={pdf} />,
       open: () => pdf.exportOpen(),

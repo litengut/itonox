@@ -22,7 +22,7 @@ import { isCardBodyClick } from "./cardClick";
 import { noteKindLabels } from "@itonox/notes";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
-import { shortcutLabel } from "@itonox/ui/Kbd";
+import { titleWithKey } from "@itonox/core/commands";
 import { DrawingPreview } from "@itonox/canvas/DrawingPreview";
 import { CardMetadata } from "./CardMetadata";
 import "./views.css";
@@ -87,7 +87,7 @@ export function Overview() {
                 </IconTip>
               )}
             </Show>
-            <IconTip label={`Import file (${shortcutLabel("Shift+O")})`}>
+            <IconTip label={titleWithKey("Import file", app.commands.keyLabel("workbench.import"))}>
               {(part) => (
                 <Button
                   {...part}

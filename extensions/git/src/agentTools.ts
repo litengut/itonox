@@ -9,7 +9,7 @@ export function gitAgentTools(git: GitState) {
       description:
         "Sync notes with the configured Git remote. Runs after your reply finishes, because syncing pauses editing.",
       label: "Queued Git sync",
-      commandId: "git-sync",
+      commandId: "git.sync",
       inputSchema: {},
       run: (_args, { afterTurn }) => {
         afterTurn(() => void git.sync());

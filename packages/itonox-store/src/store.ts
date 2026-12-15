@@ -89,7 +89,9 @@ import { trustSource } from "@itonox/interactive/renderer/trust";
 import { copyApprovals } from "@itonox/interactive/blocks/approvals";
 import { migrateSyncedState } from "@itonox/interactive/syncedState";
 import { createAgentTools } from "@itonox/agent/ui/agentTools";
-import { buildCommands } from "./commands";
+import { createCommandService } from "./commandService";
+import { createKeybindingOverrides } from "./keybindingOverrides";
+import { createWorkbenchExtension } from "./workbench";
 import {
   appearanceKey,
   applyAgentEvent,
@@ -106,7 +108,6 @@ import {
   sidebarCollapsedStyleKey,
   sidebarModeKey,
   tabLayoutKey,
-  keybindingsKey,
   sidebarWidthKey,
 } from "./helpers";
 import { hasTag } from "@itonox/properties/model";
@@ -117,8 +118,6 @@ import {
   writePreference,
 } from "@itonox/core/preferences";
 import { persistInSession, restoredFromSession } from "@itonox/core/session";
-import { installShortcuts } from "@itonox/core/shortcuts";
-import { getEffectiveKeys, keyComboToLabel } from "@itonox/core/keybindings";
 import { createEventBus } from "@itonox/core/reactive";
 import {
   agentToolSpecs,
@@ -323,18 +322,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   const [sidebarWidth, setSidebarWidthSignal] = createSignal(
     loadSidebarWidth(),
   );
-  const readKeybindings = (): Record<string, string> => {
-    const raw = readPreference<unknown>(keybindingsKey);
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
-    const out: Record<string, string> = {};
-    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
-      if (typeof v === "string") out[k] = v;
-    }
-    return out;
-  };
-  const [keybindings, setKeybindingsSignal] = createSignal<
-    Record<string, string>
-  >(readKeybindings());
+  const keybindingState = createKeybindingOverrides();
 
   const notesById = createMemo(
     () => new Map(notes().map((item) => [item.id, item])),
@@ -960,23 +948,6 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   const setTabLayout = (layout: TabLayout) => {
     setTabLayoutSignal(layout);
     writePreference(tabLayoutKey, layout);
-  };
-  const setKeybinding = (id: string, combo: string) => {
-    const next = { ...keybindings(), [id]: combo };
-    setKeybindingsSignal(next);
-    writePreference(keybindingsKey, next);
-  };
-  const resetKeybinding = (id: string) => {
-    const current = keybindings();
-    if (!Object.prototype.hasOwnProperty.call(current, id)) return;
-    const next = { ...current };
-    delete next[id];
-    setKeybindingsSignal(next);
-    writePreference(keybindingsKey, next);
-  };
-  const resetAllKeybindings = () => {
-    setKeybindingsSignal({});
-    writePreference(keybindingsKey, {});
   };
   const toggleTabLayout = () =>
     setTabLayout(tabLayout() === "horizontal" ? "vertical" : "horizontal");
@@ -2198,7 +2169,12 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     return apiNow;
   }
 
-  let commandsMemo!: Accessor<ReturnType<typeof buildCommands>>;
+  const commandService = createCommandService({
+    overrides: keybindingState.overrides,
+    syncing,
+    setPaletteOpen,
+    showMessage: setMessage,
+  });
 
   const store: AppStore = {
     extensionHost,
@@ -2287,10 +2263,11 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     setSidebarWidth,
     libraryMode,
     setLibraryMode,
-    keybindings,
-    setKeybinding,
-    resetKeybinding,
-    resetAllKeybindings,
+    keybindings: keybindingState.overrides,
+    setKeybinding: keybindingState.set,
+    resetKeybinding: keybindingState.reset,
+    resetAllKeybindings: keybindingState.resetAll,
+    keybindingCustomized: keybindingState.isCustomized,
 
     ...properties,
     propertyDefinitions,
@@ -2328,7 +2305,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     setPaletteOpen,
     paletteQuery,
     setPaletteQuery,
-    commands: () => commandsMemo(),
+    commands: commandService.service,
 
     showClaude,
     setShowClaude,
@@ -2379,8 +2356,6 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     createTagged,
   };
 
-  commandsMemo = createMemo(() => buildCommands(store));
-
   // Extensions get a narrow API, not the store.
   const extensionApp: ExtensionApp = {
     notes,
@@ -2410,10 +2385,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     withLibraryLock,
     reloadLibrary,
     savesSettled,
-    shortcutLabel: (shortcutId) => {
-      const first = getEffectiveKeys(shortcutId, keybindings())[0];
-      return first ? keyComboToLabel(first) : undefined;
-    },
+    store,
     updateNote: (id, change) => {
       let changed = false;
       const next = notesNow.map((item) => {
@@ -2434,10 +2406,11 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     registerNoteProperties(),
     registerWorkspaceProperties(store),
   ];
-  // Transitional: no services yet; extensions use `ext.app` until phase 6.
+  // Transitional: only the command service so far; extensions use `ext.app` until phase 6.
+  const services = { commands: commandService.service } as Services;
   const uninstallExtensions = extensionHost.install(
-    options.extensions ?? [],
-    {} as Services,
+    [createWorkbenchExtension(store), ...(options.extensions ?? [])],
+    services,
     { app: extensionApp },
   );
 
@@ -2497,7 +2470,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
           (error) => itonox.reply({ id: call.id, error: readableError(error) }),
         );
     });
-    const uninstallShortcuts = installShortcuts(store);
+    const uninstallShortcuts = commandService.installKeys();
     const flushBeforeUnload = () => {
       flushCanvasChanges();
       if (spacesTimer !== undefined) {

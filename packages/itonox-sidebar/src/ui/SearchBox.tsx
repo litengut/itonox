@@ -4,7 +4,8 @@ import { For, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
 import { tagColorClass, tagForeground, tagIcons } from "@itonox/properties/sidebarModel";
 import { Icon } from "@itonox/ui/Icon";
-import { Kbd, shortcutLabel } from "@itonox/ui/Kbd";
+import { titleWithKey } from "@itonox/core/commands";
+import { Kbd } from "@itonox/ui/Kbd";
 import { QueryFolder } from "./QueryFolders";
 import { useSidebar } from "../state";
 
@@ -69,10 +70,10 @@ export function SearchBox() {
           class="search-palette"
           aria-label="Open command palette"
           aria-keyshortcuts="Meta+K Control+K"
-          title={`Command palette (${shortcutLabel("K")})`}
+          title={titleWithKey("Command palette", app.commands.keyLabel("workbench.palette"))}
           onClick={() => app.setPaletteOpen(true)}
         >
-          <Kbd>{shortcutLabel("K")}</Kbd>
+          <Kbd>{app.commands.keyLabel("workbench.palette")}</Kbd>
         </button>
       </div>
 

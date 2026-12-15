@@ -66,11 +66,20 @@ export type CommandSpec<Id extends string = string> = {
 
 export type CommandService = {
   all: Accessor<readonly CommandSpec[]>;
-  execute: <Id extends keyof CommandArgs>(
-    id: Id,
-    args?: CommandArgs[Id],
-  ) => Promise<void>;
+  /** Runs a command (when its `when` holds). `ctx` defaults to the api source. */
+  execute: {
+    <Id extends keyof CommandArgs>(
+      id: Id,
+      args?: CommandArgs[Id],
+      ctx?: CommandContext,
+    ): Promise<void>;
+    (id: string, args?: unknown, ctx?: CommandContext): Promise<void>;
+  };
   isEnabled: (id: string) => boolean;
+  /** Whether a context expression holds now (empty = true). */
+  holds: (when?: string) => boolean;
+  /** Effective keybindings: contributed defaults with the user's overrides applied. */
+  bindings: Accessor<readonly KeybindingSpec[]>;
   /** Label of the command's first effective key ("⌘K"), or "". */
   keyLabel: (id: string) => string;
 };
@@ -83,6 +92,12 @@ export type KeybindingSpec = {
   when?: string;
   /** User overrides beat extensions, which beat builtins. */
   weight?: "builtin" | "extension" | "user";
+  /**
+   * Situations in which the key still runs. By default it is ignored while a
+   * dialog is open ("modal"), while the library syncs ("syncing") and for
+   * held-key repeats ("repeat"). The key is still swallowed when ignored.
+   */
+  allow?: readonly ("modal" | "syncing" | "repeat")[];
 };
 
 /** Persisted user overrides. */
@@ -100,6 +115,14 @@ export interface ContextKeys {
   activeNoteKind: string | undefined;
   activePage: PageId | undefined;
   spaceCount: number;
+  /** The library has loaded. */
+  libraryReady: boolean;
+  /** A status message is showing. */
+  hasMessage: boolean;
+  /** Keyboard focus is inside an Excalidraw canvas (added by @itonox/canvas). */
+  canvasFocused: boolean;
+  /** The open note is a canvas linked to OneNote (added by the onenote extension). */
+  onenoteLinked: boolean;
 }
 
 export type ContextKeySpec<K extends keyof ContextKeys = keyof ContextKeys> = {

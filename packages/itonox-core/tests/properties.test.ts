@@ -47,7 +47,7 @@ describe("extendPropertyType", () => {
     label: "Deadline",
     config: z.object({ warnDays: z.number().default(3) }),
   });
-  const specs: Record<string, { base?: string }> = { date, deadline };
+  const specs: Record<string, { base?: string }> = { date: {}, deadline: { base: deadline.base } };
   it("inherits, merges config and records base", () => {
     expect(deadline.base).toBe("date");
     expect(deadline.parse("x", { id: "deadline" } as never)).toBe("x");

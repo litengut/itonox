@@ -66,13 +66,6 @@ export function createRegistry<T>() {
   return { items: items as Accessor<readonly T[]>, register };
 }
 
-type AppCommand = AppStore extends { commands: () => readonly (infer C)[] } ? C : never;
-/** Command palette entries; the factory runs inside the commands memo. */
-export type CommandFactory = () => readonly AppCommand[];
-const commandRegistry = createRegistry<CommandFactory>();
-export const commandFactories = commandRegistry.items;
-export const registerCommands = commandRegistry.register;
-
 /** What an agent tool's handler may use besides the narrow app API. */
 export type AgentToolContext = {
   app: ExtensionApp;

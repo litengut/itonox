@@ -1,0 +1,127 @@
+import {
+  ArrowDownToLine,
+  Blocks,
+  Command as CommandIcon,
+  LayoutGrid,
+  Moon,
+  PenLine,
+  Sun,
+} from "lucide";
+import { defineExtension, points } from "@itonox/core/extensions";
+import type { CommandSpec } from "@itonox/core/commands";
+import { insertInteractiveEmbed } from "@itonox/interactive/renderer/embed";
+
+const tools = [
+  { title: "Selection tool", type: "selection" },
+  { title: "Text tool", type: "text" },
+  { title: "Rectangle tool", type: "rectangle" },
+  { title: "Arrow tool", type: "arrow" },
+  { title: "Freehand tool", type: "freedraw" },
+  { title: "Eraser tool", type: "eraser" },
+] as const;
+
+/** The canvas: its context key, commands and keys. */
+export const canvasExtension = defineExtension({
+  id: "canvas",
+  name: "Canvas",
+  locked: true,
+  activate(ext) {
+    const app = ext.app.store;
+    const api = () => app.canvasApi();
+    const onCanvas = "activeNoteKind == canvas";
+
+    // Excalidraw keeps its own keys (⌘[ and ⌘] reorder) while it has focus.
+    ext.contribute(points.contextKeys, {
+      key: "canvasFocused",
+      value: () =>
+        document.activeElement instanceof Element &&
+        !!document.activeElement.closest(".excalidraw"),
+    });
+
+    const commands: CommandSpec[] = [
+      {
+        id: "canvas.toggleTheme",
+        category: "Settings and sync",
+        get title() {
+          return app.canvasAppearance() === "dark"
+            ? "Switch canvas to light theme"
+            : "Switch canvas to dark theme";
+        },
+        get icon() {
+          return app.canvasAppearance() === "dark" ? Sun : Moon;
+        },
+        run: () => app.toggleCanvasTheme(),
+      },
+      {
+        id: "canvas.embedInteractive",
+        category: "Canvas",
+        title: "Embed interactive note",
+        icon: Blocks,
+        when: onCanvas,
+        choices: () =>
+          app
+            .notes()
+            .filter((item) => item.kind === "interactive")
+            .map((item) => ({ title: item.title || "Untitled", args: { id: item.id }, icon: Blocks })),
+        run: (args) => {
+          const canvas = api();
+          if (canvas) insertInteractiveEmbed(canvas, (args as { id: string }).id);
+        },
+      },
+      {
+        id: "canvas.tool",
+        category: "Canvas",
+        title: "Canvas tool",
+        icon: PenLine,
+        when: onCanvas,
+        choices: () => tools.map(({ title, type }) => ({ title, args: { type }, icon: PenLine })),
+        run: (args) => api()?.setActiveTool({ type: (args as { type: (typeof tools)[number]["type"] }).type }),
+      },
+      {
+        id: "canvas.excalidrawCommands",
+        category: "Canvas",
+        title: "Excalidraw commands",
+        icon: CommandIcon,
+        when: onCanvas,
+        run: () =>
+          requestAnimationFrame(() =>
+            api()?.updateScene({ appState: { openDialog: { name: "commandPalette" } } }),
+          ),
+      },
+      {
+        id: "canvas.undo",
+        category: "Canvas",
+        title: "Undo canvas edit",
+        icon: PenLine,
+        when: onCanvas,
+        run: () => api()?.history.undo(),
+      },
+      {
+        id: "canvas.redo",
+        category: "Canvas",
+        title: "Redo canvas edit",
+        icon: PenLine,
+        when: onCanvas,
+        run: () => api()?.history.redo(),
+      },
+      {
+        id: "canvas.exportSvg",
+        category: "Canvas",
+        title: "Export canvas as SVG",
+        icon: ArrowDownToLine,
+        when: onCanvas,
+        run: () => void app.exportNote(true),
+      },
+      {
+        id: "canvas.fit",
+        category: "Canvas",
+        title: "Fit canvas to content",
+        icon: LayoutGrid,
+        when: onCanvas,
+        run: () => api()?.scrollToContent(undefined, { fitToViewport: true, animate: true }),
+      },
+    ];
+    for (const command of commands) ext.contribute(points.commands, command);
+    ext.contribute(points.keybindings, { key: "Alt+Shift+D", command: "canvas.toggleTheme" });
+  },
+});

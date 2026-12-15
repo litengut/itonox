@@ -54,7 +54,7 @@ import { isPageTab } from "@itonox/notes";
 import { normalizeTag } from "@itonox/properties/tagQuery";
 import { TagMenuItems } from "@itonox/properties/ui/TagMenu";
 import { Icon } from "@itonox/ui/Icon";
-import { ctrlAltLabel, Kbd, shortcutLabel } from "@itonox/ui/Kbd";
+import { Kbd, shortcutLabel } from "@itonox/ui/Kbd";
 import { MenuIcon } from "@itonox/ui/MenuIcon";
 import { spaceIconNodes } from "../model";
 import { hasTag } from "@itonox/properties/model";
@@ -474,17 +474,17 @@ export function SidebarMenu(props: {
         >
           <MenuIcon icon={SquarePen} />
           New note
-          <Kbd class="menu-kbd">{shortcutLabel("T")}</Kbd>
+          <Kbd class="menu-kbd">{app.commands.keyLabel("notes.newCanvas")}</Kbd>
         </MenuItem>
         <MenuItem value="all-notes" onSelect={() => app.open(null)}>
           <MenuIcon icon={LayoutGrid} />
           All notes
-          <Kbd class="menu-kbd">{shortcutLabel("O")}</Kbd>
+          <Kbd class="menu-kbd">{app.commands.keyLabel("workbench.allNotes")}</Kbd>
         </MenuItem>
         <MenuItem value="search-tags" onSelect={() => state.focusSearch()}>
           <MenuIcon icon={Search} />
           Search
-          <Kbd class="menu-kbd">{shortcutLabel("K")}</Kbd>
+          <Kbd class="menu-kbd">{app.commands.keyLabel("workbench.palette")}</Kbd>
         </MenuItem>
         <MenuItem
           value="collapse-sidebar"
@@ -492,14 +492,14 @@ export function SidebarMenu(props: {
         >
           <MenuIcon icon={app.sidebarCollapsed() ? PanelLeftOpen : PanelLeftClose} />
           {app.sidebarCollapsed() ? "Expand sidebar" : "Collapse sidebar"}
-          <Kbd class="menu-kbd">{shortcutLabel("Shift+E")}</Kbd>
+          <Kbd class="menu-kbd">{app.commands.keyLabel("sidebar.toggleCollapsed")}</Kbd>
         </MenuItem>
         <MenuItem value="toggle-sidebar" onSelect={() => app.toggleSidebar()}>
           <MenuIcon icon={PanelLeft} />
           {app.sidebarMode() === "compact"
             ? "Disable compact mode"
             : "Enable compact mode"}
-          <Kbd class="menu-kbd">{ctrlAltLabel("C")}</Kbd>
+          <Kbd class="menu-kbd">{app.commands.keyLabel("sidebar.toggleCompact")}</Kbd>
         </MenuItem>
         <MenuItem value="toggle-tab-layout" onSelect={() => app.toggleTabLayout()}>
           <MenuIcon icon={PanelTop} />

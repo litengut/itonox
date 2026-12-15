@@ -2,6 +2,7 @@ import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import type { ToolArgs } from "./schemas";
 import { coreToolDefs, type CoreToolName } from "./schemas";
 import { itonox } from "@itonox/core/bridge";
+import { visibleInPalette } from "@itonox/core/commands";
 import {
   agentTools,
   points,
@@ -451,6 +452,15 @@ export function createAgentTools(deps: ToolDeps) {
       added: !found,
     };
   }
+
+  const listedCommands = () =>
+    app.commands
+      .all()
+      .filter(
+        (command) =>
+          visibleInPalette(command, app.commands.holds) &&
+          (!command.choices || command.choices().length > 0),
+      );
 
   const handlers: Handlers = {
     get_app_state: () => {
@@ -1155,18 +1165,17 @@ export function createAgentTools(deps: ToolDeps) {
     },
 
     list_commands: () =>
-      app.commands().map((command) => ({
-        label: command.label,
-        group: command.group,
-        options: command.options?.map((option) => option.label),
+      listedCommands().map((command) => ({
+        label: command.title,
+        group: command.category ?? "Workspace",
+        options: command.choices?.().map((option) => option.title),
       })),
 
-    run_command: ({ label, option }) => {
-      const commands = app.commands();
-      const find = <T extends { label: string }>(list: T[], wanted: string) =>
-        list.find((item) => item.label === wanted) ??
-        list.find((item) => item.label.toLowerCase() === wanted.toLowerCase());
-      const command = find(commands, label);
+    run_command: async ({ label, option }) => {
+      const find = <T,>(list: readonly T[], title: (item: T) => string, wanted: string) =>
+        list.find((item) => title(item) === wanted) ??
+        list.find((item) => title(item).toLowerCase() === wanted.toLowerCase());
+      const command = find(listedCommands(), (item) => item.title, label);
       if (!command)
         throw new Error(
           "No command has that label right now. Call list_commands.",
@@ -1175,21 +1184,20 @@ export function createAgentTools(deps: ToolDeps) {
         (tool) => tool.commandId === command.id,
       );
       if (replacement) return replacement.run({}, context);
-      if (command.options) {
+      if (command.choices) {
+        const choices = command.choices();
         if (!option)
           throw new Error(
-            `Choose an option: ${command.options
-              .map((item) => item.label)
-              .join("; ")}.`,
+            `Choose an option: ${choices.map((item) => item.title).join("; ")}.`,
           );
-        const choice = find(command.options, option);
+        const choice = find(choices, (item) => item.title, option);
         if (!choice)
           throw new Error("That option is not available for this command.");
-        choice.run();
-        return { ran: `${command.label} › ${choice.label}` };
+        await app.commands.execute(command.id, choice.args);
+        return { ran: `${command.title} › ${choice.title}` };
       }
-      command.run();
-      return { ran: command.label };
+      await app.commands.execute(command.id);
+      return { ran: command.title };
     },
   };
 

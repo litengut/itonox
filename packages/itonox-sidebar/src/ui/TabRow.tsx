@@ -4,7 +4,8 @@ import { createSignal, onSettled, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
 import { activityTabId, claudeTabId, isPageTab, type Note } from "@itonox/notes";
 import { Icon } from "@itonox/ui/Icon";
-import { Kbd, shortcutLabel } from "@itonox/ui/Kbd";
+import { keyComboToLabel } from "@itonox/core/commands";
+import { Kbd } from "@itonox/ui/Kbd";
 import { useSidebar } from "../state";
 
 import { tabMime } from "@itonox/ui/dragMime";
@@ -178,7 +179,7 @@ export function TabRow(props: {
                 props.preview ? undefined : "Alt+ArrowUp Alt+ArrowDown"
               }
               title={`${title()}${
-                shortcut() ? ` (${shortcutLabel(String(shortcut()))})` : ""
+                shortcut() ? ` (${keyComboToLabel(`Mod+${shortcut()}`)})` : ""
               }${props.preview ? " · Preview" : ""}`}
               onClick={() => app.open(props.id)}
               onAuxClick={(event) => {
@@ -227,7 +228,7 @@ export function TabRow(props: {
             </button>
             <Show when={shortcut()}>
               <Kbd class="tab-kbd">
-                {shortcutLabel(String(shortcut()))}
+                {keyComboToLabel(`Mod+${shortcut()}`)}
               </Kbd>
             </Show>
             <Show when={!props.pinned}>
