@@ -38,7 +38,7 @@ built on it. Nothing here is implemented yet.
    channels and preference namespace. Core rejects contributions whose
    prefix doesn't match the contributing extension.
 6. **Owners write their own data.** Hidden and read-only properties, `SpaceData`
-   slots and `NoteKinds` data are written only by the package that owns
+   slots and each kind's content fields are written only by the package that owns
    them. Everyone else reads.
 7. **UI lives with the feature.** A package ships the components for what it
    adds (its note view, its renderer, its settings section). `@itonox/ui`
@@ -108,6 +108,7 @@ Each recipe is the complete set of steps; nothing else needs to change.
 
 ```ts
 // augment.ts
+type CanvasData = { elements: readonly ExcalidrawElement[]; files: BinaryFiles };
 declare module "@itonox/core" {
   interface NoteKinds { canvas: CanvasData }
 }
@@ -121,9 +122,11 @@ ext.contribute(points.noteKinds, {
 });
 ```
 
-Read the data with `isKind(note, "canvas")`. If the kind's files on disk
-aren't a single JSON (interactive: `index.jsx`, `assets/`), add a `storage`
-hook in `main.ts` (CONCEPT §8).
+Core builds the note as `{ id, properties, ...data }`, where `data` is the
+object returned by `create` or `parse`. The keys `id` and `properties` are
+reserved. After `isKind(note, "canvas")`, read `note.elements` and `note.files`
+directly. A kind that stores content across multiple files, like an
+interactive note, adds a `storage` hook in `main.ts` (CONCEPT §8).
 
 ### 3.2 A property type
 
@@ -316,7 +319,7 @@ Each entry: **role**, **owns**, **adds**, **uses**, **moves in from today**.
 
 ### @itonox/library (main process)
 - **Role:** the files. Implements core's `LibraryAdapter`; knows the disk format and migrations; nothing about Solid or the UI.
-- **Owns:** the files as they are today, plus `toMemory`/`toDisk` that map them to and from `Note = { id, properties, data }` (CONCEPT §8); `properties.json` v3; atomic writes, the write queue, kind `storage` hooks.
+- **Owns** the current file formats, `toMemory`/`toDisk` mapping for notes with top-level content fields (CONCEPT §8), `properties.json` v3, atomic writes, the write queue and kind `storage` hooks. Canvas asset references stay in `note.files`.
 - **Moves in:** nothing; loses its import of `@itonox/notes` (uses core's `Note`).
 
 ### @itonox/query
@@ -427,7 +430,8 @@ property of a type) whose extension is off is kept untouched (CONCEPT §3.3).
 | `SHORTCUT_DEFINITIONS`, `shortcuts.ts` switch, `LayoutCommand` | commands + keybindings + context keys |
 | `builtinSettingsSections` | `settingsSections` contributions with `order` |
 | `tabComponents`, `activityTab`/`claudeTab` stubs, `isPageTab` | `pages` point, `TabRef` |
-| `Note.oneNote`, `Note.conflict`, `Note.interactive`… (in memory) | hidden properties, `data`; files unchanged |
+| `Note.oneNote`, `Note.conflict` (in memory) | hidden properties `onenote:link` and `conflict` |
+| `Note.markdown`, `Note.interactive` (in memory) | top-level `text` for Markdown and `source`, `meta`, `assets?` for interactive notes. Files stay unchanged. |
 
 ---
 

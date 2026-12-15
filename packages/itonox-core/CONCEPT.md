@@ -69,43 +69,42 @@ Core never imports a sibling. Today it imports `@itonox/library` (for `MainLibra
 
 ### 3.1 The note
 
-A note is an id, its properties, and its data. Everything that isn't the content itself (title, kind, dates, conflict info, sync links) is a property; the ones users shouldn't see or edit are **hidden properties** (§4.1).
+A note has the shape `{ id, properties, ...data }`. Each kind supplies its own top-level content fields. Metadata such as title, kind, dates, conflict info and sync links lives in `properties`. Fields users shouldn't see or edit are **hidden properties** (§4.1).
 
 ```ts
 export type NoteId = string;
 
-export type Note<D = unknown> = {
+/** Fields shared by every kind, including kinds whose extension is disabled. */
+export type Note = {
   id: NoteId;
-  /** Every fact about the note, by property id: visible, read-only and hidden ones (§4). */
   properties: PropertyValues;
-  /** The content. Opaque to core; only the note's kind reads and writes it. */
-  data: D;
 };
-```
 
-`data` is generic. Core never looks inside it; the kind (a hidden property) says how to read it, and the kind's package supplies the type by augmentation:
-
-```ts
-/** Kind → data type. Packages that add a kind augment this interface. */
+/** Kind → top-level content fields. Each package augments this interface. */
 export interface NoteKinds {}
 // @itonox/canvas:      canvas:      { elements: readonly ExcalidrawElement[]; files: BinaryFiles }
 // @itonox/workspace:   markdown:    { text: string }
 // @itonox/interactive: interactive: { source: string; meta: InteractiveMeta; assets?: string[] }
 
 export type NoteKind = keyof NoteKinds & string;
-export type NoteOf<K extends NoteKind> = Note<NoteKinds[K]>;
+export type NoteOf<K extends NoteKind> = Note & NoteKinds[K];
 
-/** Narrows a note to its kind, so `note.data` is typed. */
+/** Read the kind property to narrow the note to its content fields. */
 export function isKind<K extends NoteKind>(
   note: Note,
   kind: K,
 ): note is NoteOf<K>;
 ```
 
-Typical code:
+Core reserves `id` and `properties` and rejects kind fields with either name. It spreads the remaining fields onto the note. For example, a canvas is `{ id, properties, elements, files }`.
 
 ```ts
-if (isKind(note, "canvas")) note.data.elements; // typed
+if (isKind(note, "canvas")) {
+  note.elements; // readonly ExcalidrawElement[]
+  note.files; // BinaryFiles
+}
+if (isKind(note, "markdown")) note.text;
+if (isKind(note, "interactive")) note.source;
 prop(note, "title"); // string
 prop(note, "onenote:link")?.pageId; // OneNoteLink, typed by the extension
 ```
@@ -120,7 +119,9 @@ prop(note, "onenote:link")?.pageId; // OneNoteLink, typed by the extension
 | `creationDate` (day key) | property `created` (epoch ms) | read-only; the day key is derived |
 | `updated` | property `modified` (epoch ms) | read-only; set by the note service on every change |
 | `properties` | `properties` | — |
-| `markdown` / `elements` + `files` / `interactive` | `data`, typed by kind | — |
+| `markdown` | `text` | Markdown content |
+| `elements`, `files` | `elements`, `files` | Canvas content |
+| `interactive` | `source`, `meta`, `assets?` | Interactive content |
 | `oneNote: OneNoteLink` | property `onenote:link` | hidden, owner `onenote` |
 | `conflict: { of, source, at, summary }` | property `conflict` | hidden, owner `core` (§3.4) |
 | `interactive.meta.description` | property `description` | the same property the AI indexer writes |
@@ -128,7 +129,7 @@ prop(note, "onenote:link")?.pageId; // OneNoteLink, typed by the extension
 | `blocks`, `interactive.state` (legacy) | dropped; read once by the load migration | — |
 | `activityTab`, `claudeTab` stubs | gone; pages aren't notes (§5.3) | — |
 
-Result: core's note type has no feature names at all, Git/PDF/OneNote attach data the same way (a hidden property each), and anything stored on a note is readable by every package that reads properties (so the query package can match `kind:canvas`, `has:conflict`) and travels through the same save, sync and conflict code.
+Core knows only the shared fields. Packages can query metadata such as `kind:canvas` and `has:conflict` through the property catalog. Each kind interprets its own content.
 
 ### 3.3 Note kinds (extension point)
 
@@ -138,9 +139,9 @@ export type NoteKindSpec<K extends NoteKind = NoteKind> = {
   label: string; // "Canvas"
   untitled: string; // "Untitled canvas"
   icon: IconNode;
-  /** Data of a new, empty note. */
+  /** Top-level content fields of a new, empty note. */
   create: () => NoteKinds[K];
-  /** Data for a copy (duplicate, new from template). Default: structuredClone. */
+  /** Copy only the kind's fields. Default: structuredClone. */
   copy?: (data: NoteKinds[K]) => NoteKinds[K];
   /** Validate/repair data read from disk (untrusted). */
   parse: (raw: unknown) => NoteKinds[K];
@@ -175,7 +176,7 @@ Core owns making a copy (`splitConflict(note, source)`), the banner, and the gen
 
 ### 3.5 Templates
 
-Built-in, as decided: a template is any note with the `template` property. `noteFromTemplate(template)` copies `data` through the kind's `copy`, and copies only properties marked to copy (Q11). That excludes `title`, `created`, `modified`, `template`, `conflict`, the AI fields, `state/*` and every sync link, without a hard-coded key list.
+A template is any note with the `template` property. `noteFromTemplate(template)` separates the content with `const { id, properties, ...data } = template` and passes only `data` to the kind's `copy`. The new note gets a fresh id and only properties marked to copy (Q11). That excludes `title`, `created`, `modified`, `template`, `conflict`, the AI fields, `state/*` and every sync link, without a hard-coded key list.
 
 ---
 
@@ -940,10 +941,10 @@ export type NoteService = {
   byId: Accessor<ReadonlyMap<NoteId, Note>>;
   get: (id: NoteId) => Note | undefined;
   latest: () => readonly Note[]; // untracked, includes unflushed writes
-  /** Sets kind, created and modified; `properties` are initial values (title…). */
+  /** Apply initial fields over the kind's defaults and set kind, created and modified. */
   create: <K extends NoteKind>(
     kind: K,
-    init?: { properties?: PropertyValues; data?: NoteKinds[K] },
+    init?: { properties?: PropertyValues } & Partial<NoteKinds[K]>,
   ) => NoteOf<K>;
   /** Any change, including owner-written hidden properties; bumps `modified`. */
   update: (
@@ -1163,12 +1164,14 @@ export type MenuItemSpec = {
 
 | File | Owner | Shape |
 | --- | --- | --- |
-| `notes/<id>.json` / `notes/<id>/node.json` | notes | **Unchanged for now** (decision Q2). The library maps today's files to `Note = { id, properties, data }` when reading and back when writing; folder kinds (interactive) keep `index.jsx` and `assets/` via a `NoteKindSpec.storage` hook in the main process |
+| `notes/<id>.json` / `notes/<id>/node.json` | notes | **Unchanged for now** (decision Q2). The library maps today's files to `{ id, properties, ...data }` in memory. Interactive notes keep `index.jsx` and `assets/` via a storage hook in the main process. |
 | `properties.json` | properties | `{ version: 3, properties: Property[] /* user-defined only, without `render`; core and extension ones come from code */, customTypes: CustomPropertyType[], hiddenOverviewTags, migrated }` |
 | `spaces.json` | spaces | Unchanged for now; mapped to `SpacesState` (typed tabs, `data` slots) in memory |
 | `preferences.json` | core | `Record<namespace, Json>`; extensions get their own namespace |
 
-Load path: `parse(raw) → toMemory → validate`, and `toDisk` on save. For a note file, `toMemory` moves `title/kind/creationDate/updated/conflict/oneNote` into `properties` (`title`, `kind`, `created`, `modified`, `conflict`, `onenote:link`) and `markdown/elements/files/interactive` into `data`; `toDisk` does the reverse, so files and Git diffs stay exactly as today. Hidden properties that have no field in today's format are written into the file's `properties` object. Changing the files themselves is a later, separate step.
+Loading follows `parse(raw) → toMemory → validate`. The library maps metadata into `properties` and spreads the kind's content fields onto the note (§3.2). On save, `toDisk` reverses the mapping. Hidden properties with no field in today's format go into the file's `properties` object.
+
+Canvas `elements` and `files` stay at the top level both in memory and on disk. The asset scanner continues to find references in `note.files` before Git prunes unused assets.
 
 ---
 
@@ -1179,10 +1182,10 @@ Each phase leaves the app working and typechecking.
 1. **Extension point engine.** Add `defineExtensionPoint`, `ExtensionContext.contribute/on`, events. Re-express the existing 13 registries as points; keep `registerX` as thin aliases. Move derived properties onto points.
 2. **Commands/keys/context/menus.** Add command registry, keybinding dispatcher, `when` evaluator, context keys and menus. Port `SHORTCUT_DEFINITIONS` + `shortcuts.ts` + `buildCommands` onto it, and turn every agent tool into a command (§7.1); store keeps building nothing but contributing.
 3. **Property model.** Core gets the mechanism (`Property`, `PropertyTypeSpec`, registry, catalog); queries, sorting, search and trees move to the new `@itonox/query`; the type logic from `model.ts`/`edit.ts`/`sorting.ts` and the built-in property definitions move into the new `@itonox/property-types`, one file per type; drop `"automatic"`. `@itonox/properties` keeps only the UI (panel, settings, badges).
-4. **Note model into core.** Introduce `Note = { id, properties, data }` as the in-memory shape with `toMemory`/`toDisk` at the library boundary (files unchanged), hidden properties and `PropertyTypes`; kind registry; dissolve `@itonox/notes`. (Largest phase: ~88 files import `@itonox/notes`; good fit for parallel Sonnet subagents split by package.)
+4. **Note model into core.** Introduce `Note` and `NoteOf<K>` with top-level content fields (§3.1), hidden properties, `PropertyTypes` and the kind registry. Keep files unchanged through `toMemory`/`toDisk` at the library boundary. Dissolve `@itonox/notes`. (Largest phase: ~88 files import `@itonox/notes`; good fit for parallel Sonnet subagents split by package.)
 5. **Spaces into core.** `TabRef/TabKey`, pages point, history, `SpacesService`; theme data → sidebar.
 6. **Services.** Replace `ExtensionApp` and `Register` with `Services`; extensions move to `ext.services.*`.
-7. **Disk format** (later, not part of this refactor): write `{ id, properties, data }` files once the in-memory model has settled.
+7. **Disk format** (separate follow-up). Once the in-memory model has settled, write `{ id, properties, ...data }` files with the same top-level content fields.
 
 ---
 
@@ -1203,5 +1206,5 @@ Open:
 
 - **Q8 — Hidden properties in queries:** should `has:conflict` / `kind:canvas` work (proposed), or should hidden properties be invisible to queries too?
 - **Q9 — Last opened:** keep `opened` derived (proposed: opening a note doesn't dirty it or create a Git change), or store it on the note like `modified`?
-- **Q10 — Interactive meta:** move `description` and `permissions` into properties as in §3.2, or leave all of `meta` in `data`?
+- **Q10 — Interactive meta:** move `description` and `permissions` into properties as in §3.2, or keep both in `note.meta`?
 - **Q11 — Card visibility and copying:** where do "show on card / hide when empty" and "copy to new notes" live: a per-view settings record (cards, panel), or optional fields on `Property`? And is the copy rule derived (editable properties copy, except `title`) or set per property? (Recommend: view settings record; derived copy rule.)
