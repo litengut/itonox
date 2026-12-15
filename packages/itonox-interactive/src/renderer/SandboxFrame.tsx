@@ -22,7 +22,7 @@ import {
   reportRuntimeError,
 } from "./runtime";
 import { prop, type PropertyCatalog, type PropertyEntry } from "@itonox/core/properties";
-import { propertySnapshot } from "./propertySnapshot";
+import { propertySnapshot, sandboxProperties } from "./propertySnapshot";
 import type { PropertySource } from "../properties";
 import { applyNoteChange } from "./sdk";
 import {
@@ -71,27 +71,27 @@ function stripNoteForSandbox(note: Note): Note {
             }
           : element;
       });
-    stripped = assembleNote(note.id, note.properties, {
+    stripped = assembleNote(note.id, {}, {
       elements: textElements,
       files: {},
     });
   } else if (isKind(note, "markdown")) {
-    stripped = assembleNote(note.id, note.properties, { text: note.text });
+    stripped = assembleNote(note.id, {}, { text: note.text });
   } else if (isKind(note, "interactive")) {
-    stripped = assembleNote(note.id, note.properties, {
+    stripped = assembleNote(note.id, {}, {
       source: "",
       meta: note.meta,
       ...(note.assets && { assets: note.assets }),
     });
   } else {
-    stripped = { id: note.id, properties: note.properties };
+    stripped = { id: note.id, properties: {} };
   }
   strippedNotes.set(note, stripped);
   return stripped;
 }
 
 type DerivedCopy = {
-  /** The derived definitions this copy was built with. */
+  /** Stored property visibility and derived readers both affect the copy. */
   defs: readonly PropertyEntry[];
   /** Values of readers that depend on more than the note, as JSON. */
   live: string;
@@ -110,22 +110,22 @@ function toSandboxNote(
   note: Note,
   derived: readonly PropertyEntry[],
 ): Note {
-  if (!derived.length) return stripNoteForSandbox(note);
+  const defs = catalog.visible();
   // Readers can depend on app state, so each is read every time; the copy is
   // reused while the values hold.
   const values = derived.map(({ property }) => catalog.read(note, property.id));
   const liveJson = JSON.stringify(values);
   const cached = derivedNotes.get(note);
-  if (cached && cached.live === liveJson && sameDefs(cached.defs, derived))
+  if (cached && cached.live === liveJson && cached.defs === defs)
     return cached.note;
   const stripped = stripNoteForSandbox(note);
-  const properties = { ...stripped.properties };
+  const properties = sandboxProperties(catalog, note.properties);
   derived.forEach(({ property }, index) => {
     const value = values[index];
     if (value !== undefined) properties[property.id] = value;
   });
   const copy = { ...stripped, properties };
-  derivedNotes.set(note, { defs: derived, live: liveJson, note: copy });
+  derivedNotes.set(note, { defs, live: liveJson, note: copy });
   return copy;
 }
 

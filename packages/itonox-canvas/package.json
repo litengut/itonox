@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./dataKind": "./dataKind.ts",
     ".": "./index.ts",
     "./augment": "./augment.ts",
     "./Canvas": "./Canvas.tsx",

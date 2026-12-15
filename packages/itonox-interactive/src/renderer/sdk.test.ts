@@ -1,3 +1,4 @@
+import { sandboxProperties } from "./propertySnapshot";
 import { describe, expect, it } from "vitest";
 import { readTags, withTags } from "@itonox/query/tags";
 import { testNote } from "@itonox/core/testing";
@@ -35,4 +36,13 @@ describe("interactive SDK tags", () => {
     expect(cleared.properties).toMatchObject({ status: "open" });
     expect(cleared.properties.tags).toBeUndefined();
   });
+});
+
+it("excludes hidden and unregistered sync data from the frame", () => {
+  const shared = { kind: "interactive", title: "Test", tags: ["task"], "interactive:permissions": ["notes:write"] };
+  expect(sandboxProperties(catalog, {
+    ...shared,
+    conflict: { of: "x", at: 1, source: "git" },
+    "onenote:link": { siteUrl: "private", baselineText: { a: "hidden" } },
+  })).toEqual(shared);
 });

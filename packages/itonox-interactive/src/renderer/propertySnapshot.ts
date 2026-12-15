@@ -3,6 +3,7 @@ import { points } from "@itonox/core/extensions";
 import {
   createPropertyCatalog,
   type PropertyCatalog,
+  type PropertyValues,
   type SavedProperty,
 } from "@itonox/core/properties";
 import { builtinPropertyTypes } from "@itonox/property-types";
@@ -23,6 +24,15 @@ export function propertySnapshot(catalog: PropertyCatalog): SavedProperty[] {
     ...(property.icon !== undefined && { icon: property.icon }),
     ...(property.showOnCard !== undefined && { showOnCard: property.showOnCard }),
     ...(property.hideWhenEmpty !== undefined && { hideWhenEmpty: property.hideWhenEmpty }),
+  }));
+}
+
+/** Only public stored values and the fields required by the SDK cross the frame boundary. */
+export function sandboxProperties(catalog: PropertyCatalog, values: PropertyValues): PropertyValues {
+  return Object.fromEntries(Object.entries(values).filter(([id]) => {
+    if (id === "title" || id === "interactive:permissions") return true;
+    const entry = catalog.get(id);
+    return entry && !entry.read && entry.property.access !== "hidden";
   }));
 }
 
