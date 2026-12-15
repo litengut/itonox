@@ -23,7 +23,7 @@ import { oneNoteConflictActions } from "./conflict";
 import { legacyConflict, migrateConflictLinks } from "./sync";
 import { createOneNoteActions, type OneNoteServices } from "./actions";
 import { oneNoteContributions } from "./properties";
-import { oneNoteTreeDecorator } from "./tree";
+import { oneNoteQuery, oneNoteTreeDecorator } from "./tree";
 import { createOneNoteSyncProvider } from "./ui/OneNoteSyncProvider";
 import {
   createOneNoteSettings,
@@ -110,12 +110,7 @@ export const oneNoteExtension = defineExtension({
       component: () => <OneNoteMappingDialog services={services} />,
       open: oneNoteMappingOpen,
     });
-    ext.contribute(queryPoints.defaultQueries, {
-      id: "onenote",
-      expression: "has:onenote-path",
-      name: "OneNote",
-      layout: { as: "tree", by: "onenote:path" },
-    });
+    ext.contribute(queryPoints.customQueries, oneNoteQuery(services, actions));
     ext.contribute(queryPoints.treeDecorators, oneNoteTreeDecorator(actions));
     ext.contribute(queryPoints.operators, {
       prefix: "in",

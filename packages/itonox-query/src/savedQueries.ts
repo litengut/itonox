@@ -21,7 +21,13 @@ export type SavedQuery = {
 };
 
 /** The folders new spaces start with, as contributed to `queryPoints.defaultQueries`. */
-export const defaultQueries = () => queryPoints.defaultQueries.items();
+export const defaultQueries = () => [
+  ...queryPoints.defaultQueries.items(),
+  ...queryPoints.customQueries.items().map(({ folder }) => folder),
+];
+
+export const customQuery = (expression: string) =>
+  queryPoints.customQueries.items().find(({ folder }) => folder.expression === expression);
 
 /** The folders of a space. */
 export const foldersOf = (space: Pick<Space, "data">): readonly SavedQuery[] =>

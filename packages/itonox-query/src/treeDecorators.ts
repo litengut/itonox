@@ -7,7 +7,13 @@
 import type { Note } from "@itonox/core/notes";
 import type { IconNode } from "@itonox/ui/Icon";
 
-export type TreeAction = { id: string; label: string; icon: IconNode; run: () => void };
+export type TreeAction = {
+  id: string;
+  label: string;
+  icon: IconNode;
+  shortcut?: "c" | "x" | "v" | "d";
+  run: () => void;
+};
 
 /** How a tag tree branch looks and what it does. */
 export type BranchLook = {
@@ -15,7 +21,8 @@ export type BranchLook = {
   label: string;
   icon: IconNode;
   /** Takes a note dragged onto the branch (e.g. uploads it there). */
-  drop?: (noteId: string) => void;
+  drop?: (noteId: string, copy?: boolean) => void;
+  dropEffect?: (noteId: string) => "copy" | "move" | undefined;
   /** Replaces "New note in …", which otherwise tags a new note for the branch. */
   create?: () => void;
   /** Extra context-menu items for the branch. */
@@ -30,7 +37,10 @@ export type TreeDecorator = {
    * Levels holding only notes this decorator `owns` are sorted with
    * `compare` (a sync lists pages in the source's order).
    */
-  order?: { owns: (note: Note) => boolean; compare: (a: Note, b: Note) => number };
+  order?: {
+    owns: (note: Note) => boolean;
+    compare: (a: Note, b: Note) => number;
+  };
   /** Context-menu items for a note. */
   noteActions?: (note: Note) => readonly TreeAction[];
 };

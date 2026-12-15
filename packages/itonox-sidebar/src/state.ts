@@ -1,6 +1,7 @@
 import { readTags } from "@itonox/query/tags";
 import { isSameDay } from "date-fns";
 import { createContext, createMemo, createSignal, useContext } from "solid-js";
+import { customQuery } from "@itonox/query/savedQueries";
 import { useApp } from "@itonox/core/context";
 import { rankSearchItems, searchTerms } from "@itonox/query/fuzzySearch";
 import { timeBuckets } from "@itonox/query/timeTags";
@@ -84,6 +85,7 @@ export function createSidebarState() {
   const [query, setQuery] = createSignal("");
   const [draftOpen, setDraftOpen] = createSignal(true);
   const [treeOpen, setTreeOpen] = createSignal<Set<string>>(loadTreeOpen());
+  const [draggedQuery, setDraggedQuery] = createSignal<string | undefined>();
   const [draggedTab, setDraggedTab] = createSignal<string | null>(null);
   const [dropTarget, setDropTarget] = createSignal<string | null>(null);
   const [renamingId, setRenamingId] = createSignal<string | null>(null);
@@ -287,8 +289,13 @@ export function createSidebarState() {
     const next = new Map<string, QueryView>();
     for (const { expression, layout } of app.savedQueries()) {
       if (!queryOpen(expression)) continue;
-      const tree = layout.as === "tree";
+      const owner = customQuery(expression);
+      const tree = !!owner || layout.as === "tree";
       const key = viewKey(expression, tree);
+      if (owner) {
+        next.set(key, owner.build(currentIndex(), app.properties));
+        continue;
+      }
       const group = groupedBy(expression);
       // Virtual values can change without any note or definition changing.
       const dynamic = (group && app.properties.get(group.id)?.read) || usesDerived(parseTagQuery(expression, app.properties));
@@ -320,7 +327,7 @@ export function createSidebarState() {
   function branchLook(expression: string, node: QueryTreeNode<Note>): BranchLook {
     const look = { ...tagLook(node), ...savedView(expression, true).looks.get(node.key) };
     // A folder of the Path property takes notes dropped on it.
-    if (node.key.startsWith("path:") && !look.drop)
+    if (!customQuery(expression) && node.key.startsWith("path:") && !look.drop)
       look.drop = (noteId) => app.setProperty(noteId, "path", node.path.join("/"));
     return look;
   }
@@ -363,6 +370,7 @@ export function createSidebarState() {
 
   // -------------------------------------------------------- drag & drop
   function endDrag() {
+    setDraggedQuery(undefined);
     setDraggedTab(null);
     setDropTarget(null);
   }
@@ -387,6 +395,8 @@ export function createSidebarState() {
     expandQuery,
     treeOpen,
     toggleTree,
+    draggedQuery,
+    setDraggedQuery,
     draggedTab,
     setDraggedTab,
     dropTarget,

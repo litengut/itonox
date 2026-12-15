@@ -115,6 +115,7 @@ export type OneNoteCreatePageResult = OneNotePushResult & {
 };
 
 export type OneNoteDeletePageRequest = {
+  expectedRevision?: string;
   siteUrl: string;
   sectionPath: string;
   pageId: string;

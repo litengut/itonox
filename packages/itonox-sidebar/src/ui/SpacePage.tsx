@@ -4,7 +4,7 @@ import { createEffect, createMemo, For, onSettled, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
 import { points } from "@itonox/core/extensions";
 import { parseTabKey, spaceTabKeys, type Space } from "@itonox/core/spaces";
-import { foldersOf } from "@itonox/query/savedQueries";
+import { customQuery, foldersOf } from "@itonox/query/savedQueries";
 import { Icon } from "@itonox/ui/Icon";
 import { titleWithKey } from "@itonox/core/commands";
 import { spaceIconNode } from "../model";
@@ -88,6 +88,7 @@ export function SpacePage(props: { space: Space; current: boolean }) {
     },
   );
 
+  const copyToLibrary = () => customQuery(state.draggedQuery() ?? "")?.copyToLibrary;
   const canDropPin = () => {
     const dragged = state.draggedTab();
     return !!dragged && !pinnedIds().includes(dragged) && exists(dragged);
@@ -140,6 +141,22 @@ export function SpacePage(props: { space: Space; current: boolean }) {
           title={titleWithKey("All notes", app.commands.keyLabel("workbench.allNotes"))}
           aria-label="All notes"
           onClick={() => app.open(null)}
+          data-drop-target={state.dropTarget() === "library" ? "" : undefined}
+          onDragOver={(event) => {
+            if (!copyToLibrary()) return;
+            event.preventDefault();
+            if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+            state.setDropTarget("library");
+          }}
+          onDragLeave={state.leaveDropTarget}
+          onDrop={(event) => {
+            const copy = copyToLibrary();
+            const ref = parseTabKey(state.draggedTab());
+            if (!copy || ref?.type !== "note") return;
+            event.preventDefault();
+            state.endDrag();
+            copy(ref.id);
+          }}
         >
           <Icon icon={LayoutGrid} size={14} class="row-icon" />
           <span class="row-label">All notes</span>

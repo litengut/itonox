@@ -33,30 +33,8 @@ import type { Property, PropertyCatalog } from "@itonox/core/properties";
 const pathSegments = (note: Note) =>
   (prop(note, "path") ?? "").split("/").map((part) => part.trim()).filter(Boolean);
 
-export type IndexedNote = {
-  item: Note;
-  tags: ReadonlySet<string>;
-};
-
-/** A branch of a query tree. */
-export type QueryTreeNode<T> = {
-  /** Stable id: "path:" and the folders from the root, or a source's key. */
-  key: string;
-  /** The branch's plain tag; empty for path and property group branches. */
-  tag: string;
-  /** The folder names from the root down to this node (a group's tag). */
-  path: readonly string[];
-  children: QueryTreeNode<T>[];
-  /** Notes at this level that no child branch covers. */
-  items: T[];
-  /** Every note in this branch, including its children. */
-  all: T[];
-};
-
-export type QueryTree<T> = {
-  children: QueryTreeNode<T>[];
-  items: T[];
-};
+import type { IndexedNote, QueryTree, QueryTreeNode, QueryView } from "@itonox/query/customQueries";
+export type { IndexedNote, QueryTree, QueryTreeNode, QueryView } from "@itonox/query/customQueries";
 
 /** Key of the branch for the folder `segments` of the Path property. */
 export const pathBranchKey = (segments: readonly string[]) => "path:" + segments.join("/");
@@ -175,11 +153,6 @@ function sourceOrder(tree: QueryTree<Note>, decorators: readonly TreeDecorator[]
   });
   return { children: tree.children.map(node), items: order(tree.items) };
 }
-
-/** A saved query and everything shown for it while open. */
-export type QueryView = ReturnType<typeof queryTree> & {
-  looks: Map<string, Partial<BranchLook>>;
-};
 
 export function queryView(
   indexed: readonly IndexedNote[],

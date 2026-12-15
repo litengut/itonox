@@ -70,6 +70,9 @@ function loadSyncLog(): SyncLogEntry[] {
   return z.array(entry).safeParse(readPreference(SYNC_LOG_KEY)).data?.slice(0, MAX_SYNC_LOGS) ?? [];
 }
 
+/** Keep empty sections available as drop targets after a sync. */
+export const [listedSections, setListedSections] = createSignal<readonly OneNoteSectionTarget[]>([]);
+
 const [syncLog, setSyncLog] = createSignal<SyncLogEntry[]>(
   typeof window !== "undefined" ? loadSyncLog() : [],
   { ownedWrite: true },
@@ -494,6 +497,7 @@ export async function runFullOneNoteSync(
 
   onProgress("Listing OneNote sections…");
   const listed = await oneNoteApi.invoke("list-sections");
+  setListedSections(listed.sections);
   for (const err of listed.errors) {
     appendSyncLog("error", err);
   }

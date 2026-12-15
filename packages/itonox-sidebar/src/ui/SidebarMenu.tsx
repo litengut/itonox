@@ -43,6 +43,7 @@ import {
   X,
 } from "lucide";
 import { For, Show } from "solid-js";
+import { customQuery } from "@itonox/query/savedQueries";
 import { useApp } from "@itonox/core/context";
 import {
   customThemeFromLook,
@@ -229,6 +230,15 @@ export function SidebarMenu(props: {
               <MenuIcon icon={Pencil} />
               Rename query…
             </MenuItem>
+            <For each={customQuery(current().expression)?.actions?.() ?? []}>
+              {(action) => (
+                <MenuItem value={action.id} onSelect={action.run}>
+                  <MenuIcon icon={action.icon} />
+                  {action.label}
+                </MenuItem>
+              )}
+            </For>
+            <Show when={!customQuery(current().expression)}>
             <MenuItem
               value="edit-query"
               onSelect={() => state.updateQuery(current().expression)}
@@ -306,6 +316,7 @@ export function SidebarMenu(props: {
               <MenuIcon icon={Split} />
               Combine with OR
             </MenuItem>
+            </Show>
             <MenuItem
               value="remove-query"
               onSelect={() => {
@@ -338,10 +349,13 @@ export function SidebarMenu(props: {
               Keep tab open
             </MenuItem>
             <For
-              each={queryPoints.treeDecorators.items().flatMap((decorator) => {
+              each={(() => {
                 const real = realNote();
-                return real ? decorator.noteActions?.(real) ?? [] : [];
-              })}
+                if (!real) return [];
+                const owner = customQuery(ctx().treeQuery ?? "");
+                return owner ? owner.noteActions?.(real) ?? [] :
+                  queryPoints.treeDecorators.items().flatMap((item) => item.noteActions?.(real) ?? []);
+              })()}
             >
               {(action) => (
                 <MenuItem value={`note-action-${action.id}`} onSelect={action.run}>
@@ -429,6 +443,7 @@ export function SidebarMenu(props: {
           const look = () => state.branchLook(ctx().treeQuery!, current());
           return (
             <>
+              <Show when={look().create || !customQuery(ctx().treeQuery!)}>
               <MenuItem
                 value="new-branch-note"
                 onSelect={() => state.newNoteIn(ctx().treeQuery!, current())}
@@ -436,6 +451,7 @@ export function SidebarMenu(props: {
                 <MenuIcon icon={Plus} />
                 New note in {look().label}
               </MenuItem>
+              </Show>
               <For each={look().actions ?? []}>
                 {(action) => (
                   <MenuItem value={`branch-action-${action.id}`} onSelect={action.run}>

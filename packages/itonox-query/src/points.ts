@@ -1,6 +1,7 @@
 import { defineExtensionPoint, unique } from "@itonox/core/extensions";
 import type { Note } from "@itonox/core/notes";
 import type { PropertyType, PropertyValue } from "@itonox/core/properties";
+import type { CustomQuery } from "./customQueries";
 import type { SavedQuery } from "./savedQueries";
 import type { TreeDecorator } from "./treeDecorators";
 
@@ -23,6 +24,9 @@ export type QueryOperator = {
 
 /** What other packages contribute to the query language and its trees. */
 export const queryPoints = {
+  customQueries: defineExtensionPoint<CustomQuery>("query.customQueries", {
+    validate: unique("custom query expression", (item) => item.folder.expression),
+  }),
   /** Saved-query folders a new space starts with. */
   defaultQueries: defineExtensionPoint<SavedQuery>("query.defaultQueries"),
   /** How a synced source shows up in saved-query trees. */

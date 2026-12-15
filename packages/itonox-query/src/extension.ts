@@ -17,7 +17,7 @@ export const openedProperty: PropertyContribution = {
 
 /**
  * The query language and saved-query folders. Other packages contribute to
- * `queryPoints` (default folders, tree decorators, words, operators); the
+ * `queryPoints` (custom queries, default folders, tree decorators, words, operators); the
  * words for the built-in property types live in the matcher for now. It also
  * owns the last-opened map, so it contributes the `opened` property.
  */

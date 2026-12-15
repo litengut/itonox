@@ -28,6 +28,7 @@ import {
   spin,
 } from "@itonox/ui/styles";
 import {
+  setListedSections,
   appendSyncLog,
   syncLog, clearSyncLog, formatLogTime,
   errorMessage,
@@ -239,6 +240,7 @@ export function createOneNoteSettings(services: OneNoteServices) {
       : [...current.selectedNotebookIds, id];
     await runAction("Updating notebooks…", async () => {
       setState(await oneNoteApi.invoke("select", selected));
+      setListedSections([]);
     });
   }
 
@@ -383,6 +385,7 @@ export function OneNoteSettingsSection(props: {
               onClick={() =>
                 void runAction("Signing out…", async () => {
                   setState(await oneNoteApi.invoke("sign-out"));
+                  setListedSections([]);
                 })
               }
             >

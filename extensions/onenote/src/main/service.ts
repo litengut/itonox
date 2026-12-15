@@ -473,6 +473,10 @@ function createOneNoteService(userData: string) {
     if (download.status !== "downloaded") {
       throw new Error("Could not download the target OneNote section.");
     }
+    if (req.expectedRevision !== undefined &&
+        (!req.expectedRevision || await readPageRevision(download.bytes, req.pageId) !== req.expectedRevision)) {
+      throw new Error("The original page changed in OneNote. Sync before retrying.");
+    }
     const staged = await deletePageWithOfficeImo(download.bytes, req.pageId);
     const { path, name, byteLength, eTag } = await uploadSection(
       client,

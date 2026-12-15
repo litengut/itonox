@@ -1,4 +1,4 @@
-import type { OneNoteLink } from "./types";
+import type { OneNoteLink, OneNoteSectionTarget } from "./types";
 
 /** Something to open in OneNote: a notebook, section group, section or page. */
 export type OneNoteOpenTarget = {
@@ -21,11 +21,11 @@ export function pageTarget(link: OneNoteLink, title: string): OneNoteOpenTarget 
 }
 
 /** Keep the ordered display names separate from the server-relative file paths. */
-export function oneNotePath(link: OneNoteLink) {
+export function oneNotePath(link: OneNoteSectionTarget) {
   return [link.notebookName, ...(link.groupPath ?? []), link.sectionName];
 }
 
-export function levelTarget(link: OneNoteLink, depth: number): OneNoteOpenTarget {
+export function levelTarget(link: OneNoteSectionTarget, depth: number): OneNoteOpenTarget {
   const groups = link.groupPath ?? [];
   const path = depth === groups.length + 1
     ? link.sectionPath

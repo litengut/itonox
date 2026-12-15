@@ -1,16 +1,72 @@
+import { createSignal } from "solid-js";
+import type {
+  CustomQuery,
+  QueryTreeNode,
+  QueryView,
+} from "@itonox/query/customQueries";
+import type { Note } from "@itonox/core/notes";
+import { listedSections, setListedSections } from "./syncActions";
+import { oneNoteApi } from "./client";
+import { readableError } from "@itonox/ui/errors";
+import type { OneNoteSectionTarget } from "./types";
+import { pageTransfers } from "./transfers";
+import type { OneNoteServices } from "./actions";
 import { isKind, noteCreationDate, noteTitle } from "@itonox/core/notes";
 import { prop } from "@itonox/core/properties";
-import type { TreeDecorator } from "@itonox/query/treeDecorators";
+import type { BranchLook, TreeDecorator } from "@itonox/query/treeDecorators";
 import type { IconNode } from "@itonox/ui/Icon";
-import { BookOpen, Bookmark, Folder } from "lucide";
+import {
+  BookOpen,
+  Bookmark,
+  Folder,
+  Copy,
+  ClipboardPaste,
+  Scissors,
+  CopyPlus,
+  Files,
+  RefreshCw,
+} from "lucide";
 import { sectionOf, type OneNoteActions } from "./actions";
 import { levelTarget, oneNotePath, pageTarget } from "./links";
 
-const levelIcons = {
+const levelIcons: Record<string, IconNode> = {
   notebook: BookOpen,
   group: Folder,
   section: Bookmark,
-} satisfies Record<string, IconNode>;
+};
+
+function sectionLevels(
+  section: OneNoteSectionTarget,
+  actions: OneNoteActions,
+): (BranchLook & { key: string })[] {
+  const names = oneNotePath(section);
+  return names.map((label, depth) => {
+    const kind =
+      depth === 0
+        ? "notebook"
+        : depth === names.length - 1
+        ? "section"
+        : "group";
+    const target = levelTarget(section, depth);
+    return {
+      key: JSON.stringify([target.siteUrl, kind, target.path]),
+      label,
+      icon: levelIcons[kind],
+      ...(kind === "section" && {
+        drop: (noteId: string) => void actions.upload(noteId, section),
+        create: () => actions.create(section),
+      }),
+      actions: [
+        {
+          id: "open-in-onenote",
+          label: "Open in OneNote",
+          icon: BookOpen,
+          run: () => void actions.open(target),
+        },
+      ],
+    };
+  });
+}
 
 /**
  * OneNote in saved-query trees: branches for synced notebooks, section groups
@@ -26,29 +82,9 @@ export function oneNoteTreeDecorator(actions: OneNoteActions): TreeDecorator {
       compare: (a, b) => noteCreationDate(a).localeCompare(noteCreationDate(b)),
     },
     path(note) {
-      const link = prop(note, "onenote:link");
+      const link = sectionOf(note);
       if (!link || isKind(note, "interactive")) return;
-      const names = oneNotePath(link);
-      return names.map((label, depth) => {
-        const kind = depth === 0 ? "notebook" : depth === names.length - 1 ? "section" : "group";
-        const target = levelTarget(link, depth);
-        const section = kind === "section" ? sectionOf(note) : undefined;
-        return {
-          key: JSON.stringify([target.siteUrl, kind, target.path]),
-          label,
-          icon: levelIcons[kind],
-          ...(section && {
-            drop: (noteId: string) => void actions.upload(noteId, section),
-            create: () => actions.create(section),
-          }),
-          actions: [{
-            id: "open-in-onenote",
-            label: "Open in OneNote",
-            icon: BookOpen,
-            run: () => void actions.open(target),
-          }],
-        };
-      });
+      return sectionLevels(link, actions);
     },
     noteActions: (note) => {
       const link = prop(note, "onenote:link");
@@ -62,6 +98,149 @@ export function oneNoteTreeDecorator(actions: OneNoteActions): TreeDecorator {
             },
           ]
         : [];
+    },
+  };
+}
+
+export function oneNoteQuery(
+  services: OneNoteServices,
+  actions: OneNoteActions,
+): CustomQuery {
+  const expression = "has:onenote-path";
+  const base = oneNoteTreeDecorator(actions);
+  const transfers = pageTransfers(services);
+  const [clipboard, setClipboard] = createSignal<{
+    id: string;
+    cut: boolean;
+  } | null>(null);
+  async function refresh() {
+    try {
+      const result = await oneNoteApi.invoke("list-sections");
+      setListedSections(result.sections);
+      if (result.errors.length) services.ui.message(result.errors.join("\n"));
+    } catch (error) {
+      services.ui.message(readableError(error));
+    }
+  }
+  return {
+    folder: {
+      id: "onenote",
+      expression,
+      name: "OneNote",
+      layout: { as: "tree", by: "onenote:path" },
+    },
+    copyToLibrary: transfers.cloneLocal,
+    actions: () => [
+      {
+        id: "refresh-sections",
+        label: "Refresh OneNote sections",
+        icon: RefreshCw,
+        run: () => void refresh(),
+      },
+    ],
+    build(notes) {
+      const view: QueryView = {
+        results: [],
+        tree: { children: [], items: [] },
+        looks: new Map(),
+      };
+      const branches = new Map<string, QueryTreeNode<Note>>();
+      const entry = clipboard();
+      function place(section: OneNoteSectionTarget, note?: Note) {
+        let parent = view.tree;
+        for (const level of sectionLevels(section, actions)) {
+          const key = "onenote:" + level.key;
+          let node = branches.get(key);
+          if (!node) {
+            node = { key, path: [], tag: "", children: [], items: [], all: [] };
+            branches.set(key, node);
+            parent.children.push(node);
+            if (level.create) {
+              level.dropEffect = (id) => transfers.mode(id, section);
+              level.drop = (id, copy) => transfers.drop(id, section, copy);
+              if (entry && transfers.mode(entry.id, section)) {
+                level.actions = [
+                  ...(level.actions ?? []),
+                  {
+                    id: "paste",
+                    label: "Paste page",
+                    icon: ClipboardPaste,
+                    shortcut: "v",
+                    run: () => {
+                      transfers.drop(entry.id, section, !entry.cut);
+                      if (entry.cut) setClipboard(null);
+                    },
+                  },
+                ];
+              }
+            }
+            view.looks.set(key, level);
+          }
+          if (note) node.all.push(note);
+          parent = node;
+        }
+        if (note) parent.items.push(note);
+      }
+      for (const section of listedSections()) place(section);
+      for (const row of notes) {
+        const section = sectionOf(row.item);
+        if (!section || isKind(row.item, "interactive")) continue;
+        view.results.push(row);
+        place(section, row.item);
+      }
+      function sort(tree: QueryView["tree"]) {
+        tree.items.sort(base.order!.compare);
+        tree.children.sort((a, b) =>
+          view.looks
+            .get(a.key)!
+            .label!.localeCompare(view.looks.get(b.key)!.label!),
+        );
+        tree.children.forEach(sort);
+      }
+      sort(view.tree);
+      return view;
+    },
+    noteActions(note) {
+      const section = sectionOf(note);
+      if (!section) return [];
+      const remember = (cut: boolean) => {
+        setClipboard({ id: note.id, cut });
+        services.ui.message(
+          "Paste into a OneNote section to " +
+            (cut ? "move" : "copy") +
+            " this page.",
+        );
+      };
+      return [
+        ...(base.noteActions?.(note) ?? []),
+        {
+          id: "copy",
+          label: "Copy page",
+          icon: Copy,
+          shortcut: "c",
+          run: () => remember(false),
+        },
+        {
+          id: "cut",
+          label: "Cut page",
+          icon: Scissors,
+          shortcut: "x",
+          run: () => remember(true),
+        },
+        {
+          id: "clone",
+          label: "Clone page",
+          icon: CopyPlus,
+          shortcut: "d",
+          run: () => transfers.drop(note.id, section, true),
+        },
+        {
+          id: "local",
+          label: "Clone as local note",
+          icon: Files,
+          run: () => transfers.cloneLocal(note.id),
+        },
+      ];
     },
   };
 }
