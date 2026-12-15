@@ -9,8 +9,9 @@ Status: **draft for review** (2026-12-15). Nothing here is implemented yet.
 | Core owns | Core does not own |
 | --- | --- |
 | The node model (`Node`, kinds, conflict copies, templates) | How a kind is edited or rendered (canvas, workspace, interactive) |
-| The property model (definitions, values, sources, catalog, queries, grouping, path trees) | Property UI (editor, badges, settings) → `@itonox/properties` |
-| Spaces (spaces, tabs, pinned, essentials, saved queries, history) | Sidebar, tab strip, theme editor UI → `@itonox/sidebar` |
+| The property model (properties, types, values, catalog) | Property UI (editor, badges, settings) → `@itonox/properties` |
+| Spaces (spaces, tabs, pinned, essentials, history) | Sidebar, tab strip, theme editor UI → `@itonox/sidebar` |
+|  | Queries: the query language, saved-query folders, grouping, trees → `@itonox/query` (§4.4) |
 | Commands, keybindings, context keys, menus | The palette and shortcuts panel UI |
 | Extension points, the extension lifecycle, services, events | Any concrete feature (Git, OneNote, PDF, agent, AI index) |
 | The persistence contract (what the library must store) | The Node/Electron implementation → `@itonox/library` |
@@ -29,7 +30,7 @@ packages/itonox-core/src/
   index.ts
   reactive/        registry.ts (createRegistry, Disposer), events.ts
   nodes/           types.ts, kinds.ts, node.ts (newNode, withProperty…), conflict.ts, templates.ts
-  properties/      types.ts, catalog.ts, values.ts, query.ts, group.ts, tree.ts   (no built-in types or properties)
+  properties/      types.ts, catalog.ts, values.ts   (no built-in types or properties, no queries)
   spaces/          types.ts, transitions.ts, history.ts, pages.ts, load.ts
   commands/        types.ts, registry.ts, context.ts, keybindings.ts, keys.ts (combo parsing), menus.ts
   extensions/      points.ts (the catalog of every extension point), extension.ts, services.ts, main.ts
@@ -37,9 +38,11 @@ packages/itonox-core/src/
   platform.ts, log.ts
 ```
 
-Moves _into_ core: the Note model from `@itonox/notes`, the property model from `@itonox/properties` (`model.ts`, `query.ts`, `tagQuery.ts`, `sorting.ts`, `timeTags.ts`, `types.ts`), `treeDecorators.ts` from `@itonox/sidebar`, the `LayoutCommand` type and the generic part of `commands.ts` from the store.
+Moves _into_ core: the Note model from `@itonox/notes`, the property model from `@itonox/properties` (`model.ts`, `types.ts`), the `LayoutCommand` type and the generic part of `commands.ts` from the store.
 
 Moves _out of_ core: `spaceThemes`/`randomSpaceTheme`/tint math → `@itonox/sidebar`; `ActiveScene`, `CanvasElementSkeletons`, `insertCanvasElements` → `@itonox/canvas` (as a service, §6.4); `settingsSections.ts` built-ins → contributed by the app; the hard-coded handler switch in `shortcuts.ts` → commands.
+
+Moves to the new `@itonox/query`: `query.ts`, `tagQuery.ts`, `sorting.ts`, `timeTags.ts`, `noteSearch.ts`, `fuzzySearch.ts` from `@itonox/properties`, `treeDecorators.ts` from `@itonox/sidebar`, and saved queries from spaces.
 
 `@itonox/notes` dissolves: chat types (`Conversation`, `ChatMessage`, `AgentStep`) → `@itonox/agent`; AI index helpers → `@itonox/agent`; interactive types → `@itonox/interactive`; `elementText`/drawing helpers → `@itonox/canvas`.
 
@@ -50,7 +53,7 @@ Moves _out of_ core: `spaceThemes`/`randomSpaceTheme`/tint math → `@itonox/sid
     ↑
 @itonox/core            (types + pure logic + registries; no feature imports)
     ↑
-property-types · canvas · workspace · interactive · properties(UI) · sidebar · agent · library
+property-types · query · canvas · workspace · interactive · properties(UI) · sidebar · agent · library
 extensions/git · onenote · pdf
     ↑
 @itonox/store           (implements the core services; wires contributions)
@@ -125,7 +128,7 @@ prop(node, "onenote:link")?.pageId; // OneNoteLink, typed by the extension
 | `blocks`, `interactive.state` (legacy) | dropped; read once by the load migration | — |
 | `activityTab`, `claudeTab` stubs | gone; pages aren't nodes (§5.3) | — |
 
-Result: core's node type has no feature names at all, Git/PDF/OneNote attach data the same way (a hidden property each), and anything stored on a node is automatically queryable (`kind:canvas`, `has:conflict`, `onenote-link:empty`) and travels through the same save, sync and conflict code.
+Result: core's node type has no feature names at all, Git/PDF/OneNote attach data the same way (a hidden property each), and anything stored on a node is readable by every package that reads properties (so the query package can match `kind:canvas`, `has:conflict`) and travels through the same save, sync and conflict code.
 
 ### 3.3 Node kinds (extension point)
 
@@ -279,9 +282,7 @@ export type PropertyTypeSpec<K extends string = PropertyTypeId, C extends object
   parse: (raw: unknown, type: { id: K } & C) => PropertyValue | undefined;
   toText: (value: PropertyValue, type: { id: K } & C) => string;
   isEmpty?: (value: PropertyValue) => boolean;
-  compare?: (a: PropertyValue, b: PropertyValue) => number;
-  /** Turn a query word into a value to compare with (`today`, `next-week`, `high`). */
-  queryValue?: (word: string, type: { id: K } & C) => PropertyValue | undefined;      // sorting, `>` / `<` in queries
+  compare?: (a: PropertyValue, b: PropertyValue) => number;      // sorting, and `>` / `<` for whoever compares
   /** Convert a value when a property changes to this type; undefined drops it. */
   convert?: (value: PropertyValue, from: PropertyType) => PropertyValue | undefined;
   /** Can a user create a property of this type in Settings? (json: no) */
@@ -354,12 +355,12 @@ Two views of "all the types":
 | Need | Source | Covers |
 | --- | --- | --- |
 | Compile time: `PropertyType`, `PropertyTypeId` | `PropertyTypeConfigs`, filled by each type file's augmentation | every type whose package is in the build |
-| Run time: Settings' type picker, validation, queries | `propertyTypes()` = the `points.propertyTypes` registry | every type whose package is **active now** |
+| Run time: Settings' type picker, validation, sorting | `propertyTypes()` = the `points.propertyTypes` registry | every type whose package is **active now** |
 
-Since core has no type logic, queries, sorting and value conversion in core
-call the registered spec (`parse`, `compare`, `toText`, `convert`). A property
-whose type isn't registered keeps its raw `type` and values untouched, sorts
-and matches as text, and renders as plain text until the type comes back.
+Since core has no type logic, sorting and value conversion in core call the
+registered spec (`parse`, `compare`, `toText`, `convert`). A property whose
+type isn't registered keeps its raw `type` and values untouched, sorts as
+text, and renders as plain text until the type comes back.
 
 #### Adding a type (extension)
 
@@ -406,8 +407,6 @@ export const date = definePropertyType({
   toText: (value, { format }) => formatDay(String(value), format),
   compare: (a, b) => String(a).localeCompare(String(b)),
   convert: (value, from) => from.id === "datetime" ? dayKey(Number(value)) : undefined,
-  /** Query words this type understands: `due:today`, `due:<next-week`. */
-  queryValue: (word) => relativeDay(word),
   render: DateChip,
 });
 declare module "@itonox/core" {
@@ -587,7 +586,7 @@ never needs to know which property *type* renders them.
 | --- | --- | --- | --- |
 | `title` | text | editable | stored, not copied to new notes |
 | `tags` | multi-select | editable | stored |
-| `path` | text | editable | stored (tree source, §4.5) |
+| `path` | text | editable | stored (what `@itonox/query` nests trees by) |
 | `template` | checkbox | editable | stored, not copied to new notes |
 | `read-only` | checkbox | editable | stored |
 | `kind` | select ("Type") | readonly | stored; options from the kind registry |
@@ -598,57 +597,76 @@ never needs to know which property *type* renders them.
 
 AI fields (`summary`, `description`, `terms`, `ai-status`), `attachments` and `last-activity` move out to the packages that own them (agent, canvas) and are contributed like any extension property.
 
-### 4.4 Queries
+### 4.4 Queries live outside core
 
-The query language stays (`tag`, `has:x`, `x:empty`, `x.length:>2`, `priority:>3`, time buckets). It moves into core as a pure module:
+Core has no query language, no saved queries, no grouping and no trees. All
+of it moves to a new package, **`@itonox/query`**, which is an ordinary
+consumer of core: it reads nodes and properties through the catalog, uses the
+types' `parse`/`compare`/`toText`, follows `isTypeOf` for built-on types, and
+stores its folders on spaces through a space data slot (§5.1).
+
+What it needs from core is only:
+
+| From core | Used for |
+| --- | --- |
+| `PropertyCatalog.resolve` / `read` / `visible` | `priority:>3`, `has:x`, suggestions |
+| `PropertyTypeSpec.parse` / `compare` / `toText`, `isTypeOf` | comparing values, `date` buckets also on `deadline` |
+| `Space.data` slot (§5.1) | saved-query folders per space |
+| `ExtensionPoint` mechanism (§6.1) | its own points: default queries, tree decorators, query words |
+
+What it owns (the data structures, moved as they were):
 
 ```ts
-export type Query = { source: string; terms: QueryTerm[] }; // parsed once, cached by source
+// @itonox/query
+export type Query = { source: string; terms: QueryTerm[] };   // parsed once, cached by source
 export type QueryTerm =
   | { kind: "text"; text: string }
   | { kind: "tag"; tag: string; negate?: boolean }
   | { kind: "property"; term: PropertyTerm; negate?: boolean }
-  | {
-      kind: "time";
-      bucket: TimeBucket;
-      field: "created" | "modified" | "opened";
-    };
+  | { kind: "time"; bucket: TimeBucket; field: "created" | "modified" | "opened" };
 
 export function parseQuery(source: string, catalog: PropertyCatalog): Query;
-export function matches(
-  node: Node,
-  query: Query,
-  catalog: PropertyCatalog,
-): boolean;
-```
+export function matches(node: Node, query: Query, catalog: PropertyCatalog): boolean;
 
-Extensions can add **query operators** (point `queryOperators`) instead of deriving a property just to make it queryable: `{ prefix: "in:", match(node, arg) }`. → open question Q4 (maybe YAGNI).
-
-### 4.5 Trees and grouping
-
-```ts
 export type SavedQuery = {
-  id: string; // new: stable id, so renames don't lose state
+  id: string;                       // new: stable id, so renames don't lose state
   name: string;
   expression: string;
-  /** How results are arranged. */
   layout:
     | { as: "list" }
     | { as: "groups"; by: PropertyId }
-    | { as: "tree"; by: PropertyId }; // "path" by default; OneNote uses its own path property
+    | { as: "tree"; by: PropertyId };   // "path" by default; OneNote uses its own path property
 };
 
 export type TreeBranch = {
-  key: string; // full path, unique in the tree
+  key: string;                      // full path, unique in the tree
   label: string;
   depth: number;
   children: TreeBranch[];
   nodes: NodeId[];
-  look?: BranchLook; // from tree decorators
+  look?: BranchLook;                // from tree decorators
 };
+
+// its own extension points (declared with core's mechanism, §6.1)
+export const queryPoints = {
+  defaultQueries: defineExtensionPoint<SavedQuery>("query.defaultQueries"),
+  treeDecorators: defineExtensionPoint<TreeDecorator>("query.treeDecorators"),
+  /** Query words for a property type: `due:today`, `priority:high`. */
+  words: defineExtensionPoint<{
+    type: PropertyTypeId;
+    value: (word: string, type: PropertyType) => PropertyValue | undefined;
+  }>("query.words"),
+};
+
+declare module "@itonox/core" {
+  interface SpaceData { query: { folders: SavedQuery[] } }
+}
 ```
 
-Tree decorators (OneNote: "this branch is a section, drop uploads there") move from `@itonox/sidebar` into core as the `treeDecorators` point, since they describe the data, not the sidebar.
+The words for the built-in types (`today`, `this-week` for dates…) are
+contributed by `@itonox/query` itself; an extension type that wants query
+words contributes to `queryPoints.words`. The sidebar, the All-notes filter,
+the agent's `find_notes` and the OneNote tree all import `@itonox/query`.
 
 ---
 
@@ -672,9 +690,13 @@ export type Space = {
   tabs: TabKey[]; // kept, in order
   preview: TabKey | null; // replaced by the next single-click open
   pinned: TabKey[]; // stay when closed
-  queries: SavedQuery[];
+  /** Data packages keep per space, by owner (saved-query folders: `query`). Opaque to core. */
+  data?: { [Owner in keyof SpaceData]?: SpaceData[Owner] };
   active: TabKey | null; // null = All notes
 };
+
+/** Owner → per-space data. Packages augment it (`@itonox/query` adds `query`). */
+export interface SpaceData {}
 
 export type SpaceLook = {
   theme: string; // palette name, owned by @itonox/sidebar
@@ -690,7 +712,7 @@ export type SpacesState = {
 };
 ```
 
-Changes vs today: tabs carry a type (no more `itonox:` id prefixes and `isPageTab`), pinned/essentials can hold pages too (pin Claude), saved queries get ids and a `layout`, and theme data is opaque to core.
+Changes vs today: tabs carry a type (no more `itonox:` id prefixes and `isPageTab`), pinned/essentials can hold pages too (pin Claude), saved queries leave the space type for a `data.query` slot owned by `@itonox/query`, and theme data is opaque to core.
 
 ### 5.2 Transitions (pure)
 
@@ -768,7 +790,8 @@ export type SpacesService = {
   edit;
   remove;
   reorder;
-  setQueries: (change: (q: SavedQuery[]) => SavedQuery[]) => void;
+  /** Change a package's per-space data (the query package's folders…). */
+  setData: <O extends keyof SpaceData>(spaceId: string, owner: O, change: (data: SpaceData[O] | undefined) => SpaceData[O] | undefined) => void;
 };
 ```
 
@@ -795,7 +818,7 @@ export function defineExtensionPoint<T>(id: string, options?: { validate?: ... }
 ext.contribute(points.commands, { id: "git.sync", ... });
 ```
 
-All points are declared in **one file**, `extensions/points.ts`, so it is the single map of where the app can be extended:
+Core's own points are declared in **one file**, `extensions/points.ts`. A package that is itself extensible (like `@itonox/query`) declares its points with the same `defineExtensionPoint`, so extensions use one `ext.contribute` for all of them:
 
 ```ts
 export const points = {
@@ -807,11 +830,9 @@ export const points = {
     defineExtensionPoint<ConflictActionsEntry>("conflictActions"),
   importers: defineExtensionPoint<FileImporter>("importers"),
   exporters: defineExtensionPoint<ExportTarget>("exporters"),
-  // properties & queries
+  // properties
   properties: defineExtensionPoint<PropertyContribution>("properties"),
   propertyTypes: defineExtensionPoint<PropertyTypeSpec>("propertyTypes"),
-  defaultQueries: defineExtensionPoint<SavedQuery>("defaultQueries"),
-  treeDecorators: defineExtensionPoint<TreeDecorator>("treeDecorators"),
   // workbench
   pages: defineExtensionPoint<PageSpec>("pages"),
   commands: defineExtensionPoint<CommandSpec>("commands"),
@@ -827,7 +848,7 @@ export const points = {
 } as const;
 ```
 
-`SyncProvider`, `FileImporter`, `ExportTarget`, `NodeDeleter`, `AgentTool`, `DialogEntry`, `TreeDecorator` keep today's shapes (with `Note` → `Node`). `SettingsSectionSpec` gains `order: number`, so built-ins and extensions sort the same way instead of being spliced in before "storage".
+`SyncProvider`, `FileImporter`, `ExportTarget`, `NodeDeleter`, `AgentTool`, `DialogEntry` (and `TreeDecorator` in `@itonox/query`) keep today's shapes (with `Note` → `Node`). `SettingsSectionSpec` gains `order: number`, so built-ins and extensions sort the same way instead of being spliced in before "storage".
 
 ### 6.2 Events instead of single-purpose hooks
 
@@ -1064,7 +1085,6 @@ export type MenuId =
   | "node/context"
   | "tab/context"
   | "space/context"
-  | "tree/branch"
   | "sidebar/new"
   | "titlebar"; // open: `string & {}`
 
@@ -1078,7 +1098,7 @@ export type MenuItemSpec = {
 };
 ```
 
-`TreeAction`/`noteActions` of tree decorators become menu contributions to `node/context` and `tree/branch`. → open question Q5 (menus may be phase 2).
+`TreeAction`/`noteActions` of tree decorators become menu contributions to `node/context` and `tree/branch` (a menu id `@itonox/query` adds; `MenuId` is an open string). → open question Q5 (menus may be phase 2).
 
 ---
 
@@ -1099,9 +1119,9 @@ Load path: `parse(raw) → migrate(version) → validate`. One migration per fil
 
 Each phase leaves the app working and typechecking.
 
-1. **Extension point engine.** Add `defineExtensionPoint`, `ExtensionContext.contribute/on`, events. Re-express the existing 13 registries as points; keep `registerX` as thin aliases. Move `treeDecorators`, `defaultQueries`, derived properties onto points.
+1. **Extension point engine.** Add `defineExtensionPoint`, `ExtensionContext.contribute/on`, events. Re-express the existing 13 registries as points; keep `registerX` as thin aliases. Move derived properties onto points.
 2. **Commands/keys/context.** Add command registry, keybinding dispatcher, `when` evaluator, context keys. Port `SHORTCUT_DEFINITIONS` + `shortcuts.ts` + `buildCommands` onto it; store keeps building nothing but contributing.
-3. **Property model.** Core gets the mechanism (`Property`, `PropertyTypeSpec`, registry, catalog, queries); the type logic from `model.ts`/`edit.ts`/`sorting.ts` and the built-in property definitions move into the new `@itonox/property-types`, one file per type; drop `"automatic"`. `@itonox/properties` keeps only the UI (panel, settings, badges).
+3. **Property model.** Core gets the mechanism (`Property`, `PropertyTypeSpec`, registry, catalog); queries, sorting, search and trees move to the new `@itonox/query`; the type logic from `model.ts`/`edit.ts`/`sorting.ts` and the built-in property definitions move into the new `@itonox/property-types`, one file per type; drop `"automatic"`. `@itonox/properties` keeps only the UI (panel, settings, badges).
 4. **Node model into core.** Introduce `Node` with `body`/`data` as the in-memory shape, adapters at the library boundary; kind registry; dissolve `@itonox/notes`. (Largest phase: ~88 files import `@itonox/notes`; good fit for parallel Sonnet subagents split by package.)
 5. **Spaces into core.** `TabRef/TabKey`, pages point, history, `SpacesService`; theme data → sidebar.
 6. **Services.** Replace `ExtensionApp` and `Register` with `Services`; extensions move to `ext.services.*`.
@@ -1114,7 +1134,7 @@ Each phase leaves the app working and typechecking.
 - **Q1 — Name:** `Node` or keep `Note`? (Recommend `Node` in code, "note" in UI text.)
 - **Q2 — Disk format:** change node files to `body`/`data` now, or keep today's files and map only in memory? (Recommend: in-memory first, disk later; Git diffs of every note on first save are noisy.)
 - **Q3 — Kinds as extensions:** should canvas/markdown/interactive be toggleable extensions, or always-on built-ins that just use the same point? (Recommend: built-ins, not toggleable.)
-- **Q4 — Query operators point:** needed, or are contributed properties enough? (Recommend: skip until something needs it.)
+- **Q4 — Query operators:** should `@itonox/query` also let extensions add operators (`in:onenote`), or are contributed properties enough? (Recommend: skip until something needs it.)
 - **Q5 — Menus:** do it in phase 2 with commands, or later?
 - **Q6 — Property types:** settled by `PropertyTypeSpec`: types are registered, so extensions can add them.
 - **Q7 — Agent tools:** keep as their own point, or make every command callable by the agent (with a zod schema for args) so `run_command` and agent tools merge?
