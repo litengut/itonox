@@ -18,7 +18,7 @@ import { ChevronRight, Plus, X } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { Dynamic } from "@solidjs/web";
 import { useApp } from "@itonox/core/context";
-import type { PropertyEntry, PropertyValue } from "@itonox/core/properties";
+import { valueToText, type PropertyEntry, type PropertyValue } from "@itonox/core/properties";
 import { rankSearchItems, searchTerms } from "@itonox/query/fuzzySearch";
 import type { Note } from "@itonox/core/notes";
 import { isEmptyValue } from "@itonox/property-types/scalars";
@@ -352,22 +352,28 @@ export function NoteProperties(props: {
       <Show when={automatic().length}>
         <dl class="property-automatic">
           <For each={automatic()} keyed={(entry) => entry.property.id}>
-            {(entry) => (
-              <Show when={hasValue(entry()) || entry().property.hideWhenEmpty === false}>
-                <div class="property-automatic-item">
-                  <dt>{entry().property.name}</dt>
-                  <dd>
-                    <Dynamic
-                      component={entry().property.render(entry().property.type)}
-                      note={props.note}
-                      property={entry().property}
-                      value={app.properties.read(props.note, entry().property.id)}
-                      place="panel"
-                    />
-                  </dd>
-                </div>
-              </Show>
-            )}
+            {(entry) => {
+              const display = () => {
+                const value = app.properties.read(props.note, entry().property.id);
+                const spec = app.properties.spec(entry().property.type.id);
+                const empty =
+                  value === undefined ||
+                  value === false ||
+                  (spec?.isEmpty?.(value) ?? isEmptyValue(value));
+                if (empty) return entry().property.hideWhenEmpty === false ? "—" : undefined;
+                return valueToText(app.properties.spec, entry().property.type, value);
+              };
+              return (
+                <Show when={display()}>
+                  {(text) => (
+                    <div class="property-automatic-item">
+                      <dt>{entry().property.name}</dt>
+                      <dd>{text()}</dd>
+                    </div>
+                  )}
+                </Show>
+              );
+            }}
           </For>
         </dl>
       </Show>

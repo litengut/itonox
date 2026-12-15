@@ -168,7 +168,10 @@ export function ChoiceRenderer(props: PropertyRenderProps & { multiple: boolean 
       <For each={selected()}>
         {(id) => (
           <Show
-            when={findOption(config(), id)}
+            when={
+              findOption(config(), id) ??
+              (config().open ? { id: String(id), name: String(id) } : undefined)
+            }
             fallback={<span class="property-chip property-chip-missing">{String(id)}</span>}
           >
             {(option) => (
