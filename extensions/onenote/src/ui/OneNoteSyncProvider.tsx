@@ -1,5 +1,8 @@
 /** @jsxImportSource @solidjs/web */
-import type { ExtensionApp, SyncProvider, SyncStatus } from "@itonox/core/extensions";
+import { activeNoteOf, type SyncProvider, type SyncStatus } from "@itonox/core/extensions";
+import type { OneNoteServices } from "../actions";
+import { noteTitle } from "@itonox/core/notes";
+import { prop } from "@itonox/core/properties";
 import { Button } from "@itonox/ui/Button";
 import { cn } from "@itonox/ui/cn";
 import { Icon } from "@itonox/ui/Icon";
@@ -37,7 +40,7 @@ const dotColor: Record<SyncLogEntry["level"], string> = {
  * OneNote in the sidebar's sync footer. Call inside the extension's
  * activation, which owns the state, the clock and the effects created here.
  */
-export function createOneNoteSyncProvider(app: ExtensionApp): SyncProvider {
+export function createOneNoteSyncProvider(services: OneNoteServices): SyncProvider {
   const [state, setState] = createSignal<OneNoteState>();
   const [now, setNow] = createSignal(Date.now());
 
@@ -55,51 +58,55 @@ export function createOneNoteSyncProvider(app: ExtensionApp): SyncProvider {
 
   const openSettings = (close?: () => void) => {
     close?.();
-    if (!app.settingsOpen()) app.openSettings("onenote");
+    if (!services.ui.settingsOpen()) services.ui.openSettings("onenote");
   };
 
   async function runSyncAll(close?: () => void) {
     if (busyLabel()) return;
     const latest = await oneNoteApi.invoke("state").catch(() => state());
+    if (busyLabel()) return;
     if (!latest?.signedInRead || !latest.selectedNotebookIds.length) {
       openSettings(close);
       return;
     }
     setBusyLabel("Syncing all…");
     try {
-      const res = await runFullOneNoteSync(syncContext(app), (label) => setBusyLabel(label));
+      const res = await runFullOneNoteSync(syncContext(services), (label) => setBusyLabel(label));
       if (res.state) setState(res.state);
       setNow(Date.now());
-      if (res.firstError) app.showMessage(res.firstError);
+      if (res.firstError) services.ui.message(res.firstError);
     } catch (err) {
       const msg = errorMessage(err);
       appendSyncLog("error", msg);
-      app.showMessage(msg);
+      services.ui.message(msg);
     } finally {
       setBusyLabel(null);
     }
   }
 
   async function runSyncCurrentNote() {
-    const note = app.activeNote();
-    if (busyLabel() || !note?.oneNote) return;
-    setBusyLabel(`Syncing "${note.title}"…`);
+    const note = activeNoteOf(services);
+    if (busyLabel() || !note || !prop(note, "onenote:link")) return;
+    setBusyLabel(`Syncing "${noteTitle(note)}"…`);
     try {
-      const res = await syncSingleNote(syncContext(app), (label) => setBusyLabel(label));
+      const res = await syncSingleNote(syncContext(services), (label) => setBusyLabel(label));
       if (res.state) setState(res.state);
       setNow(Date.now());
     } catch (err) {
       const msg = errorMessage(err);
       appendSyncLog("error", msg);
-      app.showMessage(msg);
+      services.ui.message(msg);
     } finally {
       setBusyLabel(null);
     }
   }
 
-  const activeOneNote = () => app.activeNote()?.oneNote;
+  const activeOneNote = () => {
+    const note = activeNoteOf(services);
+    return note ? prop(note, "onenote:link") : undefined;
+  };
   const unsyncedCount = createMemo(() => {
-    const note = app.activeNote();
+    const note = activeNoteOf(services);
     oneNoteSyncVersion();
     return note ? unsyncedChangeCount(note) : 0;
   });
@@ -113,13 +120,13 @@ export function createOneNoteSyncProvider(app: ExtensionApp): SyncProvider {
 
   const status = createMemo((): SyncStatus => {
     const busy = busyLabel();
-    const note = app.activeNote();
-    const link = note?.oneNote;
+    const note = activeNoteOf(services);
+    const link = note ? prop(note, "onenote:link") : undefined;
     const lastSync = formatLastSync(link ? link.lastSyncedAt : state()?.lastSyncedAt, now());
     return {
       label: busy ?? (link && hasUnsynced() ? `Unsynced · ${lastSync}` : lastSync),
-      title: link
-        ? `${hasUnsynced() ? "Unsynced changes in " : ""}"${note!.title}" · OneNote · ${lastSync}`
+      title: link && note
+        ? `${hasUnsynced() ? "Unsynced changes in " : ""}"${noteTitle(note)}" · OneNote · ${lastSync}`
         : "OneNote · Show sync log",
       icon: busy ? RefreshCw : Cloud,
       busy: !!busy,
@@ -130,10 +137,10 @@ export function createOneNoteSyncProvider(app: ExtensionApp): SyncProvider {
   function Actions(props: { active: boolean; close: () => void }) {
     return (
       <>
-        <Show when={app.activeNote()?.oneNote}>
+        <Show when={activeOneNote()}>
           <div class="flex items-center justify-between gap-2 rounded-sm bg-field px-2 py-1.5">
             <div class="min-w-0">
-              <div class="min-w-0 truncate font-medium">{app.activeNote()!.title}</div>
+              <div class="min-w-0 truncate font-medium">{noteTitle(activeNoteOf(services)!)}</div>
               <div class="m-0 text-[11px] text-fg-muted">
                 <Show when={hasUnsynced()}>
                   <span class="text-warning">Unsynced changes · </span>
@@ -269,7 +276,7 @@ export function createOneNoteSyncProvider(app: ExtensionApp): SyncProvider {
     id: "onenote",
     label: "OneNote",
     // Speaks for notes linked to a OneNote page, and for the library once signed in.
-    relevance: (note) => (note ? (note.oneNote ? 2 : 0) : state()?.signedInRead ? 2 : 0),
+    relevance: (note) => (note ? (prop(note, "onenote:link") ? 2 : 0) : state()?.signedInRead ? 2 : 0),
     status,
     sync: () => runSyncAll(),
     Actions,

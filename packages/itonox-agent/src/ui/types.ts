@@ -1,6 +1,6 @@
 import type { AgentAttachment } from "@itonox/agent";
 import type { PromptEffort, PromptModel } from "@itonox/agent/models";
-import type { AgentStep, Conversation } from "@itonox/notes";
+import type { AgentStep, Conversation } from "@itonox/agent/chat";
 
 export type PromptAttachment = AgentAttachment;
 

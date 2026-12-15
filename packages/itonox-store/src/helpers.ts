@@ -1,5 +1,6 @@
 import type { AgentEvent } from "@itonox/agent/types";
 import { readPreference, writePreference } from "@itonox/core/preferences";
+import { parseIndexLog } from "./savedPreferences";
 import type { IndexLogEntry, LiveTurn } from "./types";
 
 export const autoIndexKey = "autoIndex";
@@ -11,7 +12,9 @@ export const sidebarWidthKey = "sidebarWidth";
 export const sidebarCollapsedKey = "sidebarCollapsed";
 export const sidebarCollapsedStyleKey = "sidebarCollapsedStyle";
 export const tabLayoutKey = "tabLayout";
+/** The old `{ shortcutId: combo }` record; read once to migrate. */
 export const keybindingsKey = "keybindings";
+export const keybindingOverridesKey = "keybindingOverrides";
 
 export const minSidebarWidth = 200;
 export const maxSidebarWidth = 420;
@@ -25,12 +28,11 @@ export function readStorage(key: string) {
 }
 
 export function loadIndexLog(): IndexLogEntry[] {
-  const value = readPreference<unknown>(indexLogKey);
-  return Array.isArray(value) ? (value as IndexLogEntry[]) : [];
+  return parseIndexLog(readPreference(indexLogKey));
 }
 
 export function loadFlag(key: string) {
-  const value = readPreference<boolean | string>(key);
+  const value = readPreference(key);
   if (typeof value === "boolean") return value;
   return value !== "off";
 }
@@ -58,7 +60,7 @@ export function clampSidebarWidth(width: number) {
 
 export function loadSidebarWidth() {
   const saved = Number(
-    readPreference<number | string>(sidebarWidthKey),
+    readPreference(sidebarWidthKey),
   );
   return Number.isFinite(saved) && saved > 0
     ? clampSidebarWidth(saved)

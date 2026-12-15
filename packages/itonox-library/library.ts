@@ -1,3 +1,4 @@
+import { isRecord } from "@itonox/core/guards";
 import { readFileSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -8,13 +9,16 @@ import type {
   PropertyMigration,
   PropertyConfig,
 } from "./types";
+import type { Note } from "@itonox/core/notes/types";
+import type { SpacesState } from "@itonox/core/spaces";
 import {
-  interactivePermissions,
-  noteDateKey,
-  parseComponentProps,
-  type InteractiveMeta,
-  type Note,
-} from "@itonox/notes";
+  componentProps,
+  magicTagsMigration,
+  migrateNoteFile,
+  noteToFile,
+  type DroppedNoteData,
+} from "./noteFile";
+import { migrateSpacesFile, spacesToFile } from "./spacesFile";
 
 export const filename = (id: string) =>
   encodeURIComponent(assertNoteId(id)) + ".json";
@@ -134,14 +138,18 @@ type StoredFile = Record<string, unknown> & {
   mimeType?: unknown;
   asset?: unknown;
 };
+/** The file entries of a note's JSON (as stored on disk), skipping malformed ones. */
+function storedFiles(files: unknown): [string, StoredFile][] {
+  if (!isRecord(files)) return [];
+  return Object.entries(files).flatMap(([id, file]): [string, StoredFile][] =>
+    isRecord(file) ? [[id, file]] : [],
+  );
+}
+
 /** Asset names a note's JSON (as stored on disk) refers to. */
 function assetRefs(note: { files?: unknown } | null) {
-  const files =
-    note?.files && typeof note.files === "object"
-      ? Object.values(note.files as Record<string, StoredFile>)
-      : [];
-  return files.flatMap((file) =>
-    typeof file?.asset === "string" && assetName.test(file.asset)
+  return storedFiles(note?.files).flatMap(([, file]) =>
+    typeof file.asset === "string" && assetName.test(file.asset)
       ? [file.asset]
       : [],
   );
@@ -174,81 +182,73 @@ export function parseJson(text: string) {
   }
 }
 
-export function validateNote(
-  note: ReturnType<typeof parseJson>,
+/** The note's content fields: everything but `id` and `properties`. */
+function dataOf(note: Note): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(note).filter(([key]) => key !== "id" && key !== "properties"),
+  );
+}
+
+/** The kind of a note read from disk (`properties.kind`). */
+const kindOf = (note: Note) => note.properties.kind;
+
+/**
+ * Reads the text of a note file (either format, or a legacy interactive
+ * `node.json` with its fields filled in) as a note. Null when it is not a
+ * valid note or `name` (its file name) does not match its ID. The kind's own
+ * `parse` validates the content later, in the app.
+ */
+export function readNoteFile(
+  raw: unknown,
   name?: string,
-): Note | null {
-  if (
-    !note ||
-    typeof note.id !== "string" ||
-    !note.id ||
-    !["canvas", "markdown", "interactive"].includes(note.kind) ||
-    typeof note.title !== "string" ||
-    typeof note.markdown !== "string" ||
-    !Array.isArray(note.elements) ||
-    !note.files ||
-    typeof note.files !== "object" ||
-    !Number.isFinite(note.updated)
-  ) {
-    return null;
-  }
+  preserveTags = false,
+): { note: Note; migrated: boolean; dropped: DroppedNoteData } | null {
+  let id: string;
   try {
-    const expectedName = filename(note.id);
-    if (name !== undefined && expectedName !== name) return null;
+    const decoded = isRecord(raw) && typeof raw.id === "string" ? raw.id : null;
+    if (name !== undefined) {
+      id = decodeURIComponent(name.replace(/\.json$/, ""));
+      if (filename(id) !== name && folderName(id) !== name) return null;
+    } else if (decoded) id = decoded;
+    else return null;
+    const { note, migrated, dropped } = migrateNoteFile(raw, { id, now: Date.now(), preserveTags });
+    return {
+      note: { ...note.data, id: note.id, properties: note.properties },
+      migrated,
+      dropped,
+    };
   } catch {
     return null;
   }
-  if (
-    typeof note.creationDate !== "string" ||
-    !/^\d{4}-\d{2}-\d{2}$/.test(note.creationDate)
-  ) {
-    note.creationDate = noteDateKey(note.updated);
-  }
-  return note;
 }
 
-function parseMeta(value: unknown): InteractiveMeta {
-  const meta = (value && typeof value === "object" ? value : {}) as Record<
-    string,
-    unknown
-  >;
-  const rawPermissions = Array.isArray(meta.permissions)
-    ? meta.permissions
-    : [];
-  const permissions = interactivePermissions.filter((item) =>
-    rawPermissions.includes(item),
-  );
-  const component =
-    meta.component && typeof meta.component === "object"
-      ? parseComponentProps((meta.component as { props?: unknown }).props)
-      : undefined;
-  return {
-    ...(typeof meta.description === "string" && {
-      description: meta.description,
-    }),
-    ...(permissions.length && { permissions }),
-    ...(component && { component: component.length ? { props: component } : {} }),
-  };
+export function hasMigratedTags(config: unknown): boolean {
+  return isRecord(config) && Array.isArray(config.migrated) && config.migrated.includes(magicTagsMigration);
 }
 
-/** `node.json`: the note's fields, without what lives in other files. */
+/** The title of a note file's JSON, in either format ("" when missing). */
+export function noteFileTitle(raw: unknown): string {
+  if (!isRecord(raw)) return "";
+  const title = raw.version === 2 && isRecord(raw.properties) ? raw.properties.title : raw.title;
+  return typeof title === "string" ? title : "";
+}
+
+/** When a note file's JSON last changed (epoch ms), in either format; 0 when unknown. */
+export function noteFileModified(raw: unknown): number {
+  if (!isRecord(raw)) return 0;
+  const modified = raw.version === 2 && isRecord(raw.properties) ? raw.properties.modified : raw.updated;
+  return typeof modified === "number" && Number.isFinite(modified) ? modified : 0;
+}
+
+/** `node.json` (version 2) and `index.jsx` of an interactive note. */
 function interactiveFiles(note: Note) {
-  const {
-    interactive,
-    markdown: _markdown,
-    elements: _elements,
-    files: _files,
-    ...fields
-  } = note;
+  const data = dataOf(note);
+  const meta = isRecord(data.meta) ? data.meta : {};
   return {
     meta:
-      JSON.stringify({ ...fields, meta: interactive?.meta ?? {} }, null, 2) +
+      JSON.stringify(noteToFile({ id: note.id, properties: note.properties, meta }), null, 2) +
       "\n",
-    source: interactive?.source ?? "",
-    state:
-      interactive?.state && Object.keys(interactive.state).length
-        ? JSON.stringify(interactive.state, null, 2) + "\n"
-        : null,
+    source: typeof data.source === "string" ? data.source : "",
   };
 }
 
@@ -343,10 +343,13 @@ export function createLibrary(
   }
 
   /** The note as written to disk: binary files moved out to `notes/assets`. */
-  async function toStored(note: Note) {
+  async function toStored(note: Note): Promise<Note> {
+    const stored = Reflect.get(note, "files");
+    if (!isRecord(stored)) return note;
     const files: Record<string, unknown> = {};
-    for (const [id, file] of Object.entries(note.files)) {
-      const dataURL: unknown = file?.dataURL;
+    for (const [id, file] of Object.entries(stored)) {
+      if (!isRecord(file)) continue;
+      const dataURL = file.dataURL;
       const match =
         typeof dataURL === "string" &&
         /^data:([\w.+-]+\/[\w.+-]+);base64,([A-Za-z0-9+/=\s]*)$/.exec(dataURL);
@@ -364,20 +367,21 @@ export function createLibrary(
         await fs.writeFile(target + ".tmp", bytes, { mode: 0o600 });
         await fs.rename(target + ".tmp", target);
       }
-      assetCache.set(name, dataURL as string);
+      assetCache.set(name, dataURL);
       const { dataURL: _inline, ...rest } = file;
       files[id] = { ...rest, asset: name };
     }
-    return { ...note, files };
+    const patch = { files };
+    return { ...note, ...patch };
   }
 
   /** The note as the app uses it: asset references turned back into data URLs. */
-  async function hydrate(note: Note) {
+  async function hydrate(note: Note): Promise<Note> {
+    const stored = Reflect.get(note, "files");
+    if (!isRecord(stored)) return note;
     const files: Record<string, unknown> = {};
-    for (const [id, file] of Object.entries(
-      note.files as Record<string, StoredFile>,
-    )) {
-      const { asset, ...rest } = file ?? {};
+    for (const [id, file] of storedFiles(stored)) {
+      const { asset, ...rest } = file;
       if (asset === undefined) {
         files[id] = file;
         continue;
@@ -395,11 +399,13 @@ export function createLibrary(
       }
       files[id] = { ...rest, dataURL };
     }
-    return { ...note, files } as Note;
+    const patch = { files };
+    return { ...note, ...patch };
   }
 
+  /** A note file's text: version 2, binary files moved out to assets. */
   const noteJson = async (note: Note) =>
-    JSON.stringify(await toStored(note), null, 2) + "\n";
+    JSON.stringify(noteToFile(await toStored(note)), null, 2) + "\n";
 
   /** Asset names every note refers to; `complete` is false if a note could not be read. */
   async function referencedAssets() {
@@ -432,8 +438,52 @@ export function createLibrary(
     }
   }
 
-  async function load() {
+  type LoadContext = { pending: Note[]; preserveTags: boolean };
+  /** Writes one after another: two writes never share a temporary file. */
+  let writes: Promise<unknown> = Promise.resolve();
+  const serial = <T>(task: () => Promise<T>): Promise<T> => {
+    const next = writes.then(task);
+    writes = next.catch(() => undefined);
+    return next;
+  };
+
+  function reportDropped(id: string, dropped: DroppedNoteData) {
+    if (dropped.blocks !== undefined || dropped.interactiveState !== undefined)
+      console.warn(
+        `Note ${id}: legacy synced state was not carried over (${
+          [dropped.blocks !== undefined && "blocks", dropped.interactiveState !== undefined && "state.json"]
+            .filter(Boolean)
+            .join(", ")
+        }).`,
+      );
+  }
+
+  /** Reads a note JSON file; null when it is not a valid note. */
+  async function loadJsonNote(name: string, context: LoadContext): Promise<Note | null> {
+    const contents = await readOptional(path.join(directory, name));
+    const read = contents === null ? null : readNoteFile(parseJson(contents), name, context.preserveTags);
+    if (!read) return null;
+    reportDropped(read.note.id, read.dropped);
+
+    // Notes saved before assets existed carry their images inline.
+    const inline = storedFiles(Reflect.get(read.note, "files")).some(
+      ([, file]) => file.asset === undefined && typeof file.dataURL === "string",
+    );
+    // Migrate the stored data, including references that cannot be hydrated yet.
+    if (read.migrated || inline) context.pending.push(read.note);
+    return hydrate(read.note);
+  }
+
+  const load = () => serial(loadUnlocked);
+
+  // Both load and full save own the write queue for the entire migration.
+  async function loadUnlocked() {
     await initialize();
+    const config = parseJson((await readOptional(propertiesFile)) ?? "");
+    const context: LoadContext = {
+      pending: [],
+      preserveTags: hasMigratedTags(config),
+    };
     const entries = await fs.readdir(directory, { withFileTypes: true });
     const files = entries.filter(
       (entry) =>
@@ -452,32 +502,24 @@ export function createLibrary(
         while (next < files.length) {
           const index = next++;
           const name = files[index].name;
-          if (files[index].isDirectory()) {
-            notes[index] = await loadInteractive(name);
-            continue;
-          }
-          const file = path.join(directory, name);
-          const contents = await readOptional(file);
-          const stored =
-            contents === null ? null : validateNote(parseJson(contents), name);
-          if (!stored) {
-            notes[index] = null;
-            continue;
-          }
-          const note = await hydrate(stored);
-          // Notes saved before assets existed: move their inline files out once.
-          if (assetRefs(stored).length < Object.keys(stored.files).length) {
-            const json = await noteJson(note);
-            if (json !== contents) await writeAtomic(file, json);
-          }
-          notes[index] = note;
+          notes[index] = files[index].isDirectory()
+            ? await loadInteractive(name, context)
+            : await loadJsonNote(name, context);
         }
       }),
     );
-    return [
+    const loaded = [
       ...notes.filter((note): note is Note => note !== null),
       ...(await migrateComponents(notes)),
     ];
+    for (const note of context.pending) {
+      try {
+        await writeNote(note);
+      } catch (error) {
+        console.warn(`Could not rewrite note ${note.id} in the new format:`, error);
+      }
+    }
+    return loaded;
   }
 
   /**
@@ -503,28 +545,26 @@ export function createLibrary(
       if (source === null) continue;
       if (!existing.some((note) => note?.id === id)) {
         const legacy = parseJson(json ?? "") ?? {};
-        const props = parseComponentProps(legacy.props);
+        const props = componentProps(legacy.props);
         const updated =
           Number.isFinite(legacy.updated) && legacy.updated > 0
             ? (legacy.updated as number)
             : Date.now();
+        const content = {
+          source,
+          meta: { component: props.length ? { props } : {} },
+        };
         const note: Note = {
+          ...content,
           id,
-          title: entry.name,
-          kind: "interactive",
-          updated,
-          creationDate: noteDateKey(updated),
-          markdown: "",
-          elements: [],
-          files: {},
-          interactive: {
-            source,
-            meta: {
-              ...(typeof legacy.description === "string" && {
-                description: legacy.description,
-              }),
-              component: props.length ? { props } : {},
-            },
+          properties: {
+            title: entry.name,
+            kind: "interactive",
+            created: updated,
+            modified: updated,
+            ...(typeof legacy.description === "string" && legacy.description
+              ? { description: legacy.description }
+              : {}),
           },
         };
         await writeNote(note);
@@ -543,7 +583,7 @@ export function createLibrary(
   }
 
   /** Reads an interactive note's folder; null when it is not one. */
-  async function loadInteractive(name: string): Promise<Note | null> {
+  async function loadInteractive(name: string, context: LoadContext): Promise<Note | null> {
     const folder = path.join(directory, name);
     const [metaText, source, stateText, assets] = await Promise.all([
       readOptional(path.join(folder, metaFileName)),
@@ -553,29 +593,29 @@ export function createLibrary(
     ]);
     if (metaText === null) return null;
     const fields = parseJson(metaText);
-    if (!fields || typeof fields !== "object") return null;
+    if (!isRecord(fields)) return null;
     const state = stateText === null ? null : parseJson(stateText);
-    const note = validateNote({
-      ...fields,
-      kind: "interactive",
-      markdown: "",
-      elements: [],
-      files: {},
-    });
-    try {
-      if (!note || folderName(note.id) !== name) return null;
-    } catch {
-      return null;
-    }
-    delete (note as { meta?: unknown }).meta;
-    note.interactive = {
-      source: source ?? "",
-      meta: parseMeta(fields.meta),
-      ...(assets.length && { assets }),
-      ...(state &&
-        typeof state === "object" &&
-        !Array.isArray(state) && { state }),
-    };
+    const legacy = fields.version === undefined;
+    // The folder holds the rest of the note: its source and assets (and, in older libraries, the state).
+    const read = readNoteFile(
+      {
+        ...fields,
+        ...(legacy && { kind: "interactive" }),
+        ...(legacy && isRecord(state) && { interactive: { state } }),
+        source: source ?? "",
+        ...(assets.length && { assets }),
+      },
+      name,
+      context.preserveTags,
+    );
+    if (!read) return null;
+    reportDropped(read.note.id, read.dropped);
+    const { note } = read;
+    if (kindOf(note) !== "interactive") {
+      // A folder is an interactive note whatever its file says.
+      note.properties = { ...note.properties, kind: "interactive" };
+      context.pending.push(note);
+    } else if (read.migrated) context.pending.push(note);
     return note;
   }
 
@@ -599,13 +639,12 @@ export function createLibrary(
     }
   }
 
+  /** Writes the note as version 2. */
   async function writeNote(note: Note) {
-    if (
-      note.kind !== "interactive" &&
-      reservedNoteFiles.has(filename(note.id).toLowerCase())
-    )
+    const interactive = kindOf(note) === "interactive";
+    if (!interactive && reservedNoteFiles.has(filename(note.id).toLowerCase()))
       throw new Error("Reserved note ID.");
-    if (note.kind !== "interactive") {
+    if (!interactive) {
       await writeAtomic(
         path.join(directory, filename(note.id)),
         await noteJson(note),
@@ -616,9 +655,6 @@ export function createLibrary(
     await fs.mkdir(folder, { recursive: true, mode: 0o700 });
     const files = interactiveFiles(note);
     await writeAtomic(path.join(folder, sourceFileName), files.source);
-    if (files.state === null)
-      await fs.rm(path.join(folder, stateFileName), { force: true });
-    else await writeAtomic(path.join(folder, stateFileName), files.state);
     // node.json last: a folder counts as a note once it exists.
     await writeAtomic(path.join(folder, metaFileName), files.meta);
   }
@@ -660,37 +696,57 @@ export function createLibrary(
     return listAssetsIn(path.join(directory, folderName(id)));
   }
 
-  async function save(notes: Note[]) {
-    const current = await load();
-    const byId = new Map(current.map((note) => [note.id, note]));
-    for (const note of notes) {
-      const json = JSON.stringify(note);
-      if (JSON.stringify(byId.get(note.id)) !== json) await writeNote(note);
-      byId.delete(note.id);
+  const save = (notes: Note[]) =>
+    serial(async () => {
+      const current = await loadUnlocked();
+      const byId = new Map(current.map((note) => [note.id, note]));
+      for (const note of notes) {
+        const json = JSON.stringify(note);
+        if (JSON.stringify(byId.get(note.id)) !== json)
+          await writeNote(note);
+        byId.delete(note.id);
+      }
+      for (const id of byId.keys()) await removeNote(id);
+    });
+
+  const saveChanges = ({ upserts, removed }: NoteChanges) =>
+    serial(async () => {
+      await initialize();
+      for (const note of upserts) await writeNote(note);
+      for (const id of removed) await removeNote(id);
+    });
+
+  async function loadSpaces(): Promise<SpacesState | null> {
+    await initialize();
+    const raw = await readOptional(spacesFile);
+    if (raw === null) return null;
+    const parsed = parseJson(raw);
+    if (parsed === null) return null;
+    const { state, migrated } = migrateSpacesFile(parsed);
+    if (migrated) {
+      try {
+        await serial(() => writeJson(spacesFile, spacesToFile(state)));
+      } catch (error) {
+        console.warn("Could not rewrite spaces.json in the new format:", error);
+      }
     }
-    for (const id of byId.keys()) await removeNote(id);
+    return state;
   }
 
-  async function saveChanges({ upserts, removed }: NoteChanges) {
+  async function saveSpaces(spaces: SpacesState) {
     await initialize();
-    for (const note of upserts) await writeNote(note);
-    for (const id of removed) await removeNote(id);
-  }
-
-  async function loadSpaces() {
-    await initialize();
-    return readOptional(spacesFile);
-  }
-
-  async function saveSpaces(spaces: unknown) {
-    await initialize();
-    await writeJson(spacesFile, spaces);
+    await serial(() => writeJson(spacesFile, spacesToFile(spaces)));
   }
 
   async function loadPropertyConfig() {
     await initialize();
     const raw = await readOptional(propertiesFile);
-    if (raw !== null && !Array.isArray(parseJson(raw)?.definitions))
+    const parsed = raw === null ? null : parseJson(raw);
+    if (
+      raw !== null &&
+      !Array.isArray(parsed?.properties) &&
+      !Array.isArray(parsed?.definitions)
+    )
       throw new Error(
         "Cannot read properties.json. Check the file before reopening the library.",
       );
@@ -704,10 +760,13 @@ export function createLibrary(
 
   async function migrateProperties({ config, notes }: PropertyMigration) {
     await initialize();
-    if (!config.definitions || config.version !== 2)
+    if (!config.properties || config.version !== 3)
       throw new Error("Missing property definitions.");
+    const raw = await readOptional(propertiesFile);
+    const preserveTags = hasMigratedTags(parseJson(raw ?? ""));
     const backup = path.join(userData, "property-backups", randomUUID());
     const changes: {
+      id: string;
       file: string;
       copy: string;
       properties: Note["properties"];
@@ -721,11 +780,15 @@ export function createLibrary(
         throw new Error("Invalid note ID.");
       const file = path.join(directory, relative);
       const original = await fs.readFile(file, "utf8");
-      const stored = JSON.parse(original);
-      if (stored.id !== note.id || !note.properties)
-        throw new Error("Invalid note migration.");
-      const current = JSON.stringify(stored.properties);
-      if (current === JSON.stringify(note.properties) && !stored.ai) continue;
+      const stored = migrateNoteFile(JSON.parse(original), {
+        id: note.id,
+        now: Date.now(),
+        preserveTags,
+      });
+      const current = JSON.stringify(stored.note.properties);
+      // A file in an older format is rewritten as version 2 even when its properties stay.
+      if (current === JSON.stringify(note.properties) && !stored.migrated)
+        continue;
       if (current !== JSON.stringify(note.previousProperties))
         throw new Error(
           "Properties changed during migration. Reopen the library.",
@@ -733,21 +796,29 @@ export function createLibrary(
       const copy = path.join(backup, relative);
       await fs.mkdir(path.dirname(copy), { recursive: true, mode: 0o700 });
       await writeAtomic(copy, original);
-      changes.push({ file, copy, properties: note.properties });
+      changes.push({ id: note.id, file, copy, properties: note.properties });
     }
     // Back up every affected file before replacing the first.
-    const raw = await readOptional(propertiesFile);
     if (raw !== null) {
       await fs.mkdir(backup, { recursive: true, mode: 0o700 });
       await writeAtomic(path.join(backup, propertiesFileName), raw);
     }
     await savePropertyConfig(config);
-    for (const { file, copy, properties } of changes) {
+    for (const { id, file, copy, properties } of changes) {
       const original = await fs.readFile(copy, "utf8");
       if (original !== (await fs.readFile(file, "utf8")))
         throw new Error("A note changed during migration. Reopen the library.");
-      const { ai, ...fields } = JSON.parse(original);
-      await writeJson(file, { ...fields, properties });
+      const { note } = migrateNoteFile(JSON.parse(original), {
+        id,
+        now: Date.now(),
+        preserveTags,
+      });
+      // An interactive note's source and assets live in other files; node.json holds `meta` only.
+      const fields =
+        note.properties.kind === "interactive"
+          ? { meta: note.data.meta ?? {} }
+          : note.data;
+      await writeJson(file, noteToFile({ ...fields, id: note.id, properties }));
     }
   }
 

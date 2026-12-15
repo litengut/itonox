@@ -132,7 +132,7 @@ export const defaultModel: PromptModel = promptModels[0].value;
 /** The cheap model each provider uses for background note indexing. */
 const indexingModels: Record<AgentProvider, PromptModel> = {
   claude: "claude-haiku-5-5",
-  antigravity: "gemini-4-carbon",
+  antigravity: "gemini-4-hydrogen",
   codex: "gpt-6.1-terra",
 };
 /** The indexing model of the provider that `model` belongs to. */

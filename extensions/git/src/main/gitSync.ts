@@ -7,6 +7,7 @@ import {
   assetsDirName,
   exists,
   filename,
+  hasMigratedTags,
   folderName,
   componentMetaFileName,
   componentOf,
@@ -19,15 +20,18 @@ import {
   readOptional,
   reservedNoteFiles,
   propertiesFileName,
-  type PropertyConfig,
   syncedFilePattern,
   tmpExclude,
-  validateNote,
+  noteFileModified,
+  noteFileTitle,
+  readNoteFile,
   writeAtomic,
   writeJson,
   type createLibrary,
 } from "@itonox/library";
-import type { Note } from "@itonox/notes";
+import { mergePropertyConfigs, migratePropertiesFile } from "@itonox/library/propertiesFile";
+import { noteToFile } from "@itonox/library/noteFile";
+import type { Note } from "@itonox/core/notes/types";
 import type {
   GitLogEntry,
   GitRemote,
@@ -438,7 +442,7 @@ export function createGitSync(userData: string, library: Library) {
       ? await git("show", `${revision}:${file}`).catch(() => null)
       : await readOptional(path.join(repository, file));
     const note = text === null ? null : parseJson(text);
-    return typeof note?.title === "string" ? note.title : "";
+    return noteFileTitle(note);
   }
 
   /**
@@ -449,6 +453,9 @@ export function createGitSync(userData: string, library: Library) {
    */
   async function resolveConflicts(files: string[]) {
     const copies: string[] = [];
+    const preserveTags = async (revision: string) =>
+      hasMigratedTags(parseJson(await git("show", `${revision}:notes/${propertiesFileName}`).catch(() => "")));
+    const [localTags, remoteTags] = await Promise.all([preserveTags("HEAD"), preserveTags("FETCH_HEAD")]);
     for (const file of files) {
       const stage = (n: 2 | 3) =>
         git("show", `:${n}:${file}`).then(
@@ -490,8 +497,7 @@ export function createGitSync(userData: string, library: Library) {
           const text = await git("show", `${revision}:${metaFile}`).catch(
             () => "",
           );
-          const value = parseJson(text)?.updated;
-          return Number.isFinite(value) ? (value as number) : 0;
+          return noteFileModified(parseJson(text));
         };
         const [local, remote] = await Promise.all([
           updated("HEAD"),
@@ -513,77 +519,50 @@ export function createGitSync(userData: string, library: Library) {
         continue;
       }
       if (name === propertiesFileName) {
-        const local: PropertyConfig = JSON.parse(ours);
-        const remote: PropertyConfig = JSON.parse(theirs);
-        if (
-          !local.definitions ||
-          !remote.definitions ||
-          local.version !== 2 ||
-          remote.version !== 2
-        )
-          throw new Error("Cannot merge incompatible property definitions.");
-        // Keep local settings on a conflict, but retain IDs used by remote notes.
-        const merged = new Map(local.definitions.map((def) => [def.id, def]));
-        for (const def of remote.definitions) {
-          const current = merged.get(def.id);
-          if (!current) merged.set(def.id, def);
-          else if (
-            current.type !== def.type ||
-            current.itemType !== def.itemType
-          )
-            throw new Error(
-              `Conflicting types for property “${def.name}”. Resolve the type before syncing.`,
-            );
-          else if (def.options) {
-            const ids = new Set(current.options?.map((option) => option.id));
-            const extra = def.options.filter((option) => !ids.has(option.id));
-            if (extra.length)
-              current.options = [...(current.options ?? []), ...extra];
-          }
-        }
-        await keep(
-          JSON.stringify(
-            {
-              ...local,
-              definitions: [...merged.values()],
-              ...((local.migrated || remote.migrated) && {
-                migrated: [...new Set([...(local.migrated ?? []), ...(remote.migrated ?? [])])],
-              }),
-            },
-            null,
-            2,
-          ) + "\n",
+        // Either side may still be in an older format; the merge writes the current one.
+        const merged = mergePropertyConfigs(
+          migratePropertiesFile(JSON.parse(ours)).config,
+          migratePropertiesFile(JSON.parse(theirs)).config,
         );
+        await keep(JSON.stringify(merged, null, 2) + "\n");
         continue;
       }
       if (reservedNoteFiles.has(name)) {
         await keep(ours);
         continue;
       }
-      const local = validateNote(parseJson(ours), name);
-      const remote = validateNote(parseJson(theirs), name);
+      const local = readNoteFile(parseJson(ours), name, localTags)?.note;
+      const remote = readNoteFile(parseJson(theirs), name, remoteTags)?.note;
       if (!local || !remote) {
         throw new Error(
           `Git sync stopped because ${file} changed in both copies and could not be read.`,
         );
       }
-      const remoteWins = remote.updated > local.updated;
+      const modified = (note: Note) =>
+        typeof note.properties.modified === "number" ? note.properties.modified : 0;
+      const remoteWins = modified(remote) > modified(local);
       const loser = remoteWins ? local : remote;
       await keep(remoteWins ? theirs : ours);
-      const { oneNote: _link, ...rest } = loser;
+      // The copy keeps the loser's content but none of its sync link.
+      const { "onenote:link": _link, ...properties } = loser.properties;
+      const title = `${typeof properties.title === "string" && properties.title ? properties.title : "Untitled"} (conflict copy)`;
+      const { id: _id, properties: _properties, ...content } = loser;
       const copy: Note = {
-        ...rest,
+        ...content,
         id: randomUUID(),
-        title: `${loser.title || "Untitled"} (conflict copy)`,
-        conflict: { of: loser.id, source: "git", at: Date.now() },
+        properties: {
+          ...properties,
+          title,
+          conflict: { of: loser.id, source: "git", at: Date.now() },
+        },
       };
       const copyFile = `notes/${filename(copy.id)}`;
       await writeAtomic(
         path.join(repository, copyFile),
-        JSON.stringify(copy, null, 2) + "\n",
+        JSON.stringify(noteToFile(copy), null, 2) + "\n",
       );
       await git("add", "--", copyFile);
-      copies.push(copy.title);
+      copies.push(title);
     }
     return copies;
   }

@@ -2,8 +2,14 @@
 import { createEffect, createMemo, createSignal, mapArray, onCleanup, untrack } from "solid-js";
 import { registerRailFrame, reportRail, type RailSource } from "@itonox/core/scrollRail";
 import type { AppStore } from "@itonox/core/register";
-import { newNote, parseTags, untitledTitles, type Note } from "@itonox/notes";
-import { readProperty, withTags } from "@itonox/properties/model";
+import {
+  assembleNote,
+  isKind,
+  newNoteId,
+  untitledTitle,
+  type Note,
+} from "@itonox/core/notes";
+import { parseTags, withTags } from "@itonox/query/tags";
 import {
   sandboxConnectType,
   type HostToSandbox,
@@ -15,7 +21,8 @@ import {
   recordDiagnosticLog,
   reportRuntimeError,
 } from "./runtime";
-import type { PropertyDefinition } from "@itonox/properties/types";
+import { prop, type PropertyCatalog, type PropertyEntry } from "@itonox/core/properties";
+import { propertySnapshot, sandboxProperties } from "./propertySnapshot";
 import type { PropertySource } from "../properties";
 import { applyNoteChange } from "./sdk";
 import {
@@ -36,69 +43,56 @@ const strippedNotes = new WeakMap<Note, Note>();
 function stripNoteForSandbox(note: Note): Note {
   const cached = strippedNotes.get(note);
   if (cached) return cached;
-  const textElements =
-    note.kind === "canvas"
-      ? note.elements
-          .filter(
-            (element) =>
-              !element.isDeleted &&
-              (element.type === "text" ||
-                element.subtype === "math" ||
-                typeof element.customData?.text === "string"),
-          )
-          .slice(0, 200)
-          .map((element) => ({
-            id: element.id,
-            type: element.type,
-            subtype: element.subtype,
-            isDeleted: false,
-            ...("text" in element && typeof element.text === "string"
-              ? { text: element.text }
-              : {}),
-            ...("originalText" in element &&
-            typeof element.originalText === "string"
-              ? { originalText: element.originalText }
-              : {}),
-            ...(element.customData
-              ? {
-                  customData: {
-                    ...(typeof element.customData.text === "string"
-                      ? { text: element.customData.text }
-                      : {}),
-                    ...(typeof element.customData.latex === "string"
-                      ? { latex: element.customData.latex }
-                      : {}),
-                  },
-                }
-              : {}),
-          }))
-      : [];
-
-  const stripped: Note = {
-    id: note.id,
-    title: note.title,
-    kind: note.kind,
-    updated: note.updated,
-    ...(note.creationDate && { creationDate: note.creationDate }),
-    markdown: note.kind === "markdown" ? note.markdown : "",
-    elements: textElements as unknown as Note["elements"],
-    files: {},
-    ...(note.properties && { properties: note.properties }),
-    ...(note.interactive && {
-      interactive: {
-        source: "",
-        meta: note.interactive.meta,
-        ...(note.interactive.assets && { assets: note.interactive.assets }),
-      },
-    }),
-  };
+  let stripped: Note;
+  if (isKind(note, "canvas")) {
+    const textElements = note.elements
+      .filter(
+        (element) =>
+          !element.isDeleted &&
+          (element.type === "text" ||
+            element.subtype === "math" ||
+            typeof element.customData?.text === "string"),
+      )
+      .slice(0, 200)
+      .map((element) => {
+        const { customData } = element;
+        return customData
+          ? {
+              ...element,
+              // Only the text-bearing fields; other custom data can be large.
+              customData: {
+                ...(typeof customData.text === "string"
+                  ? { text: customData.text }
+                  : {}),
+                ...(typeof customData.latex === "string"
+                  ? { latex: customData.latex }
+                  : {}),
+              },
+            }
+          : element;
+      });
+    stripped = assembleNote(note.id, {}, {
+      elements: textElements,
+      files: {},
+    });
+  } else if (isKind(note, "markdown")) {
+    stripped = assembleNote(note.id, {}, { text: note.text });
+  } else if (isKind(note, "interactive")) {
+    stripped = assembleNote(note.id, {}, {
+      source: "",
+      meta: note.meta,
+      ...(note.assets && { assets: note.assets }),
+    });
+  } else {
+    stripped = { id: note.id, properties: {} };
+  }
   strippedNotes.set(note, stripped);
   return stripped;
 }
 
 type DerivedCopy = {
-  /** The derived definitions this copy was built with. */
-  defs: readonly PropertyDefinition[];
+  /** Stored property visibility and derived readers both affect the copy. */
+  defs: readonly PropertyEntry[];
   /** Values of readers that depend on more than the note, as JSON. */
   live: string;
   note: Note;
@@ -106,30 +100,32 @@ type DerivedCopy = {
 /** The last copy with derived values per note, reused while those values hold. */
 const derivedNotes = new WeakMap<Note, DerivedCopy>();
 
-const sameDefs = (a: readonly PropertyDefinition[], b: readonly PropertyDefinition[]) =>
+const sameDefs = (a: readonly PropertyEntry[], b: readonly PropertyEntry[]) =>
   a.length === b.length && a.every((def, i) => def === b[i]);
 
 // Readers live in the host. Send only their values on the stripped copies,
 // never the reader functions, OneNote links or the original file payloads.
-function toSandboxNote(note: Note, derived: readonly PropertyDefinition[]): Note {
-  if (!derived.length) return stripNoteForSandbox(note);
-  // "computed" readers depend only on the note, so a note keeps its copy until
-  // it changes. Other readers can depend on app state and are read every time.
-  const live = derived.filter(def => def.source !== "computed");
-  const liveValues = live.map(def => readProperty(note, def));
-  const liveJson = JSON.stringify(liveValues);
+function toSandboxNote(
+  catalog: PropertyCatalog,
+  note: Note,
+  derived: readonly PropertyEntry[],
+): Note {
+  const defs = catalog.visible();
+  // Readers can depend on app state, so each is read every time; the copy is
+  // reused while the values hold.
+  const values = derived.map(({ property }) => catalog.read(note, property.id));
+  const liveJson = JSON.stringify(values);
   const cached = derivedNotes.get(note);
-  if (cached && cached.live === liveJson && sameDefs(cached.defs, derived))
+  if (cached && cached.live === liveJson && cached.defs === defs)
     return cached.note;
   const stripped = stripNoteForSandbox(note);
-  const properties = { ...stripped.properties };
-  for (const def of derived) {
-    const index = live.indexOf(def);
-    const value = index < 0 ? readProperty(note, def) : liveValues[index];
-    if (value !== undefined) properties[def.id] = value;
-  }
+  const properties = sandboxProperties(catalog, note.properties);
+  derived.forEach(({ property }, index) => {
+    const value = values[index];
+    if (value !== undefined) properties[property.id] = value;
+  });
   const copy = { ...stripped, properties };
-  derivedNotes.set(note, { defs: derived, live: liveJson, note: copy });
+  derivedNotes.set(note, { defs, live: liveJson, note: copy });
   return copy;
 }
 
@@ -150,7 +146,7 @@ function executeAction(
 ) {
   const self = app.latestNotes().find((item) => item.id === noteId);
   const canWrite =
-    !!self?.interactive?.meta.permissions?.includes("notes:write");
+    !!self && !!prop(self, "interactive:permissions")?.includes("notes:write");
   const requireWrite = () => {
     if (!canWrite)
       reportRuntimeError(
@@ -169,7 +165,7 @@ function executeAction(
       if (!requireWrite()) return;
       const target = app.latestNotes().find((item) => item.id === action.id);
       if (!target) return;
-      const next = applyNoteChange(target, action.change ?? {});
+      const next = applyNoteChange(target, action.change ?? {}, app.properties);
       if (next !== target) app.update(action.id, () => next);
       return;
     }
@@ -177,26 +173,29 @@ function executeAction(
       if (!requireWrite()) return;
       const kind = action.kind === "canvas" ? "canvas" : "markdown";
       if (action.markdown !== undefined && kind !== "markdown") return;
-      const base = newNote(
-        kind,
+      const title =
         String(action.title ?? "")
           .trim()
-          .slice(0, 80) || untitledTitles[kind],
+          .slice(0, 80) || untitledTitle(kind);
+      const now = Date.now();
+      const id =
+        typeof action.id === "string" &&
+        action.id.length > 0 &&
+        action.id.length <= 120 &&
+        !app.latestNotes().some((item) => item.id === action.id)
+          ? action.id
+          : newNoteId();
+      const data =
+        kind === "canvas"
+          ? { elements: [], files: {} }
+          : { text: action.markdown !== undefined ? String(action.markdown) : "" };
+      const base = assembleNote(
+        id,
+        { title, kind, created: now, modified: now },
+        data,
       );
       const created: Note = withTags(
-        {
-          ...base,
-          id:
-            typeof action.id === "string" &&
-            action.id.length > 0 &&
-            action.id.length <= 120 &&
-            !app.latestNotes().some((item) => item.id === action.id)
-              ? action.id
-              : base.id,
-          ...(action.markdown !== undefined && {
-            markdown: String(action.markdown),
-          }),
-        },
+        base,
         parseTags((action.tags ?? []).join(",")),
       );
       app.commit([created, ...app.latestNotes()]);
@@ -266,12 +265,12 @@ export function SandboxFrame(props: {
   // Each note syncs on its own: one row per note id, whose sandbox copy
   // recomputes only when that note (or a live derived value) changes.
   // Changes collect into one patch per tick, carrying just those notes.
-  const derived = createMemo<PropertyDefinition[]>((prev) => {
-    const next = props.app.propertyDefinitions().filter((def) => def.source);
+  const derived = createMemo<PropertyEntry[]>((prev) => {
+    const next = props.app.properties.visible().filter((entry) => entry.read);
     return prev && sameDefs(prev, next) ? prev : next;
   });
   const meta = () => ({
-    definitions: props.app.propertyDefinitions(),
+    definitions: propertySnapshot(props.app.properties),
     tags: props.app
       .tagOptions()
       .map(({ name, color, icon }) => ({ tag: name, color, icon })),
@@ -310,7 +309,7 @@ export function SandboxFrame(props: {
     () => props.app.notes(),
     (note, index) => {
       const id = untrack(note).id;
-      const copy = createMemo(() => toSandboxNote(note(), derived()));
+      const copy = createMemo(() => toSandboxNote(props.app.properties, note(), derived()));
       createEffect(copy, (next) => {
         if (sent.get(id) === next) changed.delete(id);
         else changed.set(id, next);

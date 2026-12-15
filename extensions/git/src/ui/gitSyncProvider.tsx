@@ -1,5 +1,6 @@
 /** @jsxImportSource @solidjs/web */
-import type { ExtensionApp, SyncProvider, SyncStatus } from "@itonox/core/extensions";
+import { activeNoteOf, type CoreServices, type SyncProvider, type SyncStatus } from "@itonox/core/extensions";
+import { noteTitle } from "@itonox/core/notes";
 import type { GitState } from "../state";
 import type { GitLogEntry } from "../types";
 import { Button } from "@itonox/ui/Button";
@@ -11,7 +12,7 @@ import { GitBranch, RefreshCw } from "lucide";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 
 /** Git in the sidebar's sync footer. Call inside the extension's activation, which owns its clock. */
-export function createGitSyncProvider(app: ExtensionApp, state: GitState): SyncProvider {
+export function createGitSyncProvider(services: CoreServices, state: GitState): SyncProvider {
   const [now, setNow] = createSignal(Date.now());
   const clock = setInterval(() => setNow(Date.now()), 30_000);
   onCleanup(() => clearInterval(clock));
@@ -19,26 +20,26 @@ export function createGitSyncProvider(app: ExtensionApp, state: GitState): SyncP
   const git = () => state.status();
   const lastSync = () => formatLastSync(git()?.lastSyncedAt ?? undefined, now());
   const noteUnsynced = () => {
-    const note = app.activeNote();
+    const note = activeNoteOf(services);
     return !!note && !!git()?.remote && !!git()?.pendingIds.includes(note.id);
   };
   const unsynced = () =>
-    !!git()?.remote && (app.activeNote() ? noteUnsynced() : !!git()?.pending);
+    !!git()?.remote && (activeNoteOf(services) ? noteUnsynced() : !!git()?.pending);
 
   const label = () => {
     if (state.syncing()) return "Syncing with Git…";
     const status = git();
-    if (!status?.remote) return app.activeNote() ? "Local note" : "Git not set up";
+    if (!status?.remote) return activeNoteOf(services) ? "Local note" : "Git not set up";
     if (status.lastError) return "Git sync failed";
-    if (app.activeNote()) return noteUnsynced() ? `Unsynced · ${lastSync()}` : lastSync();
+    if (activeNoteOf(services)) return noteUnsynced() ? `Unsynced · ${lastSync()}` : lastSync();
     return status.pending ? `${status.pending} unsynced · ${lastSync()}` : lastSync();
   };
   const title = () => {
     const status = git();
     if (!status?.remote) return "Git sync isn’t set up. Click for options.";
     if (status.lastError) return `Git sync failed: ${status.lastError}`;
-    const note = app.activeNote();
-    const subject = note ? `"${note.title || "Untitled"}"` : "Notes";
+    const note = activeNoteOf(services);
+    const subject = note ? `"${noteTitle(note) || "Untitled"}"` : "Notes";
     return `${unsynced() ? "Unsynced changes · " : ""}${subject} · Git ${status.branch} · ${lastSync()}`;
   };
 
@@ -66,7 +67,7 @@ export function createGitSyncProvider(app: ExtensionApp, state: GitState): SyncP
             <div class="flex min-w-0 items-center gap-1.5 font-medium">
               <Icon icon={GitBranch} size={11} class="flex-none opacity-75" />
               <span class="truncate">
-                {app.activeNote() ? app.activeNote()!.title || "Untitled" : "Git sync"}
+                {activeNoteOf(services) ? noteTitle(activeNoteOf(services)!) || "Untitled" : "Git sync"}
               </span>
             </div>
             <div class="m-0 text-[11px] text-fg-muted">
@@ -81,7 +82,7 @@ export function createGitSyncProvider(app: ExtensionApp, state: GitState): SyncP
                 </Show>
                 <Show when={unsynced() && !git()?.lastError}>
                   <span class="text-warning">
-                    {app.activeNote() ? "Unsynced changes · " : `${git()!.pending} unsynced · `}
+                    {activeNoteOf(services) ? "Unsynced changes · " : `${git()!.pending} unsynced · `}
                   </span>
                 </Show>
                 {lastSync()} · {git()!.branch}
@@ -106,7 +107,7 @@ export function createGitSyncProvider(app: ExtensionApp, state: GitState): SyncP
             <Button
               size="xs"
               variant={unsynced() ? "primary" : "outline"}
-              disabled={state.syncing() || !app.ready()}
+              disabled={state.syncing() || !services.library.ready()}
               onClick={() => {
                 props.close();
                 void state.sync();
@@ -131,10 +132,10 @@ export function createGitSyncProvider(app: ExtensionApp, state: GitState): SyncP
     let request = 0;
     createEffect(
       () =>
-        `${app.activeNote()?.id ?? ""}|${git()?.lastSyncedAt ?? ""}|${git()?.pending ?? ""}|${state.syncing()}`,
+        `${activeNoteOf(services)?.id ?? ""}|${git()?.lastSyncedAt ?? ""}|${git()?.pending ?? ""}|${state.syncing()}`,
       () => {
         const current = ++request;
-        const noteId = app.activeNote()?.id;
+        const noteId = activeNoteOf(services)?.id;
         setLoading(true);
         void state
           .log({ noteId, limit: 40 })
@@ -152,7 +153,7 @@ export function createGitSyncProvider(app: ExtensionApp, state: GitState): SyncP
     return (
       <div class="max-h-[260px] overflow-y-auto p-1.5">
         <div class="flex items-center justify-between px-1.5 pb-1 text-[11px] font-medium text-fg-muted">
-          <span>{app.activeNote() ? "History of this note" : "Library history"}</span>
+          <span>{activeNoteOf(services) ? "History of this note" : "Library history"}</span>
           <Show when={loading()}>
             <Icon icon={RefreshCw} size={10} class={spin} />
           </Show>

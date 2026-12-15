@@ -1,22 +1,19 @@
 import { flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  builtinExtensions,
-  createRegistry,
+  createExtensionHost,
+  type AnyExtension,
   defineExtension,
-  dialogs,
   extensionDialogOpen,
-  extensionSettingsSections,
-  installExtensions,
-  isExtensionEnabled,
   fileImporterFor,
   pickSyncProvider,
-  setExtensionEnabled,
-  type ExtensionApp,
+  points,
   type SyncProvider,
 } from "../src/extensions";
-import { writePreference } from "../src/preferences";
 import { settingsSections } from "../src/settingsSections";
+import { noteTitle, type Note } from "@itonox/core/notes";
+import { testNote } from "@itonox/core/testing";
+import { createEventBus } from "../src/reactive/events";
 
 vi.mock("../src/preferences", () => {
   const prefs: Record<string, unknown> = {};
@@ -28,7 +25,6 @@ vi.mock("../src/preferences", () => {
   };
 });
 
-const app = {} as ExtensionApp;
 const Empty = () => null;
 
 let uninstall: (() => void) | undefined;
@@ -38,88 +34,52 @@ afterEach(() => {
   flush();
 });
 
-describe("createRegistry", () => {
-  it("adds entries and removes them with their disposer", () => {
-    const registry = createRegistry<string>();
-    const a = registry.register("a");
-    const b = registry.register("a");
+describe("contributions through the host", () => {
+  it("lists settings sections by order and reports open dialogs, until disabled", () => {
+    const section = (id: `sample.${string}`, order: number) => ({
+      id,
+      label: id,
+      hint: "",
+      description: "",
+      icon: [],
+      order,
+      component: Empty,
+    });
+    const sample = defineExtension({
+      id: "sample",
+      name: "Sample",
+      activate(ext) {
+        ext.contribute(points.settingsSections, section("sample.b", 20));
+        ext.contribute(points.settingsSections, section("sample.a", 10));
+        ext.contribute(points.dialogs, { component: Empty, open: () => true });
+      },
+    });
+    const host = createExtensionHost<readonly AnyExtension[]>({ events: createEventBus() });
+    uninstall = host.install([sample], {});
     flush();
-    expect(registry.items()).toEqual(["a", "a"]);
-    a();
-    a();
-    flush();
-    expect(registry.items()).toEqual(["a"]);
-    b();
-    flush();
-    expect(registry.items()).toEqual([]);
-  });
-});
-
-describe("extensions", () => {
-  const sample = defineExtension({
-    id: "sample",
-    name: "Sample",
-    activate(ext) {
-      ext.registerSettingsSection({
-        id: "sample",
-        label: "Sample",
-        hint: "",
-        description: "",
-        icon: [],
-        component: Empty,
-      });
-      ext.registerDialog({ component: Empty, open: () => true });
-    },
-  });
-
-  it("activates enabled extensions and lists their settings section", () => {
-    uninstall = installExtensions([sample], app);
-    flush();
-    expect(builtinExtensions()).toEqual([sample]);
-    expect(isExtensionEnabled(sample)).toBe(true);
-    expect(extensionSettingsSections().map((s) => s.id)).toEqual(["sample"]);
-    expect(settingsSections().map((s) => s.id)).toContain("sample");
+    expect(settingsSections().map((s) => s.id)).toEqual(["sample.a", "sample.b"]);
     expect(extensionDialogOpen()).toBe(true);
-  });
-
-  it("disposes everything an extension registered when it is disabled, and re-activates it", () => {
-    const activate = vi.spyOn(sample, "activate");
-    uninstall = installExtensions([sample], app);
+    host.setEnabled("sample", false);
     flush();
-    setExtensionEnabled("sample", false);
-    flush();
-    expect(isExtensionEnabled(sample)).toBe(false);
-    expect(extensionSettingsSections()).toEqual([]);
-    expect(dialogs()).toEqual([]);
-    expect(settingsSections().map((s) => s.id)).not.toContain("sample");
-
-    setExtensionEnabled("sample", true);
-    flush();
-    expect(extensionSettingsSections().map((s) => s.id)).toEqual(["sample"]);
-    expect(activate).toHaveBeenCalledTimes(2);
-    activate.mockRestore();
-  });
-
-  it("keeps a disabled extension inactive on the next start", () => {
-    writePreference("extensions", { sample: false });
-    const activate = vi.spyOn(sample, "activate");
-    uninstall = installExtensions([sample], app);
-    flush();
-    expect(activate).not.toHaveBeenCalled();
-    expect(extensionSettingsSections()).toEqual([]);
-    activate.mockRestore();
+    expect(settingsSections()).toEqual([]);
+    expect(extensionDialogOpen()).toBe(false);
   });
 });
 
 describe("pickSyncProvider", () => {
-  const provider = (id: string, relevance: (note: unknown) => number) =>
-    ({ id, relevance }) as unknown as SyncProvider;
+  const provider = (id: string, relevance: (note: Note | undefined) => number): SyncProvider => ({
+    id,
+    label: id,
+    relevance,
+    status: () => ({ label: id, title: id, icon: [], busy: false }),
+    sync: () => {},
+  });
   const git = provider("git", (note) => (note ? 1 : 0));
-  const linked = provider("linked", (note) => ((note as { linked?: boolean })?.linked ? 2 : 0));
+  const linked = provider("linked", (note) => (note && noteTitle(note) === "linked" ? 2 : 0));
 
   it("reports the most relevant provider, the first registered on a tie", () => {
-    expect(pickSyncProvider([git, linked], { linked: true } as never)?.id).toBe("linked");
-    expect(pickSyncProvider([git, linked], {} as never)?.id).toBe("git");
+    expect(pickSyncProvider([git, linked], testNote("1", { kind: "markdown", title: "linked" }))?.id).toBe("linked");
+    expect(pickSyncProvider([git, linked], testNote("2", { kind: "markdown", title: "other" }))?.id).toBe("git");
     expect(pickSyncProvider([linked, git], undefined)?.id).toBe("linked");
     expect(pickSyncProvider([], undefined)).toBeUndefined();
   });

@@ -106,7 +106,7 @@ try {
   // Vite only watches files the renderer imports; these packages are bundled
   // into the main process too, so watch them for main rebuilds.
   server.watcher.add([
-    ...["agent", "core", "interactive", "library", "notes"].map((name) =>
+    ...["agent", "core", "interactive", "library"].map((name) =>
       resolve(root, "../../packages", `itonox-${name}`),
     ),
     resolve(root, "../../extensions"),
@@ -118,7 +118,7 @@ try {
     // (renderer-only ui/ and renderer/ folders and tests excluded).
     if (
       /^electron\/.+\.ts$/.test(path) ||
-      ((/^\.\.\/\.\.\/packages\/itonox-(agent|core|interactive|library|notes)\/.+\.ts$/.test(path) ||
+      ((/^\.\.\/\.\.\/packages\/itonox-(agent|core|interactive|library)\/.+\.ts$/.test(path) ||
         /^\.\.\/\.\.\/extensions\/[^/]+\/.+\.ts$/.test(path)) &&
         !/\/(ui|renderer|tests|node_modules)\/|\.test\.ts$/.test(path))
     ) {

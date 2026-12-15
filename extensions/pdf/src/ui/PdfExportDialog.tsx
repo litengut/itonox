@@ -16,9 +16,11 @@ import {
   type PDFPageAlignment,
   type PDFPageMarginString,
   type PDFPaperColorMode,
+  savedPdfSettingsSchema,
 } from "../export";
-import type { ExtensionApp } from "@itonox/core/extensions";
-import type { PdfState } from "../state";
+import { activeNoteOf } from "@itonox/core/extensions";
+import { isKind } from "@itonox/core/notes";
+import type { PdfServices, PdfState } from "../state";
 import { Checkbox, CheckboxIndicator } from "@ui-sdk/solid/checkbox";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import {
@@ -67,18 +69,18 @@ const PDF_PREF_KEY = "pdfExportSettings";
 const selectClass = `${fieldInput} pr-7 cursor-default`;
 
 function loadSavedPdfSettings(): PDFExportSettings {
-  const saved = readPreference<Partial<PDFExportSettings>>(PDF_PREF_KEY);
+  const saved = savedPdfSettingsSchema.safeParse(readPreference(PDF_PREF_KEY));
   return {
     ...DEFAULT_PDF_EXPORT_SETTINGS,
-    ...(saved && typeof saved === "object" ? saved : {}),
+    ...(saved.success ? saved.data : {}),
   };
 }
 
 /**
  * Obsidian Excalidraw-style PDF exporter dialog for the active canvas.
  */
-export function PdfExportDialog(props: { app: ExtensionApp; state: PdfState }) {
-  const app = props.app;
+export function PdfExportDialog(props: { services: PdfServices; state: PdfState }) {
+  const services = props.services;
   const state = props.state;
 
   const initial = loadSavedPdfSettings();
@@ -132,7 +134,7 @@ export function PdfExportDialog(props: { app: ExtensionApp; state: PdfState }) {
       setAlignment(saved.alignment);
       setOpenAfterExport(saved.openAfterExport);
 
-      const view = app.canvasView();
+      const view = services.canvas.view();
       setTheme(view.theme);
       setScene(state.exportElements(false).elements);
 
@@ -162,8 +164,9 @@ export function PdfExportDialog(props: { app: ExtensionApp; state: PdfState }) {
   /** Live bounding box of elements to export (for size & page-count preview). */
   const contentBounds = createMemo(() => {
     if (!state.exportOpen()) return { width: 0, height: 0 };
-    if (app.activeNote()?.kind !== "canvas") return { width: 0, height: 0 };
-    const selectedIds = app.canvasView().selectedIds;
+    const note = activeNoteOf(services);
+    if (!note || !isKind(note, "canvas")) return { width: 0, height: 0 };
+    const selectedIds = services.canvas.view().selectedIds;
     const elements =
       hasSelection() && selectedOnly()
         ? scene().filter((element) => selectedIds[element.id])
@@ -236,7 +239,7 @@ export function PdfExportDialog(props: { app: ExtensionApp; state: PdfState }) {
       });
       if (!result.canceled) {
         state.setExportOpen(false);
-        app.showMessage(`Exported PDF to ${result.filePath}`);
+        services.ui.message(`Exported PDF to ${result.filePath}`);
       }
     } catch (caught) {
       setError(readableError(caught));

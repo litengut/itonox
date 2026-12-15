@@ -1,28 +1,28 @@
-import { noteDateKey, type Note } from "@itonox/notes";
-import { registerDerivedProperty } from "@itonox/properties/model";
-import type { PropertyDefinition, PropertyValue } from "@itonox/properties/types";
+import { isConflictCopy, isKind, noteDateKey, type Note } from "@itonox/core/notes";
+import { prop, type PropertyContribution, type PropertyValue } from "@itonox/core/properties";
+import type { OneNoteLink } from "./link";
 import { unsyncedChangeCount } from "./sync";
 
 import { oneNotePath } from "./links";
 
 type ManagedProperty = {
-  def: Omit<PropertyDefinition, "builtIn" | "source" | "showOnCard">;
-  read: (link: NonNullable<Note["oneNote"]>, note: Note) => PropertyValue | undefined;
+  def: Extract<PropertyContribution, { read: unknown }>["property"];
+  read: (link: OneNoteLink, note: Note) => PropertyValue | undefined;
 };
 
 const text = (value: string | undefined) => value?.trim() || undefined;
 
 export const oneNoteProperties: ManagedProperty[] = [
   {
-    def: { id: "onenote:path", key: "onenote-path", name: "OneNote path", type: "text", icon: "Folder" },
+    def: { id: "onenote:path", key: "onenote-path", name: "OneNote path", type: { id: "text" }, icon: "Folder" },
     read: (link) => oneNotePath(link).join("/"),
   },
   {
-    def: { id: "onenote:source", key: "onenote-source", name: "OneNote source", type: "text" },
+    def: { id: "onenote:source", key: "onenote-source", name: "OneNote source", type: { id: "text" } },
     read: () => "OneNote",
   },
   {
-    def: { id: "onenote:notebook", key: "onenote-notebook", name: "OneNote notebook", type: "text", icon: "Book" },
+    def: { id: "onenote:notebook", key: "onenote-notebook", name: "OneNote notebook", type: { id: "text" }, icon: "Book" },
     read: (link) => text(link.notebookName),
   },
   {
@@ -30,14 +30,14 @@ export const oneNoteProperties: ManagedProperty[] = [
       id: "onenote:section-group",
       key: "onenote-section-group",
       name: "OneNote section group",
-      type: "text",
+      type: { id: "text" },
       icon: "Folder",
     },
     // Nested groups read outermost first, like the tree shows them.
     read: (link) => text((link.groupPath ?? []).map((name) => name.trim()).filter(Boolean).join(" / ")),
   },
   {
-    def: { id: "onenote:section", key: "onenote-section", name: "OneNote section", type: "text", icon: "Folder" },
+    def: { id: "onenote:section", key: "onenote-section", name: "OneNote section", type: { id: "text" }, icon: "Folder" },
     read: (link) => text(link.sectionName),
   },
   {
@@ -45,11 +45,11 @@ export const oneNoteProperties: ManagedProperty[] = [
       id: "onenote:sync-status",
       key: "onenote-sync-status",
       name: "OneNote sync status",
-      type: "text",
+      type: { id: "text" },
     },
     // Same rule as the sync footer: unsynced means sync has something to upload.
     read: (link, note) =>
-      note.conflict
+      isConflictCopy(note)
         ? "Conflict copy"
         : unsyncedChangeCount(note) > 0
           ? "Unsynced changes"
@@ -62,7 +62,7 @@ export const oneNoteProperties: ManagedProperty[] = [
       id: "onenote:last-synced",
       key: "onenote-last-synced",
       name: "OneNote last synced",
-      type: "date",
+      type: { id: "date" },
       icon: "Calendar",
     },
     read: (link) => (link.lastSyncedAt === undefined ? undefined : noteDateKey(link.lastSyncedAt)),
@@ -71,18 +71,15 @@ export const oneNoteProperties: ManagedProperty[] = [
 
 /** Synced pages only: interactive notes never sync. */
 const syncedLink = (note: Note) =>
-  note.oneNote && note.kind !== "interactive" ? note.oneNote : undefined;
+  !isKind(note, "interactive") ? prop(note, "onenote:link") : undefined;
 
-/** Registers every OneNote property; returns one disposer for all of them. */
-export function registerOneNoteProperties(): () => void {
-  const disposers = oneNoteProperties.map(({ def, read }) =>
-    registerDerivedProperty(
-      { ...def, builtIn: true, source: "managed", showOnCard: false, hideWhenEmpty: true },
-      (note) => {
-        const link = syncedLink(note);
-        return link ? read(link, note) : undefined;
-      },
-    ),
-  );
-  return () => disposers.forEach((dispose) => dispose());
-}
+/** The OneNote properties as derived contributions (they read the page's link). */
+export const oneNoteContributions: readonly PropertyContribution[] = oneNoteProperties.map(
+  ({ def, read }) => ({
+    property: { ...def, hideWhenEmpty: true },
+    read: (note) => {
+      const link = syncedLink(note);
+      return link ? read(link, note) : undefined;
+    },
+  }),
+);

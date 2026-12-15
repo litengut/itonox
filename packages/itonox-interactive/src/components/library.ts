@@ -1,6 +1,12 @@
 import { createMemo, createRoot, createSignal, type Accessor } from "solid-js";
 import type { AppStore } from "@itonox/core/register";
-import { newNote, type Note } from "@itonox/notes";
+import {
+  assembleNote,
+  isKind,
+  newNoteId,
+  type Note,
+} from "@itonox/core/notes";
+import { prop, withProp } from "@itonox/core/properties";
 import { trustSource } from "../renderer/trust";
 import {
   componentFromNote,
@@ -68,23 +74,36 @@ export function saveComponent(
   const props = component.meta.props?.length
     ? { props: component.meta.props }
     : {};
+  const now = Date.now();
   const apply = (note: Note): Note => {
-    const meta = { ...note.interactive?.meta, component: props };
-    if (component.meta.description) meta.description = component.meta.description;
-    else delete meta.description;
-    return {
-      ...note,
-      title: component.name,
-      updated: Date.now(),
-      interactive: { ...note.interactive, source: component.source, meta },
-    };
+    const existingMeta = isKind(note, "interactive") ? note.meta : {};
+    const meta = { ...existingMeta, component: props };
+    let updated = withProp(note, "title", component.name);
+    updated = withProp(updated, "modified", now);
+    updated = withProp(
+      updated,
+      "description",
+      component.meta.description || undefined,
+    );
+    return assembleNote(updated.id, updated.properties, {
+      ...(isKind(note, "interactive") && note.assets ? { assets: note.assets } : {}),
+      source: component.source,
+      meta,
+    });
   };
   const current = id && app.latestNotes().find((note) => note.id === id);
   if (id && !current) throw new Error("This component no longer exists.");
-  const saved = apply(current || newNote("interactive", component.name));
+  const base =
+    current ||
+    assembleNote(
+      newNoteId(),
+      { title: component.name, kind: "interactive", created: now, modified: now },
+      { source: component.source, meta: {} },
+    );
+  const saved = apply(base);
   if (current) app.update(saved.id, () => saved);
   else app.commit([saved, ...app.latestNotes()]);
   trustSource(componentTrustKey(component.name), component.source);
-  trustSource(saved.id, component.source, saved.interactive?.meta.permissions);
+  trustSource(saved.id, component.source, prop(saved, "interactive:permissions"));
   return componentFromNote(saved)!;
 }

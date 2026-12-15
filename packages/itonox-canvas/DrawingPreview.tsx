@@ -3,7 +3,7 @@ import { exportToBlob } from "@excalidraw/excalidraw";
 import { getVisibleElements } from "@excalidraw/element";
 import { PenLine } from "lucide";
 import { createEffect, createSignal, Show } from "solid-js";
-import type { Note } from "@itonox/notes";
+import type { CanvasData } from "./data";
 import { Icon } from "@itonox/ui/Icon";
 import { cachedPreview, loadPreview, prioritize, previewHash } from "./previewCache";
 
@@ -16,7 +16,7 @@ const thumbnailSize = 720;
 /** What a thumbnail shows: each element's version, the images, the theme. */
 function previewKey(
   elements: readonly { id: string; version: number }[],
-  files: Note["files"],
+  files: CanvasData["files"],
   dark: boolean,
 ) {
   const parts = elements.map(({ id, version }) => `${id}:${version}`);
@@ -33,8 +33,8 @@ function previewKey(
  * painted over neighbouring cards.
  */
 export function DrawingPreview(props: {
-  elements: Note["elements"];
-  files: Note["files"];
+  elements: CanvasData["elements"];
+  files: CanvasData["files"];
   dark: boolean;
 }) {
   let frame!: HTMLDivElement;

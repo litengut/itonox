@@ -4232,6 +4232,18 @@ class App extends React.Component<AppProps, AppState> {
       const imageFiles = responses
         .filter((response): response is { file: File } => !!response.file)
         .map((response) => response.file);
+      const textNodes = mixedContent.filter((node) => node.type === "text");
+
+      // none of the images could be loaded (e.g. tracking pixels or
+      // non-image URLs in pasted HTML) — paste the text instead of failing
+      if (!imageFiles.length && textNodes.length) {
+        this.addTextFromPaste(
+          textNodes.map((node) => node.value).join("\n\n"),
+          isPlainPaste,
+        );
+        return;
+      }
+
       await this.insertImages(imageFiles, sceneX, sceneY);
       const error = responses.find((response) => !!response.errorMessage);
       if (error && error.errorMessage) {

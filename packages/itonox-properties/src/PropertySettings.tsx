@@ -8,23 +8,17 @@ import { Button } from "@itonox/ui/Button";
 import { cn } from "@itonox/ui/cn";
 import { Icon } from "@itonox/ui/Icon";
 import { alert, fieldInput, fieldLabel, tagIcon } from "@itonox/ui/styles";
-import { isDerivedProperty, readProperty } from "./model";
+import { hasOptions, optionsOf, type Property } from "@itonox/core/properties";
+import { isEmptyValue } from "@itonox/property-types/scalars";
 import { badge, chevron, rowButton, UsageCount } from "./OptionControls";
 import { PropertyEditor } from "./PropertySettingsEditor";
-import { isEmptyValue, isSelectType } from "./edit";
 import {
-  choiceKey,
-  createChoices,
+  creatableChoices,
   describeType,
   matchesQuery,
-  parseChoiceKey,
   propertyIcon,
-  sortDefinitions,
-  typeHint,
-  typeIcon,
-  type TypeChoice,
+  sortProperties,
 } from "./propertySettingsModel";
-import type { PropertyDefinition } from "./types";
 
 const sectionHead = "m-0 px-2.5 pt-2 pb-1 text-xs font-semibold text-surface-muted";
 
@@ -45,31 +39,34 @@ export function PropertySettings(props: {
   const query = () => props.query?.trim() ?? "";
   const filtering = () => query().length > 0;
 
-  const defs = createMemo(() => sortDefinitions(app.propertyDefinitions()));
+  const defs = createMemo(() =>
+    sortProperties(app.properties.visible().map((entry) => entry.property)),
+  );
   const counts = createMemo(() => {
     const counts = new Map<string, number>();
     const notes = app.notes();
     for (const def of defs()) {
       if (def.id === "tags") continue;
       let count = 0;
-      for (const note of notes) if (!isEmptyValue(readProperty(note, def))) count++;
+      for (const note of notes)
+        if (!isEmptyValue(app.properties.read(note, def.id))) count++;
       counts.set(def.id, count);
     }
     return counts;
   });
   // Tags stays listed while filtering: the query also filters the tags inside.
   const visible = createMemo(() =>
-    defs().filter((def) => def.id === "tags" || matchesQuery(def, query())),
+    defs().filter((def) => def.id === "tags" || matchesQuery(app.properties, def, query())),
   );
-  // Derived properties come from the app, so they list with the built-ins.
-  const fixed = (def: PropertyDefinition) => !!def.builtIn || isDerivedProperty(def);
+  // Properties of code (built-in and extension ones) list apart from the user's.
+  const fixed = (def: Property) => def.owner !== "user";
   const builtIns = () => visible().filter(fixed);
   const custom = () => visible().filter((def) => !fixed(def));
 
   const isOpen = (id: string) => open() === id || (id === "tags" && filtering());
   const toggle = (id: string) => setOpen(open() === id ? null : id);
 
-  const row = (def: () => PropertyDefinition) => (
+  const row = (def: () => Property) => (
     <PropertyRow
       def={def()}
       count={counts().get(def().id)}
@@ -162,12 +159,13 @@ export function PropertySettings(props: {
 
 /** One property: a summary row that opens its editor. */
 function PropertyRow(props: {
-  def: PropertyDefinition;
+  def: Property;
   count?: number;
   expanded: boolean;
   onToggle: () => void;
   children: JSX.Element;
 }) {
+  const app = useApp();
   const def = () => props.def;
   return (
     <li class="rounded-sm data-open:bg-field" data-open={props.expanded ? "" : undefined}>
@@ -178,15 +176,15 @@ function PropertyRow(props: {
         onClick={() => props.onToggle()}
       >
         <span class={cn(tagIcon, "bg-field-hover text-surface-muted")}>
-          <Icon icon={propertyIcon(def())} size={11} />
+          <Icon icon={propertyIcon(app.properties, def())} size={11} />
         </span>
         <span class="min-w-0 truncate text-[13px]">{def().name}</span>
         <span class="me-auto flex flex-wrap gap-1">
-          <span class={badge}>{describeType(def().type, def().itemType)}</span>
-          <Show when={isSelectType(def().type) && def().id !== "tags"}>
+          <span class={badge}>{describeType(app.properties, def().type)}</span>
+          <Show when={hasOptions(def().type) && def().id !== "tags"}>
             <span class={badge}>
-              {def().options?.length ?? 0}{" "}
-              {def().options?.length === 1 ? "option" : "options"}
+              {optionsOf(def().type).length}{" "}
+              {optionsOf(def().type).length === 1 ? "option" : "options"}
             </span>
           </Show>
           <Show when={def().showOnCard}>
@@ -206,17 +204,21 @@ function PropertyRow(props: {
 /** Name + type (+ item type for lists) for a new custom property. */
 function NewPropertyForm(props: {
   onCancel: () => void;
-  onCreated: (def: PropertyDefinition) => void;
+  onCreated: (def: Property) => void;
 }) {
   const app = useApp();
   const [name, setName] = createSignal("");
-  const [choice, setChoice] = createSignal<TypeChoice>(createChoices[0]!);
+  const choices = createMemo(() => creatableChoices(app.properties));
+  const [choiceKeyValue, setChoiceKey] = createSignal("");
+  const choice = () =>
+    choices().find((item) => item.key === choiceKeyValue()) ?? choices()[0];
   const [error, setError] = createSignal("");
 
   function create() {
     const value = name().trim();
     if (!value) return;
-    const def = app.createProperty(value, choice().type, choice().itemType);
+    const type = choice()?.type;
+    const def = type && app.createProperty(value, type);
     if (!def) {
       setError(
         `Couldn't create “${value}”. Names must be unique and can't use : & | ! ( ) " # ,`,
@@ -261,25 +263,21 @@ function NewPropertyForm(props: {
           <span class={fieldLabel}>Type</span>
           <select
             class={cn(fieldInput, "bg-surface-2")}
-            value={choiceKey(choice())}
-            onChange={(event) => setChoice(parseChoiceKey(event.currentTarget.value))}
+            value={choice()?.key}
+            onChange={(event) => setChoiceKey(event.currentTarget.value)}
           >
-            <For each={createChoices}>
-              {(item) => (
-                <option value={choiceKey(item)}>
-                  {describeType(item.type, item.itemType)}
-                </option>
-              )}
+            <For each={choices()}>
+              {(item) => <option value={item.key}>{item.label}</option>}
             </For>
           </select>
         </label>
       </div>
       <p class="m-0 flex items-center gap-1.5 text-xs text-surface-muted">
-        <Icon icon={typeIcon[choice().type]} size={12} />
-        {choice().type === "array"
-          ? describeType("array", choice().itemType)
-          : typeHint[choice().type]}
-        <Show when={isSelectType(choice().type)}>{" · add options after creating it"}</Show>
+        <Show when={choice()}>{(item) => <Icon icon={item().icon} size={12} />}</Show>
+        {choice()?.label}
+        <Show when={choice() && hasOptions(choice()!.type)}>
+          {" · add options after creating it"}
+        </Show>
       </p>
       <Show when={error()}>
         <p class={cn(alert("danger"), "m-0")} role="alert">

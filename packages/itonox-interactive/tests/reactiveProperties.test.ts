@@ -1,7 +1,8 @@
-import { expect, test, vi } from "vitest";
+import { createTestCatalog } from "@itonox/property-types/testing";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { createEffect, createRoot, createSignal, flush } from "solid-js";
-import { newNote, type Note } from "@itonox/notes";
-import { builtIns, publishDefinitions } from "@itonox/properties/model";
+import type { Note } from "@itonox/core/notes";
+import { testNote } from "@itonox/core/testing";
 import { createNotePropertySource } from "../src/properties";
 import { createPropertySignals } from "../src/renderer/propertySignals";
 
@@ -12,16 +13,21 @@ vi.mock("solid-js", async () => ({
 }));
 
 test("one property write updates only its Solid readers across frames", () => {
-  publishDefinitions([
-    ...builtIns,
-    { id: "p1", key: "rating", name: "Rating", type: "number" },
-    { id: "p2", key: "status", name: "Status", type: "text" },
-  ]);
-  const [note, setNote] = createSignal<Note>({
-    ...newNote("markdown", "Book"),
-    properties: { p1: 1, p2: "Draft" },
+  const { catalog, dispose: disposeCatalog } = createTestCatalog({
+    saved: [
+      { id: "p1", key: "rating", name: "Rating", type: { id: "number" }, access: "editable", owner: "user" },
+      { id: "p2", key: "status", name: "Status", type: { id: "text" }, access: "editable", owner: "user" },
+    ],
   });
-  const source = createNotePropertySource(note, (edit) => setNote(edit));
+  onTestFinished(disposeCatalog);
+  const [note, setNote] = createSignal<Note>(
+    testNote(
+      "book",
+      { kind: "markdown", title: "Book", properties: { p1: 1, p2: "Draft" } },
+      { text: "" },
+    ),
+  );
+  const source = createNotePropertySource(catalog, note, (edit) => setNote(edit));
   const frame = createPropertySignals(source.set);
   frame.receive(source.values());
   const delivery = vi.fn(frame.receive);
@@ -58,7 +64,7 @@ test("one property write updates only its Solid readers across frames", () => {
     expect(ratings).toEqual([1, 2]);
     expect(local).toEqual([1, 2]);
     expect(statuses).toEqual(["Draft"]);
-    setNote((n) => ({ ...n, markdown: "Body edit" }));
+    setNote((n) => ({ ...n, text: "Body edit" }));
     flush();
     expect(delivery).toHaveBeenCalledTimes(1);
     source.set("rating", null);
@@ -70,7 +76,6 @@ test("one property write updates only its Solid readers across frames", () => {
     dispose();
     unsubscribe();
     source.dispose();
-    publishDefinitions(builtIns);
     flush();
   }
 });

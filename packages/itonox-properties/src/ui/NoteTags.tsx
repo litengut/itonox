@@ -1,19 +1,14 @@
 /** @jsxImportSource @solidjs/web */
+import { readTags } from "@itonox/query/tags";
 import { MenuItem, MenuSeparator } from "@ui-sdk/solid/menu";
 import { Filter, FilterX, X } from "lucide";
 import { createMemo, For, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { useApp } from "@itonox/core/context";
-import type { Note } from "@itonox/notes";
-import { readTags } from "@itonox/properties/model";
-import {
-  tagColorClass,
-  tagForeground,
-  tagIcons,
-  tagLook,
-  type SidebarTag,
-} from "@itonox/properties/sidebarModel";
-import { normalizeTag } from "@itonox/properties/tagQuery";
+import { noteTitle, type Note } from "@itonox/core/notes";
+import { tagColorClass, tagForeground, tagIcons } from "@itonox/property-types/look";
+import { tagLook, type SidebarTag } from "@itonox/properties/tags";
+import { normalizeTag } from "@itonox/query/tagQuery";
 import { TagContextMenu } from "./TagMenu";
 import { Icon } from "@itonox/ui/Icon";
 import { MenuIcon } from "@itonox/ui/MenuIcon";
@@ -99,7 +94,7 @@ export function NoteTags(props: {
               <button
                 type="button"
                 class="note-card-tag-remove"
-                aria-label={`Remove tag ${tag} from ${props.note.title}`}
+                aria-label={`Remove tag ${tag} from ${noteTitle(props.note)}`}
                 title="Remove tag from this note"
                 disabled={!app.ready()}
                 onClick={() => app.toggleTag(props.note.id, tag)}

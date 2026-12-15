@@ -9,25 +9,27 @@ import {
   CommandList,
   createCommandController,
 } from "@ui-sdk/solid/command";
-import { ArrowDown, ArrowUp, Blocks, FileText, PenLine, Search } from "lucide";
+import { ArrowDown, ArrowUp, FileText, Search } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
-import { commandGroups, type LayoutCommand } from "../types";
-import { rankSearchItems, searchTerms } from "@itonox/properties/fuzzySearch";
-import { elementText, noteKindLabels, preview, tagSearchName } from "@itonox/notes";
-import { searchNotes } from "@itonox/properties/noteSearch";
 import {
-  defaultTagColor,
-  tagColorClass,
-  tagColorValue,
-  tagForeground,
-  tagIcons,
-  type TagIcon,
-} from "@itonox/properties/sidebarModel";
+  visibleInPalette,
+  type CommandChoice,
+  type CommandSpec,
+} from "@itonox/core/commands";
+import { normalizeTag } from "@itonox/query/tagQuery";
+import { readableError } from "@itonox/ui/errors";
+import type { IconNode } from "@itonox/ui/Icon";
+import { rankSearchItems, searchTerms } from "@itonox/query/fuzzySearch";
+import { elementText } from "@itonox/canvas/data";
+import { tagSearchName } from "@itonox/query/tags";
+import { kindLabel, notePreview, noteTitle, specOf } from "@itonox/core/notes";
+import { searchNotes } from "@itonox/query/noteSearch";
+import { defaultTagColor, tagColorClass, tagColorValue, tagForeground, tagIcons, type TagIcon } from "@itonox/property-types/look";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@itonox/ui/Dialog";
 import { Icon } from "@itonox/ui/Icon";
 import { cn } from "@itonox/ui/cn";
-import { Kbd, shortcutLabel } from "@itonox/ui/Kbd";
+import { Kbd } from "@itonox/ui/Kbd";
 
 const itemIcon =
   "grid size-5 flex-none place-items-center text-surface-muted group-data-highlighted/item:text-inherit group-data-highlighted/item:opacity-80";
@@ -52,8 +54,30 @@ function scopedQuery(query: string, label: string) {
 
 type Segment = { text: string; color?: string; icon?: TagIcon };
 
+/** The palette's category order; other categories follow, in contribution order. */
+const categoryOrder = [
+  "Quick actions",
+  "Current tab",
+  "Current note",
+  "Canvas",
+  "Spaces",
+  "Workspace",
+  "Tags",
+  "Claude",
+  "Settings and sync",
+];
+
+/** One palette line: a command, or one of a command's choices. */
+type Row = {
+  title: string;
+  icon?: IconNode;
+  look?: CommandChoice["look"];
+  command: CommandSpec;
+  choice?: CommandChoice;
+};
+
 type Section =
-  | { kind: "commands"; label: string; commands: LayoutCommand[] }
+  | { kind: "commands"; label: string; commands: Row[] }
   | { kind: "notes"; label: string };
 
 /** Zen's floating URL bar: search notes and run commands. */
@@ -105,10 +129,21 @@ export function CommandPalette() {
   const words = createMemo(() => searchTerms(query()));
   const searching = () => words().length > 0;
 
+  const listed = createMemo(() => {
+    if (!app.paletteOpen()) return [];
+    return app.commands
+      .all()
+      .filter(
+        (command) =>
+          visibleInPalette(command, app.commands.holds) &&
+          (!command.choices || command.choices().length > 0),
+      );
+  });
+
   const scope = createMemo(() => {
     if (!app.paletteOpen()) return undefined;
-    for (const command of app.commands()) {
-      const rest = command.options && scopedQuery(query(), command.label);
+    for (const command of listed()) {
+      const rest = command.choices && scopedQuery(query(), command.title);
       if (rest != null) return { command, query: rest };
     }
     return undefined;
@@ -119,21 +154,30 @@ export function CommandPalette() {
     // Time tags (opened:today, …) depend on these too.
     app.openedBucket();
     app.today();
-    return searchNotes(app.notes(), query());
+    return searchNotes(app.notes(), query(), app.properties);
   });
   const visibleNotes = () =>
     searching() ? noteResults() : noteResults().slice(0, 4);
 
-  const matches = createMemo(() => {
+  const matches = createMemo<Row[]>(() => {
     if (!app.paletteOpen()) return [];
     const current = scope();
-    return current
-      ? rankSearchItems(
-          current.command.options!,
-          searchTerms(current.query),
-          ({ label }) => label,
-        )
-      : rankSearchItems(app.commands(), words(), ({ label }) => label);
+    if (current) {
+      const rows = current.command.choices!().map(
+        (choice): Row => ({
+          title: choice.title,
+          icon: choice.icon,
+          look: choice.look,
+          command: current.command,
+          choice,
+        }),
+      );
+      return rankSearchItems(rows, searchTerms(current.query), ({ title }) => title);
+    }
+    const rows = listed().map(
+      (command): Row => ({ title: command.title, icon: command.icon, command }),
+    );
+    return rankSearchItems(rows, words(), ({ title }) => title);
   });
 
   const sections = createMemo<Section[]>(() => {
@@ -141,14 +185,24 @@ export function CommandPalette() {
     const current = scope();
     if (current)
       return matches().length
-        ? [{ kind: "commands", label: current.command.label, commands: matches() }]
+        ? [{ kind: "commands", label: current.command.title, commands: matches() }]
         : [];
     const result: Section[] = [];
     const notes: Section | null = visibleNotes().length
       ? { kind: "notes", label: searching() ? "Notes" : "Recently updated" }
       : null;
-    for (const group of commandGroups) {
-      const commands = matches().filter((command) => command.group === group);
+    const categories = [
+      ...categoryOrder,
+      ...new Set(
+        matches()
+          .map((row) => row.command.category ?? "Workspace")
+          .filter((name) => !categoryOrder.includes(name)),
+      ),
+    ];
+    for (const group of categories) {
+      const commands = matches().filter(
+        (row) => (row.command.category ?? "Workspace") === group,
+      );
       if (commands.length)
         result.push({
           kind: "commands",
@@ -163,58 +217,54 @@ export function CommandPalette() {
 
   const canSelect = () =>
     visibleNotes().some(({ note }) => highlighted() === `note ${note.id}`) ||
-    matches().some(({ label }) => highlighted() === `command ${label}`);
+    matches().some(({ title }) => highlighted() === `command ${title}`);
 
   /** Complete a scoped command's label so its options are listed. */
-  function enterScope(command: LayoutCommand) {
-    app.setPaletteQuery(`${command.label}: `);
+  function enterScope(command: CommandSpec) {
+    app.setPaletteQuery(`${command.title}: `);
     input.focus();
   }
 
-  function CommandRow(props: { command: LayoutCommand }) {
-    const hasOptions = () => !!props.command.options && !scope();
+  const tint = (row: Row) => {
+    if (row.look?.property !== "tags") return undefined;
+    return app.tagOptionsByName().get(normalizeTag(row.look.option))?.color;
+  };
+
+  function CommandRow(props: { row: Row }) {
+    const hasOptions = () => !!props.row.command.choices && !scope();
+    const color = () => tint(props.row);
+    const keys = () => (props.row.choice ? "" : app.commands.keyLabel(props.row.command.id));
     return (
       <CommandItem
         class={commandItem}
-        aria-label={props.command.label}
-        value={`command ${props.command.label}`}
+        aria-label={props.row.title}
+        value={`command ${props.row.title}`}
         onSelect={() => {
           if (hasOptions()) {
-            enterScope(props.command);
+            enterScope(props.row.command);
             return;
           }
           app.setPaletteOpen(false);
-          props.command.run();
+          app.commands
+            .execute(props.row.command.id, props.row.choice?.args, { source: "palette" })
+            .catch((error) => app.setMessage(readableError(error)));
         }}
       >
         <span
           class={
-            props.command.color
-              ? cn(
-                  itemIcon,
-                  "rounded-sm",
-                  tagColorClass(props.command.color),
-                  tagForeground(props.command.color),
-                )
+            color()
+              ? cn(itemIcon, "rounded-sm", tagColorClass(color()!), tagForeground(color()!))
               : itemIcon
           }
         >
-          <Icon icon={props.command.icon} size={props.command.color ? 12 : 16} />
+          <Show when={props.row.icon}>{(icon) => <Icon icon={icon()} size={color() ? 12 : 16} />}</Show>
         </span>
         <span class="block min-w-0 flex-1 basis-0 truncate">
-          {props.command.label}
+          {props.row.title}
           {hasOptions() ? "…" : ""}
         </span>
-        <Show
-          when={!hasOptions()}
-          fallback={<Kbd class={itemKbd}>Tab</Kbd>}
-        >
-          <Show when={props.command.shortcutLabel}>
-            {(label) => <Kbd class={itemKbd}>{label()}</Kbd>}
-          </Show>
-          <Show when={!props.command.shortcutLabel && props.command.shortcut}>
-            {(shortcut) => <Kbd class={itemKbd}>{shortcutLabel(shortcut())}</Kbd>}
-          </Show>
+        <Show when={!hasOptions()} fallback={<Kbd class={itemKbd}>Tab</Kbd>}>
+          <Show when={keys()}>{(label) => <Kbd class={itemKbd}>{label()}</Kbd>}</Show>
         </Show>
       </CommandItem>
     );
@@ -285,12 +335,10 @@ export function CommandPalette() {
                 onKeyDown={(event: KeyboardEvent) => {
                   if (event.key !== "Tab" || event.shiftKey || scope()) return;
                   const value = controller.getValue();
-                  const command = matches().find(
-                    ({ label }) => value === `command ${label}`,
-                  );
-                  if (!command?.options) return;
+                  const row = matches().find(({ title }) => value === `command ${title}`);
+                  if (!row?.command.choices) return;
                   event.preventDefault();
-                  enterScope(command);
+                  enterScope(row.command);
                 }}
               />
             </div>
@@ -316,7 +364,7 @@ export function CommandPalette() {
                         {(result) => (
                           <CommandItem
                             class={commandItem}
-                            aria-label={result().note.title}
+                            aria-label={noteTitle(result().note)}
                             value={`note ${result().note.id}`}
                             onSelect={() => {
                               const { note, match } = result();
@@ -326,25 +374,19 @@ export function CommandPalette() {
                           >
                             <span class={itemIcon}>
                               <Icon
-                                icon={
-                                  result().note.kind === "canvas"
-                                    ? PenLine
-                                    : result().note.kind === "interactive"
-                                      ? Blocks
-                                      : FileText
-                                }
+                                icon={specOf(result().note)?.icon ?? FileText}
                                 size={16}
                               />
                             </span>
                             <span class="min-w-0 flex-1 basis-0">
                               <span class="block truncate">
-                                {result().note.title}
+                                {noteTitle(result().note)}
                               </span>
                               <Show
                                 when={
                                   result().match
                                     ? elementText(result().match!)
-                                    : preview(result().note)
+                                    : notePreview(result().note)
                                 }
                               >
                                 {(snippet) => (
@@ -353,7 +395,7 @@ export function CommandPalette() {
                               </Show>
                             </span>
                             <span class="text-xs text-surface-muted group-data-highlighted/item:text-inherit group-data-highlighted/item:opacity-80 max-[420px]:hidden">
-                              {noteKindLabels[result().note.kind]}
+                              {kindLabel(String(result().note.properties.kind ?? ""))}
                             </span>
                           </CommandItem>
                         )}
@@ -361,8 +403,8 @@ export function CommandPalette() {
                     }
                   >
                     {(group) => (
-                      <For each={group().commands} keyed={(command) => command.label}>
-                        {(command) => <CommandRow command={command()} />}
+                      <For each={group().commands} keyed={(row) => row.title}>
+                        {(row) => <CommandRow row={row()} />}
                       </For>
                     )}
                   </Show>

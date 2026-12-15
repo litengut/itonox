@@ -1,13 +1,15 @@
 import { elementSyncSignature } from "../src/format";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import { describe, expect, it } from "vitest";
-import { newNote, type Note } from "@itonox/notes";
+import type { Note } from "@itonox/core/notes";
+import { withProp } from "@itonox/core/properties";
+import { fixtureElement, testNote } from "@itonox/core/testing";
 import { oneNoteMapping } from "../src/mappingDebug";
 
 const pageId = "{page}";
 
 function el(id: string, type: string, extra: Record<string, unknown> = {}) {
-  return {
+  return fixtureElement({
     id,
     type,
     x: 0,
@@ -19,7 +21,7 @@ function el(id: string, type: string, extra: Record<string, unknown> = {}) {
     backgroundColor: "transparent",
     isDeleted: false,
     ...extra,
-  } as unknown as ExcalidrawElement;
+  });
 }
 
 function stamped(element: ExcalidrawElement, objectId: string, unitKey: string) {
@@ -32,10 +34,10 @@ function stamped(element: ExcalidrawElement, objectId: string, unitKey: string) 
 }
 
 function linked(elements: ExcalidrawElement[], baselineText: Record<string, string>): Note {
-  return {
-    ...newNote("canvas", "Page"),
-    elements,
-    oneNote: {
+  return withProp(
+    testNote("page", { kind: "canvas", title: "Page" }, { elements, files: {} }),
+    "onenote:link",
+    {
       siteUrl: "https://example.sharepoint.com/sites/s",
       notebookId: "nb",
       notebookName: "Notebook",
@@ -43,9 +45,10 @@ function linked(elements: ExcalidrawElement[], baselineText: Record<string, stri
       sectionName: "Section",
       groupPath: [],
       pageId,
+      revision: "r1",
       baselineText,
     },
-  } as Note;
+  );
 }
 
 describe("oneNoteMapping", () => {

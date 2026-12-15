@@ -1,6 +1,8 @@
 import { setTimeout as delay } from "node:timers/promises";
+import { z } from "zod";
 
-export type Fetch = typeof fetch;
+/** The part of `fetch` the client uses, so a test double needs no `preconnect` etc. */
+export type Fetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
 export type SharePointAuthConfig = {
   clientId: string;
@@ -227,7 +229,7 @@ export class SharePointAuth {
       body: new URLSearchParams({ client_id: this.config.clientId, ...fields }),
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     });
-    const data = (await response.json()) as Record<string, unknown>;
+    const data = z.record(z.string(), z.unknown()).parse(await response.json());
     if (!response.ok && typeof data.error !== "string") {
       throw new Error(`Microsoft sign-in failed (HTTP ${response.status}).`);
     }

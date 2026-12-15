@@ -452,6 +452,17 @@ button.status-pill:hover {
 .shell:not([data-claude-full]) .content-main {
   animation: view-fade-in 220ms var(--ease-out);
 }
+/* Full-screen Claude is a tab, so the horizontal tab strip stays above it. */
+.shell[data-claude-full][data-tabs="horizontal"] .content {
+  flex-direction: column;
+  gap: 6px;
+}
+.shell[data-claude-full][data-tabs="horizontal"] .content-main {
+  display: contents;
+}
+.shell[data-claude-full][data-tabs="horizontal"] .content-card {
+  display: none;
+}
 @keyframes claude-full-in {
   from {
     opacity: 0.6;
@@ -465,25 +476,3 @@ button.status-pill:hover {
   }
 }
 
-/*
- * Full-screen Claude also drops the app sidebar: the chat card spans the
- * window. The sidebar stays mounted (state intact) and returns on exit.
- */
-.shell[data-claude-full] {
-  --content-base-x: 0px;
-}
-.shell[data-claude-full] .workbench {
-  grid-template-columns: 0px minmax(0, 1fr);
-}
-.shell[data-claude-full] .content {
-  padding-left: var(--gap);
-}
-.shell[data-claude-full] .sidebar,
-.shell[data-claude-full] .library-drawer {
-  visibility: hidden;
-  pointer-events: none;
-}
-/* Clear the macOS window buttons, which now sit over the chat list. */
-.shell[data-claude-full][data-mac] .claude-rail-head {
-  padding-left: 84px;
-}

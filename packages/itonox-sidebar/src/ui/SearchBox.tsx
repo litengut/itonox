@@ -1,10 +1,12 @@
 /** @jsxImportSource @solidjs/web */
-import { Search } from "lucide";
+import { Bookmark, Plus, Search } from "lucide";
 import { For, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
-import { tagColorClass, tagForeground, tagIcons } from "@itonox/properties/sidebarModel";
+import { parseTabKey } from "@itonox/core/spaces";
+import { tagColorClass, tagForeground, tagIcons } from "@itonox/property-types/look";
 import { Icon } from "@itonox/ui/Icon";
-import { Kbd, shortcutLabel } from "@itonox/ui/Kbd";
+import { titleWithKey } from "@itonox/core/commands";
+import { Kbd } from "@itonox/ui/Kbd";
 import { QueryFolder } from "./QueryFolders";
 import { useSidebar } from "../state";
 
@@ -16,20 +18,21 @@ import { useSidebar } from "../state";
 export function SearchBox() {
   const app = useApp();
   const state = useSidebar();
+  const error = () => !state.exactCustom() && state.parsed().error;
 
   return (
     <section class="search" aria-label="Tag queries">
-      <div class="search-field" data-invalid={state.parsed().error ? "" : undefined}>
+      <div class="search-field" data-invalid={error() ? "" : undefined}>
         <Icon icon={Search} size={14} class="search-icon" />
         <input
           ref={state.setSearchInput}
           class="search-input"
           type="search"
           id="note-tag-query"
-          placeholder="Search tags…"
+          placeholder="Search queries and tags…"
           aria-label="Search"
-          aria-describedby={state.parsed().error ? "note-query-error" : undefined}
-          aria-invalid={state.parsed().error ? "true" : "false"}
+          aria-describedby={error() ? "note-query-error" : undefined}
+          aria-invalid={error() ? "true" : "false"}
           autocomplete="off"
           spellcheck={false}
           value={state.query()}
@@ -47,7 +50,11 @@ export function SearchBox() {
               event.stopPropagation();
               state.setQuery("");
             }
-            if (event.key === "Enter" && state.canSave()) state.saveQuery();
+            if (event.key === "Enter") {
+              const match = state.exactCustom();
+              if (match) state.openCustom(match.folder);
+              else if (state.canSave()) state.saveQuery();
+            }
           }}
         />
         <Show when={state.canSave()}>
@@ -69,29 +76,47 @@ export function SearchBox() {
           class="search-palette"
           aria-label="Open command palette"
           aria-keyshortcuts="Meta+K Control+K"
-          title={`Command palette (${shortcutLabel("K")})`}
+          title={titleWithKey("Command palette", app.commands.keyLabel("workbench.palette"))}
           onClick={() => app.setPaletteOpen(true)}
         >
-          <Kbd>{shortcutLabel("K")}</Kbd>
+          <Kbd>{app.commands.keyLabel("workbench.palette")}</Kbd>
         </button>
       </div>
 
-      <Show when={state.parsed().error}>
+      <Show when={error()}>
         <p class="search-error" id="note-query-error" role="alert">
-          {state.parsed().error}
+          {error()}
         </p>
       </Show>
 
       <Show
-        when={state.draft() && (state.partial() || state.expectsOperand())}
+        when={
+          state.customMatches().length ||
+          (state.draft() && (state.partial() || state.expectsOperand()))
+        }
       >
-        <div class="chips" aria-label="Tag and property filters">
+        <div class="chips" aria-label="Queries and filters">
+          <For each={state.customMatches()} keyed={(entry) => entry.folder.expression}>
+            {(entry) => (
+              <button
+                type="button"
+                class="chip"
+                title={entry().saved ? "Open query" : "Add query to this space"}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => state.openCustom(entry().folder)}
+              >
+                <Icon icon={entry().saved ? Bookmark : Plus} size={12} />
+                <span class="chip-label">{entry().folder.name}</span>
+              </button>
+            )}
+          </For>
+          <Show when={!state.exactCustom() && state.draft() && (state.partial() || state.expectsOperand())}>
           <For each={state.suggestions()} keyed={(category) => category.tag}>
             {(category) => (
                 <button
                   type="button"
                   class="chip"
-                  data-sidebar-tag={category().automatic ? undefined : category().tag}
+                  data-sidebar-tag={category().term ? undefined : category().tag}
                   data-drop-target={
                     state.dropTarget() === `tag:${category().tag}` ? "" : undefined
                   }
@@ -99,9 +124,9 @@ export function SearchBox() {
                   title={category().tag}
                   // Keep the focus (and the caret) in the search field.
                   onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => state.insertTag(category().tag, category().automatic)}
+                  onClick={() => state.insertTag(category().tag, category().term)}
                   onDragOver={(event) => {
-                    if (category().automatic || !state.draggedTab() || !app.ready())
+                    if (category().term || !state.draggedTab() || !app.ready())
                       return;
                     event.preventDefault();
                     if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
@@ -110,9 +135,10 @@ export function SearchBox() {
                   onDragLeave={(event) => state.leaveDropTarget(event)}
                   onDrop={(event) => {
                     const dragged = state.draggedTab();
-                    if (category().automatic || !dragged || !app.ready()) return;
+                    const ref = parseTabKey(dragged);
+                    if (category().term || ref?.type !== "note" || !app.ready()) return;
                     event.preventDefault();
-                    app.tagNote(dragged, category().tag);
+                    app.tagNote(ref.id, category().tag);
                     state.endDrag();
                   }}
                 >
@@ -129,6 +155,7 @@ export function SearchBox() {
                 </button>
             )}
           </For>
+          </Show>
         </div>
       </Show>
 

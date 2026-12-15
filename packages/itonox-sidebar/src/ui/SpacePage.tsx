@@ -1,12 +1,15 @@
 /** @jsxImportSource @solidjs/web */
+import { Dynamic } from "@solidjs/web";
 import { LayoutGrid, Pin, Plus } from "lucide";
 import { createEffect, createMemo, For, onSettled, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
-import { spaceTabIds, type Space } from "@itonox/core/spaces";
-import { activityTabId } from "@itonox/notes";
+import { points } from "@itonox/core/extensions";
+import { parseTabKey, spaceTabKeys, type Space } from "@itonox/core/spaces";
+import { customFolder } from "@itonox/query/customQueries";
+import { customQuery, foldersOf } from "@itonox/query/savedQueries";
 import { Icon } from "@itonox/ui/Icon";
-import { shortcutLabel } from "@itonox/ui/Kbd";
-import { spaceIconNodes } from "../model";
+import { titleWithKey } from "@itonox/core/commands";
+import { spaceIconNode } from "../model";
 import { QueryFolder } from "./QueryFolders";
 import { useSidebar } from "../state";
 import { TabRow } from "./TabRow";
@@ -57,12 +60,17 @@ export function SpacePage(props: { space: Space; current: boolean }) {
   let tabsSection!: HTMLElement;
   let tabsHeight: number | null = null;
 
-  const exists = (id: string) =>
-    id === activityTabId || app.notesById().has(id);
+  const exists = (key: string) => {
+    const ref = parseTabKey(key);
+    if (!ref) return false;
+    return ref.type === "page"
+      ? points.pages.items().some((page) => page.id === ref.id)
+      : app.notesById().has(ref.id);
+  };
   const sameIds = (a: readonly string[] | undefined, b: readonly string[]) =>
     !!a && a.length === b.length && a.every((id, i) => id === b[i]);
   const tabIds = createMemo<string[]>((prev) => {
-    const next = spaceTabIds(props.space).filter(exists);
+    const next = spaceTabKeys(props.space).filter(exists);
     return sameIds(prev, next) ? prev! : next;
   });
   const pinnedIds = createMemo<string[]>((prev) => {
@@ -82,6 +90,7 @@ export function SpacePage(props: { space: Space; current: boolean }) {
     },
   );
 
+  const copyToLibrary = () => customQuery(state.draggedQuery() ?? "")?.copyToLibrary;
   const canDropPin = () => {
     const dragged = state.draggedTab();
     return !!dragged && !pinnedIds().includes(dragged) && exists(dragged);
@@ -105,7 +114,7 @@ export function SpacePage(props: { space: Space; current: boolean }) {
         title={state.railShown() ? props.space.name : undefined}
         onDblClick={() => state.setRenamingSpace(props.space.id)}
       >
-        <Icon icon={spaceIconNodes[props.space.icon]} size={15} class="row-icon" />
+        <Icon icon={spaceIconNode(props.space.icon)} size={15} class="row-icon" />
         <Show
           when={state.renamingSpace() !== props.space.id}
           fallback={
@@ -131,9 +140,25 @@ export function SpacePage(props: { space: Space; current: boolean }) {
           data-active={activeId() === null ? "" : undefined}
           aria-current={activeId() === null ? "page" : undefined}
           aria-keyshortcuts="Meta+O Control+O"
-          title={`All notes (${shortcutLabel("O")})`}
+          title={titleWithKey("All notes", app.commands.keyLabel("workbench.allNotes"))}
           aria-label="All notes"
           onClick={() => app.open(null)}
+          data-drop-target={state.dropTarget() === "library" ? "" : undefined}
+          onDragOver={(event) => {
+            if (!copyToLibrary()) return;
+            event.preventDefault();
+            if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+            state.setDropTarget("library");
+          }}
+          onDragLeave={state.leaveDropTarget}
+          onDrop={(event) => {
+            const copy = copyToLibrary();
+            const ref = parseTabKey(state.draggedTab());
+            if (!copy || ref?.type !== "note") return;
+            event.preventDefault();
+            state.endDrag();
+            copy(ref.id);
+          }}
         >
           <Icon icon={LayoutGrid} size={14} class="row-icon" />
           <span class="row-label">All notes</span>
@@ -201,7 +226,7 @@ export function SpacePage(props: { space: Space; current: boolean }) {
           <button
             type="button"
             class="row new-row"
-            title={`New Excalidraw canvas (${shortcutLabel("T")})`}
+            title={titleWithKey("New Excalidraw canvas", app.commands.keyLabel("notes.newCanvas"))}
             aria-label="New note"
             disabled={!app.ready()}
             onClick={() => app.create("canvas")}
@@ -224,18 +249,34 @@ export function SpacePage(props: { space: Space; current: boolean }) {
           </nav>
         </section>
 
-        <Show when={!state.railShown() && props.space.queries.length > 0}>
+        <Show when={!state.railShown() && foldersOf(props.space).length > 0}>
           <div class="separator" role="separator" />
           <section class="tags-area" aria-label="Saved tag queries">
-            <For each={props.space.queries} keyed={(query) => query.expression}>
+            <For each={foldersOf(props.space)} keyed={(query) => query.expression}>
               {(query) => (
-                <QueryFolder
-                  name={query().name}
-                  expression={query().expression}
-                  tree={query().tree}
-                  saved
-                  activeId={activeId()}
-                />
+                <Show
+                  when={customQuery(query().expression)}
+                  fallback={
+                    <QueryFolder
+                      name={query().name}
+                      expression={query().expression}
+                      saved
+                      activeId={activeId()}
+                    />
+                  }
+                >
+                  {(owner) => (
+                    <Dynamic
+                      component={owner().component}
+                      folder={customFolder(owner().folder, query())}
+                      activeId={activeId()}
+                      notes={app.notes()}
+                      catalog={app.properties}
+                      open={state.queryOpen(query().expression)}
+                      onOpenChange={(open: boolean) => state.expandQuery(query().expression, open)}
+                    />
+                  )}
+                </Show>
               )}
             </For>
           </section>

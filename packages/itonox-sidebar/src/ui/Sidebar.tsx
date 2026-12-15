@@ -23,10 +23,11 @@ import { useApp } from "@itonox/core/context";
 import {
   randomSpaceTheme,
   type SpaceCustomTheme,
-} from "@itonox/core/spaces";
+} from "../themes";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
-import { isMac, shortcutLabel } from "@itonox/ui/Kbd";
+import { titleWithKey } from "@itonox/core/commands";
+import { isMac } from "@itonox/ui/Kbd";
 import { CreateSpacePage } from "./CreateSpacePage";
 import { Essentials } from "./Essentials";
 import { LibraryPage } from "./LibraryPage";
@@ -75,7 +76,7 @@ function NavButtons(props: { collapsed?: boolean }) {
         aria-expanded={collapsed() ? "false" : "true"}
         aria-controls="note-sidebar"
         aria-keyshortcuts="Meta+Shift+E Control+Shift+E"
-        title={`${collapsed() ? "Expand" : "Collapse"} sidebar (${shortcutLabel("Shift+E")})`}
+        title={titleWithKey(`${collapsed() ? "Expand" : "Collapse"} sidebar`, app.commands.keyLabel("sidebar.toggleCollapsed"))}
         onClick={() => app.toggleSidebarCollapsed()}
       >
         <Icon icon={collapsed() ? PanelLeftOpen : PanelLeftClose} size={16} />
@@ -825,6 +826,23 @@ export function Sidebar(props: { state: SidebarState }) {
     },
   );
 
+  // Both the palette and sidebar search can open an extension query.
+  // Reveal the active space without changing the user's sidebar preferences.
+  createEffect(state.revealQuery, (request) => {
+    if (!request) return;
+    if (currentSlot() !== activeIndex() + 1) scrollToActiveSpace();
+    const frame = requestAnimationFrame(() => {
+      showPeek();
+      requestAnimationFrame(() => {
+        const selector = `[data-current] [data-sidebar-query="${CSS.escape(request.expression)}"]`;
+        const row = viewport.querySelector<HTMLElement>(selector);
+        row?.scrollIntoView({ block: "nearest", inline: "nearest" });
+        row?.focus({ preventScroll: true });
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  });
+
   // Settings live in the Library drawer: opening them (⌘, the palette, a
   // menu) slides the drawer open on its Settings list.
   createEffect(
@@ -1042,7 +1060,7 @@ export function Sidebar(props: { state: SidebarState }) {
                   variant="ghost"
                   size="icon-sm"
                   aria-label="Search"
-                  title={`Search (${shortcutLabel("K")})`}
+                  title={titleWithKey("Search", app.commands.keyLabel("workbench.palette"))}
                   onClick={() => {
                     app.setPaletteQuery("");
                     app.setPaletteOpen(true);

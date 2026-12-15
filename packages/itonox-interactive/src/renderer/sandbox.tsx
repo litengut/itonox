@@ -1,5 +1,4 @@
 /** @jsxImportSource @solidjs/web */
-import { publishDefinitions } from "@itonox/properties/model";
 import { Dynamic, render } from "@solidjs/web";
 import {
   createEffect,
@@ -13,9 +12,9 @@ import {
   type Component,
   type Signal,
 } from "solid-js";
-import { AppContext } from "@itonox/core/context";
-import type { Appearance, AppStore } from "@itonox/core/register";
-import type { Note } from "@itonox/notes";
+import { PreviewContext, type PreviewApp } from "@itonox/core/context";
+import type { Appearance } from "@itonox/core/register";
+import type { Note } from "@itonox/core/notes";
 import { describeError } from "./diagnostics";
 import { listenForBlockEdit } from "./blockEdit";
 import { shared, web } from "./globals";
@@ -29,6 +28,7 @@ import {
 import { startSandboxRail } from "./sandboxRail";
 import { createNodeSdk } from "./sdk";
 import { createPropertySignals } from "./propertySignals";
+import { createSnapshotCatalog } from "./propertySnapshot";
 
 type Factory = (
   globals: Record<string, unknown>,
@@ -306,8 +306,11 @@ function SandboxApp() {
   const [tags, setTags] = createSignal<TagSummary[]>([]);
   const [appearance, setAppearance] = createSignal<Appearance>("dark");
   const [mounted, setMounted] = createSignal<MountedSpec | null>(null);
-  const properties = createPropertySignals((id, value, revision) =>
-    dispatch({ type: "property", revision, id, json: JSON.stringify(value) }),
+  const snapshot = createSnapshotCatalog();
+  const properties = createPropertySignals(
+    (id, value, revision) =>
+      dispatch({ type: "property", revision, id, json: JSON.stringify(value) }),
+    (name) => snapshot.catalog.resolve(name)?.property.key,
   );
   let localState: Record<string, unknown> = {};
   let renderSeq = 0;
@@ -327,12 +330,14 @@ function SandboxApp() {
     post({ type: "action", noteId: currentNoteId, action });
   };
 
-  // Minimal AppContext for Kit.NotePreview / Kit.NotePreviewCard inside the sandbox.
-  const previewApp = {
+  // The sandbox has no store: it provides just what Kit.NotePreview / Kit.NotePreviewCard read.
+  const previewApp: PreviewApp = {
     notesById,
     appearance,
-    open: (id: string) => dispatch({ type: "open", id }),
-  } as unknown as AppStore;
+    open: (id) => {
+      if (id) dispatch({ type: "open", id });
+    },
+  };
 
   const handleMessage = (message: HostToSandbox) => {
     if (message.type === "scroll") {
@@ -344,7 +349,7 @@ function SandboxApp() {
       return;
     }
     if (message.type === "patch") {
-      if (message.definitions) publishDefinitions(message.definitions);
+      if (message.definitions) snapshot.publish(message.definitions);
       if (message.tags) setTags(message.tags);
       if (message.appearance) setAppearance(message.appearance);
       message.notes?.forEach(setNote);
@@ -355,7 +360,7 @@ function SandboxApp() {
       const seq = ++renderSeq;
       currentNoteId = message.noteId;
       if (message.rail && !rail) rail = startSandboxRail(post);
-      publishDefinitions(message.snapshot.definitions);
+      snapshot.publish(message.snapshot.definitions);
       message.snapshot.notes.forEach(setNote);
       setOrder(message.snapshot.notes.map((item) => item.id));
       setTags(message.snapshot.tags);
@@ -396,6 +401,7 @@ function SandboxApp() {
                     blockId: message.blockId,
                   }),
                   useProperty: properties.use,
+                  catalog: snapshot.catalog,
                 },
                 noteId,
               ),
@@ -467,7 +473,7 @@ function SandboxApp() {
   });
 
   return (
-    <AppContext value={previewApp}>
+    <PreviewContext value={previewApp}>
       <Show when={mounted()}>
         {(current) => (
           <>
@@ -483,7 +489,7 @@ function SandboxApp() {
           </>
         )}
       </Show>
-    </AppContext>
+    </PreviewContext>
   );
 }
 

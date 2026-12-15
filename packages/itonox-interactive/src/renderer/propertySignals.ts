@@ -1,6 +1,5 @@
 import { sameProperty } from "../propertyValue";
 import { createSignal } from "solid-js";
-import { resolveProperty, propertyKey } from "@itonox/properties/model";
 
 /**
  * A note's properties inside the sandbox. Reading
@@ -67,8 +66,13 @@ function createSlot(initial: unknown) {
 type Slot = ReturnType<typeof createSlot>;
 type Update<T> = T | null | ((previous: T | undefined) => T | null);
 
+/** A property's query name from text: lowercase words joined with dashes. */
+const propertyKey = (name: string) => name.trim().toLowerCase().replace(/\s+/g, "-");
+
 export function createPropertySignals(
   send: (ref: string, value: unknown, revision: number) => void,
+  /** The key of the property a name, display name or ID refers to. */
+  resolveKey: (name: string) => string | undefined = () => undefined,
 ) {
   let revision = 0;
   let latest: Record<string, unknown> = {};
@@ -88,7 +92,7 @@ export function createPropertySignals(
   const knownKey = (name: string) => {
     const key = propertyKey(name);
     if (Object.hasOwn(latest, key) || key === "title") return key;
-    return resolveProperty(name)?.key;
+    return resolveKey(name);
   };
 
   const fieldFor = (name: string) => slot(knownKey(name) ?? propertyKey(name));
@@ -181,7 +185,8 @@ export function createPropertySignals(
    * The `properties` global: read-only, each field its own signal. The
    * target stays extensible (and empty) so `Object.keys(properties)` works.
    */
-  const proxy = new Proxy({} as Record<string, unknown>, {
+  const target: Record<string, unknown> = {};
+  const proxy = new Proxy(target, {
     get: (_, key) => (typeof key === "string" ? read(key) : undefined),
     has: (_, key) => typeof key === "string" && keys().includes(key),
     ownKeys: () => keys(),

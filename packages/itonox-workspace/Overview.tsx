@@ -1,4 +1,5 @@
 /** @jsxImportSource @solidjs/web */
+import type { JSX } from "@solidjs/web";
 import { Input } from "@ui-sdk/solid/input";
 import {
   Tooltip,
@@ -17,17 +18,17 @@ import {
 } from "lucide";
 import { createMemo, For, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
-import { pickSyncProvider, syncProviders } from "@itonox/core/extensions";
+import { pickSyncProvider, points } from "@itonox/core/extensions";
 import { isCardBodyClick } from "./cardClick";
-import { noteKindLabels } from "@itonox/notes";
+import { isKind, kindLabel, noteTitle } from "@itonox/core/notes";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
-import { shortcutLabel } from "@itonox/ui/Kbd";
+import { titleWithKey } from "@itonox/core/commands";
 import { DrawingPreview } from "@itonox/canvas/DrawingPreview";
 import { CardMetadata } from "./CardMetadata";
 import "./views.css";
 
-function IconTip(props: { label: string; children: (p: Record<string, unknown>) => any }) {
+function IconTip(props: { label: string; children: (p: Record<string, unknown>) => JSX.Element }) {
   return (
     <Tooltip>
       <TooltipTrigger render={(part) => props.children(part)} />
@@ -41,7 +42,7 @@ export function Overview() {
   const app = useApp();
   const hidden = createMemo(() => new Set(app.hiddenOverviewTags()));
   // The library's sync (the sync footer's choice with no note open).
-  const sync = createMemo(() => pickSyncProvider(syncProviders(), undefined));
+  const sync = createMemo(() => pickSyncProvider(points.syncProviders.items(), undefined));
   const syncLabel = () => {
     const provider = sync();
     if (!provider) return "";
@@ -87,7 +88,7 @@ export function Overview() {
                 </IconTip>
               )}
             </Show>
-            <IconTip label={`Import file (${shortcutLabel("Shift+O")})`}>
+            <IconTip label={titleWithKey("Import file", app.commands.keyLabel("workbench.import"))}>
               {(part) => (
                 <Button
                   {...part}
@@ -187,27 +188,34 @@ export function Overview() {
                     if (isCardBodyClick(event)) open();
                   }}
                 >
-                  <Show when={note().kind === "canvas"}>
-                    <div class="note-card-preview">
-                      <DrawingPreview
-                        elements={note().elements}
-                        files={note().files}
-                        dark={app.appearance() === "dark"}
-                      />
-                    </div>
+                  <Show
+                    when={(() => {
+                      const n = note();
+                      return isKind(n, "canvas") ? n : undefined;
+                    })()}
+                  >
+                    {(canvas) => (
+                      <div class="note-card-preview">
+                        <DrawingPreview
+                          elements={canvas().elements}
+                          files={canvas().files}
+                          dark={app.appearance() === "dark"}
+                        />
+                      </div>
+                    )}
                   </Show>
                   <div class="note-card-body">
                     <div class="note-card-head">
                       <button
                         type="button"
                         class="note-card-title"
-                        aria-label={`Open ${note().title}`}
+                        aria-label={`Open ${noteTitle(note())}`}
                         onClick={open}
                       >
-                        {note().title || "Untitled"}
+                        {noteTitle(note()) || "Untitled"}
                       </button>
                       <span class="note-badge note-kind">
-                        {noteKindLabels[note().kind]}
+                        {kindLabel(String(note().properties.kind ?? ""))}
                       </span>
                     </div>
                     <CardMetadata

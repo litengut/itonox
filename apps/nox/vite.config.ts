@@ -73,14 +73,6 @@ export default defineConfig({
         replacement: resolve(packages, "itonox-interactive/src") + "/$1",
       },
       {
-        find: /^@itonox\/notes$/,
-        replacement: resolve(packages, "itonox-notes/index.ts"),
-      },
-      {
-        find: /^@itonox\/notes\/(.+)$/,
-        replacement: resolve(packages, "itonox-notes") + "/$1",
-      },
-      {
         find: /^@itonox\/library$/,
         replacement: resolve(packages, "itonox-library/index.ts"),
       },
@@ -121,6 +113,14 @@ export default defineConfig({
         replacement: resolve(packages, "itonox-sidebar/src") + "/$1",
       },
       {
+        find: /^@itonox\/query$/,
+        replacement: resolve(packages, "itonox-query/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/query\/(.+)$/,
+        replacement: resolve(packages, "itonox-query/src") + "/$1",
+      },
+      {
         find: /^@itonox\/store$/,
         replacement: resolve(packages, "itonox-store/src/index.ts"),
       },
@@ -143,6 +143,14 @@ export default defineConfig({
       {
         find: /^@itonox\/ext-pdf\/(.+)$/,
         replacement: resolve(extensions, "pdf/src") + "/$1",
+      },
+      {
+        find: /^@itonox\/property-types$/,
+        replacement: resolve(packages, "itonox-property-types/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/property-types\/(.+)$/,
+        replacement: resolve(packages, "itonox-property-types/src") + "/$1",
       },
       {
         find: /^@itonox\/properties$/,

@@ -18,40 +18,23 @@ import {
   Sparkles,
 } from "lucide";
 import type { IconNode } from "@itonox/ui/Icon";
-import type { Note } from "@itonox/notes";
-import { treeDecorators, type BranchLook, type TreeDecorator } from "./treeDecorators";
-export type { BranchLook } from "./treeDecorators";
-import { normalizeTag, parseTagQuery } from "@itonox/properties/tagQuery";
-import { pathSegments } from "@itonox/properties/model";
-import type { SpaceIcon } from "@itonox/core/spaces";
-import { tagIcons } from "@itonox/properties/sidebarModel";
-import { emptyGroupKey, groupByProperty } from "@itonox/properties/query";
-import type { PropertyDefinition } from "@itonox/properties/types";
+import type { Note } from "@itonox/core/notes";
+import { queryPoints } from "@itonox/query/points";
+import type { BranchLook, TreeDecorator } from "@itonox/query/treeDecorators";
+export type { BranchLook } from "@itonox/query/treeDecorators";
+import { normalizeTag, parseTagQuery } from "@itonox/query/tagQuery";
+import { resolveSpaceIcon, type SpaceIcon } from "./themes";
+import { findTagIcon, tagIcons } from "@itonox/property-types/look";
+import { emptyGroupKey, groupByProperty } from "@itonox/query/query";
+import { prop } from "@itonox/core/properties";
+import type { Property, PropertyCatalog } from "@itonox/core/properties";
 
-export type IndexedNote = {
-  item: Note;
-  tags: ReadonlySet<string>;
-};
+/** The folders of a note's Path property ("Work/Clients/Acme"). */
+const pathSegments = (note: Note) =>
+  (prop(note, "path") ?? "").split("/").map((part) => part.trim()).filter(Boolean);
 
-/** A branch of a query tree. */
-export type QueryTreeNode<T> = {
-  /** Stable id: "path:" and the folders from the root, or a source's key. */
-  key: string;
-  /** The branch's plain tag; empty for path and property group branches. */
-  tag: string;
-  /** The folder names from the root down to this node (a group's tag). */
-  path: readonly string[];
-  children: QueryTreeNode<T>[];
-  /** Notes at this level that no child branch covers. */
-  items: T[];
-  /** Every note in this branch, including its children. */
-  all: T[];
-};
-
-export type QueryTree<T> = {
-  children: QueryTreeNode<T>[];
-  items: T[];
-};
+import type { IndexedNote, QueryTree, QueryTreeNode, QueryView } from "@itonox/query/customQueries";
+export type { IndexedNote, QueryTree, QueryTreeNode, QueryView } from "@itonox/query/customQueries";
 
 /** Key of the branch for the folder `segments` of the Path property. */
 export const pathBranchKey = (segments: readonly string[]) => "path:" + segments.join("/");
@@ -76,6 +59,10 @@ export const spaceIconNodes: Record<SpaceIcon, IconNode> = {
   Rocket,
 };
 
+/** Resolve any space icon name (falling back to Sparkles for unknown names). */
+export const spaceIconNode = (name: string): IconNode =>
+  spaceIconNodes[resolveSpaceIcon(name)];
+
 export const emptyTree: QueryTree<Note> = { children: [], items: [] };
 
 /**
@@ -87,9 +74,10 @@ export const emptyTree: QueryTree<Note> = { children: [], items: [] };
 export function queryTree(
   indexed: readonly IndexedNote[],
   expression: string,
-  decorators: readonly TreeDecorator[] = treeDecorators(),
+  catalog: PropertyCatalog,
+  decorators: readonly TreeDecorator[] = queryPoints.treeDecorators.items(),
 ) {
-  const { match } = parseTagQuery(expression);
+  const { match } = parseTagQuery(expression, catalog);
   const looks = new Map<string, Partial<BranchLook>>();
   if (!match) return { results: [] as IndexedNote[], tree: emptyTree, looks };
   const results = indexed.filter(({ tags, item }) => match(tags, item));
@@ -166,19 +154,17 @@ function sourceOrder(tree: QueryTree<Note>, decorators: readonly TreeDecorator[]
   return { children: tree.children.map(node), items: order(tree.items) };
 }
 
-/** A saved query and everything shown for it while open. */
-export type QueryView = ReturnType<typeof queryTree> & {
-  looks: Map<string, Partial<BranchLook>>;
-};
-
 export function queryView(
   indexed: readonly IndexedNote[],
   expression: string,
+  catalog: PropertyCatalog,
   tree = false,
-  decorators: readonly TreeDecorator[] = treeDecorators(),
+  decorators: readonly TreeDecorator[] = queryPoints.treeDecorators.items(),
 ): QueryView {
-  const shown = queryTree(indexed, expression, decorators);
-  return tree ? shown : { ...shown, looks: new Map() };
+  if (tree) return queryTree(indexed, expression, catalog, decorators);
+  const { match } = parseTagQuery(expression, catalog);
+  const results = match ? indexed.filter(({ tags, item }) => match(tags, item)) : [];
+  return { results, tree: emptyTree, looks: new Map() };
 }
 
 /**
@@ -189,22 +175,25 @@ export function queryView(
 export function groupedView(
   indexed: readonly IndexedNote[],
   expression: string,
-  def: PropertyDefinition,
+  def: Property,
+  catalog: PropertyCatalog,
 ): QueryView {
-  const { match } = parseTagQuery(expression);
+  const { match } = parseTagQuery(expression, catalog);
   if (!match) return { results: [], tree: emptyTree, looks: new Map() };
   const results = indexed.filter(({ tags, item }) => match(tags, item));
   const looks = new Map<string, Partial<BranchLook>>();
+  const iconName = findTagIcon(def.icon);
   const children = groupByProperty(
     results.map(({ item }) => item),
     def,
+    catalog,
   ).map((group): QueryTreeNode<Note> => {
     const key = `${def.id}=${group.key}`;
     const tag = def.id === "tags" && group.key !== emptyGroupKey ? normalizeTag(group.key) : "";
     looks.set(key, {
       label: group.label,
       ...(!tag && group.initial !== undefined && { initial: { [def.id]: group.initial } }),
-      ...(def.icon && group.key !== emptyGroupKey && { icon: tagIcons[def.icon] }),
+      ...(iconName && group.key !== emptyGroupKey && { icon: tagIcons[iconName] }),
     });
     return {
       key,
@@ -219,7 +208,6 @@ export function groupedView(
 }
 
 import { readPreference, writePreference } from "@itonox/core/preferences";
-import { defaultQueries } from "@itonox/core/spaces";
 
 export const treeOpenStorageKey = "queryTreeOpen";
 
@@ -227,12 +215,11 @@ export const treeOpenStorageKey = "queryTreeOpen";
 export const queryOpenKey = (expression: string) => `query:${expression}`;
 
 export function loadTreeOpen(): Set<string> {
-  const parsed = readPreference<unknown>(
+  const parsed = readPreference(
     treeOpenStorageKey
   );
-  // Default folders shown as trees (synced sources) start open.
   const fallback = new Set(
-    defaultQueries().flatMap((query) => (query.tree ? [queryOpenKey(query.expression)] : [])),
+    queryPoints.customQueries.items().map(({ folder }) => queryOpenKey(folder.expression)),
   );
   if (parsed === undefined) return fallback;
   return Array.isArray(parsed)

@@ -8,7 +8,7 @@ import {
 } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 import type { AgentEvent } from "./types";
-import type { AgentToolSpec } from "@itonox/core/extensions";
+import type { AgentToolSpec } from "./types";
 import { agentInstructions, toolStep, type CallTool } from "./tools";
 import {
   createAgentBridge,
@@ -28,12 +28,12 @@ import { providerModelIds } from "./models";
 const sessionPrefix = "claude:";
 const claudeModels = providerModelIds("claude");
 
-function canvasServer(call: CallTool, tools: readonly AgentToolSpec[]) {
+function canvasServer(call: CallTool, tools: readonly AgentToolSpec[]): McpSdkServerConfigWithInstance {
   return {
     type: "sdk",
     name: localMcpServerName,
     instance: buildMcpServer(call, tools),
-  } as unknown as McpSdkServerConfigWithInstance;
+  };
 }
 
 /** "mcp__itonox__read_note" → "read_note" */

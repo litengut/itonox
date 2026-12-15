@@ -1,4 +1,5 @@
 /** @jsxImportSource @solidjs/web */
+import { readTags } from "@itonox/query/tags";
 import { Icon } from "@itonox/ui/Icon";
 import { SlidersHorizontal } from "lucide";
 import { viewportCoordsToSceneCoords } from "@excalidraw/common";
@@ -11,20 +12,20 @@ import type {
 import { createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
+import { noteIdFromTab } from "@itonox/core/spaces";
 import { useApp } from "@itonox/core/context";
-import { fileImporterFor, fileImporters } from "@itonox/core/extensions";
+import { fileImporterFor, points } from "@itonox/core/extensions";
 import {
   insertInteractiveEmbed,
   mountInteractiveEmbed,
 } from "@itonox/interactive/renderer/embed";
-import type { Note } from "@itonox/notes";
+import { isKind, type Note, type NoteOf } from "@itonox/core/notes";
 import { tabMime } from "@itonox/ui/dragMime";
 import { cn } from "@itonox/ui/cn";
 import { Popover, PopoverContent, PopoverTrigger } from "@itonox/ui/Popover";
 import { fadeLayer } from "@itonox/ui/styles";
 import { NoteTags } from "@itonox/properties/ui/NoteTags";
-import { isEditable, isEmptyValue } from "@itonox/properties/edit";
-import { readProperty, readTags } from "@itonox/properties/model";
+import { isEmptyValue } from "@itonox/property-types/scalars";
 import { NoteProperties } from "@itonox/properties/NoteProperties";
 import { CanvasIsland } from "./CanvasIsland.react";
 
@@ -41,8 +42,8 @@ function CanvasSlot(props: { id: string; active: boolean }) {
   let host!: HTMLDivElement;
   let root: Root | undefined;
   let api: ExcalidrawImperativeAPI | null = null;
-  let lastElements: Note["elements"] | undefined;
-  let lastFiles: Note["files"] | undefined;
+  let lastElements: NoteOf<"canvas">["elements"] | undefined;
+  let lastFiles: NoteOf<"canvas">["files"] | undefined;
   let lastWidth = 0;
   let lastHeight = 0;
   let switching = false;
@@ -50,7 +51,7 @@ function CanvasSlot(props: { id: string; active: boolean }) {
     return app.notesById().get(props.id)?.properties?.["read-only"] === true;
   });
 
-  function renderIsland(note: Note) {
+  function renderIsland(note: NoteOf<"canvas">) {
     return h(CanvasIsland, {
       note,
       appearance: app.canvasAppearance(),
@@ -80,7 +81,7 @@ function CanvasSlot(props: { id: string; active: boolean }) {
     () => ({ appearance: app.canvasAppearance(), viewMode: viewMode() }),
     () => {
       const note = app.latestNotes().find((item) => item.id === props.id);
-      if (!note || note.kind !== "canvas") return;
+      if (!note || !isKind(note, "canvas")) return;
       if (!root) {
         lastElements = note.elements;
         lastFiles = note.files;
@@ -105,8 +106,8 @@ function CanvasSlot(props: { id: string; active: boolean }) {
         lastHeight = host.clientHeight;
         app.flushCanvasChanges();
         const latest = app.latestNotes().find((item) => item.id === props.id);
-        lastElements = latest?.elements;
-        lastFiles = latest?.files;
+        lastElements = latest && isKind(latest, "canvas") ? latest.elements : undefined;
+        lastFiles = latest && isKind(latest, "canvas") ? latest.files : undefined;
         return;
       }
 
@@ -115,7 +116,7 @@ function CanvasSlot(props: { id: string; active: boolean }) {
       const note = app.latestNotes().find((item) => item.id === props.id);
       if (
         note &&
-        note.kind === "canvas" &&
+        isKind(note, "canvas") &&
         (lastElements !== note.elements || lastFiles !== note.files)
       ) {
         // Sync only if the note changed externally (e.g. Git or OneNote sync) while hidden.
@@ -172,7 +173,7 @@ function CanvasSlot(props: { id: string; active: boolean }) {
     const draggedTabId = event.dataTransfer?.getData(tabMime);
     if (draggedTabId && api) {
       const dragged = app.notesById().get(draggedTabId);
-      if (dragged?.kind === "interactive") {
+      if (dragged && isKind(dragged, "interactive")) {
         event.preventDefault();
         event.stopPropagation();
         const at = viewportCoordsToSceneCoords(event, api.getAppState());
@@ -183,7 +184,7 @@ function CanvasSlot(props: { id: string; active: boolean }) {
         return;
       }
     }
-    const importers = fileImporters();
+    const importers = points.importers.items();
     const file = Array.from(event.dataTransfer?.files ?? []).find(
       (item) => !!fileImporterFor(item, importers),
     );
@@ -238,10 +239,10 @@ function CanvasTags(props: { note: Note }) {
   const app = useApp();
   const allTags = createMemo(() => readTags(props.note));
   const propertyCount = () =>
-    app
-      .propertyDefinitions()
-      .filter((def) => isEditable(def) && !isEmptyValue(readProperty(props.note, def)))
-      .length;
+    app.properties.visible().filter(({ property }) => {
+      const value = app.properties.read(props.note, property.id);
+      return property.access === "editable" && value !== undefined && !isEmptyValue(value);
+    }).length;
   const inlineTags = () => allTags().slice(0, maxInlineCanvasTags);
   const overflowCount = () => Math.max(0, allTags().length - maxInlineCanvasTags);
 
@@ -320,9 +321,12 @@ export function Canvas(props: { active: boolean }) {
   const lastUsed = new Map<string, number>();
   let useTick = 0;
 
+  const isCanvas = (note: Note | undefined): note is NoteOf<"canvas"> =>
+    !!note && isKind(note, "canvas");
+
   const activeCanvasId = createMemo(() => {
     const note = app.activeNote();
-    return note?.kind === "canvas" ? note.id : undefined;
+    return isCanvas(note) ? note.id : undefined;
   });
 
   // All canvas notes pinned to workspaces: active in any space, essentials,
@@ -332,9 +336,10 @@ export function Canvas(props: { active: boolean }) {
     const byId = app.notesById();
     const seen = new Set<string>();
     const ordered: string[] = [];
-    const add = (id: string | null | undefined) => {
+    const add = (key: string | null) => {
+      const id = noteIdFromTab(key);
       if (!id || seen.has(id)) return;
-      if (byId.get(id)?.kind !== "canvas") return;
+      if (!isCanvas(byId.get(id))) return;
       seen.add(id);
       ordered.push(id);
     };
@@ -362,7 +367,7 @@ export function Canvas(props: { active: boolean }) {
       const byId = app.notesById();
       const pinned = preloadCanvasIds().set;
       const maxSize = Math.max(minPoolSize, pinned.size + 4);
-      const live = current.filter((item) => byId.get(item)?.kind === "canvas");
+      const live = current.filter((item) => isCanvas(byId.get(item)));
       live.push(id);
       // Evict least-recently-used non-open canvases past the cap.
       while (live.length > maxSize) {
@@ -397,7 +402,7 @@ export function Canvas(props: { active: boolean }) {
     () => app.notesById(),
     (byId) => {
       setPool((current) => {
-        const next = current.filter((id) => byId.get(id)?.kind === "canvas");
+        const next = current.filter((id) => isCanvas(byId.get(id)));
         return next.length === current.length ? current : next;
       });
     },
@@ -415,9 +420,8 @@ export function Canvas(props: { active: boolean }) {
       if (!ready) return;
       const spaceActive: string[] = [];
       for (const space of spaces) {
-        if (space.active && byId.get(space.active)?.kind === "canvas") {
-          spaceActive.push(space.active);
-        }
+        const id = noteIdFromTab(space.active);
+        if (id && isCanvas(byId.get(id)) && !spaceActive.includes(id)) spaceActive.push(id);
       }
       if (!spaceActive.length) return;
       for (const id of spaceActive) lastUsed.set(id, ++useTick);
@@ -451,7 +455,7 @@ export function Canvas(props: { active: boolean }) {
 
   const activeCanvasNote = createMemo(() => {
     const note = app.activeNote();
-    return note?.kind === "canvas" ? note : undefined;
+    return isCanvas(note) ? note : undefined;
   });
 
   return (

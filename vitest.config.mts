@@ -5,6 +5,11 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   resolve: {
     alias: [
+      // The property type renderers need the UI kit, which can't load on the server build tests use.
+      {
+        find: /^\.\/ui\/(ScalarRenderer|ChoiceRenderer|ListRenderer)$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-property-types/src/rendererStubs.ts"),
+      },
       // Vite's equivalent of the desktop bundler's Markdown text imports.
       {
         find: /^\.\.\/\.\.\/\.\.\/docs\/([\w-]+\.md)$/,
@@ -75,14 +80,6 @@ export default defineConfig({
         replacement: path.resolve(__dirname, "./packages/itonox-interactive/src") + "/$1",
       },
       {
-        find: /^@itonox\/notes$/,
-        replacement: path.resolve(__dirname, "./packages/itonox-notes/index.ts"),
-      },
-      {
-        find: /^@itonox\/notes\/(.+)$/,
-        replacement: path.resolve(__dirname, "./packages/itonox-notes") + "/$1",
-      },
-      {
         find: /^@itonox\/library$/,
         replacement: path.resolve(__dirname, "./packages/itonox-library/index.ts"),
       },
@@ -115,6 +112,14 @@ export default defineConfig({
         replacement: path.resolve(__dirname, "./packages/itonox-ui/src") + "/$1",
       },
       {
+        find: /^@itonox\/query$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-query/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/query\/(.+)$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-query/src") + "/$1",
+      },
+      {
         find: /^@itonox\/sidebar$/,
         replacement: path.resolve(__dirname, "./packages/itonox-sidebar/src/index.ts"),
       },
@@ -137,6 +142,14 @@ export default defineConfig({
       {
         find: /^@itonox\/workspace\/(.+)$/,
         replacement: path.resolve(__dirname, "./packages/itonox-workspace") + "/$1",
+      },
+      {
+        find: /^@itonox\/property-types$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-property-types/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/property-types\/(.+)$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-property-types/src") + "/$1",
       },
       {
         find: /^@itonox\/properties$/,

@@ -6,9 +6,13 @@
   "exports": {
     ".": "./index.ts",
     "./library": "./library.ts",
+    "./noteFile": "./noteFile.ts",
+    "./propertiesFile": "./propertiesFile.ts",
+    "./spacesFile": "./spacesFile.ts",
     "./types": "./types.ts"
   },
   "dependencies": {
-    "@itonox/notes": "0.1.0"
+    "@itonox/core": "0.1.0",
+    "zod": "^4.1.13"
   }
 }

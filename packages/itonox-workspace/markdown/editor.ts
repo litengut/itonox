@@ -44,16 +44,17 @@ import {
 } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import { GFM } from "@lezer/markdown";
-import type { Note } from "@itonox/notes";
+import { isKind, type Note } from "@itonox/core/notes";
+import { withProp } from "@itonox/core/properties";
+import "../augment";
 import { activeFormats, formats, shortcuts, toggleTask } from "./format";
 import { focusTracking, livePreview } from "./live";
 import { completions, noteSyntax, type LinkTarget } from "./syntax";
 
-// Keep property and tag object identities intact, including concurrent edits.
+// Keep other property values intact, including concurrent edits.
 export function withMarkdown(note: Note, markdown: string): Note {
-  return note.markdown === markdown
-    ? note
-    : { ...note, markdown, updated: Date.now() };
+  if (!isKind(note, "markdown") || note.text === markdown) return note;
+  return withProp({ ...note, text: markdown }, "modified", Date.now());
 }
 
 function toolbarState(state: EditorState) {

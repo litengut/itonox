@@ -5,8 +5,11 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./augment": "./src/augment.ts",
+    "./extension": "./src/extension.tsx",
     "./model": "./src/model.ts",
     "./state": "./src/state.ts",
+    "./themes": "./src/themes.ts",
     "./tint": "./src/tint.ts",
     "./treeDecorators": "./src/treeDecorators.ts",
     "./ui/CreateSpacePage": "./src/ui/CreateSpacePage.tsx",
@@ -27,8 +30,9 @@
   },
   "dependencies": {
     "@itonox/core": "0.1.0",
-    "@itonox/notes": "0.1.0",
     "@itonox/properties": "0.1.0",
+    "@itonox/property-types": "0.1.0",
+    "@itonox/query": "0.1.0",
     "@itonox/ui": "0.1.0",
     "@solidjs/web": "2.0.5",
     "@ui-sdk/solid": "0.1.0-beta.24",

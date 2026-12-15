@@ -3,7 +3,20 @@ import { Switch, SwitchThumb } from "@ui-sdk/solid/switch";
 import { ArrowDown, ArrowUp, Lock, Plus, Search, Trash2, X } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
-import { iconPalette, tagIcons, type TagIcon } from "@itonox/properties/sidebarModel";
+import {
+  hasOptions,
+  optionsOf,
+  type Property,
+  type PropertyOption,
+} from "@itonox/core/properties";
+import {
+  iconPalette,
+  lookValue,
+  readLook,
+  tagIcons,
+  type TagColor,
+  type TagIcon,
+} from "@itonox/property-types/look";
 import { Button } from "@itonox/ui/Button";
 import { cn } from "@itonox/ui/cn";
 import { Icon } from "@itonox/ui/Icon";
@@ -20,23 +33,17 @@ import {
 } from "./OptionControls";
 import { noteCountLabel, optionFilter, optionUsageCounts } from "./optionUsage";
 import {
-  choiceKey,
-  compatibleTypes,
-  describeType,
+  choiceOf,
+  compatibleChoices,
   optionsForValues,
-  parseChoiceKey,
-  typeIcon,
 } from "./propertySettingsModel";
-import { isSelectType, isTagsDefinition } from "./edit";
-import { isDerivedProperty } from "./model";
-import type { PropertyDefinition, PropertyOption } from "./types";
 
 /**
  * The editor inside an expanded property row. Every change saves right away
  * through `app.saveProperty`; a rejected save shows why under the editor.
  */
 export function PropertyEditor(props: {
-  def: PropertyDefinition;
+  def: Property;
   /**
    * Shows notes for an All notes filter, such as an option's. Defaults to
    * filtering and closing the open note; pass one to also close the Library.
@@ -46,13 +53,13 @@ export function PropertyEditor(props: {
   const app = useApp();
   const [error, setError] = createSignal("");
   const def = () => props.def;
-  // Derived properties are registered at runtime and never saved, so none of
-  // their settings can change here.
-  const derived = () => isDerivedProperty(def());
-  const locked = () => !!def().builtIn || derived();
-  const automatic = () => def().type === "automatic";
+  // Derived properties are computed by their owner and never saved, so none
+  // of their settings can change here.
+  const derived = () => !!app.properties.get(def().id)?.read;
+  const locked = () => def().owner !== "user" || derived();
+  const readonly = () => def().access === "readonly";
 
-  function save(patch: Partial<PropertyDefinition>, failure: string): boolean {
+  function save(patch: Partial<Property>, failure: string): boolean {
     const ok = app.saveProperty({ ...def(), ...patch });
     setError(ok ? "" : failure);
     return ok;
@@ -65,13 +72,9 @@ export function PropertyEditor(props: {
           <Icon icon={Lock} size={13} class="mt-px flex-none" />
           <span>
             {derived()
-              ? `${def().name} is ${
-                  def().source === "virtual" ? "provided" : "computed"
-                } by the app. It can't be edited, renamed, converted or deleted.`
-              : automatic()
-              ? `${
-                  def().name
-                } is set automatically from each note's history. It can't be renamed, converted or deleted.`
+              ? `${def().name} is computed by the app. It can't be edited, renamed, converted or deleted.`
+              : readonly()
+              ? `${def().name} is set by the app. It can't be renamed, converted or deleted.`
               : `${def().name} is built in. It can't be renamed, converted or deleted.`}
           </span>
         </p>
@@ -93,12 +96,12 @@ export function PropertyEditor(props: {
       <Show when={!derived()}>
         <IconRow
           value={def().icon}
-          fallback={typeIcon[def().type]}
+          fallback={choiceOf(app.properties, def().type).icon}
           onPick={(icon) => save({ icon }, "Couldn't change the icon.")}
         />
       </Show>
 
-      <Show when={isSelectType(def().type) && !isTagsDefinition(def())}>
+      <Show when={hasOptions(def().type) && def().id !== "tags"}>
         <OptionsEditor
           def={def()}
           readOnly={locked()}
@@ -115,7 +118,7 @@ export function PropertyEditor(props: {
           onChange={(showOnCard) => save({ showOnCard }, "Couldn't change this setting.")}
         />
       </Show>
-      <Show when={!locked() || def().id === "opened"}>
+      <Show when={!locked() || derived() || readonly()}>
         <SwitchRow
           label="Hide when empty"
           hint="Leave the property out of a note's details when it has no value."
@@ -161,7 +164,7 @@ export function PropertyEditor(props: {
   );
 }
 
-function NameRow(props: { def: PropertyDefinition; onSave: (name: string) => boolean }) {
+function NameRow(props: { def: Property; onSave: (name: string) => boolean }) {
   return (
     <label class={cn(optionRow, "flex-wrap")}>
       <span>
@@ -181,29 +184,26 @@ function NameRow(props: { def: PropertyDefinition; onSave: (name: string) => boo
 }
 
 /** Type, limited to conversions that keep values where they can. */
-function TypeRow(props: { def: PropertyDefinition; onError: (message: string) => void }) {
+function TypeRow(props: { def: Property; onError: (message: string) => void }) {
   const app = useApp();
-  const current = () => ({ type: props.def.type, itemType: props.def.itemType });
-  const choices = () => compatibleTypes(props.def);
+  const current = () => choiceOf(app.properties, props.def.type);
+  const choices = () => compatibleChoices(app.properties, props.def);
 
   function convert(select: HTMLSelectElement) {
-    const target = parseChoiceKey(select.value);
-    select.value = choiceKey(current()); // Stays until the store accepts.
-    const ok = app.saveProperty({
-      ...props.def,
-      type: target.type,
-      itemType: target.type === "array" ? target.itemType : undefined,
-      options: isSelectType(target.type)
-        ? optionsForValues(props.def, app.notes())
-        : props.def.options,
-    });
+    const target = choices().find((choice) => choice.key === select.value);
+    select.value = current().key; // Stays until the store accepts.
+    if (!target) return;
+    const type = hasOptions(target.type)
+      ? app.properties.parseType({
+          ...target.type,
+          options: optionsForValues(app.properties, props.def, app.notes()),
+        })
+      : target.type;
+    const ok = !!type && app.saveProperty({ ...props.def, type });
     props.onError(
       ok
         ? ""
-        : `Couldn't convert ${props.def.name} to ${describeType(
-            target.type,
-            target.itemType,
-          )}. Some notes have values that don't fit; edit those first.`,
+        : `Couldn't convert ${props.def.name} to ${target.label}. Some notes have values that don't fit; edit those first.`,
     );
   }
 
@@ -212,23 +212,18 @@ function TypeRow(props: { def: PropertyDefinition; onError: (message: string) =>
       <span>
         <span class={rowTitle}>Type</span>
         <span class={rowHint}>
-          Only types its values can convert to are listed. Existing values become options of
-          a select.
+          Values convert through their text; existing values become options of a select.
         </span>
       </span>
       <select
         class={cn(fieldInput, "w-auto max-w-56 flex-none")}
-        value={choiceKey(current())}
+        value={current().key}
         disabled={choices().length < 2}
         aria-label="Property type"
         onChange={(event) => convert(event.currentTarget)}
       >
         <For each={choices()}>
-          {(choice) => (
-            <option value={choiceKey(choice)}>
-              {describeType(choice.type, choice.itemType)}
-            </option>
-          )}
+          {(choice) => <option value={choice.key}>{choice.label}</option>}
         </For>
       </select>
     </label>
@@ -236,7 +231,7 @@ function TypeRow(props: { def: PropertyDefinition; onError: (message: string) =>
 }
 
 function IconRow(props: {
-  value?: TagIcon;
+  value?: string;
   fallback: Parameters<typeof Icon>[0]["icon"];
   onPick: (icon: TagIcon | undefined) => void;
 }) {
@@ -300,20 +295,21 @@ function SwitchRow(props: {
  * notes use each. Built-in (derived) selects list their options read-only.
  */
 function OptionsEditor(props: {
-  def: PropertyDefinition;
+  def: Property;
   readOnly: boolean;
   onError: (message: string) => void;
   onShowNotes?: (filter: string) => void;
 }) {
   const app = useApp();
-  const options = () => props.def.options ?? [];
-  const counts = createMemo(() => optionUsageCounts(props.def, app.notes()));
+  const options = () => optionsOf(props.def.type);
+  const counts = createMemo(() => optionUsageCounts(app.properties, props.def, app.notes()));
   const count = (option: PropertyOption) => counts().get(option.id) ?? 0;
   const showNotes = useShowNotes(() => props.onShowNotes);
   const [draft, setDraft] = createSignal("");
 
   function saveOptions(next: PropertyOption[], failure: string) {
-    const ok = app.saveProperty({ ...props.def, options: next });
+    const type = app.properties.parseType({ ...props.def.type, options: next });
+    const ok = !!type && app.saveProperty({ ...props.def, type });
     props.onError(ok ? "" : failure);
     return ok;
   }
@@ -381,9 +377,19 @@ function OptionsEditor(props: {
                 update(option().id, { name }, `Couldn't rename the option to “${name}”.`)
               }
               onColor={(color) =>
-                update(option().id, { color }, "Couldn't change the color.")
+                update(
+                  option().id,
+                  { look: lookValue({ ...readLook(option()), color }) },
+                  "Couldn't change the color.",
+                )
               }
-              onIcon={(icon) => update(option().id, { icon }, "Couldn't change the icon.")}
+              onIcon={(icon) =>
+                update(
+                  option().id,
+                  { look: lookValue({ ...readLook(option()), icon }) },
+                  "Couldn't change the icon.",
+                )
+              }
               onMove={(by) => move(index(), by)}
               onDelete={() => remove(option())}
             />
@@ -427,7 +433,7 @@ function OptionRow(props: {
   last: boolean;
   onShowNotes: () => void;
   onRename: (name: string) => boolean;
-  onColor: (color: PropertyOption["color"]) => void;
+  onColor: (color: TagColor | undefined) => void;
   onIcon: (icon: TagIcon | undefined) => void;
   onMove: (by: number) => void;
   onDelete: () => void;
@@ -441,8 +447,8 @@ function OptionRow(props: {
         fallback={
           <>
             <OptionSwatch
-              color={props.option.color}
-              icon={props.option.icon}
+              color={readLook(props.option).color}
+              icon={readLook(props.option).icon}
               class="size-[22px] rounded-[6px]"
             />
             <span class="min-w-0 flex-1 truncate px-2 text-[13px]">{props.option.name}</span>
@@ -451,8 +457,8 @@ function OptionRow(props: {
       >
         <OptionAppearance
           name={props.option.name}
-          color={props.option.color}
-          icon={props.option.icon}
+          color={readLook(props.option).color}
+          icon={readLook(props.option).icon}
           onColor={props.onColor}
           onIcon={props.onIcon}
         />

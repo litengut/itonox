@@ -9,54 +9,27 @@ import {
   AutocompleteList,
   createAutocompleteController,
 } from "@ui-sdk/solid/autocomplete";
-import { Checkbox, CheckboxIndicator } from "@ui-sdk/solid/checkbox";
 import {
   Collapsible,
   CollapsiblePanel,
   CollapsibleTrigger,
 } from "@ui-sdk/solid/collapsible";
-import { Input } from "@ui-sdk/solid/input";
-import {
-  Check,
-  ChevronRight,
-  CircleChevronDown,
-  ExternalLink,
-  GripVertical,
-  Plus,
-  X,
-} from "lucide";
+import { ChevronRight, Plus, X } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
+import { Dynamic } from "@solidjs/web";
 import { useApp } from "@itonox/core/context";
-import { rankSearchItems, searchTerms } from "@itonox/properties/fuzzySearch";
-import type { Note } from "@itonox/notes";
-import { defaultTagColor, tagColorClass, tagForeground, tagIcons } from "@itonox/properties/sidebarModel";
+import { valueToText, type PropertyEntry, type PropertyValue } from "@itonox/core/properties";
+import { rankSearchItems, searchTerms } from "@itonox/query/fuzzySearch";
+import type { Note } from "@itonox/core/notes";
+import { isEmptyValue } from "@itonox/property-types/scalars";
 import { cn } from "@itonox/ui/cn";
 import { Icon } from "@itonox/ui/Icon";
-import { checkbox, checkboxIndicator } from "@itonox/ui/styles";
 import {
-  asList,
-  findOption,
-  findOptionByName,
-  isEditable,
-  isTagsDefinition,
-  isEmptyValue,
-  moveItem,
-  parseScalar,
-  removeItem,
-  replaceItem,
-  scalarInputText,
-  scalarTypeOf,
-} from "./edit";
-import { createChoices, describeType, propertyIcon, typeIcon } from "./propertySettingsModel";
-import { propertyText, readProperty } from "./model";
-import type {
-  PropertyDefinition,
-  PropertyOption,
-  PropertyValue,
-  Scalar,
-  ScalarType,
-} from "./types";
-import "./properties.css";
+  creatableChoices,
+  describeType,
+  propertyIcon,
+} from "./propertySettingsModel";
+import "@itonox/property-types/properties.css";
 
 const openKey = "itonox:properties-open";
 function storedOpen() {
@@ -74,474 +47,8 @@ function setPanelOpen(open: boolean) {
   } catch {}
 }
 
-export function OptionChip(props: {
-  option: PropertyOption;
-  onRemove?: () => void;
-  removeLabel?: string;
-}) {
-  const color = () => props.option.color ?? defaultTagColor(props.option.name);
-  return (
-    <span class={cn("property-chip", tagColorClass(color()), tagForeground(color()))}>
-      <Show when={props.option.icon}>
-        {(icon) => <Icon icon={tagIcons[icon()]} size={11} />}
-      </Show>
-      <span class="property-chip-label">{props.option.name}</span>
-      <Show when={props.onRemove}>
-        <button
-          type="button"
-          class="property-chip-remove"
-          aria-label={props.removeLabel ?? `Remove ${props.option.name}`}
-          onClick={() => props.onRemove?.()}
-        >
-          <Icon icon={X} size={10} strokeWidth={2.5} />
-        </button>
-      </Show>
-    </span>
-  );
-}
-
-/** A one-line field that commits on Enter or blur and reverts on Escape. */
-function ScalarEditor(props: {
-  type: ScalarType;
-  value: Scalar | undefined;
-  label: string;
-  autofocus?: boolean;
-  disabled?: boolean;
-  placeholder?: string;
-  onCommit: (value: Scalar | undefined) => void;
-  onCancel?: () => void;
-}) {
-  const [draft, setDraft] = createSignal<string | null>(null);
-  const [error, setError] = createSignal("");
-  const text = () => draft() ?? scalarInputText(props.value);
-  let cancelBlur = false;
-
-  const commit = (input?: EventTarget | null) => {
-    const current = draft();
-    if (current === null) return true;
-    // A date input reports "" while only part of the date is typed; that
-    // must not read as clearing the value.
-    if (
-      input instanceof HTMLInputElement &&
-      input.type === "date" &&
-      input.validity.badInput
-    ) {
-      setError("Enter a full date");
-      return false;
-    }
-    const parsed = parseScalar(props.type, current);
-    if (!parsed.ok) {
-      setError(parsed.error);
-      return false;
-    }
-    setDraft(null);
-    setError("");
-    if (parsed.value !== props.value) props.onCommit(parsed.value);
-    return true;
-  };
-  const cancel = () => {
-    setDraft(null);
-    setError("");
-    props.onCancel?.();
-  };
-
-  const check = () => (
-    <Checkbox
-      class={cn(checkbox, "property-checkbox")}
-      aria-label={props.label}
-      checked={props.value === true}
-      disabled={props.disabled}
-      onCheckedChange={(checked: boolean | "indeterminate") =>
-        props.onCommit(checked === true)
-      }
-    >
-      <CheckboxIndicator class={checkboxIndicator}>
-        <Icon icon={Check} size={11} strokeWidth={3} />
-      </CheckboxIndicator>
-    </Checkbox>
-  );
-
-  return (
-    <Show when={props.type !== "checkbox"} fallback={check()}>
-      <span class="property-field" data-invalid={error() ? "" : undefined}>
-        <Input
-          class="property-input"
-          type={props.type === "date" ? "date" : "text"}
-          inputmode={
-            props.type === "number" ? "decimal" : props.type === "url" ? "url" : undefined
-          }
-          aria-label={props.label}
-          aria-invalid={error() ? "true" : undefined}
-          title={error() || undefined}
-          placeholder={
-            props.placeholder ?? (props.type === "url" ? "example.com" : "Empty")
-          }
-          autofocus={props.autofocus}
-          disabled={props.disabled}
-          value={text()}
-          onValueChange={(value: string) => {
-            setDraft(value);
-            if (error()) setError("");
-          }}
-          onKeyDown={(event: KeyboardEvent) => {
-            event.stopPropagation();
-            if (event.key === "Enter") {
-              event.preventDefault();
-              commit(event.currentTarget);
-            } else if (event.key === "Escape") {
-              event.preventDefault();
-              cancelBlur = true;
-              cancel();
-              (event.currentTarget as HTMLElement).blur();
-              cancelBlur = false;
-            }
-          }}
-          onBlur={(event: FocusEvent) => {
-            if (cancelBlur || !commit(event.currentTarget)) return;
-            if (props.value === undefined && draft() === null) props.onCancel?.();
-          }}
-        />
-        <Show
-          when={
-            props.type === "url" &&
-            /^https?:\/\//i.test(String(props.value)) &&
-            draft() === null
-          }
-        >
-          <a
-            class="property-link"
-            href={String(props.value)}
-            target="_blank"
-            rel="noreferrer"
-            aria-label={`Open ${props.label}`}
-            title="Open link"
-          >
-            <Icon icon={ExternalLink} size={12} />
-          </a>
-        </Show>
-        <Show when={error()}>
-          <span class="property-error" role="alert">
-            {error()}
-          </span>
-        </Show>
-      </span>
-    </Show>
-  );
-}
-
-/** Searchable option list that can create an option from the typed name. */
-function OptionPicker(props: {
-  def: PropertyDefinition;
-  exclude: readonly Scalar[];
-  label: string;
-  autofocus?: boolean;
-  onPick: (option: PropertyOption) => void;
-  onClose?: () => void;
-}) {
-  const app = useApp();
-  const [text, setText] = createSignal("");
-  const controller = createAutocompleteController();
-  let chosen: string | null = null;
-
-  const available = createMemo(() =>
-    (isTagsDefinition(props.def) ? app.tagOptions() : props.def.options ?? []).filter(
-      (option) => !props.exclude.includes(option.id),
-    ),
-  );
-  const suggestions = createMemo(() =>
-    rankSearchItems(available(), searchTerms(text()), (option) => option.name).slice(0, 8),
-  );
-  const typed = () => text().trim();
-  const canCreate = () => !!typed() && !findOptionByName(props.def, typed());
-
-  const pick = (value: string) => {
-    let option = chosen?.startsWith("create:")
-      ? undefined
-      : findOption(props.def, chosen ?? "") ?? findOptionByName(props.def, value);
-    if (!option && value.trim())
-      option =
-        app.addPropertyOption(
-          props.def.id,
-          chosen?.startsWith("create:") ? chosen.slice(7) : value.trim(),
-        ) ?? undefined;
-    chosen = null;
-    setText("");
-    if (option && !props.exclude.includes(option.id)) props.onPick(option);
-  };
-
-  return (
-    <Autocomplete
-      controller={controller}
-      value={text()}
-      onValueChange={(value, details) => {
-        chosen = details.item ? details.item.value : null;
-        setText(value);
-      }}
-      onSubmit={(value, details) => {
-        details.event?.preventDefault();
-        pick(value);
-      }}
-      filter={false}
-      openOnFocus
-      autoHighlight
-      submitOnSelect
-    >
-      <AutocompleteInput
-        class="property-input property-option-input"
-        aria-label={props.label}
-        placeholder={props.def.options?.length ? "Choose…" : "Add option…"}
-        autofocus={props.autofocus}
-        disabled={!app.ready()}
-        onKeyDown={(event: KeyboardEvent) => {
-          event.stopPropagation();
-          if (event.key === "Escape" && !controller.isOpen()) props.onClose?.();
-        }}
-        onBlur={(event: FocusEvent) => {
-          if (
-            event.relatedTarget instanceof Element &&
-            event.relatedTarget.closest(".property-popup")
-          )
-            return;
-          setText("");
-          props.onClose?.();
-        }}
-      />
-      <AutocompleteContent class="property-popup" align="start">
-        <AutocompleteList>
-          <For each={suggestions()} keyed={(option) => option.id}>
-            {(option) => (
-              <AutocompleteItem value={option().id} label={option().name}>
-                <span
-                  class={cn(
-                    "note-tag-dot",
-                    tagColorClass(option().color ?? defaultTagColor(option().name)),
-                  )}
-                />
-                {option().name}
-              </AutocompleteItem>
-            )}
-          </For>
-          <Show when={canCreate()}>
-            <AutocompleteItem value={`create:${typed()}`} label={typed()}>
-              <Icon icon={Plus} size={12} />
-              Create {isTagsDefinition(props.def) ? "tag" : "option"} “{typed()}”
-            </AutocompleteItem>
-          </Show>
-        </AutocompleteList>
-      </AutocompleteContent>
-    </Autocomplete>
-  );
-}
-
-function ChoiceEditor(props: {
-  def: PropertyDefinition;
-  value: PropertyValue | undefined;
-  autofocus?: boolean;
-  onChange: (value: PropertyValue | undefined) => void;
-}) {
-  const multiple = () => props.def.type === "multi-select";
-  const selected = () => asList(props.value);
-  const [picking, setPicking] = createSignal(!!props.autofocus);
-  const showPicker = () => picking() || (!multiple() && !selected().length);
-
-  return (
-    <span class="property-choices">
-      <For each={selected()}>
-        {(id) => (
-          <Show
-            when={findOption(props.def, id)}
-            fallback={<span class="property-chip property-chip-missing">{String(id)}</span>}
-          >
-            {(option) => (
-              <OptionChip
-                option={option()}
-                removeLabel={`Remove ${option().name} from ${props.def.name}`}
-                onRemove={() => {
-                  const next = selected().filter((item) => item !== id);
-                  props.onChange(multiple() ? next : undefined);
-                }}
-              />
-            )}
-          </Show>
-        )}
-      </For>
-      <Show
-        when={showPicker()}
-        fallback={
-          <button
-            type="button"
-            class="property-add-inline"
-            aria-label={
-              multiple() ? `Add to ${props.def.name}` : `Change ${props.def.name}`
-            }
-            onClick={() => setPicking(true)}
-          >
-            <Icon icon={multiple() ? Plus : CircleChevronDown} size={12} />
-          </button>
-        }
-      >
-        <OptionPicker
-          def={props.def}
-          exclude={selected()}
-          label={`${props.def.name} option`}
-          autofocus={picking()}
-          onPick={(option) => {
-            props.onChange(multiple() ? [...selected(), option.id] : option.id);
-            if (!multiple()) setPicking(false);
-          }}
-          onClose={() => setPicking(false)}
-        />
-      </Show>
-    </span>
-  );
-}
-
-function ListEditor(props: {
-  def: PropertyDefinition;
-  value: PropertyValue | undefined;
-  autofocus?: boolean;
-  onChange: (value: PropertyValue | undefined) => void;
-  announce: (message: string) => void;
-}) {
-  const itemType = () => scalarTypeOf(props.def);
-  const items = () => asList(props.value);
-  const [adding, setAdding] = createSignal(
-    itemType() !== "checkbox" && !!props.autofocus && !items().length,
-  );
-  const [collapsed, setCollapsed] = createSignal(items().length > 5);
-  const [dragFrom, setDragFrom] = createSignal<number | null>(null);
-  const [dropAt, setDropAt] = createSignal<number | null>(null);
-  let list!: HTMLOListElement;
-
-  const write = (next: Scalar[]) => props.onChange(next.length ? next : undefined);
-  const move = (from: number, to: number, focus = true) => {
-    if (to < 0 || to >= items().length || from === to) return;
-    write(moveItem(items(), from, to));
-    props.announce(`Moved to position ${to + 1} of ${items().length}`);
-    if (focus)
-      queueMicrotask(() =>
-        list.querySelector<HTMLElement>(`[data-handle="${to}"]`)?.focus(),
-      );
-  };
-  const add = () => {
-    if (itemType() === "checkbox") write([...items(), false]);
-    else setAdding(true);
-  };
-
-  return (
-    <div class="property-list">
-      <Show when={items().length > 1}>
-        <button
-          type="button"
-          class="property-add-item"
-          aria-expanded={collapsed() ? "false" : "true"}
-          onClick={() => setCollapsed(!collapsed())}
-        >
-          <Icon icon={ChevronRight} size={11} class={collapsed() ? "" : "rotate-90"} />
-          {items().length} items
-        </button>
-      </Show>
-      <Show when={!collapsed() || items().length <= 1}>
-        <ol class="property-list-items" ref={list}>
-          <For each={items()} keyed={false}>
-            {(item, index) => (
-              <li
-                class="property-list-item"
-                data-dragging={dragFrom() === index ? "" : undefined}
-                data-drop={dropAt() === index && dragFrom() !== index ? "" : undefined}
-                onDragOver={(event: DragEvent) => {
-                  if (dragFrom() === null) return;
-                  event.preventDefault();
-                  setDropAt(index);
-                }}
-                onDrop={(event: DragEvent) => {
-                  event.preventDefault();
-                  const from = dragFrom();
-                  setDragFrom(null);
-                  setDropAt(null);
-                  if (from !== null) move(from, index, false);
-                }}
-              >
-                <button
-                  type="button"
-                  class="property-handle"
-                  draggable="true"
-                  data-handle={index}
-                  aria-label={`Item ${index + 1} of ${
-                    items().length
-                  }. Press Up or Down to move`}
-                  aria-keyshortcuts="ArrowUp ArrowDown"
-                  onDragStart={(event: DragEvent) => {
-                    setDragFrom(index);
-                    event.dataTransfer?.setData("text/plain", String(item()));
-                    if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
-                  }}
-                  onDragEnd={() => {
-                    setDragFrom(null);
-                    setDropAt(null);
-                  }}
-                  onKeyDown={(event: KeyboardEvent) => {
-                    const delta =
-                      event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
-                    if (!delta) return;
-                    event.preventDefault();
-                    event.stopPropagation();
-                    move(index, index + delta);
-                  }}
-                >
-                  <Icon icon={GripVertical} size={12} />
-                </button>
-                <ScalarEditor
-                  type={itemType()}
-                  value={item()}
-                  label={`${props.def.name} item ${index + 1}`}
-                  onCommit={(value) =>
-                    write(
-                      value === undefined
-                        ? removeItem(items(), index)
-                        : replaceItem(items(), index, value),
-                    )
-                  }
-                />
-                <button
-                  type="button"
-                  class="property-icon-button"
-                  aria-label={`Remove item ${index + 1} from ${props.def.name}`}
-                  onClick={() => write(removeItem(items(), index))}
-                >
-                  <Icon icon={X} size={11} />
-                </button>
-              </li>
-            )}
-          </For>
-        </ol>
-        <Show
-          when={adding()}
-          fallback={
-            <button type="button" class="property-add-item" onClick={add}>
-              <Icon icon={Plus} size={11} /> Add item
-            </button>
-          }
-        >
-          <ScalarEditor
-            type={itemType()}
-            value={undefined}
-            label={`New ${props.def.name} item`}
-            placeholder="New item"
-            autofocus
-            onCommit={(value) => {
-              if (value !== undefined) write([...items(), value]);
-            }}
-            onCancel={() => setAdding(false)}
-          />
-        </Show>
-      </Show>
-    </div>
-  );
-}
-
 function PropertyRow(props: {
-  def: PropertyDefinition;
+  entry: PropertyEntry;
   note: Note;
   autofocus?: boolean;
   onRemove: () => void;
@@ -549,65 +56,39 @@ function PropertyRow(props: {
   announce: (message: string) => void;
 }) {
   const app = useApp();
-  const value = () => readProperty(props.note, props.def);
+  const property = () => props.entry.property;
+  const value = () => app.properties.read(props.note, property().id);
   const set = (next: PropertyValue | undefined) => {
-    if (!app.setProperty(props.note.id, props.def.id, next))
-      props.announce(`Couldn't save ${props.def.name}`);
+    if (!app.setProperty(props.note.id, property().id, next))
+      props.announce(`Couldn't save ${property().name}`);
     else props.onSettle();
-  };
-  const scalar = () => {
-    const current = value();
-    return Array.isArray(current) ? current[0] : current;
   };
 
   return (
-    <div class="property-row" data-type={props.def.type}>
+    <div class="property-row" data-type={property().type.id}>
       <span
         class="property-name"
-        title={`${props.def.name} · ${describeType(props.def.type, props.def.itemType)}`}
+        title={`${property().name} · ${describeType(app.properties, property().type)}`}
       >
-        <Icon icon={propertyIcon(props.def)} size={12} />
-        <span class="property-name-text">{props.def.name}</span>
+        <Icon icon={propertyIcon(app.properties, property())} size={12} />
+        <span class="property-name-text">{property().name}</span>
       </span>
       <span class="property-value">
-        <Show
-          when={props.def.type === "select" || props.def.type === "multi-select"}
-          fallback={
-            <Show
-              when={props.def.type === "array"}
-              fallback={
-                <ScalarEditor
-                  type={scalarTypeOf(props.def)}
-                  value={scalar()}
-                  label={props.def.name}
-                  autofocus={props.autofocus}
-                  disabled={!app.ready()}
-                  onCommit={set}
-                />
-              }
-            >
-              <ListEditor
-                def={props.def}
-                value={value()}
-                autofocus={props.autofocus}
-                onChange={set}
-                announce={props.announce}
-              />
-            </Show>
-          }
-        >
-          <ChoiceEditor
-            def={props.def}
-            value={value()}
-            autofocus={props.autofocus}
-            onChange={set}
-          />
-        </Show>
+        <Dynamic
+          component={property().render(property().type)}
+          note={props.note}
+          property={property()}
+          value={value()}
+          place="panel"
+          autofocus={props.autofocus}
+          announce={props.announce}
+          onChange={set}
+        />
       </span>
       <button
         type="button"
         class="property-icon-button property-remove"
-        aria-label={`Remove ${props.def.name} from this note`}
+        aria-label={`Remove ${property().name} from this note`}
         title="Remove property"
         disabled={!app.ready()}
         onClick={props.onRemove}
@@ -620,8 +101,8 @@ function PropertyRow(props: {
 
 /** Finds a property by name, or creates one of a chosen type, and adds it. */
 function AddProperty(props: {
-  available: PropertyDefinition[];
-  onAdd: (def: PropertyDefinition) => void;
+  available: PropertyEntry[];
+  onAdd: (entry: PropertyEntry) => void;
 }) {
   const app = useApp();
   const [editing, setEditing] = createSignal(false);
@@ -630,13 +111,14 @@ function AddProperty(props: {
   let chosen: string | null = null;
 
   const suggestions = createMemo(() =>
-    rankSearchItems(props.available, searchTerms(text()), (def) => def.name).slice(0, 8),
+    rankSearchItems(props.available, searchTerms(text()), (entry) => entry.property.name).slice(0, 8),
   );
   const typed = () => text().trim();
   const exists = () =>
-    app
-      .propertyDefinitions()
-      .some((def) => def.name.toLowerCase() === typed().toLowerCase());
+    app.properties
+      .all()
+      .some((entry) => entry.property.name.toLowerCase() === typed().toLowerCase());
+  const choices = createMemo(() => creatableChoices(app.properties));
   const close = () => {
     chosen = null;
     setText("");
@@ -647,20 +129,21 @@ function AddProperty(props: {
     const choice = chosen;
     if (choice?.startsWith("create:")) {
       const index = Number(choice.slice("create:".length));
-      const spec = createChoices[index];
-      const created = spec && app.createProperty(typed(), spec.type, spec.itemType);
-      if (!created) {
+      const spec = choices()[index];
+      const created = spec && app.createProperty(typed(), spec.type);
+      const entry = created && app.properties.get(created.id);
+      if (!entry) {
         chosen = null;
         return;
       }
-      props.onAdd(created);
+      props.onAdd(entry);
     } else {
-      const def =
-        props.available.find((item) => item.id === choice) ??
+      const entry =
+        props.available.find((item) => item.property.id === choice) ??
         props.available.find(
-          (item) => item.name.toLowerCase() === value.trim().toLowerCase(),
+          (item) => item.property.name.toLowerCase() === value.trim().toLowerCase(),
         );
-      if (def) props.onAdd(def);
+      if (entry) props.onAdd(entry);
     }
     close();
   };
@@ -718,12 +201,14 @@ function AddProperty(props: {
         />
         <AutocompleteContent class="property-popup" align="start">
           <AutocompleteList>
-            <For each={suggestions()} keyed={(def) => def.id}>
-              {(def) => (
-                <AutocompleteItem value={def().id} label={def().name}>
-                  <Icon icon={propertyIcon(def())} size={12} />
-                  <span class="property-popup-name">{def().name}</span>
-                  <span class="property-popup-hint">{describeType(def().type, def().itemType)}</span>
+            <For each={suggestions()} keyed={(entry) => entry.property.id}>
+              {(entry) => (
+                <AutocompleteItem value={entry().property.id} label={entry().property.name}>
+                  <Icon icon={propertyIcon(app.properties, entry().property)} size={12} />
+                  <span class="property-popup-name">{entry().property.name}</span>
+                  <span class="property-popup-hint">
+                    {describeType(app.properties, entry().property.type)}
+                  </span>
                 </AutocompleteItem>
               )}
             </For>
@@ -733,13 +218,13 @@ function AddProperty(props: {
                   Create “{typed()}” as
                 </AutocompleteGroupLabel>
                 <For
-                  each={createChoices.map((choice, index) => ({ ...choice, index }))}
+                  each={choices().map((choice, index) => ({ ...choice, index }))}
                   keyed={(choice) => choice.index}
                 >
                   {(choice) => (
                     <AutocompleteItem value={`create:${choice().index}`} label={typed()}>
-                      <Icon icon={typeIcon[choice().type]} size={12} />
-                      {describeType(choice().type, choice().itemType)}
+                      <Icon icon={choice().icon} size={12} />
+                      {choice().label}
                     </AutocompleteItem>
                   )}
                 </For>
@@ -780,99 +265,115 @@ export function NoteProperties(props: {
   const kept = new Set<string>();
   let keptFor = props.note.id;
 
-  const editable = createMemo(() => app.propertyDefinitions().filter(isEditable));
-  // Automatic dates and derived properties: shown, never edited.
+  const hasValue = (entry: PropertyEntry) => {
+    const value = app.properties.read(props.note, entry.property.id);
+    const spec = app.properties.spec(entry.property.type.id);
+    return value !== undefined && !(spec?.isEmpty?.(value) ?? isEmptyValue(value));
+  };
+  const editable = createMemo(() =>
+    app.properties.visible().filter((entry) => entry.property.access === "editable"),
+  );
+  // Created, modified and derived properties: shown, never edited.
   const automatic = createMemo(() =>
-    app.propertyDefinitions().filter((def) => !isEditable(def)),
+    app.properties.visible().filter((entry) => entry.property.access === "readonly"),
   );
-  const filled = createMemo(() =>
-    editable().filter((def) => !isEmptyValue(readProperty(props.note, def))),
-  );
+  const filled = createMemo(() => editable().filter(hasValue));
   const shown = createMemo(() => {
     if (keptFor !== props.note.id) {
       kept.clear();
       keptFor = props.note.id;
     }
     const added = pendingIds();
-    return editable().filter((def) => {
+    return editable().filter((entry) => {
+      const id = entry.property.id;
       const visible =
-        def.hideWhenEmpty === false ||
-        kept.has(def.id) ||
-        added.includes(def.id) ||
-        !isEmptyValue(readProperty(props.note, def));
-      if (visible) kept.add(def.id);
+        entry.property.hideWhenEmpty === false ||
+        kept.has(id) ||
+        added.includes(id) ||
+        hasValue(entry);
+      if (visible) kept.add(id);
       return visible;
     });
   });
   const available = createMemo(() =>
-    editable().filter((def) => !shown().some((item) => item.id === def.id)),
+    editable().filter((entry) => !shown().some((item) => item.property.id === entry.property.id)),
   );
 
   const announce = (text: string) => {
     setMessage("");
     queueMicrotask(() => setMessage(text));
   };
-  const add = (def: PropertyDefinition) => {
+  const add = (entry: PropertyEntry) => {
+    const { id, name, type } = entry.property;
     const note = props.note.id;
     setPending((current) => {
       const ids = current.note === note ? current.ids : [];
-      return { note, ids: ids.includes(def.id) ? ids : [...ids, def.id] };
+      return { note, ids: ids.includes(id) ? ids : [...ids, id] };
     });
-    setFocusId(def.id);
-    if (def.type === "checkbox") app.setProperty(props.note.id, def.id, false);
-    announce(`Added ${def.name}`);
+    setFocusId(id);
+    const initial = app.properties.spec(type.id)?.initial;
+    if (initial !== undefined) app.setProperty(props.note.id, id, initial);
+    announce(`Added ${name}`);
   };
-  const remove = (def: PropertyDefinition) => {
+  const remove = (entry: PropertyEntry) => {
+    const { id, name } = entry.property;
     // Forget the row before the value changes, so the recomputed list drops it.
-    kept.delete(def.id);
+    kept.delete(id);
     if (
-      readProperty(props.note, def) !== undefined &&
-      !app.setProperty(props.note.id, def.id, undefined)
+      app.properties.read(props.note, id) !== undefined &&
+      !app.setProperty(props.note.id, id, undefined)
     ) {
-      kept.add(def.id);
-      announce(`Couldn't remove ${def.name}`);
+      kept.add(id);
+      announce(`Couldn't remove ${name}`);
       return;
     }
     setPending((current) => ({
       ...current,
-      ids: current.ids.filter((id) => id !== def.id),
+      ids: current.ids.filter((item) => item !== id),
     }));
-    announce(`Removed ${def.name}`);
+    announce(`Removed ${name}`);
   };
 
   const body = () => (
     <div class="property-body">
-      <For each={shown()} keyed={(def) => def.id}>
-        {(def) => (
+      <For each={shown()} keyed={(entry) => entry.property.id}>
+        {(entry) => (
           <PropertyRow
-            def={def()}
+            entry={entry()}
             note={props.note}
-            autofocus={focusId() === def().id}
+            autofocus={focusId() === entry().property.id}
             announce={announce}
-            onSettle={() => focusId() === def().id && setFocusId(null)}
-            onRemove={() => remove(def())}
+            onSettle={() => focusId() === entry().property.id && setFocusId(null)}
+            onRemove={() => remove(entry())}
           />
         )}
       </For>
       <AddProperty available={available()} onAdd={add} />
       <Show when={automatic().length}>
         <dl class="property-automatic">
-          <For each={automatic()} keyed={(def) => def.id}>
-            {(def) => (
-              <Show
-                when={
-                  readProperty(props.note, def()) ??
-                  (def().hideWhenEmpty === false ? "—" : undefined)
-                }
-              >
-                {(value) => (
-                  <div class="property-automatic-item">
-                    <dt>{def().name}</dt>
-                    <dd>{propertyText(def(), value())}</dd>
-                  </div>
-                )}
-              </Show>
-            )}
+          <For each={automatic()} keyed={(entry) => entry.property.id}>
+            {(entry) => {
+              const display = () => {
+                const value = app.properties.read(props.note, entry().property.id);
+                const spec = app.properties.spec(entry().property.type.id);
+                const empty =
+                  value === undefined ||
+                  value === false ||
+                  (spec?.isEmpty?.(value) ?? isEmptyValue(value));
+                if (empty) return entry().property.hideWhenEmpty === false ? "—" : undefined;
+                return valueToText(app.properties.spec, entry().property.type, value);
+              };
+              return (
+                <Show when={display()}>
+                  {(text) => (
+                    <div class="property-automatic-item">
+                      <dt>{entry().property.name}</dt>
+                      <dd>{text()}</dd>
+                    </div>
+                  )}
+                </Show>
+              );
+            }}
           </For>
         </dl>
       </Show>

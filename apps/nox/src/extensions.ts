@@ -1,17 +1,40 @@
-import type { Extension } from "@itonox/core/extensions";
+import { checkExtensions } from "@itonox/core/extensions";
+import { workbenchExtension } from "@itonox/store/workbench";
+import { propertyTypesExtension } from "@itonox/property-types";
+import { appSettingsExtension } from "./settings/builtinSections";
+import { queryExtension } from "@itonox/query/extension";
+import { workspaceExtension } from "@itonox/workspace/extension";
+import { canvasExtension } from "@itonox/canvas/extension";
+import { sidebarExtension } from "@itonox/sidebar/extension";
 import { interactiveExtension } from "@itonox/interactive/extension";
+import { agentExtension } from "@itonox/agent/extension";
 import { gitExtension } from "@itonox/ext-git/extension";
 import { oneNoteExtension } from "@itonox/ext-onenote/extension";
 import { pdfExtension } from "@itonox/ext-pdf/extension";
 
 /**
- * The built-in extensions, in the order they activate. The user turns them
- * on and off in Settings › Extensions. This file is the one place the app
- * names them.
+ * Every extension the app installs, in activation order: the one place the
+ * app names its features. The user turns the unlocked ones on and off in
+ * Settings › Extensions. Type-checked: an extension's `requires` must come
+ * earlier in this list.
  */
-export const builtinExtensions: readonly Extension[] = [
+export const extensions = checkExtensions([
+  workbenchExtension,
+  propertyTypesExtension,
+  appSettingsExtension,
+  queryExtension,
+  workspaceExtension,
+  canvasExtension,
   interactiveExtension,
+  sidebarExtension,
+  agentExtension,
   gitExtension,
   oneNoteExtension,
   pdfExtension,
-];
+] as const);
+
+declare module "@itonox/core/register" {
+  interface Register {
+    extensions: typeof extensions;
+  }
+}

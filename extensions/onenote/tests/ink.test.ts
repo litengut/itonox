@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { isFreeDrawElement, newFreeDrawElement } from "@excalidraw/element";
 import type { ExcalidrawFreeDrawElement } from "@excalidraw/element/types";
+import { pointFrom, type LocalPoint } from "@excalidraw/math";
 import { getFreeDrawSvgPath } from "../../../packages/element/src/freedrawPath";
 import { pageToCanvas } from "../src/format/canvas";
 import type { NativeObject, Revision, Store } from "../src/format/parser/binary";
@@ -183,8 +185,8 @@ describe("@itonox/onenote ink", () => {
       async () => [],
     );
     const strokes = canvas.elements.filter(
-      (element): element is ExcalidrawFreeDrawElement =>
-        element.type === "freedraw",
+      (element): element is typeof element & ExcalidrawFreeDrawElement =>
+        isFreeDrawElement(element),
     );
     expect(strokes).toHaveLength(2);
     expect(canvas.warnings).toEqual([]);
@@ -239,15 +241,19 @@ describe("@itonox/onenote ink", () => {
   });
 
   it("outlines centre-line ink as round-capped capsules at the pen width", () => {
-    const element = {
+    const element = newFreeDrawElement({
+      type: "freedraw",
+      x: 0,
+      y: 0,
+      simulatePressure: false,
       points: [
-        [0, 0],
-        [10, 0],
-        [10, 0],
+        pointFrom<LocalPoint>(0, 0),
+        pointFrom<LocalPoint>(10, 0),
+        pointFrom<LocalPoint>(10, 0),
       ],
       strokeWidth: 4 / 4.25,
       customData: { strokeOptions: { centerline: true } },
-    } as unknown as ExcalidrawFreeDrawElement;
+    });
     // One capsule: 2 px either side of the segment, half circles at both ends.
     // The duplicate final point adds nothing.
     expect(getFreeDrawSvgPath(element)).toBe(
@@ -256,8 +262,8 @@ describe("@itonox/onenote ink", () => {
     expect(
       getFreeDrawSvgPath({
         ...element,
-        points: [[5, 5]],
-      } as unknown as ExcalidrawFreeDrawElement),
+        points: [pointFrom<LocalPoint>(5, 5)],
+      }),
     ).toBe("M7 5A2 2 0 1 0 3 5A2 2 0 1 0 7 5Z");
   });
 });

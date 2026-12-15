@@ -2,7 +2,7 @@
 import { createSignal, For } from "solid-js";
 import { useApp } from "@itonox/core/context";
 import { Icon } from "@itonox/ui/Icon";
-import { spaceIconNodes } from "../model";
+import { spaceIconNode } from "../model";
 import { useSidebar } from "../state";
 
 const spaceMime = "application/x-itonox-space";
@@ -80,7 +80,7 @@ export function SpaceSwitcher(props: { onPickSpace?: (id: string) => void }) {
               setInsert(null);
             }}
           >
-            <Icon icon={spaceIconNodes[space().icon]} size={15} />
+            <Icon icon={spaceIconNode(space().icon)} size={15} />
           </button>
         )}
       </For>

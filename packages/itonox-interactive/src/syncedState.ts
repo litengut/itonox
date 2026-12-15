@@ -1,8 +1,6 @@
-import { isStatePropertyId, statePropertyPrefix, type Note } from "@itonox/notes";
-import type {
-  PropertyDefinition,
-  PropertyValue,
-} from "@itonox/properties/types";
+import { isStatePropertyId, statePropertyPrefix } from "@itonox/interactive/types";
+import { assembleNote, noteData, type Note } from "@itonox/core/notes";
+import type { PropertyValue, SavedProperty } from "@itonox/core/properties";
 
 /**
  * `itonox.useSyncedState(key, initial)` stores its value as a text property of
@@ -69,12 +67,14 @@ export const isBlockStateId = (id: string, blockId: string) =>
   id.startsWith(blockStatePrefix(blockId));
 
 /** The library definition of a state property. */
-export function stateDefinition(name: string): PropertyDefinition {
+export function stateDefinition(name: string): SavedProperty {
   return {
     id: name,
     key: name,
     name,
-    type: "text",
+    type: { id: "text" },
+    access: "editable",
+    owner: "user",
     hideWhenEmpty: true,
     showOnCard: false,
   };
@@ -117,6 +117,30 @@ export function readSyncedState(
   return state;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function legacyInteractive(note: Note): Record<string, unknown> | undefined {
+  const data = noteData(note);
+  return isRecord(data.interactive) ? data.interactive : undefined;
+}
+
+function legacyState(note: Note): Record<string, unknown> | undefined {
+  const interactive = legacyInteractive(note);
+  return interactive && isRecord(interactive.state) ? interactive.state : undefined;
+}
+
+function legacyBlocks(note: Note): Record<string, Record<string, unknown>> | undefined {
+  const data = noteData(note);
+  if (!isRecord(data.blocks)) return undefined;
+  const result: Record<string, Record<string, unknown>> = {};
+  for (const [blockId, values] of Object.entries(data.blocks)) {
+    if (isRecord(values)) result[blockId] = values;
+  }
+  return Object.keys(result).length ? result : undefined;
+}
+
 /**
  * Moves the legacy synced state (`state.json` of interactive notes and
  * `blocks` of Markdown notes) into properties, defining the properties it
@@ -126,9 +150,9 @@ export function readSyncedState(
  */
 export function migrateSyncedState(
   notes: readonly Note[],
-  definitions: readonly PropertyDefinition[],
-): { notes: Note[]; definitions: PropertyDefinition[] } | null {
-  if (!notes.some((note) => note.interactive?.state || note.blocks))
+  definitions: readonly SavedProperty[],
+): { notes: Note[]; definitions: SavedProperty[] } | null {
+  if (!notes.some((note) => legacyState(note) || legacyBlocks(note)))
     return null;
   const defs = [...definitions];
   let changed = false;
@@ -159,28 +183,29 @@ export function migrateSyncedState(
     return Object.keys(left).length ? left : undefined;
   };
   const next = notes.map((note) => {
-    if (!note.interactive?.state && !note.blocks) return note;
+    const oldState = legacyState(note);
+    const oldBlocks = legacyBlocks(note);
+    if (!oldState && !oldBlocks) return note;
     const properties = { ...note.properties };
-    const state = note.interactive?.state
-      ? migrate(properties, note.interactive.state)
-      : undefined;
+    const state = oldState ? migrate(properties, oldState) : undefined;
     const blocks: Record<string, Record<string, unknown>> = {};
-    for (const [blockId, values] of Object.entries(note.blocks ?? {})) {
+    for (const [blockId, values] of Object.entries(oldBlocks ?? {})) {
       const left = migrate(properties, values, blockId);
       if (left) blocks[blockId] = left;
     }
-    const { blocks: _blocks, ...rest } = note;
-    const interactive = rest.interactive && { ...rest.interactive };
+    const { blocks: _blocks, ...restData } = noteData(note);
+    const prevInteractive = legacyInteractive(note);
+    const interactive = prevInteractive && { ...prevInteractive };
     if (interactive) {
       if (state) interactive.state = state;
       else delete interactive.state;
     }
-    return {
-      ...rest,
+    const nextData: Record<string, unknown> = {
+      ...restData,
       ...(interactive && { interactive }),
       ...(Object.keys(blocks).length && { blocks }),
-      ...(Object.keys(properties).length && { properties }),
-    } as Note;
+    };
+    return assembleNote(note.id, properties, nextData);
   });
   return changed ? { notes: next, definitions: defs } : null;
 }

@@ -1,5 +1,6 @@
 /** @jsxImportSource @solidjs/web */
 import "./interactiveSetup";
+import { Dynamic } from "@solidjs/web";
 import { Loader, X } from "lucide";
 import {
   createEffect,
@@ -10,10 +11,13 @@ import {
   Switch,
 } from "solid-js";
 import { NoteBanners } from "@itonox/workspace/NoteBanners";
-import { builtinExtensions } from "./extensions";
 import { SettingsPage } from "./settings/SettingsPage";
-import { AppContext, useApp } from "@itonox/core/context";
-import { createAppStore } from "@itonox/store/store";
+import { AppContext, PreviewContext, useApp } from "@itonox/core/context";
+import { points, ServicesContext } from "@itonox/core/extensions";
+import { isKind } from "@itonox/core/notes";
+import { parseTabKey } from "@itonox/core/spaces";
+import { claudePageId } from "@itonox/agent/chat";
+import type { AppStore } from "@itonox/store/types";
 import { Canvas } from "@itonox/canvas/Canvas";
 import { ClaudePanel } from "@itonox/agent/ui/ClaudePanel";
 import { AppDialogs } from "./dialogs/AppDialogs";
@@ -28,8 +32,8 @@ import {
 } from "@itonox/sidebar/tint";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
-import { isMac, shortcutLabel } from "@itonox/ui/Kbd";
-import { ActivityPage } from "@itonox/agent/ui/ActivityPage";
+import { isMac } from "@itonox/ui/Kbd";
+import { titleWithKey } from "@itonox/core/commands";
 import { InteractiveView } from "@itonox/interactive/renderer/InteractiveView";
 import { startInteractivePreload } from "@itonox/interactive/renderer/preload";
 import { NoteView } from "@itonox/workspace/NoteView";
@@ -48,7 +52,7 @@ const railWidth = 56;
 
 function loadClaudeWidth() {
   const saved = Number(
-    readPreference<number | string>(claudeWidthKey),
+    readPreference(claudeWidthKey),
   );
   if (Number.isFinite(saved) && saved >= minClaude) return saved;
   return 380;
@@ -412,7 +416,7 @@ function ClaudeHandle(props: {
   }
 
   const label = () =>
-    `${app.showClaude() ? "Close" : "Open"} Claude (${shortcutLabel("Shift+J")})`;
+    titleWithKey(`${app.showClaude() ? "Close" : "Open"} Claude`, app.commands.keyLabel("claude.toggle"));
 
   return (
     <button
@@ -518,11 +522,19 @@ function Shell() {
 
   let claudeInitialized = false;
   let suppressClaudeTransition = false;
+  let wasFullscreen = app.claudeFullscreen();
   createEffect(
-    () => app.showClaude(),
-    (open) => {
-      if (!claudeInitialized) {
+    () => ({ open: app.showClaude(), full: app.claudeFullscreen() }),
+    ({ open, full }) => {
+      // Switching to or from the Claude tab snaps, like any tab switch.
+      const tabSwitch = full !== wasFullscreen;
+      wasFullscreen = full;
+      if (!claudeInitialized || tabSwitch) {
         claudeInitialized = true;
+        suppressClaudeTransition = false;
+        cancelClaudeAnimation();
+        finishClaudeMotion();
+        setPullWidth(null);
         setRenderedClaudeOpen(open);
         return;
       }
@@ -566,21 +578,26 @@ function Shell() {
     const scale = 0.96 + 0.04 * progress;
     return `opacity:${progress.toFixed(3)};transform:translate3d(${offset}px,0,0) scale(${scale.toFixed(4)})`;
   };
+  const activePage = () => {
+    if (app.settingsOpen()) return undefined;
+    const ref = parseTabKey(app.active());
+    if (ref?.type !== "page" || ref.id === claudePageId) return undefined;
+    const spec = points.pages.items().find((page) => page.id === ref.id);
+    return spec ? { spec, state: ref.state } : undefined;
+  };
   const showingOverview = () =>
-    !app.settingsOpen() && !app.showingActivity() && !app.activeNote();
-  const showingCanvas = () =>
     !app.settingsOpen() &&
-    !app.showingActivity() &&
-    app.activeNote()?.kind === "canvas";
-  const showingMarkdown = () =>
-    !app.settingsOpen() &&
-    !app.showingActivity() &&
-    app.activeNote()?.kind === "markdown";
-  const showingInteractive = () =>
-    !app.settingsOpen() &&
-    !app.showingActivity() &&
-    app.activeNote()?.kind === "interactive";
-  const showingActivity = () => !app.settingsOpen() && app.showingActivity();
+    !activePage() &&
+    !app.claudeFullscreen() &&
+    !app.activeNote();
+  const showingKind = (kind: "canvas" | "markdown" | "interactive") => {
+    if (app.settingsOpen() || activePage()) return false;
+    const note = app.activeNote();
+    return !!note && isKind(note, kind);
+  };
+  const showingCanvas = () => showingKind("canvas");
+  const showingMarkdown = () => showingKind("markdown");
+  const showingInteractive = () => showingKind("interactive");
 
   let tintInitialized = false;
   let lastTintedSpaceId = "";
@@ -724,7 +741,7 @@ function Shell() {
                   >
                     <Show when={app.activeNote()}>
                       {(note) =>
-                        note().kind === "canvas" ? (
+                        isKind(note(), "canvas") ? (
                           <NoteBanners note={note()} />
                         ) : null
                       }
@@ -752,8 +769,14 @@ function Shell() {
                   <Match when={app.settingsOpen()}>
                     <SettingsPage />
                   </Match>
-                  <Match when={showingActivity()}>
-                    <ActivityPage />
+                  <Match when={activePage()}>
+                    {(page) => (
+                      <Dynamic
+                        component={page().spec.view}
+                        state={page().state}
+                        active={true}
+                      />
+                    )}
                   </Match>
                 </Switch>
                 <ScrollRail />
@@ -811,11 +834,15 @@ function Shell() {
   );
 }
 
-export function App() {
-  const app = createAppStore({ extensions: builtinExtensions });
+export function App(props: { app: AppStore }) {
+  const app = props.app;
   return (
     <AppContext value={app}>
-      <Shell />
+      <ServicesContext value={app.services}>
+        <PreviewContext value={app}>
+          <Shell />
+        </PreviewContext>
+      </ServicesContext>
     </AppContext>
   );
 }

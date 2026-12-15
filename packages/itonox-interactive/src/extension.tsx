@@ -1,9 +1,11 @@
 /** @jsxImportSource @solidjs/web */
 import { Component } from "lucide";
-import { defineExtension } from "@itonox/core/extensions";
-import { interactiveAgentTools } from "./agentTools";
+import { defineExtension, points } from "@itonox/core/extensions";
+import { interactiveCommands } from "./agentTools";
 import { ComponentLibraryDialog } from "./components/ComponentLibrary";
 import { provideComponentNotes } from "./components/library";
+import "./augment";
+import { interactiveKind } from "./kind";
 import { componentLibraryRequest, openComponentLibrary } from "./components/open";
 
 /**
@@ -14,21 +16,22 @@ import { componentLibraryRequest, openComponentLibrary } from "./components/open
 export const interactiveExtension = defineExtension({
   id: "interactive",
   name: "Component library",
+  locked: true,
   description:
     "Reusable components for interactive notes and solid blocks, edited in the component library.",
-  activate(ext, app) {
-    ext.track(provideComponentNotes(app.notes));
-    ext.registerCommands(() => [
-      {
-        id: "component-library",
-        group: "Workspace" as const,
-        label: "Component library",
-        icon: Component,
-        run: () => openComponentLibrary(),
-      },
-    ]);
-    ext.registerAgentTools(interactiveAgentTools());
-    ext.registerDialog({
+  activate(ext) {
+    ext.contribute(points.noteKinds, interactiveKind);
+    ext.track(provideComponentNotes(ext.services.notes.all));
+    ext.contribute(points.commands, {
+      id: "interactive.componentLibrary",
+      category: "Workspace",
+      title: "Component library",
+      icon: Component,
+      run: () => openComponentLibrary(),
+    });
+    for (const command of interactiveCommands(ext.services))
+      ext.contribute(points.commands, command);
+    ext.contribute(points.dialogs, {
       component: ComponentLibraryDialog,
       open: () => !!componentLibraryRequest(),
     });

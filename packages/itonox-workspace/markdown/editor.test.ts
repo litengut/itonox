@@ -1,5 +1,7 @@
 import { undo } from "@codemirror/commands";
 import { afterEach, expect, test, vi } from "vitest";
+import { isKind, noteModified } from "@itonox/core/notes";
+import { testNote } from "@itonox/core/testing";
 import { createEditor, withMarkdown } from "./editor";
 import { toggleTask } from "./format";
 
@@ -22,24 +24,25 @@ afterEach(() => {
   for (const editor of editors.splice(0)) editor.view.destroy();
 });
 
-test("body edits preserve the latest property bag and projected tags by reference", () => {
-  const note = {
-    id: "n1",
-    kind: "markdown" as const,
-    title: "Work",
-    elements: [],
-    files: {},
-    markdown: "Text",
-    updated: 1,
-    tags: ["status:ready"],
-    properties: { status: "opt-1", count: 2 },
-  };
+test("body edits preserve other property values and tags by reference", () => {
+  const tags = ["work"];
+  const note = testNote(
+    "n1",
+    {
+      kind: "markdown",
+      title: "Work",
+      modified: 1,
+      properties: { status: "opt-1", count: 2, tags },
+    },
+    { text: "Text" },
+  );
   expect(withMarkdown(note, "Text")).toBe(note);
   const updated = withMarkdown(note, "Draft");
-  expect(updated.markdown).toBe("Draft");
-  expect(updated.updated).toBeGreaterThan(1);
-  expect(updated.tags).toBe(note.tags);
-  expect((updated as typeof note).properties).toBe(note.properties);
+  expect(isKind(updated, "markdown") && updated.text).toBe("Draft");
+  expect(noteModified(updated)).toBeGreaterThan(1);
+  expect(updated.properties.status).toBe("opt-1");
+  expect(updated.properties.count).toBe(2);
+  expect(updated.properties.tags).toBe(tags);
 });
 
 test("edits and mode changes round-trip imported text including CRLF and frontmatter", () => {

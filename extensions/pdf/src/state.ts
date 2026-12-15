@@ -2,11 +2,13 @@ import { applyDarkModeFilter } from "@excalidraw/common";
 import { exportToSvg } from "@excalidraw/excalidraw";
 import type { FileId } from "@excalidraw/element/types";
 import type { BinaryFiles, DataURL } from "@excalidraw/excalidraw/types";
+import type { CanvasElementSkeletons, CanvasService } from "@itonox/canvas/augment";
 import {
+  activeNoteOf,
   extensionBridge,
-  type CanvasElementSkeletons,
-  type ExtensionApp,
+  type CoreServices,
 } from "@itonox/core/extensions";
+import { isKind, noteTitle } from "@itonox/core/notes";
 import { createSignal } from "solid-js";
 import {
   buildPdfDocumentHtml,
@@ -23,23 +25,25 @@ export type PdfExportOptions = PDFExportSettings & {
   selectedOnly: boolean;
 };
 
+export type PdfServices = CoreServices & { canvas: CanvasService };
+
 /** The PDF extension's state: the export dialog, the import page picker, and the work behind them. */
-export function createPdfState(app: ExtensionApp) {
+export function createPdfState(services: PdfServices) {
   const [exportOpen, setExportOpen] = createSignal(false);
   const [importRequest, setImportRequest] = createSignal<PdfImportRequest | null>(null);
 
   /** The open canvas's elements to export: all of them, or only the selected ones. */
   function exportElements(selectedOnly: boolean) {
-    const scene = app.activeScene();
+    const scene = services.canvas.activeScene();
     const elements = scene.elements.filter((element) => !element.isDeleted);
     if (!selectedOnly) return { scene, elements };
-    const { selectedIds } = app.canvasView();
+    const { selectedIds } = services.canvas.view();
     return { scene, elements: elements.filter((element) => selectedIds[element.id]) };
   }
 
   async function exportCanvas(options: PdfExportOptions) {
-    const note = app.activeNote();
-    if (note?.kind !== "canvas") throw new Error("Open a canvas to export.");
+    const note = activeNoteOf(services);
+    if (!note || !isKind(note, "canvas")) throw new Error("Open a canvas to export.");
     const { scene, elements } = exportElements(options.selectedOnly);
     if (!elements.length)
       throw new Error(
@@ -80,7 +84,7 @@ export function createPdfState(app: ExtensionApp) {
       backgroundColor,
     });
 
-    const filename = `${note.title.replace(/[\\/:*?"<>|]/g, "-") || "canvas"}.pdf`;
+    const filename = `${noteTitle(note).replace(/[\\/:*?"<>|]/g, "-") || "canvas"}.pdf`;
     return pdfApi.invoke("export", {
       html,
       filename,
@@ -150,13 +154,13 @@ export function createPdfState(app: ExtensionApp) {
       };
     });
     // A dropped PDF starts where it was dropped.
-    const count = app.insertCanvasElements({
+    const count = services.canvas.insertElements({
       title: file.name.replace(/\.[^.]+$/, ""),
       elements,
       files,
       at,
     });
-    app.showMessage(`Imported ${count} PDF ${count === 1 ? "page" : "pages"}.`);
+    services.ui.message(`Imported ${count} PDF ${count === 1 ? "page" : "pages"}.`);
   }
 
   return {

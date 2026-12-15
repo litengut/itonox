@@ -2,7 +2,6 @@
  * Type registration: the app augments this interface (see apps/nox/src/app/register.ts)
  * so package code sees the real store and bridge types without importing the app.
  */
-// eslint-disable-next-line @typescript-eslint/no-empty-object-type
 export interface Register {}
 
 export type Appearance = "light" | "dark";

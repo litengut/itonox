@@ -6,6 +6,7 @@
  * Documented for Claude in docs/interactive-sdk.md; keep the two in sync.
  */
 import * as Web from "@solidjs/web";
+import type { JSX } from "@solidjs/web";
 import * as Solid from "solid-js";
 import * as UI from "@ui-sdk/solid";
 import * as dateFns from "date-fns";
@@ -50,17 +51,33 @@ import {
 import * as styles from "@itonox/ui/styles";
 
 /** Solid's public API, without its internal `$`-prefixed and DEV exports. */
+type NotePreviewCardProps = {
+  noteId: string;
+  class?: string;
+  onOpen?: () => void;
+};
+type NotePreviewProps = {
+  noteId: string;
+  children: JSX.Element;
+  side?: "top" | "bottom" | "left" | "right";
+  align?: "start" | "center" | "end";
+  delay?: number;
+  closeDelay?: number;
+  disabled?: boolean;
+  class?: string;
+  contentClass?: string;
+};
 type PreviewComponents = {
-  NotePreview: Component<any>;
-  NotePreviewCard: Component<any>;
+  NotePreview: Component<NotePreviewProps>;
+  NotePreviewCard: Component<NotePreviewCardProps>;
 };
 let previews: PreviewComponents | undefined;
 /** The shell provides its note previews (they depend on canvas code that depends on this package). */
 export function provideNotePreview(components: PreviewComponents) {
   previews = components;
 }
-const NotePreview: Component<any> = (props) => previews!.NotePreview(props);
-const NotePreviewCard: Component<any> = (props) =>
+const NotePreview: Component<NotePreviewProps> = (props) => previews!.NotePreview(props);
+const NotePreviewCard: Component<NotePreviewCardProps> = (props) =>
   previews!.NotePreviewCard(props);
 
 const solid = Object.fromEntries(

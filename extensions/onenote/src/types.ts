@@ -1,5 +1,5 @@
 import type { OneNoteOpenTarget } from "./links";
-import type { OneNoteLink } from "@itonox/notes";
+import type { OneNoteLink } from "./link";
 export type { OneNoteLink };
 
 export type OneNoteConfig = {
@@ -115,6 +115,7 @@ export type OneNoteCreatePageResult = OneNotePushResult & {
 };
 
 export type OneNoteDeletePageRequest = {
+  expectedRevision?: string;
   siteUrl: string;
   sectionPath: string;
   pageId: string;

@@ -9,7 +9,9 @@ import {
   Show,
 } from "solid-js";
 import { NoteBanners } from "./NoteBanners";
+import { noteIdFromTab } from "@itonox/core/spaces";
 import { useApp } from "@itonox/core/context";
+import { isKind, type Note } from "@itonox/core/notes";
 import "./views.css";
 
 const MarkdownNote = lazy(() => import("./markdown/MarkdownNote"), {
@@ -24,9 +26,11 @@ export function NoteView(props: { active: boolean }) {
   const app = useApp();
   const [pool, setPool] = createSignal<string[]>([]);
 
+  const isMarkdown = (note: Note | undefined) => !!note && isKind(note, "markdown");
+
   const activeMarkdownId = createMemo(() => {
     const note = app.activeNote();
-    return note?.kind === "markdown" ? note.id : undefined;
+    return note && isKind(note, "markdown") ? note.id : undefined;
   });
 
   // Mount every space's active Markdown note immediately and keep them alive.
@@ -41,14 +45,13 @@ export function NoteView(props: { active: boolean }) {
       if (!ready) return;
       const needed: string[] = [];
       for (const space of spaces) {
-        if (space.active && byId.get(space.active)?.kind === "markdown") {
-          needed.push(space.active);
-        }
+        const id = noteIdFromTab(space.active);
+        if (id && isMarkdown(byId.get(id)) && !needed.includes(id)) needed.push(id);
       }
       if (activeId && !needed.includes(activeId)) needed.push(activeId);
       setPool((current) => {
         const live = current.filter(
-          (id) => byId.get(id)?.kind === "markdown" && needed.includes(id),
+          (id) => isMarkdown(byId.get(id)) && needed.includes(id),
         );
         const missing = needed.filter((id) => !live.includes(id));
         if (!missing.length && live.length === current.length) return current;

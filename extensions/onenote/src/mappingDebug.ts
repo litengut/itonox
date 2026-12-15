@@ -7,7 +7,8 @@ import {
   elementSyncSignature,
 } from "./format";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
-import type { Note } from "@itonox/notes";
+import { isKind, type Note } from "@itonox/core/notes";
+import { prop } from "@itonox/core/properties";
 
 export type MappingStatus =
   /** Matches what OneNote has. */
@@ -77,8 +78,11 @@ const short = (text: string, max = 80) => {
   return line.length > max ? `${line.slice(0, max - 1)}…` : line;
 };
 
-export function oneNoteMapping(note: Note, elements = note.elements): MappingRow[] {
-  const link = note.oneNote;
+export function oneNoteMapping(
+  note: Note,
+  elements: readonly ExcalidrawElement[] = isKind(note, "canvas") ? note.elements : [],
+): MappingRow[] {
+  const link = prop(note, "onenote:link");
   if (!link) return [];
   const live = elements.filter((element) => !element.isDeleted);
   const plan = diffSceneForOneNote(link.pageId, live, link.baselineText);

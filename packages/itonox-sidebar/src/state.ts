@@ -1,19 +1,28 @@
+import { readTags } from "@itonox/query/tags";
 import { isSameDay } from "date-fns";
 import { createContext, createMemo, createSignal, useContext } from "solid-js";
+import { searchCustomQueries } from "@itonox/query/customQueries";
+import { customQuery, type SavedQuery } from "@itonox/query/savedQueries";
 import { useApp } from "@itonox/core/context";
-import { rankSearchItems, searchTerms } from "@itonox/properties/fuzzySearch";
-import { timeBuckets } from "@itonox/properties/timeTags";
-import { activityTab, activityTabId, type Note } from "@itonox/notes";
-import { propertyEquality } from "@itonox/properties/edit";
-import { propertyDefinition, propertyDefinitions, readTags } from "@itonox/properties/model";
+import { queryPoints } from "@itonox/query/points";
+import { rankSearchItems, searchTerms } from "@itonox/query/fuzzySearch";
+import { timeBuckets } from "@itonox/query/timeTags";
+import {
+  noteCreationDate,
+  noteModified,
+  noteTitle,
+  type Note,
+} from "@itonox/core/notes";
+import { propertyEquality } from "@itonox/properties/optionUsage";
+import { optionsOf } from "@itonox/core/properties";
 import {
   normalizeTag,
   parseTagQuery,
   tagQueryTerm,
   valuesMatching,
-} from "@itonox/properties/tagQuery";
-import type { TagColor, TagIcon } from "@itonox/properties/sidebarModel";
-import { tagIcons } from "@itonox/properties/sidebarModel";
+} from "@itonox/query/tagQuery";
+import { TagColor, TagIcon } from "@itonox/property-types/look";
+import { findTagIcon, tagIcons } from "@itonox/property-types/look";
 import { Folder } from "lucide";
 import {
   groupedView,
@@ -35,7 +44,7 @@ export type FilterChoice = {
   color: TagColor;
   icon: TagIcon;
   /** Property filters are not tags: they cannot be dropped on or tagged. */
-  automatic?: boolean;
+  term?: boolean;
 };
 
 export type ContextTarget = {
@@ -66,13 +75,6 @@ export function contextTargetOf(target: EventTarget | null): ContextTarget {
   };
 }
 
-/** Note of an open tab id (the AI activity tab is a stub). */
-export function tabNote(
-  notes: Map<string, Note>,
-  id: string,
-): Note | undefined {
-  return id === activityTabId ? activityTab : notes.get(id);
-}
 
 /**
  * UI state shared by the sidebar's parts: the search draft, drag and drop,
@@ -85,6 +87,7 @@ export function createSidebarState() {
   const [query, setQuery] = createSignal("");
   const [draftOpen, setDraftOpen] = createSignal(true);
   const [treeOpen, setTreeOpen] = createSignal<Set<string>>(loadTreeOpen());
+  const [draggedQuery, setDraggedQuery] = createSignal<string | undefined>();
   const [draggedTab, setDraggedTab] = createSignal<string | null>(null);
   const [dropTarget, setDropTarget] = createSignal<string | null>(null);
   const [renamingId, setRenamingId] = createSignal<string | null>(null);
@@ -101,19 +104,18 @@ export function createSidebarState() {
   const sameSidebarMeta = (a: Note, b: Note) =>
     a === b ||
     (a.id === b.id &&
-      a.title === b.title &&
-      a.kind === b.kind &&
-      a.creationDate === b.creationDate &&
-      a.oneNote === b.oneNote &&
+      noteTitle(a) === noteTitle(b) &&
+      a.properties.kind === b.properties.kind &&
+      noteCreationDate(a) === noteCreationDate(b) &&
       a.properties === b.properties &&
-      isSameDay(a.updated, b.updated));
+      isSameDay(noteModified(a), noteModified(b)));
 
   const indexed = createMemo<IndexedNote[]>((prev) => {
     // `modified:` and `opened:` terms depend on when notes were opened
     // (bucket) and on today's date.
     const bucket = app.openedBucket();
     const day = app.today();
-    const sorted = [...app.notes()].sort((a, b) => b.updated - a.updated);
+    const sorted = [...app.notes()].sort((a, b) => noteModified(b) - noteModified(a));
     if (
       prev &&
       bucket === lastOpenedBucket &&
@@ -141,10 +143,10 @@ export function createSidebarState() {
     });
   });
   const usesDerived = (query: ReturnType<typeof parseTagQuery>) =>
-    query.atoms.some(atom => atom.property?.def.source);
+    query.atoms.some(atom => atom.property && app.properties.get(atom.property.property.id)?.read);
 
   // ------------------------------------------------------------ search
-  const parsed = createMemo(() => parseTagQuery(query()));
+  const parsed = createMemo(() => parseTagQuery(query(), app.properties));
   const draft = () => query().trim();
   const results = createMemo(() => {
     const query = parsed();
@@ -153,7 +155,21 @@ export function createSidebarState() {
     const entries = usesDerived(query) ? currentIndex() : indexed();
     return entries.filter(({ tags, item }) => match(tags, item));
   });
+  const customMatches = createMemo(() =>
+    searchCustomQueries(draft(), queryPoints.customQueries.items(), app.savedQueries()),
+  );
+  const exactCustom = () => customMatches().find((entry) => entry.exact);
+  const [revealQuery, setRevealQuery] = createSignal<{ expression: string } | null>(null);
+  function openCustom(folder: SavedQuery) {
+    if (!app.savedQueries().some((item) => item.expression === folder.expression)) {
+      app.setSavedQueries((items) => [...items, { ...folder }]);
+    }
+    expandQuery(folder.expression, true);
+    setQuery("");
+    setRevealQuery({ expression: folder.expression });
+  }
   const canSave = () =>
+    !exactCustom() &&
     !!draft() &&
     !!parsed().match &&
     !app.savedQueries().some(({ expression }) => expression === draft());
@@ -170,17 +186,17 @@ export function createSidebarState() {
       .tagOptions()
       .map(({ name, color, icon }) => ({ tag: name, color, icon }));
     const seen = new Set(choices.map(item => normalizeTag(item.tag)));
-    for (const def of propertyDefinitions()) {
+    for (const { property: def } of app.properties.visible()) {
       if (def.id === "tags") continue;
-      const terms = def.type === "automatic"
+      const terms = def.type.id === "datetime"
         ? timeBuckets.map(bucket => `${def.key}:${bucket}`)
         : [`has:${def.key}`, `${def.key}:empty`];
-      for (const option of def.options ?? []) terms.push(propertyEquality(def.key, option.name));
-      if (def.type === "array") terms.push(`${def.key}.length:>0`);
-      if (def.type === "checkbox") terms.push(`${def.key}:true`, `${def.key}:false`);
+      for (const option of optionsOf(def.type)) terms.push(propertyEquality(def.key, option.name));
+      if (def.type.id === "list") terms.push(`${def.key}.length:>0`);
+      if (def.type.id === "checkbox") terms.push(`${def.key}:true`, `${def.key}:false`);
       for (const tag of terms) {
         if (seen.has(tag)) continue;
-        choices.push({ tag, icon: def.icon ?? "Search", color: "slate-500", automatic: true });
+        choices.push({ tag, icon: findTagIcon(def.icon) ?? "Search", color: "slate-500", term: true });
         seen.add(tag);
       }
     }
@@ -227,7 +243,10 @@ export function createSidebarState() {
   function saveQuery() {
     const expression = draft();
     if (!expression) return;
-    app.setSavedQueries((items) => [...items, { expression, name: expression }]);
+    app.setSavedQueries((items) => [
+      ...items,
+      { id: crypto.randomUUID(), expression, name: expression, layout: { as: "list" } },
+    ]);
     expandQuery(expression, true);
   }
 
@@ -249,22 +268,24 @@ export function createSidebarState() {
 
   /** The property a saved query is grouped by, if it still exists. */
   function groupedBy(expression: string) {
-    const id = app
+    const layout = app
       .savedQueries()
-      .find((item) => item.expression === expression)?.groupBy;
-    return id ? propertyDefinition(id) : undefined;
+      .find((item) => item.expression === expression)?.layout;
+    return layout?.as === "groups" ? app.properties.get(layout.by)?.property : undefined;
   }
   function setGroupBy(expression: string, id: string | undefined) {
     app.setSavedQueries((items) =>
       items.map((item) =>
-        item.expression === expression ? { ...item, groupBy: id } : item,
+        item.expression === expression
+          ? { ...item, layout: id ? { as: "groups", by: id } : { as: "list" } }
+          : item,
       ),
     );
     if (id) expandQuery(expression, true);
   }
-  const viewKey = (expression: string, tree: boolean | undefined) => {
+  const viewKey = (expression: string) => {
     const group = groupedBy(expression);
-    return `${group ? `group=${group.id}` : tree ? "tree" : "list"}:${expression}`;
+    return `${group ? `group=${group.id}` : "list"}:${expression}`;
   };
 
   let lastIndexed: readonly IndexedNote[] | undefined;
@@ -275,35 +296,40 @@ export function createSidebarState() {
    */
   const queryViews = createMemo<Map<string, QueryView>>((prev) => {
     const notes = indexed();
-    const definitions = propertyDefinitions();
+    const definitions = app.properties.all();
     const reuse =
       notes === lastIndexed &&
       definitions === lastDefinitions;
     lastIndexed = notes;
     lastDefinitions = definitions;
     const next = new Map<string, QueryView>();
-    for (const { expression, tree } of app.savedQueries()) {
+    for (const { expression } of app.savedQueries()) {
       if (!queryOpen(expression)) continue;
-      const key = viewKey(expression, tree);
+      const owner = customQuery(expression);
+      const key = viewKey(expression);
+      if (owner) {
+        if (owner.build) next.set(key, owner.build(currentIndex(), app.properties));
+        continue;
+      }
       const group = groupedBy(expression);
       // Virtual values can change without any note or definition changing.
-      const dynamic = group?.source || usesDerived(parseTagQuery(expression, definitions));
+      const dynamic = (group && app.properties.get(group.id)?.read) || usesDerived(parseTagQuery(expression, app.properties));
       const entries = dynamic ? currentIndex() : notes;
       const old = reuse && !dynamic ? prev?.get(key) : undefined;
       next.set(
         key,
         old ??
           (group
-            ? groupedView(entries, expression, group)
-            : queryView(entries, expression, tree)),
+            ? groupedView(entries, expression, group, app.properties)
+            : queryView(entries, expression, app.properties)),
       );
     }
     return next;
   });
-  const emptyView = queryView([], "");
+  const emptyView = queryView([], "", app.properties);
   /** What an open saved query shows; a grouped query is always a tree. */
-  function savedView(expression: string, tree = false) {
-    return queryViews().get(viewKey(expression, tree)) ?? emptyView;
+  function savedView(expression: string) {
+    return queryViews().get(viewKey(expression)) ?? emptyView;
   }
   function tagLook(node: QueryTreeNode<Note>): BranchLook {
     const category = app.tagOptionsByName().get(node.tag);
@@ -314,9 +340,9 @@ export function createSidebarState() {
   }
   /** A branch of a saved query's tree: its tag's look, then its source's or path's. */
   function branchLook(expression: string, node: QueryTreeNode<Note>): BranchLook {
-    const look = { ...tagLook(node), ...savedView(expression, true).looks.get(node.key) };
+    const look = { ...tagLook(node), ...savedView(expression).looks.get(node.key) };
     // A folder of the Path property takes notes dropped on it.
-    if (node.key.startsWith("path:") && !look.drop)
+    if (!customQuery(expression) && node.key.startsWith("path:") && !look.drop)
       look.drop = (noteId) => app.setProperty(noteId, "path", node.path.join("/"));
     return look;
   }
@@ -330,7 +356,7 @@ export function createSidebarState() {
     const look = branchLook(expression, node);
     if (look.create) return look.create();
     const inPath = node.key === pathBranchKey(node.path);
-    const { tags, properties } = valuesMatching(expression, {
+    const { tags, properties } = valuesMatching(expression, app.properties, {
       tags: inPath ? [] : node.path,
       properties: look.initial,
     });
@@ -354,11 +380,12 @@ export function createSidebarState() {
         if (inner) return inner;
       }
     };
-    return find(savedView(expression, true).tree.children);
+    return find(savedView(expression).tree.children);
   }
 
   // -------------------------------------------------------- drag & drop
   function endDrag() {
+    setDraggedQuery(undefined);
     setDraggedTab(null);
     setDropTarget(null);
   }
@@ -383,6 +410,8 @@ export function createSidebarState() {
     expandQuery,
     treeOpen,
     toggleTree,
+    draggedQuery,
+    setDraggedQuery,
     draggedTab,
     setDraggedTab,
     dropTarget,
@@ -405,6 +434,10 @@ export function createSidebarState() {
     parsed,
     draft,
     results,
+    customMatches,
+    exactCustom,
+    openCustom,
+    revealQuery,
     canSave,
     expectsOperand,
     partial,

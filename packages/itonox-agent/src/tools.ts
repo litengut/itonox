@@ -1,4 +1,5 @@
-import type { AgentToolSpec } from "@itonox/core/extensions";
+import { isRecord } from "@itonox/core/guards";
+import type { AgentToolSpec } from "./types";
 
 export const agentInstructions = String.raw`You are the assistant in Nox, a desktop notebook for Markdown, Excalidraw canvases, and interactive notes. Use the local itonox tools to work in the user's live library.
 
@@ -40,7 +41,7 @@ Interactive notes
 - Verify the rendered result with take_screenshot and check read_interactive_note for errors. Fix issues and recheck. Respect requests to keep a note closed.
 
 Actions and replies
-- If no dedicated tool fits, use list_commands and run_command with the exact command and option labels. Check the effect before running a command. Deleting notes, properties, options or spaces requires an explicit request and user confirmation in the app. Other edits, including deleting canvas elements, can take effect immediately.
+- Deleting notes, properties, options or spaces requires an explicit request and user confirmation in the app. Other edits, including deleting canvas elements, can take effect immediately.
 - Keep drawings local. The separate excalidraw_hosted service provides read_me for format help. Use export_to_excalidraw only for an explicitly requested hosted link and send only the requested elements.
 - Reply in the user's language unless asked otherwise. Lead with the answer or outcome. Name relevant notes and keep explanations concise. Report what actually changed, any skipped work, and anything awaiting confirmation. A dialog, queued sync or background job is still pending.`;
 
@@ -60,7 +61,7 @@ export function toolStep(
   args: unknown,
 ) {
   const spec = specs.find((item) => item.name === name);
-  const value = (args && typeof args === "object" ? args : {}) as Record<string, unknown>;
+  const value = isRecord(args) ? args : {};
   const strings = (spec?.detail ?? []).flatMap((key) =>
     typeof value[key] === "string" && value[key] ? [(value[key] as string).replace(/_/g, " ")] : [],
   );

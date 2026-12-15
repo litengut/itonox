@@ -9,7 +9,7 @@ import {
   tagIcons,
   type TagColor,
   type TagIcon,
-} from "@itonox/properties/sidebarModel";
+} from "@itonox/property-types/look";
 import { TagColorPicker } from "@itonox/properties/ui/TagMenu";
 import { Button } from "@itonox/ui/Button";
 import { cn } from "@itonox/ui/cn";

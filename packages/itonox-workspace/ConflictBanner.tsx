@@ -2,8 +2,15 @@
 import { TriangleAlert } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
-import { conflictActionEntries } from "@itonox/core/extensions";
-import type { Note } from "@itonox/notes";
+import { points } from "@itonox/core/extensions";
+import {
+  assembleNote,
+  conflictOf,
+  noteData,
+  noteTitle,
+  type Note,
+} from "@itonox/core/notes";
+import { withProp } from "@itonox/core/properties";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
 
@@ -11,7 +18,7 @@ const copySuffix = /\s*\((?:conflict copy|OneNote conflict)\)$/i;
 
 /**
  * Banner above a conflict copy and the note it was split from, for any sync
- * source. Sources add buttons with `registerConflictActions`.
+ * source. Sources add buttons with `points.conflictActions`.
  */
 export function ConflictBanner(props: { note: Note }) {
   const app = useApp();
@@ -19,10 +26,11 @@ export function ConflictBanner(props: { note: Note }) {
 
   const view = createMemo(() => {
     const note = props.note;
-    const isCopy = !!note.conflict;
-    const other = isCopy
-      ? app.notes().find((n) => n.id === note.conflict!.of)
-      : app.notes().find((n) => n.conflict?.of === note.id);
+    const info = conflictOf(note);
+    const isCopy = !!info;
+    const other = info
+      ? app.notes().find((n) => n.id === info.of)
+      : app.notes().find((n) => conflictOf(n)?.of === note.id);
     if (!isCopy && !other) return undefined;
     const copy = isCopy ? note : other!;
     return { isCopy, other, copy, original: isCopy ? other : note };
@@ -31,8 +39,9 @@ export function ConflictBanner(props: { note: Note }) {
   const extra = () => {
     const v = view();
     if (!v) return [];
-    return conflictActionEntries()
-      .filter((entry) => entry.source === v.copy.conflict?.source)
+    const source = conflictOf(v.copy)?.source;
+    return points.conflictActions.items()
+      .filter((entry) => entry.source === source)
       .flatMap((entry) => entry.actions(props.note, v.other));
   };
 
@@ -42,7 +51,8 @@ export function ConflictBanner(props: { note: Note }) {
     if (!v) return;
     app.flushCanvasChanges();
     const { copy, original } = v;
-    const title = copy.title.replace(copySuffix, "");
+    const title = noteTitle(copy).replace(copySuffix, "");
+    const now = Date.now();
     app.commit(
       app
         .latestNotes()
@@ -50,21 +60,26 @@ export function ConflictBanner(props: { note: Note }) {
         .map((n) => {
           if (n.id !== original?.id) return n;
           if (winner === "original") return n;
-          return {
-            ...n,
+          const { conflict: _conflict, ...rest } = copy.properties;
+          const copyLink = rest["onenote:link"];
+          const properties = {
+            ...rest,
             title,
-            properties: copy.properties,
-            markdown: copy.markdown,
-            elements: copy.elements,
-            files: copy.files,
-            updated: Date.now(),
-            oneNote: copy.oneNote
-              ? { ...copy.oneNote, lastSyncedAt: Date.now() }
-              : n.oneNote,
+            modified: now,
+            ...(copyLink && typeof copyLink === "object" && !Array.isArray(copyLink)
+              ? { "onenote:link": { ...copyLink, lastSyncedAt: now } }
+              : n.properties["onenote:link"] !== undefined
+                ? { "onenote:link": n.properties["onenote:link"] }
+                : {}),
           };
+          return assembleNote(n.id, properties, noteData(copy));
         })
         // Without the original, the copy itself becomes the note.
-        .concat(original ? [] : [{ ...copy, title, conflict: undefined }]),
+        .concat(
+          original
+            ? []
+            : [withProp(withProp(copy, "title", title), "conflict", undefined)],
+        ),
     );
     if (original) {
       app.open(original.id, undefined, true);
@@ -80,12 +95,15 @@ export function ConflictBanner(props: { note: Note }) {
     app.commit(
       app.latestNotes().map((n) =>
         n.id === v.copy.id
-          ? {
-              ...n,
-              title: n.title.replace(copySuffix, " (Copy)"),
-              conflict: undefined,
-              oneNote: undefined,
-            }
+          ? withProp(
+              withProp(
+                withProp(n, "title", noteTitle(n).replace(copySuffix, " (Copy)")),
+                "conflict",
+                undefined,
+              ),
+              "onenote:link",
+              undefined,
+            )
           : n,
       ),
     );
@@ -116,7 +134,7 @@ export function ConflictBanner(props: { note: Note }) {
                 {v().isCopy ? "Conflict copy (the other version)" : "Conflict detected (this version)"}
               </div>
               <p class="m-0 text-xs text-surface-muted">
-                {v().copy.conflict?.summary ??
+                {conflictOf(v().copy)?.summary ??
                   "This note changed in two places, so both versions were kept."}
               </p>
             </div>

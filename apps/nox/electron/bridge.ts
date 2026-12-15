@@ -12,7 +12,8 @@ import type {
   CompileResult,
 } from "@itonox/interactive/compile";
 import type { SpacesState } from "@itonox/core/spaces";
-import type { indexInput, Note } from "@itonox/notes";
+import type { indexInput } from "@itonox/agent/aiIndex";
+import type { Note } from "@itonox/core/notes";
 import type {
   NoteChanges,
   Preferences,
@@ -63,7 +64,7 @@ export interface ItonoxBridge {
   load: () => Promise<Note[]>;
   save: (notes: Note[]) => Promise<void>;
   saveChanges: (changes: NoteChanges) => Promise<void>;
-  loadSpaces: () => Promise<string | null>;
+  loadSpaces: () => Promise<SpacesState | null>;
   saveSpaces: (spaces: SpacesState) => Promise<void>;
   migrateProperties: (migration: PropertyMigration) => Promise<void>;
   loadPropertyConfig: () => Promise<string | null>;

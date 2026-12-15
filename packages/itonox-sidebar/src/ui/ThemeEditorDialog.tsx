@@ -11,14 +11,18 @@ import {
 import { createSignal, For, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
 import {
+  customThemeFromLook,
   defaultGrain,
   spaceThemeNames,
   spaceThemes,
   defaultLibraryTint,
   libraryThemeId,
+  withLookAppearance,
+  withLookCustom,
+  withLookTheme,
   type SpaceCustomTheme,
   type SpaceTheme,
-} from "@itonox/core/spaces";
+} from "../themes";
 import { spaceTint, themeTint } from "../tint";
 import { Dialog, DialogContent, DialogTitle } from "@itonox/ui/Dialog";
 import { Icon } from "@itonox/ui/Icon";
@@ -178,14 +182,14 @@ export function ThemeEditorDialog() {
       );
     }
     const s = space();
-    return !!s && !s.customTheme && s.theme === name;
+    return !!s && !customThemeFromLook(s.look) && s.look.theme === name;
   };
 
   function pickPreset(name: SpaceTheme) {
     if (editingLibrary()) app.setLibraryTint(themeTint(name));
     else {
       const s = space();
-      if (s) app.editSpace(s.id, { theme: name, customTheme: undefined });
+      if (s) app.editSpace(s.id, { look: withLookTheme(s.look, name) });
     }
   }
 
@@ -193,7 +197,7 @@ export function ThemeEditorDialog() {
   const grain = () => currentTint().grain ?? defaultGrain;
   const lightness = () => currentTint().l ?? 0;
   const isDark = () => app.appearance() === "dark";
-  const spaceMode = () => space()?.appearance ?? "auto";
+  const spaceMode = () => space()?.look.appearance ?? "auto";
 
   const maxOffset = Math.max(0, spaceThemeNames.length - visiblePresets);
   const shownPresets = () =>
@@ -206,7 +210,7 @@ export function ThemeEditorDialog() {
     }
     const s = space();
     if (!s) return;
-    app.editSpace(s.id, { customTheme: next });
+    app.editSpace(s.id, { look: withLookCustom(s.look, next) });
   }
 
   function updateStop(index: number, stop: Stop) {
@@ -242,7 +246,7 @@ export function ThemeEditorDialog() {
         return;
       }
       const s = space();
-      if (s) app.editSpace(s.id, { customTheme: undefined });
+      if (s) app.editSpace(s.id, { look: withLookCustom(s.look, undefined) });
       return;
     }
     const base = list[0]!;
@@ -326,7 +330,7 @@ export function ThemeEditorDialog() {
   function setSpaceAppearance(mode: "auto" | "light" | "dark") {
     const s = space();
     if (!s) return;
-    app.editSpace(s.id, { appearance: mode });
+    app.editSpace(s.id, { look: withLookAppearance(s.look, mode) });
   }
 
   return (

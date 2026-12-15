@@ -1,4 +1,5 @@
 import type { SettingsSection } from "@itonox/core/settingsSections";
+import type { CoreServices, ExtensionHost } from "@itonox/core/extensions";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type {
   BinaryFiles,
@@ -6,19 +7,24 @@ import type {
 } from "@excalidraw/excalidraw/types";
 import type { Accessor } from "solid-js";
 import type {
-  PropertyDefinition,
+  Property,
+  PropertyCatalog,
   PropertyOption,
   PropertyType,
   PropertyValue,
   PropertyValues,
-  ScalarType,
-} from "@itonox/properties/types";
-import type { Conversation, Note } from "@itonox/notes";
-import type { SidebarTag, TagAppearance, TagColor, TagIcon } from "@itonox/properties/sidebarModel";
-import type { IconNode } from "@itonox/ui/Icon";
-import type { Space, SpaceCustomTheme, SpacesState } from "@itonox/core/spaces";
+} from "@itonox/core/properties";
+import type { Conversation } from "@itonox/agent/chat";
+import type { Note, NoteKind } from "@itonox/core/notes";
+import type { SidebarTag, TagAppearance } from "@itonox/properties/tags";
+import type { TagIcon } from "@itonox/property-types/look";
+import type { CommandService, KeybindingOverride } from "@itonox/core/commands";
+import type { Space, SpacesState, Tab, TabKey } from "@itonox/core/spaces";
+import type { SavedQuery } from "@itonox/query/savedQueries";
+import type { SpaceCustomTheme, SpaceTheme } from "@itonox/sidebar/themes";
 
 import type { Appearance } from "@itonox/core/register";
+import type { AgentHost } from "@itonox/agent/ui/agentTools";
 export type { Appearance };
 
 /** A text prompt dialog (rename, add tag, confirmations). */
@@ -50,37 +56,6 @@ import type {
   PromptSubmission,
   SavedChat,
 } from "@itonox/agent/ui/types";
-
-export const commandGroups = [
-  "Quick actions",
-  "Current note",
-  "Canvas",
-  "Spaces",
-  "Workspace",
-  "Tags",
-  "Claude",
-  "Settings and sync",
-] as const;
-
-export type LayoutCommand = {
-  /** Optional stable ID for keybinding lookup/overrides. */
-  id?: string;
-  group: typeof commandGroups[number];
-  label: string;
-  icon: IconNode;
-  run: () => void;
-  /** Shortcut like "Shift+J" (shown as ⌘⇧J); handled by the app's key handler. */
-  shortcut?: string;
-  /** Shown instead of the label derived from `shortcut` (e.g. "Ctrl+Alt+C"). */
-  shortcutLabel?: string;
-  /** Tinted icon background, for commands that stand for a tag. */
-  color?: TagColor;
-  /**
-   * Choices listed only once the query starts with this command's label.
-   * Selecting the command, or pressing Tab on it, completes the label.
-   */
-  options?: LayoutCommand[];
-};
 
 import type { ActiveScene } from "@itonox/core/scene";
 export type { ActiveScene };
@@ -129,7 +104,7 @@ export type AppStore = {
   /** Replace the whole library (saves the diff). */
   commit: (next: Note[]) => void;
   update: (id: string, change: (note: Note) => Note) => void;
-  create: (kind: Note["kind"]) => void;
+  create: (kind: NoteKind) => void;
   /** A new note with a copy of a template note's content. */
   createFromTemplate: (templateId: string) => void;
   renameNote: (id: string, title: string) => void;
@@ -165,9 +140,9 @@ export type AppStore = {
   switchSpaceBy: (delta: number) => boolean;
   addSpace: (options?: {
     name?: string;
-    theme?: Space["theme"];
-    customTheme?: Space["customTheme"];
-    icon?: Space["icon"];
+    theme?: SpaceTheme;
+    customTheme?: SpaceCustomTheme;
+    icon?: string;
   }) => void;
   editSpace: (id: string, change: Partial<Omit<Space, "id">>) => void;
   /** Space id whose theme editor is open, or null. */
@@ -188,29 +163,34 @@ export type AppStore = {
     targetId?: string,
     after?: boolean,
   ) => void;
-  essentials: Accessor<Note[]>;
-  toggleEssential: (id: string) => void;
-  /** Pinned notes of the active space. */
-  pinnedTabs: Accessor<Note[]>;
-  togglePin: (id: string) => void;
-  /** Open tabs of the active space (kept, then preview). The activity tab is a Note-shaped stub. */
-  tabs: Accessor<Note[]>;
-  previewTabId: Accessor<string | null>;
-  /** The active space's shown tab id: a note id, the activity tab id, or null for All notes. */
-  active: Accessor<string | null>;
+  essentials: Accessor<Tab[]>;
+  toggleEssential: (key: TabKey) => void;
+  /** Pinned tabs of the active space. */
+  pinnedTabs: Accessor<Tab[]>;
+  togglePin: (key: TabKey) => void;
+  /** Open tabs of the active space (kept, then preview). */
+  tabs: Accessor<Tab[]>;
+  /** Resolve a tab key to a rendered Tab, if its note or page exists. */
+  tabOf: (key: TabKey) => Tab | undefined;
+  /** The currently shown tab, if any. */
+  activeTab: Accessor<Tab | undefined>;
+  previewTabId: Accessor<TabKey | null>;
+  /** The active space's shown tab key: `note:<id>`, `page:<id>`, or null for All notes. */
+  active: Accessor<TabKey | null>;
   activeNote: Accessor<Note | undefined>;
   /** True while the AI activity page is shown. */
   showingActivity: Accessor<boolean>;
   /**
-   * Show a note. `element` scrolls the canvas to and selects that element.
-   * `keep` keeps the tab instead of using the preview tab. null shows All notes.
+   * Show a note or tab (accepts a raw note id or a TabKey). `element` scrolls
+   * the canvas to and selects that element. `keep` keeps the tab instead of
+   * using the preview tab. null shows All notes.
    */
   open: (id: string | null, element?: string, keep?: boolean) => void;
-  keepTab: (id: string) => void;
-  closeTab: (id: string) => void;
+  keepTab: (key: TabKey) => void;
+  closeTab: (key: TabKey) => void;
   moveTab: (
-    id: string,
-    targetId: string,
+    key: TabKey,
+    targetKey: TabKey,
     after: boolean,
     spaceId?: string,
   ) => void;
@@ -221,9 +201,9 @@ export type AppStore = {
   goBack: () => void;
   goForward: () => void;
   /** Saved tag queries (folders) of the active space. */
-  savedQueries: Accessor<Space["queries"]>;
+  savedQueries: Accessor<readonly SavedQuery[]>;
   setSavedQueries: (
-    change: (queries: Space["queries"]) => Space["queries"],
+    change: (queries: SavedQuery[]) => SavedQuery[],
   ) => void;
 
   // ------------------------------------------------------------ sidebar
@@ -246,25 +226,28 @@ export type AppStore = {
   setSidebarWidth: (width: number) => void;
   libraryMode: Accessor<LibraryMode>;
   setLibraryMode: (mode: LibraryMode) => void;
-  /** User-customized keyboard shortcut overrides (`shortcutId -> canonical combo`, `""` = unbound). */
-  keybindings: Accessor<Record<string, string>>;
-  setKeybinding: (id: string, combo: string) => void;
-  resetKeybinding: (id: string) => void;
+  /** The user's keybinding overrides, persisted. */
+  keybindings: Accessor<KeybindingOverride[]>;
+  /** Replaces a command's default keys with one combo (`""` unbinds it). */
+  setKeybinding: (commandId: string, combo: string) => void;
+  /** Back to the command's default keys. */
+  resetKeybinding: (commandId: string) => void;
   resetAllKeybindings: () => void;
+  /** Whether the user changed the command's keys. */
+  keybindingCustomized: (commandId: string) => boolean;
 
   // --------------------------------------------------------------- tags
-  propertyDefinitions: Accessor<PropertyDefinition[]>;
-  /** One property definition by id, tracking only that property. */
-  propertyDefinition: (id: string) => PropertyDefinition | undefined;
+  /** The property catalog: definitions, derived readers and types. */
+  properties: PropertyCatalog;
+  /** Defines a property of the user's. `preset` fixes the id (synced state). Null with a message when refused. */
   createProperty: (
     name: string,
     type: PropertyType,
-    itemType?: ScalarType,
-    /** The whole definition to add, with its own ID (synced state's fixed one). */
-    preset?: PropertyDefinition,
-  ) => PropertyDefinition | null;
-  saveProperty: (def: PropertyDefinition) => boolean;
+    preset?: Pick<Property, "id" | "key" | "icon" | "showOnCard" | "hideWhenEmpty">,
+  ) => Property | null;
+  saveProperty: (property: Property) => boolean;
   deleteProperty: (id: string) => void;
+  /** The user/agent write path: refuses readonly and hidden properties. */
   setProperty: (
     noteId: string,
     id: string,
@@ -324,12 +307,14 @@ export type AppStore = {
   setPaletteOpen: (open: boolean) => void;
   paletteQuery: Accessor<string>;
   setPaletteQuery: (query: string) => void;
-  commands: Accessor<LayoutCommand[]>;
+  commands: CommandService;
+  /** Reads and hooks the agent extension's commands use (transitional, until services replace them). */
+  agentHost: AgentHost;
 
   // ------------------------------------------------------------- Claude
   showClaude: Accessor<boolean>;
   setShowClaude: (show: boolean) => void;
-  /** Claude takes over the content area, like a dedicated chat app. */
+  /** The Claude tab is shown: Claude takes over the content area. */
   claudeFullscreen: Accessor<boolean>;
   setClaudeFullscreen: (full: boolean) => void;
   /**
@@ -385,6 +370,10 @@ export type AppStore = {
   /** Lets the user pick a new notes folder; resolves to the folder in use. */
   changeLibraryFolder: () => Promise<string | null>;
 
+  /** The extension engine: which extensions exist and which are on (Settings > Extensions). */
+  extensionHost: ExtensionHost;
+  /** The shared services provided to extensions and components (`ServicesContext`). */
+  services: CoreServices;
   settingsOpen: Accessor<boolean>;
   settingsSection: Accessor<SettingsSection>;
   /** Open Settings at `section`, or at the section last shown. */

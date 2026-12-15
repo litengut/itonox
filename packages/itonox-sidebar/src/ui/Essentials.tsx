@@ -4,7 +4,6 @@ import { For, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
 import { Icon } from "@itonox/ui/Icon";
 import { tabMime } from "@itonox/ui/dragMime";
-import { noteIcon } from "./TabRow";
 import { useSidebar } from "../state";
 
 /**
@@ -16,7 +15,7 @@ export function Essentials() {
   const state = useSidebar();
   const canDrop = () => {
     const dragged = state.draggedTab();
-    return !!dragged && !app.essentials().some((note) => note.id === dragged);
+    return !!dragged && !app.essentials().some((tab) => tab.key === dragged);
   };
   const visible = () => app.essentials().length > 0 || canDrop();
 
@@ -42,27 +41,29 @@ export function Essentials() {
           state.endDrag();
         }}
       >
-        <For each={app.essentials()} keyed={(note) => note.id}>
-          {(note) => (
+        <For each={app.essentials()} keyed={(tab) => tab.key}>
+          {(tab) => (
             <button
               type="button"
               class="tile"
-              data-sidebar-note={note().id}
+              data-sidebar-note={tab().key}
               data-essential=""
-              data-active={app.active() === note().id ? "" : undefined}
-              aria-current={app.active() === note().id ? "page" : undefined}
-              aria-label={note().title}
-              title={note().title}
+              data-active={app.active() === tab().key ? "" : undefined}
+              aria-current={app.active() === tab().key ? "page" : undefined}
+              aria-label={tab().title}
+              title={tab().title}
               draggable="true"
-              onClick={() => app.open(note().id)}
+              onClick={() => app.open(tab().key)}
               onDragStart={(event) => {
-                event.dataTransfer?.setData(tabMime, note().id);
+                const current = tab();
+                if (current.ref.type === "note")
+                  event.dataTransfer?.setData(tabMime, current.ref.id);
                 if (event.dataTransfer) event.dataTransfer.effectAllowed = "copy";
-                state.setDraggedTab(note().id);
+                state.setDraggedTab(current.key);
               }}
               onDragEnd={() => state.endDrag()}
             >
-              <Icon icon={noteIcon(note())} size={17} />
+              <Icon icon={tab().icon} size={17} />
             </button>
           )}
         </For>

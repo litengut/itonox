@@ -1,10 +1,10 @@
 /** @jsxImportSource @solidjs/web */
+import { readTags } from "@itonox/query/tags";
 import { createMemo, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
 import { TagEditor } from "./TagEditor";
-import { resetTagLook } from "../tagOptions";
+import { resetTagLook } from "../tags";
 import { Button } from "@itonox/ui/Button";
-import { readTags } from "@itonox/properties/model";
 import {
   Dialog,
   DialogContent,

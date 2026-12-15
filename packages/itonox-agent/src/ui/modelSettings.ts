@@ -10,7 +10,7 @@ export const modelKey = "claudeModel";
 export const effortKey = "claudeEffort";
 
 export function readSetting(key: string) {
-  const value = readPreference<string>(key);
+  const value = readPreference(key);
   return typeof value === "string" ? value : null;
 }
 export function writeSetting(key: string, value: string) {

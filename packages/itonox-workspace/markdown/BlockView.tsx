@@ -16,7 +16,7 @@ import {
   Show,
   untrack,
 } from "solid-js";
-import { AppContext } from "@itonox/core/context";
+import { AppContext, PreviewContext } from "@itonox/core/context";
 import { blockScope } from "@itonox/interactive/blocks/fence";
 import { componentsByName } from "@itonox/interactive/components/library";
 import { openComponentLibrary } from "@itonox/interactive/components/open";
@@ -48,7 +48,9 @@ export function mountBlock(host: Host, props: BlockViewProps) {
   return render(
     () => (
       <AppContext value={props.app}>
-        <BlockView {...props} />
+        <PreviewContext value={props.app}>
+          <BlockView {...props} />
+        </PreviewContext>
       </AppContext>
     ),
     host.el,

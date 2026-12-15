@@ -22,7 +22,7 @@ import {
   fieldInput,
   fieldLabel,
 } from "@itonox/ui/styles";
-import { dialogs } from "@itonox/core/extensions";
+import { points } from "@itonox/core/extensions";
 import { TagCustomizeDialog } from "@itonox/properties/ui/TagCustomizeDialog";
 import { ThemeEditorDialog } from "@itonox/sidebar/ui/ThemeEditorDialog";
 
@@ -31,7 +31,7 @@ export function AppDialogs() {
   return (
     <>
       <FormDialog />
-      <For each={dialogs()}>
+      <For each={points.dialogs.items()}>
         {(entry) => <Dynamic component={entry.component} />}
       </For>
       <TagCustomizeDialog />

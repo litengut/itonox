@@ -3,9 +3,9 @@ import { Switch, SwitchThumb } from "@ui-sdk/solid/switch";
 import { ChevronRight, PenLine, Plus, Search, Trash2 } from "lucide";
 import { createMemo, createSignal, For, Show, type Accessor } from "solid-js";
 import { useApp } from "@itonox/core/context";
-import { rankSearchItems, searchTerms } from "@itonox/properties/fuzzySearch";
-import type { SidebarTag } from "@itonox/properties/sidebarModel";
-import { normalizeTag } from "@itonox/properties/tagQuery";
+import { rankSearchItems, searchTerms } from "@itonox/query/fuzzySearch";
+import { SidebarTag } from "@itonox/properties/tags";
+import { normalizeTag } from "@itonox/query/tagQuery";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
 import { switchRoot, switchThumb } from "@itonox/ui/styles";
@@ -23,7 +23,7 @@ import {
 import { tagFilter, tagUsageCounts } from "../optionUsage";
 import { MenuItem, MenuSeparator } from "@itonox/ui/Menu";
 import { MenuIcon } from "@itonox/ui/MenuIcon";
-import { resetTagLook } from "../tagOptions";
+import { resetTagLook } from "../tags";
 import { TagEditor } from "./TagEditor";
 import { TagContextMenu } from "./TagMenu";
 

@@ -14,6 +14,7 @@ import {
 } from "solid-js";
 import { ChevronDown } from "lucide";
 import { useApp } from "@itonox/core/context";
+import { isKind, noteTitle } from "@itonox/core/notes";
 import {
   blockScope,
   inlineComponent,
@@ -49,7 +50,7 @@ import {
 import { FormatBar } from "./FormatBar";
 import { createEditor, withMarkdown, type ToolbarState } from "./editor";
 import { propertyCompletions, propertyValues } from "./properties";
-import { renderPreview, resolveNote } from "./syntax";
+import { renderPreview, resolveNote, type LinkTarget } from "./syntax";
 import "./editor.css";
 
 const layerClass = "pointer-events-none absolute left-0 top-0 z-[3] h-0 w-0";
@@ -57,7 +58,20 @@ const layerClass = "pointer-events-none absolute left-0 top-0 z-[3] h-0 w-0";
 export function MarkdownNote(props: { id: string; active: boolean }) {
   const app = useApp();
   const note = () => app.notesById().get(props.id);
-  const title = () => note()?.title || "Untitled";
+  const markdownText = () => {
+    const current = note();
+    return current && isKind(current, "markdown") ? current.text : "";
+  };
+  const title = () => {
+    const current = note();
+    return (current && noteTitle(current)) || "Untitled";
+  };
+  const linkTargets = (): LinkTarget[] =>
+    app.latestNotes().map((item) => ({
+      id: item.id,
+      title: noteTitle(item),
+      kind: String(item.properties.kind ?? ""),
+    }));
   const [source, setSource] = createSignal(false);
   const [tools, setTools] = createSignal<ToolbarState>();
   const previewing = () => app.markdownPreview() && props.active;
@@ -66,7 +80,7 @@ export function MarkdownNote(props: { id: string; active: boolean }) {
   let previewLayer!: HTMLDivElement;
   let editor: ReturnType<typeof createEditor> | undefined;
   const openNote = (title: string) => {
-    const target = resolveNote(app.latestNotes(), title);
+    const target = resolveNote(linkTargets(), title);
     if (target) app.open(target.id);
     else app.setMessage(`No note named “${title}” was found.`);
   };
@@ -196,15 +210,15 @@ export function MarkdownNote(props: { id: string; active: boolean }) {
   const blocks = solidBlocks(manager, editorLayer, () => !previewing());
 
   // The text as last seen: code the user writes in a local edit is approved to run.
-  let known = note()?.markdown ?? "";
+  let known = markdownText();
   createEffect(
-    () => ({ text: note()?.markdown ?? "", source: source() }),
+    () => ({ text: markdownText(), source: source() }),
     ({ text, source }) => {
       if (!editor) {
         editor = createEditor(host, {
           text,
           source,
-          notes: app.latestNotes,
+          notes: linkTargets,
           openNote,
           toolbar: setTools,
           extensions: blocks.base,
@@ -246,7 +260,7 @@ export function MarkdownNote(props: { id: string; active: boolean }) {
   onCleanup(() => editor?.view.destroy());
 
   const previewHtml = createMemo(() =>
-    previewing() ? renderPreview(note()?.markdown ?? "") : "",
+    previewing() ? renderPreview(markdownText()) : "",
   );
   // Property values in the preview, and the blocks over their slots.
   createEffect(

@@ -1,4 +1,5 @@
-import type { ComponentProp, Note } from "@itonox/notes";
+import type { ComponentProp } from "@itonox/interactive/types";
+import { isKind, noteModified, noteTitle, type Note } from "@itonox/core/notes";
 import { findSolidFences } from "../blocks/fence";
 
 /**
@@ -73,20 +74,21 @@ export const componentStarter = (
 
 /** A library component's name is its note's title, when that is a valid name. */
 export function componentFromNote(note: Note): ComponentFile | null {
-  const component = note.interactive?.meta.component;
-  const name = note.title.trim();
-  if (note.kind !== "interactive" || !component || componentNameProblem(name))
-    return null;
-  const { description } = note.interactive!.meta;
+  if (!isKind(note, "interactive")) return null;
+  const component = note.meta.component;
+  const name = noteTitle(note).trim();
+  if (!component || componentNameProblem(name)) return null;
+  const rawDesc = note.properties.description;
+  const description = typeof rawDesc === "string" && rawDesc ? rawDesc : undefined;
   return {
     id: note.id,
     name,
-    source: note.interactive!.source,
+    source: note.source,
     meta: {
       ...(description && { description }),
       ...(component.props?.length && { props: component.props }),
     },
-    updated: note.updated,
+    updated: noteModified(note),
   };
 }
 
@@ -171,40 +173,31 @@ export type ComponentUsage = {
   block?: string;
 };
 
-type UsageNote = {
-  id: string;
-  title: string;
-  kind: string;
-  markdown: string;
-  interactive?: { source: string; meta?: { component?: unknown } };
-};
-
 /** Notes, blocks and components that use `name`. */
 export function findComponentUsages(
   name: string,
-  notes: readonly UsageNote[],
+  notes: readonly Note[],
 ): ComponentUsage[] {
   const usages: ComponentUsage[] = [];
   for (const note of notes) {
-    if (note.kind === "markdown" && note.markdown.includes(`<${name}`)) {
-      for (const fence of findSolidFences(note.markdown))
+    if (isKind(note, "markdown") && note.text.includes(`<${name}`)) {
+      for (const fence of findSolidFences(note.text))
         if (usesComponent(fence.source, name))
           usages.push({
             noteId: note.id,
-            title: note.title,
+            title: noteTitle(note),
             kind: "block",
             block: fence.key,
           });
     } else if (
-      note.kind === "interactive" &&
-      note.interactive &&
-      note.title.trim() !== name &&
-      usesComponent(note.interactive.source, name)
+      isKind(note, "interactive") &&
+      noteTitle(note).trim() !== name &&
+      usesComponent(note.source, name)
     ) {
       usages.push({
         noteId: note.id,
-        title: note.title,
-        kind: note.interactive.meta?.component ? "component" : "interactive",
+        title: noteTitle(note),
+        kind: note.meta.component ? "component" : "interactive",
       });
     }
   }

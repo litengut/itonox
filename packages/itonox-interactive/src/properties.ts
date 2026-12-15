@@ -9,32 +9,25 @@ import {
   type Accessor,
 } from "solid-js";
 import type { AppStore } from "@itonox/core/register";
-import { isStatePropertyId, type Note } from "@itonox/notes";
-import { stateDefinition } from "./syncedState";
 import {
-  inferPropertyType,
-  isChoice,
-  isReadOnlyProperty,
-  propertyDefinition,
-  propertyDefinitions,
-  readProperty,
-  resolveProperty,
-  validValue,
-  withProperty,
-} from "@itonox/properties/model";
-import type {
-  PropertyDefinition,
-  PropertyType,
-  PropertyValue,
-  Scalar,
-  ScalarType,
-} from "@itonox/properties/types";
+  optionsOf,
+  withProp,
+  type Property,
+  type PropertyCatalog,
+  type PropertyType,
+  type Json,
+  type PropertyValue,
+} from "@itonox/core/properties";
+import { isStatePropertyId } from "@itonox/interactive/types";
+import { noteTitle, type Note } from "@itonox/core/notes";
+import { validScalar, type ScalarKind } from "@itonox/property-types/scalars";
+import { stateDefinition } from "./syncedState";
 
 /**
  * Properties: a note's data and reactive variables. `{{rating}}` in Markdown
  * and `properties.rating` / `setProperty("rating", 4)` in `solid` blocks all
  * go through `PropertySource`, backed by the library's typed property system
- * (`@itonox/properties/properties`), plus the note's title.
+ * (`@itonox/core/properties`), plus the note's title.
  *
  * Properties are referenced by their key (the stable query name, like
  * `rating` or `due-date`) or display name; internally everything resolves to
@@ -49,7 +42,8 @@ export type PropertyDef = {
   name: string;
   /** The display name, as the Properties panel shows it. */
   label: string;
-  type: PropertyType | "title";
+  /** The property's type id ("title" for the title). */
+  type: string;
   description: string;
   builtin: boolean;
   readOnly: boolean;
@@ -83,68 +77,78 @@ const titleDef: PropertyDef = {
   readOnly: true,
 };
 
-function toDef(def: PropertyDefinition): PropertyDef {
+const isChoice = (property: Property) =>
+  property.type.id === "select" || property.type.id === "multi-select";
+
+function toDef(property: Property): PropertyDef {
   return {
-    id: def.id,
-    name: def.key,
-    label: def.name,
-    type: def.type,
-    description:
-      def.name +
-      (def.type === "automatic" ? "" : ` · ${def.itemType ?? def.type}`),
-    builtin: !!def.builtIn,
-    readOnly: isReadOnlyProperty(def),
+    id: property.id,
+    name: property.key,
+    label: property.name,
+    type: property.type.id,
+    description: `${property.name} · ${property.type.id}`,
+    builtin: property.owner !== "user",
+    readOnly: property.access !== "editable",
   };
 }
 
-/** Every property: the note title, then the library's definitions. Reactive. */
-export function propertyList(): PropertyDef[] {
-  return [titleDef, ...propertyDefinitions().map(toDef)];
+/** Every property: the note title, then the catalog's. Reactive. */
+export function propertyList(catalog: PropertyCatalog): PropertyDef[] {
+  return [
+    titleDef,
+    ...catalog
+      .visible()
+      .filter(({ property }) => property.id !== "title")
+      .map(({ property }) => toDef(property)),
+  ];
 }
 
-function resolve(ref: string) {
+function resolve(catalog: PropertyCatalog, ref: string) {
   if (ref.trim().toLowerCase() === "title") return titleDef;
-  const def = resolveProperty(ref);
-  return def && toDef(def);
+  const property = catalog.resolve(ref)?.property;
+  return property && toDef(property);
 }
 
 /** Choice values are stored as option IDs; blocks and Markdown see names. */
-function display(def: PropertyDefinition, value: PropertyValue | undefined) {
-  if (value === undefined || !isChoice(def) || def.id === "tags") return value;
-  const name = (item: Scalar) =>
-    def.options?.find((option) => option.id === item)?.name ?? item;
+function display(property: Property, value: PropertyValue | undefined) {
+  if (value === undefined || !isChoice(property) || property.id === "tags") return value;
+  const options = optionsOf(property.type);
+  const name = (item: Json): Json =>
+    typeof item === "object" && item !== null
+      ? item
+      : (options.find((option) => option.id === item)?.name ?? item);
   return Array.isArray(value) ? value.map(name) : name(value);
 }
 
 /** The stored form of a value a block passes: option names become IDs. */
-function stored(def: PropertyDefinition, value: unknown): unknown {
-  if (!isChoice(def) || def.id === "tags") return value;
+function stored(property: Property, value: unknown): unknown {
+  if (!isChoice(property) || property.id === "tags") return value;
+  const options = optionsOf(property.type);
   const id = (item: unknown) =>
-    def.options?.find(
-      (option) =>
-        option.id === item ||
-        option.name.toLowerCase() === String(item).toLowerCase(),
+    options.find(
+      (option) => option.id === item || option.name.toLowerCase() === String(item).toLowerCase(),
     )?.id ?? item;
   return Array.isArray(value) ? value.map(id) : id(value);
 }
 
 /** A property's value on a note, by property ID, as blocks see it. */
-export function readNoteProperty(note: Note | undefined, id: string) {
+export function readNoteProperty(catalog: PropertyCatalog, note: Note | undefined, id: string) {
   if (!note) return undefined;
-  if (id === "title") return note.title;
-  const def = propertyDefinition(id);
-  return def ? display(def, readProperty(note, def)) : undefined;
+  if (id === "title") return noteTitle(note);
+  const property = catalog.get(id)?.property;
+  return property ? display(property, catalog.read(note, id)) : undefined;
 }
 
 /** Every property value of a note, by key. */
 export function notePropertyValues(
+  catalog: PropertyCatalog,
   note: Note | undefined,
 ): Record<string, unknown> {
   if (!note) return {};
   const values: Record<string, unknown> = Object.create(null);
-  values.title = note.title;
-  for (const def of propertyDefinitions())
-    values[def.key] = display(def, readProperty(note, def));
+  values.title = noteTitle(note);
+  for (const { property } of catalog.visible())
+    if (property.id !== "title") values[property.key] = display(property, catalog.read(note, property.id));
   return values;
 }
 
@@ -161,27 +165,47 @@ export const propertyReference = /\{\{\s*([A-Za-z_][\w.-]*)\s*\}\}/g;
 
 export class PropertyWriteError extends Error {}
 
-const typeHint = (def: PropertyDefinition) =>
-  def.type === "array"
-    ? `a list of ${def.itemType ?? "values"}`
-    : def.type === "select"
-    ? `one of: ${def.options?.map((option) => option.name).join(", ")}`
-    : def.type === "multi-select"
-    ? `a list of: ${def.options?.map((option) => option.name).join(", ")}`
-    : def.type === "checkbox"
-    ? "true or false"
-    : def.type === "date"
-    ? 'a date like "2026-12-31"'
-    : `a ${def.type}`;
+const typeHint = (property: Property) => {
+  const names = optionsOf(property.type).map((option) => option.name).join(", ");
+  switch (property.type.id) {
+    case "list":
+      return `a list of ${"item" in property.type ? property.type.item : "values"}s`;
+    case "select":
+      return `one of: ${names}`;
+    case "multi-select":
+      return `a list of: ${names}`;
+    case "checkbox":
+      return "true or false";
+    case "date":
+      return 'a date like "2026-12-31"';
+    default:
+      return `a ${property.type.id}`;
+  }
+};
+
+const inferenceOrder: readonly ScalarKind[] = ["checkbox", "number", "date", "url", "text"];
+
+/**
+ * The type that fits a value a block writes to a property that doesn't exist
+ * yet: one scalar type, or a list of one. Undefined when nothing fits all of it.
+ */
+export function inferPropertyType(value: unknown): PropertyType | undefined {
+  const fits = (items: readonly unknown[]) =>
+    inferenceOrder.find((kind) => items.every((item) => validScalar(kind, item)));
+  if (Array.isArray(value)) {
+    const item = value.length ? fits(value) : undefined;
+    return item && { id: "list", item };
+  }
+  const kind = fits([value]);
+  return kind && { id: kind };
+}
 
 /** Creates a library property (`AppStore.createProperty`). */
 export type CreateProperty = (
   name: string,
   type: PropertyType,
-  itemType?: ScalarType,
-) => PropertyDefinition | null;
-
-export { inferPropertyType };
+  preset?: Pick<Property, "id" | "key" | "icon" | "showOnCard" | "hideWhenEmpty">,
+) => Property | null;
 
 /**
  * A note's properties, read through `read` and written through `write`
@@ -190,6 +214,7 @@ export { inferPropertyType };
  * reactive owner, or call `dispose` when done.
  */
 export function createNotePropertySource(
+  catalog: PropertyCatalog,
   read: () => Note | undefined,
   write?: (edit: (note: Note) => Note) => void,
   create?: CreateProperty,
@@ -197,13 +222,13 @@ export function createNotePropertySource(
   const listeners = new Set<Listener>();
   const { dispose, get, values } = createRoot((dispose) => {
     // Keep a single Solid dependency per field. Rebuild the graph only if
-    // the library definitions change, disposing the old memos with their owner.
+    // the catalog changes, disposing the old memos with their owner.
     const fields = createMemo(() => {
       const byId = new Map<string, Accessor<unknown>>();
-      for (const id of ["title", ...propertyDefinitions().map((def) => def.id)])
+      for (const id of ["title", ...catalog.visible().map(({ property }) => property.id)])
         byId.set(
           id,
-          createMemo(() => readNoteProperty(read(), id), {
+          createMemo(() => readNoteProperty(catalog, read(), id), {
             equals: sameProperty,
           }),
         );
@@ -211,14 +236,15 @@ export function createNotePropertySource(
     });
     function get(id: string): unknown {
       // Imperative callers may supply a plain, non-reactive note getter.
-      if (!getObserver()) return readNoteProperty(read(), id);
+      if (!getObserver()) return readNoteProperty(catalog, read(), id);
       return fields().get(id)?.();
     }
 
     const values = createMemo(() => {
       const result: Values = Object.create(null);
       result.title = get("title");
-      for (const def of propertyDefinitions()) result[def.key] = get(def.id);
+      for (const { property } of catalog.visible())
+        if (property.id !== "title") result[property.key] = get(property.id);
       return result;
     });
 
@@ -244,18 +270,18 @@ export function createNotePropertySource(
     return { dispose, get, values };
   });
   const source: PropertySource & { dispose: () => void } = {
-    list: propertyList,
-    resolve,
+    list: () => propertyList(catalog),
+    resolve: (ref) => resolve(catalog, ref),
     get,
-    values: () => (getObserver() ? values() : notePropertyValues(read())),
+    values: () => (getObserver() ? values() : notePropertyValues(catalog, read())),
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
     set(ref, value) {
-      const found = resolve(ref) ?? added(ref, value);
+      const found = resolve(catalog, ref) ?? added(ref, value);
       if (!found) return;
-      const def = propertyDefinition(found.id);
+      const def = catalog.get(found.id)?.property;
       if (!def || found.readOnly)
         throw new PropertyWriteError(
           `${found.label} can't be changed from a block.`,
@@ -264,12 +290,12 @@ export function createNotePropertySource(
       const next =
         value === null || value === undefined || value === ""
           ? undefined
-          : (stored(def, value) as PropertyValue);
-      if (!validValue(def, next))
+          : catalog.parse(def.type, stored(def, value));
+      if (next === undefined && value !== null && value !== undefined && value !== "")
         throw new PropertyWriteError(
           `${def.name} takes ${typeHint(def)}, not ${JSON.stringify(value)}.`,
         );
-      write((note) => withProperty(note, def.id, next));
+      write((note) => withProp(note, def.id, next));
     },
     dispose,
   };
@@ -293,7 +319,7 @@ export function createNotePropertySource(
           value,
         )}: use text, a number, true/false, a date like "2026-12-31", or a list of one type.`,
       );
-    const def = create(ref.trim(), inferred.type, inferred.itemType);
+    const def = create(ref.trim(), inferred);
     if (!def)
       throw new PropertyWriteError(
         `Couldn't create “${ref}”. Check the property name and whether the library is writable.`,
@@ -311,14 +337,15 @@ export const readProperties = (source: PropertySource) =>
 /** The property source of note `id` in the app, disposed with the current owner. */
 export function createAppNoteProperties(app: AppStore, id: string) {
   const properties = createNotePropertySource(
+    app.properties,
     () => app.notesById().get(id),
     (edit) =>
-      app.update(id, (item) => ({ ...edit(item), updated: Date.now() })),
+      app.update(id, (item) => withProp(edit(item), "modified", Date.now())),
     // Synced state gets its fixed text definition, whatever the value looks like.
-    (name, type, itemType) =>
+    (name, type) =>
       isStatePropertyId(name)
-        ? app.createProperty(name, "text", undefined, stateDefinition(name))
-        : app.createProperty(name, type, itemType),
+        ? app.createProperty(name, { id: "text" }, stateDefinition(name))
+        : app.createProperty(name, type),
   );
   onCleanup(properties.dispose);
   return properties;

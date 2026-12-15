@@ -599,12 +599,11 @@ export const coreToolDefs = {
     label: "Updated saved query",
     detail: ["name", "expression"],
     description:
-      "Add, rename, or remove a saved query (sidebar folder) in the active space. expression uses the property query syntax, e.g. '#project & !status:done'. tree nests results by their Path property (folders separated by a slash).",
+      "Add, rename, or remove a saved query (sidebar folder) in the active space. expression uses the property query syntax, e.g. '#project & !status:done'.",
     inputSchema: {
       action: z.enum(["add", "rename", "remove"]),
       expression: z.string().min(1).max(200),
       name: z.string().max(60).optional(),
-      tree: z.boolean().optional(),
     },
   },
   set_preferences: {
@@ -642,25 +641,17 @@ export const coreToolDefs = {
       "Start background AI indexing. A noteId refreshes one note and applies suggested tags. Omitting it indexes a batch of up to 60 notes needing updates and respects auto-tag settings. Indexing can rename untitled notes.",
     inputSchema: { noteId: z.string().optional() },
   },
-  list_commands: {
-    label: "Listed commands",
-    description:
-      "List the command palette commands available right now, with their choices.",
-    inputSchema: {},
-  },
-  run_command: {
-    label: "Ran command",
-    detail: ["label", "option"],
-    description:
-      "Run a command palette command by its exact label. For commands with choices (like 'Switch to space'), pass the choice label as option.",
-    inputSchema: {
-      label: z.string().min(1).max(200),
-      option: z.string().max(200).optional(),
-    },
-  },
 };
 
+export type CoreToolDef = {
+  label: string;
+  detail?: readonly string[];
+  description: string;
+  inputSchema: z.ZodRawShape;
+};
 export type CoreToolName = keyof typeof coreToolDefs;
+const isCoreToolName = (name: string): name is CoreToolName => Object.hasOwn(coreToolDefs, name);
+export const coreToolNames = Object.keys(coreToolDefs).filter(isCoreToolName);
 export type ToolArgs = {
   [T in CoreToolName]: z.output<
     z.ZodObject<typeof coreToolDefs[T]["inputSchema"]>

@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { z } from "zod";
 
 import { parseSectionWithAttachments } from "../parser";
 
@@ -56,14 +57,15 @@ interface HelperRequest {
   maxOutputBytes?: number;
 }
 
-interface HelperResponse {
-  ok: boolean;
-  error?: string;
-  sectionBase64?: string;
-  pageId?: string;
-  mappedTextBoxes?: Record<string, string>;
-  mappedImages?: Record<string, string>;
-}
+const helperResponse = z.object({
+  ok: z.boolean(),
+  error: z.string().optional(),
+  sectionBase64: z.string().optional(),
+  pageId: z.string().optional(),
+  mappedTextBoxes: z.record(z.string(), z.string()).optional(),
+  mappedImages: z.record(z.string(), z.string()).optional(),
+});
+type HelperResponse = z.infer<typeof helperResponse>;
 
 export function readSectionForWriting(bytes: Uint8Array) {
   if (bytes.length > maxWriterSectionBytes) {
@@ -392,7 +394,7 @@ async function invokeOfficeImo(
 
   let parsed: HelperResponse | null = null;
   try {
-    parsed = JSON.parse(stdout) as HelperResponse;
+    parsed = helperResponse.parse(JSON.parse(stdout));
   } catch {
     const detail = (stderr || stdout).trim();
     throw new Error(

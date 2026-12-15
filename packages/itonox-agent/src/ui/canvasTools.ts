@@ -3,6 +3,8 @@
  * the live Excalidraw scene and applies it with a single `updateScene`, so a
  * tool call is one undo step and saves like the user's own edits.
  */
+import type { Mutable } from "@excalidraw/common/utility-types";
+import type { ElementUpdate } from "@excalidraw/element";
 import {
   CaptureUpdateAction,
   Scene,
@@ -44,11 +46,42 @@ import type {
   BinaryFileData,
   ExcalidrawImperativeAPI,
 } from "@excalidraw/excalidraw/types";
-import { pointFrom, type LocalPoint } from "@excalidraw/math";
+import {
+  degreesToRadians,
+  pointFrom,
+  type Degrees,
+  type LocalPoint,
+  type Radians,
+} from "@excalidraw/math";
 import type { ToolArgs } from "./schemas";
-import { elementText } from "@itonox/notes";
+import { elementText } from "@itonox/canvas/data";
 
-type API = ExcalidrawImperativeAPI;
+/** The parts of the app state the tools read. */
+type CanvasAppState = Pick<
+  AppState,
+  | "scrollX"
+  | "scrollY"
+  | "width"
+  | "height"
+  | "zoom"
+  | "viewBackgroundColor"
+  | "selectedElementIds"
+  | "selectedGroupIds"
+  | "editingGroupId"
+>;
+
+/** The part of Excalidraw's imperative API the tools use, so tests can fake it honestly. */
+export type CanvasApi = Pick<
+  ExcalidrawImperativeAPI,
+  | "addFiles"
+  | "getFiles"
+  | "getSceneElements"
+  | "getSceneElementsIncludingDeleted"
+  | "getSceneElementsMapIncludingDeleted"
+  | "scrollToContent"
+  | "updateScene"
+> & { getAppState: () => CanvasAppState };
+type API = CanvasApi;
 export type ElementSpec = NonNullable<ToolArgs["edit_canvas"]["add"]>[number];
 export type ElementChange = NonNullable<ToolArgs["edit_canvas"]["update"]>[number];
 
@@ -62,7 +95,8 @@ const palette = [
   "#3bc9db",
   "#f783ac",
 ];
-const radians = (degrees: number) => (degrees * Math.PI) / 180;
+/** Brands plain degrees for Excalidraw's angle type (the only place that does). */
+const radians = (degrees: number): Radians => degreesToRadians(degrees as Degrees);
 const degrees = (angle: number) => Math.round((angle * 180) / Math.PI);
 
 /** Drops undefined values, which would otherwise override element defaults. */
@@ -99,8 +133,12 @@ class Draft {
     if (!element) throw new Error(`No element with ID ${id} is on the canvas.`);
     return element;
   }
-  mutate(element: ExcalidrawElement, updates: Record<string, unknown>) {
-    this.scene.mutateElement(element as never, updates as never);
+  /**
+   * The elements are `Readonly` in the types; Excalidraw mutates them through
+   * `Scene.mutateElement`. The one cast here lifts that, for the working copy.
+   */
+  mutate<T extends ExcalidrawElement>(element: T, updates: ElementUpdate<T>) {
+    this.scene.mutateElement(element as Mutable<T>, updates);
   }
   replace(elements: readonly ExcalidrawElement[]) {
     this.scene.replaceAllElements(elements);

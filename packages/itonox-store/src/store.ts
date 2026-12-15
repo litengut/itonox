@@ -1,34 +1,31 @@
-import { registerNoteProperties, registerWorkspaceProperties } from "./noteProperties";
 import {
-  builtIns,
-  loadDefinitions,
-  propertyDefinition,
-  propertyDefinitions,
-  publishDefinitions,
-  readTags,
-  withTags,
-} from "@itonox/properties/model";
-import { propertyActions } from "@itonox/properties/actions";
+  createPropertyCatalog,
+  prop,
+  withProp,
+  type CustomPropertyType,
+  type Property,
+  type SavedProperty,
+} from "@itonox/core/properties";
+import { propertyActions } from "./propertyActions";
 import {
-  adoptShadowedBuiltIns,
-  categoriesToTagOptions,
-  moveShadowedValues,
-  parseCategories,
-  tagsToProperties,
-  type LegacyNote,
-} from "@itonox/properties/legacy";
-import type {
-  PropertyDefinition,
-  PropertyValues,
-} from "@itonox/properties/types";
+  emptyPropertyConfig,
+  migratePropertiesFile,
+  type PropertyConfig as StoredPropertyConfig,
+} from "@itonox/library/propertiesFile";
+import type { PropertyValues } from "@itonox/core/properties";
 import type { PropertyConfig, PropertyMigration } from "@itonox/library/types";
 import { itonox } from "@itonox/core/bridge";
 import { CaptureUpdateAction } from "@excalidraw/element";
 import {
+  parseHiddenOverviewTags,
+  sidebarTags,
+  tagOptionsOf,
   withRenamedTagOption,
   withTagOption,
   withoutTagOption,
-} from "@itonox/properties/tagOptions";
+  type SidebarTag,
+} from "@itonox/properties/tags";
+import { iconPalette } from "@itonox/property-types/look";
 import {
   convertToExcalidrawElements,
   exportToSvg,
@@ -40,53 +37,48 @@ import type {
   BinaryFiles,
   ExcalidrawImperativeAPI,
 } from "@excalidraw/excalidraw/types";
-import { createEffect, createMemo, createSignal, onSettled } from "solid-js";
+import { FileText } from "lucide";
+import { createEffect, createMemo, createSignal, flush, onSettled } from "solid-js";
 import type { Accessor } from "solid-js";
 import type { ToolCall } from "@itonox/agent/tools";
 import { appBranch } from "@itonox/core/branch";
-import { aiToProperties } from "@itonox/properties/legacy";
+import { activityTabKey, claudePageId, claudeTabKey, libraryChatId, type ChatMessage, type Conversation } from "@itonox/agent/chat";
+import { cleanTitle, indexInput, isUntitled, mergeAITags, withAIIndex, needsIndex } from "@itonox/agent/aiIndex";
+import { hasTag, parseTags, readTags, withTags } from "@itonox/query/tags";
 import {
-  activityTab,
-  activityTabId,
-  cleanTitle,
-  indexInput,
-  isUntitled,
-  libraryChatId,
-  mergeAITags,
-  withAIIndex,
-  needsIndex,
-  newNote,
+  defaultCopiesProperty,
+  copyNoteData,
+  isKind,
+  kindSpec,
+  newNoteId,
   noteDateKey,
   noteFromTemplate,
-  parseTags,
-  untitledTitles,
-  type ChatMessage,
-  type Conversation,
+  noteTitle,
+  specOf,
   type Note,
-} from "@itonox/notes";
-import { searchNotes } from "@itonox/properties/noteSearch";
-import {
-  parseHiddenOverviewTags,
-  sidebarTags,
-  tagIcons,
-  type SidebarTag,
-  type TagIcon,
-} from "@itonox/properties/sidebarModel";
-import { normalizeTag } from "@itonox/properties/tagQuery";
+  type NoteKind,
+} from "@itonox/core/notes";
+import { aiPropertyKeys } from "@itonox/agent/aiIndex";
+import { isStatePropertyId } from "@itonox/interactive/types";
+import { buildNote, createNoteService, parseNotes, touched } from "./noteService";
+import { parseConversation, parseSavedChats } from "./savedPreferences";
+import { searchNotes } from "@itonox/query/noteSearch";
+import { foldersOf, updateFolders, withDefaultQueries, type SavedQuery } from "@itonox/query/savedQueries";
+import { normalizeTag } from "@itonox/query/tagQuery";
 import {
   lastOpenedSignal,
   openedBucketSignal,
   recordOpened,
   today,
-} from "@itonox/properties/timeTags";
+} from "@itonox/query/timeTags";
 import { indexingModelLabel, promptModels } from "@itonox/agent/models";
 import { loadModel } from "@itonox/agent/ui/modelSettings";
 import { pausePreviews } from "@itonox/canvas/previewCache";
 import { trustSource } from "@itonox/interactive/renderer/trust";
 import { copyApprovals } from "@itonox/interactive/blocks/approvals";
-import { migrateSyncedState } from "@itonox/interactive/syncedState";
-import { createAgentTools } from "@itonox/agent/ui/agentTools";
-import { buildCommands } from "./commands";
+import { agentToolSpecs, callAgentTool, currentAgentTools } from "@itonox/agent/bridge";
+import { createCommandService } from "./commandService";
+import { createKeybindingOverrides } from "./keybindingOverrides";
 import {
   appearanceKey,
   applyAgentEvent,
@@ -103,10 +95,8 @@ import {
   sidebarCollapsedStyleKey,
   sidebarModeKey,
   tabLayoutKey,
-  keybindingsKey,
   sidebarWidthKey,
 } from "./helpers";
-import { hasTag } from "@itonox/properties/model";
 import { readableError } from "@itonox/ui/errors";
 import {
   flushPreferences,
@@ -114,45 +104,62 @@ import {
   writePreference,
 } from "@itonox/core/preferences";
 import { persistInSession, restoredFromSession } from "@itonox/core/session";
-import { installShortcuts } from "@itonox/core/shortcuts";
-import { getEffectiveKeys, keyComboToLabel } from "@itonox/core/keybindings";
+import { createEventBus } from "@itonox/core/reactive";
 import {
-  agentToolSpecs,
-  callAgentTool,
+  createExtensionHost,
   fileImporterFor,
-  fileImporters,
-  installExtensions,
-  noteDeleters,
-  registerAgentTools,
-  savedListeners,
-  type CanvasElementSkeletons,
-  type Extension,
-  type ExtensionApp,
+  points,
+  type CoreServices,
+  type LibraryService,
+  type RegisteredExtensions,
+  type UiService,
 } from "@itonox/core/extensions";
+import type { CanvasElementSkeletons, CanvasService } from "@itonox/canvas";
+import type { SidebarService } from "@itonox/sidebar";
+import type { AgentHostService } from "@itonox/agent/augment";
+import type { WorkbenchService } from "./workbench";
 import {
   activeSpace as activeSpaceOf,
+  back as historyBack,
+  canGoBack as historyCanGoBack,
+  canGoForward as historyCanGoForward,
   closeInSpace,
+  forward as historyForward,
   keepInSpace,
-  loadSpaces,
   moveInSpace,
+  moveTabBetweenSpaces as moveTabBetweenSpacesTransition,
   neighborSpace,
-  newSpace,
+  noteTab,
   openInSpace,
-  defaultSpaces,
+  parseTabKey,
   pruneSpaces,
-  randomSpaceTheme,
-  spaceIcons,
-  spaceTabIds,
-  spaceThemeNames,
+  pushHistory as pushSpaceHistory,
+  setSpaceData,
+  spaceTabKeys,
+  tabKey,
+  toggleEssential as toggleEssentialTransition,
+  togglePinInSpace,
+  updateSpace,
+  type History,
+  type Space,
+  type SpaceData,
+  type SpacesService,
+  type SpacesState,
+  type Tab,
+  type TabKey,
+} from "@itonox/core/spaces";
+import {
   defaultLibraryTint,
   libraryThemeId,
   parseCustomTheme,
-  togglePinInSpace,
-  updateSpace,
-  type Space,
-  type SpacesState,
+  randomSpaceTheme,
+  spaceIcons,
+  spaceLookFrom,
+  spaceThemeNames,
+  withLookAppearance,
   type SpaceCustomTheme,
-} from "@itonox/core/spaces";
+  type SpaceTheme,
+} from "@itonox/sidebar/themes";
 import type {
   ActiveScene,
   AppStore,
@@ -179,16 +186,18 @@ const chatHistoryKey = "claudeChatHistory";
 const chatHistoryLimit = 50;
 
 export type AppStoreOptions = {
-  /** Built-in extensions; the enabled ones activate before the library loads. */
-  extensions?: readonly Extension[];
+  /** Every extension to install, in activation order (the app's `extensions` list); the enabled ones activate before the library loads. */
+  extensions: RegisteredExtensions | readonly [];
 };
 
-export function createAppStore(options: AppStoreOptions = {}): AppStore {
+export function createAppStore(options: AppStoreOptions): AppStore {
+  const events = createEventBus();
+  const extensionHost = createExtensionHost({ events });
   const appTitle = appBranch ? `Nox (${appBranch})` : "Nox";
 
   // ------------------------------------------------------------- appearance
   const [globalAppearance, setGlobalAppearance] = createSignal<Appearance>(
-    readPreference<string>(appearanceKey) === "light"
+    readPreference(appearanceKey) === "light"
       ? "light"
       : "dark",
   );
@@ -224,8 +233,8 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   let indexBackoff = 0;
   let runningNow: string | null = null;
   let liveTurnNow: LiveTurn | null = null;
-  let libraryChatNow = readPreference<Conversation>(libraryChatKey);
-  let chatHistoryNow = readPreference<SavedChat[]>(chatHistoryKey) ?? [];
+  let libraryChatNow = parseConversation(readPreference(libraryChatKey));
+  let chatHistoryNow = parseSavedChats(readPreference(chatHistoryKey));
   /** Work a tool asked for that must wait until Claude's turn ends. */
   let afterTurn: (() => void)[] = [];
   let apiNow: ExcalidrawImperativeAPI | null = null;
@@ -235,7 +244,6 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   let saveFailed = false;
   let closedTabs: string[] = [];
   let hiddenOverviewTagsNow: string[] = [];
-  let definitionsNow = builtIns;
   let propertySaveFailed = false;
   let propertiesLoaded = false;
   let latestPropertySave: Promise<void> = Promise.resolve();
@@ -259,17 +267,8 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   const [paletteOpen, setPaletteOpen] = createSignal(false);
   const [paletteQuery, setPaletteQuery] = createSignal("");
   const [filter, setFilter] = createSignal("");
-  const [showClaude, setShowClaudeSignal] = createSignal(false);
-  const [claudeFullscreen, setClaudeFullscreenSignal] = createSignal(false);
-  // Hiding Claude also leaves its full-screen view; entering it opens Claude.
-  const setShowClaude = (show: boolean) => {
-    setShowClaudeSignal(show);
-    if (!show) setClaudeFullscreenSignal(false);
-  };
-  const setClaudeFullscreen = (full: boolean) => {
-    if (full) setShowClaudeSignal(true);
-    setClaudeFullscreenSignal(full);
-  };
+  // Whether Claude is docked beside the notes. Full screen is the Claude tab.
+  const [claudeDocked, setClaudeDocked] = createSignal(false);
   const [drafts, setDrafts] = createSignal<Record<string, string>>({});
   const [runningChat, setRunningChat] = createSignal<string | null>(null);
   const [libraryChat, setLibraryChatSignal] = createSignal<
@@ -299,59 +298,68 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     hiddenOverviewTagsNow,
   );
   const [sidebarMode, setSidebarModeSignal] = createSignal<SidebarMode>(
-    readPreference<string>(sidebarModeKey) === "compact"
+    readPreference(sidebarModeKey) === "compact"
       ? "compact"
       : "expanded",
   );
   const [sidebarCollapsed, setSidebarCollapsedSignal] = createSignal(
-    readPreference<boolean | string>(
+    readPreference(
       sidebarCollapsedKey
     ) === true ||
-      readPreference<boolean | string>(
+      readPreference(
         sidebarCollapsedKey
       ) === "true",
   );
   const [collapsedStyle, setCollapsedStyleSignal] =
     createSignal<SidebarCollapsedStyle>(
-      readPreference<string>(
+      readPreference(
         sidebarCollapsedStyleKey
       ) === "hidden"
         ? "hidden"
         : "rail",
     );
   const [tabLayout, setTabLayoutSignal] = createSignal<TabLayout>(
-    readPreference<string>(tabLayoutKey) === "horizontal"
+    readPreference(tabLayoutKey) === "horizontal"
       ? "horizontal"
       : "vertical",
   );
   const [sidebarWidth, setSidebarWidthSignal] = createSignal(
     loadSidebarWidth(),
   );
-  const readKeybindings = (): Record<string, string> => {
-    const raw = readPreference<unknown>(keybindingsKey);
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
-    const out: Record<string, string> = {};
-    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
-      if (typeof v === "string") out[k] = v;
-    }
-    return out;
-  };
-  const [keybindings, setKeybindingsSignal] = createSignal<
-    Record<string, string>
-  >(readKeybindings());
+  const keybindingState = createKeybindingOverrides();
 
   const notesById = createMemo(
     () => new Map(notes().map((item) => [item.id, item])),
   );
 
   // ----------------------------------------------------------------- spaces
-  let spacesNow: SpacesState = defaultSpaces();
+  const createSpace = (
+    name: string,
+    theme: SpaceTheme = "night",
+    icon = "Sparkles",
+    customTheme?: SpaceCustomTheme,
+  ): Space => ({
+    id: crypto.randomUUID(),
+    name,
+    icon,
+    look: spaceLookFrom(theme, customTheme),
+    tabs: [],
+    preview: null,
+    pinned: [],
+    active: null,
+  });
+  const createDefaultSpaces = (): SpacesState => {
+    const space = updateFolders(createSpace("Notes"), withDefaultQueries);
+    return { version: 2, spaces: [space], activeId: space.id, essentials: [] };
+  };
+
+  let spacesNow: SpacesState = createDefaultSpaces();
   let spacesLoaded = false;
   const [spacesState, setSpacesSignal] = createSignal(spacesNow);
   const spaces = createMemo(() => spacesState().spaces);
   const activeSpace = createMemo(() => activeSpaceOf(spacesState()));
   const appearance = createMemo<Appearance>(() => {
-    const mode = activeSpace().appearance;
+    const mode = activeSpace().look.appearance;
     if (mode === "light" || mode === "dark") return mode;
     if (mode === "auto") return systemAppearance();
     return globalAppearance();
@@ -362,7 +370,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   );
   // The canvas can be flipped to the opposite theme of the app (⌥⇧D).
   const [canvasThemeFlipped, setCanvasThemeFlipped] = createSignal(
-    readPreference<boolean>("canvasThemeFlipped") === true,
+    readPreference("canvasThemeFlipped") === true,
   );
   const canvasAppearance = createMemo<Appearance>(() => {
     const value = appearance();
@@ -376,7 +384,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   };
   // The Library drawer has its own theme, separate from every space's.
   const [libraryTint, setLibraryTintSignal] = createSignal<SpaceCustomTheme>(
-    parseCustomTheme(readPreference<unknown>("libraryTheme")) ??
+    parseCustomTheme(readPreference("libraryTheme")) ??
       defaultLibraryTint(),
   );
   const setLibraryTint = (tint: SpaceCustomTheme) => {
@@ -386,30 +394,100 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   const setAppearance = (value: Appearance) => {
     setGlobalAppearance(value);
     const current = activeSpace();
-    if (current.appearance) {
-      editSpace(current.id, { appearance: value });
+    if (current.look.appearance) {
+      editSpace(current.id, { look: withLookAppearance(current.look, value) });
     }
   };
-  const active = createMemo(() => activeSpace().active);
+  const active = createMemo<TabKey | null>(() => activeSpace().active);
   const activeNote = createMemo(() => {
-    const id = active();
-    return id ? notesById().get(id) : undefined;
+    const ref = parseTabKey(active());
+    return ref?.type === "note" ? notesById().get(ref.id) : undefined;
   });
-  const showingActivity = createMemo(() => active() === activityTabId);
-  const previewTabId = createMemo(() => {
+  const showingActivity = createMemo(() => active() === activityTabKey);
+
+  // Full-screen Claude is a tab: showing it shows the chat full screen.
+  const claudeFullscreen = createMemo(
+    () => active() === claudeTabKey && !settingsOpen(),
+  );
+  const showClaude = createMemo(() => claudeFullscreen() || claudeDocked());
+  const setShowClaude = (show: boolean) => {
+    // Hiding Claude in full screen closes its tab.
+    if (!show && claudeFullscreen()) closeTab(claudeTabKey);
+    setClaudeDocked(show);
+  };
+  const setClaudeFullscreen = (full: boolean) => {
+    if (full) {
+      open(claudeTabKey, undefined, true);
+      return;
+    }
+    // Leaving full screen docks the chat beside the notes again.
+    if (activeSpaceOf(spacesNow).active === claudeTabKey) closeTab(claudeTabKey);
+    setClaudeDocked(true);
+  };
+  // Claude opening a note mid-reply leaves its tab; dock it to keep the
+  // reply in view.
+  let lastActive: TabKey | null = null;
+  createEffect(
+    () => active(),
+    (id) => {
+      const left = lastActive === claudeTabKey && id !== claudeTabKey;
+      lastActive = id;
+      if (left && runningChat() !== null) setClaudeDocked(true);
+    },
+  );
+  /** Tab title of the Claude tab: the chat's first prompt. */
+  const claudeTabTitle = createMemo(() => {
+    const first = libraryChat()
+      ?.messages.find((message) => message.role === "You")
+      ?.text.replace(/\s+/g, " ")
+      .trim();
+    return first ? first.slice(0, 80) : undefined;
+  });
+  const emptyTabView = () => null;
+  /** Resolve a TabKey to its rendered Tab, or undefined if missing. */
+  const tabOf = (key: TabKey): Tab | undefined => {
+    const ref = parseTabKey(key);
+    if (!ref) return undefined;
+    if (ref.type === "note") {
+      const note = notesById().get(ref.id);
+      if (!note) return undefined;
+      return {
+        key,
+        ref,
+        title: noteTitle(note),
+        icon: specOf(note)?.icon ?? FileText,
+        view: emptyTabView,
+      };
+    }
+    const spec = points.pages.items().find((page) => page.id === ref.id);
+    if (!spec) return undefined;
+    const title =
+      ref.id === claudePageId
+        ? claudeTabTitle() ?? spec.title(ref.state)
+        : spec.title(ref.state);
+    return {
+      key,
+      ref,
+      title,
+      icon: spec.icon,
+      view: (props) => spec.view({ state: ref.state, active: props.active }),
+    };
+  };
+  const activeTab = createMemo(() => {
+    const key = active();
+    return key ? tabOf(key) : undefined;
+  });
+  const previewTabId = createMemo<TabKey | null>(() => {
     const space = activeSpace();
     return space.preview && !space.tabs.includes(space.preview)
       ? space.preview
       : null;
   });
-  const toNotes = (ids: string[]) =>
-    ids.flatMap((id) =>
-      id === activityTabId ? activityTab : notesById().get(id) ?? [],
-    );
-  const tabs = createMemo(() => toNotes(spaceTabIds(activeSpace())));
-  const pinnedTabs = createMemo(() => toNotes(activeSpace().pinned));
-  const essentials = createMemo(() => toNotes(spacesState().essentials));
-  const savedQueries = createMemo(() => activeSpace().queries);
+  const toTabs = (keys: readonly TabKey[]) => keys.flatMap((key) => tabOf(key) ?? []);
+  const tabs = createMemo(() => toTabs(spaceTabKeys(activeSpace())));
+  const pinnedTabs = createMemo(() => toTabs(activeSpace().pinned));
+  const essentials = createMemo(() => toTabs(spacesState().essentials));
+  const savedQueries = createMemo(() => foldersOf(activeSpace()));
 
   let spacesTimer: ReturnType<typeof setTimeout> | undefined;
   let latestSpacesSave: Promise<void> = Promise.resolve();
@@ -433,28 +511,24 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   };
 
   // Per-space back/forward history, in memory.
-  const histories = new Map<
-    string,
-    { stack: (string | null)[]; index: number }
-  >();
+  const histories = new Map<string, History>();
   const [historyTick, setHistoryTick] = createSignal(0);
   let navigating = false;
-  function pushHistory(
+  function recordHistory(
     spaceId: string,
-    from: string | null,
-    to: string | null,
+    from: TabKey | null,
+    to: TabKey | null,
   ) {
-    const entry = histories.get(spaceId) ?? { stack: [from], index: 0 };
-    const stack = entry.stack.slice(0, entry.index + 1);
-    if (stack[stack.length - 1] !== to) stack.push(to);
-    while (stack.length > historyLimit) stack.shift();
-    histories.set(spaceId, { stack, index: stack.length - 1 });
+    histories.set(
+      spaceId,
+      pushSpaceHistory(histories.get(spaceId), from, to, historyLimit),
+    );
   }
   const historyEntry = () => {
     historyTick();
     return histories.get(activeSpace().id);
   };
-  const canGoBack = createMemo(() => (historyEntry()?.index ?? 0) > 0);
+  const canGoBack = createMemo(() => historyCanGoBack(historyEntry()));
 
   // ---------------------------------------------------- reload persistence
   // UI state that is not on disk survives a page reload through the session.
@@ -465,8 +539,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     paletteOpen: [paletteOpen, setPaletteOpen],
     paletteQuery: [paletteQuery, setPaletteQuery],
     filter: [filter, setFilter],
-    showClaude: [showClaude, setShowClaudeSignal],
-    claudeFullscreen: [claudeFullscreen, setClaudeFullscreenSignal],
+    showClaude: [claudeDocked, setClaudeDocked],
     drafts: [drafts, setDrafts],
     settingsOpen: [settingsOpen, setSettingsOpen],
     settingsSection: [settingsSection, setSettingsSection],
@@ -495,16 +568,14 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     }
     persistInSession("histories", () => Object.fromEntries(histories));
   };
-  const canGoForward = createMemo(() => {
-    const entry = historyEntry();
-    return !!entry && entry.index < entry.stack.length - 1;
-  });
+  const canGoForward = createMemo(() => historyCanGoForward(historyEntry()));
 
-  function onActiveChanged(id: string | null) {
+  function onActiveChanged(key: TabKey | null) {
     apiNow = null;
     setCanvasApiSignal(null);
     setMarkdownPreview(false);
-    if (id !== null && id !== activityTabId) recordOpened(id);
+    const ref = parseTabKey(key);
+    if (ref?.type === "note") recordOpened(ref.id);
   }
 
   /**
@@ -530,7 +601,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
       for (const space of next.spaces) {
         const old = prev.spaces.find((item) => item.id === space.id);
         if (old && old.active !== space.active)
-          pushHistory(space.id, old.active, space.active);
+          recordHistory(space.id, old.active, space.active);
       }
     setHistoryTick((tick) => tick + 1);
     if (before !== after) {
@@ -544,6 +615,20 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
       history,
     );
   const activeNow = () => activeSpaceOf(spacesNow).active;
+  const activeNoteIdNow = () => {
+    const ref = parseTabKey(activeNow());
+    return ref?.type === "note" ? ref.id : null;
+  };
+  const isTabLive = (key: TabKey | null): boolean => {
+    if (key === null) return true;
+    const ref = parseTabKey(key);
+    if (!ref) return false;
+    return ref.type === "page"
+      ? points.pages.items().some((page) => page.id === ref.id)
+      : notesById().has(ref.id);
+  };
+  const toTabKey = (id: string | null): TabKey | null =>
+    id === null ? null : parseTabKey(id) ? id : noteTab(id);
 
   // ------------------------------------------------------------------ notes
   function setNotesNow(next: Note[]) {
@@ -565,7 +650,11 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     const ids = new Set(notes.map((item) => item.id));
     writeSpaces(
       (state) =>
-        pruneSpaces(state, (id) => id === activityTabId || ids.has(id)),
+        pruneSpaces(state, (ref) =>
+          ref.type === "page"
+            ? points.pages.items().some((page) => page.id === ref.id)
+            : ids.has(ref.id),
+        ),
       false,
     );
   }
@@ -589,7 +678,9 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
       })
       .then(() => {
         if (version === saveVersion) setSaveStatus("Saved locally");
-        for (const listener of savedListeners()) listener();
+        events.emit("notes.saved", {
+          ids: [...upserts.map((item) => item.id), ...previous.keys()],
+        });
       })
       .catch((error) => {
         saveFailed = true;
@@ -598,16 +689,20 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
       });
   }
 
-  function keepTab(id: string) {
-    mutateSpace((space) => keepInSpace(space, id));
+  function keepTab(key: TabKey) {
+    mutateSpace((space) => keepInSpace(space, key));
   }
 
   function update(id: string, change: (note: Note) => Note) {
     if (syncLock) return;
-    const next = notesNow.map((item) => (item.id === id ? change(item) : item));
+    const next = notesNow.map((item) => {
+      if (item.id !== id) return item;
+      const changed = change(item);
+      return changed === item ? item : touched(changed);
+    });
     if (next.some((item, index) => item !== notesNow[index])) {
       commit(next);
-      keepTab(id);
+      keepTab(noteTab(id));
     }
   }
 
@@ -626,35 +721,36 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   function open(id: string | null, element?: string, keep = false) {
     setSettingsOpen(false);
     focusElement = element ?? null;
+    const key = toTabKey(id);
     mutateSpace((space) => {
-      if (id && spacesNow.essentials.includes(id))
-        return space.active === id ? space : { ...space, active: id };
-      return openInSpace(space, id, keep);
+      if (key && spacesNow.essentials.includes(key))
+        return space.active === key ? space : { ...space, active: key };
+      return openInSpace(space, key, keep);
     });
     if (apiNow) focus(apiNow);
   }
 
-  function closeTab(id: string) {
+  function closeTab(key: TabKey) {
     const space = activeSpaceOf(spacesNow);
-    if (id !== space.preview)
-      closedTabs = [id, ...closedTabs.filter((i) => i !== id)];
-    mutateSpace((value) => closeInSpace(value, id));
+    if (key !== space.preview)
+      closedTabs = [key, ...closedTabs.filter((i) => i !== key)];
+    mutateSpace((value) => closeInSpace(value, key));
   }
 
   function moveTab(
-    id: string,
-    targetId: string,
+    key: TabKey,
+    targetKey: TabKey,
     after: boolean,
     spaceId?: string,
   ) {
     if (!spaceId || spaceId === spacesNow.activeId) {
-      mutateSpace((space) => moveInSpace(space, id, targetId, after));
+      mutateSpace((space) => moveInSpace(space, key, targetKey, after));
       return;
     }
     writeSpaces(
       (state) =>
         updateSpace(state, spaceId, (space) =>
-          moveInSpace(space, id, targetId, after),
+          moveInSpace(space, key, targetKey, after),
         ),
       false,
     );
@@ -663,40 +759,22 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   function reopenTab() {
     const space = activeSpaceOf(spacesNow);
     const index = closedTabs.findIndex(
-      (id) =>
-        notesById().has(id) &&
-        !space.tabs.includes(id) &&
-        !space.pinned.includes(id),
+      (key) =>
+        isTabLive(key) &&
+        !space.tabs.includes(key) &&
+        !space.pinned.includes(key),
     );
     if (index < 0) return;
-    const [id] = closedTabs.splice(index, 1);
-    open(id!, undefined, true);
+    const [key] = closedTabs.splice(index, 1);
+    open(key!, undefined, true);
   }
 
-  function togglePin(id: string) {
-    mutateSpace((space) => togglePinInSpace(space, id));
+  function togglePin(key: TabKey) {
+    mutateSpace((space) => togglePinInSpace(space, key));
   }
 
-  function toggleEssential(id: string) {
-    writeSpaces((state) =>
-      state.essentials.includes(id)
-        ? {
-            ...updateSpace(state, state.activeId, (space) =>
-              openInSpace(space, id, true),
-            ),
-            essentials: state.essentials.filter((item) => item !== id),
-          }
-        : {
-            ...state,
-            essentials: [...state.essentials, id],
-            spaces: state.spaces.map((space) => ({
-              ...space,
-              tabs: space.tabs.filter((tab) => tab !== id),
-              pinned: space.pinned.filter((tab) => tab !== id),
-              preview: space.preview === id ? null : space.preview,
-            })),
-          },
-    );
+  function toggleEssential(key: TabKey) {
+    writeSpaces((state) => toggleEssentialTransition(state, key));
   }
 
   function switchSpace(id: string) {
@@ -715,12 +793,12 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
 
   function addSpace(options?: {
     name?: string;
-    theme?: Space["theme"];
-    customTheme?: Space["customTheme"];
-    icon?: Space["icon"];
+    theme?: SpaceTheme;
+    customTheme?: SpaceCustomTheme;
+    icon?: string;
   }) {
     const state = spacesNow;
-    const used = new Set(state.spaces.map((space) => space.theme));
+    const used = new Set(state.spaces.map((space) => space.look.theme));
     const usedIcons = new Set(state.spaces.map((space) => space.icon));
     const count = state.spaces.length;
     const theme =
@@ -738,7 +816,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
       spaceIcons.find((name) => !usedIcons.has(name)) ??
       spaceIcons[count % spaceIcons.length]!;
     const name = options?.name?.trim() || `Space ${count + 1}`;
-    const space = newSpace(name, theme, icon, customTheme);
+    const space = createSpace(name, theme, icon, customTheme);
     writeSpaces(
       (current) => ({
         ...current,
@@ -800,33 +878,23 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     }, false);
   }
 
-  function moveTabToSpace(noteId: string, spaceId: string) {
+  function moveTabToSpace(key: TabKey, spaceId: string) {
     if (
       spaceId === spacesNow.activeId ||
       !spacesNow.spaces.some((s) => s.id === spaceId)
     )
       return;
-    writeSpaces((state) => {
-      const next = updateSpace(
-        updateSpace(state, state.activeId, (space) => {
-          const closed = closeInSpace(space, noteId);
-          return {
-            ...closed,
-            pinned: closed.pinned.filter((id) => id !== noteId),
-          };
-        }),
-        spaceId,
-        (space) => openInSpace(space, noteId, true),
-      );
-      return { ...next, activeId: spaceId };
-    }, false);
+    writeSpaces((state) => ({
+      ...moveTabBetweenSpacesTransition(state, key, state.activeId, spaceId),
+      activeId: spaceId,
+    }), false);
   }
 
   function moveTabBetweenSpaces(
-    noteId: string,
+    key: TabKey,
     fromSpaceId: string,
     toSpaceId: string,
-    targetId?: string,
+    targetKey?: TabKey,
     after = false,
   ) {
     if (
@@ -836,47 +904,41 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     )
       return;
     writeSpaces((state) => {
-      const removed = updateSpace(state, fromSpaceId, (space) => {
-        const closed = closeInSpace(space, noteId);
-        return {
-          ...closed,
-          pinned: closed.pinned.filter((id) => id !== noteId),
-        };
-      });
-      return updateSpace(removed, toSpaceId, (space) => {
-        const opened = openInSpace(space, noteId, true);
-        return targetId ? moveInSpace(opened, noteId, targetId, after) : opened;
-      });
+      const moved = moveTabBetweenSpacesTransition(
+        state,
+        key,
+        fromSpaceId,
+        toSpaceId,
+        targetKey,
+      );
+      if (!targetKey || !after) return moved;
+      return updateSpace(moved, toSpaceId, (space) =>
+        moveInSpace(space, key, targetKey, true),
+      );
     }, false);
   }
 
   function setSavedQueries(
-    change: (queries: Space["queries"]) => Space["queries"],
+    change: (queries: SavedQuery[]) => SavedQuery[],
   ) {
-    mutateSpace((space) => {
-      const queries = change(space.queries);
-      return queries === space.queries ? space : { ...space, queries };
-    }, false);
+    mutateSpace((space) => updateFolders(space, change), false);
   }
 
   function goTo(delta: -1 | 1) {
     const space = activeSpaceOf(spacesNow);
-    const entry = histories.get(space.id);
+    let entry = histories.get(space.id);
     if (!entry) return;
-    const live = (id: string | null) =>
-      id === null || id === activityTabId || notesById().has(id);
-    let index = entry.index + delta;
-    while (
-      index >= 0 &&
-      index < entry.stack.length &&
-      !live(entry.stack[index]!)
-    )
-      index += delta;
-    if (index < 0 || index >= entry.stack.length) return;
-    entry.index = index;
+    const step = delta < 0 ? historyBack : historyForward;
+    let result = step(entry);
+    while (result.target !== undefined && !isTabLive(result.target)) {
+      entry = result.history;
+      result = step(entry);
+    }
+    if (result.target === undefined) return;
+    histories.set(space.id, result.history);
     navigating = true;
     try {
-      open(entry.stack[index]!);
+      open(result.target);
     } finally {
       navigating = false;
     }
@@ -921,23 +983,6 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     setTabLayoutSignal(layout);
     writePreference(tabLayoutKey, layout);
   };
-  const setKeybinding = (id: string, combo: string) => {
-    const next = { ...keybindings(), [id]: combo };
-    setKeybindingsSignal(next);
-    writePreference(keybindingsKey, next);
-  };
-  const resetKeybinding = (id: string) => {
-    const current = keybindings();
-    if (!Object.prototype.hasOwnProperty.call(current, id)) return;
-    const next = { ...current };
-    delete next[id];
-    setKeybindingsSignal(next);
-    writePreference(keybindingsKey, next);
-  };
-  const resetAllKeybindings = () => {
-    setKeybindingsSignal({});
-    writePreference(keybindingsKey, {});
-  };
   const toggleTabLayout = () =>
     setTabLayout(tabLayout() === "horizontal" ? "vertical" : "horizontal");
   let sidebarWidthTimer: ReturnType<typeof setTimeout> | undefined;
@@ -951,11 +996,34 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     }, 200);
   };
 
+  // ------------------------------------------------------------- properties
+  const [savedProperties, setSavedProperties] = createSignal<readonly SavedProperty[]>(
+    [],
+    { ownedWrite: true },
+  );
+  const [customTypes, setCustomTypes] = createSignal<readonly CustomPropertyType[]>([], {
+    ownedWrite: true,
+  });
+  const propertyCatalog = createPropertyCatalog({
+    saved: savedProperties,
+    customTypes,
+    save: saveProperties,
+    locked: () => !loaded || syncLock,
+    notes: () => notesNow,
+    commit,
+    noteLabel: noteTitle,
+    // Tag values are names, so a tag option's ID is its name.
+    optionId: (property, label) => (property.id === "tags" ? label : crypto.randomUUID()),
+  });
+
   // ------------------------------------------------------------------- tags
   const sameTag = (a: SidebarTag, b: SidebarTag) =>
     a.name === b.name && a.color === b.color && a.icon === b.icon;
   const tagOptions = createMemo<SidebarTag[]>((prev) => {
-    const next = sidebarTags(notes(), propertyDefinition("tags")?.options ?? []);
+    const next = sidebarTags(
+      notes(),
+      tagOptionsOf(propertyCatalog.get("tags")?.property),
+    );
     if (
       prev &&
       prev.length === next.length &&
@@ -968,25 +1036,26 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   const tagOptionsByName = createMemo(
     () => new Map(tagOptions().map((item) => [normalizeTag(item.name), item])),
   );
-  /** One-time library migrations, saved with the property config. */
+  /** One-time library migrations, listed in the property config. */
   const magicTagsMigration = "magic-tags-to-properties";
   let migratedNow = new Set<string>();
-  function propertyConfig(): PropertyConfig {
+  function propertyConfig(properties = savedProperties()): PropertyConfig {
     return {
-      version: 2,
-      definitions: definitionsNow,
+      version: 3,
+      properties: [...properties],
+      customTypes: [...customTypes()],
       hiddenOverviewTags: hiddenOverviewTagsNow,
       migrated: [...migratedNow],
     };
   }
-  function persistPropertyConfig() {
+  function persistPropertyConfig(properties = savedProperties()) {
     if (!propertiesLoaded) return latestPropertySave;
-    const snapshot = propertyConfig();
+    const snapshot = propertyConfig(properties);
     latestPropertySave = latestPropertySave
       .then(() => itonox.savePropertyConfig(snapshot))
       .then(() => {
         propertySaveFailed = false;
-        for (const listener of savedListeners()) listener();
+        events.emit("notes.saved", { ids: [] });
       })
       .catch((error) => {
         propertySaveFailed = true;
@@ -995,83 +1064,74 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     return latestPropertySave;
   }
 
-  async function loadProperties(items: LegacyNote[], raw: string | null) {
-    type SavedConfig = Partial<Omit<PropertyConfig, "version">> & {
-      version?: number;
-      /** Saved before tag looks moved onto the tags property's options. */
-      categories?: unknown;
-      groups?: unknown;
-    };
-    const config: SavedConfig = raw === null ? {} : JSON.parse(raw);
-    if (!config || typeof config !== "object" || Array.isArray(config))
-      throw new Error("Unrecognized library properties format.");
-    if (raw !== null && config.version !== 2)
-      throw new Error(
-        "This library was saved by an older version of Nox (properties.json is not version 2). Open it once in an earlier release to upgrade it.",
-      );
-    // Saved categories and groups are read once, merged into the tags
-    // property's options below, and dropped from the saved config.
-    const legacyConfig = config.categories !== undefined || config.groups !== undefined;
-    const categories = parseCategories(config.categories);
-    hiddenOverviewTagsNow = parseHiddenOverviewTags(config.hiddenOverviewTags);
-    const adopted = adoptShadowedBuiltIns(loadDefinitions(config.definitions));
-    definitionsNow = adopted.definitions;
-    const done = new Set(config.migrated ?? []);
-    // Only once: afterwards `template` and `view-mode` are ordinary tags.
-    const moveTags = !done.has(magicTagsMigration);
-    migratedNow = new Set([...done, magicTagsMigration]);
-    const migration: PropertyMigration["notes"] = [];
-    const next = items.map((note) => {
-      let converted = moveShadowedValues(aiToProperties(note), adopted.moves);
-      if (moveTags) converted = tagsToProperties(converted);
-      if (converted === note) return note;
-      migration.push({
-        id: note.id,
-        kind: note.kind,
-        previousProperties: note.properties,
-        properties: converted.properties,
-      });
-      return converted;
+  /** The saved properties and custom types of a file, checked against the registered types. */
+  function loadStoredProperties(config: StoredPropertyConfig) {
+    const custom = config.customTypes.flatMap((stored): CustomPropertyType[] => {
+      const base = propertyCatalog.parseType(stored.base);
+      return base ? [{ ...stored, base }] : [];
     });
-    definitionsNow = categoriesToTagOptions(definitionsNow, categories);
-    if (
-      migration.length ||
-      !config.definitions ||
-      legacyConfig ||
-      moveTags ||
-      adopted.changed
-    )
-      await itonox.migrateProperties({
-        config: propertyConfig(),
-        notes: migration,
-      });
-    publishDefinitions(definitionsNow);
+    // Register custom types first so properties referencing `custom:*` validate against them.
+    setCustomTypes(custom);
+    flush();
+    const saved = config.properties.flatMap((stored): SavedProperty[] => {
+      const type = propertyCatalog.parseType(stored.type);
+      if (!type) {
+        console.warn(`Ignoring property “${stored.name}”: its type settings are invalid.`);
+        return [];
+      }
+      return [{ ...stored, type }];
+    });
+    setSavedProperties(saved);
+    flush();
+  }
+
+  async function loadProperties(raw: string | null) {
+    let loadedFile: ReturnType<typeof migratePropertiesFile> | undefined;
+    if (raw !== null) {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        throw new Error("Unrecognized library properties format.");
+      }
+      loadedFile = migratePropertiesFile(parsed);
+    }
+    const { config, legacy } = loadedFile ?? { config: emptyPropertyConfig, legacy: false };
+    hiddenOverviewTagsNow = parseHiddenOverviewTags(config.hiddenOverviewTags);
+    loadStoredProperties(config);
+    // Notes themselves migrate when the library reads them (`migrateNoteFile`);
+    // only the property config is rewritten here.
+    migratedNow = new Set([...(config.migrated ?? []), magicTagsMigration]);
+    if (raw === null || legacy)
+      await itonox.migrateProperties({ config: propertyConfig(), notes: [] });
     setHiddenOverviewTagsSignal(hiddenOverviewTagsNow);
-    return next;
   }
 
-  /** State that interactive notes and blocks saved before it became properties. */
-  function moveSyncedStateToProperties() {
-    if (!loaded || syncLock) return;
-    const moved = migrateSyncedState(notesNow, definitionsNow);
-    if (!moved) return;
-    if (moved.definitions.length !== definitionsNow.length)
-      saveDefinitions(moved.definitions);
-    commit(moved.notes);
+  function saveProperties(next: SavedProperty[]) {
+    setSavedProperties(next);
+    // The signal still holds the previous definitions until Solid flushes.
+    void persistPropertyConfig(next);
   }
 
-  function saveDefinitions(next: PropertyDefinition[]) {
-    definitionsNow = next;
-    publishDefinitions(next);
-    void persistPropertyConfig();
+  const noteService = createNoteService({
+    notes,
+    byId: notesById,
+    latest: () => notesNow,
+    commit,
+    remove: (id, opts) => (opts?.ask ? deleteNote(id) : removeById(id)),
+    catalog: propertyCatalog,
+    saved: savesSettled,
+  });
+
+  function removeById(id: string) {
+    const target = notesNow.find((item) => item.id === id);
+    if (target) removeNoteLocally(target);
   }
 
   const properties = propertyActions({
+    catalog: propertyCatalog,
     locked: () => !loaded || syncLock,
     notes: () => notesNow,
-    definitions: () => definitionsNow,
-    save: saveDefinitions,
-    commit,
     update,
     error: setMessage,
   });
@@ -1086,7 +1146,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     if (!showingOverview() && prev) return prev;
     openedBucketSignal();
     today();
-    return searchNotes(notes(), filter());
+    return searchNotes(notes(), filter(), propertyCatalog);
   });
   function setHiddenOverviewTags(tags: string[]) {
     hiddenOverviewTagsNow = tags;
@@ -1100,10 +1160,9 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   const closeForm = () => setForm(null);
 
   /** Replaces the tags property's options. Tag looks live only there. */
-  function writeTagOptions(change: (def: PropertyDefinition) => PropertyDefinition) {
-    saveDefinitions(
-      definitionsNow.map((def) => (def.id === "tags" ? change(def) : def)),
-    );
+  function writeTagOptions(change: (property: Property) => Property) {
+    const property = propertyCatalog.get("tags")?.property;
+    if (property) properties.saveProperty(change(property));
   }
 
   function promptAddTag() {
@@ -1143,19 +1202,19 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
       destructive: true,
       confirm: () => {
         if (count) {
-          const updated = Date.now();
+          const modified = Date.now();
           commit(
             notesNow.map((item) =>
               hasTag(item, tag)
-                ? {
-                    ...withTags(
+                ? touched(
+                    withTags(
                       item,
                       readTags(item).filter(
                         (value) => value.toLowerCase() !== key,
                       ),
                     ),
-                    updated,
-                  }
+                    modified,
+                  )
                 : item,
             ),
           );
@@ -1183,19 +1242,19 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     if (tagOptions().some((item) => item.name.toLowerCase() === nextKey))
       throw new Error(`A tag named “${next}” already exists.`);
     if (notesNow.some((item) => hasTag(item, tag))) {
-      const updated = Date.now();
+      const modified = Date.now();
       commit(
         notesNow.map((item) =>
           hasTag(item, tag)
-            ? {
-                ...withTags(
+            ? touched(
+                withTags(
                   item,
                   readTags(item).map((value) =>
                     value.toLowerCase() === key ? next : value,
                   ),
                 ),
-                updated,
-              }
+                modified,
+              )
             : item,
         ),
       );
@@ -1240,7 +1299,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
       const next = has
         ? current.filter((value) => normalizeTag(value) !== key)
         : [...current, tag];
-      return { ...withTags(item, next), updated: Date.now() };
+      return withTags(item, next);
     });
   }
 
@@ -1252,41 +1311,66 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     editTag(id, tag, false);
   }
 
-  function create(kind: Note["kind"]) {
+  function create(kind: NoteKind) {
     if (!ready()) return;
-    const created = newNote(kind, untitledTitles[kind]);
-    if (kind === "interactive" && created.interactive) {
+    const created = buildNote(kind);
+    if (isKind(created, "interactive")) {
       trustSource(
         created.id,
-        created.interactive.source,
-        created.interactive.meta.permissions,
+        created.source,
+        prop(created, "interactive:permissions"),
       );
     }
     commit([created, ...notesNow]);
     open(created.id);
   }
 
+  /** The properties a note made from a template copies: editable ones, minus the AI index and widget state. */
+  const copiesFromTemplate = (id: string) =>
+    defaultCopiesProperty(propertyCatalog.get(id)) &&
+    !aiPropertyKeys.includes(id) &&
+    !isStatePropertyId(id);
+
   /** A new note with a copy of a template note's content. */
   function createFromTemplate(templateId: string) {
     if (!ready()) return;
     const template = notesNow.find((item) => item.id === templateId);
     if (!template) return;
-    const created = noteFromTemplate(template);
+    const kind = prop(template, "kind");
+    const spec = kindSpec(kind);
+    const now = Date.now();
+    const copy = noteFromTemplate(template, {
+      newId: newNoteId(),
+      copy: (data) => copyNoteData(template, data),
+      copiesProperty: copiesFromTemplate,
+    });
+    // The rule copies editable properties only: the new note's own are set here.
+    const created = {
+      ...copy,
+      properties: {
+        ...copy.properties,
+        title: spec?.untitled ?? "Untitled",
+        kind: kind ?? "",
+        created: now,
+        modified: now,
+      },
+    };
     void copyApprovals(template, created);
     commit([created, ...notesNow]);
     open(created.id);
   }
 
   const renameNote = (id: string, title: string) =>
-    update(id, (item) => ({ ...item, title, updated: Date.now() }));
+    update(id, (item) => withProp(item, "title", title));
 
   // ---------------------------------------------------------------- deleting
   function removeNoteLocally(target: Note) {
+    const key = noteTab(target.id);
     if (
-      activeNow() === target.id ||
-      activeSpaceOf(spacesNow).tabs.includes(target.id)
+      activeNow() === key ||
+      activeSpaceOf(spacesNow).tabs.includes(key)
     )
-      closeTab(target.id);
+      closeTab(key);
     commit(notesNow.filter((item) => item.id !== target.id));
   }
 
@@ -1295,7 +1379,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     const targets = notesNow.filter((item) => hasTag(item, tag));
     if (!targets.length) return;
     const count = targets.length;
-    const oneNote = targets.filter((item) => item.oneNote).length;
+    const oneNote = targets.filter((item) => prop(item, "onenote:link")).length;
     ask({
       title: count === 1 ? "Delete tagged note" : "Delete tagged notes",
       label: "",
@@ -1314,8 +1398,10 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
       confirm: () => {
         const ids = new Set(targets.map((item) => item.id));
         const tabs = activeSpaceOf(spacesNow).tabs;
-        for (const id of ids)
-          if (activeNow() === id || tabs.includes(id)) closeTab(id);
+        for (const id of ids) {
+          const key = noteTab(id);
+          if (activeNow() === key || tabs.includes(key)) closeTab(key);
+        }
         commit(notesNow.filter((item) => !ids.has(item.id)));
       },
     });
@@ -1324,12 +1410,12 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   function deleteNote(id: string) {
     const target = notesNow.find((item) => item.id === id);
     if (!target) return;
-    if (noteDeleters().some((deleter) => deleter(target))) return;
+    if (points.noteDeleters.items().some((deleter) => deleter(target))) return;
     ask({
       title: "Delete note",
       label: "",
       value: "",
-      detail: `Delete “${target.title}” from this device?`,
+      detail: `Delete “${noteTitle(target)}” from this device?`,
       confirmLabel: "Delete note",
       destructive: true,
       confirm: () => removeNoteLocally(target),
@@ -1362,6 +1448,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     const { noteId, elements, files } = pending;
     const scopedFiles = noteFilesFor(elements, files);
     update(noteId, (item) => {
+      if (!isKind(item, "canvas")) return item;
       const unchanged =
         item.elements.length === elements.length &&
         elements.every((element, index) => {
@@ -1382,14 +1469,14 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
         ...item,
         elements: unchanged ? item.elements : structuredClone(elements),
         files: filesUnchanged ? item.files : scopedFiles,
-        updated: Date.now(),
       };
     });
   }
 
   function getActiveScene(): ActiveScene {
     flushCanvasChanges();
-    const note = notesNow.find((item) => item.id === activeNow());
+    const found = notesNow.find((item) => item.id === activeNoteIdNow());
+    const note = found && isKind(found, "canvas") ? found : undefined;
     const elements = apiNow?.getSceneElements() ?? note?.elements ?? [];
     const files = apiNow
       ? noteFilesFor(elements, apiNow.getFiles())
@@ -1409,9 +1496,10 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
    * only each element's customData is copied, keeping edits made meanwhile.
    */
   function reloadCanvas(id: string, linksOnly = false) {
-    const note = notesNow.find((item) => item.id === id);
+    const found = notesNow.find((item) => item.id === id);
     const api = apiNow;
-    if (!api || activeNow() !== id || note?.kind !== "canvas") return;
+    if (!api || activeNoteIdNow() !== id || !found || !isKind(found, "canvas")) return;
+    const note = found;
     let elements: ExcalidrawElement[];
     if (linksOnly) {
       const saved = new Map(
@@ -1448,7 +1536,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     elements: readonly ExcalidrawElement[],
     files: BinaryFiles,
   ) {
-    if (activeNow() !== noteId) return;
+    if (activeNoteIdNow() !== noteId) return;
     pausePreviews(1500);
     if (pendingCanvas && pendingCanvas.noteId !== noteId) {
       flushCanvasChanges();
@@ -1476,7 +1564,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
       value: "Untitled canvas",
       confirm: (value) => {
         const title = value.trim() || "Untitled canvas";
-        const base = { ...newNote("canvas", title), properties: initial };
+        const base = buildNote("canvas", { properties: { ...initial, title } });
         const created = withTags(base, [
           ...new Set([...readTags(base), ...tags]),
         ]);
@@ -1499,12 +1587,13 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   // ----------------------------------------------------------- import/export
   async function exportNote(svg = false) {
     flushCanvasChanges();
-    const note = notesNow.find((item) => item.id === activeNow());
+    const note = notesNow.find((item) => item.id === activeNoteIdNow());
     if (!note) return;
-    const name = note.title.replace(/[\\/:*?"<>|]/g, "-");
+    const name = noteTitle(note).replace(/[\\/:*?"<>|]/g, "-");
     try {
-      if (note.kind === "markdown")
-        download(name + ".md", note.markdown, "text/markdown");
+      if (isKind(note, "markdown"))
+        download(name + ".md", note.text, "text/markdown");
+      else if (!isKind(note, "canvas")) return;
       else if (svg) {
         const image = await exportToSvg({
           elements: note.elements,
@@ -1523,7 +1612,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     }
   }
 
-  /** See `ExtensionApp.insertCanvasElements`. */
+  /** See `CanvasService.insertElements`. */
   function insertCanvasElements(options: {
     title: string;
     elements: CanvasElementSkeletons;
@@ -1531,10 +1620,9 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     at?: { x: number; y: number };
   }) {
     flushCanvasChanges();
-    const existing = notesNow.find(
-      (item) => item.id === activeNow() && item.kind === "canvas",
-    );
-    const item = existing ?? newNote("canvas", options.title);
+    const current = notesNow.find((value) => value.id === activeNoteIdNow());
+    const existing = current && isKind(current, "canvas") ? current : undefined;
+    const item = existing ?? buildNote("canvas", { properties: { title: options.title } });
     const files = { ...item.files, ...options.files };
     const gap = 32;
     // Without a drop point, additions go to the right of everything already
@@ -1557,19 +1645,18 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
       })),
     );
     if (!elements.length) return 0;
-    const next = {
+    const next = touched({
       ...item,
-      updated: Date.now(),
       elements: [...item.elements, ...elements],
       files,
-    };
+    });
     commit(
       existing
         ? notesNow.map((value) => (value.id === next.id ? next : value))
         : [next, ...notesNow],
     );
-    if (activeNow() === next.id && apiNow) {
-      keepTab(next.id);
+    if (activeNoteIdNow() === next.id && apiNow) {
+      keepTab(noteTab(next.id));
       apiNow.addFiles(Object.values(files));
       apiNow.updateScene({
         elements: next.elements,
@@ -1591,17 +1678,19 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
       if (importer) {
         await importer.import(file, at);
       } else {
-        const item = newNote(
-          /\.md$/i.test(file.name) ? "markdown" : "canvas",
-          title,
-        );
-        if (item.kind === "markdown") item.markdown = await file.text();
+        const properties = { title };
+        let item: Note;
+        if (/\.md$/i.test(file.name))
+          item = buildNote("markdown", { properties, text: await file.text() });
         else {
           const scene = JSON.parse(await file.text());
           if (!Array.isArray(scene.elements))
             throw new Error("Choose an Excalidraw scene file.");
-          item.elements = restoreElements(scene.elements, null);
-          item.files = scene.files ?? {};
+          item = buildNote("canvas", {
+            properties,
+            elements: restoreElements(scene.elements, null),
+            files: scene.files ?? {},
+          });
         }
         commit([item, ...notesNow]);
         open(item.id, undefined, true);
@@ -1617,7 +1706,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     const input = document.createElement("input");
     input.type = "file";
     input.accept = [
-      ...fileImporters().flatMap((importer) => importer.extensions),
+      ...points.importers.items().flatMap((importer) => importer.extensions),
       ".md",
       ".excalidraw",
       ".json",
@@ -1707,14 +1796,16 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   /** Record that the running chat touched a note. */
   function touchChatNote(noteId: string) {
     const id = runningNow;
-    if (id === null || noteId === activityTabId) return;
-    if (conversationNow(id)?.notes?.includes(noteId)) return;
+    const ref = parseTabKey(noteId);
+    if (id === null || ref?.type === "page") return;
+    const realId = ref?.type === "note" ? ref.id : noteId;
+    if (conversationNow(id)?.notes?.includes(realId)) return;
     writeConversation(
       id,
       (conversation) =>
         conversation && {
           ...conversation,
-          notes: [...(conversation.notes ?? []), noteId],
+          notes: [...(conversation.notes ?? []), realId],
         },
     );
   }
@@ -1743,11 +1834,19 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   function describeContext() {
     const space = activeSpaceOf(spacesNow);
     const shown = activeNow();
-    const note = notesNow.find((item) => item.id === shown);
+    const shownRef = parseTabKey(shown);
+    const note =
+      shownRef?.type === "note"
+        ? notesNow.find((item) => item.id === shownRef.id)
+        : undefined;
     const view = settingsOpen()
       ? "settings"
-      : shown === activityTabId
+      : shown === activityTabKey
       ? "activity"
+      : shown === claudeTabKey
+      ? "chat"
+      : shownRef?.type === "page"
+      ? shownRef.id
       : note
       ? "note"
       : "all_notes";
@@ -1759,15 +1858,15 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
       openNote: note
         ? {
             id: note.id,
-            kind: note.kind,
-            title: note.title,
+            kind: prop(note, "kind"),
+            title: noteTitle(note),
             tags: readTags(note),
           }
         : null,
       activeSpace: {
         id: space.id,
         name: space.name,
-        openTabs: spaceTabIds(space).length,
+        openTabs: spaceTabKeys(space).length,
       },
       noteCount: notesNow.length,
     });
@@ -1792,7 +1891,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     const prompt = text.trim();
     if (!prompt || runningNow !== null) return;
     const id = chatId();
-    const openNote = notesNow.find((item) => item.id === activeNow());
+    const openNote = notesNow.find((item) => item.id === activeNoteIdNow());
     const started = Date.now();
     const metadata = () => {
       const steps = liveTurnNow?.steps ?? [];
@@ -1826,7 +1925,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
         prompt: prompt.length > 160 ? prompt.slice(0, 157) + "…" : prompt,
         actions: liveTurnNow?.steps.filter((s) => s.kind === "tool").length,
         notes: openNote
-          ? [{ id: openNote.id, title: openNote.title, added: [] }]
+          ? [{ id: openNote.id, title: noteTitle(openNote), added: [] }]
           : [],
         ...extra,
       });
@@ -1839,7 +1938,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
         chatId: id,
         context: describeContext(),
         threadId,
-        tools: agentToolSpecs(),
+        tools: agentToolSpecs(currentAgentTools(commandService.service)),
       });
       logChat(
         "stopped" in result
@@ -1934,7 +2033,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
           ) {
             logged.push({
               id: item.id,
-              title: item.title,
+              title: noteTitle(item),
               added: [],
               skipped: true,
             });
@@ -1947,13 +2046,13 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
           if (tags.length > current.length) tagged++;
           const suggestedTitle = cleanTitle(result.title ?? "");
           const title =
-            suggestedTitle && isUntitled(item.title)
+            suggestedTitle && isUntitled(noteTitle(item))
               ? suggestedTitle
-              : item.title;
-          const renamed = { ...item, title };
+              : noteTitle(item);
+          const renamed = withProp(item, "title", title);
           logged.push({
             id: item.id,
-            title: item.title,
+            title: noteTitle(item),
             description: result.description.trim(),
             added: tags.filter((tag) => !current.includes(tag)),
           });
@@ -2005,7 +2104,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     saveFlag(autoTagKey, on);
     setAutoTagSignal(on);
   };
-  const showActivity = () => open(activityTabId, undefined, true);
+  const showActivity = () => open(activityTabKey, undefined, true);
 
   // Index changed notes in the background once editing settles.
   createEffect(
@@ -2028,7 +2127,10 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   );
 
   createEffect(
-    () => activeNote()?.title,
+    () => {
+      const note = activeNote();
+      return note && noteTitle(note);
+    },
     (title) => {
       document.title = [title, appTitle].filter(Boolean).join(" — ");
     },
@@ -2077,8 +2179,6 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     } finally {
       syncLock = false;
       setSyncing(false);
-      // Notes pulled while locked may still keep state the old way.
-      moveSyncedStateToProperties();
     }
   }
 
@@ -2091,12 +2191,12 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
           itonox.loadSpaces(),
           itonox.loadPropertyConfig(),
         ]);
-      if (reloadedSpaces !== null) {
-        const nextSpaces = loadSpaces(reloadedSpaces);
-        spacesNow = nextSpaces;
-        setSpacesSignal(nextSpaces);
+      if (reloadedSpaces !== null && reloadedSpaces.spaces.length > 0) {
+        spacesNow = reloadedSpaces;
+        setSpacesSignal(reloadedSpaces);
       }
-      setNotesNow(await loadProperties(reloadedNotes, reloadedProperties));
+      await loadProperties(reloadedProperties);
+      setNotesNow(parseNotes(reloadedNotes));
       setSaveStatus("Saved locally");
     } catch (error) {
       setReady(false);
@@ -2145,10 +2245,10 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   async function waitForCanvas(id: string) {
     const target = notesNow.find((item) => item.id === id);
     if (!target) throw new Error("No note has that ID.");
-    if (target.kind !== "canvas") throw new Error("That note is not a canvas.");
-    if (activeNow() !== id || settingsOpen()) open(id, undefined, true);
+    if (!isKind(target, "canvas")) throw new Error("That note is not a canvas.");
+    if (activeNoteIdNow() !== id || settingsOpen()) open(id, undefined, true);
     const deadline = Date.now() + 10000;
-    while (!(apiNow && activeNow() === id)) {
+    while (!(apiNow && activeNoteIdNow() === id)) {
       if (Date.now() > deadline)
         throw new Error("The canvas did not open in time.");
       await new Promise((resolve) => setTimeout(resolve, 50));
@@ -2156,9 +2256,146 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     return apiNow;
   }
 
-  let commandsMemo!: Accessor<ReturnType<typeof buildCommands>>;
+  const commandService = createCommandService({
+    overrides: keybindingState.overrides,
+    syncing,
+    setPaletteOpen,
+    showMessage: setMessage,
+  });
+
+  const openThemeEditor = (spaceId?: string) => {
+    const target = spaceId ?? activeSpace().id;
+    if (target !== libraryThemeId && target !== activeSpace().id)
+      switchSpace(target);
+    setEditingThemeSpaceId(target);
+  };
+
+  const spacesService: SpacesService = {
+    state: spacesState,
+    active: activeSpace,
+    activeTab,
+    tabs,
+    pinned: pinnedTabs,
+    essentials,
+    open: (ref, opts) => {
+      open(ref ? tabKey(ref) : null, opts?.focus, opts?.keep);
+    },
+    close: closeTab,
+    keep: keepTab,
+    move: moveTab,
+    moveToSpace: moveTabToSpace,
+    togglePin,
+    toggleEssential,
+    reopenClosed: reopenTab,
+    back: () => goTo(-1),
+    forward: () => goTo(1),
+    switchTo: switchSpace,
+    switchBy: switchSpaceBy,
+    add: (input) => {
+      const state = spacesNow;
+      const count = state.spaces.length;
+      const space: Space = {
+        ...createSpace(input.name.trim() || `Space ${count + 1}`),
+        ...input,
+        id: input.id ?? crypto.randomUUID(),
+        name: input.name.trim() || `Space ${count + 1}`,
+      };
+      writeSpaces(
+        (current) => ({
+          ...current,
+          spaces: [...current.spaces, space],
+          activeId: space.id,
+        }),
+        false,
+      );
+      return space;
+    },
+    edit: (spaceId, change) => {
+      writeSpaces((state) => updateSpace(state, spaceId, change), false);
+    },
+    remove: deleteSpace,
+    reorder: (spaceId, toIndex) => {
+      writeSpaces((state) => {
+        const list = state.spaces;
+        const fromIndex = list.findIndex((space) => space.id === spaceId);
+        if (fromIndex < 0) return state;
+        const clamped = Math.max(0, Math.min(list.length - 1, toIndex));
+        if (clamped === fromIndex) return state;
+        const next = [...list];
+        const [moving] = next.splice(fromIndex, 1);
+        next.splice(clamped, 0, moving!);
+        return { ...state, spaces: next };
+      }, false);
+    },
+    setData: <O extends keyof SpaceData>(
+      spaceId: string,
+      owner: O,
+      change: (data: SpaceData[O] | undefined) => SpaceData[O] | undefined,
+    ) => {
+      writeSpaces((state) => setSpaceData(state, spaceId, owner, change), false);
+    },
+  };
+
+  const uiService: UiService = {
+    ask,
+    message: setMessage,
+    openSettings,
+    closeSettings,
+    settingsOpen,
+  };
+
+  const libraryService: LibraryService = {
+    ready,
+    busy: syncing,
+    withLock: withLibraryLock,
+    reload: reloadLibrary,
+  };
+
+  const canvasService: CanvasService = {
+    api: canvasApi,
+    appearance: canvasAppearance,
+    toggleTheme: toggleCanvasTheme,
+    activeScene: getActiveScene,
+    view: () => {
+      const state = canvasApi()?.getAppState();
+      const theme =
+        state?.theme ?? (canvasAppearance() === "dark" ? "dark" : "light");
+      return {
+        theme: theme === "dark" ? "dark" : "light",
+        selectedIds: state?.selectedElementIds ?? {},
+      };
+    },
+    insertElements: insertCanvasElements,
+    reload: reloadCanvas,
+    exportSvg: () => exportNote(true),
+  };
+
+  const sidebarService: SidebarService = {
+    toggleCompact: toggleSidebar,
+    collapsed: sidebarCollapsed,
+    toggleCollapsed: toggleSidebarCollapsed,
+    collapsedStyle,
+    toggleCollapsedStyle,
+    tabLayout,
+    toggleTabLayout,
+    openThemeEditor,
+    newSpace: () => addSpace(),
+  };
+
+  const services: CoreServices = {
+    notes: noteService,
+    properties: propertyCatalog,
+    spaces: spacesService,
+    commands: commandService.service,
+    ui: uiService,
+    library: libraryService,
+    canvas: canvasService,
+    sidebar: sidebarService,
+  };
 
   const store: AppStore = {
+    extensionHost,
+    services,
     appearance,
     setAppearance,
     canvasAppearance,
@@ -2196,12 +2433,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     addSpace,
     editSpace,
     editingThemeSpaceId,
-    openThemeEditor: (spaceId?: string) => {
-      const target = spaceId ?? activeSpace().id;
-      if (target !== libraryThemeId && target !== activeSpace().id)
-        switchSpace(target);
-      setEditingThemeSpaceId(target);
-    },
+    openThemeEditor,
     closeThemeEditor: () => setEditingThemeSpaceId(null),
     deleteSpace,
     moveSpace,
@@ -2212,6 +2444,8 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     pinnedTabs,
     togglePin,
     tabs,
+    tabOf,
+    activeTab,
     previewTabId,
     active,
     activeNote,
@@ -2244,14 +2478,14 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     setSidebarWidth,
     libraryMode,
     setLibraryMode,
-    keybindings,
-    setKeybinding,
-    resetKeybinding,
-    resetAllKeybindings,
+    keybindings: keybindingState.overrides,
+    setKeybinding: keybindingState.set,
+    resetKeybinding: keybindingState.reset,
+    resetAllKeybindings: keybindingState.resetAll,
+    keybindingCustomized: keybindingState.isCustomized,
 
     ...properties,
-    propertyDefinitions,
-    propertyDefinition,
+    properties: propertyCatalog,
     tagOptions,
     tagOptionsByName,
     promptAddTag,
@@ -2265,7 +2499,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     setEditingTag,
     hiddenOverviewTags,
     setHiddenOverviewTags,
-    tagIconNames: Object.keys(tagIcons) as TagIcon[],
+    tagIconNames: iconPalette,
 
     filter,
     setFilter,
@@ -2285,7 +2519,17 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     setPaletteOpen,
     paletteQuery,
     setPaletteQuery,
-    commands: () => commandsMemo(),
+    commands: commandService.service,
+    agentHost: {
+      activeId: activeNoteIdNow,
+      spaces: () => spacesNow,
+      api: () => apiNow,
+      waitForCanvas,
+      afterTurn: (task) => afterTurn.push(task),
+      settingsOpen: () => settingsOpen(),
+      hiddenTags: () => hiddenOverviewTagsNow,
+      touchNote: touchChatNote,
+    },
 
     showClaude,
     setShowClaude,
@@ -2335,79 +2579,15 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     createTagged,
   };
 
-  commandsMemo = createMemo(() => buildCommands(store));
+  const workbenchService: WorkbenchService = { store };
+  const agentHostService: AgentHostService = { ...store.agentHost, app: store };
+  services.workbench = workbenchService;
+  services.agentHost = agentHostService;
 
-  // Extensions get a narrow API, not the store.
-  const extensionApp: ExtensionApp = {
-    notes,
-    latestNotes: () => notesNow,
-    activeNote,
-    activeScene: () => store.getActiveScene(),
-    canvasView: () => {
-      const state = canvasApi()?.getAppState();
-      const theme =
-        state?.theme ?? (canvasAppearance() === "dark" ? "dark" : "light");
-      return {
-        theme: theme === "dark" ? "dark" : "light",
-        selectedIds: state?.selectedElementIds ?? {},
-      };
-    },
-    insertCanvasElements,
-    removeNote: (id) => {
-      const target = notesNow.find((item) => item.id === id);
-      if (target) removeNoteLocally(target);
-    },
-    commitNotes: commit,
-    reloadCanvas: (noteId, linksOnly) => store.reloadCanvas(noteId, linksOnly),
-    settingsOpen,
-    closeSettings,
-    ready,
-    libraryBusy: syncing,
-    withLibraryLock,
-    reloadLibrary,
-    savesSettled,
-    shortcutLabel: (shortcutId) => {
-      const first = getEffectiveKeys(shortcutId, keybindings())[0];
-      return first ? keyComboToLabel(first) : undefined;
-    },
-    updateNote: (id, change) => {
-      let changed = false;
-      const next = notesNow.map((item) => {
-        if (item.id !== id) return item;
-        const updated = change(item);
-        if (updated !== item) changed = true;
-        return updated;
-      });
-      if (changed) commit(next);
-    },
-    showMessage: setMessage,
-    openNote: open,
-    ask,
-    openSettings,
-  };
-  // Before the library loads, so the extensions' hooks and migrations run first.
-  const disposeProperties = [
-    registerNoteProperties(),
-    registerWorkspaceProperties(store),
-  ];
-  const uninstallExtensions = installExtensions(
-    options.extensions ?? [],
-    extensionApp,
+  const uninstallExtensions = extensionHost.install(
+    options.extensions,
+    services,
   );
-
-  const { tools: coreAgentTools, context: agentToolContext } = createAgentTools({
-    app: store,
-    extensionApp,
-    activeId: activeNow,
-    spaces: () => spacesNow,
-    api: () => apiNow,
-    waitForCanvas,
-    afterTurn: (task) => afterTurn.push(task),
-    settingsOpen: () => settingsOpen(),
-    hiddenTags: () => hiddenOverviewTagsNow,
-    touchNote: touchChatNote,
-  });
-  const disposeAgentTools = registerAgentTools(coreAgentTools);
 
   onSettled(() => {
     Promise.all([
@@ -2416,12 +2596,14 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
       itonox.loadPropertyConfig(),
     ])
       .then(async ([rawNotes, savedSpaces, savedProperties]) => {
-        if (savedSpaces !== null) {
-          const nextSpaces = loadSpaces(savedSpaces);
-          spacesNow = nextSpaces;
-          setSpacesSignal(nextSpaces);
-        }
-        const items = await loadProperties(rawNotes, savedProperties);
+        const nextSpaces =
+          savedSpaces !== null && savedSpaces.spaces.length > 0
+            ? savedSpaces
+            : createDefaultSpaces();
+        spacesNow = nextSpaces;
+        setSpacesSignal(nextSpaces);
+        await loadProperties(savedProperties);
+        const items = parseNotes(rawNotes);
         spacesLoaded = true;
         propertiesLoaded = true;
         loaded = true;
@@ -2429,13 +2611,12 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
         // Drop ids of notes deleted while the app was closed (e.g. by a pull).
         pruneMissingNotes(items);
         // Write default spaces/tags when the library has none yet.
-        if (savedSpaces === null) {
+        if (savedSpaces === null || savedSpaces.spaces.length === 0) {
           clearTimeout(spacesTimer);
           spacesTimer = undefined;
           void persistSpaces();
         }
         setReady(true);
-        moveSyncedStateToProperties();
         restoreSession();
       })
       .catch((error) => setMessage(`Could not open notes. ${error}`));
@@ -2444,14 +2625,18 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     });
     const unsubscribeTools = itonox.onTool((call: ToolCall) => {
       Promise.resolve()
-        .then(() => callAgentTool(call.name, call.args, agentToolContext))
+        .then(() => {
+          const agent = services.agent;
+          if (!agent) throw new Error("The assistant is not available.");
+          return callAgentTool(commandService.service, agent.turn(call.chatId), call.name, call.args);
+        })
         .then(
           (result) =>
             itonox.reply({ id: call.id, result: result ?? { ok: true } }),
           (error) => itonox.reply({ id: call.id, error: readableError(error) }),
         );
     });
-    const uninstallShortcuts = installShortcuts(store);
+    const uninstallShortcuts = commandService.installKeys();
     const flushBeforeUnload = () => {
       flushCanvasChanges();
       if (spacesTimer !== undefined) {
@@ -2469,8 +2654,6 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
       window.removeEventListener("beforeunload", flushBeforeUnload);
       flushBeforeUnload();
       uninstallExtensions();
-      disposeAgentTools();
-      for (const dispose of disposeProperties) dispose();
     };
   });
 

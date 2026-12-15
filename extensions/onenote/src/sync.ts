@@ -1,3 +1,4 @@
+import { prop, withProp } from "@itonox/core/properties";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type { BinaryFiles } from "@excalidraw/excalidraw/types";
 import {
@@ -6,8 +7,18 @@ import {
   extractOneNoteBaseline,
   syncOneNoteSection,
 } from "./format";
-import { noteDateKey, type Note } from "@itonox/notes";
-import { withProperty } from "@itonox/properties/model";
+import {
+  assembleNote,
+  conflictOf,
+  isConflictCopy,
+  isKind,
+  newNoteId,
+  noteCreated,
+  noteModified,
+  noteTitle,
+  type Note,
+} from "@itonox/core/notes";
+import type { OneNoteLink } from "./link";
 import type {
   DownloadedSection,
   OneNotePushImage,
@@ -17,7 +28,7 @@ import type {
 
 function applyViewMode(note: Note, readOnly: boolean | undefined): Note {
   if (!readOnly || note.properties?.["read-only"] === true) return note;
-  return withProperty(note, "read-only", true);
+  return withProp(note, "read-only", true);
 }
 
 const unsyncedCache = new WeakMap<
@@ -31,8 +42,8 @@ const unsyncedCache = new WeakMap<
  * and baseline, so reading it for many notes stays cheap.
  */
 export function unsyncedChangeCount(note: Note): number {
-  const link = note.oneNote;
-  if (!link || note.kind !== "canvas") return 0;
+  const link = prop(note, "onenote:link");
+  if (!link || !isKind(note, "canvas")) return 0;
   const cached = unsyncedCache.get(note.elements);
   if (cached && cached.baseline === link.baselineText && cached.pageId === link.pageId)
     return cached.count;
@@ -300,13 +311,14 @@ export async function mergeDownloadedSection(
   const bySectionPage = new Map<string, Note>();
   const byNotebookPage = new Map<string, Note>();
   for (const note of notes) {
-    if (!note.oneNote || note.conflict) continue;
+    const link = prop(note, "onenote:link");
+    if (!link || isConflictCopy(note)) continue;
     bySectionPage.set(
-      `${note.oneNote.sectionPath}::${note.oneNote.pageId}`,
+      `${link.sectionPath}::${link.pageId}`,
       note,
     );
     byNotebookPage.set(
-      `${note.oneNote.notebookId}::${note.oneNote.pageId}`,
+      `${link.notebookId}::${link.pageId}`,
       note,
     );
   }
@@ -318,7 +330,10 @@ export async function mergeDownloadedSection(
   const bufferCopy = Uint8Array.from(section.bytes).buffer;
   const { canvases, outline } = await syncFn(
     bufferCopy,
-    (pageId, revision) => findExisting(pageId)?.oneNote?.revision !== revision,
+    (pageId, revision) => {
+      const existing = findExisting(pageId);
+      return (existing ? prop(existing, "onenote:link")?.revision : undefined) !== revision;
+    },
   );
 
   const canvasByPage = new Map(canvases.map((c) => [c.pageId, c]));
@@ -343,64 +358,83 @@ export async function mergeDownloadedSection(
     };
 
     if (!canvas) {
-      if (existing?.oneNote) {
+      const existingLink = existing ? prop(existing, "onenote:link") : undefined;
+      if (existing && existingLink) {
         unchanged++;
         const next = applyViewMode(existing, item.readOnly);
         const renamed =
-          existing.oneNote.sectionPath !== section.sectionPath ||
-          existing.oneNote.sectionName !== section.sectionName ||
-          existing.oneNote.notebookName !== section.notebookName ||
-          JSON.stringify(existing.oneNote.groupPath) !==
+          existingLink.sectionPath !== section.sectionPath ||
+          existingLink.sectionName !== section.sectionName ||
+          existingLink.notebookName !== section.notebookName ||
+          JSON.stringify(existingLink.groupPath) !==
             JSON.stringify(section.groupPath) ||
           next !== existing;
         if (renamed) {
-          replacements.set(existing.id, {
-            ...next,
-            oneNote: { ...existing.oneNote, ...baseLink },
-          });
+          replacements.set(
+            existing.id,
+            withProp(next, "onenote:link", { ...existingLink, ...baseLink }),
+          );
         }
       }
       continue;
     }
 
+    const now = Date.now();
     const parsedCreated = Date.parse(canvas.createdAt ?? "");
-    const creationDate = Number.isFinite(parsedCreated)
-      ? noteDateKey(parsedCreated)
-      : existing?.creationDate ?? noteDateKey(Date.now());
+    const created = Number.isFinite(parsedCreated)
+      ? parsedCreated
+      : existing
+        ? noteCreated(existing) || now
+        : now;
 
-    const reconciled = existing
+    const existingCanvas = existing && isKind(existing, "canvas") ? existing : undefined;
+    const reconciled = existingCanvas
       ? reconcilePulledCanvas(
-          existing.elements,
-          existing.files,
+          existingCanvas.elements,
+          existingCanvas.files,
           canvas.elements,
           canvas.files,
         )
       : { elements: canvas.elements, files: canvas.files };
 
-    const merged: Note = applyViewMode({
-      id: existing?.id ?? crypto.randomUUID(),
-      title: canvas.title || existing?.title || "Untitled OneNote page",
-      kind: "canvas",
-      updated: Date.now(),
-      creationDate,
-      markdown: existing?.markdown ?? "",
-      properties: existing?.properties,
-      elements: reconciled.elements,
-      files: reconciled.files,
-      oneNote: {
-        ...baseLink,
-        revision: canvas.revision,
-        baselineText: extractOneNoteBaseline(reconciled.elements),
-        lastSyncedAt: Date.now(),
-      },
-    }, item.readOnly);
+    const mergedTitle =
+      canvas.title || (existing ? noteTitle(existing) : "") || "Untitled OneNote page";
+    const mergedLink: OneNoteLink = {
+      ...baseLink,
+      revision: canvas.revision,
+      baselineText: extractOneNoteBaseline(reconciled.elements),
+      lastSyncedAt: now,
+    };
+    const merged: Note = applyViewMode(
+      withProp(
+        assembleNote(
+          existing?.id ?? newNoteId(),
+          {
+            ...existing?.properties,
+            title: mergedTitle,
+            kind: "canvas",
+            created,
+            modified: now,
+          },
+          {
+            elements: reconciled.elements,
+            files: reconciled.files,
+          },
+        ),
+        "onenote:link",
+        mergedLink,
+      ),
+      item.readOnly,
+    );
 
+    const existingLink = existing ? prop(existing, "onenote:link") : undefined;
     const plan =
-      existing?.oneNote &&
+      existingCanvas &&
+      existingLink &&
       diffSceneForOneNote(
-        existing.oneNote.pageId,
-        existing.elements,
-        existing.oneNote.baselineText,
+        existingLink.pageId,
+        existingCanvas.elements,
+        existingLink.baselineText,
       );
     if (
       existing &&
@@ -423,24 +457,44 @@ export async function mergeDownloadedSection(
         ? `OneNote changed while you had ${parts.join(", ")} locally.`
         : "This page changed in OneNote while you also had unsynced local edits.";
 
-      replacements.set(existing.id, {
-        ...applyViewMode(existing, item.readOnly),
-        oneNote: existing.oneNote
-          ? { ...existing.oneNote, ...baseLink }
-          : undefined,
-      });
-
-      const existingConflict = notes.find(
-        (n) => n.conflict?.of === existing.id && n.conflict.source === "onenote",
+      replacements.set(
+        existing.id,
+        withProp(
+          applyViewMode(existing, item.readOnly),
+          "onenote:link",
+          existingLink ? { ...existingLink, ...baseLink } : undefined,
+        ),
       );
-      const conflictNote: Note = applyViewMode({
-        ...merged,
-        id: existingConflict?.id ?? crypto.randomUUID(),
-        title: `${merged.title} (OneNote conflict)`,
-        properties: existingConflict?.properties,
-        oneNote: merged.oneNote,
-        conflict: { of: existing.id, source: "onenote", at: Date.now(), summary },
-      }, item.readOnly);
+
+      const existingConflict = notes.find((n) => {
+        const info = conflictOf(n);
+        return info?.of === existing.id && info.source === "onenote";
+      });
+      const conflictNote: Note = applyViewMode(
+        withProp(
+          withProp(
+            assembleNote(
+              existingConflict?.id ?? newNoteId(),
+              {
+                ...existingConflict?.properties,
+                title: `${mergedTitle} (OneNote conflict)`,
+                kind: "canvas",
+                created,
+                modified: now,
+              },
+              {
+                elements: reconciled.elements,
+                files: reconciled.files,
+              },
+            ),
+            "onenote:link",
+            mergedLink,
+          ),
+          "conflict",
+          { of: existing.id, source: "onenote", at: now, summary },
+        ),
+        item.readOnly,
+      );
       if (existingConflict) {
         replacements.set(existingConflict.id, conflictNote);
       } else {
@@ -665,7 +719,7 @@ export async function pushNoteToOneNote(
     nextBaselineText: Record<string, string>;
   }
 > {
-  const link = note.oneNote;
+  const link = prop(note, "onenote:link");
   if (!link) {
     throw new Error("This note is not linked to a OneNote page.");
   }
@@ -765,28 +819,47 @@ export async function pushNoteToOneNote(
   };
 }
 
-type Legacy = { conflictOf?: string; conflictSummary?: string };
-const legacyLink = (note: Note) => note.oneNote as (Note["oneNote"] & Legacy) | undefined;
+type LegacyOneNoteLink = OneNoteLink & {
+  conflictOf?: string;
+  conflictSummary?: string;
+};
+
+function legacyConflictInfo(
+  link: OneNoteLink | undefined,
+): { of: string; summary?: string } | undefined {
+  if (!link) return undefined;
+  const legacy: LegacyOneNoteLink = link;
+  if (typeof legacy.conflictOf !== "string" || !legacy.conflictOf) return undefined;
+  return {
+    of: legacy.conflictOf,
+    ...(typeof legacy.conflictSummary === "string" && legacy.conflictSummary
+      ? { summary: legacy.conflictSummary }
+      : {}),
+  };
+}
 
 /** True for a note still carrying the pre-shared-model OneNote conflict fields. */
-export const legacyConflict = (note: Note) => !!legacyLink(note)?.conflictOf;
+export const legacyConflict = (note: Note) =>
+  legacyConflictInfo(prop(note, "onenote:link")) !== undefined;
 
-/** Moves the old `oneNote.conflictOf/conflictSummary` fields to `note.conflict`. */
+/** Moves the old `oneNote.conflictOf/conflictSummary` fields to `note.properties.conflict`. */
 export function migrateConflictLinks<T extends Note>(notes: readonly T[]): T[] {
   return notes.map((note) => {
-    const link = legacyLink(note);
-    if (!link?.conflictOf) return note;
-    const { conflictOf, conflictSummary, ...oneNote } = link;
-    return {
-      ...note,
-      oneNote,
-      conflict: {
-        of: conflictOf,
+    const link = prop(note, "onenote:link");
+    const info = legacyConflictInfo(link);
+    if (!link || !info) return note;
+    const legacy: LegacyOneNoteLink = link;
+    const { conflictOf: _of, conflictSummary: _summary, ...clean } = legacy;
+    return withProp(
+      withProp(note, "onenote:link", clean),
+      "conflict",
+      {
+        of: info.of,
         source: "onenote",
-        at: note.updated,
-        ...(conflictSummary && { summary: conflictSummary }),
+        at: noteModified(note),
+        ...(info.summary ? { summary: info.summary } : {}),
       },
-    };
+    );
   });
 }
 

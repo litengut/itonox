@@ -1,9 +1,11 @@
+import { prop, withProp } from "@itonox/core/properties";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { diffSceneForOneNote } from "../src/format";
-import { newNote, type Note } from "@itonox/notes";
-import { readTags, withProperty, withTags } from "@itonox/properties/model";
+import { conflictOf, isKind, noteTitle } from "@itonox/core/notes";
+import { readTags, withTags } from "@itonox/query/tags";
+import { binaryFile, fixtureElement, testNote } from "@itonox/core/testing";
 import {
   groupFallbackElements,
   mergeDownloadedSection,
@@ -40,7 +42,10 @@ function makeSection(
 
 describe("apps/nox/onenote/sync", () => {
   it("imports pages without managed tags, skips unchanged revisions, and handles renames without duplicating", async () => {
-    const localNote = withTags(newNote("markdown", "My Local Note"), ["personal"]);
+    const localNote = withTags(
+      testNote("local", { kind: "markdown", title: "My Local Note" }, { text: "" }),
+      ["personal"],
+    );
 
     const first = await mergeDownloadedSection([localNote], makeSection());
     expect(first.imported).toBe(2);
@@ -48,13 +53,13 @@ describe("apps/nox/onenote/sync", () => {
     expect(first.notes).toHaveLength(3);
     expect(first.notes.some((n) => n.id === localNote.id)).toBe(true);
 
-    const imported = first.notes.find((n) => n.title === "Synthetic section")!;
+    const imported = first.notes.find((n) => noteTitle(n) === "Synthetic section")!;
     expect(readTags(imported)).toEqual([]);
     expect(imported).not.toHaveProperty("tags");
-    expect(imported.oneNote?.pageId).toBe(
+    expect(prop(imported, "onenote:link")?.pageId).toBe(
       "{{e8189682-4586-499e-9d18-4880c22bddc4},1}",
     );
-    expect(Object.values(imported.oneNote?.baselineText ?? {})).toContain(
+    expect(Object.values(prop(imported, "onenote:link")?.baselineText ?? {})).toContain(
       "Editable café 你好",
     );
 
@@ -90,7 +95,7 @@ describe("apps/nox/onenote/sync", () => {
     const updatedNote = renamed.notes.find((n) => n.id === imported.id)!;
     expect(updatedNote.properties?.status).toBe("draft");
     expect(readTags(updatedNote)).toEqual(["exam/physics"]);
-    expect(updatedNote.oneNote).toMatchObject({
+    expect(prop(updatedNote, "onenote:link")).toMatchObject({
       notebookName: "School 2026",
       groupPath: ["Physics"],
       sectionName: "Renamed",
@@ -99,48 +104,53 @@ describe("apps/nox/onenote/sync", () => {
 
   it("preserves local edits on remote conflict and clusters distant fallback drawings separately", async () => {
     const first = await mergeDownloadedSection([], makeSection());
-    const imported = first.notes.find((n) => n.title === "Synthetic section")!;
+    const imported = first.notes.find((n) => noteTitle(n) === "Synthetic section")!;
 
     // Simulate a local unpublished drawing + stale revision so remote looks newer
-    const editedLocally = first.notes.map((n) =>
-      n.id === imported.id
-        ? {
-            ...n,
-            elements: [
-              ...n.elements,
-              {
-                id: "local-sketch",
-                type: "rectangle",
-                isDeleted: false,
-                x: 50,
-                y: 50,
-                width: 80,
-                height: 60,
-              } as any,
-            ],
-            oneNote: { ...n.oneNote!, revision: "older-remote-rev" },
-          }
-        : n,
-    );
+    const editedLocally = first.notes.map((n) => {
+      if (n.id !== imported.id || !isKind(n, "canvas")) return n;
+      const link = prop(n, "onenote:link")!;
+      return withProp(
+        {
+          ...n,
+          elements: [
+            ...n.elements,
+            fixtureElement({
+              id: "local-sketch",
+              type: "rectangle",
+              isDeleted: false,
+              x: 50,
+              y: 50,
+              width: 80,
+              height: 60,
+            }),
+          ],
+        },
+        "onenote:link",
+        { ...link, revision: "older-remote-rev" },
+      );
+    });
 
     const synced = await mergeDownloadedSection(editedLocally, makeSection());
     expect(synced.conflicts).toBe(1);
     // Original note retains local sketch untouched
     const kept = synced.notes.find((n) => n.id === imported.id)!;
-    expect(kept.elements.some((e) => e.id === "local-sketch")).toBe(true);
+    expect(
+      isKind(kept, "canvas") && kept.elements.some((e) => e.id === "local-sketch"),
+    ).toBe(true);
     // Remote update is added as a separate conflict copy
     const conflict = synced.notes.find(
-      (n) => n.title === "Synthetic section (OneNote conflict)",
+      (n) => noteTitle(n) === "Synthetic section (OneNote conflict)",
     );
     expect(conflict).toBeDefined();
-    expect(conflict!.conflict?.of).toBe(imported.id);
+    expect(conflictOf(conflict!)?.of).toBe(imported.id);
 
     // Grouping keeps bound labels with their container while leaving independent elements separate
     const units = groupFallbackElements([
-      { id: "rect", x: 0, y: 0, width: 100, height: 60 },
-      { id: "label", containerId: "rect", x: 10, y: 20, width: 80, height: 20 },
-      { id: "other", x: 120, y: 20, width: 50, height: 50 },
-    ] as any);
+      fixtureElement({ id: "rect", type: "rectangle", x: 0, y: 0, width: 100, height: 60 }),
+      fixtureElement({ id: "label", type: "text", containerId: "rect", x: 10, y: 20, width: 80, height: 20 }),
+      fixtureElement({ id: "other", type: "rectangle", x: 120, y: 20, width: 50, height: 50 }),
+    ]);
     expect(units).toHaveLength(2);
     expect(units[0]!.elements.map((e) => e.id)).toEqual(["rect", "label"]);
     expect(units[1]!.elements.map((e) => e.id)).toEqual(["other"]);
@@ -149,14 +159,14 @@ describe("apps/nox/onenote/sync", () => {
   it("marks read-only pages with the read-only property and backfills unchanged notes", async () => {
     const first = await mergeDownloadedSection([], makeSection());
     const editable = first.notes.find(
-      (note) => note.title === "Synthetic section",
+      (note) => noteTitle(note) === "Synthetic section",
     )!;
     const readOnly = first.notes.find((note) => note.id !== editable.id)!;
     expect(editable.properties?.["read-only"]).toBeUndefined();
     expect(readOnly.properties?.["read-only"]).toBe(true);
 
     const cleared = first.notes.map((note) =>
-      note.id === readOnly.id ? withProperty(note, "read-only", undefined) : note,
+      note.id === readOnly.id ? withProp(note, "read-only", undefined) : note,
     );
     const second = await mergeDownloadedSection(cleared, makeSection());
     expect(second.unchanged).toBe(2);
@@ -172,7 +182,7 @@ describe("apps/nox/onenote/sync", () => {
   it("maps pushed Excalidraw drawings to OneNote PNGs and preserves real elements (applying moves) on pull", () => {
     const pageId = "page-1";
     const oneNoteImgId = "{{aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa},1}";
-    const arrow: any = {
+    const arrow = fixtureElement({
       id: "arrow-1",
       type: "arrow",
       isDeleted: false,
@@ -187,7 +197,7 @@ describe("apps/nox/onenote/sync", () => {
         [0, 0],
         [80, 30],
       ],
-    };
+    });
 
     // 1. After push, stampSyncedElements links arrow-1 to its OneNote image objectId
     const stamped = stampSyncedElements(
@@ -208,7 +218,7 @@ describe("apps/nox/onenote/sync", () => {
     expect(diffAfterPush.fallbackElementIds).toEqual([]);
 
     // 3. OneNote pulls back the PNG moved by (+40, +25)
-    const pulledPng: any = {
+    const pulledPng = fixtureElement({
       id: "pulled-img-1",
       type: "image",
       fileId: "file-png-1",
@@ -218,12 +228,12 @@ describe("apps/nox/onenote/sync", () => {
       width: 88,
       height: 38,
       customData: { oneNote: { pageId, objectId: oneNoteImgId } },
-    };
+    });
     const reconciled = reconcilePulledCanvas(
       stamped.elements,
       {},
       [pulledPng],
-      { "file-png-1": { id: "file-png-1", dataURL: "data:image/png;base64,AA==", mimeType: "image/png" } as any },
+      { "file-png-1": binaryFile("file-png-1", "data:image/png;base64,AA==") },
     );
 
     // Real Excalidraw arrow is kept (not the flat PNG), shifted by (+40, +25), and PNG file dropped
@@ -240,7 +250,8 @@ describe("apps/nox/onenote/sync", () => {
 
   it("maps PNGs back to drawings that lost their stamps using the image's itonox key", () => {
     const pageId = "page-1";
-    const line = (id: string, x: number): any => ({
+    const line = (id: string, x: number) =>
+      fixtureElement({
       id,
       type: "line",
       isDeleted: false,
@@ -254,10 +265,11 @@ describe("apps/nox/onenote/sync", () => {
         [0, 0],
         [40, 10],
       ],
-    });
+      });
     // No OneNote stamps: e.g. the canvas saved over them before the fix.
     const local = [line("a", 10), line("b", 200)];
-    const png = (id: string, key: string, x: number): any => ({
+    const png = (id: string, key: string, x: number) =>
+      fixtureElement({
       id: `img-${id}`,
       type: "image",
       fileId: `file-${id}`,
@@ -269,12 +281,8 @@ describe("apps/nox/onenote/sync", () => {
       customData: {
         oneNote: { pageId, objectId: `obj-${id}`, itonoxKey: key },
       },
-    });
-    const file = (id: string): any => ({
-      id: `file-${id}`,
-      dataURL: "data:image/png;base64,AA==",
-      mimeType: "image/png",
-    });
+      });
+    const file = (id: string) => binaryFile(`file-${id}`, "data:image/png;base64,AA==");
     const reconciled = reconcilePulledCanvas(
       local,
       {},
@@ -294,7 +302,7 @@ describe("apps/nox/onenote/sync", () => {
 
     expect(reconciled.elements.map((el) => el.id)).toEqual(["a", "b", "img-c"]);
     expect(Object.keys(reconciled.files)).toEqual(["file-c"]);
-    expect((reconciled.elements[0]!.customData as any).oneNote).toMatchObject({
+    expect(reconciled.elements[0]!.customData?.oneNote).toMatchObject({
       pageId,
       objectId: "obj-a",
       unitKey: "el-a",

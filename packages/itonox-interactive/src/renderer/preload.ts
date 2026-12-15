@@ -1,4 +1,5 @@
 import { createEffect, createMemo, onCleanup } from "solid-js";
+import { isKind, noteModified, type NoteOf } from "@itonox/core/notes";
 import type { AppStore } from "@itonox/core/register";
 import { sandboxSrc } from "./SandboxFrame";
 import { preloadSource } from "./runtime";
@@ -53,11 +54,12 @@ export function startInteractivePreload(app: AppStore) {
       app
         .notes()
         .filter(
-          (note) => note.kind === "interactive" && note.interactive?.source,
+          (note): note is NoteOf<"interactive"> =>
+            isKind(note, "interactive") && !!note.source,
         )
-        .sort((a, b) => b.updated - a.updated)
+        .sort((a, b) => noteModified(b) - noteModified(a))
         .slice(0, maxPreloaded)
-        .map((note) => note.interactive!.source),
+        .map((note) => note.source),
     {
       equals: (a, b) => a.length === b.length && a.every((s, i) => s === b[i]),
     },

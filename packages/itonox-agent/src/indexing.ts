@@ -1,3 +1,4 @@
+import { isRecord } from "@itonox/core/guards";
 import type { WebContents } from "electron";
 import { indexingModel, modelProvider } from "./models";
 import { indexChatId, runParsed } from "./runner";
@@ -56,7 +57,8 @@ export async function indexNotes(
     const json = text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1);
     let entries: unknown;
     try {
-      entries = (JSON.parse(json) as { entries?: unknown }).entries;
+      const parsed: unknown = JSON.parse(json);
+      entries = isRecord(parsed) ? parsed.entries : undefined;
     } catch {}
     if (!Array.isArray(entries)) throw new Error("The model returned no index entries.");
     const requested = new Set(batch.map((note) => note.id));
@@ -77,8 +79,8 @@ const text = (value: unknown) => (typeof value === "string" ? value : "");
 
 /** A well-formed index entry from the model's reply, or null. */
 function indexEntry(value: unknown): IndexEntry | null {
-  if (!value || typeof value !== "object") return null;
-  const entry = value as Record<string, unknown>;
+  if (!isRecord(value)) return null;
+  const entry = value;
   if (typeof entry.id !== "string" || !entry.id) return null;
   return {
     id: entry.id,

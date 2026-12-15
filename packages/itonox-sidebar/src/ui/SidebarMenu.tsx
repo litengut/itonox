@@ -19,8 +19,6 @@ import {
   ClipboardPaste,
   Group,
   LayoutGrid,
-  List,
-  ListTree,
   Palette,
   PanelLeft,
   PanelLeftClose,
@@ -43,22 +41,24 @@ import {
   X,
 } from "lucide";
 import { For, Show } from "solid-js";
+import { customQuery } from "@itonox/query/savedQueries";
 import { useApp } from "@itonox/core/context";
 import {
+  customThemeFromLook,
   spaceIcons,
   spaceThemeNames,
   spaceThemes,
-} from "@itonox/core/spaces";
-import { treeDecorators } from "../treeDecorators";
-import { activityTabId } from "@itonox/notes";
-import { normalizeTag } from "@itonox/properties/tagQuery";
+  withLookTheme,
+} from "../themes";
+import { queryPoints } from "@itonox/query/points";
+import { hasTag } from "@itonox/query/tags";
+import { normalizeTag } from "@itonox/query/tagQuery";
 import { TagMenuItems } from "@itonox/properties/ui/TagMenu";
 import { Icon } from "@itonox/ui/Icon";
-import { ctrlAltLabel, Kbd, shortcutLabel } from "@itonox/ui/Kbd";
+import { Kbd, shortcutLabel } from "@itonox/ui/Kbd";
 import { MenuIcon } from "@itonox/ui/MenuIcon";
-import { spaceIconNodes } from "../model";
-import { hasTag } from "@itonox/properties/model";
-import { tabNote, useSidebar } from "../state";
+import { spaceIconNode, spaceIconNodes } from "../model";
+import { useSidebar } from "../state";
 import { spaceTint } from "../tint";
 
 /** The sidebar's context menu: what's offered depends on the row under the pointer. */
@@ -73,9 +73,9 @@ export function SidebarMenu(props: {
     ctx().expression
       ? app.savedQueries().find(({ expression }) => expression === ctx().expression)
       : undefined;
-  const note = () => {
-    const id = ctx().noteId;
-    return id ? tabNote(app.notesById(), id) : undefined;
+  const tab = () => {
+    const key = ctx().noteId;
+    return key ? app.tabOf(key) : undefined;
   };
   const tag = () => {
     const name = ctx().tag;
@@ -93,11 +93,14 @@ export function SidebarMenu(props: {
     ctx().spaceId
       ? app.spaces().find(({ id }) => id === ctx().spaceId)
       : undefined;
-  const hasTarget = () => !!(query() || note() || tag() || branch() || space());
-  const realNote = () => (note()?.id === activityTabId ? undefined : note());
-  const inTabs = () => app.tabs().some(({ id }) => id === note()?.id);
-  const pinned = () => app.pinnedTabs().some(({ id }) => id === note()?.id);
-  const essential = () => app.essentials().some(({ id }) => id === note()?.id);
+  const hasTarget = () => !!(query() || tab() || tag() || branch() || space());
+  const realNote = () => {
+    const current = tab();
+    return current?.ref.type === "note" ? app.notesById().get(current.ref.id) : undefined;
+  };
+  const inTabs = () => app.tabs().some(({ key }) => key === tab()?.key);
+  const pinned = () => app.pinnedTabs().some(({ key }) => key === tab()?.key);
+  const essential = () => app.essentials().some(({ key }) => key === tab()?.key);
   const otherSpaces = () =>
     app.spaces().filter(({ id }) => id !== app.activeSpace().id);
   const activeNote = () => app.activeNote();
@@ -116,7 +119,7 @@ export function SidebarMenu(props: {
             </MenuItem>
             <MenuSub>
               <MenuSubTrigger>
-                <MenuIcon icon={spaceIconNodes[current().icon]} />
+                <MenuIcon icon={spaceIconNode(current().icon)} />
                 Change icon
                 <Icon icon={ChevronRight} size={14} class="menu-chevron" />
               </MenuSubTrigger>
@@ -162,8 +165,7 @@ export function SidebarMenu(props: {
                       value={`theme-${name}`}
                       onSelect={() =>
                         app.editSpace(current().id, {
-                          theme: name,
-                          customTheme: undefined,
+                          look: withLookTheme(current().look, name),
                         })
                       }
                     >
@@ -174,7 +176,12 @@ export function SidebarMenu(props: {
                         />
                       </MenuIcon>
                       {spaceThemes[name].label}
-                      <Show when={!current().customTheme && current().theme === name}>
+                      <Show
+                        when={
+                          !customThemeFromLook(current().look) &&
+                          current().look.theme === name
+                        }
+                      >
                         <Icon icon={Check} size={13} class="menu-chevron" />
                       </Show>
                     </MenuItem>
@@ -221,28 +228,21 @@ export function SidebarMenu(props: {
               <MenuIcon icon={Pencil} />
               Rename query…
             </MenuItem>
+            <For each={customQuery(current().expression)?.actions?.() ?? []}>
+              {(action) => (
+                <MenuItem value={action.id} onSelect={action.run}>
+                  <MenuIcon icon={action.icon} />
+                  {action.label}
+                </MenuItem>
+              )}
+            </For>
+            <Show when={!customQuery(current().expression)}>
             <MenuItem
               value="edit-query"
               onSelect={() => state.updateQuery(current().expression)}
             >
               <MenuIcon icon={TextCursorInput} />
               Load into search
-            </MenuItem>
-            <MenuItem
-              value="toggle-query-tree"
-              onSelect={() => {
-                const expression = current().expression;
-                app.setSavedQueries((items) =>
-                  items.map((item) =>
-                    item.expression === expression
-                      ? { ...item, groupBy: undefined, tree: item.groupBy ? false : !item.tree }
-                      : item,
-                  ),
-                );
-              }}
-            >
-              <MenuIcon icon={current().groupBy || current().tree ? List : ListTree} />
-              {current().groupBy || current().tree ? "Show as list" : "Show as tree"}
             </MenuItem>
             <MenuSub>
               <MenuSubTrigger>
@@ -261,7 +261,7 @@ export function SidebarMenu(props: {
                   </Show>
                 </MenuItem>
                 <MenuSeparator />
-                <For each={app.propertyDefinitions()}>
+                <For each={app.properties.visible().map((entry) => entry.property)}>
                   {(def) => (
                     <MenuItem
                       value={`group-by-${def.id}`}
@@ -292,6 +292,7 @@ export function SidebarMenu(props: {
               <MenuIcon icon={Split} />
               Combine with OR
             </MenuItem>
+            </Show>
             <MenuItem
               value="remove-query"
               onSelect={() => {
@@ -309,43 +310,49 @@ export function SidebarMenu(props: {
         )}
       </Show>
 
-      <Show when={note()}>
+      <Show when={tab()}>
         {(current) => (
           <>
-            <MenuItem value="open-note" onSelect={() => app.open(current().id)}>
+            <MenuItem value="open-note" onSelect={() => app.open(current().key)}>
               <MenuIcon icon={ArrowUpRight} />
-              Open note
+              {realNote() ? "Open note" : "Open"}
             </MenuItem>
             <MenuItem
               value="keep-note"
-              onSelect={() => app.open(current().id, undefined, true)}
+              onSelect={() => app.open(current().key, undefined, true)}
             >
               <MenuIcon icon={AppWindow} />
-              Keep note open
+              Keep tab open
             </MenuItem>
             <For
-              each={treeDecorators().flatMap(
-                (decorator) => decorator.noteActions?.(current()) ?? [],
-              )}
+              each={(() => {
+                const real = realNote();
+                if (!real) return [];
+                const owner = customQuery(ctx().treeQuery ?? "");
+                return owner ? owner.noteActions?.(real) ?? [] :
+                  queryPoints.treeDecorators.items().flatMap((item) => item.noteActions?.(real) ?? []);
+              })()}
             >
               {(action) => (
                 <MenuItem value={`note-action-${action.id}`} onSelect={action.run}>
                   <MenuIcon icon={action.icon} />
                   {action.label}
+                  <Show when={action.shortcut}>
+                    {(key) => <Kbd class="menu-kbd">{shortcutLabel(key().toUpperCase())}</Kbd>}
+                  </Show>
                 </MenuItem>
               )}
             </For>
-            <Show when={realNote()}>
               <MenuItem
                 value="pin-note"
-                onSelect={() => app.togglePin(current().id)}
+                onSelect={() => app.togglePin(current().key)}
               >
                 <MenuIcon icon={pinned() ? PinOff : Pin} />
                 {pinned() ? "Unpin from space" : "Pin in space"}
               </MenuItem>
               <MenuItem
                 value="essential-note"
-                onSelect={() => app.toggleEssential(current().id)}
+                onSelect={() => app.toggleEssential(current().key)}
               >
                 <MenuIcon icon={essential() ? StarOff : Star} />
                 {essential() ? "Remove from Essentials" : "Add to Essentials"}
@@ -362,9 +369,9 @@ export function SidebarMenu(props: {
                       {(target) => (
                         <MenuItem
                           value={`move-${target().id}`}
-                          onSelect={() => app.moveTabToSpace(current().id, target().id)}
+                          onSelect={() => app.moveTabToSpace(current().key, target().id)}
                         >
-                          <MenuIcon icon={spaceIconNodes[target().icon]} />
+                          <MenuIcon icon={spaceIconNode(target().icon)} />
                           {target().name}
                         </MenuItem>
                       )}
@@ -372,9 +379,8 @@ export function SidebarMenu(props: {
                   </MenuSubContent>
                 </MenuSub>
               </Show>
-            </Show>
             <Show when={inTabs()}>
-              <MenuItem value="close-note" onSelect={() => app.closeTab(current().id)}>
+              <MenuItem value="close-note" onSelect={() => app.closeTab(current().key)}>
                 <MenuIcon icon={X} />
                 Close tab
               </MenuItem>
@@ -382,26 +388,30 @@ export function SidebarMenu(props: {
             <Show when={app.copiedTag()}>
               {(copied) => (
                 <Show when={realNote()}>
-                  <MenuItem
-                    value="paste-tag-on-note"
-                    disabled={!app.ready() || hasTag(current(), copied().name)}
-                    onSelect={() => app.tagNote(current().id, copied().name)}
-                  >
-                    <MenuIcon icon={ClipboardPaste} />
-                    Paste tag “{copied().name}”
-                  </MenuItem>
+                  {(real) => (
+                    <MenuItem
+                      value="paste-tag-on-note"
+                      disabled={!app.ready() || hasTag(real(), copied().name)}
+                      onSelect={() => app.tagNote(real().id, copied().name)}
+                    >
+                      <MenuIcon icon={ClipboardPaste} />
+                      Paste tag “{copied().name}”
+                    </MenuItem>
+                  )}
                 </Show>
               )}
             </Show>
             <Show when={realNote()}>
-              <MenuItem
-                value="delete-note"
-                destructive
-                onSelect={() => app.deleteNote(current().id)}
-              >
-                <MenuIcon icon={Trash2} />
-                Delete note…
-              </MenuItem>
+              {(real) => (
+                <MenuItem
+                  value="delete-note"
+                  destructive
+                  onSelect={() => app.deleteNote(real().id)}
+                >
+                  <MenuIcon icon={Trash2} />
+                  Delete note…
+                </MenuItem>
+              )}
             </Show>
           </>
         )}
@@ -412,6 +422,7 @@ export function SidebarMenu(props: {
           const look = () => state.branchLook(ctx().treeQuery!, current());
           return (
             <>
+              <Show when={look().create || !customQuery(ctx().treeQuery!)}>
               <MenuItem
                 value="new-branch-note"
                 onSelect={() => state.newNoteIn(ctx().treeQuery!, current())}
@@ -419,11 +430,15 @@ export function SidebarMenu(props: {
                 <MenuIcon icon={Plus} />
                 New note in {look().label}
               </MenuItem>
+              </Show>
               <For each={look().actions ?? []}>
                 {(action) => (
                   <MenuItem value={`branch-action-${action.id}`} onSelect={action.run}>
                     <MenuIcon icon={action.icon} />
                     {action.label}
+                    <Show when={action.shortcut}>
+                      {(key) => <Kbd class="menu-kbd">{shortcutLabel(key().toUpperCase())}</Kbd>}
+                    </Show>
                   </MenuItem>
                 )}
               </For>
@@ -475,17 +490,17 @@ export function SidebarMenu(props: {
         >
           <MenuIcon icon={SquarePen} />
           New note
-          <Kbd class="menu-kbd">{shortcutLabel("T")}</Kbd>
+          <Kbd class="menu-kbd">{app.commands.keyLabel("notes.newCanvas")}</Kbd>
         </MenuItem>
         <MenuItem value="all-notes" onSelect={() => app.open(null)}>
           <MenuIcon icon={LayoutGrid} />
           All notes
-          <Kbd class="menu-kbd">{shortcutLabel("O")}</Kbd>
+          <Kbd class="menu-kbd">{app.commands.keyLabel("workbench.allNotes")}</Kbd>
         </MenuItem>
         <MenuItem value="search-tags" onSelect={() => state.focusSearch()}>
           <MenuIcon icon={Search} />
           Search
-          <Kbd class="menu-kbd">{shortcutLabel("K")}</Kbd>
+          <Kbd class="menu-kbd">{app.commands.keyLabel("workbench.palette")}</Kbd>
         </MenuItem>
         <MenuItem
           value="collapse-sidebar"
@@ -493,14 +508,14 @@ export function SidebarMenu(props: {
         >
           <MenuIcon icon={app.sidebarCollapsed() ? PanelLeftOpen : PanelLeftClose} />
           {app.sidebarCollapsed() ? "Expand sidebar" : "Collapse sidebar"}
-          <Kbd class="menu-kbd">{shortcutLabel("Shift+E")}</Kbd>
+          <Kbd class="menu-kbd">{app.commands.keyLabel("sidebar.toggleCollapsed")}</Kbd>
         </MenuItem>
         <MenuItem value="toggle-sidebar" onSelect={() => app.toggleSidebar()}>
           <MenuIcon icon={PanelLeft} />
           {app.sidebarMode() === "compact"
             ? "Disable compact mode"
             : "Enable compact mode"}
-          <Kbd class="menu-kbd">{ctrlAltLabel("C")}</Kbd>
+          <Kbd class="menu-kbd">{app.commands.keyLabel("sidebar.toggleCompact")}</Kbd>
         </MenuItem>
         <MenuItem value="toggle-tab-layout" onSelect={() => app.toggleTabLayout()}>
           <MenuIcon icon={PanelTop} />

@@ -3,3 +3,5 @@
 export * from "./tools";
 export * from "./types";
 export * from "./models";
+export * from "./augment";
+export * from "./bridge";

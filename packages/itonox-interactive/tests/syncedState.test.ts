@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { Note } from "@itonox/notes";
-import { builtIns } from "@itonox/properties/model";
-import type { PropertyDefinition } from "@itonox/properties/types";
+import { noteData, type Note } from "@itonox/core/notes";
+import type { PropertyValues, SavedProperty } from "@itonox/core/properties";
+import { testNote } from "@itonox/core/testing";
 import {
   decodeState,
   encodeState,
@@ -12,16 +12,16 @@ import {
   stateProperty,
 } from "../src/syncedState";
 
-const note = (extra: Partial<Note>): Note => ({
-  id: "n",
-  title: "Note",
-  kind: "markdown",
-  updated: 1,
-  markdown: "",
-  elements: [],
-  files: {},
-  ...extra,
-});
+const note = (
+  extra: {
+    id?: string;
+    kind?: string;
+    properties?: PropertyValues;
+  } & Record<string, unknown> = {},
+): Note => {
+  const { id = "n", kind = "markdown", properties, ...data } = extra;
+  return testNote(id, { kind, title: "Note", modified: 1, properties }, data);
+};
 
 describe("synced state as properties", () => {
   it("round-trips any value through a text property", () => {
@@ -93,26 +93,28 @@ describe("synced state as properties", () => {
       blocks: { meter: { count: 4 } },
       properties: { tags: ["x"] },
     });
-    const moved = migrateSyncedState([interactive, markdown], builtIns)!;
+    const moved = migrateSyncedState([interactive, markdown], [])!;
     expect(moved.definitions).toContainEqual(stateDefinition("state/columns"));
     const [i, m] = moved.notes;
-    expect(i.interactive).toEqual({ source: "", meta: {} });
-    expect(i.properties).toEqual({
+    expect(noteData(i).interactive).toEqual({ source: "", meta: {} });
+    expect(i.properties).toMatchObject({
       "state/columns": 'json:["a","b"]',
       "state/filter": "open",
     });
     expect(m).not.toHaveProperty("blocks");
-    expect(m.properties).toEqual({ tags: ["x"], "state/meter/count": "json:4" });
+    expect(m.properties).toMatchObject({ tags: ["x"], "state/meter/count": "json:4" });
     // Nothing left to move.
     expect(migrateSyncedState(moved.notes, moved.definitions)).toBeNull();
   });
 
   it("keeps newer property values and state it cannot move", () => {
-    const taken: PropertyDefinition = {
+    const taken: SavedProperty = {
       id: "u1",
       key: "state/busy",
       name: "state/busy",
-      type: "number",
+      type: { id: "number" },
+      access: "editable",
+      owner: "user",
     };
     const n = note({
       id: "i",
@@ -120,10 +122,10 @@ describe("synced state as properties", () => {
       properties: { "state/count": "json:9" },
       interactive: { source: "", meta: {}, state: { count: 1, busy: 2 } },
     });
-    const moved = migrateSyncedState([n], [...builtIns, taken])!;
+    const moved = migrateSyncedState([n], [taken])!;
     const [i] = moved.notes;
-    expect(i.properties).toEqual({ "state/count": "json:9" });
-    expect(i.interactive?.state).toEqual({ busy: 2 });
+    expect(i.properties).toMatchObject({ "state/count": "json:9" });
+    expect(noteData(i).interactive).toEqual({ source: "", meta: {}, state: { busy: 2 } });
     // Only unmovable state is left: nothing more to do.
     expect(migrateSyncedState(moved.notes, moved.definitions)).toBeNull();
   });

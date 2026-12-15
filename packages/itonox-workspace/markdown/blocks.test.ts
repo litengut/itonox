@@ -12,7 +12,7 @@ import {
   solidFence,
 } from "@itonox/interactive/blocks/fence";
 import type { PropertySource } from "@itonox/interactive/properties";
-import type { AppStore } from "@itonox/core/register";
+import { createAppStore } from "@itonox/store/store";
 import { BlockManager, type Host } from "./blockManager";
 import {
   editingBlock,
@@ -58,7 +58,7 @@ function mount(text: string, source = false) {
   const mounted: Host[] = [];
   const disposed: string[] = [];
   const manager = new BlockManager({
-    app: {} as AppStore,
+    app: createAppStore({ extensions: [] }),
     noteId: "note",
     properties,
     actions: { edit() {}, copy() {}, duplicate() {}, remove() {} },
