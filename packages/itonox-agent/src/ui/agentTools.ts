@@ -13,6 +13,8 @@ import { settingsSections } from "@itonox/core/settingsSections";
 import { readDiagnostics } from "@itonox/interactive/renderer/runtime";
 import {
   activityTabId,
+  claudeTabId,
+  isPageTab,
   cleanTitle,
   elementText,
   newNote,
@@ -136,7 +138,7 @@ export function createAgentTools(deps: ToolDeps) {
   /** The note a tool targets: the given ID, else the open note. */
   function noteOf(id?: string) {
     const target = id ?? deps.activeId();
-    if (!target || target === activityTabId)
+    if (!target || isPageTab(target))
       throw new Error("No note is open. Pass a noteId.");
     const note = notes().find((item) => item.id === target);
     if (!note) throw new Error("No note has that ID.");
@@ -459,17 +461,21 @@ export function createAgentTools(deps: ToolDeps) {
       const ref = (id: string) =>
         id === activityTabId
           ? { id, title: "AI activity" }
+          : id === claudeTabId
+          ? { id, title: "Claude" }
           : byId.has(id)
           ? { id, title: byId.get(id)!.title, kind: byId.get(id)!.kind }
           : [];
       const active = deps.activeId();
       const open =
-        active && active !== activityTabId ? byId.get(active) : undefined;
+        active && !isPageTab(active) ? byId.get(active) : undefined;
       return {
         view: deps.settingsOpen()
           ? "settings"
           : active === activityTabId
           ? "activity"
+          : active === claudeTabId
+          ? "chat"
           : open
           ? "note"
           : "all_notes",

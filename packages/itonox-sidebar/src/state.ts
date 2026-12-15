@@ -3,7 +3,7 @@ import { createContext, createMemo, createSignal, useContext } from "solid-js";
 import { useApp } from "@itonox/core/context";
 import { rankSearchItems, searchTerms } from "@itonox/properties/fuzzySearch";
 import { timeBuckets } from "@itonox/properties/timeTags";
-import { activityTab, activityTabId, type Note } from "@itonox/notes";
+import type { Note } from "@itonox/notes";
 import { propertyEquality } from "@itonox/properties/edit";
 import { propertyDefinition, propertyDefinitions, readTags } from "@itonox/properties/model";
 import {
@@ -66,13 +66,6 @@ export function contextTargetOf(target: EventTarget | null): ContextTarget {
   };
 }
 
-/** Note of an open tab id (the AI activity tab is a stub). */
-export function tabNote(
-  notes: Map<string, Note>,
-  id: string,
-): Note | undefined {
-  return id === activityTabId ? activityTab : notes.get(id);
-}
 
 /**
  * UI state shared by the sidebar's parts: the search draft, drag and drop,

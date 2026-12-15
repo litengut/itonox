@@ -518,11 +518,19 @@ function Shell() {
 
   let claudeInitialized = false;
   let suppressClaudeTransition = false;
+  let wasFullscreen = app.claudeFullscreen();
   createEffect(
-    () => app.showClaude(),
-    (open) => {
-      if (!claudeInitialized) {
+    () => ({ open: app.showClaude(), full: app.claudeFullscreen() }),
+    ({ open, full }) => {
+      // Switching to or from the Claude tab snaps, like any tab switch.
+      const tabSwitch = full !== wasFullscreen;
+      wasFullscreen = full;
+      if (!claudeInitialized || tabSwitch) {
         claudeInitialized = true;
+        suppressClaudeTransition = false;
+        cancelClaudeAnimation();
+        finishClaudeMotion();
+        setPullWidth(null);
         setRenderedClaudeOpen(open);
         return;
       }
@@ -567,7 +575,10 @@ function Shell() {
     return `opacity:${progress.toFixed(3)};transform:translate3d(${offset}px,0,0) scale(${scale.toFixed(4)})`;
   };
   const showingOverview = () =>
-    !app.settingsOpen() && !app.showingActivity() && !app.activeNote();
+    !app.settingsOpen() &&
+    !app.showingActivity() &&
+    !app.claudeFullscreen() &&
+    !app.activeNote();
   const showingCanvas = () =>
     !app.settingsOpen() &&
     !app.showingActivity() &&

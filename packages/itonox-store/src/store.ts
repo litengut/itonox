@@ -48,6 +48,9 @@ import { aiToProperties } from "@itonox/properties/legacy";
 import {
   activityTab,
   activityTabId,
+  claudeTab,
+  claudeTabId,
+  isPageTab,
   cleanTitle,
   indexInput,
   isUntitled,
@@ -259,17 +262,8 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   const [paletteOpen, setPaletteOpen] = createSignal(false);
   const [paletteQuery, setPaletteQuery] = createSignal("");
   const [filter, setFilter] = createSignal("");
-  const [showClaude, setShowClaudeSignal] = createSignal(false);
-  const [claudeFullscreen, setClaudeFullscreenSignal] = createSignal(false);
-  // Hiding Claude also leaves its full-screen view; entering it opens Claude.
-  const setShowClaude = (show: boolean) => {
-    setShowClaudeSignal(show);
-    if (!show) setClaudeFullscreenSignal(false);
-  };
-  const setClaudeFullscreen = (full: boolean) => {
-    if (full) setShowClaudeSignal(true);
-    setClaudeFullscreenSignal(full);
-  };
+  // Whether Claude is docked beside the notes. Full screen is the Claude tab.
+  const [claudeDocked, setClaudeDocked] = createSignal(false);
   const [drafts, setDrafts] = createSignal<Record<string, string>>({});
   const [runningChat, setRunningChat] = createSignal<string | null>(null);
   const [libraryChat, setLibraryChatSignal] = createSignal<
@@ -396,16 +390,59 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     return id ? notesById().get(id) : undefined;
   });
   const showingActivity = createMemo(() => active() === activityTabId);
+
+  // Full-screen Claude is a tab: showing it shows the chat full screen.
+  const claudeFullscreen = createMemo(
+    () => active() === claudeTabId && !settingsOpen(),
+  );
+  const showClaude = createMemo(() => claudeFullscreen() || claudeDocked());
+  const setShowClaude = (show: boolean) => {
+    // Hiding Claude in full screen closes its tab.
+    if (!show && claudeFullscreen()) closeTab(claudeTabId);
+    setClaudeDocked(show);
+  };
+  const setClaudeFullscreen = (full: boolean) => {
+    if (full) {
+      open(claudeTabId, undefined, true);
+      return;
+    }
+    // Leaving full screen docks the chat beside the notes again.
+    if (activeSpaceOf(spacesNow).active === claudeTabId) closeTab(claudeTabId);
+    setClaudeDocked(true);
+  };
+  // Claude opening a note mid-reply leaves its tab; dock it to keep the
+  // reply in view.
+  let lastActive: string | null = null;
+  createEffect(
+    () => active(),
+    (id) => {
+      const left = lastActive === claudeTabId && id !== claudeTabId;
+      lastActive = id;
+      if (left && runningChat() !== null) setClaudeDocked(true);
+    },
+  );
+  /** Tab title of the Claude tab: the chat's first prompt. */
+  const claudeTabNote = createMemo<Note>(() => {
+    const first = libraryChat()
+      ?.messages.find((message) => message.role === "You")
+      ?.text.replace(/\s+/g, " ")
+      .trim();
+    return first ? { ...claudeTab, title: first.slice(0, 80) } : claudeTab;
+  });
+  /** Note of a tab id; the app page tabs are Note-shaped stubs. */
+  const tabNote = (id: string) =>
+    id === activityTabId
+      ? activityTab
+      : id === claudeTabId
+      ? claudeTabNote()
+      : notesById().get(id);
   const previewTabId = createMemo(() => {
     const space = activeSpace();
     return space.preview && !space.tabs.includes(space.preview)
       ? space.preview
       : null;
   });
-  const toNotes = (ids: string[]) =>
-    ids.flatMap((id) =>
-      id === activityTabId ? activityTab : notesById().get(id) ?? [],
-    );
+  const toNotes = (ids: string[]) => ids.flatMap((id) => tabNote(id) ?? []);
   const tabs = createMemo(() => toNotes(spaceTabIds(activeSpace())));
   const pinnedTabs = createMemo(() => toNotes(activeSpace().pinned));
   const essentials = createMemo(() => toNotes(spacesState().essentials));
@@ -465,8 +502,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     paletteOpen: [paletteOpen, setPaletteOpen],
     paletteQuery: [paletteQuery, setPaletteQuery],
     filter: [filter, setFilter],
-    showClaude: [showClaude, setShowClaudeSignal],
-    claudeFullscreen: [claudeFullscreen, setClaudeFullscreenSignal],
+    showClaude: [claudeDocked, setClaudeDocked],
     drafts: [drafts, setDrafts],
     settingsOpen: [settingsOpen, setSettingsOpen],
     settingsSection: [settingsSection, setSettingsSection],
@@ -504,7 +540,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     apiNow = null;
     setCanvasApiSignal(null);
     setMarkdownPreview(false);
-    if (id !== null && id !== activityTabId) recordOpened(id);
+    if (id !== null && !isPageTab(id)) recordOpened(id);
   }
 
   /**
@@ -565,7 +601,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     const ids = new Set(notes.map((item) => item.id));
     writeSpaces(
       (state) =>
-        pruneSpaces(state, (id) => id === activityTabId || ids.has(id)),
+        pruneSpaces(state, (id) => isPageTab(id) || ids.has(id)),
       false,
     );
   }
@@ -864,7 +900,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     const entry = histories.get(space.id);
     if (!entry) return;
     const live = (id: string | null) =>
-      id === null || id === activityTabId || notesById().has(id);
+      id === null || isPageTab(id) || notesById().has(id);
     let index = entry.index + delta;
     while (
       index >= 0 &&
@@ -1707,7 +1743,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   /** Record that the running chat touched a note. */
   function touchChatNote(noteId: string) {
     const id = runningNow;
-    if (id === null || noteId === activityTabId) return;
+    if (id === null || isPageTab(noteId)) return;
     if (conversationNow(id)?.notes?.includes(noteId)) return;
     writeConversation(
       id,
@@ -1748,6 +1784,8 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
       ? "settings"
       : shown === activityTabId
       ? "activity"
+      : shown === claudeTabId
+      ? "chat"
       : note
       ? "note"
       : "all_notes";
@@ -2291,6 +2329,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     setShowClaude,
     claudeFullscreen,
     setClaudeFullscreen,
+    tabNote,
     chatId,
     chatConversation,
     openLibraryChat: () => {

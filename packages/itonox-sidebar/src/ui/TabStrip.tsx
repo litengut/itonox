@@ -2,7 +2,7 @@
 import { LayoutGrid, Plus, X } from "lucide";
 import { createEffect, For, onCleanup, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
-import { activityTabId, type Note } from "@itonox/notes";
+import { isPageTab, type Note } from "@itonox/notes";
 import { tabMime } from "@itonox/ui/dragMime";
 import { noteIcon, TitleInput } from "./TabRow";
 import { useSidebar } from "../state";
@@ -245,7 +245,7 @@ function StripTab(props: {
           }}
           onDblClick={() => {
             app.keepTab(id());
-            if (id() !== activityTabId) state.setRenamingId(`strip:${id()}`);
+            if (!isPageTab(id())) state.setRenamingId(`strip:${id()}`);
           }}
           onKeyDown={(event) => {
             if (

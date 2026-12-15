@@ -3,7 +3,7 @@ import { LayoutGrid, Pin, Plus } from "lucide";
 import { createEffect, createMemo, For, onSettled, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
 import { spaceTabIds, type Space } from "@itonox/core/spaces";
-import { activityTabId } from "@itonox/notes";
+import { isPageTab } from "@itonox/notes";
 import { Icon } from "@itonox/ui/Icon";
 import { shortcutLabel } from "@itonox/ui/Kbd";
 import { spaceIconNodes } from "../model";
@@ -58,7 +58,7 @@ export function SpacePage(props: { space: Space; current: boolean }) {
   let tabsHeight: number | null = null;
 
   const exists = (id: string) =>
-    id === activityTabId || app.notesById().has(id);
+    isPageTab(id) || app.notesById().has(id);
   const sameIds = (a: readonly string[] | undefined, b: readonly string[]) =>
     !!a && a.length === b.length && a.every((id, i) => id === b[i]);
   const tabIds = createMemo<string[]>((prev) => {

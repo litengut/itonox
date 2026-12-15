@@ -193,8 +193,10 @@ export type AppStore = {
   /** Pinned notes of the active space. */
   pinnedTabs: Accessor<Note[]>;
   togglePin: (id: string) => void;
-  /** Open tabs of the active space (kept, then preview). The activity tab is a Note-shaped stub. */
+  /** Open tabs of the active space (kept, then preview). The activity and Claude tabs are Note-shaped stubs. */
   tabs: Accessor<Note[]>;
+  /** Note of a tab id, including the stubs of the activity and Claude tabs. */
+  tabNote: (id: string) => Note | undefined;
   previewTabId: Accessor<string | null>;
   /** The active space's shown tab id: a note id, the activity tab id, or null for All notes. */
   active: Accessor<string | null>;
@@ -329,7 +331,7 @@ export type AppStore = {
   // ------------------------------------------------------------- Claude
   showClaude: Accessor<boolean>;
   setShowClaude: (show: boolean) => void;
-  /** Claude takes over the content area, like a dedicated chat app. */
+  /** The Claude tab is shown: Claude takes over the content area. */
   claudeFullscreen: Accessor<boolean>;
   setClaudeFullscreen: (full: boolean) => void;
   /**

@@ -27,7 +27,7 @@ import { libraryThemeId, spaceTabIds, spaceThemes } from "@itonox/core/spaces";
 import { spaceTint } from "../tint";
 import { settingsSections } from "@itonox/core/settingsSections";
 import { rankSearchItems, searchTerms } from "@itonox/properties/fuzzySearch";
-import { activityTabId, indexStatus, needsIndex, type Note } from "@itonox/notes";
+import { indexStatus, isPageTab, needsIndex, type Note } from "@itonox/notes";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
 import { relativeTime } from "@itonox/ui/time";
@@ -463,7 +463,7 @@ export function LibraryPage(props: {
                         .filter((n): n is Note => !!n);
                     const openNotes = () =>
                       spaceTabIds(space())
-                        .filter((id) => id !== activityTabId)
+                        .filter((id) => !isPageTab(id))
                         .map((id) => app.notesById().get(id))
                         .filter((n): n is Note => !!n);
                     const isCurrentSpace = () =>

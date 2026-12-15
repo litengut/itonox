@@ -149,6 +149,18 @@ export const activityTab: Note = {
   files: {},
 };
 
+/** Full-screen Claude: the library chat, shown as a tab. */
+export const claudeTabId = "itonox:claude";
+export const claudeTab: Note = {
+  ...activityTab,
+  id: claudeTabId,
+  title: "Claude",
+};
+
+/** Tabs that show an app page instead of a note. */
+export const isPageTab = (id: string | null | undefined) =>
+  id === activityTabId || id === claudeTabId;
+
 /** The component a new interactive note starts with. */
 export const interactiveStarter = `export default function Component() {
   const [count, setCount] = createSignal(0);

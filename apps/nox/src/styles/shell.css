@@ -452,6 +452,17 @@ button.status-pill:hover {
 .shell:not([data-claude-full]) .content-main {
   animation: view-fade-in 220ms var(--ease-out);
 }
+/* Full-screen Claude is a tab, so the horizontal tab strip stays above it. */
+.shell[data-claude-full][data-tabs="horizontal"] .content {
+  flex-direction: column;
+  gap: 6px;
+}
+.shell[data-claude-full][data-tabs="horizontal"] .content-main {
+  display: contents;
+}
+.shell[data-claude-full][data-tabs="horizontal"] .content-card {
+  display: none;
+}
 @keyframes claude-full-in {
   from {
     opacity: 0.6;

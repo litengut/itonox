@@ -50,7 +50,7 @@ import {
   spaceThemes,
 } from "@itonox/core/spaces";
 import { treeDecorators } from "../treeDecorators";
-import { activityTabId } from "@itonox/notes";
+import { isPageTab } from "@itonox/notes";
 import { normalizeTag } from "@itonox/properties/tagQuery";
 import { TagMenuItems } from "@itonox/properties/ui/TagMenu";
 import { Icon } from "@itonox/ui/Icon";
@@ -58,7 +58,7 @@ import { ctrlAltLabel, Kbd, shortcutLabel } from "@itonox/ui/Kbd";
 import { MenuIcon } from "@itonox/ui/MenuIcon";
 import { spaceIconNodes } from "../model";
 import { hasTag } from "@itonox/properties/model";
-import { tabNote, useSidebar } from "../state";
+import { useSidebar } from "../state";
 import { spaceTint } from "../tint";
 
 /** The sidebar's context menu: what's offered depends on the row under the pointer. */
@@ -75,7 +75,7 @@ export function SidebarMenu(props: {
       : undefined;
   const note = () => {
     const id = ctx().noteId;
-    return id ? tabNote(app.notesById(), id) : undefined;
+    return id ? app.tabNote(id) : undefined;
   };
   const tag = () => {
     const name = ctx().tag;
@@ -94,7 +94,7 @@ export function SidebarMenu(props: {
       ? app.spaces().find(({ id }) => id === ctx().spaceId)
       : undefined;
   const hasTarget = () => !!(query() || note() || tag() || branch() || space());
-  const realNote = () => (note()?.id === activityTabId ? undefined : note());
+  const realNote = () => (isPageTab(note()?.id) ? undefined : note());
   const inTabs = () => app.tabs().some(({ id }) => id === note()?.id);
   const pinned = () => app.pinnedTabs().some(({ id }) => id === note()?.id);
   const essential = () => app.essentials().some(({ id }) => id === note()?.id);

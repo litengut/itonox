@@ -1,17 +1,19 @@
 /** @jsxImportSource @solidjs/web */
-import { Blocks, FileText, PenLine, Sparkles, X } from "lucide";
+import { Asterisk, Blocks, FileText, PenLine, Sparkles, X } from "lucide";
 import { createSignal, onSettled, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
-import { activityTabId, type Note } from "@itonox/notes";
+import { activityTabId, claudeTabId, isPageTab, type Note } from "@itonox/notes";
 import { Icon } from "@itonox/ui/Icon";
 import { Kbd, shortcutLabel } from "@itonox/ui/Kbd";
-import { tabNote, useSidebar } from "../state";
+import { useSidebar } from "../state";
 
 import { tabMime } from "@itonox/ui/dragMime";
 
 export function noteIcon(note: Note) {
   return note.id === activityTabId
     ? Sparkles
+    : note.id === claudeTabId
+    ? Asterisk
     : note.kind === "canvas"
       ? PenLine
       : note.kind === "interactive"
@@ -87,7 +89,7 @@ export function TabRow(props: {
 }) {
   const app = useApp();
   const state = useSidebar();
-  const note = () => tabNote(app.notesById(), props.id);
+  const note = () => app.tabNote(props.id);
   const title = () => note()?.title ?? "";
   const shortcut = () =>
     props.pinned
@@ -187,7 +189,7 @@ export function TabRow(props: {
                 }
               }}
               onDblClick={() => {
-                if (props.id === activityTabId) {
+                if (isPageTab(props.id)) {
                   app.keepTab(props.id);
                   return;
                 }
