@@ -8,6 +8,7 @@ import {
   Search,
 } from "lucide";
 import { For, Show } from "solid-js";
+import type { CustomQueryProps } from "@itonox/query/customQueries";
 import { customQuery } from "@itonox/query/savedQueries";
 import { useApp } from "@itonox/core/context";
 import { noteTitle, specOf, type Note } from "@itonox/core/notes";
@@ -224,27 +225,47 @@ function QueryTreeBranch(props: {
   );
 }
 
-/**
- * A search result folder: the draft query's temporary one, or a saved query.
- * Saved queries run only while open; `tree` arranges them by their own tags,
- * with branches named after their source where one is known (OneNote). A
- * query grouped by a property shows a branch per value instead.
- */
+/** An opt-in renderer for extensions that supply a tree builder. */
+export function TreeQueryFolder(props: CustomQueryProps) {
+  const state = useSidebar();
+  const expression = () => props.folder.expression;
+  const view = () => state.savedView(expression());
+  return (
+    <FolderRow
+      open={props.open}
+      onOpenChange={props.onOpenChange}
+      icon={Bookmark}
+      label={props.folder.name}
+      count={props.open ? view().results.length : undefined}
+      attrs={{ "data-sidebar-query": expression() }}
+    >
+      <QueryTreeLevel
+        tree={view().tree}
+        expression={expression()}
+        look={(node) => state.branchLook(expression(), node)}
+        activeId={props.activeId}
+      />
+      <Show when={!view().tree.children.length && !view().tree.items.length}>
+        <p class="hint">No matching notes.</p>
+      </Show>
+    </FolderRow>
+  );
+}
+
+/** Ordinary searches are flat unless grouped by a property. */
 export function QueryFolder(props: {
   name: string;
   expression: string;
   saved?: boolean;
-  tree?: boolean;
   activeId: string | null;
 }) {
   const state = useSidebar();
-  const owner = () => props.saved && customQuery(props.expression);
   const open = () =>
     props.saved ? state.queryOpen(props.expression) : state.draftOpen();
   const shown = () => {
     if (!open()) return { results: [], tree: emptyTree };
     return props.saved
-      ? state.savedView(props.expression, !!owner() || props.tree)
+      ? state.savedView(props.expression)
       : { results: state.results(), tree: undefined };
   };
   return (
@@ -263,7 +284,7 @@ export function QueryFolder(props: {
       attrs={{ "data-sidebar-query": props.saved ? props.expression : undefined }}
     >
       <Show
-        when={props.saved && (owner() || props.tree || state.groupedBy(props.expression))}
+        when={props.saved && state.groupedBy(props.expression)}
         fallback={
           <For each={shown().results} keyed={({ item }) => item.id}>
             {(entry) => (

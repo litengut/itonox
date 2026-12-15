@@ -1123,7 +1123,7 @@ export function createAgentTools(deps: ToolDeps) {
       return { from: from.name, to: target.name };
     },
 
-    manage_saved_query: ({ action, expression, name, tree }) => {
+    manage_saved_query: ({ action, expression, name }) => {
       const queries = foldersOf(activeSpaceOf(deps.spaces()));
       const existing = findFolder(queries, expression);
       if (action === "add") {
@@ -1134,7 +1134,7 @@ export function createAgentTools(deps: ToolDeps) {
             id: crypto.randomUUID(),
             expression,
             name: name?.trim() || expression,
-            layout: tree ? { as: "tree", by: "path" } : { as: "list" },
+            layout: { as: "list" },
           }),
         );
         return { added: name?.trim() || expression };
@@ -1151,9 +1151,6 @@ export function createAgentTools(deps: ToolDeps) {
         app.setSavedQueries((items) =>
           updateFolder(items, existing, {
             ...(name?.trim() && { name: name.trim() }),
-            ...(tree !== undefined && {
-              layout: tree ? { as: "tree", by: "path" } : { as: "list" },
-            }),
           }),
         );
       return { done: action };

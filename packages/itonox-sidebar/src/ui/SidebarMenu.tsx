@@ -19,8 +19,6 @@ import {
   ClipboardPaste,
   Group,
   LayoutGrid,
-  List,
-  ListTree,
   Palette,
   PanelLeft,
   PanelLeftClose,
@@ -245,28 +243,6 @@ export function SidebarMenu(props: {
             >
               <MenuIcon icon={TextCursorInput} />
               Load into search
-            </MenuItem>
-            <MenuItem
-              value="toggle-query-tree"
-              onSelect={() => {
-                const expression = current().expression;
-                app.setSavedQueries((items) =>
-                  items.map((item) =>
-                    item.expression === expression
-                      ? {
-                          ...item,
-                          layout:
-                            item.layout.as === "list"
-                              ? { as: "tree", by: "path" }
-                              : { as: "list" },
-                        }
-                      : item,
-                  ),
-                );
-              }}
-            >
-              <MenuIcon icon={current().layout.as !== "list" ? List : ListTree} />
-              {current().layout.as !== "list" ? "Show as list" : "Show as tree"}
             </MenuItem>
             <MenuSub>
               <MenuSubTrigger>

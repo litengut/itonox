@@ -1,8 +1,10 @@
 import { readTags } from "@itonox/query/tags";
 import { isSameDay } from "date-fns";
 import { createContext, createMemo, createSignal, useContext } from "solid-js";
-import { customQuery } from "@itonox/query/savedQueries";
+import { searchCustomQueries } from "@itonox/query/customQueries";
+import { customQuery, type SavedQuery } from "@itonox/query/savedQueries";
 import { useApp } from "@itonox/core/context";
+import { queryPoints } from "@itonox/query/points";
 import { rankSearchItems, searchTerms } from "@itonox/query/fuzzySearch";
 import { timeBuckets } from "@itonox/query/timeTags";
 import {
@@ -153,7 +155,24 @@ export function createSidebarState() {
     const entries = usesDerived(query) ? currentIndex() : indexed();
     return entries.filter(({ tags, item }) => match(tags, item));
   });
+  const customMatches = createMemo(() =>
+    searchCustomQueries(draft(), queryPoints.customQueries.items(), app.savedQueries()),
+  );
+  const exactCustom = () => customMatches().find((entry) => entry.exact);
+  function openCustom(folder: SavedQuery) {
+    if (!app.savedQueries().some((item) => item.expression === folder.expression)) {
+      app.setSavedQueries((items) => [...items, { ...folder }]);
+    }
+    expandQuery(folder.expression, true);
+    setQuery("");
+    requestAnimationFrame(() => {
+      const root = searchInput?.closest(".sidebar-inner");
+      root?.querySelector(`[data-current] [data-sidebar-query="${CSS.escape(folder.expression)}"]`)
+        ?.scrollIntoView({ block: "nearest" });
+    });
+  }
   const canSave = () =>
+    !exactCustom() &&
     !!draft() &&
     !!parsed().match &&
     !app.savedQueries().some(({ expression }) => expression === draft());
@@ -267,9 +286,9 @@ export function createSidebarState() {
     );
     if (id) expandQuery(expression, true);
   }
-  const viewKey = (expression: string, tree: boolean | undefined) => {
+  const viewKey = (expression: string) => {
     const group = groupedBy(expression);
-    return `${group ? `group=${group.id}` : tree ? "tree" : "list"}:${expression}`;
+    return `${group ? `group=${group.id}` : "list"}:${expression}`;
   };
 
   let lastIndexed: readonly IndexedNote[] | undefined;
@@ -287,13 +306,12 @@ export function createSidebarState() {
     lastIndexed = notes;
     lastDefinitions = definitions;
     const next = new Map<string, QueryView>();
-    for (const { expression, layout } of app.savedQueries()) {
+    for (const { expression } of app.savedQueries()) {
       if (!queryOpen(expression)) continue;
       const owner = customQuery(expression);
-      const tree = !!owner || layout.as === "tree";
-      const key = viewKey(expression, tree);
+      const key = viewKey(expression);
       if (owner) {
-        next.set(key, owner.build(currentIndex(), app.properties));
+        if (owner.build) next.set(key, owner.build(currentIndex(), app.properties));
         continue;
       }
       const group = groupedBy(expression);
@@ -306,15 +324,15 @@ export function createSidebarState() {
         old ??
           (group
             ? groupedView(entries, expression, group, app.properties)
-            : queryView(entries, expression, app.properties, tree)),
+            : queryView(entries, expression, app.properties)),
       );
     }
     return next;
   });
   const emptyView = queryView([], "", app.properties);
   /** What an open saved query shows; a grouped query is always a tree. */
-  function savedView(expression: string, tree = false) {
-    return queryViews().get(viewKey(expression, tree)) ?? emptyView;
+  function savedView(expression: string) {
+    return queryViews().get(viewKey(expression)) ?? emptyView;
   }
   function tagLook(node: QueryTreeNode<Note>): BranchLook {
     const category = app.tagOptionsByName().get(node.tag);
@@ -325,7 +343,7 @@ export function createSidebarState() {
   }
   /** A branch of a saved query's tree: its tag's look, then its source's or path's. */
   function branchLook(expression: string, node: QueryTreeNode<Note>): BranchLook {
-    const look = { ...tagLook(node), ...savedView(expression, true).looks.get(node.key) };
+    const look = { ...tagLook(node), ...savedView(expression).looks.get(node.key) };
     // A folder of the Path property takes notes dropped on it.
     if (!customQuery(expression) && node.key.startsWith("path:") && !look.drop)
       look.drop = (noteId) => app.setProperty(noteId, "path", node.path.join("/"));
@@ -365,7 +383,7 @@ export function createSidebarState() {
         if (inner) return inner;
       }
     };
-    return find(savedView(expression, true).tree.children);
+    return find(savedView(expression).tree.children);
   }
 
   // -------------------------------------------------------- drag & drop
@@ -419,6 +437,9 @@ export function createSidebarState() {
     parsed,
     draft,
     results,
+    customMatches,
+    exactCustom,
+    openCustom,
     canSave,
     expectsOperand,
     partial,

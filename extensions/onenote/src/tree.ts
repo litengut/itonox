@@ -1,6 +1,6 @@
 import { createSignal } from "solid-js";
 import type {
-  CustomQuery,
+  TreeQueryDefinition,
   QueryTreeNode,
   QueryView,
 } from "@itonox/query/customQueries";
@@ -105,7 +105,7 @@ export function oneNoteTreeDecorator(actions: OneNoteActions): TreeDecorator {
 export function oneNoteQuery(
   services: OneNoteServices,
   actions: OneNoteActions,
-): CustomQuery {
+): TreeQueryDefinition {
   const expression = "has:onenote-path";
   const base = oneNoteTreeDecorator(actions);
   const transfers = pageTransfers(services);
@@ -127,8 +127,9 @@ export function oneNoteQuery(
       id: "onenote",
       expression,
       name: "OneNote",
-      layout: { as: "tree", by: "onenote:path" },
+      layout: { as: "list" },
     },
+    aliases: ["One Note", "Microsoft OneNote", "Notebooks"],
     copyToLibrary: transfers.cloneLocal,
     actions: () => [
       {

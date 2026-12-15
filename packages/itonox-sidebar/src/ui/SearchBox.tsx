@@ -1,5 +1,5 @@
 /** @jsxImportSource @solidjs/web */
-import { Search } from "lucide";
+import { Bookmark, Plus, Search } from "lucide";
 import { For, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
 import { parseTabKey } from "@itonox/core/spaces";
@@ -18,20 +18,21 @@ import { useSidebar } from "../state";
 export function SearchBox() {
   const app = useApp();
   const state = useSidebar();
+  const error = () => !state.exactCustom() && state.parsed().error;
 
   return (
     <section class="search" aria-label="Tag queries">
-      <div class="search-field" data-invalid={state.parsed().error ? "" : undefined}>
+      <div class="search-field" data-invalid={error() ? "" : undefined}>
         <Icon icon={Search} size={14} class="search-icon" />
         <input
           ref={state.setSearchInput}
           class="search-input"
           type="search"
           id="note-tag-query"
-          placeholder="Search tags…"
+          placeholder="Search queries and tags…"
           aria-label="Search"
-          aria-describedby={state.parsed().error ? "note-query-error" : undefined}
-          aria-invalid={state.parsed().error ? "true" : "false"}
+          aria-describedby={error() ? "note-query-error" : undefined}
+          aria-invalid={error() ? "true" : "false"}
           autocomplete="off"
           spellcheck={false}
           value={state.query()}
@@ -49,7 +50,11 @@ export function SearchBox() {
               event.stopPropagation();
               state.setQuery("");
             }
-            if (event.key === "Enter" && state.canSave()) state.saveQuery();
+            if (event.key === "Enter") {
+              const match = state.exactCustom();
+              if (match) state.openCustom(match.folder);
+              else if (state.canSave()) state.saveQuery();
+            }
           }}
         />
         <Show when={state.canSave()}>
@@ -78,14 +83,32 @@ export function SearchBox() {
         </button>
       </div>
 
-      <Show when={state.parsed().error}>
+      <Show when={state.customMatches().length}>
+        <div class="chips" aria-label="Custom queries">
+          <For each={state.customMatches()} keyed={(entry) => entry.folder.expression}>
+            {(entry) => (
+              <button
+                type="button"
+                class="chip"
+                title={entry().saved ? "Open query" : "Add query to this space"}
+                onClick={() => state.openCustom(entry().folder)}
+              >
+                <Icon icon={entry().saved ? Bookmark : Plus} size={12} />
+                <span class="chip-label">{entry().folder.name}</span>
+              </button>
+            )}
+          </For>
+        </div>
+      </Show>
+
+      <Show when={error()}>
         <p class="search-error" id="note-query-error" role="alert">
-          {state.parsed().error}
+          {error()}
         </p>
       </Show>
 
       <Show
-        when={state.draft() && (state.partial() || state.expectsOperand())}
+        when={!state.exactCustom() && state.draft() && (state.partial() || state.expectsOperand())}
       >
         <div class="chips" aria-label="Tag and property filters">
           <For each={state.suggestions()} keyed={(category) => category.tag}>

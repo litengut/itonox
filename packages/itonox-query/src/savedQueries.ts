@@ -11,6 +11,7 @@ import { queryPoints } from "./points";
 export type SavedQueryLayout =
   | { as: "list" }
   | { as: "groups"; by: PropertyId }
+  /** Legacy spaces may still contain this layout. Ordinary queries display as lists. */
   | { as: "tree"; by: PropertyId };
 
 export type SavedQuery = {

@@ -1,4 +1,5 @@
 /** @jsxImportSource @solidjs/web */
+import { Dynamic } from "@solidjs/web";
 import { LayoutGrid, Pin, Plus } from "lucide";
 import { createEffect, createMemo, For, onSettled, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
@@ -252,13 +253,29 @@ export function SpacePage(props: { space: Space; current: boolean }) {
           <section class="tags-area" aria-label="Saved tag queries">
             <For each={foldersOf(props.space)} keyed={(query) => query.expression}>
               {(query) => (
-                <QueryFolder
-                  name={query().name}
-                  expression={query().expression}
-                  tree={query().layout.as === "tree"}
-                  saved
-                  activeId={activeId()}
-                />
+                <Show
+                  when={customQuery(query().expression)}
+                  fallback={
+                    <QueryFolder
+                      name={query().name}
+                      expression={query().expression}
+                      saved
+                      activeId={activeId()}
+                    />
+                  }
+                >
+                  {(owner) => (
+                    <Dynamic
+                      component={owner().component}
+                      folder={query()}
+                      activeId={activeId()}
+                      notes={app.notes()}
+                      catalog={app.properties}
+                      open={state.queryOpen(query().expression)}
+                      onOpenChange={(open: boolean) => state.expandQuery(query().expression, open)}
+                    />
+                  )}
+                </Show>
               )}
             </For>
           </section>

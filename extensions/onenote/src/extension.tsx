@@ -5,6 +5,7 @@ import { isKind } from "@itonox/core/notes";
 import { prop } from "@itonox/core/properties";
 import "./augment";
 import { startAutomaticSync } from "./automaticSync";
+import { TreeQueryFolder } from "@itonox/sidebar/ui/QueryFolders";
 import { queryPoints } from "@itonox/query/points";
 import { Cloud, RefreshCw, Search, Upload, type IconNode } from "lucide";
 import { createEffect } from "solid-js";
@@ -110,7 +111,10 @@ export const oneNoteExtension = defineExtension({
       component: () => <OneNoteMappingDialog services={services} />,
       open: oneNoteMappingOpen,
     });
-    ext.contribute(queryPoints.customQueries, oneNoteQuery(services, actions));
+    ext.contribute(queryPoints.customQueries, {
+      ...oneNoteQuery(services, actions),
+      component: TreeQueryFolder,
+    });
     ext.contribute(queryPoints.treeDecorators, oneNoteTreeDecorator(actions));
     ext.contribute(queryPoints.operators, {
       prefix: "in",

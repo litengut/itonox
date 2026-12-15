@@ -599,12 +599,11 @@ export const coreToolDefs = {
     label: "Updated saved query",
     detail: ["name", "expression"],
     description:
-      "Add, rename, or remove a saved query (sidebar folder) in the active space. expression uses the property query syntax, e.g. '#project & !status:done'. tree nests results by their Path property (folders separated by a slash).",
+      "Add, rename, or remove a saved query (sidebar folder) in the active space. expression uses the property query syntax, e.g. '#project & !status:done'.",
     inputSchema: {
       action: z.enum(["add", "rename", "remove"]),
       expression: z.string().min(1).max(200),
       name: z.string().max(60).optional(),
-      tree: z.boolean().optional(),
     },
   },
   set_preferences: {

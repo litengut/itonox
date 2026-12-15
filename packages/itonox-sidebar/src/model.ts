@@ -161,8 +161,10 @@ export function queryView(
   tree = false,
   decorators: readonly TreeDecorator[] = queryPoints.treeDecorators.items(),
 ): QueryView {
-  const shown = queryTree(indexed, expression, catalog, decorators);
-  return tree ? shown : { ...shown, looks: new Map() };
+  if (tree) return queryTree(indexed, expression, catalog, decorators);
+  const { match } = parseTagQuery(expression, catalog);
+  const results = match ? indexed.filter(({ tags, item }) => match(tags, item)) : [];
+  return { results, tree: emptyTree, looks: new Map() };
 }
 
 /**
@@ -206,7 +208,6 @@ export function groupedView(
 }
 
 import { readPreference, writePreference } from "@itonox/core/preferences";
-import { defaultQueries } from "@itonox/query/savedQueries";
 
 export const treeOpenStorageKey = "queryTreeOpen";
 
@@ -217,11 +218,8 @@ export function loadTreeOpen(): Set<string> {
   const parsed = readPreference(
     treeOpenStorageKey
   );
-  // Default folders shown as trees (synced sources) start open.
   const fallback = new Set(
-    defaultQueries().flatMap((query) =>
-      query.layout.as === "tree" ? [queryOpenKey(query.expression)] : [],
-    ),
+    queryPoints.customQueries.items().map(({ folder }) => queryOpenKey(folder.expression)),
   );
   if (parsed === undefined) return fallback;
   return Array.isArray(parsed)
