@@ -29,7 +29,7 @@ packages/itonox-core/src/
   index.ts
   reactive/        registry.ts (createRegistry, Disposer), events.ts
   nodes/           types.ts, kinds.ts, node.ts (newNode, withProperty…), conflict.ts, templates.ts
-  properties/      types.ts, catalog.ts, values.ts, query.ts, group.ts, tree.ts, builtins.ts
+  properties/      types.ts, catalog.ts, values.ts, query.ts, group.ts, tree.ts   (no built-in types or properties)
   spaces/          types.ts, transitions.ts, history.ts, pages.ts, load.ts
   commands/        types.ts, registry.ts, context.ts, keybindings.ts, keys.ts (combo parsing), menus.ts
   extensions/      points.ts (the catalog of every extension point), extension.ts, services.ts, main.ts
@@ -50,7 +50,7 @@ Moves _out of_ core: `spaceThemes`/`randomSpaceTheme`/tint math → `@itonox/sid
     ↑
 @itonox/core            (types + pure logic + registries; no feature imports)
     ↑
-canvas · workspace · interactive · properties(UI) · sidebar · agent · library
+property-types · canvas · workspace · interactive · properties(UI) · sidebar · agent · library
 extensions/git · onenote · pdf
     ↑
 @itonox/store           (implements the core services; wires contributions)
@@ -239,10 +239,10 @@ export type PropertyValue = Scalar | Scalar[] | Json;
 export type PropertyValues = Record<PropertyId, PropertyValue>;
 
 /**
- * Type id → its settings. Filled from the built-in list below; packages that
- * add a type augment it (see "Adding a type").
+ * Type id → its settings. Empty in core: every type, the built-in ones
+ * included, is added by the package that defines it (§4.1, "Where the types live").
  */
-export interface PropertyTypeConfigs extends BuiltinPropertyTypeConfigs {}
+export interface PropertyTypeConfigs {}
 export type PropertyTypeId = keyof PropertyTypeConfigs & string;
 
 /**
@@ -288,53 +288,75 @@ export type PropertyTypeSpec<K extends string = PropertyTypeId, C extends object
 };
 ```
 
-#### One list of types, and the type derived from it
+#### Where the types live: not in core
 
-The built-in types are a single `as const` list. The TypeScript union and the
-runtime list both come from it, so they can't drift apart:
+Core defines only the *mechanism*: `PropertyTypeSpec`, `definePropertyType`,
+the registry, and `PropertyType` derived from `PropertyTypeConfigs`. It
+contains **no type**, not even "text". The built-in types are ordinary
+contributions in their own package, **`@itonox/property-types`**, one file
+per type, each holding its config schema, logic, renderer and its own
+augmentation:
+
+```
+packages/itonox-property-types/src/
+  text.ts  number.ts  date.ts  datetime.ts  checkbox.ts  url.ts
+  select.ts  multiSelect.ts  list.ts  json.ts
+  index.ts        // the list + the extension that registers it
+```
 
 ```ts
-/** Keeps `id` and `config` literal, so the list's types can be read back. */
+// core: the only helper. Keeps `id` and `config` literal so the type can be read back.
 export function definePropertyType<K extends string, C extends object>(
   spec: PropertyTypeSpec<K, C>,
 ) {
   return spec;
 }
 
-const option = z.object({ id: z.string(), name: z.string(), look: z.json().optional() });
-const none = z.object({});
+// @itonox/property-types/src/select.ts
+export const select = definePropertyType({
+  id: "select",
+  config: z.object({ options: z.array(option) }),
+  label: "Select",
+  icon: CircleChevronDown,
+  userCreatable: true,
+  parse: (raw, { options }) => options.some((o) => o.id === raw) ? raw : undefined,
+  toText: (value, { options }) => options.find((o) => o.id === value)?.name ?? "",
+  render: OptionPill,
+});
+declare module "@itonox/core" {
+  interface PropertyTypeConfigs {
+    select: z.infer<typeof select.config>;      // { options: PropertyOption[] }
+  }
+}
 
+// @itonox/property-types/src/index.ts
 export const builtinPropertyTypes = [
-  definePropertyType({ id: "text",         config: none, label: "Text",         … }),
-  definePropertyType({ id: "number",       config: none, label: "Number",       … }),
-  definePropertyType({ id: "date",         config: none, label: "Date",         … }),
-  definePropertyType({ id: "datetime",     config: none, label: "Date & time",  … }),
-  definePropertyType({ id: "checkbox",     config: none, label: "Checkbox",     … }),
-  definePropertyType({ id: "url",          config: none, label: "URL",          … }),
-  definePropertyType({ id: "select",       config: z.object({ options: z.array(option) }), … }),
-  definePropertyType({ id: "multi-select", config: z.object({ options: z.array(option) }), … }),
-  definePropertyType({ id: "list",         config: z.object({ item: z.enum(["text", "number", "date", "url"]) }), … }),
-  definePropertyType({ id: "json",         config: none, userCreatable: false, … }),   // value shape: PropertyTypes + `validate`
+  text, number, date, datetime, checkbox, url, select, multiSelect, list, json,
 ] as const;
 
-type Builtin = (typeof builtinPropertyTypes)[number];
-/** { text: {}; …; select: { options: PropertyOption[] }; … }, read off the list. */
-type BuiltinPropertyTypeConfigs = {
-  [T in Builtin as T["id"]]: z.infer<T["config"]>;
-};
+export const propertyTypesExtension = defineExtension({
+  id: "property-types",
+  name: "Property types",
+  locked: true,                                  // always on; not listed as a toggle
+  activate: (ext) => builtinPropertyTypes.forEach((t) => ext.contribute(points.propertyTypes, t)),
+});
 ```
+
+The app lists `propertyTypesExtension` first among its extensions. A package
+that adds a type (the "rating" example below) does exactly the same thing; the
+built-ins have no special path.
 
 Two views of "all the types":
 
 | Need | Source | Covers |
 | --- | --- | --- |
-| Compile time: `PropertyType`, `PropertyTypeId`, `prop()` typing | `PropertyTypeConfigs` (built-ins + augmentations) | every type whose package is in the build |
+| Compile time: `PropertyType`, `PropertyTypeId` | `PropertyTypeConfigs`, filled by each type file's augmentation | every type whose package is in the build |
 | Run time: Settings' type picker, validation, queries | `propertyTypes()` = the `points.propertyTypes` registry | every type whose package is **active now** |
 
-Core contributes `builtinPropertyTypes` to the registry at startup, so the
-runtime list always starts with them. A property whose type isn't registered
-(its extension is turned off) keeps its raw `type` and values untouched and
-renders as plain text until the type comes back.
+Since core has no type logic, queries, sorting and value conversion in core
+call the registered spec (`parse`, `compare`, `toText`, `convert`). A property
+whose type isn't registered keeps its raw `type` and values untouched, sorts
+and matches as text, and renders as plain text until the type comes back.
 
 #### Adding a type (extension)
 
@@ -361,10 +383,8 @@ ext.contribute(points.propertyTypes, rating);
 // now valid everywhere: { id: "rating", max: 5 } is a PropertyType
 ```
 
-Core holds the built-in types' logic (`parse`, `compare`, `convert`… — pure
-code, what `model.ts`/`edit.ts` do today); `@itonox/properties` contributes
-them together with their renderers. "automatic" disappears: Created,
-Modified and Last opened are ordinary read-only `datetime` properties (§4.3).
+"automatic" disappears: Created, Modified and Last opened are ordinary
+read-only `datetime` properties (§4.3).
 
 **Looks belong to the renderer.** Core has no colors or icons for options:
 an option is an id and a name, plus an opaque `look`. The renderer decides
@@ -454,7 +474,15 @@ export type PropertyCatalog = {
 };
 ```
 
-### 4.3 Built-in properties (owned by core)
+### 4.3 Built-in properties (also outside core)
+
+Same rule as the types: the built-in *properties* are contributed by
+`@itonox/property-types` (in `properties.ts`), not declared in core. Core only
+relies on a few **ids** and their **value types**, through `PropertyTypes`
+(`title: string`, `kind: NodeKind`, `created`/`modified: number`,
+`conflict: ConflictInfo`): the node service sets `kind`, `created` and
+`modified`; conflicts and templates read `conflict` and `template`. Core
+never needs to know which property *type* renders them.
 
 | id | type | access | stored / derived |
 | --- | --- | --- | --- |
@@ -732,6 +760,8 @@ export type Extension = {
   name: string;
   description?: string;
   defaultEnabled?: boolean;
+  /** Always on and not listed in Settings › Extensions (built-in property types, node kinds). */
+  locked?: boolean;
   /** Ids of extensions this one needs active (activation order + disable cascade). */
   requires?: string[];
   activate: (ext: ExtensionContext) => void;
@@ -972,7 +1002,7 @@ Each phase leaves the app working and typechecking.
 
 1. **Extension point engine.** Add `defineExtensionPoint`, `ExtensionContext.contribute/on`, events. Re-express the existing 13 registries as points; keep `registerX` as thin aliases. Move `treeDecorators`, `defaultQueries`, derived properties onto points.
 2. **Commands/keys/context.** Add command registry, keybinding dispatcher, `when` evaluator, context keys. Port `SHORTCUT_DEFINITIONS` + `shortcuts.ts` + `buildCommands` onto it; store keeps building nothing but contributing.
-3. **Property model into core.** Move `model/query/tagQuery/sorting/timeTags/types` from `@itonox/properties`; introduce providers; drop `"automatic"`. `@itonox/properties` keeps only UI.
+3. **Property model.** Core gets the mechanism (`Property`, `PropertyTypeSpec`, registry, catalog, queries); the type logic from `model.ts`/`edit.ts`/`sorting.ts` and the built-in property definitions move into the new `@itonox/property-types`, one file per type; drop `"automatic"`. `@itonox/properties` keeps only the UI (panel, settings, badges).
 4. **Node model into core.** Introduce `Node` with `body`/`data` as the in-memory shape, adapters at the library boundary; kind registry; dissolve `@itonox/notes`. (Largest phase: ~88 files import `@itonox/notes`; good fit for parallel Sonnet subagents split by package.)
 5. **Spaces into core.** `TabRef/TabKey`, pages point, history, `SpacesService`; theme data → sidebar.
 6. **Services.** Replace `ExtensionApp` and `Register` with `Services`; extensions move to `ext.services.*`.
