@@ -66,9 +66,7 @@ Core never imports a sibling. Today it imports `@itonox/library` (for `MainLibra
 
 ### 3.1 The node
 
-A node is an id, its properties, and its data. Everything that isn't the
-content itself (title, kind, dates, conflict info, sync links) is a property;
-the ones users shouldn't see or edit are **hidden properties** (§4.1).
+A node is an id, its properties, and its data. Everything that isn't the content itself (title, kind, dates, conflict info, sync links) is a property; the ones users shouldn't see or edit are **hidden properties** (§4.1).
 
 ```ts
 export type NodeId = string;
@@ -82,8 +80,7 @@ export type Node<D = unknown> = {
 };
 ```
 
-`data` is generic. Core never looks inside it; the kind (a hidden property)
-says how to read it, and the kind's package supplies the type by augmentation:
+`data` is generic. Core never looks inside it; the kind (a hidden property) says how to read it, and the kind's package supplies the type by augmentation:
 
 ```ts
 /** Kind → data type. Packages that add a kind augment this interface. */
@@ -96,15 +93,18 @@ export type NodeKind = keyof NodeKinds & string;
 export type NodeOf<K extends NodeKind> = Node<NodeKinds[K]>;
 
 /** Narrows a node to its kind, so `node.data` is typed. */
-export function isKind<K extends NodeKind>(node: Node, kind: K): node is NodeOf<K>;
+export function isKind<K extends NodeKind>(
+  node: Node,
+  kind: K,
+): node is NodeOf<K>;
 ```
 
 Typical code:
 
 ```ts
-if (isKind(node, "canvas")) node.data.elements;   // typed
-prop(node, "title");                               // string
-prop(node, "onenote:link")?.pageId;                // OneNoteLink, typed by the extension
+if (isKind(node, "canvas")) node.data.elements; // typed
+prop(node, "title"); // string
+prop(node, "onenote:link")?.pageId; // OneNoteLink, typed by the extension
 ```
 
 ### 3.2 Where today's `Note` fields go
@@ -125,18 +125,15 @@ prop(node, "onenote:link")?.pageId;                // OneNoteLink, typed by the 
 | `blocks`, `interactive.state` (legacy) | dropped; read once by the load migration | — |
 | `activityTab`, `claudeTab` stubs | gone; pages aren't nodes (§5.3) | — |
 
-Result: core's node type has no feature names at all, Git/PDF/OneNote attach
-data the same way (a hidden property each), and anything stored on a node is
-automatically queryable (`kind:canvas`, `has:conflict`, `onenote-link:empty`)
-and travels through the same save, sync and conflict code.
+Result: core's node type has no feature names at all, Git/PDF/OneNote attach data the same way (a hidden property each), and anything stored on a node is automatically queryable (`kind:canvas`, `has:conflict`, `onenote-link:empty`) and travels through the same save, sync and conflict code.
 
 ### 3.3 Node kinds (extension point)
 
 ```ts
 export type NodeKindSpec<K extends NodeKind = NodeKind> = {
   kind: K;
-  label: string;                                   // "Canvas"
-  untitled: string;                                // "Untitled canvas"
+  label: string; // "Canvas"
+  untitled: string; // "Untitled canvas"
   icon: IconNode;
   /** Data of a new, empty node. */
   create: () => NodeKinds[K];
@@ -156,10 +153,7 @@ export type NodeKindSpec<K extends NodeKind = NodeKind> = {
 export type SearchHit = { ref: string; text: string };
 ```
 
-`noteKinds`, `noteKindLabels`, `untitledTitles`, `preview()`, `noteSource()`
-and `elementSearchText` all read from the kind registry instead of switches.
-A node whose `kind` has no registered spec (an extension turned off) still
-loads, saves and syncs untouched; it just shows a "can't open" view.
+`noteKinds`, `noteKindLabels`, `untitledTitles`, `preview()`, `noteSource()` and `elementSearchText` all read from the kind registry instead of switches. A node whose `kind` has no registered spec (an extension turned off) still loads, saves and syncs untouched; it just shows a "can't open" view.
 
 ### 3.4 Conflict copies (one model for Git and OneNote)
 
@@ -167,24 +161,18 @@ The hidden `conflict` property holds:
 
 ```ts
 export type ConflictInfo = {
-  of: NodeId;          // the node this copy was split from
-  source: string;      // sync provider id: "git", "onenote"
+  of: NodeId; // the node this copy was split from
+  source: string; // sync provider id: "git", "onenote"
   at: number;
   summary?: string;
 };
 ```
 
-Core owns making a copy (`splitConflict(node, source)`), the banner, and the
-generic actions _Keep this_, _Keep other_, _Keep both_. Sources add buttons via
-the `conflictActions` point (§6.1).
+Core owns making a copy (`splitConflict(node, source)`), the banner, and the generic actions _Keep this_, _Keep other_, _Keep both_. Sources add buttons via the `conflictActions` point (§6.1).
 
 ### 3.5 Templates
 
-Built-in, as decided: a template is any node with the `template` property.
-`nodeFromTemplate(template)` copies `data` through the kind's `copy`, and
-copies only properties whose definition has `copyToNew !== false`. That
-excludes `title`, `created`, `modified`, `template`, `conflict`, the AI fields,
-`state/*` and every sync link, without a hard-coded key list.
+Built-in, as decided: a template is any node with the `template` property. `nodeFromTemplate(template)` copies `data` through the kind's `copy`, and copies only properties marked to copy (Q11). That excludes `title`, `created`, `modified`, `template`, `conflict`, the AI fields, `state/*` and every sync link, without a hard-coded key list.
 
 ---
 
@@ -192,36 +180,24 @@ excludes `title`, `created`, `modified`, `template`, `conflict`, the AI fields,
 
 ### 4.1 Definitions
 
-```ts
-export type ScalarType = "text" | "number" | "date" | "datetime" | "checkbox" | "url";
-//  "datetime" (new): epoch ms, for created / modified / opened.
-export type PropertyType = ScalarType | "select" | "multi-select" | "list" | "json";
-//  "array" → "list" (rename, same meaning). "automatic" disappears: Created,
-//  Modified and Last opened are ordinary read-only properties (§4.3).
-//  "json" (new): only for hidden properties; any JSON value (sync links, conflict info).
+A property is exactly this:
 
-export type Scalar = string | number | boolean;
-export type Json = null | Scalar | Json[] | { [key: string]: Json };
-export type PropertyValue = Scalar | Scalar[] | Json;
-export type PropertyValues = Record<PropertyId, PropertyValue>;
+```ts
 export type PropertyId = string;
 
-export type PropertyOption = {
-  id: string;
-  name: string;
-  color?: ColorToken;               // was TagColor; core keeps it a string token
-  icon?: IconToken;                 // was TagIcon
-};
-
-export type PropertyDefinition = {
+export type Property = {
   id: PropertyId;
+  name: string;
   /** Stable query name; survives renames. */
   key: string;
-  name: string;
+  /** Which type, with that type's settings (options of a select…). */
   type: PropertyType;
-  /** Choices of select / multi-select. */
-  options?: PropertyOption[];
-  icon?: IconToken;
+  /**
+   * The component that shows (and, when editable, edits) a value. Gets the
+   * property's type, so a property can pick or wrap a renderer. Defaults to
+   * the registered type's renderer: `(type) => propertyTypes.get(type.id).render`.
+   */
+  render: (type: PropertyType) => Component<PropertyRenderProps>;
   /**
    * - "editable": shown and edited by the user (tags, path, title, custom fields);
    * - "readonly": shown, written only by its owner (Type, Created, Modified, AI status);
@@ -229,22 +205,165 @@ export type PropertyDefinition = {
    *               its owner, still matched by queries that name its key.
    */
   access: "editable" | "readonly" | "hidden";
-  /** Who defines and (for readonly/hidden) writes it: "user", "core", or an extension id. */
+  /** Who defines it and (for readonly/hidden) writes it: "user", "core", or an extension id. */
   owner: string;
-  display?: { onCard?: boolean; hideWhenEmpty?: boolean };
-  /** Whether "new from template" and duplicate copy the value. Default true. */
-  copyToNew?: boolean;
-  /** Validates values of "json" properties when read from disk. */
-  schema?: ZodType;
+};
+
+export type PropertyRenderProps = {
+  node: Node;
+  property: Property;
+  value: PropertyValue | undefined;
+  /** Where it is shown; the renderer picks its density. */
+  place: "card" | "panel" | "inline";
+  /** Set only when the property is editable. */
+  onChange?: (value: PropertyValue | undefined) => void;
 };
 ```
 
-`ColorToken`/`IconToken` are plain strings in core; `@itonox/properties`
-(UI) owns the palettes (`tagHues`, `tagIcons`) and validates them. Core stays
-free of Tailwind class names.
+What used to be extra fields on a definition moves into the **type**:
+`options` (select, multi-select), `itemType` (list, now `item`). Whatever isn't
+type-specific (`icon`, card visibility, "copy to new notes") → open question
+Q11.
 
-**Typed values by augmentation.** Hidden properties carry structured values,
-so their types are declared where they're owned:
+#### Property types (extension point)
+
+A type is no longer a closed string union; it is registered like a node kind,
+so a package can add one ("person", "relation", "rating"):
+
+```ts
+export type Scalar = string | number | boolean;
+export type Json = null | Scalar | Json[] | { [key: string]: Json };
+export type PropertyValue = Scalar | Scalar[] | Json;
+export type PropertyValues = Record<PropertyId, PropertyValue>;
+
+/**
+ * Type id → its settings. Filled from the built-in list below; packages that
+ * add a type augment it (see "Adding a type").
+ */
+export interface PropertyTypeConfigs extends BuiltinPropertyTypeConfigs {}
+export type PropertyTypeId = keyof PropertyTypeConfigs & string;
+
+/**
+ * A property's type: the type id plus that type's settings. Expands to
+ *   | { id: "text" } | { id: "number" } | …
+ *   | { id: "select"; options: PropertyOption[] }
+ *   | { id: "list"; item: "text" | "number" | "date" | "url" }
+ *   | { id: "json" }
+ *   | …every type an extension added
+ */
+export type PropertyType = {
+  [K in PropertyTypeId]: { id: K } & PropertyTypeConfigs[K];
+}[PropertyTypeId];
+
+export type PropertyOption = {
+  id: string;
+  name: string;
+  color?: ColorToken;                        // was TagColor; core keeps it a string token
+  icon?: IconToken;                          // was TagIcon
+};
+
+/** What a type knows how to do. Registered on `points.propertyTypes`. */
+export type PropertyTypeSpec<K extends string = PropertyTypeId, C extends object = {}> = {
+  id: K;
+  /** The type's settings as a zod schema: gives the TS type and validates properties.json. */
+  config: ZodType<C>;
+  label: string;                             // "Multi-select"
+  icon: IconNode;
+  /** Validate/coerce an untrusted value (disk, agent, sync); undefined = invalid. */
+  parse: (raw: unknown, type: { id: K } & C) => PropertyValue | undefined;
+  toText: (value: PropertyValue, type: { id: K } & C) => string;
+  isEmpty?: (value: PropertyValue) => boolean;
+  compare?: (a: PropertyValue, b: PropertyValue) => number;      // sorting, `>` / `<` in queries
+  /** Convert a value when a property changes to this type; undefined drops it. */
+  convert?: (value: PropertyValue, from: PropertyType) => PropertyValue | undefined;
+  /** Can a user create a property of this type in Settings? (json: no) */
+  userCreatable: boolean;
+  /** The default renderer (`Property.render` falls back to it). */
+  render: Component<PropertyRenderProps>;
+};
+```
+
+#### One list of types, and the type derived from it
+
+The built-in types are a single `as const` list. The TypeScript union and the
+runtime list both come from it, so they can't drift apart:
+
+```ts
+/** Keeps `id` and `config` literal, so the list's types can be read back. */
+export function definePropertyType<K extends string, C extends object>(
+  spec: PropertyTypeSpec<K, C>,
+) {
+  return spec;
+}
+
+const option = z.object({ id: z.string(), name: z.string(), color: z.string().optional(), icon: z.string().optional() });
+const none = z.object({});
+
+export const builtinPropertyTypes = [
+  definePropertyType({ id: "text",         config: none, label: "Text",         … }),
+  definePropertyType({ id: "number",       config: none, label: "Number",       … }),
+  definePropertyType({ id: "date",         config: none, label: "Date",         … }),
+  definePropertyType({ id: "datetime",     config: none, label: "Date & time",  … }),
+  definePropertyType({ id: "checkbox",     config: none, label: "Checkbox",     … }),
+  definePropertyType({ id: "url",          config: none, label: "URL",          … }),
+  definePropertyType({ id: "select",       config: z.object({ options: z.array(option) }), … }),
+  definePropertyType({ id: "multi-select", config: z.object({ options: z.array(option) }), … }),
+  definePropertyType({ id: "list",         config: z.object({ item: z.enum(["text", "number", "date", "url"]) }), … }),
+  definePropertyType({ id: "json",         config: none, userCreatable: false, … }),   // value shape: PropertyTypes + `validate`
+] as const;
+
+type Builtin = (typeof builtinPropertyTypes)[number];
+/** { text: {}; …; select: { options: PropertyOption[] }; … }, read off the list. */
+type BuiltinPropertyTypeConfigs = {
+  [T in Builtin as T["id"]]: z.infer<T["config"]>;
+};
+```
+
+Two views of "all the types":
+
+| Need | Source | Covers |
+| --- | --- | --- |
+| Compile time: `PropertyType`, `PropertyTypeId`, `prop()` typing | `PropertyTypeConfigs` (built-ins + augmentations) | every type whose package is in the build |
+| Run time: Settings' type picker, validation, queries | `propertyTypes()` = the `points.propertyTypes` registry | every type whose package is **active now** |
+
+Core contributes `builtinPropertyTypes` to the registry at startup, so the
+runtime list always starts with them. A property whose type isn't registered
+(its extension is turned off) keeps its raw `type` and values untouched and
+renders as plain text until the type comes back.
+
+#### Adding a type (extension)
+
+```ts
+const rating = definePropertyType({
+  id: "rating",
+  config: z.object({ max: z.number().int().min(1).max(10) }),
+  label: "Rating",
+  icon: Star,
+  userCreatable: true,
+  parse: (raw, { max }) => typeof raw === "number" && raw >= 0 && raw <= max ? raw : undefined,
+  toText: (value) => "★".repeat(Number(value)),
+  compare: (a, b) => Number(a) - Number(b),
+  render: RatingStars,
+});
+
+declare module "@itonox/core" {
+  interface PropertyTypeConfigs {
+    rating: z.infer<typeof rating.config>;   // { max: number }
+  }
+}
+
+ext.contribute(points.propertyTypes, rating);
+// now valid everywhere: { id: "rating", max: 5 } is a PropertyType
+```
+
+Core holds the built-in types' logic (`parse`, `compare`, `convert`… — pure
+code, what `model.ts`/`edit.ts` do today); `@itonox/properties` contributes
+them together with their renderers. "automatic" disappears: Created,
+Modified and Last opened are ordinary read-only `datetime` properties (§4.3).
+
+`ColorToken`/`IconToken` are plain strings in core; `@itonox/properties` (UI) owns the palettes (`tagHues`, `tagIcons`) and validates them. Core stays free of Tailwind class names.
+
+**Typed values by augmentation.** Hidden properties carry structured values, so their types are declared where they're owned:
 
 ```ts
 /** Property id → value type. Core and extensions augment it. */
@@ -259,66 +378,65 @@ export interface PropertyTypes {
 }
 // @itonox/ext-onenote: "onenote:link": OneNoteLink
 
-export type ValueOf<Id extends string> =
-  Id extends keyof PropertyTypes ? PropertyTypes[Id] : PropertyValue;
+export type ValueOf<Id extends string> = Id extends keyof PropertyTypes
+  ? PropertyTypes[Id]
+  : PropertyValue;
 
-export function prop<Id extends string>(node: Node, id: Id): ValueOf<Id> | undefined;
-export function withProp<Id extends string>(node: Node, id: Id, value: ValueOf<Id> | undefined): Node;
+export function prop<Id extends string>(
+  node: Node,
+  id: Id,
+): ValueOf<Id> | undefined;
+export function withProp<Id extends string>(
+  node: Node,
+  id: Id,
+  value: ValueOf<Id> | undefined,
+): Node;
 ```
 
-**Write rule.** `NodeService.setProperty` (the path the UI and the agent's
-`set_property` take) refuses readonly and hidden properties. Owners write
-them through `withProp` inside `nodes.update`, which is also what core does
-for `modified`.
+**Write rule.** `NodeService.setProperty` (the path the UI and the agent's `set_property` take) refuses readonly and hidden properties. Owners write them through `withProp` inside `nodes.update`, which is also what core does for `modified`.
 
 ### 4.2 Stored and derived properties
 
-Every property above is **stored**: its value lives in `node.properties` and
-is saved, synced and conflict-merged with the node. Besides those, packages
-can contribute **derived** properties whose value is computed when read and
-never saved:
+Every property above is **stored**: its value lives in `node.properties` and is saved, synced and conflict-merged with the node. Besides those, packages can contribute **derived** properties whose value is computed when read and never saved:
 
 ```ts
 export type PropertyContribution =
   /** Stored: the definition is registered, values live on nodes. */
-  | { definition: Omit<PropertyDefinition, "owner">; stored: true }
+  | { property: Omit<Property, "owner" | "render"> & Partial<Pick<Property, "render">>; stored: true }
   /** Derived: computed from the node (or from outside it, e.g. spaces). */
   | {
-      definition: Omit<PropertyDefinition, "owner" | "access"> & { access?: "readonly" | "hidden" };
+      property: Omit<Property, "owner" | "render" | "access"> &
+        Partial<Pick<Property, "render">> & { access?: "readonly" | "hidden" };
       read: (node: Node) => PropertyValue | undefined;
     };
+// Stored "json" properties may add `validate: ZodType` to check values read from disk.
 
 /** The catalog as everything reads it. */
 export type PropertyEntry = {
-  definition: PropertyDefinition;
-  read?: (node: Node) => PropertyValue | undefined;   // set for derived ones
+  property: Property;
+  read?: (node: Node) => PropertyValue | undefined; // set for derived ones
 };
 ```
 
-Examples of derived properties: `attachments` and `last-activity` (canvas),
-`ai-status` (agent), `essential` and `pinned-in` (spaces), `opened` (last-opened
-map, kept off the node so opening a note doesn't dirty it), and OneNote's
-`onenote-path`, `onenote-notebook`, `onenote-sync-status`, which now read
-from the hidden `onenote:link` property instead of a typed `Note` field.
+Examples of derived properties: `attachments` and `last-activity` (canvas), `ai-status` (agent), `essential` and `pinned-in` (spaces), `opened` (last-opened map, kept off the node so opening a note doesn't dirty it), and OneNote's `onenote-path`, `onenote-notebook`, `onenote-sync-status`, which now read from the hidden `onenote:link` property instead of a typed `Note` field.
 
-This replaces `registerDerivedProperty` with its `computed | managed | virtual`
-sources and the special `"automatic"` type.
+This replaces `registerDerivedProperty` with its `computed | managed | virtual` sources and the special `"automatic"` type.
 
-The catalog service (§6.4) merges user-defined definitions from
-`properties.json` with contributed ones, resolves key collisions (the `system-`
-prefix logic that exists today) and exposes:
+The catalog service (§6.4) merges user-defined definitions from `properties.json` with contributed ones, resolves key collisions (the `system-` prefix logic that exists today) and exposes:
 
 ```ts
 export type PropertyCatalog = {
   all: Accessor<readonly PropertyEntry[]>;
   /** Without hidden ones: what the panel, cards, settings and suggestions list. */
   visible: Accessor<readonly PropertyEntry[]>;
-  get: (id: PropertyId) => PropertyEntry | undefined;   // tracks just that id
+  get: (id: PropertyId) => PropertyEntry | undefined; // tracks just that id
   resolve: (idKeyOrName: string) => PropertyEntry | undefined;
   read: <Id extends string>(node: Node, id: Id) => ValueOf<Id> | undefined;
   // user-defined properties only; core- and extension-owned ones refuse
-  define: (def: Omit<PropertyDefinition, "id" | "owner" | "access">) => PropertyDefinition;
-  redefine: (def: PropertyDefinition) => void;          // rename, change type (converts values)
+  define: (
+    property: Pick<Property, "name" | "type">,
+  ) => Property;
+  redefine: (property: Property) => void; // rename, change type (converts values)
   remove: (id: PropertyId) => void;
   addOption: (id: PropertyId, name: string) => PropertyOption;
 };
@@ -328,21 +446,18 @@ export type PropertyCatalog = {
 
 | id | type | access | stored / derived |
 | --- | --- | --- | --- |
-| `title` | text | editable | stored, `copyToNew: false` |
+| `title` | text | editable | stored, not copied to new notes |
 | `tags` | multi-select | editable | stored |
 | `path` | text | editable | stored (tree source, §4.5) |
-| `template` | checkbox | editable | stored, `copyToNew: false` |
+| `template` | checkbox | editable | stored, not copied to new notes |
 | `read-only` | checkbox | editable | stored |
 | `kind` | select ("Type") | readonly | stored; options from the kind registry |
-| `created`, `modified` | datetime | readonly | stored, `copyToNew: false` |
-| `conflict` | json | hidden | stored, `copyToNew: false` |
+| `created`, `modified` | datetime | readonly | stored, not copied to new notes |
+| `conflict` | json | hidden | stored, not copied to new notes |
 | `opened` | datetime | readonly | derived (last-opened map) |
 | `essential`, `pinned-in` | checkbox / list | readonly | derived (spaces) |
 
-AI fields (`summary`, `description`, `terms`, `ai-status`), `attachments` and
-`last-activity` move out to the packages that own them (agent, canvas) and are
-contributed like any extension property.
-
+AI fields (`summary`, `description`, `terms`, `ai-status`), `attachments` and `last-activity` move out to the packages that own them (agent, canvas) and are contributed like any extension property.
 
 ### 4.4 Queries
 
@@ -555,6 +670,7 @@ export const points = {
   exporters: defineExtensionPoint<ExportTarget>("exporters"),
   // properties & queries
   properties: defineExtensionPoint<PropertyContribution>("properties"),
+  propertyTypes: defineExtensionPoint<PropertyTypeSpec>("propertyTypes"),
   defaultQueries: defineExtensionPoint<SavedQuery>("defaultQueries"),
   treeDecorators: defineExtensionPoint<TreeDecorator>("treeDecorators"),
   // workbench
@@ -600,7 +716,7 @@ Events are for _reacting_; anything that can _change the outcome_ stays a point 
 
 ```ts
 export type Extension = {
-  id: string; // also the owner of its properties, its channel and command prefix
+  id: string; // also its NodeData / channel / command prefix
   name: string;
   description?: string;
   defaultEnabled?: boolean;
@@ -651,18 +767,12 @@ export type NodeService = {
   byId: Accessor<ReadonlyMap<NodeId, Node>>;
   get: (id: NodeId) => Node | undefined;
   latest: () => readonly Node[]; // untracked, includes unflushed writes
-  /** Sets kind, created and modified; `properties` are initial values (title…). */
-  create: <K extends NodeKind>(
-    kind: K,
-    init?: { properties?: PropertyValues; data?: NodeKinds[K] },
-  ) => NodeOf<K>;
-  /** Any change, including owner-written hidden properties; bumps `modified`. */
+  create: <K extends NodeKind>(kind: K, init?: Partial<Node<K>>) => Node<K>;
   update: (
     id: NodeId,
     change: (node: Node) => Node,
     origin?: ChangeOrigin,
   ) => void;
-  /** The user/agent path: refuses readonly and hidden properties (§4.1). */
   setProperty: (
     id: NodeId,
     prop: PropertyId,
@@ -834,12 +944,12 @@ export type MenuItemSpec = {
 
 | File | Owner | Shape |
 | --- | --- | --- |
-| `notes/<id>.json` / `notes/<id>/node.json` | nodes | `{ version: 3, id, properties, data }`. Folder kinds (interactive) keep `id` + `properties` in `node.json` and split `data` into files (`index.jsx`, `assets/`) via a `NodeKindSpec.storage` hook in the main process |
-| `properties.json` | properties | `{ version: 3, definitions: PropertyDefinition[] /* user-defined only; core and extension ones come from code */, hiddenOverviewTags, migrated }` |
+| `notes/<id>.json` / `notes/<id>/node.json` | nodes | `Node` minus `body` for folder kinds; kinds may store body files next to it (`index.jsx`, `assets/`) via a `NodeKindSpec.storage` hook in the main process |
+| `properties.json` | properties | `{ version: 3, properties: Property[] /* user-defined only, without `render`; core and extension ones come from code */, hiddenOverviewTags, migrated }` |
 | `spaces.json` | spaces | `SpacesState` v2 |
 | `preferences.json` | core | `Record<namespace, Json>`; extensions get their own namespace |
 
-Load path: `parse(raw) → migrate(version) → validate`. One migration per file, run once, recorded in `properties.json.migrated` as today. The node file migration moves `title/kind/creationDate/updated/conflict/oneNote` into `properties` (`title`, `kind`, `created`, `modified`, `conflict`, `onenote:link`) and `markdown/elements/files/interactive` into `data`. → open question Q2 (whether to change files on disk now).
+Load path: `parse(raw) → migrate(version) → validate`. One migration per file, run once, recorded in `properties.json.migrated` as today. The node file migration maps `markdown/elements/files/interactive/oneNote/creationDate` → `body/data/created`. → open question Q2 (whether to change files on disk now).
 
 ---
 
@@ -850,7 +960,7 @@ Each phase leaves the app working and typechecking.
 1. **Extension point engine.** Add `defineExtensionPoint`, `ExtensionContext.contribute/on`, events. Re-express the existing 13 registries as points; keep `registerX` as thin aliases. Move `treeDecorators`, `defaultQueries`, derived properties onto points.
 2. **Commands/keys/context.** Add command registry, keybinding dispatcher, `when` evaluator, context keys. Port `SHORTCUT_DEFINITIONS` + `shortcuts.ts` + `buildCommands` onto it; store keeps building nothing but contributing.
 3. **Property model into core.** Move `model/query/tagQuery/sorting/timeTags/types` from `@itonox/properties`; introduce providers; drop `"automatic"`. `@itonox/properties` keeps only UI.
-4. **Node model into core.** Introduce `Node = { id, properties, data }` as the in-memory shape, hidden properties and `PropertyTypes`, adapters at the library boundary; kind registry; dissolve `@itonox/notes`. (Largest phase: ~88 files import `@itonox/notes`; good fit for parallel Sonnet subagents split by package.)
+4. **Node model into core.** Introduce `Node` with `body`/`data` as the in-memory shape, adapters at the library boundary; kind registry; dissolve `@itonox/notes`. (Largest phase: ~88 files import `@itonox/notes`; good fit for parallel Sonnet subagents split by package.)
 5. **Spaces into core.** `TabRef/TabKey`, pages point, history, `SpacesService`; theme data → sidebar.
 6. **Services.** Replace `ExtensionApp` and `Register` with `Services`; extensions move to `ext.services.*`.
 7. **Disk format** (if Q2 = yes): node file v3 + spaces v2 migrations.
@@ -860,12 +970,10 @@ Each phase leaves the app working and typechecking.
 ## 10. Open questions
 
 - **Q1 — Name:** `Node` or keep `Note`? (Recommend `Node` in code, "note" in UI text.)
-- **Q2 — Disk format:** change node files to `{ id, properties, data }` now, or keep today's files and map only in memory? (Recommend: in-memory first, disk later; Git diffs of every note on first save are noisy.)
+- **Q2 — Disk format:** change node files to `body`/`data` now, or keep today's files and map only in memory? (Recommend: in-memory first, disk later; Git diffs of every note on first save are noisy.)
 - **Q3 — Kinds as extensions:** should canvas/markdown/interactive be toggleable extensions, or always-on built-ins that just use the same point? (Recommend: built-ins, not toggleable.)
 - **Q4 — Query operators point:** needed, or are contributed properties enough? (Recommend: skip until something needs it.)
 - **Q5 — Menus:** do it in phase 2 with commands, or later?
-- **Q6 — Property types:** keep the closed set of types, or let extensions register types (e.g. "person", "relation")? (Recommend: closed for now.)
+- **Q6 — Property types:** settled by `PropertyTypeSpec`: types are registered, so extensions can add them.
 - **Q7 — Agent tools:** keep as their own point, or make every command callable by the agent (with a zod schema for args) so `run_command` and agent tools merge?
-- **Q8 — Hidden properties in queries:** should `has:conflict` / `kind:canvas` work (proposed), or should hidden properties be invisible to queries too?
-- **Q9 — Last opened:** keep `opened` derived (proposed: opening a note doesn't dirty it or create a Git change), or store it on the node like `modified`?
-- **Q10 — Interactive meta:** move `description` and `permissions` into properties as in §3.2, or leave all of `meta` in `data`?
+- **Q11 — Extra property fields:** `Property` now has only id, name, key, type, render, access, owner. Where do `icon`, "show on card / hide when empty" and "copy to new notes" (templates, duplicate) live: back on `Property` as optional fields, in a per-view settings record (cards/panel), or derived from `access`/`owner`? (Recommend: `icon` on `Property`; card visibility in a view settings record, since it's a display choice per place; copy rule derived — editable properties copy, except `title`.)
