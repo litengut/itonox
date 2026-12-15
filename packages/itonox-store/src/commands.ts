@@ -388,38 +388,61 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
         })),
     });
 
-  if (note) {
-    const pinned = space.pinned.includes(note.id);
-    const essential = app.spacesState().essentials.includes(note.id);
+  // Tab commands work on every tab: notes and app pages (Claude, activity).
+  const tabId = app.active();
+  const tab = tabId ? app.tabNote(tabId) : undefined;
+  if (tab) {
+    const pinned = space.pinned.includes(tab.id);
+    const essential = app.spacesState().essentials.includes(tab.id);
     commands.push(
       {
         id: "keep-note",
-        group: "Current note",
-        label: "Keep note open",
+        group: "Current tab",
+        label: "Keep tab open",
         icon: Pin,
         shortcutLabel: keyLabel("keep-note"),
-        run: () => app.keepTab(note.id),
+        run: () => app.keepTab(tab.id),
       },
       {
         id: "close-tab",
-        group: "Current note",
-        label: "Close active note tab",
+        group: "Current tab",
+        label: "Close tab",
         icon: X,
         shortcutLabel: keyLabel("close-tab"),
-        run: () => app.closeTab(note.id),
+        run: () => app.closeTab(tab.id),
       },
       {
         group: "Spaces",
-        label: pinned ? "Unpin note" : "Pin note in space",
+        label: pinned ? "Unpin tab" : "Pin tab in space",
         icon: pinned ? PinOff : Pin,
-        run: () => app.togglePin(note.id),
+        run: () => app.togglePin(tab.id),
       },
       {
         group: "Spaces",
         label: essential ? "Remove from Essentials" : "Add to Essentials",
         icon: Star,
-        run: () => app.toggleEssential(note.id),
+        run: () => app.toggleEssential(tab.id),
       },
+    );
+    if (spaces.length > 1)
+      commands.push({
+        group: "Spaces",
+        label: "Move tab to space",
+        icon: FolderInput,
+        run: () => {},
+        options: spaces
+          .filter((item) => item.id !== space.id)
+          .map((item) => ({
+            group: "Spaces" as const,
+            label: item.name,
+            icon: spaceIconNodes[item.icon] ?? Layers,
+            run: () => app.moveTabToSpace(tab.id, item.id),
+          })),
+      });
+  }
+
+  if (note) {
+    commands.push(
       {
         group: "Current note",
         label: isTemplate(note) ? "Stop using as template" : "Use as template",
@@ -464,21 +487,6 @@ export function buildCommands(app: AppStore): LayoutCommand[] {
         run: () => app.deleteNote(note.id),
       },
     );
-    if (spaces.length > 1)
-      commands.push({
-        group: "Spaces",
-        label: "Move note to space",
-        icon: FolderInput,
-        run: () => {},
-        options: spaces
-          .filter((item) => item.id !== space.id)
-          .map((item) => ({
-            group: "Spaces" as const,
-            label: item.name,
-            icon: spaceIconNodes[item.icon] ?? Layers,
-            run: () => app.moveTabToSpace(note.id, item.id),
-          })),
-      });
   }
 
   // Edit, clear and filter by properties (tags included) via picker options.

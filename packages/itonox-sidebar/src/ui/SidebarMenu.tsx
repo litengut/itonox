@@ -314,19 +314,20 @@ export function SidebarMenu(props: {
           <>
             <MenuItem value="open-note" onSelect={() => app.open(current().id)}>
               <MenuIcon icon={ArrowUpRight} />
-              Open note
+              {realNote() ? "Open note" : "Open"}
             </MenuItem>
             <MenuItem
               value="keep-note"
               onSelect={() => app.open(current().id, undefined, true)}
             >
               <MenuIcon icon={AppWindow} />
-              Keep note open
+              Keep tab open
             </MenuItem>
             <For
-              each={treeDecorators().flatMap(
-                (decorator) => decorator.noteActions?.(current()) ?? [],
-              )}
+              each={treeDecorators().flatMap((decorator) => {
+                const real = realNote();
+                return real ? decorator.noteActions?.(real) ?? [] : [];
+              })}
             >
               {(action) => (
                 <MenuItem value={`note-action-${action.id}`} onSelect={action.run}>
@@ -335,7 +336,6 @@ export function SidebarMenu(props: {
                 </MenuItem>
               )}
             </For>
-            <Show when={realNote()}>
               <MenuItem
                 value="pin-note"
                 onSelect={() => app.togglePin(current().id)}
@@ -372,7 +372,6 @@ export function SidebarMenu(props: {
                   </MenuSubContent>
                 </MenuSub>
               </Show>
-            </Show>
             <Show when={inTabs()}>
               <MenuItem value="close-note" onSelect={() => app.closeTab(current().id)}>
                 <MenuIcon icon={X} />

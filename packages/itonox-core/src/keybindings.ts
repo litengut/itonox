@@ -94,7 +94,7 @@ export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
   },
   {
     id: "close-tab",
-    label: "Close active note tab",
+    label: "Close tab",
     category: "Navigation",
     defaultKeys: ["Mod+W"],
     when: "Active note",
@@ -128,7 +128,7 @@ export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
   },
   {
     id: "keep-note",
-    label: "Keep note open",
+    label: "Keep tab open",
     category: "Notes",
     defaultKeys: ["Mod+S"],
     when: "Active note",

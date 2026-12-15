@@ -700,7 +700,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     const space = activeSpaceOf(spacesNow);
     const index = closedTabs.findIndex(
       (id) =>
-        notesById().has(id) &&
+        (isPageTab(id) || notesById().has(id)) &&
         !space.tabs.includes(id) &&
         !space.pinned.includes(id),
     );

@@ -53,6 +53,7 @@ import type {
 
 export const commandGroups = [
   "Quick actions",
+  "Current tab",
   "Current note",
   "Canvas",
   "Spaces",
