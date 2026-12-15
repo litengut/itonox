@@ -75,13 +75,142 @@ type AcpPromptResponse = {
   };
 };
 
+const hostedAllowedTools = new Set(["read_me", "export_to_excalidraw"]);
+
+function isAllowedMcpServer(name: string) {
+  return name === localMcpServerName || name === hostedMcpServerName;
+}
+
+function isAllowedMcpSchemaPath(target: string) {
+  if (!target || target.includes("..")) return false;
+  const normalized = target.replace(/\\/g, "/");
+  return (
+    normalized.includes(`/mcp/${localMcpServerName}/`) ||
+    normalized.includes(`/mcp/${hostedMcpServerName}/`)
+  );
+}
+
+function matchesAllowedToolLabel(
+  label: string,
+  allowedToolNames: ReadonlySet<string>,
+) {
+  const trimmed = label.trim();
+  if (!trimmed) return false;
+  if (allowedToolNames.has(trimmed)) return true;
+
+  for (const server of [localMcpServerName, hostedMcpServerName]) {
+    for (const prefix of [
+      `${server}:`,
+      `${server}/`,
+      `${server} / `,
+      `${server}__`,
+      `mcp__${server}__`,
+      `mcp_${server}_`,
+    ]) {
+      if (trimmed.startsWith(prefix)) {
+        const rest = trimmed.slice(prefix.length).trim();
+        if (!rest || allowedToolNames.has(rest)) return true;
+      }
+    }
+  }
+
+  const structured =
+    /^(?:(?:call|run|use)\s+)?(?:mcp(?:\s+tool)?\s+)?(?:([a-z0-9_-]+)(?::|\/|\s*\/\s*|__))?([a-z0-9_-]+)(?:\s*\(([a-z0-9_-]+)\))?$/i.exec(
+      trimmed,
+    );
+  if (!structured) return false;
+  const [, prefixServer, toolName, parenServer] = structured;
+  const server = prefixServer || parenServer || "";
+  if (server && !isAllowedMcpServer(server)) return false;
+  return !!toolName && allowedToolNames.has(toolName);
+}
+
+/**
+ * Decides whether to auto-approve an Antigravity ACP `session/request_permission`
+ * request. Allows Itonox/hosted Excalidraw MCP tool calls (even when ACP tags
+ * them as `kind: "execute"`) and reads of their generated MCP schema files,
+ * while denying shell execution and arbitrary filesystem access.
+ */
+export function shouldAllowAntigravityPermission(
+  toolCall: Record<string, unknown>,
+  tools: readonly AgentToolSpec[],
+): boolean {
+  const rawName = typeof toolCall.name === "string" ? toolCall.name.trim() : "";
+  const rawTitle = typeof toolCall.title === "string" ? toolCall.title.trim() : "";
+  const rawKind = typeof toolCall.kind === "string" ? toolCall.kind.trim() : "";
+  const rawArgs =
+    (isRecord(toolCall.rawInput) ? toolCall.rawInput : undefined) ??
+    (isRecord(toolCall.args) ? toolCall.args : undefined) ??
+    {};
+  const meta = isRecord(toolCall._meta) ? toolCall._meta : {};
+
+  // Never auto-approve shell commands.
+  if (
+    rawName === "run_command" ||
+    rawName === "bash" ||
+    typeof rawArgs.CommandLine === "string" ||
+    typeof rawArgs.command === "string"
+  ) {
+    return false;
+  }
+
+  // Allow reading the generated MCP tool schema files for our servers.
+  const targetPath =
+    typeof rawArgs.Path === "string"
+      ? rawArgs.Path
+      : typeof rawArgs.path === "string"
+        ? rawArgs.path
+        : typeof rawArgs.AbsolutePath === "string"
+          ? rawArgs.AbsolutePath
+          : "";
+  if (
+    rawKind !== "edit" &&
+    rawKind !== "delete" &&
+    isAllowedMcpSchemaPath(targetPath)
+  ) {
+    return true;
+  }
+
+  const serverName =
+    typeof rawArgs.ServerName === "string"
+      ? rawArgs.ServerName
+      : typeof rawArgs.serverName === "string"
+        ? rawArgs.serverName
+        : typeof meta.serverName === "string"
+          ? meta.serverName
+          : typeof meta.mcpServer === "string"
+            ? meta.mcpServer
+            : "";
+
+  if (serverName) return isAllowedMcpServer(serverName);
+
+  const allowedToolNames = new Set([
+    ...tools.map((tool) => tool.name),
+    ...hostedAllowedTools,
+  ]);
+  const argToolName =
+    typeof rawArgs.ToolName === "string"
+      ? rawArgs.ToolName
+      : typeof rawArgs.toolName === "string"
+        ? rawArgs.toolName
+        : typeof meta.toolName === "string"
+          ? meta.toolName
+          : "";
+
+  if (argToolName && allowedToolNames.has(argToolName)) return true;
+  if (rawName === "call_mcp_tool") {
+    return !rawTitle || matchesAllowedToolLabel(rawTitle, allowedToolNames);
+  }
+  if (matchesAllowedToolLabel(rawName, allowedToolNames)) return true;
+  if (matchesAllowedToolLabel(rawTitle, allowedToolNames)) return true;
+
+  return false;
+}
+
 function isInternalMcpSchemaRead(name: string, args: Record<string, unknown>) {
   if (name !== "read_file") return false;
   const target = typeof args.Path === "string" ? args.Path : "";
-  return (
-    target.includes(`/mcp/${localMcpServerName}/`) ||
-    target.includes(`/mcp/${hostedMcpServerName}/`)
-  );
+  return isAllowedMcpSchemaPath(target);
 }
 
 function mapToolUpdate(
@@ -309,40 +438,19 @@ export async function runAntigravityAssistant(
       if (msg.id !== undefined && msg.method === "session/request_permission") {
         const toolCallValue = msg.params?.toolCall;
         const toolCall = isRecord(toolCallValue) ? toolCallValue : {};
-        const rawName = typeof toolCall.name === "string" ? toolCall.name : "";
-        const rawTitle = typeof toolCall.title === "string" ? toolCall.title : "";
-        const rawKind = typeof toolCall.kind === "string" ? toolCall.kind : "";
-        const rawArgs =
-          (isRecord(toolCall.rawInput) ? toolCall.rawInput : undefined) ??
-          (isRecord(toolCall.args) ? toolCall.args : undefined) ??
-          {};
-        const serverName =
-          typeof rawArgs.ServerName === "string"
-            ? rawArgs.ServerName
-            : typeof rawArgs.serverName === "string"
-              ? rawArgs.serverName
-              : "";
-        const isAllowedServer =
-          serverName === localMcpServerName ||
-          serverName === hostedMcpServerName;
-        const isMcpSchemaPath =
-          typeof rawArgs.Path === "string" &&
-          (rawArgs.Path.includes(`/mcp/${localMcpServerName}/`) ||
-            rawArgs.Path.includes(`/mcp/${hostedMcpServerName}/`));
-        const isItonoxToolName =
-          parsed.tools.some(
-            (tool) => tool.name === rawName || tool.name === rawTitle,
-          ) ||
-          rawTitle.startsWith(`${localMcpServerName}:`) ||
-          rawTitle.startsWith(`${hostedMcpServerName}:`);
-        const isSafeMcp =
-          rawKind !== "execute" &&
-          rawKind !== "edit" &&
-          rawKind !== "delete" &&
-          (rawName === "call_mcp_tool" ||
-            isAllowedServer ||
-            isMcpSchemaPath ||
-            isItonoxToolName);
+        const isSafeMcp = shouldAllowAntigravityPermission(toolCall, parsed.tools);
+        if (!isSafeMcp) {
+          const rawArgs =
+            (isRecord(toolCall.rawInput) ? toolCall.rawInput : undefined) ??
+            (isRecord(toolCall.args) ? toolCall.args : undefined) ??
+            {};
+          console.warn("[antigravity] denied permission request", {
+            name: typeof toolCall.name === "string" ? toolCall.name : "",
+            title: typeof toolCall.title === "string" ? toolCall.title : "",
+            kind: typeof toolCall.kind === "string" ? toolCall.kind : "",
+            argKeys: Object.keys(rawArgs),
+          });
+        }
         const options = permissionOptions(msg.params?.options);
         const allow = isSafeMcp
           ? (options.find(
