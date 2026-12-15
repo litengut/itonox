@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  registerDefaultQuery,
   activeSpace,
   closeInSpace,
   defaultSpaces,
@@ -103,17 +102,12 @@ describe("pruneSpaces", () => {
 });
 
 describe("loadSpaces", () => {
-  it("falls back to a default space with the registered default queries", () => {
+  it("falls back to a default space with the given default queries", () => {
     const synced = { expression: "synced", name: "Synced", tree: true };
-    const dispose = registerDefaultQuery(synced);
-    try {
-      for (const raw of [null, "", "not json", "{}", '{"spaces":[]}']) {
-        const state = loadSpaces(raw);
-        expect(state.spaces).toHaveLength(1);
-        expect(activeSpace(state).queries).toEqual([synced]);
-      }
-    } finally {
-      dispose();
+    for (const raw of [null, "", "not json", "{}", '{"spaces":[]}']) {
+      const state = loadSpaces(raw, [synced]);
+      expect(state.spaces).toHaveLength(1);
+      expect(activeSpace(state).queries).toEqual([synced]);
     }
     expect(activeSpace(loadSpaces(null)).queries).toEqual([]);
   });

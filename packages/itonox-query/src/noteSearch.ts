@@ -1,13 +1,14 @@
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import { elementSearchText, needsIndex, noteSource, tagSearchName, type Note } from "@itonox/notes";
-import { indexSearchText, scoreSearchTerm, searchTerms } from "@itonox/properties/fuzzySearch";
+import { parseOperator } from "./tagQuery";
+import { indexSearchText, scoreSearchTerm, searchTerms } from "./fuzzySearch";
 
 import { propertyDefinitions, readTags } from "@itonox/properties/model";
 import {
   matchPropertyTerm,
   parsePropertyTerm,
   type PropertyTerm,
-} from "@itonox/properties/query";
+} from "./query";
 import type { PropertyDefinition } from "@itonox/properties/types";
 
 
@@ -59,6 +60,7 @@ export function searchNotes(
 ) {
   const tags: string[] = [];
   const properties: PropertyTerm[] = [];
+  const operators: NonNullable<ReturnType<typeof parseOperator>>[] = [];
   const words: string[] = [];
   let defs = definitions;
   for (const raw of query.match(searchTokenPattern) ?? []) {
@@ -66,6 +68,11 @@ export function searchNotes(
     const term = unquoteTerm(raw).replace(/^date:/i, "created:");
     if (term.startsWith("#")) {
       tags.push(term.slice(1).toLowerCase());
+      continue;
+    }
+    const operator = term.includes(":") ? parseOperator(term) : null;
+    if (operator) {
+      operators.push(operator);
       continue;
     }
     const property = term.includes(":")
@@ -84,6 +91,7 @@ export function searchNotes(
         !tags.every((name) =>
           own.some((tag) => tag.toLowerCase() === name || tagSearchName(tag) === name),
         ) ||
+        !operators.every(({ operator, argument }) => operator.match(note, argument)) ||
         !properties.every((term) => matchPropertyTerm(term, note, undefined, now))
       )
         return [];

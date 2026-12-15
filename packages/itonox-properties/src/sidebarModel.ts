@@ -12,7 +12,7 @@ import {
   Tag,
 } from "lucide";
 import type { Note } from "@itonox/notes";
-import { normalizeTag } from "@itonox/properties/tagQuery";
+import { normalizeTag } from "@itonox/query/tagQuery";
 import { readTags } from "@itonox/properties/model";
 import type { PropertyOption } from "./types";
 

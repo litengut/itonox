@@ -26,6 +26,7 @@
     "@itonox/interactive": "0.1.0",
     "@itonox/library": "0.1.0",
     "@itonox/notes": "0.1.0",
+    "@itonox/query": "0.1.0",
     "@itonox/sidebar": "0.1.0",
     "@itonox/store": "0.1.0",
     "@itonox/properties": "0.1.0",

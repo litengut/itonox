@@ -27,7 +27,7 @@ import {
 } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
-import { rankSearchItems, searchTerms } from "@itonox/properties/fuzzySearch";
+import { rankSearchItems, searchTerms } from "@itonox/query/fuzzySearch";
 import type { Note } from "@itonox/notes";
 import { defaultTagColor, tagColorClass, tagForeground, tagIcons } from "@itonox/properties/sidebarModel";
 import { cn } from "@itonox/ui/cn";

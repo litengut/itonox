@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { newNote } from "@itonox/notes";
 import { defaultSpaces } from "@itonox/core/spaces";
 import { builtIns, propertyDefinitions, publishDefinitions, validDefinition } from "@itonox/properties/model";
-import { parseTagQuery } from "@itonox/properties/tagQuery";
+import { parseTagQuery } from "@itonox/query/tagQuery";
 import { registerNoteProperties, registerWorkspaceProperties } from "./noteProperties";
 
 it("keeps existing Type fields editable and exposes note kind under a separate key", () => {

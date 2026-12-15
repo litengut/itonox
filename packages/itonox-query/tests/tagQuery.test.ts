@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { valuesMatching } from "@itonox/properties/tagQuery";
+import { valuesMatching } from "@itonox/query/tagQuery";
 
 describe("valuesMatching", () => {
   const tags = (expression: string, base: string[]) =>

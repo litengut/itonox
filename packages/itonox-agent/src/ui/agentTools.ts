@@ -20,7 +20,7 @@ import {
   preview,
   type Note,
 } from "@itonox/notes";
-import { searchNotes } from "@itonox/properties/noteSearch";
+import { searchNotes } from "@itonox/query/noteSearch";
 import {
   tagHues,
   tagShades,
@@ -29,7 +29,8 @@ import {
   type TagIcon,
 } from "@itonox/properties/sidebarModel";
 import { setTagLook } from "@itonox/properties/tagOptions";
-import { normalizeTag, parseTagQuery } from "@itonox/properties/tagQuery";
+import { addFolder, findFolder, removeFolder, updateFolder } from "@itonox/query/savedQueries";
+import { normalizeTag, parseTagQuery } from "@itonox/query/tagQuery";
 import {
   asList,
   findOptionByName,
@@ -1057,18 +1058,17 @@ export function createAgentTools(deps: ToolDeps) {
 
     manage_saved_query: ({ action, expression, name, tree }) => {
       const queries = activeSpaceOf(deps.spaces()).queries;
-      const existing = queries.find((item) => item.expression === expression);
+      const existing = findFolder(queries, expression);
       if (action === "add") {
         if (existing)
           throw new Error("A folder with that expression already exists.");
-        app.setSavedQueries((items) => [
-          ...items,
-          {
+        app.setSavedQueries((items) =>
+          addFolder(items, {
             expression,
             name: name?.trim() || expression,
             ...(tree && { tree }),
-          },
-        ]);
+          }),
+        );
         return { added: name?.trim() || expression };
       }
       if (!existing)
@@ -1078,20 +1078,13 @@ export function createAgentTools(deps: ToolDeps) {
           }.`,
         );
       if (action === "remove")
-        app.setSavedQueries((items) =>
-          items.filter((item) => item !== existing),
-        );
+        app.setSavedQueries((items) => removeFolder(items, existing));
       else
         app.setSavedQueries((items) =>
-          items.map((item) =>
-            item === existing
-              ? {
-                  ...item,
-                  ...(name?.trim() && { name: name.trim() }),
-                  ...(tree !== undefined && { tree }),
-                }
-              : item,
-          ),
+          updateFolder(items, existing, {
+            ...(name?.trim() && { name: name.trim() }),
+            ...(tree !== undefined && { tree }),
+          }),
         );
       return { done: action };
     },

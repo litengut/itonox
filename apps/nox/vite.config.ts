@@ -121,6 +121,14 @@ export default defineConfig({
         replacement: resolve(packages, "itonox-sidebar/src") + "/$1",
       },
       {
+        find: /^@itonox\/query$/,
+        replacement: resolve(packages, "itonox-query/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/query\/(.+)$/,
+        replacement: resolve(packages, "itonox-query/src") + "/$1",
+      },
+      {
         find: /^@itonox\/store$/,
         replacement: resolve(packages, "itonox-store/src/index.ts"),
       },

@@ -3,7 +3,7 @@ import { Eye, History } from "lucide";
 import { createMemo, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
 import { hasDrawing, noteCreationDate, noteDescription, noteSummary, preview, type Note } from "@itonox/notes";
-import { normalizeTag } from "@itonox/properties/tagQuery";
+import { normalizeTag } from "@itonox/query/tagQuery";
 import { NoteTags } from "@itonox/properties/ui/NoteTags";
 import { readTags } from "@itonox/properties/model";
 import { PropertyBadges } from "@itonox/properties/PropertyBadges";

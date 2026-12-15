@@ -4,7 +4,7 @@ import {
   lastActivityAt,
   sortByProperty,
   startOfLocalDay,
-} from "./sorting";
+} from "@itonox/query/sorting";
 
 describe("sortByProperty", () => {
   const items = [

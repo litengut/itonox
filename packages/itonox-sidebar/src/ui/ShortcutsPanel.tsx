@@ -18,7 +18,7 @@ import {
   keyComboToLabel,
   type CommandSpec,
 } from "@itonox/core/commands";
-import { searchTerms } from "@itonox/properties/fuzzySearch";
+import { searchTerms } from "@itonox/query/fuzzySearch";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
 

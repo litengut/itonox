@@ -4,7 +4,6 @@
  * section), names and icons those folders, accepts notes dropped on them,
  * adds menu items, and orders its pages.
  */
-import { createRegistry } from "@itonox/core/extensions";
 import type { Note } from "@itonox/notes";
 import type { IconNode } from "@itonox/ui/Icon";
 
@@ -35,7 +34,3 @@ export type TreeDecorator = {
   /** Context-menu items for a note. */
   noteActions?: (note: Note) => readonly TreeAction[];
 };
-
-const treeDecoratorRegistry = createRegistry<TreeDecorator>();
-export const treeDecorators = treeDecoratorRegistry.items;
-export const registerTreeDecorator = treeDecoratorRegistry.register;

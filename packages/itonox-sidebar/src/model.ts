@@ -19,13 +19,14 @@ import {
 } from "lucide";
 import type { IconNode } from "@itonox/ui/Icon";
 import type { Note } from "@itonox/notes";
-import { treeDecorators, type BranchLook, type TreeDecorator } from "./treeDecorators";
-export type { BranchLook } from "./treeDecorators";
-import { normalizeTag, parseTagQuery } from "@itonox/properties/tagQuery";
+import { queryPoints } from "@itonox/query/points";
+import type { BranchLook, TreeDecorator } from "@itonox/query/treeDecorators";
+export type { BranchLook } from "@itonox/query/treeDecorators";
+import { normalizeTag, parseTagQuery } from "@itonox/query/tagQuery";
 import { pathSegments } from "@itonox/properties/model";
 import type { SpaceIcon } from "@itonox/core/spaces";
 import { tagIcons } from "@itonox/properties/sidebarModel";
-import { emptyGroupKey, groupByProperty } from "@itonox/properties/query";
+import { emptyGroupKey, groupByProperty } from "@itonox/query/query";
 import type { PropertyDefinition } from "@itonox/properties/types";
 
 export type IndexedNote = {
@@ -87,7 +88,7 @@ export const emptyTree: QueryTree<Note> = { children: [], items: [] };
 export function queryTree(
   indexed: readonly IndexedNote[],
   expression: string,
-  decorators: readonly TreeDecorator[] = treeDecorators(),
+  decorators: readonly TreeDecorator[] = queryPoints.treeDecorators.items(),
 ) {
   const { match } = parseTagQuery(expression);
   const looks = new Map<string, Partial<BranchLook>>();
@@ -175,7 +176,7 @@ export function queryView(
   indexed: readonly IndexedNote[],
   expression: string,
   tree = false,
-  decorators: readonly TreeDecorator[] = treeDecorators(),
+  decorators: readonly TreeDecorator[] = queryPoints.treeDecorators.items(),
 ): QueryView {
   const shown = queryTree(indexed, expression, decorators);
   return tree ? shown : { ...shown, looks: new Map() };
@@ -219,7 +220,7 @@ export function groupedView(
 }
 
 import { readPreference, writePreference } from "@itonox/core/preferences";
-import { defaultQueries } from "@itonox/core/spaces";
+import { defaultQueries } from "@itonox/query/savedQueries";
 
 export const treeOpenStorageKey = "queryTreeOpen";
 

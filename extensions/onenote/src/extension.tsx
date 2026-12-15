@@ -1,7 +1,6 @@
 /** @jsxImportSource @solidjs/web */
 import { defineExtension, points } from "@itonox/core/extensions";
-import { registerDefaultQuery } from "@itonox/core/spaces";
-import { registerTreeDecorator } from "@itonox/sidebar/treeDecorators";
+import { queryPoints } from "@itonox/query/points";
 import { Cloud, RefreshCw, Search, Upload, type IconNode } from "lucide";
 import { createEffect } from "solid-js";
 import { askDeleteOneNote, OneNoteDeleteDialog } from "./ui/OneNoteDeleteDialog";
@@ -41,6 +40,7 @@ function OneNoteSettingsPanel(props: { setBusy: (busy: boolean) => void }) {
 export const oneNoteExtension = defineExtension({
   id: "onenote",
   name: "OneNote sync",
+  requires: ["query"],
   description: "Sync canvases with OneNote notebooks on SharePoint.",
   activate(ext) {
     const { app } = ext;
@@ -96,8 +96,19 @@ export const oneNoteExtension = defineExtension({
       open: oneNoteExportOpen,
     });
     ext.contribute(points.dialogs, { component: OneNoteMappingDialog, open: oneNoteMappingOpen });
-    ext.track(registerDefaultQuery({ expression: "has:onenote-path", name: "OneNote", tree: true }));
-    ext.track(registerTreeDecorator(oneNoteTreeDecorator(actions)));
+    ext.contribute(queryPoints.defaultQueries, {
+      expression: "has:onenote-path",
+      name: "OneNote",
+      tree: true,
+    });
+    ext.contribute(queryPoints.treeDecorators, oneNoteTreeDecorator(actions));
+    ext.contribute(queryPoints.operators, {
+      prefix: "in",
+      description: "Notes synced with OneNote (in:onenote)",
+      suggest: () => ["onenote"],
+      match: (note, argument) =>
+        argument.toLowerCase() === "onenote" && !!note.oneNote,
+    });
     ext.track(registerOneNoteProperties());
     ext.contribute(points.exporters, {
       id: "onenote",

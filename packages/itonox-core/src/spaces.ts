@@ -10,19 +10,14 @@
 
 import { isRecord } from "./guards";
 import { z } from "zod";
-import { createRegistry } from "./extensions";
-export type SavedQuery = {
+/** A saved-query folder as stored on a space; `@itonox/query` owns what it means. */
+export type SpaceQuery = {
   expression: string;
   name: string;
   tree?: boolean;
   /** Property id the query's notes are grouped by, shown as branches. */
   groupBy?: string;
 };
-
-/** Saved-query folders a new space starts with. */
-const defaultQueryRegistry = createRegistry<SavedQuery>();
-export const defaultQueries = defaultQueryRegistry.items;
-export const registerDefaultQuery = defaultQueryRegistry.register;
 
 /** Space colors. `h` and `c` are the OKLCH hue and chroma of the window tint. */
 export const spaceThemes = {
@@ -125,7 +120,7 @@ export type Space = {
   /** Pinned notes, shown above the separator. They stay when closed. */
   pinned: string[];
   /** Saved tag queries, shown as folders in the pinned area. */
-  queries: SavedQuery[];
+  queries: SpaceQuery[];
   /** The note (or activity tab) last shown in this space; null is All notes. */
   active: string | null;
 };
@@ -158,9 +153,9 @@ export function newSpace(
   };
 }
 
-/** The first run: one space with the default saved queries. */
-export function defaultSpaces(): SpacesState {
-  const space = { ...newSpace("Notes"), queries: withDefaults([]) };
+/** The first run: one space with the given default saved queries. */
+export function defaultSpaces(defaults: readonly SpaceQuery[] = []): SpacesState {
+  const space = { ...newSpace("Notes"), queries: [...defaults] };
   return { spaces: [space], activeId: space.id, essentials: [] };
 }
 
@@ -168,12 +163,6 @@ const strings = (value: unknown) =>
   Array.isArray(value)
     ? value.filter((item): item is string => typeof item === "string")
     : [];
-
-/** Add the default queries the space doesn't have yet. */
-function withDefaults(queries: SavedQuery[]) {
-  const have = new Set(queries.map(({ expression }) => expression));
-  return [...queries, ...defaultQueries().filter(({ expression }) => !have.has(expression))];
-}
 
 const clamp = (value: number, min: number, max: number) =>
   Math.max(min, Math.min(max, value));
@@ -245,16 +234,19 @@ const isSpaceTheme = (value: unknown): value is SpaceTheme =>
   typeof value === "string" && Object.hasOwn(spaceThemes, value);
 
 /** Read saved spaces, repairing anything malformed. */
-export function loadSpaces(raw: string | null): SpacesState {
+export function loadSpaces(
+  raw: string | null,
+  defaults: readonly SpaceQuery[] = [],
+): SpacesState {
   try {
     const parsed = savedSpacesSchema.safeParse(raw ? JSON.parse(raw) : null);
-    if (!parsed.success) return defaultSpaces();
+    if (!parsed.success) return defaultSpaces(defaults);
     const value = parsed.data;
     const spaces: Space[] = value.spaces.flatMap((item): Space[] => {
       const entry = savedSpaceSchema.safeParse(item);
       if (!entry.success) return [];
       const saved = entry.data;
-      const queries: SavedQuery[] = Array.isArray(saved.queries)
+      const queries: SpaceQuery[] = Array.isArray(saved.queries)
         ? saved.queries.flatMap((query) => {
             const result = savedQuerySchema.safeParse(query);
             return result.success ? [result.data] : [];
@@ -282,13 +274,13 @@ export function loadSpaces(raw: string | null): SpacesState {
       ];
     });
     const first = spaces[0];
-    if (!first) return defaultSpaces();
+    if (!first) return defaultSpaces(defaults);
     const activeId = spaces.some((space) => space.id === value.activeId)
       ? String(value.activeId)
       : first.id;
     return { spaces, activeId, essentials: [...new Set(strings(value.essentials))] };
   } catch {
-    return defaultSpaces();
+    return defaultSpaces(defaults);
   }
 }
 

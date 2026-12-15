@@ -1,5 +1,5 @@
 import type { Note } from "@itonox/notes";
-import { inTimeBucket, timeBuckets } from "@itonox/properties/timeTags";
+import { inTimeBucket, timeBuckets } from "./timeTags";
 import {
   isChoice,
   isReadOnlyProperty,
@@ -7,8 +7,8 @@ import {
   propertyText,
   readProperty,
   validValue,
-} from "./model";
-import type { PropertyDefinition, PropertyValue, Scalar } from "./types";
+} from "@itonox/properties/model";
+import type { PropertyDefinition, PropertyValue, Scalar } from "@itonox/properties/types";
 
 export type PropertyOperator = "=" | "!=" | ">" | ">=" | "<" | "<=";
 

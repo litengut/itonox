@@ -23,7 +23,7 @@ import {
 } from "lucide";
 import { noteCountLabel, tagUsageCounts } from "@itonox/properties/optionUsage";
 import { readTags } from "@itonox/properties/model";
-import { normalizeTag } from "@itonox/properties/tagQuery";
+import { normalizeTag } from "@itonox/query/tagQuery";
 import { tagIcons } from "@itonox/properties/sidebarModel";
 import { isTemplate, setTemplate } from "@itonox/notes";
 import { defineExtension, extensionDialogOpen, points } from "@itonox/core/extensions";

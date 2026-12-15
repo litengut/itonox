@@ -1,6 +1,6 @@
 import { indexStatus, noteDateKey, noteKindLabels, noteKinds, type Note } from "@itonox/notes";
 import { registerDerivedProperty } from "@itonox/properties/model";
-import { lastActivityAt } from "@itonox/properties/sorting";
+import { lastActivityAt } from "@itonox/query/sorting";
 import type { PropertyDefinition, PropertyValue } from "@itonox/properties/types";
 import type { AppStore } from "./types";
 

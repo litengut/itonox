@@ -1,5 +1,5 @@
 import type { Note } from "@itonox/notes";
-import { lastOpenedSignal, type LastOpened } from "@itonox/properties/timeTags";
+import { lastOpenedSignal, type LastOpened } from "./timeTags";
 
 export type SortDirection = "asc" | "desc";
 export type SortKey = number | string;

@@ -1,5 +1,5 @@
 import { noteCreationDate } from "@itonox/notes";
-import type { TreeDecorator } from "@itonox/sidebar/treeDecorators";
+import type { TreeDecorator } from "@itonox/query/treeDecorators";
 import type { IconNode } from "@itonox/ui/Icon";
 import { BookOpen, Bookmark, Folder } from "lucide";
 import { sectionOf, type OneNoteActions } from "./actions";

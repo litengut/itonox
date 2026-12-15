@@ -1,6 +1,6 @@
 import type { AppStore } from "@itonox/core/register";
 import { tagLook, type TagAppearance } from "./sidebarModel";
-import { normalizeTag } from "./tagQuery";
+import { normalizeTag } from "@itonox/query/tagQuery";
 import type { PropertyDefinition, PropertyOption } from "./types";
 
 // A tag's color and icon live on the options of the built-in tags property. An

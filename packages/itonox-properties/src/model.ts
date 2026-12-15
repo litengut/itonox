@@ -1,6 +1,6 @@
 import { createSignal, type Accessor, type Setter } from "solid-js";
 import { noteCreationDate, noteDateKey, type Note } from "@itonox/notes";
-import { lastOpenedSignal } from "@itonox/properties/timeTags";
+import { lastOpenedSignal } from "@itonox/query/timeTags";
 import type {
   PropertyDefinition,
   PropertyType,

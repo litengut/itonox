@@ -31,6 +31,8 @@
       "@itonox/ui/*": ["./packages/itonox-ui/src/*"],
       "@itonox/sidebar": ["./packages/itonox-sidebar/src/index.ts"],
       "@itonox/sidebar/*": ["./packages/itonox-sidebar/src/*"],
+      "@itonox/query": ["./packages/itonox-query/src/index.ts"],
+      "@itonox/query/*": ["./packages/itonox-query/src/*"],
       "@itonox/store": ["./packages/itonox-store/src/index.ts"],
       "@itonox/store/*": ["./packages/itonox-store/src/*"],
       "@itonox/workspace": ["./packages/itonox-workspace/index.ts"],

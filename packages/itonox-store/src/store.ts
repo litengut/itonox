@@ -68,7 +68,7 @@ import {
   type Note,
 } from "@itonox/notes";
 import { parseConversation, parseSavedChats } from "./savedPreferences";
-import { searchNotes } from "@itonox/properties/noteSearch";
+import { searchNotes } from "@itonox/query/noteSearch";
 import {
   parseHiddenOverviewTags,
   sidebarTags,
@@ -76,13 +76,14 @@ import {
   type SidebarTag,
   type TagIcon,
 } from "@itonox/properties/sidebarModel";
-import { normalizeTag } from "@itonox/properties/tagQuery";
+import { defaultQueries, updateFolders } from "@itonox/query/savedQueries";
+import { normalizeTag } from "@itonox/query/tagQuery";
 import {
   lastOpenedSignal,
   openedBucketSignal,
   recordOpened,
   today,
-} from "@itonox/properties/timeTags";
+} from "@itonox/query/timeTags";
 import { indexingModelLabel, promptModels } from "@itonox/agent/models";
 import { loadModel } from "@itonox/agent/ui/modelSettings";
 import { pausePreviews } from "@itonox/canvas/previewCache";
@@ -326,7 +327,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
   );
 
   // ----------------------------------------------------------------- spaces
-  let spacesNow: SpacesState = defaultSpaces();
+  let spacesNow: SpacesState = defaultSpaces(defaultQueries());
   let spacesLoaded = false;
   const [spacesState, setSpacesSignal] = createSignal(spacesNow);
   const spaces = createMemo(() => spacesState().spaces);
@@ -878,10 +879,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
   function setSavedQueries(
     change: (queries: Space["queries"]) => Space["queries"],
   ) {
-    mutateSpace((space) => {
-      const queries = change(space.queries);
-      return queries === space.queries ? space : { ...space, queries };
-    }, false);
+    mutateSpace((space) => updateFolders(space, change), false);
   }
 
   function goTo(delta: -1 | 1) {
@@ -2102,7 +2100,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
           itonox.loadPropertyConfig(),
         ]);
       if (reloadedSpaces !== null) {
-        const nextSpaces = loadSpaces(reloadedSpaces);
+        const nextSpaces = loadSpaces(reloadedSpaces, defaultQueries());
         spacesNow = nextSpaces;
         setSpacesSignal(nextSpaces);
       }
@@ -2429,7 +2427,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     ])
       .then(async ([rawNotes, savedSpaces, savedProperties]) => {
         if (savedSpaces !== null) {
-          const nextSpaces = loadSpaces(savedSpaces);
+          const nextSpaces = loadSpaces(savedSpaces, defaultQueries());
           spacesNow = nextSpaces;
           setSpacesSignal(nextSpaces);
         }

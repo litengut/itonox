@@ -115,6 +115,14 @@ export default defineConfig({
         replacement: path.resolve(__dirname, "./packages/itonox-ui/src") + "/$1",
       },
       {
+        find: /^@itonox\/query$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-query/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/query\/(.+)$/,
+        replacement: path.resolve(__dirname, "./packages/itonox-query/src") + "/$1",
+      },
+      {
         find: /^@itonox\/sidebar$/,
         replacement: path.resolve(__dirname, "./packages/itonox-sidebar/src/index.ts"),
       },

@@ -2,7 +2,7 @@ import type { ExcalidrawElement } from "@excalidraw/element/types";
 import { newElementWith, newImageElement } from "@excalidraw/element";
 import { expect, test } from "vitest";
 import { type Note } from "@itonox/notes";
-import { searchNotes } from "@itonox/properties/noteSearch";
+import { searchNotes } from "@itonox/query/noteSearch";
 
 function note(id: string, fields: Partial<Note> = {}): Note {
   return {

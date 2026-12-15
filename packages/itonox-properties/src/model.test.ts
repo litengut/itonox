@@ -10,7 +10,7 @@ import {
   tagsToProperties,
 } from "./legacy";
 import { defaultTagColor } from "./sidebarModel";
-import { groupByProperty, matchPropertyTerm, parsePropertyTerm, termValue } from "./query";
+import { groupByProperty, matchPropertyTerm, parsePropertyTerm, termValue } from "@itonox/query/query";
 import {
   builtIns,
   isReadOnlyProperty,

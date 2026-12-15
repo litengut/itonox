@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parsePropertyTerm } from "./query";
+import { parsePropertyTerm } from "@itonox/query/query";
 import {
   cardBadges,
   findOption,

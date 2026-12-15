@@ -30,6 +30,7 @@
     "@itonox/core": "0.1.0",
     "@itonox/notes": "0.1.0",
     "@itonox/properties": "0.1.0",
+    "@itonox/query": "0.1.0",
     "@itonox/ui": "0.1.0",
     "@solidjs/web": "2.0.5",
     "@ui-sdk/solid": "0.1.0-beta.24",

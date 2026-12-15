@@ -1,8 +1,8 @@
 import { isSameDay } from "date-fns";
 import { createContext, createMemo, createSignal, useContext } from "solid-js";
 import { useApp } from "@itonox/core/context";
-import { rankSearchItems, searchTerms } from "@itonox/properties/fuzzySearch";
-import { timeBuckets } from "@itonox/properties/timeTags";
+import { rankSearchItems, searchTerms } from "@itonox/query/fuzzySearch";
+import { timeBuckets } from "@itonox/query/timeTags";
 import type { Note } from "@itonox/notes";
 import { propertyEquality } from "@itonox/properties/edit";
 import { propertyDefinition, propertyDefinitions, readTags } from "@itonox/properties/model";
@@ -11,7 +11,7 @@ import {
   parseTagQuery,
   tagQueryTerm,
   valuesMatching,
-} from "@itonox/properties/tagQuery";
+} from "@itonox/query/tagQuery";
 import type { TagColor, TagIcon } from "@itonox/properties/sidebarModel";
 import { tagIcons } from "@itonox/properties/sidebarModel";
 import { Folder } from "lucide";

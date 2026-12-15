@@ -17,12 +17,12 @@ import {
   type CommandChoice,
   type CommandSpec,
 } from "@itonox/core/commands";
-import { normalizeTag } from "@itonox/properties/tagQuery";
+import { normalizeTag } from "@itonox/query/tagQuery";
 import { readableError } from "@itonox/ui/errors";
 import type { IconNode } from "@itonox/ui/Icon";
-import { rankSearchItems, searchTerms } from "@itonox/properties/fuzzySearch";
+import { rankSearchItems, searchTerms } from "@itonox/query/fuzzySearch";
 import { elementText, noteKindLabels, preview, tagSearchName } from "@itonox/notes";
-import { searchNotes } from "@itonox/properties/noteSearch";
+import { searchNotes } from "@itonox/query/noteSearch";
 import {
   defaultTagColor,
   tagColorClass,

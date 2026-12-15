@@ -13,7 +13,7 @@ import {
   tagLook,
   type SidebarTag,
 } from "@itonox/properties/sidebarModel";
-import { normalizeTag } from "@itonox/properties/tagQuery";
+import { normalizeTag } from "@itonox/query/tagQuery";
 import { TagContextMenu } from "./TagMenu";
 import { Icon } from "@itonox/ui/Icon";
 import { MenuIcon } from "@itonox/ui/MenuIcon";

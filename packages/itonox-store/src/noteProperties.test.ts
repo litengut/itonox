@@ -4,7 +4,7 @@ import type { ExcalidrawElement } from "@excalidraw/element/types";
 import { newNote, type Note } from "@itonox/notes";
 import { binaryFile, fileId } from "@itonox/notes/testing";
 import { propertyDefinitions, readProperty } from "@itonox/properties/model";
-import { matchPropertyTerm, parsePropertyTerm } from "@itonox/properties/query";
+import { matchPropertyTerm, parsePropertyTerm } from "@itonox/query/query";
 import {
   attachmentCount,
   attachmentsProperty,

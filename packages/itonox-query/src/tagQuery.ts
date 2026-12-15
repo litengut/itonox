@@ -1,11 +1,12 @@
 import { newNote, type Note } from "@itonox/notes";
 import { propertyDefinitions } from "@itonox/properties/model";
+import { queryPoints, type QueryOperator } from "./points";
 import {
   matchPropertyTerm,
   parsePropertyTerm,
   termValue,
   type PropertyTerm,
-} from "@itonox/properties/query";
+} from "./query";
 import type { PropertyDefinition, PropertyValues } from "@itonox/properties/types";
 
 export function normalizeTag(tag: string) {
@@ -17,7 +18,15 @@ export function tagQueryTerm(tag: string) {
 }
 
 /** One query term: a plain tag (normalized) or a property term. */
-type Atom = { tag: string; property?: undefined } | { tag?: undefined; property: PropertyTerm };
+export type QueryAtom =
+  | { tag: string; property?: undefined; operator?: undefined }
+  | { tag?: undefined; property: PropertyTerm; operator?: undefined }
+  | {
+      tag?: undefined;
+      property?: undefined;
+      operator: { operator: QueryOperator; argument: string };
+    };
+type Atom = QueryAtom;
 type Evaluate = (test: (atom: Atom) => boolean) => boolean;
 
 const quoted = String.raw`"(?:[^"\\]|\\.)*"`;
@@ -27,6 +36,15 @@ const tokenPattern = new RegExp(
   "g",
 );
 const operatorPattern = /^[&|!()]$/;
+
+/** The contributed operator a term like `in:onenote` names, with its argument. */
+export function parseOperator(term: string) {
+  const colon = term.indexOf(":");
+  if (colon <= 0) return null;
+  const prefix = term.slice(0, colon).toLowerCase();
+  const operator = queryPoints.operators.items().find((item) => item.prefix === prefix);
+  return operator ? { operator, argument: term.slice(colon + 1) } : null;
+}
 
 function parse(value: string, definitions: readonly PropertyDefinition[]) {
   const tokens = value.match(tokenPattern) ?? [];
@@ -49,6 +67,9 @@ function parse(value: string, definitions: readonly PropertyDefinition[]) {
         throw new Error("Enter a valid tag in double quotes.");
       }
     }
+    // Operators (`in:onenote`) are matched before property terms.
+    const operator = token.startsWith("#") ? null : parseOperator(text);
+    if (operator) return { operator };
     const property = token.startsWith("#") ? null : parsePropertyTerm(text, definitions);
     if (!property) return { tag: normalizeTag(text) };
     // `tags:work` is the plain tag `work`.
@@ -107,7 +128,11 @@ export function parseTagQuery(
     const terms = new Set(atoms.flatMap(({ tag }) => (tag === undefined ? [] : [tag])));
     const match = (tags: ReadonlySet<string>, note: Note) =>
       evaluate((atom) =>
-        atom.property ? matchPropertyTerm(atom.property, note) : tags.has(atom.tag),
+        atom.operator
+          ? atom.operator.operator.match(note, atom.operator.argument)
+          : atom.property
+            ? matchPropertyTerm(atom.property, note)
+            : tags.has(atom.tag),
       );
     return { match, evaluate, atoms, terms: terms as ReadonlySet<string>, error: null };
   } catch (error) {
@@ -128,6 +153,8 @@ export function parseTagQuery(
 export type NewNoteValues = { tags: string[]; properties: PropertyValues };
 
 function withAtom(values: NewNoteValues, atom: Atom): NewNoteValues {
+  // Operators and terms no value can satisfy add nothing to a new note.
+  if (atom.operator) return values;
   if (!atom.property) return { ...values, tags: [...values.tags, atom.tag] };
   const { def } = atom.property;
   const value = termValue(atom.property)!;
@@ -160,6 +187,7 @@ export function valuesMatching(
   const seen = new Set<string>();
   const extra = atoms
     .filter((atom) => {
+      if (atom.operator) return false;
       if (atom.property ? termValue(atom.property) === undefined : start.tags.includes(atom.tag))
         return false;
       const key = atom.property ? JSON.stringify([atom.property.def.id, termValue(atom.property)]) : atom.tag;
@@ -180,6 +208,7 @@ export function valuesMatching(
       const tags = new Set(values.tags);
       const note = { ...blank, properties: { ...values.properties, tags: values.tags } };
       const ok = evaluate((atom) => {
+        if (atom.operator) return assume;
         if (!atom.property) return tags.has(atom.tag);
         const met = matchPropertyTerm(atom.property, note);
         return termValue(atom.property) === undefined ? met || assume : met;

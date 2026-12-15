@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Note } from "@itonox/notes";
-import { normalizeTag } from "@itonox/properties/tagQuery";
+import { normalizeTag } from "@itonox/query/tagQuery";
 import { readTags } from "@itonox/properties/model";
 import {
   groupedView,
@@ -8,7 +8,7 @@ import {
   queryView,
   type IndexedNote,
 } from "../src/model";
-import type { TreeDecorator } from "../src/treeDecorators";
+import type { TreeDecorator } from "@itonox/query/treeDecorators";
 
 function note(id: string, tags: string[]): Note {
   return {

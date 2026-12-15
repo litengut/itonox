@@ -49,9 +49,9 @@ import {
   spaceThemeNames,
   spaceThemes,
 } from "@itonox/core/spaces";
-import { treeDecorators } from "../treeDecorators";
+import { queryPoints } from "@itonox/query/points";
 import { isPageTab } from "@itonox/notes";
-import { normalizeTag } from "@itonox/properties/tagQuery";
+import { normalizeTag } from "@itonox/query/tagQuery";
 import { TagMenuItems } from "@itonox/properties/ui/TagMenu";
 import { Icon } from "@itonox/ui/Icon";
 import { Kbd, shortcutLabel } from "@itonox/ui/Kbd";
@@ -324,7 +324,7 @@ export function SidebarMenu(props: {
               Keep tab open
             </MenuItem>
             <For
-              each={treeDecorators().flatMap((decorator) => {
+              each={queryPoints.treeDecorators.items().flatMap((decorator) => {
                 const real = realNote();
                 return real ? decorator.noteActions?.(real) ?? [] : [];
               })}

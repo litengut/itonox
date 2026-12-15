@@ -1,5 +1,5 @@
 import type { Note } from "@itonox/notes";
-import { normalizeTag } from "@itonox/properties/tagQuery";
+import { normalizeTag } from "@itonox/query/tagQuery";
 import { asList, findOption, isEmptyValue, isTagsDefinition, propertyFilterTerm } from "./edit";
 import { readProperty, readTags } from "./model";
 import type { PropertyDefinition, PropertyOption } from "./types";

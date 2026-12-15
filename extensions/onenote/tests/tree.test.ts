@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Note } from "@itonox/notes";
-import { normalizeTag } from "@itonox/properties/tagQuery";
+import { normalizeTag } from "@itonox/query/tagQuery";
 import { readTags } from "@itonox/properties/model";
 import { queryTree, queryView, type IndexedNote } from "@itonox/sidebar/model";
 import type { OneNoteActions } from "../src/actions";

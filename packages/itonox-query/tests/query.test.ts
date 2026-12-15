@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { newNote, type Note } from "@itonox/notes";
-import { searchNotes } from "@itonox/properties/noteSearch";
-import { parseTagQuery, valuesMatching } from "@itonox/properties/tagQuery";
-import { builtIns, readTags } from "./model";
+import { searchNotes } from "@itonox/query/noteSearch";
+import { parseTagQuery, valuesMatching } from "@itonox/query/tagQuery";
+import { builtIns, readTags } from "@itonox/properties/model";
 import {
   emptyGroupKey,
   groupByProperty,
   matchPropertyTerm,
   parsePropertyTerm,
-} from "./query";
-import type { PropertyDefinition, PropertyValues } from "./types";
+} from "@itonox/query/query";
+import type { PropertyDefinition, PropertyValues } from "@itonox/properties/types";
 
 const defs: PropertyDefinition[] = [
   ...builtIns,
