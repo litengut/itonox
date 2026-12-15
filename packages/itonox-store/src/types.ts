@@ -20,6 +20,7 @@ import type { CommandService, KeybindingOverride } from "@itonox/core/commands";
 import type { Space, SpaceCustomTheme, SpacesState } from "@itonox/core/spaces";
 
 import type { Appearance } from "@itonox/core/register";
+import type { AgentHost } from "@itonox/agent/ui/agentTools";
 export type { Appearance };
 
 /** A text prompt dialog (rename, add tag, confirmations). */
@@ -301,6 +302,8 @@ export type AppStore = {
   paletteQuery: Accessor<string>;
   setPaletteQuery: (query: string) => void;
   commands: CommandService;
+  /** Reads and hooks the agent extension's commands use (transitional, until services replace them). */
+  agentHost: AgentHost;
 
   // ------------------------------------------------------------- Claude
   showClaude: Accessor<boolean>;

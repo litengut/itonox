@@ -8,7 +8,7 @@ import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
-import type { AgentToolSpec } from "@itonox/core/extensions";
+import type { AgentToolSpec } from "./types";
 import type { CallTool } from "./tools";
 
 export const localMcpServerName = "itonox";

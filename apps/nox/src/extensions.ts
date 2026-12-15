@@ -4,6 +4,7 @@ import { appSettingsExtension } from "./settings/builtinSections";
 import { canvasExtension } from "@itonox/canvas/extension";
 import { sidebarExtension } from "@itonox/sidebar/extension";
 import { interactiveExtension } from "@itonox/interactive/extension";
+import { agentExtension } from "@itonox/agent/extension";
 import { gitExtension } from "@itonox/ext-git/extension";
 import { oneNoteExtension } from "@itonox/ext-onenote/extension";
 import { pdfExtension } from "@itonox/ext-pdf/extension";
@@ -20,6 +21,7 @@ export const extensions = checkExtensions([
   canvasExtension,
   interactiveExtension,
   sidebarExtension,
+  agentExtension,
   gitExtension,
   oneNoteExtension,
   pdfExtension,

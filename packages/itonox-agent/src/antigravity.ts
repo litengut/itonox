@@ -5,7 +5,7 @@ import { z } from "zod";
 import { isRecord } from "@itonox/core/guards";
 import type { AgentEvent } from "./types";
 import type { AgentStep } from "./types";
-import type { AgentToolSpec } from "@itonox/core/extensions";
+import type { AgentToolSpec } from "./types";
 import { agentInstructions, toolStep } from "./tools";
 import {
   augmentedEnv,

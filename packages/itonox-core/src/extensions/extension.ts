@@ -2,8 +2,6 @@ import { createRoot, createSignal } from "solid-js";
 import { z } from "zod";
 import {
   extensionBridge,
-  registerAgentTools,
-  type AgentTool,
 } from "../extensions";
 import type { ExtensionApp } from "./app";
 import { readPreference, writePreference } from "../preferences";
@@ -90,8 +88,6 @@ export type ExtensionContext<
   log: Logger;
   /** @deprecated Transitional narrow app API; removed in phase 6 when services replace it. */
   app: ExtensionApp;
-  /** @deprecated Transitional: agent tools until commands are agent tools (phase 6). */
-  registerAgentTools: (tools: readonly AgentTool[]) => Disposer;
 };
 
 /** Keeps the literal id and requirements, so the app's list can be checked. */
@@ -293,7 +289,6 @@ export function createExtensionHost<
           if (!sharedApp) throw new Error(`Extension "${extension.id}" needs ext.app, but the host was installed without one.`);
           return sharedApp;
         },
-        registerAgentTools: (tools) => track(registerAgentTools(tools)),
       };
       const dispose = () => {
         for (const disposer of disposers.splice(0).reverse()) {

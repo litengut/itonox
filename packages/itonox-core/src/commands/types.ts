@@ -44,8 +44,10 @@ export type CommandSpec<Id extends string = string> = {
   enabled?: string;
   /** Arguments as a zod schema. Required for commands the agent may call. */
   args?: ZodObject<ZodRawShape>;
-  /** Makes the command an agent tool, named by its id. */
+  /** Makes the command an agent tool, named by its id unless `name` says otherwise. */
   agent?: {
+    /** The tool name the model sees. Defaults to the command id. */
+    name?: string;
     /** What the model reads to decide when to call it. */
     description: string;
     /** Past-tense step label in the chat, e.g. "Created note". */
@@ -53,11 +55,14 @@ export type CommandSpec<Id extends string = string> = {
     /** Arguments shown next to the label. */
     detail?: readonly string[];
   };
-  /** The result goes back to the agent as the tool result; ignored elsewhere. */
-  run: (
+  /**
+   * The result goes back to the agent as the tool result; ignored elsewhere.
+   * A method, so a command whose handler takes its schema's output fits the erased spec.
+   */
+  run(
     args: Id extends keyof CommandArgs ? CommandArgs[Id] : unknown,
     ctx: CommandContext,
-  ) => unknown;
+  ): unknown;
   /** Sub-choices the palette lists after the title. */
   choices?: () => readonly CommandChoice[];
   /** Hidden from the palette (only keys/menus/agent run it). */
@@ -66,14 +71,17 @@ export type CommandSpec<Id extends string = string> = {
 
 export type CommandService = {
   all: Accessor<readonly CommandSpec[]>;
-  /** Runs a command (when its `when` holds). `ctx` defaults to the api source. */
+  /**
+   * Runs a command (when its `when` holds) and resolves with its result
+   * (undefined when it did not run). `ctx` defaults to the api source.
+   */
   execute: {
     <Id extends keyof CommandArgs>(
       id: Id,
       args?: CommandArgs[Id],
       ctx?: CommandContext,
-    ): Promise<void>;
-    (id: string, args?: unknown, ctx?: CommandContext): Promise<void>;
+    ): Promise<unknown>;
+    (id: string, args?: unknown, ctx?: CommandContext): Promise<unknown>;
   };
   isEnabled: (id: string) => boolean;
   /** Whether a context expression holds now (empty = true). */

@@ -89,7 +89,7 @@ import { pausePreviews } from "@itonox/canvas/previewCache";
 import { trustSource } from "@itonox/interactive/renderer/trust";
 import { copyApprovals } from "@itonox/interactive/blocks/approvals";
 import { migrateSyncedState } from "@itonox/interactive/syncedState";
-import { createAgentTools } from "@itonox/agent/ui/agentTools";
+import { agentToolSpecs, callAgentTool, currentAgentTools } from "@itonox/agent/bridge";
 import { createCommandService } from "./commandService";
 import { createKeybindingOverrides } from "./keybindingOverrides";
 import {
@@ -120,12 +120,9 @@ import {
 import { persistInSession, restoredFromSession } from "@itonox/core/session";
 import { createEventBus } from "@itonox/core/reactive";
 import {
-  agentToolSpecs,
-  callAgentTool,
   createExtensionHost,
   fileImporterFor,
   points,
-  registerAgentTools,
   type Services,
   type CanvasElementSkeletons,
   type RegisteredExtensions,
@@ -1852,7 +1849,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
         chatId: id,
         context: describeContext(),
         threadId,
-        tools: agentToolSpecs(),
+        tools: agentToolSpecs(currentAgentTools(commandService.service)),
       });
       logChat(
         "stopped" in result
@@ -2306,6 +2303,16 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     paletteQuery,
     setPaletteQuery,
     commands: commandService.service,
+    agentHost: {
+      activeId: activeNow,
+      spaces: () => spacesNow,
+      api: () => apiNow,
+      waitForCanvas,
+      afterTurn: (task) => afterTurn.push(task),
+      settingsOpen: () => settingsOpen(),
+      hiddenTags: () => hiddenOverviewTagsNow,
+      touchNote: touchChatNote,
+    },
 
     showClaude,
     setShowClaude,
@@ -2414,20 +2421,6 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     { app: extensionApp },
   );
 
-  const { tools: coreAgentTools, context: agentToolContext } = createAgentTools({
-    app: store,
-    extensionApp,
-    activeId: activeNow,
-    spaces: () => spacesNow,
-    api: () => apiNow,
-    waitForCanvas,
-    afterTurn: (task) => afterTurn.push(task),
-    settingsOpen: () => settingsOpen(),
-    hiddenTags: () => hiddenOverviewTagsNow,
-    touchNote: touchChatNote,
-  });
-  const disposeAgentTools = registerAgentTools(coreAgentTools);
-
   onSettled(() => {
     Promise.all([
       itonox.load(),
@@ -2463,7 +2456,11 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     });
     const unsubscribeTools = itonox.onTool((call: ToolCall) => {
       Promise.resolve()
-        .then(() => callAgentTool(call.name, call.args, agentToolContext))
+        .then(() => {
+          const agent = services.agent;
+          if (!agent) throw new Error("The assistant is not available.");
+          return callAgentTool(commandService.service, agent.turn(call.chatId), call.name, call.args);
+        })
         .then(
           (result) =>
             itonox.reply({ id: call.id, result: result ?? { ok: true } }),
@@ -2488,7 +2485,6 @@ export function createAppStore(options: AppStoreOptions): AppStore {
       window.removeEventListener("beforeunload", flushBeforeUnload);
       flushBeforeUnload();
       uninstallExtensions();
-      disposeAgentTools();
       for (const dispose of disposeProperties) dispose();
     };
   });

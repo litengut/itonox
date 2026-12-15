@@ -65,7 +65,9 @@ describe("registry and menus", () => {
     expect(visibleInPalette(cmd("a.b", { when: "closed" }), t)).toBe(false);
     const agent = { description: "d", label: "l" };
     const tools = agentTools([cmd("a.x", { agent }), cmd("a.y"), cmd("a.z", { agent, when: "closed" })], t);
-    expect(tools).toEqual([{ name: "a.x", description: "d", label: "l", detail: undefined, inputSchema: undefined }]);
+    expect(tools).toEqual([{ id: "a.x", name: "a.x", description: "d", label: "l", detail: undefined, inputSchema: undefined }]);
+    const named = agentTools([cmd("a.x", { agent: { ...agent, name: "do_x" } })], t);
+    expect(named.map((tool) => [tool.id, tool.name])).toEqual([["a.x", "do_x"]]);
   });
   it("sorts menu items", () => {
     const items = [

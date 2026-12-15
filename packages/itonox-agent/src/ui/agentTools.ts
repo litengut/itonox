@@ -1,15 +1,11 @@
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+import { z } from "zod";
 import type { ToolArgs } from "./schemas";
-import { coreToolDefs, isCoreToolName, type CoreToolName } from "./schemas";
+import { coreToolDefs, coreToolNames, type CoreToolDef, type CoreToolName } from "./schemas";
 import { itonox } from "@itonox/core/bridge";
-import { visibleInPalette } from "@itonox/core/commands";
-import {
-  agentTools,
-  points,
-  type AgentTool,
-  type AgentToolContext,
-  type ExtensionApp,
-} from "@itonox/core/extensions";
+import type { CommandSpec } from "@itonox/core/commands";
+import { points, type ExtensionApp } from "@itonox/core/extensions";
+import type { AgentTurn } from "../augment";
 import { settingsSections } from "@itonox/core/settingsSections";
 import { readDiagnostics } from "@itonox/interactive/renderer/runtime";
 import {
@@ -62,10 +58,8 @@ import {
 import { createCanvasTools } from "./canvasTools";
 import type { AppStore } from "@itonox/core/register";
 
-export type ToolDeps = {
-  app: AppStore;
-  /** The narrow app API handed to extension tools. */
-  extensionApp: ExtensionApp;
+/** What the app hands the agent package: reads and hooks that live in the store. */
+export type AgentHost = {
   /** Untracked, always-current reads (Solid batches signal writes). */
   activeId: () => string | null;
   spaces: () => SpacesState;
@@ -78,6 +72,12 @@ export type ToolDeps = {
   afterTurn: (task: () => void) => void;
   /** Records a note a tool read or changed on the running chat. */
   touchNote?: (noteId: string) => void;
+};
+
+export type ToolDeps = AgentHost & {
+  app: AppStore;
+  /** The narrow app API handed to extension tools. */
+  extensionApp: ExtensionApp;
 };
 
 type Handlers = {
@@ -126,10 +126,11 @@ function summary(note: Note, defs: readonly PropertyDefinition[]) {
 }
 
 /**
- * The app's own agent tools and the context every agent tool runs with. Tools
- * act on the live app, the same way the user's clicks do, so the agent can do
- * anything the user can. Register them with `registerAgentTools`; extensions
- * register their own tools beside them.
+ * The agent's own tools as commands (`agent` set, hidden from the palette),
+ * and the turn context agent-run commands receive. Tools act on the live app,
+ * the same way the user's clicks do, so the agent can do anything the user can.
+ * Contribute the commands through `points.commands`; other extensions
+ * contribute theirs beside them.
  */
 export function createAgentTools(deps: ToolDeps) {
   const { app } = deps;
@@ -452,15 +453,6 @@ export function createAgentTools(deps: ToolDeps) {
       added: !found,
     };
   }
-
-  const listedCommands = () =>
-    app.commands
-      .all()
-      .filter(
-        (command) =>
-          visibleInPalette(command, app.commands.holds) &&
-          (!command.choices || command.choices().length > 0),
-      );
 
   const handlers: Handlers = {
     get_app_state: () => {
@@ -1163,63 +1155,33 @@ export function createAgentTools(deps: ToolDeps) {
       void app.buildIndex(noteId);
       return { status: "Started indexing in the background." };
     },
-
-    list_commands: () =>
-      listedCommands().map((command) => ({
-        label: command.title,
-        group: command.category ?? "Workspace",
-        options: command.choices?.().map((option) => option.title),
-      })),
-
-    run_command: async ({ label, option }) => {
-      const find = <T,>(list: readonly T[], title: (item: T) => string, wanted: string) =>
-        list.find((item) => title(item) === wanted) ??
-        list.find((item) => title(item).toLowerCase() === wanted.toLowerCase());
-      const command = find(listedCommands(), (item) => item.title, label);
-      if (!command)
-        throw new Error(
-          "No command has that label right now. Call list_commands.",
-        );
-      const replacement = agentTools().find(
-        (tool) => tool.commandId === command.id,
-      );
-      if (replacement) return replacement.run({}, context);
-      if (command.choices) {
-        const choices = command.choices();
-        if (!option)
-          throw new Error(
-            `Choose an option: ${choices.map((item) => item.title).join("; ")}.`,
-          );
-        const choice = find(choices, (item) => item.title, option);
-        if (!choice)
-          throw new Error("That option is not available for this command.");
-        await app.commands.execute(command.id, choice.args);
-        return { ran: `${command.title} › ${choice.title}` };
-      }
-      await app.commands.execute(command.id);
-      return { ran: command.title };
-    },
   };
 
-  const context: AgentToolContext = {
-    app: deps.extensionApp,
+  const turn = (chatId: string): AgentTurn => ({
+    chatId,
     afterTurn: deps.afterTurn,
     note: noteOf,
     touch: (id) => deps.touchNote?.(id),
     canvas: (id) => deps.waitForCanvas(id),
-    withProperties: (note, values) =>
-      withValues(note, values as Record<string, PropertyValue>),
-  };
+    withProperties: (note, values) => withValues(note, values),
+  });
 
-  /**
-   * The one unavoidable cast: `handlers` is correlated by tool name (each takes
-   * its own schema's output) and TS cannot express that for a name known only
-   * at runtime. The agent runner has already parsed `args` with that tool's schema.
-   */
-  const callHandler = (name: CoreToolName, args: unknown) =>
-    (handlers[name] as (args: unknown) => unknown)(args);
-  const tools: AgentTool[] = Object.keys(handlers)
-    .filter(isCoreToolName)
-    .map((name) => ({ name, ...coreToolDefs[name], run: (args: unknown) => callHandler(name, args) }));
-  return { tools, context };
+  const commands: CommandSpec[] = coreToolNames.map(commandFor);
+  return { commands, turn };
+
+  /** One agent tool as a command: its schema and texts, run by its handler. */
+  function commandFor<T extends CoreToolName>(name: T): CommandSpec {
+    const { inputSchema, description, label, detail }: CoreToolDef = coreToolDefs[name];
+    return {
+      id: `agent.${name}`,
+      title: name.replaceAll("_", " "),
+      palette: false,
+      args: z.object(inputSchema),
+      agent: { name, description, label, detail },
+      // The bridge parsed the arguments with this tool's schema.
+      run(args: ToolArgs[T]) {
+        return handlers[name](args);
+      },
+    };
+  }
 }

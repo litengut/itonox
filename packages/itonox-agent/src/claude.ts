@@ -8,7 +8,7 @@ import {
 } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 import type { AgentEvent } from "./types";
-import type { AgentToolSpec } from "@itonox/core/extensions";
+import type { AgentToolSpec } from "./types";
 import { agentInstructions, toolStep, type CallTool } from "./tools";
 import {
   createAgentBridge,

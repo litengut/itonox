@@ -1,7 +1,7 @@
 /** @jsxImportSource @solidjs/web */
 import { Component } from "lucide";
 import { defineExtension, points } from "@itonox/core/extensions";
-import { interactiveAgentTools } from "./agentTools";
+import { interactiveCommands } from "./agentTools";
 import { ComponentLibraryDialog } from "./components/ComponentLibrary";
 import { provideComponentNotes } from "./components/library";
 import { componentLibraryRequest, openComponentLibrary } from "./components/open";
@@ -26,7 +26,7 @@ export const interactiveExtension = defineExtension({
       icon: Component,
       run: () => openComponentLibrary(),
     });
-    ext.registerAgentTools(interactiveAgentTools());
+    for (const command of interactiveCommands(app)) ext.contribute(points.commands, command);
     ext.contribute(points.dialogs, {
       component: ComponentLibraryDialog,
       open: () => !!componentLibraryRequest(),

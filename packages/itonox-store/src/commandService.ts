@@ -47,16 +47,22 @@ export function createCommandService(options: CommandServiceOptions) {
     id: string,
     args?: unknown,
     ctx: CommandContext = { source: "api" },
-  ): Promise<void> {
+  ): Promise<unknown> {
     const spec = points.commands.items().find((item) => item.id === id);
     if (!spec) {
       // A key bound to a command whose extension is off does nothing.
-      if (ctx.source === "key") return;
+      if (ctx.source === "key") return undefined;
       throw new Error(`No command "${id}".`);
     }
-    if (!holds(spec.when) || !holds(spec.enabled)) return;
+    if (!holds(spec.when) || !holds(spec.enabled)) {
+      // The agent (and API callers) must hear that nothing ran; keys and
+      // menus just do nothing, as a disabled item does.
+      if (ctx.source === "agent" || ctx.source === "api")
+        throw new Error(`"${spec.title}" isn't available right now.`);
+      return undefined;
+    }
     if (ctx.source === "key" && !keepsPalette.has(id)) options.setPaletteOpen(false);
-    await spec.run(args, ctx);
+    return spec.run(args, ctx);
   }
 
   const service: CommandService = {

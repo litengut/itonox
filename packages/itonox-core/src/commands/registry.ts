@@ -26,6 +26,9 @@ export function visibleInPalette(
 }
 
 export type AgentTool = {
+  /** The id of the command that runs when the tool is called. */
+  id: string;
+  /** The tool name the model sees. */
   name: string;
   description: string;
   label: string;
@@ -42,7 +45,8 @@ export function agentTools(
     command.agent && isTrue(command.when)
       ? [
           {
-            name: command.id,
+            id: command.id,
+            name: command.agent.name ?? command.id,
             description: command.agent.description,
             label: command.agent.label,
             detail: command.agent.detail,

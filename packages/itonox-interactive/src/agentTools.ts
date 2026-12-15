@@ -1,9 +1,7 @@
 import { z } from "zod";
-import {
-  defineAgentTool,
-  type AgentToolContext,
-  type ExtensionApp,
-} from "@itonox/core/extensions";
+import { defineCommand, type CommandContext } from "@itonox/core/commands";
+import type { ExtensionApp } from "@itonox/core/extensions";
+import type { AgentTurn } from "@itonox/agent/augment";
 import { itonox } from "@itonox/core/bridge";
 import { cleanTitle, newNote } from "@itonox/notes";
 import { readTags } from "@itonox/properties/model";
@@ -28,7 +26,13 @@ const propertyValues = z
     'Initial property values by property ID or key, e.g. { "tags": ["research"], "status": "Draft" }.',
   );
 
-type AppNote = ReturnType<AgentToolContext["note"]>;
+type AppNote = ReturnType<AgentTurn["note"]>;
+
+/** The assistant's turn context; these commands are for the assistant only. */
+function agentTurn(ctx: CommandContext): AgentTurn {
+  if (ctx.source !== "agent") throw new Error("Only the assistant can run this command.");
+  return ctx;
+}
 
 function interactiveNote(note: AppNote) {
   if (note.kind !== "interactive" || !note.interactive)
@@ -50,28 +54,38 @@ function setAssets(app: ExtensionApp, id: string, assets: string[]) {
   );
 }
 
-/** Agent tools for reading, writing and embedding interactive notes. */
-export function interactiveAgentTools() {
+/** Agent-callable commands for reading, writing and embedding interactive notes. */
+export function interactiveCommands(app: ExtensionApp) {
   return [
-    defineAgentTool({
-      name: "interactive_docs",
-      label: "Read Nox documentation",
-      detail: ["query", "topic"],
-      description:
-        "Read Nox feature guides and UI SDK docs. Use query to search the Nox handbook, then topic to read a page. Topic 'help' lists features, 'itonox' covers the interactive SDK, 'property-previews' covers preview and commit, and 'llms' covers @ui-sdk/solid. Component names such as 'slider' open SDK pages. Omit both inputs to list all topics.",
-      inputSchema: {
+    defineCommand({
+      id: "interactive.interactive_docs",
+      title: "interactive docs",
+      palette: false,
+      agent: {
+        name: "interactive_docs",
+        label: "Read Nox documentation",
+        detail: ["query", "topic"],
+        description:
+          "Read Nox feature guides and UI SDK docs. Use query to search the Nox handbook, then topic to read a page. Topic 'help' lists features, 'itonox' covers the interactive SDK, 'property-previews' covers preview and commit, and 'llms' covers @ui-sdk/solid. Component names such as 'slider' open SDK pages. Omit both inputs to list all topics.",
+      },
+      args: z.object({
         topic: z.string().max(80).optional(),
         query: z.string().trim().min(1).max(160).optional(),
-      },
+      }),
       run: ({ topic, query }) => itonox.interactive.docs(topic, query),
     }),
-    defineAgentTool({
-      name: "create_interactive_note",
-      label: "Created interactive note",
-      detail: ["title"],
-      description:
-        "Create an interactive note from Solid 2 JSX source. Compiles first and returns any compile error without creating the note. Opens the note unless open is false. Returns its ID.",
-      inputSchema: {
+    defineCommand({
+      id: "interactive.create_interactive_note",
+      title: "create interactive note",
+      palette: false,
+      agent: {
+        name: "create_interactive_note",
+        label: "Created interactive note",
+        detail: ["title"],
+        description:
+          "Create an interactive note from Solid 2 JSX source. Compiles first and returns any compile error without creating the note. Opens the note unless open is false. Returns its ID.",
+      },
+      args: z.object({
         title: z.string().min(1).max(80),
         source: z.string().min(1).max(120000),
         properties: propertyValues,
@@ -81,11 +95,12 @@ export function interactiveAgentTools() {
           .optional(),
         description: z.string().max(300).optional(),
         open: z.boolean().optional(),
-      },
+      }),
       run: async (
         { title, source, properties, permissions, description, open = true },
-        { app, touch, withProperties },
+        ctx,
       ) => {
+        const { touch, withProperties } = agentTurn(ctx);
         const created = newNote(
           "interactive",
           cleanTitle(title) || "Untitled interactive note",
@@ -114,12 +129,17 @@ export function interactiveAgentTools() {
         return { id: created.id, title: created.title, opened: open };
       },
     }),
-    defineAgentTool({
-      name: "edit_interactive_note",
-      label: "Edited interactive note",
-      description:
-        "Edit an interactive note. Use find and replace for an exact match (unique unless all is true), or source for a full rewrite. Omit permissions to preserve them. An empty array revokes them. Compile errors return updated=false without saving.",
-      inputSchema: {
+    defineCommand({
+      id: "interactive.edit_interactive_note",
+      title: "edit interactive note",
+      palette: false,
+      agent: {
+        name: "edit_interactive_note",
+        label: "Edited interactive note",
+        description:
+          "Edit an interactive note. Use find and replace for an exact match (unique unless all is true), or source for a full rewrite. Omit permissions to preserve them. An empty array revokes them. Compile errors return updated=false without saving.",
+      },
+      args: z.object({
         noteId,
         find: z.string().min(1).max(30000).optional(),
         replace: z.string().max(30000).optional(),
@@ -130,12 +150,12 @@ export function interactiveAgentTools() {
           .max(4)
           .optional(),
         description: z.string().max(300).optional(),
-      },
+      }),
       run: async (
         { noteId, find, replace, all, source, permissions, description },
-        { app, note: noteOf },
+        ctx,
       ) => {
-        const note = interactiveNote(noteOf(noteId));
+        const note = interactiveNote(agentTurn(ctx).note(noteId));
         const current = note.interactive!.source;
         let nextSource = current;
         if (source !== undefined) {
@@ -195,14 +215,19 @@ export function interactiveAgentTools() {
         return { updated: true, id: note.id, title: note.title };
       },
     }),
-    defineAgentTool({
-      name: "read_interactive_note",
-      label: "Read interactive note",
-      description:
-        "Read an interactive note's JSX source, metadata, permissions, assets, synced state, and the latest compile/runtime errors and console logs.",
-      inputSchema: { noteId },
-      run: ({ noteId }, { note: noteOf }) => {
-        const note = interactiveNote(noteOf(noteId));
+    defineCommand({
+      id: "interactive.read_interactive_note",
+      title: "read interactive note",
+      palette: false,
+      agent: {
+        name: "read_interactive_note",
+        label: "Read interactive note",
+        description:
+          "Read an interactive note's JSX source, metadata, permissions, assets, synced state, and the latest compile/runtime errors and console logs.",
+      },
+      args: z.object({ noteId }),
+      run: ({ noteId }, ctx) => {
+        const note = interactiveNote(agentTurn(ctx).note(noteId));
         return {
           id: note.id,
           title: note.title,
@@ -215,23 +240,28 @@ export function interactiveAgentTools() {
         };
       },
     }),
-    defineAgentTool({
-      name: "write_interactive_asset",
-      label: "Saved asset",
-      detail: ["name"],
-      description:
-        "Write a file into an interactive note's assets/ folder (accessible in the component via itonox.asset(name)). Use encoding 'base64' for images/binary files or 'utf8' for SVG/JSON/text.",
-      inputSchema: {
+    defineCommand({
+      id: "interactive.write_interactive_asset",
+      title: "write interactive asset",
+      palette: false,
+      agent: {
+        name: "write_interactive_asset",
+        label: "Saved asset",
+        detail: ["name"],
+        description:
+          "Write a file into an interactive note's assets/ folder (accessible in the component via itonox.asset(name)). Use encoding 'base64' for images/binary files or 'utf8' for SVG/JSON/text.",
+      },
+      args: z.object({
         noteId,
         name: z.string().min(1).max(120),
         content: z.string().max(4_000_000),
         encoding: z.enum(["utf8", "base64"]).optional(),
-      },
+      }),
       run: async (
         { noteId, name, content, encoding = "utf8" },
-        { app, note: noteOf },
+        ctx,
       ) => {
-        const note = interactiveNote(noteOf(noteId));
+        const note = interactiveNote(agentTurn(ctx).note(noteId));
         let data: Uint8Array;
         if (encoding === "base64") {
           const binary = atob(content);
@@ -246,28 +276,39 @@ export function interactiveAgentTools() {
         return { written: name, assets };
       },
     }),
-    defineAgentTool({
-      name: "remove_interactive_asset",
-      label: "Removed asset",
-      detail: ["name"],
-      description: "Remove a file from an interactive note's assets/ folder.",
-      inputSchema: {
+    defineCommand({
+      id: "interactive.remove_interactive_asset",
+      title: "remove interactive asset",
+      palette: false,
+      agent: {
+        name: "remove_interactive_asset",
+        label: "Removed asset",
+        detail: ["name"],
+        description:
+          "Remove a file from an interactive note's assets/ folder.",
+      },
+      args: z.object({
         noteId,
         name: z.string().min(1).max(120),
-      },
-      run: async ({ noteId, name }, { app, note: noteOf }) => {
-        const note = interactiveNote(noteOf(noteId));
+      }),
+      run: async ({ noteId, name }, ctx) => {
+        const note = interactiveNote(agentTurn(ctx).note(noteId));
         const assets = await itonox.interactive.removeAsset(note.id, name);
         setAssets(app, note.id, assets);
         return { removed: name, assets };
       },
     }),
-    defineAgentTool({
-      name: "embed_interactive_note",
-      label: "Embedded interactive note",
-      description:
-        "Embed an interactive note on a canvas as an interactive Excalidraw embeddable element. Omit canvasNoteId to embed on the open canvas. Omit x and y to place beside existing elements.",
-      inputSchema: {
+    defineCommand({
+      id: "interactive.embed_interactive_note",
+      title: "embed interactive note",
+      palette: false,
+      agent: {
+        name: "embed_interactive_note",
+        label: "Embedded interactive note",
+        description:
+          "Embed an interactive note on a canvas as an interactive Excalidraw embeddable element. Omit canvasNoteId to embed on the open canvas. Omit x and y to place beside existing elements.",
+      },
+      args: z.object({
         interactiveNoteId: z.string().min(1),
         canvasNoteId: z
           .string()
@@ -277,11 +318,12 @@ export function interactiveAgentTools() {
         y: z.number().optional(),
         width: z.number().positive().optional(),
         height: z.number().positive().optional(),
-      },
+      }),
       run: async (
         { interactiveNoteId, canvasNoteId, x, y, width, height },
-        { note: noteOf, canvas },
+        ctx,
       ) => {
+        const { note: noteOf, canvas } = agentTurn(ctx);
         const interactive = interactiveNote(noteOf(interactiveNoteId));
         const target = noteOf(canvasNoteId);
         if (target.kind !== "canvas")

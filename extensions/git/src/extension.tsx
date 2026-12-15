@@ -1,8 +1,8 @@
 /** @jsxImportSource @solidjs/web */
 import { defineExtension, points } from "@itonox/core/extensions";
+import { defineCommand } from "@itonox/core/commands";
 import { GitBranch, RefreshCw } from "lucide";
 import { createGitState, type GitState } from "./state";
-import { gitAgentTools } from "./agentTools";
 import { GitDialog } from "./ui/GitDialog";
 import { GitSettingsSection } from "./ui/GitSettingsSection";
 import { createGitSyncProvider } from "./ui/gitSyncProvider";
@@ -15,13 +15,26 @@ export const gitExtension = defineExtension({
   activate(ext) {
     const { app } = ext;
     const git = createGitState(app);
-    ext.contribute(points.commands, {
-      id: "git.sync",
-      category: "Settings and sync",
-      title: "Sync notes with Git",
-      icon: RefreshCw,
-      run: () => void git.sync(),
-    });
+    ext.contribute(
+      points.commands,
+      defineCommand({
+        id: "git.sync",
+        category: "Settings and sync",
+        title: "Sync notes with Git",
+        icon: RefreshCw,
+        agent: {
+          name: "sync_git",
+          description:
+            "Sync notes with the configured Git remote. Runs after your reply finishes, because syncing pauses editing.",
+          label: "Queued Git sync",
+        },
+        run: (_args, ctx) => {
+          if (ctx.source !== "agent") return void git.sync();
+          ctx.afterTurn(() => void git.sync());
+          return { status: "Git sync will start when this reply finishes." };
+        },
+      }),
+    );
     ext.contribute(points.commands, {
       id: "git.settings",
       category: "Settings and sync",
@@ -42,6 +55,5 @@ export const gitExtension = defineExtension({
     ext.contribute(points.syncProviders, createGitSyncProvider(app, git));
     ext.contribute(points.dialogs, { component: () => <GitDialog state={git} />, open: () => !!git.form() });
     ext.on("notes.saved", () => git.onSaved());
-    ext.registerAgentTools(gitAgentTools(git));
   },
 });

@@ -9,6 +9,7 @@
     "./bridge": "./src/bridge.ts",
     "./context": "./src/context.ts",
     "./extensions": "./src/extensions.ts",
+    "./extensions/services": "./src/extensions/services.ts",
     "./guards": "./src/guards.ts",
     "./log": "./src/log.ts",
     "./logFormat": "./src/logFormat.ts",
@@ -25,6 +26,7 @@
     "./notes": "./src/notes/index.ts",
     "./properties": "./src/properties/index.ts",
     "./commands": "./src/commands/index.ts",
+    "./commands/types": "./src/commands/types.ts",
     "./reactive": "./src/reactive/index.ts",
     "./storage": "./src/storage/contract.ts"
   },

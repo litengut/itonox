@@ -5,3 +5,4 @@ export * from "./keybindings";
 export * from "./registry";
 export * from "./menus";
 export * from "./args";
+export * from "./define";

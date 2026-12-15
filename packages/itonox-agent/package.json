@@ -6,6 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./tools": "./src/tools.ts",
+    "./extension": "./src/extension.tsx",
+    "./bridge": "./src/bridge.ts",
     "./types": "./src/types.ts",
     "./models": "./src/models.ts",
     "./runner": "./src/runner.ts",

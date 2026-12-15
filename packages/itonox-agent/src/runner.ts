@@ -12,7 +12,7 @@ import type {
   ToolReply,
 } from "./types";
 import type { AgentStep } from "./types";
-import type { AgentToolSpec } from "@itonox/core/extensions";
+import type { AgentToolSpec } from "./types";
 import type { CallTool } from "./tools";
 import {
   defaultModel,

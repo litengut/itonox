@@ -1,8 +1,18 @@
-import type { AgentToolSpec } from "@itonox/core/extensions";
 import type { PromptEffort, PromptModel } from "./models";
 
 import type { AgentStep } from "@itonox/notes";
 export type { AgentStep };
+
+/** A tool as the main process receives it: texts plus the schema as JSON Schema. */
+export type AgentToolSpec = {
+  name: string;
+  description: string;
+  /** Past-tense step label, e.g. "Created note". */
+  label: string;
+  /** Arguments shown next to the label: the first string one, else counts of the list ones. */
+  detail?: readonly string[];
+  inputSchema: Record<string, unknown>;
+};
 
 export type AgentAttachment =
   | { name: string; text: string }
