@@ -252,10 +252,11 @@ export type PropertyTypeId = keyof PropertyTypeConfigs & string;
  *   | { id: "list"; item: "text" | "number" | "date" | "url" }
  *   | { id: "json" }
  *   | …every type an extension added
+ *   | { id: "custom:…" }   (types the user made in Settings, §4.1 "Custom types")
  */
-export type PropertyType = {
-  [K in PropertyTypeId]: { id: K } & PropertyTypeConfigs[K];
-}[PropertyTypeId];
+export type PropertyType =
+  | { [K in PropertyTypeId]: { id: K } & PropertyTypeConfigs[K] }[PropertyTypeId]
+  | { id: CustomPropertyTypeId };
 
 export type PropertyOption = {
   id: string;
@@ -278,7 +279,9 @@ export type PropertyTypeSpec<K extends string = PropertyTypeId, C extends object
   parse: (raw: unknown, type: { id: K } & C) => PropertyValue | undefined;
   toText: (value: PropertyValue, type: { id: K } & C) => string;
   isEmpty?: (value: PropertyValue) => boolean;
-  compare?: (a: PropertyValue, b: PropertyValue) => number;      // sorting, `>` / `<` in queries
+  compare?: (a: PropertyValue, b: PropertyValue) => number;
+  /** Turn a query word into a value to compare with (`today`, `next-week`, `high`). */
+  queryValue?: (word: string, type: { id: K } & C) => PropertyValue | undefined;      // sorting, `>` / `<` in queries
   /** Convert a value when a property changes to this type; undefined drops it. */
   convert?: (value: PropertyValue, from: PropertyType) => PropertyValue | undefined;
   /** Can a user create a property of this type in Settings? (json: no) */
@@ -382,6 +385,102 @@ declare module "@itonox/core" {
 ext.contribute(points.propertyTypes, rating);
 // now valid everywhere: { id: "rating", max: 5 } is a PropertyType
 ```
+
+#### Custom types
+
+"date" is not special: it is one file in `@itonox/property-types`, written the
+same way any new type is. That file is the template for a custom type:
+
+```ts
+// @itonox/property-types/src/date.ts
+export const date = definePropertyType({
+  id: "date",
+  config: z.object({
+    /** How values show: "2026-12-15", "15 Dec", "in 3 days". */
+    format: z.enum(["iso", "short", "relative"]).default("short"),
+  }),
+  label: "Date",
+  icon: Calendar,
+  userCreatable: true,
+  parse: (raw) => typeof raw === "string" && isDayKey(raw) ? raw : undefined,   // "YYYY-MM-DD"
+  toText: (value, { format }) => formatDay(String(value), format),
+  compare: (a, b) => String(a).localeCompare(String(b)),
+  convert: (value, from) => from.id === "datetime" ? dayKey(Number(value)) : undefined,
+  /** Query words this type understands: `due:today`, `due:<next-week`. */
+  queryValue: (word) => relativeDay(word),
+  render: DateChip,
+});
+declare module "@itonox/core" {
+  interface PropertyTypeConfigs { date: z.infer<typeof date.config> }
+}
+```
+
+There are three ways to get a new type, from most to least code:
+
+**1. A new type from scratch** (in code): as above, or the "rating" example.
+
+**2. A type built on another** (in code). `extendPropertyType` inherits
+everything from a base type and overrides only what differs. Values stay the
+base's values, so queries, sorting and conversion keep working:
+
+```ts
+/** The settings type of a spec. */
+export type ConfigOf<B> = B extends PropertyTypeSpec<any, infer C> ? C : never;
+
+/** A type that reuses a base type's value, parsing, sorting and queries. */
+export function extendPropertyType<
+  B extends PropertyTypeSpec<any, any>,
+  K extends string,
+  C extends object = {},
+>(
+  base: B,
+  spec: { id: K; label: string; config?: ZodType<C> } &
+    Partial<Omit<PropertyTypeSpec<K, ConfigOf<B> & C>, "id" | "label" | "config">>,
+): PropertyTypeSpec<K, ConfigOf<B> & C> & { base: B["id"] };
+
+// e.g. a deadline: a date that turns red when it's close
+export const deadline = extendPropertyType(date, {
+  id: "deadline",
+  label: "Deadline",
+  icon: AlarmClock,
+  config: z.object({ warnDays: z.number().int().min(0).default(3) }),
+  render: DeadlineChip,                   // everything else comes from `date`
+});
+declare module "@itonox/core" {
+  interface PropertyTypeConfigs { deadline: ConfigOf<typeof deadline> }   // { format; warnDays }
+}
+```
+
+The spec records `base: "date"`, so anything that only knows dates (the
+time buckets in queries, "group by month", the calendar view) also accepts
+deadlines: `isTypeOf(type, "date")` walks the base chain.
+
+**3. A custom type made by the user** (no code). In Settings › Properties, the
+user saves an existing type with fixed settings under a new name, e.g.
+*Priority* = select with the options Low / Medium / High, or *Due* = date
+shown relative. Several properties can then share it, and changing the
+custom type (adding an option) changes all of them.
+
+```ts
+export type CustomPropertyTypeId = `custom:${string}`;
+
+/** Stored in properties.json; registered as a type when the library loads. */
+export type CustomPropertyType = {
+  id: CustomPropertyTypeId;
+  name: string;                 // "Priority"
+  icon?: string;
+  /** The type it is built on, with its settings fixed: { id: "select", options: [...] }. */
+  base: PropertyType;
+};
+```
+
+At load, core turns each one into a spec with `extendPropertyType(spec of
+base.id, { id, label: name, config: fixed to base's settings })`, so to the
+rest of the app it is just another registered type. If its base type isn't
+registered (the extension is off), it behaves like any unregistered type:
+values kept, shown as text.
+
+
 
 "automatic" disappears: Created, Modified and Last opened are ordinary
 read-only `datetime` properties (§4.3).
@@ -988,7 +1087,7 @@ export type MenuItemSpec = {
 | File | Owner | Shape |
 | --- | --- | --- |
 | `notes/<id>.json` / `notes/<id>/node.json` | nodes | `Node` minus `body` for folder kinds; kinds may store body files next to it (`index.jsx`, `assets/`) via a `NodeKindSpec.storage` hook in the main process |
-| `properties.json` | properties | `{ version: 3, properties: Property[] /* user-defined only, without `render`; core and extension ones come from code */, hiddenOverviewTags, migrated }` |
+| `properties.json` | properties | `{ version: 3, properties: Property[] /* user-defined only, without `render`; core and extension ones come from code */, customTypes: CustomPropertyType[], hiddenOverviewTags, migrated }` |
 | `spaces.json` | spaces | `SpacesState` v2 |
 | `preferences.json` | core | `Record<namespace, Json>`; extensions get their own namespace |
 
