@@ -21,7 +21,13 @@
     "./session": "./src/session.ts",
     "./settingsSections": "./src/settingsSections.ts",
     "./shortcuts": "./src/shortcuts.ts",
-    "./spaces": "./src/spaces.ts"
+    "./spaces": "./src/spaces.ts",
+    "./next": "./src/next.ts",
+    "./notes": "./src/notes/index.ts",
+    "./properties": "./src/properties/index.ts",
+    "./commands": "./src/commands/index.ts",
+    "./reactive": "./src/reactive/index.ts",
+    "./storage": "./src/storage/contract.ts"
   },
   "dependencies": {
     "@excalidraw/element": "0.18.0",

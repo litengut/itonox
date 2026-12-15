@@ -1,0 +1,118 @@
+import type { Accessor, Component } from "solid-js";
+import { createRegistry, type Disposer } from "../reactive/registry";
+import type { Note, NoteKindSpec } from "../notes/types";
+import type {
+  PropertyContribution,
+  PropertyTypeSpec,
+} from "../properties/types";
+import type { PageSpec } from "../spaces/types";
+import type {
+  CommandSpec,
+  ContextKeySpec,
+  KeybindingSpec,
+  MenuItemSpec,
+} from "../commands/types";
+import type {
+  ConflictActionsEntry,
+  DialogEntry,
+  ExportTarget,
+  FileImporter,
+  NoteDeleter,
+  SettingsSectionSpec,
+  SyncProvider,
+} from "./contributions";
+
+export type ExtensionPoint<T> = {
+  id: string;
+  items: Accessor<readonly T[]>;
+  /** Validate a contribution (e.g. unique ids). Throws to reject it. */
+  validate?: (item: T, existing: readonly T[]) => void;
+};
+
+type Register = (item: never, owner: string) => Disposer;
+// Not part of the public type: only `ExtensionContext.contribute` adds items.
+const registers = new WeakMap<object, Register>();
+
+export function defineExtensionPoint<T>(
+  id: string,
+  options: { validate?: ExtensionPoint<T>["validate"] } = {},
+): ExtensionPoint<T> {
+  const registry = createRegistry<T>();
+  const point: ExtensionPoint<T> = {
+    id,
+    items: registry.items,
+    validate: options.validate,
+  };
+  registers.set(point, (item: T) => {
+    point.validate?.(item, registry.items());
+    return registry.register(item);
+  });
+  return point;
+}
+
+/** Adds `item` to `point` on behalf of `owner`. Used by the extension host. */
+export function contributeTo<T>(
+  point: ExtensionPoint<T>,
+  item: T,
+  owner: string,
+): Disposer {
+  const register = registers.get(point);
+  if (!register) throw new Error(`Unknown extension point "${point.id}"`);
+  return (register as unknown as (item: T, owner: string) => Disposer)(item, owner);
+}
+
+/** Rejects an item whose `field` value another item already has. */
+export function unique<T>(
+  field: string,
+  get: (item: T) => unknown,
+): (item: T, existing: readonly T[]) => void {
+  return (item, existing) => {
+    const value = get(item);
+    if (value !== undefined && existing.some((other) => get(other) === value))
+      throw new Error(`Duplicate ${field} "${String(value)}"`);
+  };
+}
+
+export const points = {
+  // notes
+  noteKinds: defineExtensionPoint<NoteKindSpec>("noteKinds", {
+    validate: unique("kind", (item) => item.kind),
+  }),
+  noteBanners: defineExtensionPoint<Component<{ note: Note }>>("noteBanners"),
+  noteDeleters: defineExtensionPoint<NoteDeleter>("noteDeleters"),
+  conflictActions:
+    defineExtensionPoint<ConflictActionsEntry>("conflictActions"),
+  importers: defineExtensionPoint<FileImporter>("importers", {
+    validate: unique("id", (item) => item.id),
+  }),
+  exporters: defineExtensionPoint<ExportTarget>("exporters", {
+    validate: unique("id", (item) => item.id),
+  }),
+  // properties
+  properties: defineExtensionPoint<PropertyContribution>("properties", {
+    validate: unique("property id", (item) => item.property.id),
+  }),
+  propertyTypes: defineExtensionPoint<PropertyTypeSpec>("propertyTypes", {
+    validate: unique("property type id", (item) => item.id),
+  }),
+  // workbench
+  pages: defineExtensionPoint<PageSpec>("pages", {
+    validate: unique("page id", (item) => item.id),
+  }),
+  commands: defineExtensionPoint<CommandSpec>("commands", {
+    validate: unique("command id", (item) => item.id),
+  }),
+  keybindings: defineExtensionPoint<KeybindingSpec>("keybindings"),
+  menus: defineExtensionPoint<MenuItemSpec>("menus"),
+  contextKeys: defineExtensionPoint<ContextKeySpec>("contextKeys", {
+    validate: unique("context key", (item) => item.key),
+  }),
+  dialogs: defineExtensionPoint<DialogEntry>("dialogs"),
+  settingsSections: defineExtensionPoint<SettingsSectionSpec>(
+    "settingsSections",
+    { validate: unique("settings section id", (item) => item.id) },
+  ),
+  syncProviders: defineExtensionPoint<SyncProvider>("syncProviders", {
+    validate: unique("sync provider id", (item) => item.id),
+  }),
+} as const;
