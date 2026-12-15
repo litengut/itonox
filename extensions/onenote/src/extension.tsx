@@ -8,7 +8,7 @@ import { startAutomaticSync } from "./automaticSync";
 import { TreeQueryFolder } from "@itonox/sidebar/ui/QueryFolders";
 import { queryPoints } from "@itonox/query/points";
 import { Cloud, RefreshCw, Search, Upload, type IconNode } from "lucide";
-import { createEffect } from "solid-js";
+import { createEffect, onCleanup } from "solid-js";
 import { askDeleteOneNote, OneNoteDeleteDialog } from "./ui/OneNoteDeleteDialog";
 import {
   OneNoteExportDialog,
@@ -45,6 +45,9 @@ function OneNoteSettingsPanel(props: {
       props.setBusy(busy);
     },
   );
+  onCleanup(() => {
+    props.setBusy(false);
+  });
   return <OneNoteSettingsSection services={props.services} settings={settings} />;
 }
 

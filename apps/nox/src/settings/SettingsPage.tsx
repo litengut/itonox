@@ -67,7 +67,12 @@ export function SettingsPage() {
         <For each={sections()}>
           {(entry) => (
             <Show when={current().id === entry.id}>
-              <Dynamic component={entry.component} setBusy={setBusy} />
+              <Dynamic
+                component={entry.component}
+                setBusy={(next: boolean) => {
+                  setBusy(next);
+                }}
+              />
             </Show>
           )}
         </For>
