@@ -7,10 +7,8 @@
     "build:writer": "dotnet build officeimo-writer/ItonoxOneNoteWriter.csproj -c Release --nologo"
   },
   "exports": {
-    ".": "./src/index.ts",
     "./types": "./src/types.ts",
     "./links": "./src/links.ts",
-    "./tags": "./src/tags.ts",
     "./sync": "./src/sync.ts",
     "./mappingDebug": "./src/mappingDebug.ts",
     "./ui/OneNoteUI": "./src/ui/OneNoteUI.tsx",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { levelTarget, oneNoteOpenUrls, pageTarget } from "../src/links";
+import { levelTarget, oneNoteOpenUrls, oneNotePath, pageTarget } from "../src/links";
 import type { OneNoteLink } from "../src/types";
 
 const link = {
@@ -22,14 +22,14 @@ describe("oneNoteOpenUrls", () => {
     });
   });
 
-  it("finds each level a tag stands for", () => {
-    expect(levelTarget(link, "mathe-notizbuch")?.path).toBe(link.notebookId);
-    expect(levelTarget(link, "_inhaltsbibliothek")?.path).toBe(
+  it("opens each level of the path", () => {
+    expect(oneNotePath(link)).toEqual(["Mathe Notizbuch", "_Inhaltsbibliothek", "Wiederholung"]);
+    expect(levelTarget(link, 0).path).toBe(link.notebookId);
+    expect(levelTarget(link, 1).path).toBe(
       "/sites/Mathe/SiteAssets/Mathe Notizbuch/_Inhaltsbibliothek",
     );
-    expect(levelTarget(link, "wiederholung")?.path).toBe(link.sectionPath);
-    expect(levelTarget(link, "other")).toBeUndefined();
-    expect(oneNoteOpenUrls(levelTarget(link, "mathe-notizbuch")!).web).toBe(
+    expect(levelTarget(link, 2).path).toBe(link.sectionPath);
+    expect(oneNoteOpenUrls(levelTarget(link, 0)).web).toBe(
       "https://contoso.sharepoint.com/sites/Mathe/SiteAssets/Mathe%20Notizbuch",
     );
   });

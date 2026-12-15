@@ -24,7 +24,7 @@ If the same note changed on both sides, look for a separate “(conflict copy)�
 
 1. Enable the OneNote extension. In **Settings → OneNote sync**, enter the SharePoint origin and the Entra client and tenant settings required by your organization. Select **Save connection** and **Sign in**.
 2. Choose **Refresh list**, select notebooks and use **Pull from OneNote (download only)** to download changes without pushing local edits.
-3. For two-way updates, use **Enable write** if shown and choose **Sync OneNote notebooks**. To send a drawing to a section, open it and choose **Export canvas to OneNote**. Preserve managed OneNote tags and links. Assigning a synced section tag can upload a note.
+3. For two-way updates, use **Enable write** if shown and choose **Sync OneNote notebooks**. To send a drawing to a section, open it and choose **Export canvas to OneNote**. Synced pages show their place in the read-only `onenote-path` property; dropping a note on a section in the OneNote tree uploads it.
 
 Use the OneNote sidebar tree to navigate notebooks, sections and pages. **Open in OneNote** opens the linked content. The conflict banner lets you view the counterpart. **Keep both** retains separate versions. **Use OneNote version** takes the remote version. **Keep local & overwrite OneNote** writes your local version over the remote page. Review both before choosing a replacement.
 

@@ -1,10 +1,9 @@
 /** @jsxImportSource @solidjs/web */
 import { Check } from "lucide";
-import { createMemo, For, Show } from "solid-js";
+import { For, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
 import { parseTags } from "@itonox/notes";
 import { tagIcons, type Category } from "@itonox/tags/sidebarModel";
-import { tagParentSources } from "@itonox/tags/tagParents";
 import { normalizeTag } from "@itonox/tags/tagQuery";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
@@ -90,7 +89,7 @@ export function TagEditor(props: { tag: Category }) {
       </div>
       <ChoiceRow
         label="Show as"
-        hint="Group notes with this tag into a folder in OneNote and tree queries."
+        hint="Group notes with this tag into a folder in tree queries."
         choices={showAsChoices}
         value={props.tag.folder}
         onPick={(folder) => app.setTagAppearance(props.tag.tag, { folder })}
@@ -100,20 +99,9 @@ export function TagEditor(props: { tag: Category }) {
   );
 }
 
-/**
- * Parent tags: where this tag nests in tree queries. Extensions add parents
- * of their own (a sync's notebook and section group of synced sections).
- */
+/** Parent tags: where this tag nests in tree queries. */
 function ParentsRow(props: { tag: Category }) {
   const app = useApp();
-  const derived = createMemo(() => {
-    const tag = normalizeTag(props.tag.tag);
-    return tagParentSources().flatMap((source) => {
-      const parents = source.parents(app.notes()).get(tag);
-      return parents?.length ? [{ label: source.label, parents }] : [];
-    });
-  });
-  const synced = () => [...new Set(derived().flatMap((entry) => entry.parents))];
   function save(value: string) {
     const own = normalizeTag(props.tag.tag);
     const parents = parseTags(value).filter((tag) => tag !== own);
@@ -128,18 +116,11 @@ function ParentsRow(props: { tag: Category }) {
         Nest this tag under these tags in tree queries, like a section in a
         notebook. A note sits under the parent it also carries. Separate with
         commas.
-        <For each={derived()}>
-          {(entry) => (
-            <>
-              {" "}From {entry.label}: {entry.parents.join(", ")}.
-            </>
-          )}
-        </For>
       </span>
       <input
         class={fieldInput}
         value={(props.tag.parents ?? []).join(", ")}
-        placeholder={synced().length ? synced().join(", ") : "e.g. projects"}
+        placeholder="e.g. projects"
         spellcheck={false}
         onChange={(event) => save(event.currentTarget.value)}
         onKeyDown={(event) => {

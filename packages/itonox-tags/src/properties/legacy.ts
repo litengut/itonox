@@ -1,10 +1,30 @@
-import { oneNoteLevels } from "@itonox/ext-onenote/tags";
 import type { Note } from "@itonox/notes";
 import type { Category } from "@itonox/tags/sidebarModel";
-import { isChoice, readTags } from "./model";
+import { isChoice, readTags, withTags } from "./model";
 import type { PropertyDefinition, PropertyOption, PropertyValues } from "./types";
 
 export type LegacyNote = Note & { tags?: string[] };
+
+// Old sync wrote a root marker and a slug per level. Require the marker so
+// ordinary user tags matching a section survive subsequent library loads.
+export function removeLegacyOneNoteTags(note: LegacyNote): LegacyNote {
+  const link = note.oneNote;
+  if (!link) return note;
+  const tags = readTags(note);
+  const old = note.tags ?? [];
+  const all = [...tags, ...old].map((tag) => tag.toLowerCase());
+  const managed = new Set<string>();
+  if (all.includes("onenote")) {
+    managed.add("onenote");
+    for (const name of [link.notebookName, ...(link.groupPath ?? []), link.sectionName])
+      if (name) managed.add(name.trim().toLowerCase().replace(/\//g, "-").replace(/\s+/g, "-"));
+  }
+  if (link.conflictOf) managed.add("onenote-conflict");
+  const keep = (tag: string) => !managed.has(tag.toLowerCase());
+  if (all.every(keep)) return note;
+  const next = withTags(note, tags.filter(keep));
+  return note.tags ? { ...next, tags: old.filter(keep) } : next;
+}
 
 // Only the legacy inputs use colon syntax. Typed values never go through parseTags.
 export function legacyAdapter(
@@ -64,9 +84,8 @@ export function legacyAdapter(
     const properties: PropertyValues = { ...note.properties };
     const plain = upgradeCatalog ? [] : [...existing];
     const inputs = upgradeCatalog ? [...existing, ...(tags ?? [])] : tags ?? [];
-    const levels = note.oneNote && oneNoteLevels(note.oneNote);
     for (const tag of new Set(inputs)) {
-      const match = levels?.has(tag.toLowerCase()) ? undefined : resolve(tag);
+      const match = resolve(tag);
       if (!match) {
         plain.push(tag);
         continue;
@@ -101,7 +120,7 @@ export function legacyAdapter(
 
 
 // Older catalogs also listed choice options as sidebar tags. Keep any literal
-// tags with the same spelling, including OneNote section names.
+// tags with the same spelling.
 export function plainCategories(categories: Category[], definitions: PropertyDefinition[], notes: Note[]) {
   const projected = new Set<string>();
   for (const def of definitions)

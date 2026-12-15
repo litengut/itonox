@@ -1,8 +1,8 @@
 /**
- * Tree decorators: how extensions dress up saved-query trees. A synced
- * source (a notebook service) names the branches standing for its locations,
- * gives them icons, accepts notes dropped on them, adds menu items, and
- * orders its pages. The trees themselves stay plain tags.
+ * Tree decorators: how a synced source (a notebook service) shows up in
+ * saved-query trees. It places its notes by their own path (notebook >
+ * section), names and icons those folders, accepts notes dropped on them,
+ * adds menu items, and orders its pages.
  */
 import { createRegistry } from "@itonox/core/extensions";
 import type { Note } from "@itonox/notes";
@@ -25,15 +25,13 @@ export type BranchLook = {
 
 export type TreeDecorator = {
   id: string;
-  /** The tag of the folder a note really lives in (a synced page's section), if known. */
-  home?: (note: Note) => string | undefined;
+  /** The note's folders in the source, root first, keyed uniquely within the source. */
+  path?: (note: Note) => (BranchLook & { key: string })[] | undefined;
   /**
    * Levels holding only notes this decorator `owns` are sorted with
    * `compare` (a sync lists pages in the source's order).
    */
   order?: { owns: (note: Note) => boolean; compare: (a: Note, b: Note) => number };
-  /** The look of the branch for `tag`, from one note under it; undefined when the tag isn't the source's. */
-  branch?: (tag: string, note: Note) => Partial<BranchLook> | undefined;
   /** Context-menu items for a note. */
   noteActions?: (note: Note) => readonly TreeAction[];
 };

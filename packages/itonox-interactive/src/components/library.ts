@@ -15,17 +15,13 @@ import {
  */
 
 const [components, setComponents] = createSignal<ComponentFile[]>([]);
-const [loaded, setLoaded] = createSignal(false);
 let loading: Promise<void> | undefined;
 
 export const componentTrustKey = (name: string) => `component:${name}`;
 
 /** Loads the library; later calls reuse the first load. */
 export function loadComponents() {
-  if (!hasBridge()) {
-    setLoaded(true);
-    return Promise.resolve();
-  }
+  if (!hasBridge()) return Promise.resolve();
   return (loading ??= reloadComponents());
 }
 
@@ -43,8 +39,6 @@ export async function reloadComponents() {
     );
   } catch (error) {
     console.error("Could not load the component library", error);
-  } finally {
-    setLoaded(true);
   }
 }
 
@@ -61,7 +55,6 @@ export const componentsByName = () => {
   void loadComponents();
   return byName();
 };
-export const componentsLoaded = loaded;
 
 /**
  * Saves a component (created or edited on this device, so its code is
@@ -105,8 +98,3 @@ export async function removeComponent(name: string) {
   setComponents((list) => list.filter((item) => item.name !== name));
 }
 
-/** Replaces the library in memory (tests). */
-export function setComponentLibrary(list: ComponentFile[]) {
-  setComponents(list);
-  setLoaded(true);
-}

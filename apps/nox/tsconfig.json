@@ -18,7 +18,6 @@
       "@excalidraw/utils/*": ["./packages/utils/src/*"],
       "@itonox/agent": ["./packages/itonox-agent/src/index.ts"],
       "@itonox/agent/*": ["./packages/itonox-agent/src/*"],
-      "@itonox/interactive": ["./packages/itonox-interactive/src/index.ts"],
       "@itonox/interactive/*": ["./packages/itonox-interactive/src/*"],
       "@itonox/notes": ["./packages/itonox-notes/index.ts"],
       "@itonox/notes/*": ["./packages/itonox-notes/*"],
@@ -42,7 +41,6 @@
       "@itonox/ext-git/*": ["./extensions/git/src/*"],
       "@itonox/ext-pdf": ["./extensions/pdf/src/index.ts"],
       "@itonox/ext-pdf/*": ["./extensions/pdf/src/*"],
-      "@itonox/ext-onenote": ["./extensions/onenote/src/index.ts"],
       "@itonox/ext-onenote/*": ["./extensions/onenote/src/*"],
       "browser-fs-access": ["./node_modules/browser-fs-access/index.d.ts"]
     }

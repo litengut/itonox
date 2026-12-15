@@ -48,7 +48,7 @@ Reading and opening notes need no permissions. Only request "notes:write" for fe
 - itonox.propertyDefinitions() returns an array of { id, key, name, type, itemType?, options?: {id, name}[], builtIn? }. Read note.properties[def.id]. For a board, use an existing select definition and render its option names. Group by option ID, including an unassigned group for missing values.
 - itonox.updateNote(note.id, { properties: { [def.id]: option.id } }) sets a select value. Pass an array of option IDs for multi-select, YYYY-MM-DD for dates, ordered arrays for lists, or null to clear a custom property. Built-in dates are read-only.
 - itonox.tags() returns the sidebar array of { tag, color?, icon? } directly.
-- itonox.updateNote(id, { title?, markdown?, tags?, addTags?, removeTags? }) returns the updated NoteInfo. Use addTags/removeTags for individual topic tags. Passing tags replaces the list. Only Markdown notes accept markdown. Keep OneNote sync tags intact.
+- itonox.updateNote(id, { title?, markdown?, tags?, addTags?, removeTags? }) returns the updated NoteInfo. Use addTags/removeTags for individual topic tags. Passing tags replaces the list. Only Markdown notes accept markdown.
 - itonox.createNote({ kind?: "markdown" | "canvas", title, tags?, markdown? }) → id (notes:write).
 - itonox.openNote(id): show a note to the user.
 - itonox.self() returns this note's NoteInfo plus { permissions, assets }, or undefined.

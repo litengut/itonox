@@ -1,13 +1,10 @@
-import { readTags, withTags } from "@itonox/tags/properties/model";
 import { exportToBlob } from "@excalidraw/excalidraw";
 import { itonox } from "@itonox/core/bridge";
 import type { ExtensionApp } from "@itonox/core/extensions";
 import { newNote, type Note } from "@itonox/notes";
 import { readableError } from "@itonox/ui/errors";
 import type { OneNoteOpenTarget } from "./links";
-import { replaceOneNoteTags } from "./sync";
 import { uploadNoteToOneNoteSection } from "./syncActions";
-import { oneNoteTags } from "./tags";
 import type { OneNoteSectionTarget } from "./types";
 import { bumpOneNoteSync } from "./ui/OneNoteUI";
 
@@ -36,8 +33,8 @@ export function createOneNoteActions(app: ExtensionApp) {
     app.showMessage(`Uploading “${target.title}” to ${section.sectionName}…`);
     try {
       const linked = await uploadNoteToOneNoteSection(target, section, scene);
-      // The note may have been edited during the upload: apply only the link,
-      // the OneNote tags and the stamps of elements that did not change since.
+      // The note may have been edited during the upload: apply only the link
+      // and the stamps of elements that did not change since.
       const source = new Map((scene?.elements ?? target.elements).map((el) => [el.id, el]));
       const stamped = new Map(linked.elements.map((el) => [el.id, el]));
       app.updateNote(noteId, (item) => {
@@ -55,11 +52,7 @@ export function createOneNoteActions(app: ExtensionApp) {
                   : el;
               });
         return {
-          ...withTags(item, replaceOneNoteTags(
-            readTags(item),
-            oneNoteTags(section.notebookName, section.groupPath, section.sectionName),
-            item.oneNote,
-          )),
+          ...item,
           elements,
           oneNote: linked.oneNote,
           updated: Date.now(),
@@ -115,21 +108,7 @@ export function createOneNoteActions(app: ExtensionApp) {
     return itonox.publishDrawing(sectionPath, await png.arrayBuffer());
   }
 
-  /** A note tagged with a synced section's `onenote/…` tag is uploaded to that section. */
-  function onTagAdded(noteId: string, tag: string) {
-    const lower = tag.toLowerCase();
-    if (!lower.startsWith("onenote/")) return;
-    const donor = app
-      .latestNotes()
-      .find(
-        (item) =>
-          item.oneNote && readTags(item).some((value) => value.toLowerCase() === lower),
-      );
-    const section = donor && sectionOf(donor);
-    if (section) void upload(noteId, section);
-  }
-
-  return { upload, create, open, exportDrawing, onTagAdded };
+  return { upload, create, open, exportDrawing };
 }
 
 export type OneNoteActions = ReturnType<typeof createOneNoteActions>;

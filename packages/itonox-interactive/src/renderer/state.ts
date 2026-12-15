@@ -61,19 +61,16 @@ function withState(
 
 const pendingByApp = new Map<AppStore, Map<string, Pending>>();
 
-export function flushInteractiveState(app?: AppStore, onlyNoteId?: string) {
-  const targets = app ? [app] : [...pendingByApp.keys()];
-  for (const store of targets) {
-    const pending = pendingByApp.get(store);
-    if (!pending) continue;
-    for (const [key, { noteId, blockId, timer, values }] of [...pending]) {
-      if (onlyNoteId !== undefined && noteId !== onlyNoteId) continue;
-      clearTimeout(timer);
-      pending.delete(key);
-      store.update(noteId, (note) => withState(note, blockId, values));
-    }
-    if (!pending.size) pendingByApp.delete(store);
+export function flushInteractiveState(app: AppStore, onlyNoteId: string) {
+  const pending = pendingByApp.get(app);
+  if (!pending) return;
+  for (const [key, { noteId, blockId, timer, values }] of [...pending]) {
+    if (noteId !== onlyNoteId) continue;
+    clearTimeout(timer);
+    pending.delete(key);
+    app.update(noteId, (note) => withState(note, blockId, values));
   }
+  if (!pending.size) pendingByApp.delete(app);
 }
 
 export function queueInteractiveState(

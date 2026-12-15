@@ -151,7 +151,7 @@ function inkPage() {
 
 describe("@itonox/onenote ink", () => {
   it("decodes delta-encoded HIMETRIC strokes with their pen style", () => {
-    const { snapshot } = projectSection("fsshttpb", inkPage(), new Set());
+    const { snapshot } = projectSection("fsshttpb", inkPage());
     const [page] = snapshot.pages;
     expect(page!.visuals).toBeUndefined();
     const [ink] = page!.inks!;
@@ -176,7 +176,7 @@ describe("@itonox/onenote ink", () => {
   });
 
   it("renders ink as constant-width Excalidraw freehand strokes", async () => {
-    const { snapshot } = projectSection("fsshttpb", inkPage(), new Set());
+    const { snapshot } = projectSection("fsshttpb", inkPage());
     const canvas = await pageToCanvas(
       snapshot.pages[0]!,
       undefined,
@@ -232,7 +232,7 @@ describe("@itonox/onenote ink", () => {
       jcid: 0x60014,
       properties: new Map([[0x24001c1f, ["ink"]]]),
     };
-    const { snapshot } = projectSection("fsshttpb", store(nested), new Set());
+    const { snapshot } = projectSection("fsshttpb", store(nested));
     const [ink] = snapshot.pages[0]!.inks!;
     expect(ink!.id).toBe("group");
     expect(rounded(ink!.strokes[0]!.points)[0]).toEqual([48 + 96, 96 + 48]);

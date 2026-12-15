@@ -13,7 +13,6 @@ import {
 } from "lucide";
 import type { Note } from "@itonox/notes";
 import { normalizeTag } from "@itonox/tags/tagQuery";
-import { managedTagGroups } from "./tagGroups";
 import { readTags } from "@itonox/tags/properties/model";
 
 /** Every Tailwind CSS color, in the order of https://tailwindcss.com/docs/colors. */
@@ -153,7 +152,7 @@ export function tagColorValue(color: TagColor) {
 export function sidebarTags(notes: Note[], saved: Category[]): Category[] {
   const tags = new Map<string, Category>();
   for (const item of saved)
-    if (!item.automatic && item.tag !== "/dates") tags.set(normalizeTag(item.tag), item);
+    if (!item.automatic) tags.set(normalizeTag(item.tag), item);
   for (const note of notes) {
     for (const tag of readTags(note)) {
       const key = normalizeTag(tag);
@@ -165,13 +164,8 @@ export function sidebarTags(notes: Note[], saved: Category[]): Category[] {
 
 /** Tags whose badges are hidden on note cards in the All notes view. */
 export const hiddenOverviewTagsKey = "itonox-hidden-overview-tags";
-/** The managed tag groups' tags hidden on cards until the user changes the setting. */
-export function defaultHiddenOverviewTags() {
-  return managedTagGroups().flatMap((group) => group.hiddenOnCards ?? []);
-}
-
 export function parseHiddenOverviewTags(value: unknown): string[] {
-  if (!Array.isArray(value)) return defaultHiddenOverviewTags();
+  if (!Array.isArray(value)) return [];
   return [
     ...new Set(
       value
@@ -185,15 +179,10 @@ export function parseHiddenOverviewTags(value: unknown): string[] {
 export function loadHiddenOverviewTags(): string[] {
   try {
     const raw = localStorage.getItem(hiddenOverviewTagsKey);
-    if (raw === null) return defaultHiddenOverviewTags();
+    if (raw === null) return [];
     return parseHiddenOverviewTags(JSON.parse(raw));
   } catch {
-    return defaultHiddenOverviewTags();
+    return [];
   }
 }
 
-export function saveHiddenOverviewTags(tags: readonly string[]) {
-  try {
-    localStorage.setItem(hiddenOverviewTagsKey, JSON.stringify(tags));
-  } catch {}
-}

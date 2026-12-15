@@ -1,7 +1,6 @@
 import {
   Blocks,
   Folder,
-  GitBranch,
   MessageSquare,
   PanelLeft,
   SlidersHorizontal,
@@ -45,13 +44,6 @@ export const builtinSettingsSections: readonly SettingsSectionInfo[] = [
     hint: "Indexing & tagging",
     description: "Let Claude describe and tag your notes in the background.",
     icon: MessageSquare,
-  },
-  {
-    id: "git",
-    label: "Git sync",
-    hint: "Remote backup",
-    description: "Back up note files and conversations to a Git remote.",
-    icon: GitBranch,
   },
   {
     id: "storage",

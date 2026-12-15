@@ -23,10 +23,7 @@ import type { PropertyConfig, PropertyMigration } from "@itonox/library/types";
 import { itonox } from "@itonox/core/bridge";
 import { CaptureUpdateAction } from "@excalidraw/element";
 import {
-  managedTagGroups,
-  managedTags,
   parseTagGroups,
-  stripManagedTags,
   tagEntryId,
   type TagGroup,
 } from "@itonox/tags/tagGroups";
@@ -45,7 +42,7 @@ import { createEffect, createMemo, createSignal, onSettled } from "solid-js";
 import type { Accessor } from "solid-js";
 import type { ToolCall } from "@itonox/agent/tools";
 import { appBranch } from "@itonox/core/branch";
-import { ensureOneNoteTag } from "@itonox/ext-onenote/sync";
+import { removeLegacyOneNoteTags } from "@itonox/tags/properties/legacy";
 import { bumpOneNoteSync } from "@itonox/ext-onenote/ui/OneNoteUI";
 import {
   activityTab,
@@ -59,7 +56,6 @@ import {
   newNote,
   noteDateKey,
   noteFromTemplate,
-  noteKindLabels,
   parseTags,
   untitledTitles,
   type ChatMessage,
@@ -98,15 +94,12 @@ import {
   autoTagKey,
   clampSidebarWidth,
   download,
-  hasTag,
   indexLogKey,
   loadCategories,
   loadFlag,
   loadIndexLog,
   loadSidebarWidth,
   parseCategories,
-  readableError,
-  readStorage,
   saveFlag,
   sidebarCollapsedKey,
   sidebarCollapsedStyleKey,
@@ -115,6 +108,8 @@ import {
   keybindingsKey,
   sidebarWidthKey,
 } from "./helpers";
+import { hasTag } from "@itonox/tags/properties/model";
+import { readableError } from "@itonox/ui/errors";
 import {
   flushPreferences,
   readPreference,
@@ -128,7 +123,6 @@ import {
   fileImporters,
   installExtensions,
   savedListeners,
-  tagAddedListeners,
   type CanvasElementSkeletons,
   type Extension,
   type ExtensionApp,
@@ -142,6 +136,7 @@ import {
   neighborSpace,
   newSpace,
   openInSpace,
+  defaultSpaces,
   pruneSpaces,
   randomSpaceTheme,
   spaceIcons,
@@ -150,7 +145,6 @@ import {
   defaultLibraryTint,
   libraryThemeId,
   parseCustomTheme,
-  spacesKey,
   togglePinInSpace,
   updateSpace,
   type Space,
@@ -357,7 +351,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
   );
 
   // ----------------------------------------------------------------- spaces
-  let spacesNow: SpacesState = loadSpaces(readStorage(spacesKey));
+  let spacesNow: SpacesState = defaultSpaces();
   let spacesLoaded = false;
   const [spacesState, setSpacesSignal] = createSignal(spacesNow);
   const spaces = createMemo(() => spacesState().spaces);
@@ -1043,9 +1037,11 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     }
     const migration: PropertyMigration["notes"] = [];
     const next = items.map((note) => {
-      if (!upgradeCatalog && !note.tags) return note;
-      adapter ??= legacyAdapter(definitionsNow, categoriesNow);
-      const converted = adapter.importTags(note, upgradeCatalog);
+      let converted = removeLegacyOneNoteTags(note);
+      if (upgradeCatalog || converted.tags) {
+        adapter ??= legacyAdapter(definitionsNow, categoriesNow);
+        converted = adapter.importTags(converted, upgradeCatalog);
+      }
       if (converted === note) return note;
       migration.push({
         id: note.id,
@@ -1163,7 +1159,6 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     if (!trimmed) throw new Error("Enter a group name.");
     const lower = trimmed.toLowerCase();
     if (
-      managedTagGroups().some((group) => group.name.toLowerCase() === lower) ||
       tagGroupsNow.some(
         (item) => item.id !== except && item.name.toLowerCase() === lower,
       )
@@ -1467,13 +1462,6 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
 
   function tagNote(id: string, tag: string) {
     editTag(id, tag, false);
-    for (const listener of tagAddedListeners()) {
-      try {
-        listener(id, tag);
-      } catch (error) {
-        console.error("Tag listener failed", error);
-      }
-    }
   }
 
   function create(kind: Note["kind"]) {
@@ -1901,7 +1889,6 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
 
   /** The Claude sidebar keeps one independent chat across all notes. */
   const chatId = () => libraryChatId;
-  const chatNote = () => undefined as Note | undefined;
   const chatConversation = createMemo(() => libraryChat());
   const conversationNow = (id: string) =>
     id === libraryChatId
@@ -2185,12 +2172,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     setIndexProgress(
       `Indexing ${input.length} note${input.length === 1 ? "" : "s"}…`,
     );
-    // The AI neither sees nor suggests tags an extension manages (sync tags).
-    const managed = managedTags(notesNow);
-    const vocabulary = stripManagedTags(
-      [...new Set(notesNow.flatMap(readTags))],
-      managed,
-    );
+    const vocabulary = [...new Set(notesNow.flatMap(readTags))];
     const started = Date.now();
     const logged: IndexLogEntry["notes"] = [];
     try {
@@ -2213,10 +2195,7 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
             });
             return item;
           }
-          const suggested = stripManagedTags(
-            parseTags((result.tags ?? []).join(",")),
-            managed,
-          );
+          const suggested = parseTags((result.tags ?? []).join(","));
           const current = readTags(item);
           const tags =
             autoTag() || noteId ? mergeAITags(item, suggested) : current;
@@ -2460,7 +2439,6 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     toggleCanvasTheme,
     libraryTint,
     setLibraryTint,
-    appTitle,
     branch: appBranch,
 
     ready,
@@ -2598,7 +2576,6 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     claudeFullscreen,
     setClaudeFullscreen,
     chatId,
-    chatNote,
     chatConversation,
     openLibraryChat: () => {
       setShowClaude(true);
@@ -2637,7 +2614,6 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
 
     settingsOpen,
     settingsSection,
-    setSettingsSection,
     openSettings,
     closeSettings,
     createTagged,
@@ -2687,14 +2663,6 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
       });
       if (changed) commit(next);
     },
-    addTags: (id, tags) =>
-      extensionApp.updateNote(id, (item) => {
-        const have = new Set(readTags(item).map((tag) => tag.toLowerCase()));
-        const added = tags.filter((tag) => !have.has(tag.toLowerCase()));
-        return added.length
-          ? withTags(item, [...readTags(item), ...added])
-          : item;
-      }),
     showMessage: (text) => setMessage(text),
     openNote: (id, elementId, keep) => open(id, elementId, keep),
     ask: (form) => ask(form),
@@ -2718,7 +2686,6 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
     waitForCanvas,
     afterTurn: (task) => afterTurn.push(task),
     settingsOpen: () => settingsOpen(),
-    categories: () => categoriesNow,
     hiddenTags: () => hiddenOverviewTagsNow,
     touchNote: touchChatNote,
   });
@@ -2771,9 +2738,6 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
         }
         setReady(true);
         restoreSession();
-        const migrated = ensureOneNoteTag(items);
-        if (migrated.some((item, index) => item !== items[index]))
-          commit(migrated);
       })
       .catch((error) => setMessage(`Could not open notes. ${error}`));
     const unsubscribeEvents = itonox.onAgentEvent((event) => {

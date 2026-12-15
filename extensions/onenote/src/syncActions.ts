@@ -11,15 +11,12 @@ import type { BinaryFiles } from "@excalidraw/excalidraw/types";
 import { diffSceneForOneNote } from "./format";
 import type { ActiveScene } from "@itonox/core/scene";
 import type { Note } from "@itonox/notes";
-import { readTags, withTags } from "@itonox/tags/properties/model";
 import {
   bytesToBase64,
   groupFallbackElements,
   mergeDownloadedSection,
   oneNotePageOffset,
-  oneNoteTags,
   pushNoteToOneNote,
-  replaceOneNoteTags,
   stampSyncedElements,
   svgToHighDpiPng,
 } from "@itonox/ext-onenote/sync";
@@ -159,7 +156,7 @@ export function applyOneNotePush(
 /**
  * Create a new page in the target OneNote section for `note`, uploading any
  * existing canvas text boxes / 3x High-DPI drawings (or markdown lines) and
- * returning the note linked to that OneNote page + managed tag.
+ * returning the note linked to that OneNote page.
  */
 export async function uploadNoteToOneNoteSection(
   note: Note,
@@ -246,11 +243,6 @@ export async function uploadNoteToOneNoteSection(
         y: img.y + offsetY,
       })),
     });
-    const managedTags = oneNoteTags(
-      section.notebookName,
-      section.groupPath,
-      section.sectionName,
-    );
     const stamped =
       note.kind === "canvas"
         ? stampSyncedElements(
@@ -270,7 +262,7 @@ export async function uploadNoteToOneNoteSection(
       `Uploaded "${note.title}" to ${section.notebookName} / ${section.sectionName}`,
     );
     return {
-      ...withTags(note, replaceOneNoteTags(readTags(note), managedTags, note.oneNote)),
+      ...note,
       elements: stamped.elements,
       oneNote: {
         ...section,

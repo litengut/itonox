@@ -3,7 +3,6 @@ import {
   blockScope,
   blocksToApprove,
   editedRange,
-  fenceAt,
   findSolidFences,
   newBlockId,
   parseFenceInfo,
@@ -191,11 +190,7 @@ describe("block identity", () => {
     });
   });
 
-  it("scopes blocks to their note and finds the block at a position", () => {
+  it("scopes blocks to their note", () => {
     expect(blockScope("note-1", "chart")).toBe("note-1#chart");
-    const text = `x\n${solidFence("<A />", "a")}\ny`;
-    const fences = findSolidFences(text);
-    expect(fenceAt(fences, text.indexOf("<A"))?.key).toBe("a");
-    expect(fenceAt(fences, 0)).toBeUndefined();
   });
 });

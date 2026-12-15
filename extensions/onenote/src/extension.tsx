@@ -2,9 +2,7 @@
 import { defineExtension, type ExtensionApp } from "@itonox/core/extensions";
 import { registerDefaultQuery } from "@itonox/core/spaces";
 import { registerTreeDecorator } from "@itonox/sidebar/treeDecorators";
-import { registerTagGroup } from "@itonox/tags/tagGroups";
-import { registerTagParents } from "@itonox/tags/tagParents";
-import { Cloud, NotebookTabs, RefreshCw, Search, Upload } from "lucide";
+import { Cloud, RefreshCw, Search, Upload } from "lucide";
 import { createEffect } from "solid-js";
 import { OneNoteDeleteDialog } from "./ui/OneNoteDeleteDialog";
 import {
@@ -19,7 +17,6 @@ import {
 } from "./ui/OneNoteMappingDialog";
 import { createOneNoteActions } from "./actions";
 import { registerOneNoteProperties } from "./properties";
-import { oneNoteGroupTags, oneNoteParents } from "./tags";
 import { oneNoteTreeDecorator } from "./tree";
 import { createOneNoteSyncProvider } from "./ui/OneNoteSyncProvider";
 import {
@@ -107,31 +104,8 @@ export const oneNoteExtension = defineExtension({
       open: oneNoteExportOpen,
     });
     ext.registerDialog({ component: OneNoteMappingDialog, open: oneNoteMappingOpen });
-    // New spaces start with the synced notebooks as a tree folder: every
-    // synced page carries the `onenote` tag.
-    ext.track(registerDefaultQuery({ expression: "onenote", name: "OneNote", tree: true }));
+    ext.track(registerDefaultQuery({ expression: "has:onenote-path", name: "OneNote", tree: true }));
     ext.track(registerTreeDecorator(oneNoteTreeDecorator(actions)));
-    ext.registerOnTagAdded(actions.onTagAdded);
-    ext.track(
-      registerTagGroup({
-        id: "onenote",
-        name: "OneNote",
-        icon: NotebookTabs,
-        tags: oneNoteGroupTags,
-        prefixes: ["onenote/"],
-        // Synced pages keep their location tags; interactive notes never sync.
-        owns: (note) => !!note.oneNote && note.kind !== "interactive",
-        hiddenOnCards: ["onenote"],
-      }),
-    );
-    ext.track(
-      registerTagParents({
-        id: "onenote",
-        label: "OneNote",
-        parents: (notes) => oneNoteParents(notes.map((note) => note.oneNote)),
-      }),
-    );
-    // Notebook, section group, section and sync status as read-only properties.
     ext.track(registerOneNoteProperties());
     ext.registerExportTarget({
       id: "onenote",

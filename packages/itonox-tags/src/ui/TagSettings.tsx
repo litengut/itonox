@@ -34,7 +34,7 @@ import {
 import { tagFilter, tagUsageCounts } from "../properties/optionUsage";
 import { MenuItem, MenuSeparator } from "@itonox/ui/Menu";
 import { MenuIcon } from "@itonox/ui/MenuIcon";
-import { managedTags, managingGroup, tagEntryId, tagGroupOf } from "../tagGroups";
+import { tagEntryId, tagGroupOf } from "../tagGroups";
 import { TagEditor } from "./TagEditor";
 import { TagContextMenu } from "./TagMenu";
 
@@ -78,24 +78,21 @@ export function TagSettings(props: {
 
   const toggle = (id: string) => setOpen(open() === id ? null : id);
 
-  const managed = createMemo(() => managedTags(app.notes()));
-  const managedIds = createMemo(() => new Set(managed().groups.map(group => group.id)));
   const sections = createMemo<Section[]>(() => {
     const byGroup = new Map<string, Category[]>();
     for (const tag of tags()) {
-      const id = tagGroupOf(tagEntryId(tag.tag), app.tagGroups(), managed()) ?? "";
+      const id = tagGroupOf(tagEntryId(tag.tag), app.tagGroups()) ?? "";
       byGroup.set(id, [...(byGroup.get(id) ?? []), tag]);
     }
     const all: Section[] = [
       ...app.tagGroups().map(({ id, name }) => ({ id, name, tags: byGroup.get(id) ?? [] })),
-      ...managed().groups.map(({ id, name }) => ({ id, name, tags: byGroup.get(id) ?? [] })),
       { id: "", name: "Other tags", tags: byGroup.get("") ?? [] },
     ];
     // Empty user groups stay visible (so new ones can be filled) unless filtering.
     return all.filter(
       (section) =>
         section.tags.length ||
-        (!filtering() && !managedIds().has(section.id) && section.id !== ""),
+        (!filtering() && section.id !== ""),
     );
   });
   const [collapsed, setCollapsed] = createSignal<ReadonlySet<string>>(new Set());
@@ -122,9 +119,8 @@ export function TagSettings(props: {
         <For each={sections()} keyed={(section) => section.id}>
           {(section) => {
             const id = section().id;
-            const userGroup = id !== "" && !managedIds().has(id);
-            const icon = () =>
-              managed().groups.find((group) => group.id === id)?.icon ?? Folder;
+            const userGroup = id !== "";
+            const icon = () => Folder;
             const isOpen = () => filtering() || !collapsed().has(id);
             const index = () => app.tagGroups().findIndex((item) => item.id === id);
             // "Other tags" needs no heading when it is the only section.
@@ -196,7 +192,6 @@ export function TagSettings(props: {
                           tag={tag}
                           count={counts().get(normalizeTag(tag().tag)) ?? 0}
                           hidden={hidden()}
-                          managedBy={managingGroup(tag().tag, managed())?.name}
                           expanded={open() === tag().tag}
                           onToggle={() => toggle(tag().tag)}
                           onRenamed={(name) => setOpen(name)}
@@ -226,7 +221,7 @@ export function TagSettings(props: {
 }
 
 /** Which group a tag is listed under. */
-function GroupPicker(props: { entryId: string; managedBy?: string }) {
+function GroupPicker(props: { entryId: string }) {
   const app = useApp();
   const current = () =>
     app.tagGroups().find(({ members }) => members.includes(props.entryId))?.id ?? "";
@@ -249,7 +244,7 @@ function GroupPicker(props: { entryId: string; managedBy?: string }) {
           } else app.setTagGroup(props.entryId, value || null);
         }}
       >
-        <option value="">{props.managedBy ?? "No group"}</option>
+        <option value="">No group</option>
         <For each={app.tagGroups()}>
           {(group) => <option value={group.id}>{group.name}</option>}
         </For>
@@ -264,8 +259,6 @@ function TagRow(props: {
   tag: Accessor<Category>;
   count: number;
   hidden: ReadonlySet<string>;
-  /** Synced from OneNote: listed in the OneNote group unless moved. */
-  managedBy?: string;
   expanded: boolean;
   onToggle: () => void;
   onRenamed: (tag: string) => void;
@@ -337,7 +330,7 @@ function TagRow(props: {
       <Show when={props.expanded}>
         <div class="flex flex-col gap-3 px-2.5 pt-1.5 pb-3">
           <TagEditor tag={tag()} />
-          <GroupPicker entryId={tagEntryId(tag().tag)} managedBy={props.managedBy} />
+          <GroupPicker entryId={tagEntryId(tag().tag)} />
           <label class={optionRow}>
             <span>
               <span class={rowTitle}>Hide on note cards</span>

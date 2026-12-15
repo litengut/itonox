@@ -1,16 +1,10 @@
 import { describe, expect, it } from "vitest";
-import {
-  buildParentTree,
-  mergeParents,
-  parentsFromChains,
-  type ParentEntry,
-} from "../src/tagParents";
+import { buildParentTree, type ParentEntry } from "../src/tagParents";
 import type { TagTreeNode } from "../src/tagTree";
 
-const entry = (item: string, tags: string[], home?: string): ParentEntry<string> => ({
+const entry = (item: string, tags: string[]): ParentEntry<string> => ({
   item,
   tags: new Set(tags),
-  home,
 });
 
 function shape(nodes: TagTreeNode<string>[]): Record<string, unknown> {
@@ -24,35 +18,18 @@ function shape(nodes: TagTreeNode<string>[]): Record<string, unknown> {
   );
 }
 
-describe("parentsFromChains", () => {
-  it("links each tag to the one before it", () => {
-    const parents = parentsFromChains([
-      ["alk", "bib", "orga"],
-      ["alk", "willkommen"],
-      ["mun", "willkommen"],
-    ]);
-    expect(Object.fromEntries(parents)).toEqual({
-      bib: ["alk"],
-      orga: ["bib"],
-      willkommen: ["alk", "mun"],
-    });
-  });
-});
-
 describe("buildParentTree", () => {
-  const parents = mergeParents(
-    parentsFromChains([
-      ["alk", "bib", "orga"],
-      ["alk", "willkommen"],
-      ["mun", "willkommen"],
-    ]),
-  );
+  const parents = new Map([
+    ["bib", ["alk"]],
+    ["orga", ["bib"]],
+    ["willkommen", ["alk", "mun"]],
+  ]);
 
-  it("places notes like their OneNote location", () => {
+  it("places notes under their tag parents", () => {
     const { tree, rest } = buildParentTree(
       [
-        entry("page", ["onenote", "alk", "bib", "orga", "kursnotizen"], "orga"),
-        // An unlinked copy without its group tag still lands in the group.
+        entry("page", ["onenote", "alk", "bib", "orga", "kursnotizen"]),
+        // A note without its group tag still lands in the group.
         entry("copy", ["onenote", "alk", "orga"]),
         entry("hello", ["onenote", "mun", "willkommen"]),
         entry("loose", ["onenote", "alk"]),

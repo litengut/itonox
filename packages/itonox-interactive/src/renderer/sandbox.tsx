@@ -16,6 +16,7 @@ import {
 import { AppContext } from "@itonox/core/context";
 import type { Appearance, AppStore } from "@itonox/core/register";
 import type { Note } from "@itonox/notes";
+import { describeError } from "./diagnostics";
 import { listenForBlockEdit } from "./blockEdit";
 import { shared, web } from "./globals";
 import {
@@ -36,19 +37,6 @@ type Factory = (
 ) => Component;
 
 const loopBudgetMs = 3000;
-
-function describeError(error: unknown) {
-  if (error instanceof Error) {
-    const frames = (error.stack ?? "")
-      .split("\n")
-      .slice(1)
-      .filter((line) => line.includes("blob:"))
-      .slice(0, 4)
-      .map((line) => line.trim().replace(/blob:[^)\s]+/g, "index.js"));
-    return [`${error.name}: ${error.message}`, ...frames].join("\n");
-  }
-  return String(error);
-}
 
 function formatLogArgs(args: unknown[]) {
   return args

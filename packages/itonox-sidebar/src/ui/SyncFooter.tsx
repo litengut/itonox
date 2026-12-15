@@ -2,7 +2,7 @@
 import { Dynamic } from "@solidjs/web";
 import { useApp } from "@itonox/core/context";
 import { pickSyncProvider, syncProviders } from "@itonox/core/extensions";
-import { getEffectiveKeys, keyComboToLabel } from "@itonox/core/keybindings";
+import { shortcutLabel } from "@itonox/core/keybindings";
 import { Button } from "@itonox/ui/Button";
 import { cn } from "@itonox/ui/cn";
 import { Icon } from "@itonox/ui/Icon";
@@ -10,12 +10,6 @@ import { Popover, PopoverContent, PopoverTrigger } from "@itonox/ui/Popover";
 import { spin } from "@itonox/ui/styles";
 import { Settings } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
-
-/** The current ⌘, (or rebound) Settings shortcut as a label. */
-function settingsKeyLabel(overrides: Parameters<typeof getEffectiveKeys>[1]) {
-  const first = getEffectiveKeys("open-settings", overrides)[0];
-  return first ? keyComboToLabel(first) : undefined;
-}
 
 /** Sync status row at the bottom of the sidebar, with the providers' popover. */
 export function SyncFooter() {
@@ -98,7 +92,7 @@ export function SyncFooter() {
         class="text-fg-muted"
         aria-label="Settings"
         aria-pressed={app.settingsOpen() ? "true" : "false"}
-        title={`Settings${settingsKeyLabel(app.keybindings()) ? ` (${settingsKeyLabel(app.keybindings())})` : ""}`}
+        title={`Settings${shortcutLabel("open-settings", app.keybindings()) ? ` (${shortcutLabel("open-settings", app.keybindings())})` : ""}`}
         onClick={() => {
           close();
           if (app.settingsOpen()) app.closeSettings();

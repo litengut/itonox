@@ -7,68 +7,17 @@ import {
   syncOneNoteSection,
 } from "./format";
 import { noteDateKey, type Note } from "@itonox/notes";
-import { readTags, withTags } from "@itonox/tags/properties/model";
+import { hasTag, readTags, withTags } from "@itonox/tags/properties/model";
 import type {
   DownloadedSection,
   OneNotePushImage,
   OneNotePushRequest,
   OneNotePushResult,
 } from "./types";
-import { oneNoteTags } from "./tags";
 
-export { oneNoteTags };
-
-type OneNoteLocation = {
-  notebookName: string;
-  groupPath?: string[];
-  sectionName: string;
-};
-
-/**
- * Replace the managed OneNote tags while preserving user-added tags. Tags from
- * the note's previous OneNote location are removed before the current
- * location's tags are added.
- */
-export function replaceOneNoteTags(
-  existingTags: readonly string[],
-  managedTags: string[],
-  previous?: OneNoteLocation,
-): string[] {
-  const stale = new Set(
-    previous
-      ? oneNoteTags(
-          previous.notebookName,
-          previous.groupPath ?? [],
-          previous.sectionName,
-        )
-      : ["onenote"],
-  );
-  const kept = existingTags.filter((tag) => {
-    const lower = tag.toLowerCase();
-    return !stale.has(lower);
-  });
-  const have = new Set(kept.map((tag) => tag.toLowerCase()));
-  for (const tag of managedTags) {
-    if (!have.has(tag.toLowerCase())) {
-      kept.push(tag);
-      have.add(tag.toLowerCase());
-    }
-  }
-  return kept;
-}
-
-/**
- * Give every note linked to OneNote its `onenote` tag back, e.g. after the tag
- * was removed or deleted. Unchanged notes keep their identity so callers can
- * detect which ones need saving.
- */
-export function ensureOneNoteTag(notes: Note[]): Note[] {
-  return notes.map((note) => {
-    const tags = readTags(note);
-    return !note.oneNote || tags.some((tag) => tag.toLowerCase() === "onenote")
-      ? note
-      : withTags(note, [...tags, "onenote"]);
-  });
+function applyViewMode(note: Note, readOnly: boolean | undefined): Note {
+  if (!readOnly) return note;
+  return hasTag(note, "view-mode") ? note : withTags(note, [...readTags(note), "view-mode"]);
 }
 
 const unsyncedCache = new WeakMap<
@@ -91,21 +40,6 @@ export function unsyncedChangeCount(note: Note): number {
   const count = diff.textEdits.length + diff.newTextBoxes.length + diff.fallbackElementIds.length;
   unsyncedCache.set(note.elements, { baseline: link.baselineText, pageId: link.pageId, count });
   return count;
-}
-
-function hasLocalEdits(note: Note): boolean {
-  if (!note.oneNote) return false;
-  const plan = diffSceneForOneNote(
-    note.oneNote.pageId,
-    note.elements,
-    note.oneNote.baselineText,
-  );
-  return (
-    plan.textEdits.length > 0 ||
-    plan.newTextBoxes.length > 0 ||
-    plan.fallbackElementIds.length > 0 ||
-    plan.unsupportedCount > 0
-  );
 }
 
 /**
@@ -366,7 +300,7 @@ export async function mergeDownloadedSection(
   const bySectionPage = new Map<string, Note>();
   const byNotebookPage = new Map<string, Note>();
   for (const note of notes) {
-    if (!note.oneNote) continue;
+    if (!note.oneNote || note.oneNote.conflictOf) continue;
     bySectionPage.set(
       `${note.oneNote.sectionPath}::${note.oneNote.pageId}`,
       note,
@@ -387,11 +321,6 @@ export async function mergeDownloadedSection(
     (pageId, revision) => findExisting(pageId)?.oneNote?.revision !== revision,
   );
 
-  const managedTags = oneNoteTags(
-    section.notebookName,
-    section.groupPath,
-    section.sectionName,
-  );
   const canvasByPage = new Map(canvases.map((c) => [c.pageId, c]));
   const replacements = new Map<string, Note>();
   const additions: Note[] = [];
@@ -401,9 +330,6 @@ export async function mergeDownloadedSection(
   let conflicts = 0;
 
   for (const item of outline) {
-    const pageTags = item.readOnly
-      ? [...managedTags, "view-mode"]
-      : managedTags;
     const existing = findExisting(item.id);
     const canvas = canvasByPage.get(item.id);
     const baseLink = {
@@ -419,18 +345,17 @@ export async function mergeDownloadedSection(
     if (!canvas) {
       if (existing?.oneNote) {
         unchanged++;
-        const tags = readTags(existing);
-        const nextTags = replaceOneNoteTags(tags, pageTags, existing.oneNote);
+        const next = applyViewMode(existing, item.readOnly);
         const renamed =
           existing.oneNote.sectionPath !== section.sectionPath ||
           existing.oneNote.sectionName !== section.sectionName ||
           existing.oneNote.notebookName !== section.notebookName ||
           JSON.stringify(existing.oneNote.groupPath) !==
             JSON.stringify(section.groupPath) ||
-          JSON.stringify(tags) !== JSON.stringify(nextTags);
+          next !== existing;
         if (renamed) {
           replacements.set(existing.id, {
-            ...withTags(existing, nextTags),
+            ...next,
             oneNote: { ...existing.oneNote, ...baseLink },
           });
         }
@@ -452,7 +377,7 @@ export async function mergeDownloadedSection(
         )
       : { elements: canvas.elements, files: canvas.files };
 
-    const merged: Note = withTags({
+    const merged: Note = applyViewMode({
       id: existing?.id ?? crypto.randomUUID(),
       title: canvas.title || existing?.title || "Untitled OneNote page",
       kind: "canvas",
@@ -469,15 +394,24 @@ export async function mergeDownloadedSection(
         baselineText: extractOneNoteBaseline(reconciled.elements),
         lastSyncedAt: Date.now(),
       },
-    }, replaceOneNoteTags(existing ? readTags(existing) : [], pageTags, existing?.oneNote));
+    }, item.readOnly);
 
-    if (existing && hasLocalEdits(existing)) {
-      conflicts++;
-      const plan = diffSceneForOneNote(
-        existing.oneNote!.pageId,
+    const plan =
+      existing?.oneNote &&
+      diffSceneForOneNote(
+        existing.oneNote.pageId,
         existing.elements,
-        existing.oneNote!.baselineText,
+        existing.oneNote.baselineText,
       );
+    if (
+      existing &&
+      plan &&
+      (plan.textEdits.length > 0 ||
+        plan.newTextBoxes.length > 0 ||
+        plan.fallbackElementIds.length > 0 ||
+        plan.unsupportedCount > 0)
+    ) {
+      conflicts++;
       const parts = [
         plan.textEdits.length ? `${plan.textEdits.length} text edits` : "",
         plan.newTextBoxes.length ? `${plan.newTextBoxes.length} new boxes` : "",
@@ -491,27 +425,14 @@ export async function mergeDownloadedSection(
         : "This page changed in OneNote while you also had unsynced local edits.";
 
       replacements.set(existing.id, {
-        ...withTags(
-          existing,
-          replaceOneNoteTags(readTags(existing), pageTags, existing.oneNote),
-        ),
+        ...applyViewMode(existing, item.readOnly),
         oneNote: existing.oneNote
           ? { ...existing.oneNote, ...baseLink }
           : undefined,
       });
 
-      const existingConflict = notes.find(
-        (n) =>
-          readTags(n).includes("onenote-conflict") &&
-          (n.oneNote?.conflictOf === existing.id ||
-            (n.oneNote?.pageId === baseLink.pageId && n.id !== existing.id)),
-      );
-      const conflictTags = replaceOneNoteTags(
-        existingConflict ? readTags(existingConflict) : [],
-        pageTags,
-        existingConflict?.oneNote,
-      );
-      const conflictNote: Note = withTags({
+      const existingConflict = notes.find((n) => n.oneNote?.conflictOf === existing.id);
+      const conflictNote: Note = applyViewMode({
         ...merged,
         id: existingConflict?.id ?? crypto.randomUUID(),
         title: `${merged.title} (OneNote conflict)`,
@@ -522,7 +443,7 @@ export async function mergeDownloadedSection(
           conflictOf: existing.id,
           conflictSummary,
         },
-      }, [...new Set([...conflictTags, "onenote-conflict"])]);
+      }, item.readOnly);
       if (existingConflict) {
         replacements.set(existingConflict.id, conflictNote);
       } else {

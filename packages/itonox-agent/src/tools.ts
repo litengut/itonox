@@ -16,7 +16,7 @@ Editing notes
 
 Properties
 - All note metadata is properties. get_app_state.properties lists every definition with its id, key, type, options and card settings. read_note and list results show a note's values by property key, with option names.
-- Tags is the built-in multi-select property with id "tags". Its values are free tag names, not option IDs. Prefer existing tags from its options list, use lowercase hyphenated names and / for hierarchy. Preserve sync tags. Only assign tags marked managedBy to notes owned by that extension.
+- Tags is the built-in multi-select property with id "tags". Its values are free tag names, not option IDs. Prefer existing tags from its options list, use lowercase hyphenated names and / for hierarchy.
 - Built-in Created, Modified and Opened are automatic. They can be filtered and shown on cards but never set.
 - Values by type: text and url strings, number numbers, checkbox booleans, date "YYYY-MM-DD", select one option, multi-select an array of options, array an ordered list of its itemType. Options may be given by ID or name; set_property and update_property add a missing option name to the property.
 - Use set_property to set or clear (null) one value, and update_property to add or remove values of Tags, multi-select or array properties on one or many notes while keeping the rest. Example: tag notes with update_property { noteIds, propertyId: "tags", add: ["research"] }. Example: set_property { propertyId: "status", value: "Done" }.
@@ -185,7 +185,7 @@ const propertyValues = z
 export const toolDefinitions = {
   get_app_state: {
     description:
-      "Inspect the current view, open note, active space and tabs, pins, saved queries, spaces, Essentials and settings. Includes every property definition with its options (for Tags: each tag with note count, look and managing extension), and valid colors and icons.",
+      "Inspect the current view, open note, active space and tabs, pins, saved queries, spaces, Essentials and settings. Includes every property definition with its options (for Tags: each tag with note count and look), and valid colors and icons.",
     inputSchema: {},
   },
   list_notes: {

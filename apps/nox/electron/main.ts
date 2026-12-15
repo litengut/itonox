@@ -152,21 +152,25 @@ function handleLibrary<K extends LibraryMethod>(channel: string, method: K) {
   );
 }
 
-handleLibrary("notes:load", "load");
-handleLibrary("notes:save", "save");
-handleLibrary("notes:save-changes", "saveChanges");
-handleLibrary("components:load", "loadComponents");
-handleLibrary("components:save", "saveComponent");
-handleLibrary("components:remove", "removeComponent");
-handleLibrary("spaces:load", "loadSpaces");
-handleLibrary("spaces:save", "saveSpaces");
-handleLibrary("properties:migrate", "migrateProperties");
-handleLibrary("properties:load", "loadPropertyConfig");
-handleLibrary("properties:save", "savePropertyConfig");
+const libraryChannels = {
+  "notes:load": "load",
+  "notes:save": "save",
+  "notes:save-changes": "saveChanges",
+  "components:load": "loadComponents",
+  "components:save": "saveComponent",
+  "components:remove": "removeComponent",
+  "spaces:load": "loadSpaces",
+  "spaces:save": "saveSpaces",
+  "properties:migrate": "migrateProperties",
+  "properties:load": "loadPropertyConfig",
+  "properties:save": "savePropertyConfig",
+  "preferences:save": "savePreferences",
+} as const satisfies Record<string, LibraryMethod>;
+for (const [channel, method] of Object.entries(libraryChannels))
+  handleLibrary(channel, method);
 ipcMain.on("preferences:load-sync", (event) => {
   event.returnValue = library.loadPreferencesSync();
 });
-handleLibrary("preferences:save", "savePreferences");
 ipcMain.handle("library:location", () => libraryFolder);
 ipcMain.handle("library:reveal", () => shell.openPath(libraryFolder));
 ipcMain.handle("library:choose", async (event) => {

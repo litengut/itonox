@@ -14,6 +14,7 @@ import type {
 import type { AgentStep } from "./types";
 import type { CallTool } from "./tools";
 import {
+  defaultModel,
   modelProvider,
   type AgentProvider,
   type EffortLevel,
@@ -87,7 +88,7 @@ export function parseAgentRequest(request: AgentRequest): ParsedAgentRequest {
     .enum(["low", "medium", "high", "xhigh", "max"])
     .optional()
     .parse(request.effort || undefined);
-  const model = request.model ?? "claude-opus-5-5";
+  const model = request.model ?? defaultModel;
   const provider = modelProvider(model);
 
   // Describe only the files delivered by this provider. The two CLI
@@ -182,6 +183,23 @@ export function createAgentBridge(
   };
 
   return { call, emit, cleanup };
+}
+
+/** Session id for resuming a thread saved by this provider; other prefixes start fresh. */
+export function resumeSessionId(parsed: ParsedAgentRequest, prefix: string) {
+  return parsed.threadId?.startsWith(prefix)
+    ? parsed.threadId.slice(prefix.length)
+    : undefined;
+}
+
+/** Track steps by id and push each update to the sidebar. */
+export function createStepTracker(bridge: AgentBridge) {
+  const steps = new Map<string, AgentStep>();
+  const putStep = (step: AgentStep) => {
+    steps.set(step.id, step);
+    bridge.emit({ step });
+  };
+  return { steps, putStep };
 }
 
 /** Standard CLI search directories (important for packaged macOS Electron apps). */
