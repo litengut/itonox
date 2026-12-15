@@ -225,15 +225,11 @@ export type PropertyRenderProps = {
 };
 ```
 
-What used to be extra fields on a definition moves into the **type**:
-`options` (select, multi-select), `itemType` (list, now `item`). Whatever isn't
-type-specific (`icon`, card visibility, "copy to new notes") → open question
-Q11.
+What used to be extra fields on a definition moves into the **type**: `options` (select, multi-select), `itemType` (list, now `item`). Whatever isn't type-specific (`icon`, card visibility, "copy to new notes") → open question Q11.
 
 #### Property types (extension point)
 
-A type is no longer a closed string union; it is registered like a node kind,
-so a package can add one ("person", "relation", "rating"):
+A type is no longer a closed string union; it is registered like a node kind, so a package can add one ("person", "relation", "rating"):
 
 ```ts
 export type Scalar = string | number | boolean;
@@ -258,7 +254,9 @@ export type PropertyTypeId = keyof PropertyTypeConfigs & string;
  *   | { id: "custom:…" }   (types the user made in Settings, §4.1 "Custom types")
  */
 export type PropertyType =
-  | { [K in PropertyTypeId]: { id: K } & PropertyTypeConfigs[K] }[PropertyTypeId]
+  | {
+      [K in PropertyTypeId]: { id: K } & PropertyTypeConfigs[K];
+    }[PropertyTypeId]
   | { id: CustomPropertyTypeId };
 
 export type PropertyOption = {
@@ -272,19 +270,25 @@ export type PropertyOption = {
 };
 
 /** What a type knows how to do. Registered on `points.propertyTypes`. */
-export type PropertyTypeSpec<K extends string = PropertyTypeId, C extends object = {}> = {
+export type PropertyTypeSpec<
+  K extends string = PropertyTypeId,
+  C extends object = {},
+> = {
   id: K;
   /** The type's settings as a zod schema: gives the TS type and validates properties.json. */
   config: ZodType<C>;
-  label: string;                             // "Multi-select"
+  label: string; // "Multi-select"
   icon: IconNode;
   /** Validate/coerce an untrusted value (disk, agent, sync); undefined = invalid. */
   parse: (raw: unknown, type: { id: K } & C) => PropertyValue | undefined;
   toText: (value: PropertyValue, type: { id: K } & C) => string;
   isEmpty?: (value: PropertyValue) => boolean;
-  compare?: (a: PropertyValue, b: PropertyValue) => number;      // sorting, and `>` / `<` for whoever compares
+  compare?: (a: PropertyValue, b: PropertyValue) => number; // sorting, and `>` / `<` for whoever compares
   /** Convert a value when a property changes to this type; undefined drops it. */
-  convert?: (value: PropertyValue, from: PropertyType) => PropertyValue | undefined;
+  convert?: (
+    value: PropertyValue,
+    from: PropertyType,
+  ) => PropertyValue | undefined;
   /** Can a user create a property of this type in Settings? (json: no) */
   userCreatable: boolean;
   /** The default renderer (`Property.render` falls back to it). */
@@ -294,12 +298,7 @@ export type PropertyTypeSpec<K extends string = PropertyTypeId, C extends object
 
 #### Where the types live: not in core
 
-Core defines only the *mechanism*: `PropertyTypeSpec`, `definePropertyType`,
-the registry, and `PropertyType` derived from `PropertyTypeConfigs`. It
-contains **no type**, not even "text". The built-in types are ordinary
-contributions in their own package, **`@itonox/property-types`**, one file
-per type, each holding its config schema, logic, renderer and its own
-augmentation:
+Core defines only the _mechanism_: `PropertyTypeSpec`, `definePropertyType`, the registry, and `PropertyType` derived from `PropertyTypeConfigs`. It contains **no type**, not even "text". The built-in types are ordinary contributions in their own package, **`@itonox/property-types`**, one file per type, each holding its config schema, logic, renderer and its own augmentation:
 
 ```
 packages/itonox-property-types/src/
@@ -323,32 +322,44 @@ export const select = definePropertyType({
   label: "Select",
   icon: CircleChevronDown,
   userCreatable: true,
-  parse: (raw, { options }) => options.some((o) => o.id === raw) ? raw : undefined,
-  toText: (value, { options }) => options.find((o) => o.id === value)?.name ?? "",
+  parse: (raw, { options }) =>
+    options.some((o) => o.id === raw) ? raw : undefined,
+  toText: (value, { options }) =>
+    options.find((o) => o.id === value)?.name ?? "",
   render: OptionPill,
 });
 declare module "@itonox/core" {
   interface PropertyTypeConfigs {
-    select: z.infer<typeof select.config>;      // { options: PropertyOption[] }
+    select: z.infer<typeof select.config>; // { options: PropertyOption[] }
   }
 }
 
 // @itonox/property-types/src/index.ts
 export const builtinPropertyTypes = [
-  text, number, date, datetime, checkbox, url, select, multiSelect, list, json,
+  text,
+  number,
+  date,
+  datetime,
+  checkbox,
+  url,
+  select,
+  multiSelect,
+  list,
+  json,
 ] as const;
 
 export const propertyTypesExtension = defineExtension({
   id: "property-types",
   name: "Property types",
-  locked: true,                                  // always on; not listed as a toggle
-  activate: (ext) => builtinPropertyTypes.forEach((t) => ext.contribute(points.propertyTypes, t)),
+  locked: true, // always on; not listed as a toggle
+  activate: (ext) =>
+    builtinPropertyTypes.forEach((t) =>
+      ext.contribute(points.propertyTypes, t),
+    ),
 });
 ```
 
-The app lists `propertyTypesExtension` first among its extensions. A package
-that adds a type (the "rating" example below) does exactly the same thing; the
-built-ins have no special path.
+The app lists `propertyTypesExtension` first among its extensions. A package that adds a type (the "rating" example below) does exactly the same thing; the built-ins have no special path.
 
 Two views of "all the types":
 
@@ -357,10 +368,7 @@ Two views of "all the types":
 | Compile time: `PropertyType`, `PropertyTypeId` | `PropertyTypeConfigs`, filled by each type file's augmentation | every type whose package is in the build |
 | Run time: Settings' type picker, validation, sorting | `propertyTypes()` = the `points.propertyTypes` registry | every type whose package is **active now** |
 
-Since core has no type logic, sorting and value conversion in core call the
-registered spec (`parse`, `compare`, `toText`, `convert`). A property whose
-type isn't registered keeps its raw `type` and values untouched, sorts as
-text, and renders as plain text until the type comes back.
+Since core has no type logic, sorting and value conversion in core call the registered spec (`parse`, `compare`, `toText`, `convert`). A property whose type isn't registered keeps its raw `type` and values untouched, sorts as text, and renders as plain text until the type comes back.
 
 #### Adding a type (extension)
 
@@ -371,7 +379,8 @@ const rating = definePropertyType({
   label: "Rating",
   icon: Star,
   userCreatable: true,
-  parse: (raw, { max }) => typeof raw === "number" && raw >= 0 && raw <= max ? raw : undefined,
+  parse: (raw, { max }) =>
+    typeof raw === "number" && raw >= 0 && raw <= max ? raw : undefined,
   toText: (value) => "★".repeat(Number(value)),
   compare: (a, b) => Number(a) - Number(b),
   render: RatingStars,
@@ -379,7 +388,7 @@ const rating = definePropertyType({
 
 declare module "@itonox/core" {
   interface PropertyTypeConfigs {
-    rating: z.infer<typeof rating.config>;   // { max: number }
+    rating: z.infer<typeof rating.config>; // { max: number }
   }
 }
 
@@ -389,8 +398,7 @@ ext.contribute(points.propertyTypes, rating);
 
 #### Custom types
 
-"date" is not special: it is one file in `@itonox/property-types`, written the
-same way any new type is. That file is the template for a custom type:
+"date" is not special: it is one file in `@itonox/property-types`, written the same way any new type is. That file is the template for a custom type:
 
 ```ts
 // @itonox/property-types/src/date.ts
@@ -403,14 +411,17 @@ export const date = definePropertyType({
   label: "Date",
   icon: Calendar,
   userCreatable: true,
-  parse: (raw) => typeof raw === "string" && isDayKey(raw) ? raw : undefined,   // "YYYY-MM-DD"
+  parse: (raw) => (typeof raw === "string" && isDayKey(raw) ? raw : undefined), // "YYYY-MM-DD"
   toText: (value, { format }) => formatDay(String(value), format),
   compare: (a, b) => String(a).localeCompare(String(b)),
-  convert: (value, from) => from.id === "datetime" ? dayKey(Number(value)) : undefined,
+  convert: (value, from) =>
+    from.id === "datetime" ? dayKey(Number(value)) : undefined,
   render: DateChip,
 });
 declare module "@itonox/core" {
-  interface PropertyTypeConfigs { date: z.infer<typeof date.config> }
+  interface PropertyTypeConfigs {
+    date: z.infer<typeof date.config>;
+  }
 }
 ```
 
@@ -418,9 +429,7 @@ There are three ways to get a new type, from most to least code:
 
 **1. A new type from scratch** (in code): as above, or the "rating" example.
 
-**2. A type built on another** (in code). `extendPropertyType` inherits
-everything from a base type and overrides only what differs. Values stay the
-base's values, so queries, sorting and conversion keep working:
+**2. A type built on another** (in code). `extendPropertyType` inherits everything from a base type and overrides only what differs. Values stay the base's values, so queries, sorting and conversion keep working:
 
 ```ts
 /** The settings type of a spec. */
@@ -433,8 +442,9 @@ export function extendPropertyType<
   C extends object = {},
 >(
   base: B,
-  spec: { id: K; label: string; config?: ZodType<C> } &
-    Partial<Omit<PropertyTypeSpec<K, ConfigOf<B> & C>, "id" | "label" | "config">>,
+  spec: { id: K; label: string; config?: ZodType<C> } & Partial<
+    Omit<PropertyTypeSpec<K, ConfigOf<B> & C>, "id" | "label" | "config">
+  >,
 ): PropertyTypeSpec<K, ConfigOf<B> & C> & { base: B["id"] };
 
 // e.g. a deadline: a date that turns red when it's close
@@ -443,22 +453,18 @@ export const deadline = extendPropertyType(date, {
   label: "Deadline",
   icon: AlarmClock,
   config: z.object({ warnDays: z.number().int().min(0).default(3) }),
-  render: DeadlineChip,                   // everything else comes from `date`
+  render: DeadlineChip, // everything else comes from `date`
 });
 declare module "@itonox/core" {
-  interface PropertyTypeConfigs { deadline: ConfigOf<typeof deadline> }   // { format; warnDays }
+  interface PropertyTypeConfigs {
+    deadline: ConfigOf<typeof deadline>;
+  } // { format; warnDays }
 }
 ```
 
-The spec records `base: "date"`, so anything that only knows dates (the
-time buckets in queries, "group by month", the calendar view) also accepts
-deadlines: `isTypeOf(type, "date")` walks the base chain.
+The spec records `base: "date"`, so anything that only knows dates (the time buckets in queries, "group by month", the calendar view) also accepts deadlines: `isTypeOf(type, "date")` walks the base chain.
 
-**3. A custom type made by the user** (no code). In Settings › Properties, the
-user saves an existing type with fixed settings under a new name, e.g.
-*Priority* = select with the options Low / Medium / High, or *Due* = date
-shown relative. Several properties can then share it, and changing the
-custom type (adding an option) changes all of them.
+**3. A custom type made by the user** (no code). In Settings › Properties, the user saves an existing type with fixed settings under a new name, e.g. _Priority_ = select with the options Low / Medium / High, or _Due_ = date shown relative. Several properties can then share it, and changing the custom type (adding an option) changes all of them.
 
 ```ts
 export type CustomPropertyTypeId = `custom:${string}`;
@@ -466,32 +472,18 @@ export type CustomPropertyTypeId = `custom:${string}`;
 /** Stored in properties.json; registered as a type when the library loads. */
 export type CustomPropertyType = {
   id: CustomPropertyTypeId;
-  name: string;                 // "Priority"
+  name: string; // "Priority"
   icon?: string;
   /** The type it is built on, with its settings fixed: { id: "select", options: [...] }. */
   base: PropertyType;
 };
 ```
 
-At load, core turns each one into a spec with `extendPropertyType(spec of
-base.id, { id, label: name, config: fixed to base's settings })`, so to the
-rest of the app it is just another registered type. If its base type isn't
-registered (the extension is off), it behaves like any unregistered type:
-values kept, shown as text.
+At load, core turns each one into a spec with `extendPropertyType(spec of base.id, { id, label: name, config: fixed to base's settings })`, so to the rest of the app it is just another registered type. If its base type isn't registered (the extension is off), it behaves like any unregistered type: values kept, shown as text.
 
+"automatic" disappears: Created, Modified and Last opened are ordinary read-only `datetime` properties (§4.3).
 
-
-"automatic" disappears: Created, Modified and Last opened are ordinary
-read-only `datetime` properties (§4.3).
-
-**Looks belong to the renderer.** Core has no colors or icons for options:
-an option is an id and a name, plus an opaque `look`. The renderer decides
-what a look is and how it shows. `@itonox/properties` renders select and
-multi-select options as today's tags, with `look = { color: TagColor, icon: TagIcon }`.
-It owns the palettes (`tagHues`, `tagIcons`), validates the look it reads,
-and offers the color/icon picker. Another renderer could ignore `look` or
-store something else in it (an emoji, an image id). Core stays free of
-Tailwind class names, and `ColorToken`/`IconToken` are gone.
+**Looks belong to the renderer.** Core has no colors or icons for options: an option is an id and a name, plus an opaque `look`. The renderer decides what a look is and how it shows. `@itonox/properties` renders select and multi-select options as today's tags, with `look = { color: TagColor, icon: TagIcon }`. It owns the palettes (`tagHues`, `tagIcons`), validates the look it reads, and offers the color/icon picker. Another renderer could ignore `look` or store something else in it (an emoji, an image id). Core stays free of Tailwind class names, and `ColorToken`/`IconToken` are gone.
 
 **Typed values by augmentation.** Hidden properties carry structured values, so their types are declared where they're owned:
 
@@ -532,7 +524,11 @@ Every property above is **stored**: its value lives in `node.properties` and is 
 ```ts
 export type PropertyContribution =
   /** Stored: the definition is registered, values live on nodes. */
-  | { property: Omit<Property, "owner" | "render"> & Partial<Pick<Property, "render">>; stored: true }
+  | {
+      property: Omit<Property, "owner" | "render"> &
+        Partial<Pick<Property, "render">>;
+      stored: true;
+    }
   /** Derived: computed from the node (or from outside it, e.g. spaces). */
   | {
       property: Omit<Property, "owner" | "render" | "access"> &
@@ -563,9 +559,7 @@ export type PropertyCatalog = {
   resolve: (idKeyOrName: string) => PropertyEntry | undefined;
   read: <Id extends string>(node: Node, id: Id) => ValueOf<Id> | undefined;
   // user-defined properties only; core- and extension-owned ones refuse
-  define: (
-    property: Pick<Property, "name" | "type">,
-  ) => Property;
+  define: (property: Pick<Property, "name" | "type">) => Property;
   redefine: (property: Property) => void; // rename, change type (converts values)
   remove: (id: PropertyId) => void;
   addOption: (id: PropertyId, name: string) => PropertyOption;
@@ -574,13 +568,7 @@ export type PropertyCatalog = {
 
 ### 4.3 Built-in properties (also outside core)
 
-Same rule as the types: the built-in *properties* are contributed by
-`@itonox/property-types` (in `properties.ts`), not declared in core. Core only
-relies on a few **ids** and their **value types**, through `PropertyTypes`
-(`title: string`, `kind: NodeKind`, `created`/`modified: number`,
-`conflict: ConflictInfo`): the node service sets `kind`, `created` and
-`modified`; conflicts and templates read `conflict` and `template`. Core
-never needs to know which property *type* renders them.
+Same rule as the types: the built-in _properties_ are contributed by `@itonox/property-types` (in `properties.ts`), not declared in core. Core only relies on a few **ids** and their **value types**, through `PropertyTypes` (`title: string`, `kind: NodeKind`, `created`/`modified: number`, `conflict: ConflictInfo`): the node service sets `kind`, `created` and `modified`; conflicts and templates read `conflict` and `template`. Core never needs to know which property _type_ renders them.
 
 | id | type | access | stored / derived |
 | --- | --- | --- | --- |
@@ -599,11 +587,7 @@ AI fields (`summary`, `description`, `terms`, `ai-status`), `attachments` and `l
 
 ### 4.4 Queries live outside core
 
-Core has no query language, no saved queries, no grouping and no trees. All
-of it moves to a new package, **`@itonox/query`**, which is an ordinary
-consumer of core: it reads nodes and properties through the catalog, uses the
-types' `parse`/`compare`/`toText`, follows `isTypeOf` for built-on types, and
-stores its folders on spaces through a space data slot (§5.1).
+Core has no query language, no saved queries, no grouping and no trees. All of it moves to a new package, **`@itonox/query`**, which is an ordinary consumer of core: it reads nodes and properties through the catalog, uses the types' `parse`/`compare`/`toText`, follows `isTypeOf` for built-on types, and stores its folders on spaces through a space data slot (§5.1).
 
 What it needs from core is only:
 
@@ -618,33 +602,41 @@ What it owns (the data structures, moved as they were):
 
 ```ts
 // @itonox/query
-export type Query = { source: string; terms: QueryTerm[] };   // parsed once, cached by source
+export type Query = { source: string; terms: QueryTerm[] }; // parsed once, cached by source
 export type QueryTerm =
   | { kind: "text"; text: string }
   | { kind: "tag"; tag: string; negate?: boolean }
   | { kind: "property"; term: PropertyTerm; negate?: boolean }
-  | { kind: "time"; bucket: TimeBucket; field: "created" | "modified" | "opened" };
+  | {
+      kind: "time";
+      bucket: TimeBucket;
+      field: "created" | "modified" | "opened";
+    };
 
 export function parseQuery(source: string, catalog: PropertyCatalog): Query;
-export function matches(node: Node, query: Query, catalog: PropertyCatalog): boolean;
+export function matches(
+  node: Node,
+  query: Query,
+  catalog: PropertyCatalog,
+): boolean;
 
 export type SavedQuery = {
-  id: string;                       // new: stable id, so renames don't lose state
+  id: string; // new: stable id, so renames don't lose state
   name: string;
   expression: string;
   layout:
     | { as: "list" }
     | { as: "groups"; by: PropertyId }
-    | { as: "tree"; by: PropertyId };   // "path" by default; OneNote uses its own path property
+    | { as: "tree"; by: PropertyId }; // "path" by default; OneNote uses its own path property
 };
 
 export type TreeBranch = {
-  key: string;                      // full path, unique in the tree
+  key: string; // full path, unique in the tree
   label: string;
   depth: number;
   children: TreeBranch[];
   nodes: NodeId[];
-  look?: BranchLook;                // from tree decorators
+  look?: BranchLook; // from tree decorators
 };
 
 // its own extension points (declared with core's mechanism, §6.1)
@@ -659,14 +651,13 @@ export const queryPoints = {
 };
 
 declare module "@itonox/core" {
-  interface SpaceData { query: { folders: SavedQuery[] } }
+  interface SpaceData {
+    query: { folders: SavedQuery[] };
+  }
 }
 ```
 
-The words for the built-in types (`today`, `this-week` for dates…) are
-contributed by `@itonox/query` itself; an extension type that wants query
-words contributes to `queryPoints.words`. The sidebar, the All-notes filter,
-the agent's `find_notes` and the OneNote tree all import `@itonox/query`.
+The words for the built-in types (`today`, `this-week` for dates…) are contributed by `@itonox/query` itself; an extension type that wants query words contributes to `queryPoints.words`. The sidebar, the All-notes filter, the agent's `find_notes` and the OneNote tree all import `@itonox/query`.
 
 ---
 
@@ -791,7 +782,11 @@ export type SpacesService = {
   remove;
   reorder;
   /** Change a package's per-space data (the query package's folders…). */
-  setData: <O extends keyof SpaceData>(spaceId: string, owner: O, change: (data: SpaceData[O] | undefined) => SpaceData[O] | undefined) => void;
+  setData: <O extends keyof SpaceData>(
+    spaceId: string,
+    owner: O,
+    change: (data: SpaceData[O] | undefined) => SpaceData[O] | undefined,
+  ) => void;
 };
 ```
 
@@ -896,8 +891,13 @@ export type ExtensionContext = {
   ) => Disposer;
   /** Any disposer (an effect, a timer, a package-owned registration). */
   track: (dispose: Disposer) => Disposer;
-  /** Typed access to the app's services (§6.4). */
+  /** Typed access to the app's services (§6.4). A package's own service is there once its extension is active. */
   services: Services;
+  /** Offer a service under a name a package added to `Services` (canvas, agent, query…); removed on disable. */
+  provide: <N extends keyof Services>(
+    name: N,
+    service: Services[N],
+  ) => Disposer;
   /** Per-extension preferences, namespaced under its id. */
   preferences: PreferenceStore;
   /** Calls into this extension's main-process half (today's extensionBridge). */
@@ -1131,7 +1131,7 @@ Each phase leaves the app working and typechecking.
 
 ## 10. Open questions
 
-- **Q1 — Name:** `Node` or keep `Note`? (Recommend `Node` in code, "note" in UI text.)
+- **Q1 — Name:** `Node` or keep `Note`? (Recommend `Node` in code, "note" in UI text.) note
 - **Q2 — Disk format:** change node files to `body`/`data` now, or keep today's files and map only in memory? (Recommend: in-memory first, disk later; Git diffs of every note on first save are noisy.)
 - **Q3 — Kinds as extensions:** should canvas/markdown/interactive be toggleable extensions, or always-on built-ins that just use the same point? (Recommend: built-ins, not toggleable.)
 - **Q4 — Query operators:** should `@itonox/query` also let extensions add operators (`in:onenote`), or are contributed properties enough? (Recommend: skip until something needs it.)

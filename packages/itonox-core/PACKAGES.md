@@ -1,0 +1,426 @@
+# Building on @itonox/core
+
+Status: **draft for review** (2026-12-15). Companion to [CONCEPT.md](./CONCEPT.md):
+that document defines core; this one defines how every other package is
+built on it. Nothing here is implemented yet.
+
+- §1 Rules every package follows
+- §2 Anatomy of a package
+- §3 Recipes: one per kind of thing a package can add
+- §4 The package map
+- §5 Contract of each package
+- §6 Activation order
+- §7 What goes away
+
+---
+
+## 1. Rules every package follows
+
+1. **Depend down, never sideways into internals.** A package imports
+   `@itonox/core`, `@itonox/ui`, and the *public entry* of packages below it in
+   the map (§4). Never `@itonox/store`, never `apps/nox`, never another
+   package's `src/` files that its `package.json` `exports` doesn't list.
+2. **One extension per package.** Everything a package adds to the app goes
+   through one `defineExtension({ id, activate })`, exported as
+   `<name>Extension`. Built-in feature packages are `locked: true` (always on,
+   not shown in Settings › Extensions). Optional features (Git, OneNote, PDF)
+   are not locked.
+3. **Contribute, don't patch.** A package changes the app only by
+   `ext.contribute(point, item)`, `ext.provide(service)`, `ext.on(event)`, and
+   writes through services (`ext.services.nodes.update`…). It never reaches
+   into another package's state.
+4. **Types by augmentation, in one file.** Every `declare module "@itonox/core"`
+   of a package lives in `src/augment.ts` (or `augment.ts` at the root for
+   small packages), imported once by its `index.ts`. Reading that file tells
+   you everything the package adds to core's types.
+5. **The extension id is the owner.** It prefixes the package's hidden
+   properties (`onenote:link`), commands (`onenote.sync`), events, IPC
+   channels and preference namespace. Core rejects contributions whose
+   prefix doesn't match the contributing extension.
+6. **Owners write their own data.** Hidden and read-only properties, `SpaceData`
+   slots and `NodeKinds` data are written only by the package that owns
+   them. Everyone else reads.
+7. **UI lives with the feature.** A package ships the components for what it
+   adds (its node view, its renderer, its settings section). `@itonox/ui`
+   holds only primitives. Styling is Tailwind; no new custom CSS.
+8. **Pure logic is separate from Solid.** Data transitions, parsing and
+   matching are plain functions in their own files, testable without a DOM.
+   Components and `activate` are thin wiring around them.
+9. **Main-process code is separate.** Anything that runs in Electron's main
+   process is in `src/main.ts` (a `defineMainExtension`) and imports no Solid
+   and no renderer modules.
+
+Layout (unchanged from today): a package with roughly ≤ 6 source files keeps
+them at its root; larger ones use `src/`, `src/ui/` for components, `tests/`.
+
+---
+
+## 2. Anatomy of a package
+
+```
+packages/itonox-<name>/
+  package.json          name @itonox/<name>, exports map, deps
+  src/
+    index.ts            public API + `<name>Extension`
+    augment.ts          every `declare module "@itonox/core"` of the package
+    extension.tsx       defineExtension: the only place that calls ext.*
+    model.ts            pure data + functions (no Solid)
+    service.ts          the package's service, if it offers one
+    main.ts             defineMainExtension, if it has main-process work
+    ui/                 components
+  tests/
+```
+
+The extension file reads like a table of contents of the package:
+
+```ts
+// src/extension.tsx
+export const canvasExtension = defineExtension({
+  id: "canvas",
+  name: "Canvas",
+  locked: true,
+  activate(ext) {
+    ext.contribute(points.nodeKinds, canvasKind);
+    ext.provide("canvas", createCanvasService(ext.services));
+    ext.contribute(points.contextKeys, { key: "canvasFocused", value: canvasFocused });
+    ext.contribute(points.properties, attachmentsProperty);
+    ext.contribute(points.importers, excalidrawImporter);
+    ext.contribute(points.exporters, pngExporter);
+    canvasCommands.forEach((c) => ext.contribute(points.commands, c));
+    canvasKeybindings.forEach((k) => ext.contribute(points.keybindings, k));
+    ext.contribute(points.agentTools, editCanvasTool);
+  },
+});
+```
+
+Wiring a new package into the app (checklist, as today): `apps/nox/package.json`
+dep, `tsconfig.json` paths, `vite.config.ts` alias, `vitest.config.mts` alias,
+Solid plugin include, Tailwind `@source` file glob, bundled by the desktop
+build. Then add `<name>Extension` to `apps/nox/src/extensions.ts`.
+
+---
+
+## 3. Recipes
+
+Each recipe is the complete set of steps; nothing else needs to change.
+
+### 3.1 A node kind
+
+```ts
+// augment.ts
+declare module "@itonox/core" {
+  interface NodeKinds { canvas: CanvasData }
+}
+// extension.tsx
+ext.contribute(points.nodeKinds, {
+  kind: "canvas", label: "Canvas", untitled: "Untitled canvas", icon: PenTool,
+  create: () => ({ elements: [], files: {} }),
+  parse: parseCanvasData,          // untrusted disk data → CanvasData
+  text: canvasText,                // search, previews, AI index
+  view: CanvasView,                // Component<{ node: NodeOf<"canvas">; active }>
+});
+```
+
+Read the data with `isKind(node, "canvas")`. If the kind's files on disk
+aren't a single JSON (interactive: `index.jsx`, `assets/`), add a `storage`
+hook in `main.ts` (CONCEPT §8).
+
+### 3.2 A property type
+
+`definePropertyType` + `PropertyTypeConfigs` augmentation + contribute
+(CONCEPT §4.1). To build on an existing type, use `extendPropertyType(base, …)`.
+If it should understand query words, also contribute to `queryPoints.words`.
+
+### 3.3 A property
+
+```ts
+// stored, with a typed value
+declare module "@itonox/core" {
+  interface PropertyTypes { "onenote:link": OneNoteLink }
+}
+ext.contribute(points.properties, {
+  stored: true,
+  property: { id: "onenote:link", key: "onenote-link", name: "OneNote link",
+              type: { id: "json" }, access: "hidden" },
+});
+
+// derived: computed when read, never saved
+ext.contribute(points.properties, {
+  property: { id: "onenote:path", key: "onenote-path", name: "OneNote path", type: { id: "text" } },
+  read: (node) => oneNotePath(prop(node, "onenote:link")),
+});
+```
+
+Write a hidden or read-only value only as its owner, with
+`services.nodes.update(id, (n) => withProp(n, "onenote:link", link))`.
+
+### 3.4 A page (a tab that isn't a node)
+
+```ts
+ext.contribute(points.pages, { id: "claude", title, icon: MessageSquare, view: ClaudePage, singleton: true });
+// open it
+ext.services.spaces.open({ type: "page", id: "claude" }, { keep: true });
+```
+
+### 3.5 A command, its keys and its context
+
+```ts
+declare module "@itonox/core" {
+  interface CommandArgs { "git.sync": void }
+  interface ContextKeys { gitBusy: boolean }
+}
+ext.contribute(points.contextKeys, { key: "gitBusy", value: () => git.busy() });
+ext.contribute(points.commands, {
+  id: "git.sync", title: "Sync with Git", category: "Sync",
+  when: "!gitBusy", run: () => git.sync(),
+});
+ext.contribute(points.keybindings, { key: "Mod+Shift+G", command: "git.sync" });
+```
+
+Never handle `keydown` in a package; never hard-code a key in a component.
+Show a key with `services.commands.keyLabel("git.sync")`.
+
+### 3.6 A settings section
+
+```ts
+ext.contribute(points.settingsSections, {
+  id: "git", label: "Git", hint: "Sync your notes", description: "…",
+  icon: GitBranch, order: 500, component: GitSettings,
+});
+```
+
+Orders: 100 appearance, 200 sidebar, 300 properties, 400 AI,
+500–800 extensions, 900 notes folder, 1000 extensions list.
+
+### 3.7 Per-space data
+
+```ts
+declare module "@itonox/core" { interface SpaceData { query: { folders: SavedQuery[] } } }
+ext.services.spaces.setData(spaceId, "query", (d) => ({ folders: [...(d?.folders ?? []), folder] }));
+```
+
+### 3.8 A service
+
+```ts
+declare module "@itonox/core" { interface Services { canvas: CanvasService } }
+ext.provide("canvas", service);
+```
+
+A package that uses another package's service declares it in `requires`
+(`requires: ["canvas"]`), so it activates after it and is disabled with it.
+
+### 3.9 Its own extension point
+
+A package that others extend declares points with core's mechanism and
+exports them:
+
+```ts
+export const queryPoints = {
+  treeDecorators: defineExtensionPoint<TreeDecorator>("query.treeDecorators"),
+};
+```
+
+Contributors use the same `ext.contribute(queryPoints.treeDecorators, …)`.
+
+### 3.10 Main-process work
+
+```ts
+// main.ts
+export const gitMain = defineMainExtension({
+  id: "git",
+  activateMain(ext) {
+    ext.handle("status", () => status(ext.library().root), { queued: true });
+  },
+});
+// renderer
+ext.main.invoke("status");
+```
+
+### 3.11 Reacting to changes
+
+```ts
+ext.on("nodes.saved", ({ ids }) => scheduleCommit(ids));
+```
+
+Use an event to react. Use a point (`nodeDeleters`, `importers`) when the
+package must be able to change the outcome.
+
+---
+
+## 4. The package map
+
+```
+layer 0   @itonox/ui                 primitives (Button, Dialog, Menu, Icon…)
+layer 1   @itonox/core               model, registries, points, services (interfaces)
+layer 2   @itonox/property-types     built-in property types + built-in properties
+          @itonox/library            main process: files on disk (LibraryAdapter)
+layer 3   @itonox/query              query language, saved queries, trees, search
+          @itonox/workspace          markdown kind, node frame, All notes, conflict banner
+          @itonox/canvas             canvas kind, canvas service
+          @itonox/interactive        interactive kind, sandbox, component library
+layer 4   @itonox/properties         property panel, badges, Properties settings
+          @itonox/sidebar            sidebar, tabs, spaces UI, Library drawer
+          @itonox/agent              Claude/Codex, chat pages, agent tools, AI index
+          extensions/git · onenote · pdf
+layer 5   @itonox/store              implements core's services, installs extensions
+layer 6   apps/nox                   shell: layout, extension list, Electron
+```
+
+A package may import only from lower layers. Within a layer, only through
+`requires` + services (never imports), except where §5 says otherwise.
+
+| Package | Imports | Contributes to | Declares |
+| --- | --- | --- | --- |
+| property-types | core, ui | `propertyTypes`, `properties` | `PropertyTypeConfigs`, `PropertyTypes` (built-in ids) |
+| library | core (types only) | — (main process) | `LibraryAdapter` implementation |
+| query | core, ui | `commands`, `keybindings`, `menus`, `queryPoints.words` | `queryPoints`, `SpaceData.query`, `Services.query` |
+| workspace | core, ui, query | `nodeKinds`, `commands`, `nodeBanners` | `NodeKinds.markdown` |
+| canvas | core, ui | `nodeKinds`, `importers`, `exporters`, `properties`, `contextKeys`, `commands`, `keybindings`, `agentTools` | `NodeKinds.canvas`, `Services.canvas`, `ContextKeys.canvasFocused` |
+| interactive | core, ui | `nodeKinds`, `properties`, `dialogs`, `commands`, `agentTools` | `NodeKinds.interactive`, `PropertyTypes["interactive:permissions"]` |
+| properties | core, ui, property-types | `settingsSections`, `dialogs`, `commands`, `menus` | — |
+| sidebar | core, ui, query | `settingsSections`, `commands`, `keybindings`, `contextKeys`, `dialogs` | `SpaceLook` palettes |
+| agent | core, ui, query | `pages`, `properties`, `settingsSections`, `commands`, `keybindings`, `contextKeys`, `agentTools` | `Services.agent`, `ContextKeys.agentRunning` |
+| ext-git | core, ui | `syncProviders`, `settingsSections`, `commands`, `keybindings`, `dialogs`, `agentTools`, `conflictActions`, events | `PropertyTypes["git:…"]` if any |
+| ext-onenote | core, ui, query | `syncProviders`, `properties`, `queryPoints.*`, `conflictActions`, `nodeDeleters`, `exporters`, … | `PropertyTypes["onenote:link"]` |
+| ext-pdf | core, ui | `importers`, `exporters`, `commands`, `dialogs` | — (`requires: ["canvas"]`) |
+| store | everything's public types | — | implements `Services` |
+
+---
+
+## 5. Contract of each package
+
+Each entry: **role**, **owns**, **adds**, **uses**, **moves in from today**.
+
+### @itonox/ui
+- **Role:** primitives only. No core import, no app knowledge.
+- **Owns:** Button, Dialog, Menu, Popover, Icon, Kbd, Markdown, DragDrop, `cn`, time formatting.
+- **Moves in:** nothing new. `errors.ts` stays.
+
+### @itonox/property-types
+- **Role:** every built-in property type and every built-in property. No other logic.
+- **Owns:** one file per type (`text`, `number`, `date`, `datetime`, `checkbox`, `url`, `select`, `multi-select`, `list`, `json`), each with config schema, `parse`/`compare`/`toText`/`convert` and its renderer; `properties.ts` with `title`, `tags`, `path`, `template`, `read-only`, `kind`, `created`, `modified`, `conflict`.
+- **Adds:** `propertyTypes`, `properties`. `locked`.
+- **Moves in:** type logic from `@itonox/properties` `model.ts`, `edit.ts`; option rendering and tag looks (`sidebarModel.ts` palettes) as the select/multi-select renderer.
+
+### @itonox/library (main process)
+- **Role:** the files. Implements core's `LibraryAdapter`; knows the disk format and migrations; nothing about Solid or the UI.
+- **Owns:** node files v3 `{ version, id, properties, data }`, `properties.json` v3, `spaces.json` v2, atomic writes, the write queue, kind `storage` hooks.
+- **Moves in:** nothing; loses its import of `@itonox/notes` (uses core's `Node`).
+
+### @itonox/query
+- **Role:** finding and arranging nodes.
+- **Owns:** `parseQuery`, `matches`, `SavedQuery`, grouping, `TreeBranch`, tree decorators, fuzzy and full-text search, sorting.
+- **Adds:** query words for built-in types (`today`, `this-week`…), the default folder for a new space, commands ("New folder from filter"), the `tree/branch` menu.
+- **Declares:** `queryPoints` (`defaultQueries`, `treeDecorators`, `words`), `SpaceData.query`, `Services.query`:
+  ```ts
+  type QueryService = {
+    results: (expression: string) => Accessor<readonly Node[]>;
+    tree: (query: SavedQuery) => Accessor<TreeBranch[]>;
+    search: (text: string) => Accessor<readonly SearchResult[]>;
+    folders: (spaceId: string) => Accessor<readonly SavedQuery[]>;
+    setFolders: (spaceId: string, change: (q: SavedQuery[]) => SavedQuery[]) => void;
+  };
+  ```
+- **Moves in:** `query.ts`, `tagQuery.ts`, `sorting.ts`, `timeTags.ts`, `noteSearch.ts`, `fuzzySearch.ts` (properties), `treeDecorators.ts` (sidebar), saved-query logic (store).
+
+### @itonox/workspace
+- **Role:** the content area around a node, and Markdown.
+- **Owns:** the markdown kind (`NodeKinds.markdown = { text }`), the node frame (title, banners from `nodeBanners`, then the kind's `view`), All notes (Overview, cards, previews), the conflict banner (rendering core's conflict actions plus `conflictActions` contributions), time badges.
+- **Uses:** `query` for All notes results, `properties` render via `property.render(type)` on cards.
+- **Moves in:** markdown parts now in `@itonox/notes`; `ConflictBanner` stays here.
+
+### @itonox/canvas
+- **Role:** the canvas kind and everything Excalidraw. The only package (with interactive's renderer) that imports Excalidraw.
+- **Owns:** `CanvasData`, the canvas view, previews cache, viewports, element text for search.
+- **Adds:** kind, `Services.canvas` (`activeScene`, `insertElements`, `reload`, `view`), `canvasFocused`, derived properties `attachments`, `last-activity`, `.excalidraw` importer, PNG/SVG exporters, canvas commands and keys (theme flip), `edit_canvas` tool.
+- **Moves in:** `ActiveScene`, `CanvasElementSkeletons`, `insertCanvasElements`, `canvasView`, `reloadCanvas` from core/store; `elementText`, `hasDrawing` from `@itonox/notes`; canvas session viewports from core `session.ts`.
+
+### @itonox/interactive
+- **Role:** interactive nodes: a component in a sandbox.
+- **Owns:** `InteractiveData = { source, meta: { component? }, assets? }`, sandbox, SDK, trust, component library.
+- **Adds:** kind (+ `storage` hook for its folder in `main.ts`), hidden `interactive:permissions`, synced state as `state/*` properties, component-library dialog, commands, agent tools.
+- **Moves in:** interactive types from `@itonox/notes`.
+
+### @itonox/properties
+- **Role:** the property UI that isn't a single value: the panel on a node, badges on cards, Settings › Properties, tag customize dialog, custom types editor (CONCEPT §4.1 "Custom types").
+- **Uses:** `services.properties` (catalog), `property.render(type)` for every value. Never type-specific code: a new type shows up in the panel with no change here.
+- **Moves out:** everything in `model.ts`/`query.ts`/… goes to core, property-types or query. What stays is `NoteProperties`, `PropertyBadges`, `PropertySettings*`, `OptionControls`, `ui/*`.
+
+### @itonox/sidebar
+- **Role:** navigation UI: spaces, tabs (vertical and strip), essentials, pinned, folders, the Library drawer, theme editor, shortcuts panel, sync footer.
+- **Owns:** `SpaceLook` palettes and tint math (moved out of core), space icons.
+- **Uses:** `services.spaces` for all tab/space state, `services.query` for folders and trees, `syncProviders` for the footer, `services.commands` for the shortcuts panel (it lists keybindings × commands; no own list).
+- **Adds:** Appearance and Sidebar settings sections, space and tab commands and keys (⌘1–9, ⌃Tab, next/prev space), `sidebarFocused` context key.
+
+### @itonox/agent
+- **Role:** the assistant: runners (Claude, Codex, Antigravity), chats, AI index.
+- **Owns:** chat types (`Conversation`, `ChatMessage`, `AgentStep`) and chat storage, model settings, the MCP bridge built from `agentTools`.
+- **Adds:** pages `claude` and `ai-activity`, `Services.agent`, `agentRunning`, properties `summary`, `description`, `terms` (stored) and `ai-status` (derived), the AI settings section, commands and keys, its own tools (`find_notes`, `set_property`, `create_note`…). Indexing runs through the normal runner and writes properties.
+- **Uses:** `query` for `find_notes`, `nodes`/`properties` services for everything it changes.
+- **Moves in:** AI index helpers and chat types from `@itonox/notes`; Claude/activity state from the store.
+
+### extensions/git, onenote, pdf
+- **Role:** optional features, built exactly like the packages above, not `locked`.
+- **git:** sync provider, settings, commands/keys, dialog, `nodes.saved` → commit, Git conflict copies through core's conflict model, agent tools.
+- **onenote:** hidden `onenote:link` + derived path/notebook/section/sync-status properties, tree decorator and default folder (`queryPoints`), sync provider, conflict actions, node deleter, exporter, settings, dialogs. `requires: ["query"]`.
+- **pdf:** importer, exporter, commands, dialogs. `requires: ["canvas"]`.
+
+### @itonox/store
+- **Role:** the default implementation of core's services, nothing else.
+- **Owns:** `nodes` (load, save queue, debounced writes, `modified`), `properties` (catalog + `properties.json`), `spaces` (state, persistence, history), `commands` (registry, keybinding dispatcher, context evaluation), `ui` (forms, messages, settings open), `library` (lock, reload).
+- **Must not import** any feature package. Today it imports agent, canvas, interactive, onenote, properties; after the refactor its imports are core, ui and library types.
+
+### apps/nox
+- **Role:** shell. Lays out sidebar, content area (the active tab's view), dialogs, palette; lists extensions; Electron main/preload.
+- **Owns:** `extensions.ts` (the only place features are named, in activation order), the settings page frame (sections come from the point), the "Extensions" and "Notes folder" sections.
+
+---
+
+## 6. Activation order
+
+`apps/nox/src/extensions.ts`, top to bottom (`requires` is checked against it):
+
+```ts
+export const extensions = [
+  propertyTypesExtension,   // locked: types and built-in properties first
+  queryExtension,           // locked
+  workspaceExtension,       // locked: markdown
+  canvasExtension,          // locked
+  interactiveExtension,     // locked
+  propertiesExtension,      // locked: property UI
+  sidebarExtension,         // locked
+  agentExtension,           // locked (Q: optional?)
+  gitExtension,             // optional
+  oneNoteExtension,         // optional, requires query
+  pdfExtension,             // optional, requires canvas
+];
+```
+
+All extensions activate **before the library loads**, so kinds, types and
+properties are registered when nodes are parsed. A node of a kind (or a
+property of a type) whose extension is off is kept untouched (CONCEPT §3.3).
+
+---
+
+## 7. What goes away
+
+| Today | Replaced by |
+| --- | --- |
+| `@itonox/notes` | core (`Node`), workspace, canvas, interactive, agent |
+| `Register { store, bridge }` + `useApp()` returning the whole store | `Services` + `ext.services` / `useServices()` |
+| `ExtensionApp` | `Services` |
+| `ext.registerX(...)` (13 wrappers) | `ext.contribute(points.x, ...)` |
+| `registerTreeDecorator`, `registerDefaultQuery`, `registerDerivedProperty` | `queryPoints.*`, `points.properties` |
+| `SHORTCUT_DEFINITIONS`, `shortcuts.ts` switch, `LayoutCommand` | commands + keybindings + context keys |
+| `builtinSettingsSections` | `settingsSections` contributions with `order` |
+| `tabComponents`, `activityTab`/`claudeTab` stubs, `isPageTab` | `pages` point, `TabRef` |
+| `Note.oneNote`, `Note.conflict`, `Note.interactive`… | hidden properties, `data` |
+
+---
+
+## 8. Open questions
+
+- **P1 — Agent locked?** Should the agent be an optional extension (turn off all AI) instead of locked?
+- **P2 — Workspace vs markdown:** keep markdown inside `@itonox/workspace`, or split a small `@itonox/markdown` so the workspace frame has no kind of its own?
+- **P3 — Component access:** components outside `activate` (e.g. the sidebar) get services through `useServices()` (a context provided by the shell). OK, or should every component get what it needs as props from its package's extension?
+- **P4 — Same-layer imports:** workspace and sidebar import `@itonox/query` directly (it's a library-like package). Allowed as stated, or should they only go through `services.query`?
