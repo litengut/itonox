@@ -280,10 +280,13 @@
   background: var(--field-hover);
   color: var(--surface-fg);
 }
+/* Same box as the "Add property" button it replaces, so nothing moves. */
 .property-add-input {
   flex: none;
   width: min(260px, 100%);
-  margin: 2px 4px 0;
+  height: 22px;
+  margin: 2px 0 0;
+  padding: 0 8px;
 }
 
 .property-popup-name {

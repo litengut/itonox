@@ -116,9 +116,19 @@ function ScalarEditor(props: {
   const text = () => draft() ?? scalarInputText(props.value);
   let cancelBlur = false;
 
-  const commit = () => {
+  const commit = (input?: EventTarget | null) => {
     const current = draft();
     if (current === null) return true;
+    // A date input reports "" while only part of the date is typed; that
+    // must not read as clearing the value.
+    if (
+      input instanceof HTMLInputElement &&
+      input.type === "date" &&
+      input.validity.badInput
+    ) {
+      setError("Enter a full date");
+      return false;
+    }
     const parsed = parseScalar(props.type, current);
     if (!parsed.ok) {
       setError(parsed.error);
@@ -177,7 +187,7 @@ function ScalarEditor(props: {
             event.stopPropagation();
             if (event.key === "Enter") {
               event.preventDefault();
-              commit();
+              commit(event.currentTarget);
             } else if (event.key === "Escape") {
               event.preventDefault();
               cancelBlur = true;
@@ -186,8 +196,8 @@ function ScalarEditor(props: {
               cancelBlur = false;
             }
           }}
-          onBlur={() => {
-            if (cancelBlur || !commit()) return;
+          onBlur={(event: FocusEvent) => {
+            if (cancelBlur || !commit(event.currentTarget)) return;
             if (props.value === undefined && draft() === null) props.onCancel?.();
           }}
         />
@@ -752,9 +762,21 @@ export function NoteProperties(props: {
   expanded?: boolean;
 }) {
   const app = useApp();
-  const [pending, setPending] = createSignal<string[]>([]);
+  // Properties added to this note that may still be empty, scoped to the note
+  // so they don't leak into the next one when the panel is reused.
+  const [pending, setPending] = createSignal<{ note: string; ids: string[] }>({
+    note: props.note.id,
+    ids: [],
+  });
+  const pendingIds = () =>
+    pending().note === props.note.id ? pending().ids : [];
   const [focusId, setFocusId] = createSignal<string | null>(null);
   const [message, setMessage] = createSignal("");
+  // Rows already on screen stay there when their value is cleared, so editing
+  // never makes a row vanish and the rows below it jump. Only the remove
+  // button, or switching notes, takes a row away.
+  const kept = new Set<string>();
+  let keptFor = props.note.id;
 
   const editable = createMemo(() => app.propertyDefinitions().filter(isEditable));
   // Automatic dates and derived properties: shown, never edited.
@@ -764,14 +786,22 @@ export function NoteProperties(props: {
   const filled = createMemo(() =>
     editable().filter((def) => !isEmptyValue(readProperty(props.note, def))),
   );
-  const shown = createMemo(() =>
-    editable().filter(
-      (def) =>
+  const shown = createMemo(() => {
+    if (keptFor !== props.note.id) {
+      kept.clear();
+      keptFor = props.note.id;
+    }
+    const added = pendingIds();
+    return editable().filter((def) => {
+      const visible =
         def.hideWhenEmpty === false ||
-        pending().includes(def.id) ||
-        !isEmptyValue(readProperty(props.note, def)),
-    ),
-  );
+        kept.has(def.id) ||
+        added.includes(def.id) ||
+        !isEmptyValue(readProperty(props.note, def));
+      if (visible) kept.add(def.id);
+      return visible;
+    });
+  });
   const available = createMemo(() =>
     editable().filter((def) => !shown().some((item) => item.id === def.id)),
   );
@@ -781,20 +811,30 @@ export function NoteProperties(props: {
     queueMicrotask(() => setMessage(text));
   };
   const add = (def: PropertyDefinition) => {
-    setPending((ids) => (ids.includes(def.id) ? ids : [...ids, def.id]));
+    const note = props.note.id;
+    setPending((current) => {
+      const ids = current.note === note ? current.ids : [];
+      return { note, ids: ids.includes(def.id) ? ids : [...ids, def.id] };
+    });
     setFocusId(def.id);
     if (def.type === "checkbox") app.setProperty(props.note.id, def.id, false);
     announce(`Added ${def.name}`);
   };
   const remove = (def: PropertyDefinition) => {
+    // Forget the row before the value changes, so the recomputed list drops it.
+    kept.delete(def.id);
     if (
       readProperty(props.note, def) !== undefined &&
       !app.setProperty(props.note.id, def.id, undefined)
     ) {
+      kept.add(def.id);
       announce(`Couldn't remove ${def.name}`);
       return;
     }
-    setPending((ids) => ids.filter((id) => id !== def.id));
+    setPending((current) => ({
+      ...current,
+      ids: current.ids.filter((id) => id !== def.id),
+    }));
     announce(`Removed ${def.name}`);
   };
 
