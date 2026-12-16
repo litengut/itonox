@@ -5,7 +5,11 @@ vi.mock("electron", () => ({
   app: { getPath: () => "" },
 }));
 
-const { shouldAllowAntigravityPermission } = await import("../src/antigravity");
+const {
+  antigravitySystemPrompt,
+  mapToolUpdate,
+  shouldAllowAntigravityPermission,
+} = await import("../src/antigravity");
 
 const tools: AgentToolSpec[] = [
   {
@@ -90,6 +94,65 @@ describe("shouldAllowAntigravityPermission", () => {
     ).toBe(false);
   });
 
+  it("allows reading active session saved tool outputs, but not other sessions or edits", () => {
+    expect(
+      shouldAllowAntigravityPermission(
+        {
+          name: "read_file",
+          kind: "read",
+          rawInput: {
+            Path: "/Users/me/.gemini/antigravity-cli/brain/sess-123/.system_generated/steps/2/output.txt",
+          },
+        },
+        tools,
+        { sessionId: "sess-123" },
+      ),
+    ).toBe(true);
+
+    expect(
+      shouldAllowAntigravityPermission(
+        {
+          kind: "read",
+          locations: [
+            {
+              path: "/Users/me/.gemini/antigravity-cli/brain/sess-123/.system_generated/steps/2/output.txt",
+            },
+          ],
+        },
+        tools,
+        { sessionId: "sess-123" },
+      ),
+    ).toBe(true);
+
+    expect(
+      shouldAllowAntigravityPermission(
+        {
+          name: "read_file",
+          kind: "read",
+          rawInput: {
+            Path: "/Users/me/.gemini/antigravity-cli/brain/other-session/.system_generated/steps/2/output.txt",
+          },
+        },
+        tools,
+        { sessionId: "sess-123" },
+      ),
+    ).toBe(false);
+
+    expect(
+      shouldAllowAntigravityPermission(
+        {
+          name: "write_file",
+          kind: "edit",
+          rawInput: {
+            Path: "/Users/me/.gemini/antigravity-cli/brain/sess-123/.system_generated/steps/2/output.txt",
+          },
+        },
+        tools,
+        { sessionId: "sess-123" },
+      ),
+    ).toBe(false);
+  });
+
   it("denies shell execution, file writes, and unknown MCP servers", () => {
     expect(
       shouldAllowAntigravityPermission(
@@ -124,5 +187,49 @@ describe("shouldAllowAntigravityPermission", () => {
         tools,
       ),
     ).toBe(false);
+  });
+});
+
+describe("mapToolUpdate", () => {
+  it("hides internal MCP schema reads and active session saved output reads", () => {
+    expect(
+      mapToolUpdate(
+        {
+          toolCallId: "t1",
+          name: "read_file",
+          kind: "read",
+          rawInput: { Path: "/tmp/app/mcp/itonox/find_notes.json" },
+          status: "completed",
+        },
+        tools,
+        "sess-123",
+      ),
+    ).toBeNull();
+
+    expect(
+      mapToolUpdate(
+        {
+          toolCallId: "t2",
+          kind: "read",
+          locations: [
+            {
+              path: "/Users/me/.gemini/antigravity-cli/brain/sess-123/.system_generated/steps/2/output.txt",
+            },
+          ],
+          status: "completed",
+        },
+        tools,
+        "sess-123",
+      ),
+    ).toBeNull();
+  });
+});
+
+describe("antigravitySystemPrompt", () => {
+  it("instructs Antigravity to avoid shell commands and use read_file for internal JSON files", () => {
+    const prompt = antigravitySystemPrompt("Base prompt.", { hasMcp: true });
+    expect(prompt).toContain("Base prompt.");
+    expect(prompt).toContain("run_command");
+    expect(prompt).toContain("read_file");
   });
 });

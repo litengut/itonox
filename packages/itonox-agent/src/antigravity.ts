@@ -88,13 +88,76 @@ function isAllowedMcpServer(name: string) {
   return name === localMcpServerName || name === hostedMcpServerName;
 }
 
-function isAllowedMcpSchemaPath(target: string) {
+function isSafeSessionId(sessionId: string | undefined): sessionId is string {
+  return (
+    typeof sessionId === "string" &&
+    sessionId.length > 0 &&
+    !sessionId.includes("/") &&
+    !sessionId.includes("\\") &&
+    !sessionId.includes("..")
+  );
+}
+
+function isAllowedAntigravityReadPath(target: string, sessionId?: string) {
   if (!target || target.includes("..")) return false;
   const normalized = target.replace(/\\/g, "/");
-  return (
+  if (
     normalized.includes(`/mcp/${localMcpServerName}/`) ||
     normalized.includes(`/mcp/${hostedMcpServerName}/`)
-  );
+  ) {
+    return true;
+  }
+  if (
+    isSafeSessionId(sessionId) &&
+    normalized.includes(`/brain/${sessionId}/.system_generated/`)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function extractTargetPaths(
+  record: Record<string, unknown>,
+  rawArgs: Record<string, unknown>,
+): string[] {
+  const argPath =
+    typeof rawArgs.Path === "string"
+      ? rawArgs.Path
+      : typeof rawArgs.path === "string"
+        ? rawArgs.path
+        : typeof rawArgs.AbsolutePath === "string"
+          ? rawArgs.AbsolutePath
+          : "";
+  if (argPath) return [argPath];
+
+  if (Array.isArray(record.locations)) {
+    const paths = record.locations.flatMap((loc) =>
+      isRecord(loc) && typeof loc.path === "string" && loc.path.trim()
+        ? [loc.path.trim()]
+        : [],
+    );
+    if (paths.length) return paths;
+  }
+  return [];
+}
+
+export function antigravitySystemPrompt(
+  basePrompt: string,
+  options: { hasMcp: boolean; webSearch?: boolean },
+): string {
+  const lines = [
+    "Environment constraints",
+    "- Shell and terminal commands (run_command) and local file writes (write_file, edit_file) are disabled and will be rejected. Never run shell commands, Python, or terminal scripts.",
+  ];
+  if (options.hasMcp) {
+    lines.push(
+      `- Use only the ${localMcpServerName} and ${hostedMcpServerName} MCP tools (via call_mcp_tool)${options.webSearch ? " and web search tools" : ""} to inspect and edit Nox.`,
+      "- To read an MCP tool's JSON schema file or a saved tool output file, always use read_file — never run_command.",
+    );
+  } else if (options.webSearch) {
+    lines.push("- Use only web search tools when external lookup is needed.");
+  }
+  return `${basePrompt}\n\n${lines.join("\n")}`;
 }
 
 function matchesAllowedToolLabel(
@@ -141,7 +204,7 @@ function matchesAllowedToolLabel(
 export function shouldAllowAntigravityPermission(
   toolCall: Record<string, unknown>,
   tools: readonly AgentToolSpec[],
-  options: { webSearch?: boolean } = {},
+  options: { webSearch?: boolean; sessionId?: string } = {},
 ): boolean {
   const rawName = typeof toolCall.name === "string" ? toolCall.name.trim() : "";
   const rawTitle = typeof toolCall.title === "string" ? toolCall.title.trim() : "";
@@ -162,19 +225,13 @@ export function shouldAllowAntigravityPermission(
     return false;
   }
 
-  // Allow reading the generated MCP tool schema files for our servers.
-  const targetPath =
-    typeof rawArgs.Path === "string"
-      ? rawArgs.Path
-      : typeof rawArgs.path === "string"
-        ? rawArgs.path
-        : typeof rawArgs.AbsolutePath === "string"
-          ? rawArgs.AbsolutePath
-          : "";
+  // Allow reading generated MCP tool schemas and this session's saved tool outputs.
+  const targetPaths = extractTargetPaths(toolCall, rawArgs);
   if (
     rawKind !== "edit" &&
     rawKind !== "delete" &&
-    isAllowedMcpSchemaPath(targetPath)
+    targetPaths.length > 0 &&
+    targetPaths.every((p) => isAllowedAntigravityReadPath(p, options.sessionId))
   ) {
     return true;
   }
@@ -216,15 +273,26 @@ export function shouldAllowAntigravityPermission(
   return false;
 }
 
-function isInternalMcpSchemaRead(name: string, args: Record<string, unknown>) {
-  if (name !== "read_file") return false;
-  const target = typeof args.Path === "string" ? args.Path : "";
-  return isAllowedMcpSchemaPath(target);
+function isInternalAntigravityRead(
+  update: Record<string, unknown>,
+  name: string,
+  args: Record<string, unknown>,
+  sessionId?: string,
+) {
+  if (name !== "read_file" && !(name === "" && update.kind === "read")) {
+    return false;
+  }
+  const targetPaths = extractTargetPaths(update, args);
+  return (
+    targetPaths.length > 0 &&
+    targetPaths.every((p) => isAllowedAntigravityReadPath(p, sessionId))
+  );
 }
 
-function mapToolUpdate(
+export function mapToolUpdate(
   update: Record<string, unknown>,
   tools: readonly AgentToolSpec[],
+  sessionId?: string,
 ): { id: string; step: AgentStep } | null {
   const id = typeof update.toolCallId === "string" ? update.toolCallId : "";
   if (!id) return null;
@@ -235,7 +303,7 @@ function mapToolUpdate(
     (isRecord(update.rawInput) ? update.rawInput : undefined) ??
     {};
 
-  if (isInternalMcpSchemaRead(rawName, rawArgs)) return null;
+  if (isInternalAntigravityRead(update, rawName, rawArgs, sessionId)) return null;
 
   const rawStatus = typeof update.status === "string" ? update.status : "";
   const status: AgentStep["status"] =
@@ -449,6 +517,7 @@ export async function runAntigravityAssistant(
         const toolCall = isRecord(toolCallValue) ? toolCallValue : {};
         const isSafeMcp = shouldAllowAntigravityPermission(toolCall, parsed.tools, {
           webSearch: parsed.webSearch,
+          sessionId: activeSessionId,
         });
         if (!isSafeMcp) {
           const rawArgs =
@@ -542,7 +611,7 @@ export async function runAntigravityAssistant(
           thoughtText = "";
           thoughtIndex++;
         }
-        const mapped = mapToolUpdate(update, parsed.tools);
+        const mapped = mapToolUpdate(update, parsed.tools, activeSessionId);
         if (mapped) putStep(mapped.step);
         return;
       }
@@ -609,7 +678,12 @@ export async function runAntigravityAssistant(
         mcpServers,
         _meta: {
           antigravity: {
-            systemPrompt: { append: parsed.system ?? agentInstructions },
+            systemPrompt: {
+              append: antigravitySystemPrompt(
+                parsed.system ?? agentInstructions,
+                { hasMcp: Boolean(mcpServer), webSearch: parsed.webSearch },
+              ),
+            },
           },
         },
       });
