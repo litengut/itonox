@@ -334,18 +334,16 @@ export function createQueryInputState(options: {
   };
 }
 
+const pillMark =
+  "rounded-full py-[1px] bg-[color-mix(in_oklch,var(--q-pill-color)_20%,transparent)] text-inherit shadow-[0_0_0_2px_color-mix(in_oklch,var(--q-pill-color)_20%,transparent),0_0_0_3px_color-mix(in_oklch,var(--q-pill-color)_48%,transparent)]";
+
 /**
  * Character-aligned syntax highlight overlay shared by the Sidebar search box
  * and Cmd+K palette.
  *
- * Color scheme (with accessible focus/hover labels so color is optional):
- * - `#tag`: each tag's own color
- * - Boolean punctuation (`(`, `)`, `&&`, `||`, `!`): muted
- * - Free-text phrase: unhighlighted plain text
- * - Modifiers (`group:`, `sort:`, `limit:`): orange
- * - Property name: blue
- * - Property value: green
- * - Error / incomplete: red wavy underline
+ * Uses `box-shadow` spread + `rounded-full` to match the pill chips below
+ * with breathing room around the text while keeping character alignment
+ * pixel-exact with the underlying `<input>`.
  */
 export function QueryHighlightOverlay(props: {
   ref?: (el: HTMLDivElement) => void;
@@ -375,8 +373,8 @@ export function QueryHighlightOverlay(props: {
           if (token.kind === "tag" && tagColor) {
             return (
               <mark
-                class="relative rounded-[4px] bg-[color-mix(in_oklch,var(--q-tag-color)_22%,transparent)] text-inherit outline outline-1 outline-[color-mix(in_oklch,var(--q-tag-color)_55%,transparent)]"
-                style={{ "--q-tag-color": tagColor }}
+                class={cn("relative", pillMark)}
+                style={{ "--q-pill-color": tagColor }}
               >
                 {text}
                 <Show when={tagIcon}>
@@ -396,7 +394,10 @@ export function QueryHighlightOverlay(props: {
 
           if (token.kind === "modifier") {
             return (
-              <mark class="rounded-[4px] bg-orange-500/20 text-inherit outline outline-1 outline-orange-500/45">
+              <mark
+                class={pillMark}
+                style={{ "--q-pill-color": "var(--color-orange-500, #f97316)" }}
+              >
                 {text}
               </mark>
             );
@@ -404,7 +405,10 @@ export function QueryHighlightOverlay(props: {
 
           if (token.kind === "property-name" || token.kind === "operator") {
             return (
-              <mark class="rounded-[4px] bg-blue-500/20 text-inherit outline outline-1 outline-blue-500/45">
+              <mark
+                class={pillMark}
+                style={{ "--q-pill-color": "var(--color-blue-500, #3b82f6)" }}
+              >
                 {text}
               </mark>
             );
@@ -412,7 +416,10 @@ export function QueryHighlightOverlay(props: {
 
           if (token.kind === "property-value") {
             return (
-              <mark class="rounded-[4px] bg-emerald-500/20 text-inherit outline outline-1 outline-emerald-500/45">
+              <mark
+                class={pillMark}
+                style={{ "--q-pill-color": "var(--color-emerald-500, #10b981)" }}
+              >
                 {text}
               </mark>
             );
@@ -420,7 +427,7 @@ export function QueryHighlightOverlay(props: {
 
           if (token.kind === "boolean" || token.kind === "property-op" || token.kind === "command-prefix") {
             return (
-              <mark class="rounded-[3px] bg-surface-fg/10 text-inherit">
+              <mark class="rounded-full bg-surface-fg/10 text-inherit shadow-[0_0_0_1px_color-mix(in_oklch,var(--color-surface-fg)_10%,transparent)]">
                 {text}
               </mark>
             );
@@ -480,7 +487,7 @@ export function QueryCompletionChips(props: {
                 role="option"
                 aria-selected={selected() ? "true" : "false"}
                 class={cn(
-                  "inline-flex flex-none items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors",
+                  "inline-flex flex-none items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors",
                   item.kind === "modifier"
                     ? "bg-orange-500/15 text-orange-300 hover:bg-orange-500/25"
                     : item.kind === "tag"
