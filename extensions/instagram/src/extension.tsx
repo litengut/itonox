@@ -1,8 +1,9 @@
 /** @jsxImportSource @solidjs/web */
 import { activeNoteOf, defineExtension, points } from "@itonox/core/extensions";
 import { defineCommand } from "@itonox/core/commands";
-import { prop } from "@itonox/core/properties";
+import { prop, type PropertyValues } from "@itonox/core/properties";
 import { Bookmark, Link, RefreshCw, Sparkles } from "lucide";
+import { createEffect } from "solid-js";
 import "./augment";
 import { instagramPropertyContributions } from "./properties";
 import { createInstagramState } from "./state";
@@ -16,6 +17,36 @@ export const instagramExtension = defineExtension({
   activate(ext) {
     const { services } = ext;
     const state = createInstagramState(services);
+
+    // Backfill `no-ai-index: true` on any existing Instagram notes synced before this property existed.
+    createEffect(
+      () =>
+        services.notes
+          .all()
+          .filter(
+            (note) =>
+              Boolean(prop(note, "instagram:link")) &&
+              note.properties["no-ai-index"] !== true,
+          )
+          .map((note) => note.id),
+      (missingIds) => {
+        for (const id of missingIds) {
+          services.notes.update(
+            id,
+            (current) => {
+              const properties: PropertyValues = {
+                ...current.properties,
+                "no-ai-index": true,
+              };
+              delete properties["ai-fingerprint"];
+              delete properties["ai-suggested"];
+              return { ...current, properties };
+            },
+            "sync",
+          );
+        }
+      },
+    );
 
     ext.contribute(points.contextKeys, {
       key: "instagramLinked",
