@@ -1,6 +1,7 @@
 import type { MainExtension } from "@itonox/core/mainExtensions";
 import { gitMainExtension } from "@itonox/ext-git/main";
 import { instagramMainExtension } from "@itonox/ext-instagram/main";
+import { mapMainExtension } from "@itonox/ext-map/main";
 import { oneNoteMainExtension } from "@itonox/ext-onenote/main/service";
 import { pdfMainExtension } from "@itonox/ext-pdf/main";
 
@@ -8,6 +9,7 @@ import { pdfMainExtension } from "@itonox/ext-pdf/main";
 export const builtinMainExtensions: readonly MainExtension[] = [
   gitMainExtension,
   instagramMainExtension,
+  mapMainExtension,
   oneNoteMainExtension,
   pdfMainExtension,
 ];

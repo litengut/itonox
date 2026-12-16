@@ -170,6 +170,7 @@ function buildElectronBuilderConfig(options: CliOptions, electronVersion: string
     asarUnpack: [
       "**/node_modules/@anthropic-ai/claude-agent-sdk/**",
       "**/node_modules/@tailwindcss/oxide*/**",
+      "dist/desktop/*.node",
     ],
   };
 

@@ -65,6 +65,14 @@ export default defineConfig({
         replacement: resolve(extensions, "instagram/src") + "/$1",
       },
       {
+        find: /^@itonox\/ext-map$/,
+        replacement: resolve(extensions, "map/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/ext-map\/(.+)$/,
+        replacement: resolve(extensions, "map/src") + "/$1",
+      },
+      {
         find: /^@itonox\/ext-onenote\/(.+)$/,
         replacement: resolve(extensions, "onenote/src") + "/$1",
       },

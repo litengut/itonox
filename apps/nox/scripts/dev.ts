@@ -119,7 +119,7 @@ try {
     if (
       /^electron\/.+\.ts$/.test(path) ||
       ((/^\.\.\/\.\.\/packages\/itonox-(agent|core|interactive|library)\/.+\.ts$/.test(path) ||
-        /^\.\.\/\.\.\/extensions\/[^/]+\/.+\.ts$/.test(path)) &&
+        /^\.\.\/\.\.\/extensions\/[^/]+\/.+\.(ts|swift|mm)$/.test(path)) &&
         !/\/(ui|renderer|tests|node_modules)\/|\.test\.ts$/.test(path))
     ) {
       scheduleBuild();

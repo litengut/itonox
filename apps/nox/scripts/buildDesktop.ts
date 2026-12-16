@@ -1,4 +1,5 @@
 import { resolve } from "node:path";
+import { buildAppleMapsAddon } from "../../../extensions/map/scripts/buildNative";
 
 // The slice of Bun's API used here (`@types/bun` isn't a dependency).
 type BunPlugin = {
@@ -59,6 +60,7 @@ export async function buildDesktop(outdir: string) {
       throw new Error(`Could not build ${entry}.`);
     }
   }
+  buildAppleMapsAddon(resolve(root, outdir, "nox_apple_maps.node"));
 }
 
 if (import.meta.main) await buildDesktop(process.argv[2] ?? "dist/desktop");

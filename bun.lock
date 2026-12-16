@@ -53,6 +53,7 @@
         "@itonox/core": "0.1.0",
         "@itonox/ext-git": "0.1.0",
         "@itonox/ext-instagram": "0.1.0",
+        "@itonox/ext-map": "0.1.0",
         "@itonox/ext-onenote": "0.1.0",
         "@itonox/ext-pdf": "0.1.0",
         "@itonox/interactive": "0.1.0",
@@ -130,6 +131,17 @@
         "lucide": "0.554.0",
         "solid-js": "2.0.5",
         "zod": "^4.1.13",
+      },
+    },
+    "extensions/map": {
+      "name": "@itonox/ext-map",
+      "version": "0.1.0",
+      "dependencies": {
+        "@itonox/core": "0.1.0",
+        "@itonox/ui": "0.1.0",
+        "@solidjs/web": "2.0.5",
+        "lucide": "0.554.0",
+        "solid-js": "2.0.5",
       },
     },
     "extensions/onenote": {
@@ -970,6 +982,8 @@
     "@itonox/ext-git": ["@itonox/ext-git@workspace:extensions/git"],
 
     "@itonox/ext-instagram": ["@itonox/ext-instagram@workspace:extensions/instagram"],
+
+    "@itonox/ext-map": ["@itonox/ext-map@workspace:extensions/map"],
 
     "@itonox/ext-onenote": ["@itonox/ext-onenote@workspace:extensions/onenote"],
 
