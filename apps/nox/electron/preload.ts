@@ -13,6 +13,7 @@ function subscribe<T>(channel: string, listener: (payload: T) => void) {
 
 const bridge: ItonoxBridge = {
   load: () => ipcRenderer.invoke("notes:load"),
+  migrateNotes: () => ipcRenderer.invoke("notes:migrate"),
   save: (notes) => ipcRenderer.invoke("notes:save", notes),
   saveChanges: (changes) => ipcRenderer.invoke("notes:save-changes", changes),
   loadSpaces: () => ipcRenderer.invoke("spaces:load"),

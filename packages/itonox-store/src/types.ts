@@ -369,6 +369,8 @@ export type AppStore = {
   syncing: Accessor<boolean>;
   /** Lets the user pick a new notes folder; resolves to the folder in use. */
   changeLibraryFolder: () => Promise<string | null>;
+  /** Migrates every note file in the library to the latest format on disk. */
+  migrateNotes: () => Promise<void>;
 
   /** The extension engine: which extensions exist and which are on (Settings > Extensions). */
   extensionHost: ExtensionHost;

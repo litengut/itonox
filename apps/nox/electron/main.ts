@@ -149,6 +149,7 @@ function handleLibrary<K extends LibraryMethod>(channel: string, method: K) {
 
 const libraryChannels = {
   "notes:load": "load",
+  "notes:migrate": "migrateNotes",
   "notes:save": "save",
   "notes:save-changes": "saveChanges",
   "spaces:load": "loadSpaces",

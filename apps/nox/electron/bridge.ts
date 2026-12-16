@@ -16,9 +16,10 @@ import type { indexInput } from "@itonox/agent/aiIndex";
 import type { Note } from "@itonox/core/notes";
 import type {
   NoteChanges,
+  NoteMigrationResult,
   Preferences,
 } from "@itonox/library/types";
-export type { NoteChanges, Preferences };
+export type { NoteChanges, NoteMigrationResult, Preferences };
 import type { PropertyConfig, PropertyMigration } from "@itonox/library/types";
 import type { RendererLogEntry } from "@itonox/core/logFormat";
 
@@ -62,6 +63,7 @@ export interface ExtensionBridge {
 
 export interface ItonoxBridge {
   load: () => Promise<Note[]>;
+  migrateNotes: () => Promise<NoteMigrationResult>;
   save: (notes: Note[]) => Promise<void>;
   saveChanges: (changes: NoteChanges) => Promise<void>;
   loadSpaces: () => Promise<SpacesState | null>;

@@ -581,4 +581,41 @@ describe("notes written before version 2", () => {
     expect(await createLibrary(userData).load()).toEqual([]);
     expect(await fs.readFile(metadata, "utf8")).toBe(contents);
   });
+
+  it("migrates all legacy notes at once and reports counts", async () => {
+    const userData = await makeTempDir();
+    const library = createLibrary(userData);
+    await library.save([makeNote("current")]);
+
+    const dir = path.join(userData, "library", "notes");
+    await fs.writeFile(
+      path.join(dir, "legacy-ai.json"),
+      JSON.stringify({
+        ...legacyMarkdown,
+        id: "legacy-ai",
+        ai: {
+          fingerprint: "fp1",
+          summary: "Short summary",
+          description: "Desc",
+          terms: "alpha",
+          tags: ["suggested"],
+        },
+      }),
+    );
+
+    expect(await library.migrateNotes()).toEqual({ total: 2, migrated: 1, failed: 0 });
+    const stored = JSON.parse(await fs.readFile(path.join(dir, "legacy-ai.json"), "utf8"));
+    expect(stored.version).toBe(2);
+    expect(stored.ai).toBeUndefined();
+    expect(stored.properties).toMatchObject({
+      summary: "Short summary",
+      description: "Desc",
+      terms: "alpha",
+      "ai-fingerprint": "fp1",
+      "ai-suggested": ["suggested"],
+    });
+
+    // Running again reports everything already up to date.
+    expect(await library.migrateNotes()).toEqual({ total: 2, migrated: 0, failed: 0 });
+  });
 });

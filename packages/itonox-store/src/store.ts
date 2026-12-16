@@ -97,6 +97,7 @@ import {
   tabLayoutKey,
   sidebarWidthKey,
 } from "./helpers";
+import { noteCountLabel } from "@itonox/properties/optionUsage";
 import { readableError } from "@itonox/ui/errors";
 import {
   flushPreferences,
@@ -2240,6 +2241,33 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     }
   }
 
+  /** Migrates every note file in the library to the latest format on disk. */
+  async function migrateNotes() {
+    try {
+      const result = await withLibraryLock(async () => {
+        const summary = await itonox.migrateNotes();
+        if (summary.migrated > 0) await reloadLibrary();
+        return summary;
+      });
+      if (!result) return;
+      if (result.failed > 0) {
+        setMessage(
+          `Migrated ${noteCountLabel(result.migrated)}; ${noteCountLabel(result.failed)} could not be rewritten.`,
+        );
+      } else if (result.migrated > 0) {
+        setMessage(
+          `Migrated ${noteCountLabel(result.migrated)} to the latest format.`,
+        );
+      } else {
+        setMessage(
+          `All ${noteCountLabel(result.total)} are already in the latest format.`,
+        );
+      }
+    } catch (error) {
+      setMessage(`Could not migrate notes. ${readableError(error)}`);
+    }
+  }
+
   // ------------------------------------------------------- store assembly
   /** Opens a canvas if needed and waits for its live Excalidraw API. */
   async function waitForCanvas(id: string) {
@@ -2571,6 +2599,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
 
     syncing,
     changeLibraryFolder,
+    migrateNotes,
 
     settingsOpen,
     settingsSection,

@@ -5,6 +5,7 @@ import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import type {
   NoteChanges,
+  NoteMigrationResult,
   Preferences,
   PropertyMigration,
   PropertyConfig,
@@ -490,7 +491,11 @@ export function createLibrary(
   }
 
   /** Reads a note JSON file; null when it is not a valid note. */
-  async function loadJsonNote(name: string, context: LoadContext): Promise<Note | null> {
+  async function loadJsonNote(
+    name: string,
+    context: LoadContext,
+    hydrateFiles = true,
+  ): Promise<Note | null> {
     const contents = await readOptional(path.join(directory, name));
     const read = contents === null ? null : readNoteFile(parseJson(contents), name, context.preserveTags);
     if (!read) return null;
@@ -502,13 +507,13 @@ export function createLibrary(
     );
     // Migrate the stored data, including references that cannot be hydrated yet.
     if (read.migrated || inline) context.pending.push(read.note);
-    return hydrate(read.note);
+    return hydrateFiles ? hydrate(read.note) : read.note;
   }
 
   const load = () => serial(loadUnlocked);
 
   // Both load and full save own the write queue for the entire migration.
-  async function loadUnlocked() {
+  async function scanNotesUnlocked(hydrateFiles: boolean) {
     await initialize();
     const config = parseJson((await readOptional(propertiesFile)) ?? "");
     const context: LoadContext = {
@@ -535,23 +540,38 @@ export function createLibrary(
           const name = files[index].name;
           notes[index] = files[index].isDirectory()
             ? await loadInteractive(name, context)
-            : await loadJsonNote(name, context);
+            : await loadJsonNote(name, context, hydrateFiles);
         }
       }),
     );
+    const migratedComponents = await migrateComponents(notes);
     const loaded = [
       ...notes.filter((note): note is Note => note !== null),
-      ...(await migrateComponents(notes)),
+      ...migratedComponents,
     ];
+    let migrated = migratedComponents.length;
+    let failed = 0;
     for (const note of context.pending) {
       try {
         await writeNote(note);
+        migrated++;
       } catch (error) {
+        failed++;
         console.warn(`Could not rewrite note ${note.id} in the new format:`, error);
       }
     }
-    return loaded;
+    return { loaded, migrated, failed };
   }
+
+  async function loadUnlocked() {
+    return (await scanNotesUnlocked(true)).loaded;
+  }
+
+  const migrateNotes = (): Promise<NoteMigrationResult> =>
+    serial(async () => {
+      const { loaded, migrated, failed } = await scanNotesUnlocked(false);
+      return { total: loaded.length, migrated, failed };
+    });
 
   /**
    * Moves `notes/components/<Name>/` folders (the old component format) into
@@ -871,6 +891,7 @@ export function createLibrary(
 
   return {
     load,
+    migrateNotes,
     save,
     saveChanges,
     assetPath,

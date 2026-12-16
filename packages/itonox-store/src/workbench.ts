@@ -10,6 +10,7 @@ import {
   Moon,
   PenLine,
   Plus,
+  RefreshCw,
   ScrollText,
   Search,
   Settings,
@@ -140,6 +141,14 @@ function workbenchSpecs(app: AppStore) {
         return app.appearance() === "dark" ? Sun : Moon;
       },
       run: () => app.setAppearance(app.appearance() === "dark" ? "light" : "dark"),
+    },
+    {
+      id: "workbench.migrateNotes",
+      category: "Settings and sync",
+      title: "Migrate all notes to latest format",
+      icon: RefreshCw,
+      when: "libraryReady",
+      run: () => void app.migrateNotes(),
     },
     {
       id: "workbench.dismissMessage",
