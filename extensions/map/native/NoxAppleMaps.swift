@@ -513,7 +513,7 @@ private final class NoxMapController: NSObject, MKMapViewDelegate {
         mapView.register(NoteClusterAnnotationView.self, forAnnotationViewWithReuseIdentifier: NoteClusterAnnotationView.reuseId)
 
         containerView.addSubview(mapView)
-        parentView.addSubview(containerView)
+        parentView.addSubview(containerView, positioned: .above, relativeTo: nil)
 
         popover.behavior = .transient
         popover.animates = true

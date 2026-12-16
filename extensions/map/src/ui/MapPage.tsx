@@ -50,7 +50,7 @@ export function MapPage(props: { active: boolean }) {
     if (!hostRef || !attached()) return;
     const rect = hostRef.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
-    void mapApi.invoke("setFrame", {
+    void mapApi.invoke("set-frame", {
       x: rect.left,
       y: rect.top,
       width: rect.width,
@@ -107,7 +107,7 @@ export function MapPage(props: { active: boolean }) {
       observer.disconnect();
       window.removeEventListener("resize", scheduleFrame);
       if (frameRaf) cancelAnimationFrame(frameRaf);
-      void mapApi.invoke("setVisible", false).catch(() => {});
+      void mapApi.invoke("set-visible", false).catch(() => {});
     };
   });
 
@@ -117,7 +117,7 @@ export function MapPage(props: { active: boolean }) {
     ({ attached: isAttached, visible }) => {
       if (!isAttached) return;
       if (visible) pushFrame();
-      void mapApi.invoke("setVisible", visible);
+      void mapApi.invoke("set-visible", visible);
     },
   );
 
@@ -126,7 +126,7 @@ export function MapPage(props: { active: boolean }) {
     () => ({ attached: attached(), items: mapNotes() }),
     ({ attached: isAttached, items }) => {
       if (!isAttached) return;
-      void mapApi.invoke("setNotes", items);
+      void mapApi.invoke("set-notes", items);
     },
   );
 
@@ -135,7 +135,7 @@ export function MapPage(props: { active: boolean }) {
     () => ({ attached: attached(), appearance: app.appearance() }),
     ({ attached: isAttached, appearance }) => {
       if (!isAttached) return;
-      void mapApi.invoke("setAppearance", appearance);
+      void mapApi.invoke("set-appearance", appearance);
     },
   );
 
@@ -144,7 +144,7 @@ export function MapPage(props: { active: boolean }) {
     () => ({ attached: attached(), style: mapStyle() }),
     ({ attached: isAttached, style }) => {
       if (!isAttached) return;
-      void mapApi.invoke("setMapType", style);
+      void mapApi.invoke("set-map-type", style);
     },
   );
 
@@ -202,7 +202,7 @@ export function MapPage(props: { active: boolean }) {
             title="Fit all notes on map"
             aria-label="Fit all notes on map"
             disabled={!attached() || mapNotes().length === 0}
-            onClick={() => void mapApi.invoke("fitAll")}
+            onClick={() => void mapApi.invoke("fit-all")}
           >
             <Icon icon={LocateFixed} size={15} />
           </Button>
@@ -260,7 +260,7 @@ export function MapPage(props: { active: boolean }) {
                     data-selected={selectedId() === item().id ? "" : undefined}
                     onClick={() => {
                       setSelectedId(item().id);
-                      void mapApi.invoke("focusNote", item().id);
+                      void mapApi.invoke("focus-note", item().id);
                     }}
                     onDblClick={() =>
                       services.spaces.open({ type: "note", id: item().id })

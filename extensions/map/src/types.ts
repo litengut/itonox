@@ -33,12 +33,12 @@ export interface MapAvailability {
 export type MapMainApi = {
   available: () => Promise<MapAvailability>;
   attach: () => Promise<MapAvailability>;
-  setFrame: (frame: MapFrame) => Promise<void>;
-  setVisible: (visible: boolean) => Promise<void>;
-  setNotes: (notes: MapNoteItem[]) => Promise<void>;
-  setAppearance: (mode: MapAppearanceMode) => Promise<void>;
-  setMapType: (mode: MapStyleMode) => Promise<void>;
-  fitAll: () => Promise<void>;
-  focusNote: (noteId: string) => Promise<void>;
+  "set-frame": (frame: MapFrame) => Promise<void>;
+  "set-visible": (visible: boolean) => Promise<void>;
+  "set-notes": (notes: MapNoteItem[]) => Promise<void>;
+  "set-appearance": (mode: MapAppearanceMode) => Promise<void>;
+  "set-map-type": (mode: MapStyleMode) => Promise<void>;
+  "fit-all": () => Promise<void>;
+  "focus-note": (noteId: string) => Promise<void>;
   destroy: () => Promise<void>;
 };

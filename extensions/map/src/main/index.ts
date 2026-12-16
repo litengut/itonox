@@ -164,7 +164,7 @@ export const mapMainExtension: MainExtension = {
     );
 
     ext.handle(
-      "setFrame",
+      "set-frame",
       (sender: WebContents, frame: MapFrame) => {
         const pair = getOrCreateHandle(sender);
         if (!pair || !frame) return;
@@ -181,7 +181,7 @@ export const mapMainExtension: MainExtension = {
     );
 
     ext.handle(
-      "setVisible",
+      "set-visible",
       (sender: WebContents, visible: boolean) => {
         const win = windowFor(sender);
         if (!win) return;
@@ -194,7 +194,7 @@ export const mapMainExtension: MainExtension = {
     );
 
     ext.handle(
-      "setNotes",
+      "set-notes",
       (sender: WebContents, notes: MapNoteItem[]) => {
         const pair = getOrCreateHandle(sender);
         if (!pair || !Array.isArray(notes)) return;
@@ -208,7 +208,7 @@ export const mapMainExtension: MainExtension = {
     );
 
     ext.handle(
-      "setAppearance",
+      "set-appearance",
       (sender: WebContents, mode: MapAppearanceMode) => {
         const pair = getOrCreateHandle(sender);
         if (!pair) return;
@@ -218,7 +218,7 @@ export const mapMainExtension: MainExtension = {
     );
 
     ext.handle(
-      "setMapType",
+      "set-map-type",
       (sender: WebContents, mode: MapStyleMode) => {
         const pair = getOrCreateHandle(sender);
         if (!pair) return;
@@ -228,7 +228,7 @@ export const mapMainExtension: MainExtension = {
     );
 
     ext.handle(
-      "fitAll",
+      "fit-all",
       (sender: WebContents) => {
         const win = windowFor(sender);
         if (!win) return;
@@ -241,7 +241,7 @@ export const mapMainExtension: MainExtension = {
     );
 
     ext.handle(
-      "focusNote",
+      "focus-note",
       (sender: WebContents, noteId: string) => {
         const win = windowFor(sender);
         if (!win) return;
