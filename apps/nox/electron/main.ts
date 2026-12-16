@@ -23,6 +23,7 @@ import { loadWindowState, trackWindowState } from "./windowState";
 import { activateMainExtensions, runBeforeQuit } from "./extensionHost";
 import { builtinMainExtensions } from "./extensions";
 import { initLogging, logger, registerLogIpc } from "./logger";
+import { createSemanticIndex } from "./semantic";
 import { z } from "zod";
 
 protocol.registerSchemesAsPrivileged([
@@ -447,6 +448,34 @@ app.whenReady().then(() => {
 app.on("activate", () => {
   if (!BrowserWindow.getAllWindows().length) open();
 });
+  /** Local semantic search index (kept in userData, outside the synced library). */
+  const semantic = createSemanticIndex(app.getPath("userData"));
+  ipcMain.handle("semantic:status", () => semantic.status());
+  ipcMain.handle(
+    "semantic:plan",
+    (_, entries: Parameters<ItonoxBridge["semantic"]["plan"]>[0]) =>
+      semantic.plan(Array.isArray(entries) ? entries : []),
+  );
+  ipcMain.handle(
+    "semantic:embed",
+    (_, items: Parameters<ItonoxBridge["semantic"]["embed"]>[0]) =>
+      semantic.embed(Array.isArray(items) ? items : []),
+  );
+  ipcMain.handle(
+    "semantic:search",
+    (
+      _,
+      query: string,
+      options?: Parameters<ItonoxBridge["semantic"]["search"]>[1],
+    ) => semantic.search(typeof query === "string" ? query : "", options),
+  );
+  ipcMain.handle("semantic:pull", ({ sender }) =>
+    semantic.pull((progress) => {
+      if (!sender.isDestroyed()) sender.send("semantic:pull-progress", progress);
+    }),
+  );
+  ipcMain.handle("semantic:clear", () => semantic.clear());
+
 // Let extensions finish their work (Git commits the last edits). Bounded so a
 // slow or broken extension never blocks quitting.
 let quitTasksDone = false;
@@ -454,7 +483,9 @@ app.on("before-quit", (event) => {
   if (quitTasksDone) return;
   quitTasksDone = true;
   event.preventDefault();
-  void runBeforeQuit(queue).finally(() => app.quit());
+  void Promise.allSettled([runBeforeQuit(queue), semantic.dispose()]).finally(() =>
+    app.quit(),
+  );
 });
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();

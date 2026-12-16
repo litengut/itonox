@@ -12,6 +12,7 @@
     "./themes": "./src/themes.ts",
     "./tint": "./src/tint.ts",
     "./treeDecorators": "./src/treeDecorators.ts",
+    "./ui/CommandPalette": "./src/ui/CommandPalette.tsx",
     "./ui/CreateSpacePage": "./src/ui/CreateSpacePage.tsx",
     "./ui/Essentials": "./src/ui/Essentials.tsx",
     "./ui/LibraryPage": "./src/ui/LibraryPage.tsx",

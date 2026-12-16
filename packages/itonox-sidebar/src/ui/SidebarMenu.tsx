@@ -239,7 +239,7 @@ export function SidebarMenu(props: {
             <Show when={!customQuery(current().expression)}>
             <MenuItem
               value="edit-query"
-              onSelect={() => state.updateQuery(current().expression)}
+              onSelect={() => state.loadSavedQuery(current().expression)}
             >
               <MenuIcon icon={TextCursorInput} />
               Load into search
@@ -278,7 +278,7 @@ export function SidebarMenu(props: {
             </MenuSub>
             <MenuItem
               value="combine-and"
-              disabled={!state.draft() || !state.parsed().match}
+              disabled={!state.draft() || !state.unifiedParsed().valid}
               onSelect={() => state.combineSaved(current().expression, "&")}
             >
               <MenuIcon icon={Ampersand} />
@@ -286,7 +286,7 @@ export function SidebarMenu(props: {
             </MenuItem>
             <MenuItem
               value="combine-or"
-              disabled={!state.draft() || !state.parsed().match}
+              disabled={!state.draft() || !state.unifiedParsed().valid}
               onSelect={() => state.combineSaved(current().expression, "|")}
             >
               <MenuIcon icon={Split} />
@@ -452,9 +452,6 @@ export function SidebarMenu(props: {
           <>
             <MenuItem
               value="use-tag"
-              disabled={
-                !state.partial() && !state.expectsOperand() && !state.parsed().match
-              }
               onSelect={() => state.insertTag(current().name)}
             >
               <MenuIcon icon={Search} />

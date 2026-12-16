@@ -35,7 +35,8 @@ import {
 import { type TagAppearance } from "@itonox/properties/tags";
 import { setTagLook } from "@itonox/properties/tags";
 import { addFolder, findFolder, foldersOf, removeFolder, updateFolder } from "@itonox/query/savedQueries";
-import { normalizeTag, parseTagQuery } from "@itonox/query/tagQuery";
+import { normalizeTag } from "@itonox/query/tagQuery";
+import { parseUnifiedQuery } from "@itonox/query/unifiedQuery";
 import { findOptionByName } from "@itonox/property-types/choice";
 import { asList, isEmptyValue } from "@itonox/property-types/scalars";
 import {
@@ -600,13 +601,15 @@ export function createAgentTools(deps: ToolDeps) {
     },
 
     find_notes: ({ query, filter, kind, limit, offset = 0 }) => {
-      const parsed = filter?.trim() ? parseTagQuery(filter, services.properties) : null;
-      if (parsed?.error) throw new Error(parsed.error);
+      const parsed = filter?.trim()
+        ? parseUnifiedQuery(filter, services.properties, { legacy: true })
+        : null;
+      if (parsed && !parsed.valid)
+        throw new Error(parsed.diagnostics[0]?.message ?? "Invalid filter.");
       const candidates = notes().filter(
         (note) =>
           (!kind || note.properties.kind === kind) &&
-          (!parsed?.match ||
-            parsed.match(new Set(readTags(note).map(normalizeTag)), note)),
+          (!parsed || parsed.match(note, new Set(readTags(note).map(normalizeTag)))),
       );
       const text = query?.trim();
       const found = text

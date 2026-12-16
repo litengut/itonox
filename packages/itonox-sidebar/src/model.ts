@@ -22,7 +22,8 @@ import type { Note } from "@itonox/core/notes";
 import { queryPoints } from "@itonox/query/points";
 import type { BranchLook, TreeDecorator } from "@itonox/query/treeDecorators";
 export type { BranchLook } from "@itonox/query/treeDecorators";
-import { normalizeTag, parseTagQuery } from "@itonox/query/tagQuery";
+import { normalizeTag } from "@itonox/query/tagQuery";
+import { parseUnifiedQuery } from "@itonox/query/unifiedQuery";
 import { resolveSpaceIcon, type SpaceIcon } from "./themes";
 import { findTagIcon, tagIcons } from "@itonox/property-types/look";
 import { emptyGroupKey, groupByProperty } from "@itonox/query/query";
@@ -77,10 +78,10 @@ export function queryTree(
   catalog: PropertyCatalog,
   decorators: readonly TreeDecorator[] = queryPoints.treeDecorators.items(),
 ) {
-  const { match } = parseTagQuery(expression, catalog);
+  const parsed = parseUnifiedQuery(expression, catalog, { legacy: true });
   const looks = new Map<string, Partial<BranchLook>>();
-  if (!match) return { results: [] as IndexedNote[], tree: emptyTree, looks };
-  const results = indexed.filter(({ tags, item }) => match(tags, item));
+  if (!parsed.valid) return { results: [] as IndexedNote[], tree: emptyTree, looks };
+  const results = indexed.filter(({ tags, item }) => parsed.match(item, tags));
   const roots: QueryTreeNode<Note>[] = [];
   const branches = new Map<string, QueryTreeNode<Note>>();
   const rootItems: Note[] = [];
@@ -162,8 +163,8 @@ export function queryView(
   decorators: readonly TreeDecorator[] = queryPoints.treeDecorators.items(),
 ): QueryView {
   if (tree) return queryTree(indexed, expression, catalog, decorators);
-  const { match } = parseTagQuery(expression, catalog);
-  const results = match ? indexed.filter(({ tags, item }) => match(tags, item)) : [];
+  const parsed = parseUnifiedQuery(expression, catalog, { legacy: true });
+  const results = parsed.valid ? indexed.filter(({ tags, item }) => parsed.match(item, tags)) : [];
   return { results, tree: emptyTree, looks: new Map() };
 }
 
@@ -178,9 +179,9 @@ export function groupedView(
   def: Property,
   catalog: PropertyCatalog,
 ): QueryView {
-  const { match } = parseTagQuery(expression, catalog);
-  if (!match) return { results: [], tree: emptyTree, looks: new Map() };
-  const results = indexed.filter(({ tags, item }) => match(tags, item));
+  const parsed = parseUnifiedQuery(expression, catalog, { legacy: true });
+  if (!parsed.valid) return { results: [], tree: emptyTree, looks: new Map() };
+  const results = indexed.filter(({ tags, item }) => parsed.match(item, tags));
   const looks = new Map<string, Partial<BranchLook>>();
   const iconName = findTagIcon(def.icon);
   const children = groupByProperty(

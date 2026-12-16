@@ -1,68 +1,117 @@
 /** @jsxImportSource @solidjs/web */
 import { Bookmark, Plus, Search } from "lucide";
-import { For, Show } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
-import { parseTabKey } from "@itonox/core/spaces";
-import { tagColorClass, tagForeground, tagIcons } from "@itonox/property-types/look";
-import { Icon } from "@itonox/ui/Icon";
 import { titleWithKey } from "@itonox/core/commands";
+import { Icon } from "@itonox/ui/Icon";
 import { Kbd } from "@itonox/ui/Kbd";
-import { QueryFolder } from "./QueryFolders";
 import { useSidebar } from "../state";
+import { QueryFolder } from "./QueryFolders";
+import {
+  createQueryInputState,
+  QueryCompletionChips,
+  QueryFeedbackBar,
+  QueryHighlightOverlay,
+} from "./QueryHighlights";
 
 /**
- * Zen's URL bar, as the tag query search: type a tag expression, pick tag
- * suggestions, see the results as a temporary folder and save it as a folder
- * in the space.
+ * Zen's URL bar, as the unified query search: type text, `#tags`, properties,
+ * `group:` / `sort:` / `limit:` modifiers, pick suggestions, preview live
+ * results, and save as a Query in the current space.
  */
 export function SearchBox() {
   const app = useApp();
   const state = useSidebar();
-  const error = () => !state.exactCustom() && state.parsed().error;
+
+  const parsed = () => state.unifiedParsed();
+  const hasError = () => !state.exactCustom() && !parsed().valid;
+
+  const editor = createQueryInputState({
+    query: state.query,
+    setQuery: state.updateQuery,
+    parsed,
+    catalog: app.properties,
+    tagOptions: app.tagOptions,
+    enabled: () => !!state.draft() && !state.exactCustom(),
+  });
+
+  const currentSort = () => parsed().modifiers.sorts[0]?.field ?? "";
+  const currentGroup = () => parsed().modifiers.groups[0]?.field ?? "";
+
+  const groupableProperties = createMemo(() =>
+    app.properties
+      .all()
+      .map((entry) => entry.property)
+      .filter((prop) => prop.id !== "tags"),
+  );
 
   return (
-    <section class="search" aria-label="Tag queries">
-      <div class="search-field" data-invalid={error() ? "" : undefined}>
+    <section class="search" aria-label="Queries">
+      <div class="search-field" data-invalid={hasError() ? "" : undefined}>
         <Icon icon={Search} size={14} class="search-icon" />
-        <input
-          ref={state.setSearchInput}
-          class="search-input"
-          type="search"
-          id="note-tag-query"
-          placeholder="Search queries and tags…"
-          aria-label="Search"
-          aria-describedby={error() ? "note-query-error" : undefined}
-          aria-invalid={error() ? "true" : "false"}
-          autocomplete="off"
-          spellcheck={false}
-          value={state.query()}
-          onInput={(event) => {
-            const value = event.currentTarget.value;
-            state.setQuery(value);
-            state.setDraftOpen(true);
-            if (
-              app.savedQueries().some(({ expression }) => expression === value.trim())
-            )
-              state.expandQuery(value.trim(), true);
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Escape" && state.query()) {
-              event.stopPropagation();
-              state.setQuery("");
-            }
-            if (event.key === "Enter") {
-              const match = state.exactCustom();
-              if (match) state.openCustom(match.folder);
-              else if (state.canSave()) state.saveQuery();
-            }
-          }}
-        />
+        <div class="relative min-w-0 flex-1 basis-0">
+          <QueryHighlightOverlay
+            ref={editor.setHighlightsRef}
+            raw={state.query()}
+            tokens={parsed().tokens}
+            tagsByName={editor.tagsByName()}
+            class="search-input"
+          />
+          <input
+            ref={(el) => {
+              editor.setInputRef(el);
+              state.setSearchInput(el);
+            }}
+            class="search-input relative w-full bg-transparent"
+            type="search"
+            id="note-tag-query"
+            placeholder="Search notes, #tags, properties…"
+            aria-label="Search"
+            aria-describedby={hasError() ? "note-query-error" : undefined}
+            aria-invalid={hasError() ? "true" : "false"}
+            autocomplete="off"
+            spellcheck={false}
+            value={state.query()}
+            onInput={(event) => {
+              const value = event.currentTarget.value;
+              state.setQuery(value);
+              state.setDraftOpen(true);
+              queueMicrotask(editor.syncHighlights);
+              if (
+                app.savedQueries().some(({ expression }) => expression === value.trim())
+              )
+                state.expandQuery(value.trim(), true);
+            }}
+            onClick={editor.syncHighlights}
+            onKeyUp={editor.syncHighlights}
+            onScroll={editor.syncHighlights}
+            onKeyDown={(event) => {
+              if (event.key === "Tab" && !event.shiftKey) {
+                const first = editor.completions()[0];
+                if (first) {
+                  event.preventDefault();
+                  editor.applyCompletion(first);
+                  return;
+                }
+              }
+              if (event.key === "Escape" && state.query()) {
+                event.stopPropagation();
+                state.setQuery("");
+              }
+              if (event.key === "Enter") {
+                const match = state.exactCustom();
+                if (match) state.openCustom(match.folder);
+                else if (state.canSave()) state.saveQuery();
+              }
+            }}
+          />
+        </div>
         <Show when={state.canSave()}>
           <button
             type="button"
             class="search-save"
             aria-label="Save query"
-            title="Save query as a folder in this space"
+            title="Save query in this space"
             onClick={() => {
               state.saveQuery();
               state.focusSearch();
@@ -83,19 +132,68 @@ export function SearchBox() {
         </button>
       </div>
 
-      <Show when={error()}>
-        <p class="search-error" id="note-query-error" role="alert">
-          {error()}
-        </p>
+      <div id="note-query-error">
+        <QueryFeedbackBar
+          activeToken={state.draft() ? editor.activeToken() : undefined}
+          diagnostics={state.exactCustom() ? [] : parsed().diagnostics}
+          onApplyFix={editor.applyFix}
+        />
+        <QueryCompletionChips
+          completions={editor.completions()}
+          onSelect={editor.applyCompletion}
+        />
+      </div>
+
+      <Show when={state.draft() && !state.exactCustom()}>
+        <div class="flex flex-wrap items-center gap-1.5 px-1 pt-1 text-[11px] text-surface-muted">
+          <label class="inline-flex items-center gap-1">
+            <span>Group:</span>
+            <select
+              aria-label="Group by"
+              class="rounded bg-surface-fg/8 px-1.5 py-0.5 text-[11px] text-popover-fg outline-none"
+              value={currentGroup()}
+              onChange={(event) => {
+                const field = event.currentTarget.value;
+                state.setDraftGroup(field ? { field } : null);
+              }}
+            >
+              <option value="">None</option>
+              <option value="tag">Tag</option>
+              <option value="kind">Kind</option>
+              <For each={groupableProperties()}>
+                {(prop) => <option value={prop.key}>{prop.name}</option>}
+              </For>
+            </select>
+          </label>
+          <label class="inline-flex items-center gap-1">
+            <span>Sort:</span>
+            <select
+              aria-label="Sort by"
+              class="rounded bg-surface-fg/8 px-1.5 py-0.5 text-[11px] text-popover-fg outline-none"
+              value={currentSort()}
+              onChange={(event) => {
+                const field = event.currentTarget.value;
+                state.setDraftSort(field ? { field } : null);
+              }}
+            >
+              <option value="">Default</option>
+              <option value="modified">Modified</option>
+              <option value="created">Created</option>
+              <option value="opened">Opened</option>
+              <option value="title">Title</option>
+              <For each={groupableProperties()}>
+                {(prop) => <option value={prop.key}>{prop.name}</option>}
+              </For>
+            </select>
+          </label>
+          <Show when={state.semanticPending()}>
+            <span class="ml-auto text-[10.5px] text-purple-400">Semantic…</span>
+          </Show>
+        </div>
       </Show>
 
-      <Show
-        when={
-          state.customMatches().length ||
-          (state.draft() && (state.partial() || state.expectsOperand()))
-        }
-      >
-        <div class="chips" aria-label="Queries and filters">
+      <Show when={state.customMatches().length}>
+        <div class="chips" aria-label="Custom queries">
           <For each={state.customMatches()} keyed={(entry) => entry.folder.expression}>
             {(entry) => (
               <button
@@ -110,56 +208,10 @@ export function SearchBox() {
               </button>
             )}
           </For>
-          <Show when={!state.exactCustom() && state.draft() && (state.partial() || state.expectsOperand())}>
-          <For each={state.suggestions()} keyed={(category) => category.tag}>
-            {(category) => (
-                <button
-                  type="button"
-                  class="chip"
-                  data-sidebar-tag={category().term ? undefined : category().tag}
-                  data-drop-target={
-                    state.dropTarget() === `tag:${category().tag}` ? "" : undefined
-                  }
-                  aria-label={`Use filter ${category().tag}`}
-                  title={category().tag}
-                  // Keep the focus (and the caret) in the search field.
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => state.insertTag(category().tag, category().term)}
-                  onDragOver={(event) => {
-                    if (category().term || !state.draggedTab() || !app.ready())
-                      return;
-                    event.preventDefault();
-                    if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
-                    state.setDropTarget(`tag:${category().tag}`);
-                  }}
-                  onDragLeave={(event) => state.leaveDropTarget(event)}
-                  onDrop={(event) => {
-                    const dragged = state.draggedTab();
-                    const ref = parseTabKey(dragged);
-                    if (category().term || ref?.type !== "note" || !app.ready()) return;
-                    event.preventDefault();
-                    app.tagNote(ref.id, category().tag);
-                    state.endDrag();
-                  }}
-                >
-                  <span
-                    class={[
-                      "tag-icon",
-                      tagColorClass(category().color),
-                      tagForeground(category().color),
-                    ]}
-                  >
-                    <Icon icon={tagIcons[category().icon]} size={11} />
-                  </span>
-                  <span class="chip-label">{category().tag}</span>
-                </button>
-            )}
-          </For>
-          </Show>
         </div>
       </Show>
 
-      <Show when={state.canSave()}>
+      <Show when={state.draft() && !state.exactCustom() && parsed().valid}>
         <div class="draft-results scroll-on-move">
           <QueryFolder
             name={state.draft()}

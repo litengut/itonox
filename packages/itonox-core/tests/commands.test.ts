@@ -1,27 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
-  agentTools, candidatesFor, dispatchKey, evaluateWhen, keyLabelFor, menuItems,
+  agentTools, candidatesFor, dispatchKey, keyLabelFor, menuItems,
   normalizeCombo, resolveKeybindings, validateCommand, visibleInPalette,
 } from "../src/commands/index";
 import type { CommandSpec, KeybindingSpec } from "../src/commands/index";
 
-const ctx = (values: Record<string, unknown>) => (key: string) => values[key];
-
-describe("evaluateWhen", () => {
-  it("handles operators", () => {
-    const r = ctx({ a: true, b: false, kind: "canvas", n: 2 });
-    expect(evaluateWhen(undefined, r)).toBe(true);
-    expect(evaluateWhen("", r)).toBe(true);
-    expect(evaluateWhen("a && !b", r)).toBe(true);
-    expect(evaluateWhen("b || missing", r)).toBe(false);
-    expect(evaluateWhen("!(a && b)", r)).toBe(true);
-    expect(evaluateWhen("kind == canvas", r)).toBe(true);
-    expect(evaluateWhen('kind != "canvas"', r)).toBe(false);
-    expect(evaluateWhen("n > 1 && n <= 2 && n < 3 && n >= 2", r)).toBe(true);
-    expect(evaluateWhen("a || b && b", r)).toBe(true);
-    expect(evaluateWhen("a &&", r)).toBe(false);
-  });
-});
+/** Simple test predicate so core tests stay independent of `@itonox/query/when`. */
+const predicate = (truthy: readonly string[]) => (when?: string) => {
+  if (!when) return true;
+  if (when.startsWith("!")) return !truthy.includes(when.slice(1));
+  return truthy.includes(when);
+};
 
 describe("keybindings", () => {
   const defaults: KeybindingSpec[] = [
@@ -41,7 +30,7 @@ describe("keybindings", () => {
   it("dispatches by when and weight", () => {
     const yes = () => true;
     expect(dispatchKey("Mod+K", defaults, yes)?.command).toBe("ext.thing");
-    expect(dispatchKey("Mod+[", defaults, (w) => evaluateWhen(w, ctx({ canvasFocused: true })))).toBeUndefined();
+    expect(dispatchKey("Mod+[", defaults, predicate(["canvasFocused"]))).toBeUndefined();
     expect(dispatchKey("Mod+[", defaults, yes)).toEqual({ command: "nav.back", args: undefined });
     expect(keyLabelFor("nav.back", defaults)).toBeTruthy();
     expect(keyLabelFor("none", defaults)).toBeUndefined();
@@ -60,7 +49,7 @@ describe("registry and menus", () => {
     expect(validateCommand(cmd("workbench.palette"), "git")).toBeUndefined();
   });
   it("filters palette and agent tools", () => {
-    const t = (w?: string) => evaluateWhen(w, ctx({ open: true }));
+    const t = predicate(["open"]);
     expect(visibleInPalette(cmd("a.b", { palette: false }), t)).toBe(false);
     expect(visibleInPalette(cmd("a.b", { when: "closed" }), t)).toBe(false);
     const agent = { description: "d", label: "l" };
@@ -77,11 +66,6 @@ describe("registry and menus", () => {
       { menu: "note/context", command: "x" },
       { menu: "tab/context", command: "hidden", when: "no" },
     ];
-    expect(menuItems("tab/context", items, (w) => evaluateWhen(w, ctx({}))).map((i) => i.command)).toEqual(["b", "a", "c"]);
-  });
-  it("handles boolean literals in when expressions", () => {
-    expect(evaluateWhen("true", ctx({}))).toBe(true);
-    expect(evaluateWhen("false", ctx({}))).toBe(false);
-    expect(evaluateWhen("!false && true", ctx({}))).toBe(true);
+    expect(menuItems("tab/context", items, predicate([])).map((i) => i.command)).toEqual(["b", "a", "c"]);
   });
 });

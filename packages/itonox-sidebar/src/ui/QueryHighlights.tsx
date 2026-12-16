@@ -1,0 +1,387 @@
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createMemo, createSignal, type Accessor } from "solid-js";
+import type { PropertyCatalog } from "@itonox/core/properties";
+import { normalizeTag } from "@itonox/query/atoms";
+import { tagSearchName } from "@itonox/query/tags";
+import {
+  queryCompletions,
+  type ClassifiedToken,
+  type ParsedUnifiedQuery,
+  type QueryCompletion,
+  type QueryDiagnostic,
+} from "@itonox/query/unifiedQuery";
+import {
+  defaultTagColor,
+  tagColorValue,
+  tagIcons,
+  type TagColor,
+  type TagIcon,
+} from "@itonox/property-types/look";
+import { Icon } from "@itonox/ui/Icon";
+import { cn } from "@itonox/ui/cn";
+
+export type TagLookInfo = {
+  name: string;
+  color: TagColor;
+  icon?: TagIcon;
+};
+
+type HighlightSlice =
+  | { plain: true; text: string }
+  | {
+      plain: false;
+      text: string;
+      token: ClassifiedToken;
+      tagColor?: string;
+      tagIcon?: TagIcon;
+    };
+
+/**
+ * Build contiguous text + classified token slices from a raw query string
+ * and its parser token ranges so the highlight overlay aligns character-for-character
+ * with the underlying `<input>`.
+ */
+export function buildHighlightSlices(
+  raw: string,
+  tokens: readonly ClassifiedToken[],
+  tagsByName: ReadonlyMap<string, TagLookInfo>,
+): HighlightSlice[] {
+  const out: HighlightSlice[] = [];
+  let cursor = 0;
+  for (const token of tokens) {
+    if (token.range.start < cursor) continue;
+    if (token.range.start > cursor) {
+      out.push({ plain: true, text: raw.slice(cursor, token.range.start) });
+    }
+    const text = raw.slice(token.range.start, token.range.end);
+    if (token.kind === "tag" && token.tagName) {
+      const info = tagsByName.get(token.tagName);
+      out.push({
+        plain: false,
+        text,
+        token,
+        tagColor: tagColorValue(info?.color ?? defaultTagColor(token.tagName)),
+        tagIcon: info?.icon,
+      });
+    } else {
+      out.push({ plain: false, text, token });
+    }
+    cursor = token.range.end;
+  }
+  if (cursor < raw.length) {
+    out.push({ plain: true, text: raw.slice(cursor) });
+  }
+  return out;
+}
+
+/** Find the token containing or immediately preceding the caret offset. */
+export function tokenAtOffset(
+  tokens: readonly ClassifiedToken[],
+  offset: number | null,
+): ClassifiedToken | undefined {
+  if (offset === null) return undefined;
+  return tokens.find(
+    (t) => offset >= t.range.start && offset <= t.range.end,
+  );
+}
+
+/**
+ * Shared query-input editor controller for both the Sidebar `SearchBox` and
+ * `CommandPalette`: tag lookup map, caret tracking, highlight scroll sync,
+ * active token lookup, live completions, and diagnostic fix application.
+ */
+export function createQueryInputState(options: {
+  query: Accessor<string>;
+  setQuery: (next: string) => void;
+  parsed: Accessor<ParsedUnifiedQuery>;
+  catalog: PropertyCatalog;
+  tagOptions: Accessor<readonly { name: string; color: string; icon?: string }[]>;
+  enabled?: Accessor<boolean>;
+}) {
+  const [caret, setCaret] = createSignal<number | null>(null);
+  let inputEl: HTMLInputElement | undefined;
+  let highlightsEl: HTMLDivElement | undefined;
+
+  const isEnabled = () => (options.enabled ? options.enabled() : true);
+
+  const tagsByName = createMemo<Map<string, TagLookInfo>>(() => {
+    if (!isEnabled()) return new Map();
+    const map = new Map<string, TagLookInfo>();
+    for (const tag of options.tagOptions()) {
+      const info: TagLookInfo = {
+        name: tag.name,
+        color: tag.color as TagColor,
+        icon: tag.icon as TagIcon | undefined,
+      };
+      map.set(normalizeTag(tag.name), info);
+      map.set(tagSearchName(tag.name), info);
+    }
+    return map;
+  });
+
+  const activeToken = createMemo(() =>
+    tokenAtOffset(options.parsed().tokens, caret()),
+  );
+
+  const completions = createMemo<QueryCompletion[]>(() => {
+    if (!isEnabled()) return [];
+    const raw = options.query();
+    const pos = caret() ?? raw.length;
+    return queryCompletions(
+      raw,
+      pos,
+      options.catalog,
+      options.tagOptions().map((t) => t.name),
+    ).filter(
+      (c) =>
+        c.insertText.toLowerCase() !==
+        raw.slice(c.replaceRange.start, c.replaceRange.end).toLowerCase(),
+    );
+  });
+
+  const syncHighlights = () => {
+    if (highlightsEl && inputEl) highlightsEl.scrollLeft = inputEl.scrollLeft;
+    if (inputEl) setCaret(inputEl.selectionStart);
+  };
+
+  function applyCompletion(completion: QueryCompletion) {
+    const raw = options.query();
+    const next =
+      raw.slice(0, completion.replaceRange.start) +
+      completion.insertText +
+      raw.slice(completion.replaceRange.end);
+    options.setQuery(next);
+    const nextCaret = completion.replaceRange.start + completion.insertText.length;
+    setCaret(nextCaret);
+    queueMicrotask(() => {
+      if (inputEl) {
+        inputEl.focus();
+        inputEl.setSelectionRange(nextCaret, nextCaret);
+      }
+      syncHighlights();
+    });
+  }
+
+  function applyFix(range: { start: number; end: number }, replacement: string) {
+    const raw = options.query();
+    options.setQuery(raw.slice(0, range.start) + replacement + raw.slice(range.end));
+    inputEl?.focus();
+  }
+
+  return {
+    caret,
+    setCaret,
+    tagsByName,
+    activeToken,
+    completions,
+    syncHighlights,
+    applyCompletion,
+    applyFix,
+    setInputRef: (el: HTMLInputElement) => {
+      inputEl = el;
+    },
+    setHighlightsRef: (el: HTMLDivElement) => {
+      highlightsEl = el;
+    },
+    focusInput: () => inputEl?.focus(),
+  };
+}
+
+/**
+ * Character-aligned syntax highlight overlay shared by the Sidebar search box
+ * and Cmd+K palette.
+ *
+ * Color scheme (with accessible focus/hover labels so color is optional):
+ * - `#tag`: each tag's own color
+ * - Boolean punctuation (`(`, `)`, `&&`, `||`, `!`): muted
+ * - Free-text phrase: purple
+ * - Modifiers (`group:`, `sort:`, `limit:`): orange
+ * - Property name: blue
+ * - Property value: green
+ * - Error / incomplete: red wavy underline
+ */
+export function QueryHighlightOverlay(props: {
+  ref?: (el: HTMLDivElement) => void;
+  raw: string;
+  tokens: readonly ClassifiedToken[];
+  tagsByName: ReadonlyMap<string, TagLookInfo>;
+  class?: string;
+}) {
+  const slices = createMemo(() =>
+    buildHighlightSlices(props.raw, props.tokens, props.tagsByName),
+  );
+
+  return (
+    <div
+      ref={props.ref}
+      class={cn(
+        "pointer-events-none absolute inset-0 overflow-hidden whitespace-pre text-transparent forced-colors:invisible",
+        props.class,
+      )}
+      aria-hidden="true"
+    >
+      <For each={slices()}>
+        {(s) => {
+          if (s.plain) return <>{s.text}</>;
+          const { token, text, tagColor, tagIcon } = s;
+
+          if (token.kind === "tag" && tagColor) {
+            return (
+              <mark
+                class="relative rounded-[4px] bg-[color-mix(in_oklch,var(--q-tag-color)_22%,transparent)] text-inherit outline outline-1 outline-[color-mix(in_oklch,var(--q-tag-color)_55%,transparent)]"
+                style={{ "--q-tag-color": tagColor }}
+              >
+                {text}
+                <Show when={tagIcon}>
+                  {(name) => (
+                    <span class="sr-only">
+                      <Icon icon={tagIcons[name() as TagIcon]} size={10} />
+                    </span>
+                  )}
+                </Show>
+              </mark>
+            );
+          }
+
+          if (token.kind === "text") {
+            return (
+              <mark class="rounded-[4px] bg-purple-500/20 text-inherit outline outline-1 outline-purple-500/45">
+                {text}
+              </mark>
+            );
+          }
+
+          if (token.kind === "modifier") {
+            return (
+              <mark class="rounded-[4px] bg-orange-500/20 text-inherit outline outline-1 outline-orange-500/45">
+                {text}
+              </mark>
+            );
+          }
+
+          if (token.kind === "property-name" || token.kind === "operator") {
+            return (
+              <mark class="rounded-[4px] bg-blue-500/20 text-inherit outline outline-1 outline-blue-500/45">
+                {text}
+              </mark>
+            );
+          }
+
+          if (token.kind === "property-value") {
+            return (
+              <mark class="rounded-[4px] bg-emerald-500/20 text-inherit outline outline-1 outline-emerald-500/45">
+                {text}
+              </mark>
+            );
+          }
+
+          if (token.kind === "boolean" || token.kind === "property-op" || token.kind === "command-prefix") {
+            return (
+              <mark class="rounded-[3px] bg-surface-fg/10 text-inherit">
+                {text}
+              </mark>
+            );
+          }
+
+          // Error / incomplete token: red underline
+          return (
+            <mark class="rounded-[3px] bg-red-500/18 text-inherit underline decoration-red-500 decoration-wavy underline-offset-2">
+              {text}
+            </mark>
+          );
+        }}
+      </For>
+    </div>
+  );
+}
+
+/** Clickable autocomplete suggestion chips shared by Sidebar and Cmd+K. */
+export function QueryCompletionChips(props: {
+  completions: readonly QueryCompletion[];
+  onSelect: (completion: QueryCompletion) => void;
+}) {
+  return (
+    <Show when={props.completions.length > 0}>
+      <div
+        class="flex flex-wrap items-center gap-1 px-1 pt-1.5"
+        role="listbox"
+        aria-label="Query suggestions"
+      >
+        <For each={props.completions}>
+          {(item) => (
+            <button
+              type="button"
+              role="option"
+              class={cn(
+                "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium transition-colors",
+                item.kind === "modifier"
+                  ? "bg-orange-500/15 text-orange-300 hover:bg-orange-500/25"
+                  : item.kind === "tag"
+                    ? "bg-purple-500/15 text-purple-200 hover:bg-purple-500/25"
+                    : "bg-blue-500/15 text-blue-300 hover:bg-blue-500/25",
+              )}
+              title={item.detail ?? item.label}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => props.onSelect(item)}
+            >
+              <span>{item.label}</span>
+              <Show when={item.detail && item.detail !== item.label}>
+                <span class="opacity-65">{item.detail}</span>
+              </Show>
+            </button>
+          )}
+        </For>
+      </div>
+    </Show>
+  );
+}
+export function QueryFeedbackBar(props: {
+  activeToken?: ClassifiedToken;
+  diagnostics: readonly QueryDiagnostic[];
+  onApplyFix?: (range: { start: number; end: number }, replacement: string) => void;
+}) {
+  const firstError = () =>
+    props.diagnostics.find((d) => d.severity === "error") ?? props.diagnostics[0];
+
+  return (
+    <Show when={firstError() || props.activeToken}>
+      <div class="flex flex-wrap items-center gap-1.5 px-1 pt-1 text-[11px] leading-snug">
+        <Show
+          when={firstError()}
+          fallback={
+            <Show when={props.activeToken}>
+              {(tok) => (
+                <span class="inline-flex items-center gap-1.5 text-surface-muted" role="status">
+                  <span class="font-medium text-popover-fg">{tok().label}</span>
+                  <Show when={tok().detail}>
+                    <span>· {tok().detail}</span>
+                  </Show>
+                </span>
+              )}
+            </Show>
+          }
+        >
+          {(diag) => (
+            <span class="inline-flex flex-wrap items-center gap-1.5 text-red-400" role="alert">
+              <span>{diag().message}</span>
+              <Show when={props.onApplyFix ? diag().suggestion : undefined}>
+                {(sug) => (
+                  <button
+                    type="button"
+                    class="rounded bg-red-500/15 px-1.5 py-0.5 text-[11px] font-medium text-red-300 hover:bg-red-500/25"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() =>
+                      props.onApplyFix?.(sug().range, sug().replacement)
+                    }
+                  >
+                    Use {sug().label}
+                  </button>
+                )}
+              </Show>
+            </span>
+          )}
+        </Show>
+      </div>
+    </Show>
+  );
+}
