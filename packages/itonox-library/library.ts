@@ -653,7 +653,9 @@ export function createLibrary(
       const parsed = parseMarkdownNote(contents, name);
       if (!parsed) return null;
       fileById.set(parsed.note.id, name);
-      if (parsed.migrated) context.pending.push(parsed.note);
+      if (parsed.migrated || contents.includes("data:image/")) {
+        context.pending.push(parsed.note);
+      }
       return parsed.note;
     }
 
