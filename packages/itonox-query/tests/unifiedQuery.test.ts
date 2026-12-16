@@ -282,5 +282,33 @@ describe("parseUnifiedQuery", () => {
     // Autocomplete escapes special query syntax characters like `&`
     const tagCompletions = queryCompletions("#R", 2, catalog, ["R&D", "research"]);
     expect(tagCompletions.find((c) => c.label === "#R&D")?.insertText).toBe('#"R&D"');
+
+    // Open-ended `#` and partial `#wo` match tagged notes live alongside tag completions
+    const taggedNote = makeNote("t1", "Work", { tags: ["work"] });
+    const workoutNote = makeNote("t2", "Gym", { tags: ["workout"] });
+    const untaggedNote = makeNote("t3", "Plain", { tags: [] });
+
+    const bareHash = parseUnifiedQuery("#", catalog);
+    expect(bareHash.valid).toBe(true);
+    expect(bareHash.match(taggedNote)).toBe(true);
+    expect(bareHash.match(untaggedNote)).toBe(false);
+
+    const tagPrefix = parseUnifiedQuery("#wo", catalog);
+    expect(tagPrefix.valid).toBe(true);
+    expect(tagPrefix.match(taggedNote)).toBe(true);
+    expect(tagPrefix.match(workoutNote)).toBe(true);
+    expect(tagPrefix.match(untaggedNote)).toBe(false);
+    expect(queryCompletions("#wo", 3, catalog, ["work", "workout", "home"]).map((c) => c.label)).toEqual([
+      "#work",
+      "#workout",
+    ]);
+    expect(queryCompletions("wo", 2, catalog, ["work", "home"]).map((c) => c.label)).toContain("#work");
+
+    // Partial property values (`read-only:t`, `modified:tod`) match live
+    const roNote = makeNote("r1", "Locked", { "read-only": true });
+    const rwNote = makeNote("r2", "Open", { "read-only": false });
+    expect(parseUnifiedQuery("read-only:t", catalog).match(roNote)).toBe(true);
+    expect(parseUnifiedQuery("read-only:t", catalog).match(rwNote)).toBe(false);
+    expect(parseUnifiedQuery("modified:tod", catalog).match(roNote)).toBe(true);
   });
 });

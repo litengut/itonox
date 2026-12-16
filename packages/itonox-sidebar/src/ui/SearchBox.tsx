@@ -140,6 +140,7 @@ export function SearchBox() {
         />
         <QueryCompletionChips
           completions={editor.completions()}
+          tagsByName={editor.tagsByName()}
           onSelect={editor.applyCompletion}
         />
       </div>

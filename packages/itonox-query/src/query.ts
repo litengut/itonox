@@ -260,6 +260,16 @@ function compareScalar(
         inTimeBucket(time, bucket as (typeof timeBuckets)[number], now) === (op === "=")
       );
     }
+    if (op === "=" && bucket && !datePattern.test(bucket)) {
+      const prefixBuckets = timeBuckets.filter((b) => b.startsWith(bucket));
+      if (prefixBuckets.length) {
+        const time = Date.parse(text.length === 10 ? text + "T00:00:00" : text);
+        return (
+          Number.isFinite(time) &&
+          prefixBuckets.some((b) => inTimeBucket(time, b, now))
+        );
+      }
+    }
     if (/^\d{4}-\d{2}-\d{2}$/.test(wanted))
       return compareOrder(text.slice(0, 10).localeCompare(wanted), op);
     const a = Date.parse(text);
@@ -298,13 +308,37 @@ export function matchPropertyTerm(
   const wanted = term.value;
   if (kind.checkbox) {
     const lower = wanted.toLowerCase();
-    if (!truthy.has(lower) && !falsy.has(lower)) return false;
-    const equal = items.length > 0 === truthy.has(lower);
+    let wantTrue: boolean | undefined;
+    if (truthy.has(lower)) wantTrue = true;
+    else if (falsy.has(lower)) wantTrue = false;
+    else if (term.op === "=" && lower) {
+      if ("true".startsWith(lower)) wantTrue = true;
+      else if ("false".startsWith(lower)) wantTrue = false;
+    }
+    if (wantTrue === undefined) return false;
+    const equal = items.length > 0 === wantTrue;
     return term.op === "!=" ? !equal : term.op === "=" ? equal : false;
   }
   const candidates = kind.choice
     ? items.map((id) => catalog.toText(property.type, id))
     : items;
+  if (kind.choice && term.op === "=" && wanted) {
+    const opts = optionsOf(property.type);
+    const lower = wanted.toLowerCase();
+    const hasExact = opts.some(
+      (o) => o.id === wanted || o.name.toLowerCase() === lower,
+    );
+    if (!hasExact) {
+      const prefixOpts = opts.filter((o) => o.name.toLowerCase().startsWith(lower));
+      if (prefixOpts.length) {
+        const ids = new Set(prefixOpts.map((o) => o.id));
+        const names = new Set(prefixOpts.map((o) => o.name.toLowerCase()));
+        return items.some(
+          (id, idx) => ids.has(String(id)) || names.has(String(candidates[idx]).toLowerCase()),
+        );
+      }
+    }
+  }
   const matches = (item: Scalar, index: number) =>
     compareScalar(kind, item, term.op === "!=" ? "=" : term.op, wanted, now) ||
     (kind.choice && (term.op === "=" || term.op === "!=") && items[index] === wanted);

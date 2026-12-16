@@ -502,6 +502,7 @@ export function CommandPalette() {
             />
             <QueryCompletionChips
               completions={editor.completions()}
+              tagsByName={editor.tagsByName()}
               onSelect={editor.applyCompletion}
             />
           </div>

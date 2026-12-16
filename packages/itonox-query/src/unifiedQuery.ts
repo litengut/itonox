@@ -778,18 +778,15 @@ export function parseUnifiedQuery(
     if (match.kind === "tag") {
       const inner = unquoteString(tok.raw.slice(1));
       if (!inner) {
-        diagnostics.push({
-          severity: "error",
-          message: "Enter a tag name after #.",
-          range,
-        });
+        // Open-ended `#` matches all tagged notes (live preview alongside `#tag` completions).
         classified.push({
-          kind: "error",
+          kind: "tag",
           raw: tok.raw,
           range,
-          label: "Incomplete tag",
-          detail: "Add a tag name after #.",
-          valid: false,
+          label: "Tag filter",
+          detail: "Notes with any matching tag",
+          tagName: "",
+          valid: true,
         });
         return { next: idx + 1, node: { kind: "tag", tag: "", range } };
       }
@@ -1279,6 +1276,17 @@ export function parseUnifiedQuery(
       (!!atom.property && !!catalog.get(atom.property.property.id)?.read),
   );
 
+  const knownTagNames = new Set(
+    (() => {
+      const tagsProp = catalog.get("tags")?.property;
+      if (!tagsProp) return [] as string[];
+      return optionsOf(tagsProp.type).flatMap((opt) => [
+        normalizeTag(opt.name),
+        tagSearchName(opt.name),
+      ]);
+    })(),
+  );
+
   function evalFilter(
     node: FilterNode,
     note: Note,
@@ -1286,20 +1294,48 @@ export function parseUnifiedQuery(
     now: number,
   ): boolean {
     switch (node.kind) {
-      case "tag":
+      case "tag": {
         if (legacy) {
           return tags.has(node.tag);
         }
-        return (
+        const own = readTags(note);
+        // Open-ended `#` matches any tagged note.
+        if (!node.tag) return own.length > 0;
+        if (
           tags.has(node.tag) ||
-          readTags(note).some(
+          own.some(
             (t) => normalizeTag(t) === node.tag || tagSearchName(t) === node.tag,
           )
-        );
+        ) {
+          return true;
+        }
+        // Prefix matching while typing `#wo` (only when `wo` is not already an exact known tag).
+        if (!knownTagNames.has(node.tag)) {
+          return own.some(
+            (t) =>
+              normalizeTag(t).startsWith(node.tag) ||
+              tagSearchName(t).startsWith(node.tag),
+          );
+        }
+        return false;
+      }
       case "property":
         return matchPropertyTerm(node.term, note, catalog, now);
-      case "operator":
-        return node.operator.match(note, node.argument);
+      case "operator": {
+        if (node.operator.match(note, node.argument)) return true;
+        if (!legacy && node.operator.suggest) {
+          const arg = node.argument.trim().toLowerCase();
+          const suggestions = node.operator.suggest();
+          const hasExact = arg !== "" && suggestions.some((s) => s.toLowerCase() === arg);
+          if (!hasExact) {
+            const matchingArgs = suggestions.filter(
+              (s) => !arg || s.toLowerCase().startsWith(arg),
+            );
+            return matchingArgs.some((s) => node.operator.match(note, s));
+          }
+        }
+        return false;
+      }
       case "not":
         return !evalFilter(node.child, note, tags, now);
       case "and":
@@ -1457,22 +1493,28 @@ export function queryCompletions(
   const lower = prefix.toLowerCase();
   const out: QueryCompletion[] = [];
 
-  // 1. Tag completions (when typing `#...` or empty)
+  // 1. Tag completions (when typing `#...`)
   if (lower.startsWith("#")) {
     const needle = lower.slice(1);
+    const starts: QueryCompletion[] = [];
+    const contains: QueryCompletion[] = [];
     for (const tag of tagNames) {
-      if (!needle || tag.toLowerCase().includes(needle)) {
-        const formatted = `#${escapeQueryValue(tag)}`;
-        out.push({
-          label: `#${tag}`,
-          insertText: formatted,
-          kind: "tag",
-          detail: "Tag filter",
-          replaceRange,
-        });
+      const tLower = tag.toLowerCase();
+      const segLower = tagSearchName(tag);
+      const item: QueryCompletion = {
+        label: `#${tag}`,
+        insertText: `#${escapeQueryValue(tag)}`,
+        kind: "tag",
+        detail: "Tag filter",
+        replaceRange,
+      };
+      if (!needle || tLower.startsWith(needle) || segLower.startsWith(needle)) {
+        starts.push(item);
+      } else if (tLower.includes(needle)) {
+        contains.push(item);
       }
     }
-    return out.slice(0, 12);
+    return [...starts, ...contains].slice(0, 12);
   }
 
   // 2. `has:<prefix>` property completions — uses the exact same `matchingProperties` helper
@@ -1576,7 +1618,22 @@ export function queryCompletions(
 
   if (!prefix) return [];
 
-  // 5. Contributed operators
+  // 5. Bare-word tag suggestions (e.g. typing `wo` offers `#work`)
+  for (const tag of tagNames) {
+    const tLower = tag.toLowerCase();
+    const segLower = tagSearchName(tag);
+    if (tLower.startsWith(lower) || segLower.startsWith(lower)) {
+      out.push({
+        label: `#${tag}`,
+        insertText: `#${escapeQueryValue(tag)}`,
+        kind: "tag",
+        detail: "Tag filter",
+        replaceRange,
+      });
+    }
+  }
+
+  // 6. Contributed operators
   for (const op of queryPoints.operators.items()) {
     for (const val of op.suggest?.() ?? []) {
       const full = `${op.prefix}:${val}`;

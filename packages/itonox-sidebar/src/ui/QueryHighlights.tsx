@@ -298,6 +298,7 @@ export function QueryHighlightOverlay(props: {
 /** Clickable autocomplete suggestion chips shared by Sidebar and Cmd+K. */
 export function QueryCompletionChips(props: {
   completions: readonly QueryCompletion[];
+  tagsByName?: ReadonlyMap<string, TagLookInfo>;
   onSelect: (completion: QueryCompletion) => void;
 }) {
   return (
@@ -308,28 +309,37 @@ export function QueryCompletionChips(props: {
         aria-label="Query suggestions"
       >
         <For each={props.completions}>
-          {(item) => (
-            <button
-              type="button"
-              role="option"
-              class={cn(
-                "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium transition-colors",
-                item.kind === "modifier"
-                  ? "bg-orange-500/15 text-orange-300 hover:bg-orange-500/25"
-                  : item.kind === "tag"
-                    ? "bg-purple-500/15 text-purple-200 hover:bg-purple-500/25"
-                    : "bg-blue-500/15 text-blue-300 hover:bg-blue-500/25",
-              )}
-              title={item.detail ?? item.label}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => props.onSelect(item)}
-            >
-              <span>{item.label}</span>
-              <Show when={item.detail && item.detail !== item.label}>
-                <span class="opacity-65">{item.detail}</span>
-              </Show>
-            </button>
-          )}
+          {(item) => {
+            const tagColor = () => {
+              if (item.kind !== "tag") return undefined;
+              const name = normalizeTag(item.label.replace(/^#/, ""));
+              const info = props.tagsByName?.get(name);
+              return tagColorValue(info?.color ?? defaultTagColor(name));
+            };
+            return (
+              <button
+                type="button"
+                role="option"
+                class={cn(
+                  "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium transition-colors",
+                  item.kind === "modifier"
+                    ? "bg-orange-500/15 text-orange-300 hover:bg-orange-500/25"
+                    : item.kind === "tag"
+                      ? "bg-[color-mix(in_oklch,var(--q-chip-color)_20%,transparent)] text-popover-fg outline outline-1 outline-[color-mix(in_oklch,var(--q-chip-color)_45%,transparent)] hover:bg-[color-mix(in_oklch,var(--q-chip-color)_30%,transparent)]"
+                      : "bg-blue-500/15 text-blue-300 hover:bg-blue-500/25",
+                )}
+                style={tagColor() ? { "--q-chip-color": tagColor() } : undefined}
+                title={item.detail ?? item.label}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => props.onSelect(item)}
+              >
+                <span>{item.label}</span>
+                <Show when={item.detail && item.detail !== item.label && item.kind !== "tag"}>
+                  <span class="opacity-65">{item.detail}</span>
+                </Show>
+              </button>
+            );
+          }}
         </For>
       </div>
     </Show>
