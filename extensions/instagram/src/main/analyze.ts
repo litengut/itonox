@@ -533,18 +533,18 @@ export async function analyzeInstagramPost(options: {
     }
   }
 
-  // Step 5: Enrich specific locations with coordinates (Nominatim fallback) and preview images.
+  // Step 5: Enrich specific locations with coordinates, online photo search, or video screenshot fallback.
   if (analysis.locations.length && !signal.aborted) {
     report(
       "enriching",
       5,
-      `Geocoding & fetching preview images for ${analysis.locations.length} location${analysis.locations.length === 1 ? "" : "s"}…`,
+      `Searching preview images & coordinates for ${analysis.locations.length} location${analysis.locations.length === 1 ? "" : "s"}…`,
     );
     analysis = {
       ...analysis,
       locations: await enrichLocations(
         analysis.locations,
-        post.imageUrls[0],
+        media.framesBase64,
         signal,
       ),
     };

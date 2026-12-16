@@ -241,6 +241,9 @@ export function parseImageEmbed(body: string): ImageEmbedData | null {
       url = line;
     }
   }
+  if (/^data:image\/(?:jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(url)) {
+    return { url, alt, caption };
+  }
   if (!/^https?:\/\//i.test(url)) return null;
   try {
     return { url: new URL(url).href, alt, caption };
