@@ -28,8 +28,10 @@ export type InstagramSettings = {
   transcription: TranscriptionBackend;
   /** Local Ollama API base URL. */
   ollamaUrl: string;
-  /** Max new saves to import in a single sync run. */
+  /** Max new saves to import in a single sync run (0 = all). */
   maxItemsPerSync: number;
+  /** Number of Reels to process in parallel (1–6). */
+  concurrency: number;
   /** Collection id to sync, or "" for all saved posts. */
   selectedCollectionId: string;
 };
@@ -42,6 +44,7 @@ export const defaultInstagramSettings: InstagramSettings = {
   transcription: "auto",
   ollamaUrl: "http://127.0.0.1:11434",
   maxItemsPerSync: 0,
+  concurrency: 3,
   selectedCollectionId: "",
 };
 
@@ -199,11 +202,28 @@ export type InstagramStatus = {
   lastError?: string;
 };
 
+export type InstagramProgressPhase =
+  | "fetching"
+  | "extracting"
+  | "transcribing"
+  | "vision"
+  | "analyzing"
+  | "searching"
+  | "enriching"
+  | "done";
+
 export type InstagramProgressEvent = {
-  phase: "fetching" | "extracting" | "transcribing" | "vision" | "analyzing" | "searching" | "done";
-  current: number;
-  total: number;
+  noteId?: string;
+  phase: InstagramProgressPhase;
+  stepIndex: number;
+  totalSteps: number;
   message: string;
+  model?: string;
+  framesCount?: number;
+  commentsCount?: number;
+  transcriptChars?: number;
+  locationsFound?: number;
+  productsFound?: number;
 };
 
 export type InstagramSyncResult = {

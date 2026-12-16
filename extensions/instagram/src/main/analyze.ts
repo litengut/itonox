@@ -13,6 +13,7 @@ import {
 import type {
   AnalyzedInstagramItem,
   InstagramAnalysis,
+  InstagramProgressEvent,
   InstagramSavedPost,
   InstagramSettings,
 } from "../types";
@@ -171,20 +172,51 @@ function buildPostContextPayload(
  * 3. Analysis & tagging stage (local Ollama or cloud)
  * 4. Web search enrichment stage (cloud built-in search when needed / always / off)
  */
+function prettyModel(choice: { kind: "off" | "local" | "cloud"; model: string }): string {
+  if (choice.kind === "off") return "Off";
+  return choice.kind === "local" ? `Local · ${choice.model}` : choice.model;
+}
+
 export async function analyzeInstagramPost(options: {
   sender: WebContents;
   post: InstagramSavedPost;
   settings: InstagramSettings;
   vocabulary: string[];
   signal: AbortSignal;
-  onPhase?: (
-    phase: "extracting" | "transcribing" | "vision" | "analyzing" | "searching",
-  ) => void;
+  onProgress?: (event: Omit<InstagramProgressEvent, "noteId">) => void;
 }): Promise<AnalyzedInstagramItem> {
-  const { post, settings, vocabulary, signal, sender, onPhase } = options;
+  const { post, settings, vocabulary, signal, sender, onProgress } = options;
   const vision = parseModelChoice(settings.visionModel);
   const analysisChoice = parseModelChoice(settings.analysisModel);
   const searchChoice = parseModelChoice(settings.searchModel);
+
+  const totalSteps = 5;
+  const stats: Pick<
+    InstagramProgressEvent,
+    | "framesCount"
+    | "commentsCount"
+    | "transcriptChars"
+    | "locationsFound"
+    | "productsFound"
+  > = {};
+
+  const report = (
+    phase: InstagramProgressEvent["phase"],
+    stepIndex: number,
+    message: string,
+    model?: string,
+  ) => {
+    onProgress?.({
+      phase,
+      stepIndex,
+      totalSteps,
+      message,
+      ...(model && { model }),
+      ...stats,
+    });
+  };
+
+  report("extracting", 1, "Fetching top comments & reading temporary video…");
 
   // Fetch top 10 comments in parallel with media extraction (comments often contain place names & product links).
   const [media, topComments] = await Promise.all([
@@ -195,12 +227,24 @@ export async function analyzeInstagramPost(options: {
       needFrames: vision.kind !== "off",
       transcription: settings.transcription,
       signal,
-      onPhase: (phase) => onPhase?.(phase),
+      onPhase: (phase) => {
+        if (phase === "transcribing") {
+          report(
+            "transcribing",
+            2,
+            `Transcribing audio locally (${settings.transcription})…`,
+          );
+        }
+      },
     }),
     post.topComments?.length
       ? Promise.resolve(post.topComments.slice(0, 10))
       : fetchTopComments(post.mediaId, 10),
   ]);
+
+  stats.framesCount = media.framesBase64.length;
+  stats.commentsCount = topComments.length;
+  stats.transcriptChars = media.transcript.length;
 
   const enrichedPost: InstagramSavedPost = topComments.length
     ? { ...post, topComments }
@@ -212,7 +256,12 @@ export async function analyzeInstagramPost(options: {
 
   if (media.framesBase64.length && vision.kind !== "off") {
     if (vision.kind === "local") {
-      onPhase?.("vision");
+      report(
+        "vision",
+        3,
+        `Reading ${media.framesBase64.length} frame${media.framesBase64.length === 1 ? "" : "s"} with ${prettyModel(vision)}…`,
+        prettyModel(vision),
+      );
       try {
         visualNotes = await runOllamaChat({
           baseUrl: settings.ollamaUrl,
@@ -234,7 +283,12 @@ export async function analyzeInstagramPost(options: {
       // Same cloud model handles both vision and analysis in a single call.
       inlineCloudFrames = media.framesBase64;
     } else {
-      onPhase?.("vision");
+      report(
+        "vision",
+        3,
+        `Reading ${media.framesBase64.length} frame${media.framesBase64.length === 1 ? "" : "s"} with ${prettyModel(vision)}…`,
+        prettyModel(vision),
+      );
       visualNotes = await runCloudJson({
         sender,
         model: vision.model,
@@ -249,7 +303,6 @@ export async function analyzeInstagramPost(options: {
   }
 
   // Step 3: Structured analysis & tagging.
-  onPhase?.("analyzing");
   const contextPayload = buildPostContextPayload(
     enrichedPost,
     media.transcript,
@@ -263,6 +316,20 @@ export async function analyzeInstagramPost(options: {
     analysisChoice.kind === "cloud" &&
     searchChoice.kind === "cloud" &&
     analysisChoice.model === searchChoice.model;
+
+  const activeAnalysisLabel =
+    analysisChoice.kind === "local"
+      ? prettyModel(analysisChoice)
+      : analysisChoice.kind === "cloud"
+        ? analysisChoice.model
+        : searchChoice.model || "claude-sonnet-5-5";
+
+  report(
+    "analyzing",
+    4,
+    `Extracting summary, places, products & tags with ${activeAnalysisLabel}…`,
+    activeAnalysisLabel,
+  );
 
   let rawAnalysisText = "";
   if (analysisChoice.kind === "local") {
@@ -293,6 +360,8 @@ export async function analyzeInstagramPost(options: {
   }
 
   let analysis: InstagramAnalysis = parseAnalysisJson(rawAnalysisText, post);
+  stats.locationsFound = analysis.locations.length;
+  stats.productsFound = analysis.products.length;
 
   // Step 4: Built-in web search escalation (text-only! Zero images sent to cloud).
   const needsLookup =
@@ -307,7 +376,12 @@ export async function analyzeInstagramPost(options: {
     (settings.searchMode === "always" || needsLookup);
 
   if (shouldRunSearch && !signal.aborted) {
-    onPhase?.("searching");
+    report(
+      "searching",
+      5,
+      `Searching web with ${searchChoice.model} (${analysis.products.length} products, ${analysis.locations.length} places)…`,
+      searchChoice.model,
+    );
     try {
       const searchPrompt = JSON.stringify({
         draft: analysis,
@@ -328,6 +402,8 @@ export async function analyzeInstagramPost(options: {
         signal,
       });
       analysis = parseAnalysisJson(enrichedText, post);
+      stats.locationsFound = analysis.locations.length;
+      stats.productsFound = analysis.products.length;
     } catch {
       // Keep the draft analysis if web search fails or times out.
     }
@@ -335,6 +411,11 @@ export async function analyzeInstagramPost(options: {
 
   // Step 5: Enrich specific locations with coordinates (Nominatim fallback) and preview images.
   if (analysis.locations.length && !signal.aborted) {
+    report(
+      "enriching",
+      5,
+      `Geocoding & fetching preview images for ${analysis.locations.length} location${analysis.locations.length === 1 ? "" : "s"}…`,
+    );
     analysis = {
       ...analysis,
       locations: await enrichLocations(
@@ -344,6 +425,8 @@ export async function analyzeInstagramPost(options: {
       ),
     };
   }
+
+  report("done", 5, `Finished "${analysis.title}"`);
 
   const tags = buildNoteTags(enrichedPost, analysis);
   const markdown = buildInstagramNoteMarkdown(enrichedPost, analysis, media.transcript);

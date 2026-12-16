@@ -30,6 +30,7 @@ export type InstagramApi = {
     canceled?: boolean;
   }>;
   "analyze-post": (payload: {
+    noteId?: string;
     url: string;
     post?: InstagramSavedPost;
     vocabulary: string[];

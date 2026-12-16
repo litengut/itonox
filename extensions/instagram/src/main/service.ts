@@ -45,6 +45,12 @@ const settingsSchema = z.object({
     .min(0)
     .max(5000)
     .catch(defaultInstagramSettings.maxItemsPerSync),
+  concurrency: z
+    .number()
+    .int()
+    .min(1)
+    .max(6)
+    .catch(defaultInstagramSettings.concurrency),
   selectedCollectionId: z.string().catch(""),
 });
 
@@ -74,7 +80,7 @@ export const instagramMainExtension = defineMainExtension({
     void fs.rm(path.join(ext.userData, "instagram-queue.json"), { force: true }).catch(() => {});
 
     let fetchController: AbortController | null = null;
-    let analyzeController: AbortController | null = null;
+    const activeAnalyses = new Map<string, AbortController>();
 
     async function loadStore(): Promise<PersistedStore> {
       try {
@@ -221,8 +227,10 @@ export const instagramMainExtension = defineMainExtension({
     ext.handle("cancel", () => {
       fetchController?.abort();
       fetchController = null;
-      analyzeController?.abort();
-      analyzeController = null;
+      for (const controller of activeAnalyses.values()) {
+        controller.abort();
+      }
+      activeAnalyses.clear();
       return { canceled: true };
     });
 
@@ -308,24 +316,35 @@ export const instagramMainExtension = defineMainExtension({
       { sender: true },
     );
 
-    /** Analyze a single Instagram post (fetching fresh metadata/media URL if needed). */
+    /** Analyze a single Instagram post (supports concurrent runs keyed by noteId). */
     ext.handle(
       "analyze-post",
       async (
         sender: WebContents,
         payload: {
+          noteId?: string;
           url: string;
           post?: InstagramSavedPost;
           vocabulary?: string[];
         },
       ): Promise<AnalyzedInstagramItem> => {
         const store = await loadStore();
+        const key = payload.noteId || payload.url;
         const controller = new AbortController();
-        analyzeController = controller;
+        activeAnalyses.set(key, controller);
         const onDestroyed = () => controller.abort();
         sender.once("destroyed", onDestroyed);
 
         try {
+          if (!payload.post) {
+            emitProgress({
+              noteId: payload.noteId,
+              phase: "fetching",
+              stepIndex: 1,
+              totalSteps: 5,
+              message: "Fetching fresh post metadata & media URL from Instagram…",
+            });
+          }
           const post = payload.post ?? (await fetchPostByUrl(payload.url));
           const vocabulary = Array.isArray(payload.vocabulary)
             ? payload.vocabulary.filter((v): v is string => typeof v === "string")
@@ -336,18 +355,18 @@ export const instagramMainExtension = defineMainExtension({
             settings: store.settings,
             vocabulary,
             signal: controller.signal,
-            onPhase: (phase) => {
+            onProgress: (event) => {
               emitProgress({
-                phase,
-                current: 1,
-                total: 1,
-                message: phase,
+                noteId: payload.noteId,
+                ...event,
               });
             },
           });
         } finally {
           sender.removeListener("destroyed", onDestroyed);
-          if (analyzeController === controller) analyzeController = null;
+          if (activeAnalyses.get(key) === controller) {
+            activeAnalyses.delete(key);
+          }
         }
       },
       { sender: true },

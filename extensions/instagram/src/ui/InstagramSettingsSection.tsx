@@ -109,6 +109,8 @@ export function InstagramSettingsSection(props: { state: InstagramState }) {
 
   const current = () => ig.status();
   const rows = () => ig.queueRows();
+  const activeRows = () =>
+    rows().filter((row) => row.status === "processing" || Boolean(ig.activeJobs()[row.noteId]));
   const settings = () => current()?.settings;
   const tools = () => current()?.tools;
   const localModels = () => tools()?.ollamaModels ?? [];
@@ -225,9 +227,104 @@ export function InstagramSettingsSection(props: { state: InstagramState }) {
           </div>
         </Show>
 
-        <Show when={ig.working() && ig.activePhase()}>
-          <div class="border-t border-separator px-[18px] py-2.5">
-            <p class="m-0 text-xs text-ink">{ig.activePhase()}</p>
+        <Show when={activeRows().length > 0}>
+          <div class="flex flex-col gap-2 border-t border-separator px-[18px] py-3">
+            <div class="text-[11px] font-semibold uppercase tracking-wide text-surface-muted">
+              Processing now ({activeRows().length})
+            </div>
+            <For each={activeRows()}>
+              {(row) => {
+                const job = () => ig.activeJobs()[row.noteId];
+                const elapsedSec = () => {
+                  const started = job()?.startedAt;
+                  if (!started) return 0;
+                  return Math.max(0, Math.floor((ig.clock() - started) / 1000));
+                };
+                const pct = () => {
+                  const j = job();
+                  if (!j || !j.totalSteps) return 15;
+                  return Math.min(100, Math.max(10, Math.round((j.stepIndex / j.totalSteps) * 100)));
+                };
+                return (
+                  <div class="rounded-md border border-border bg-surface-1 px-3 py-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                      <div class="flex min-w-0 items-center gap-2">
+                        <span class="size-2 flex-none animate-pulse rounded-full bg-accent" />
+                        <span class="truncate text-xs font-semibold text-ink">
+                          {row.title}
+                        </span>
+                        <span class="flex-none text-[11px] text-surface-muted">
+                          @{row.link.author}
+                        </span>
+                      </div>
+                      <div class="flex flex-none items-center gap-2">
+                        <span class="font-mono text-[11px] text-surface-muted">
+                          {elapsedSec()}s
+                        </span>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => ig.openNote(row.noteId)}
+                        >
+                          Open
+                        </Button>
+                      </div>
+                    </div>
+
+                    <div class="mt-2 h-1 w-full overflow-hidden rounded-full bg-field-hover">
+                      <div
+                        class="h-full rounded-full bg-accent transition-all duration-300"
+                        style={{ width: `${pct()}%` }}
+                      />
+                    </div>
+
+                    <div class="mt-1.5 flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
+                      <span class="text-ink">
+                        {job()?.message || "Processing…"}
+                      </span>
+                      <span class="text-surface-muted">
+                        Step {job()?.stepIndex ?? 1}/{job()?.totalSteps ?? 5}
+                      </span>
+                    </div>
+
+                    <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      <Show when={job()?.model}>
+                        {(m) => (
+                          <span class="rounded bg-field-hover px-1.5 py-0.5 text-[10.5px] text-ink">
+                            {m()}
+                          </span>
+                        )}
+                      </Show>
+                      <Show when={job()?.framesCount !== undefined}>
+                        <span class="rounded bg-field-hover px-1.5 py-0.5 text-[10.5px] text-surface-muted">
+                          {job()!.framesCount} frames
+                        </span>
+                      </Show>
+                      <Show when={job()?.commentsCount !== undefined}>
+                        <span class="rounded bg-field-hover px-1.5 py-0.5 text-[10.5px] text-surface-muted">
+                          {job()!.commentsCount} comments
+                        </span>
+                      </Show>
+                      <Show when={(job()?.transcriptChars ?? 0) > 0}>
+                        <span class="rounded bg-field-hover px-1.5 py-0.5 text-[10.5px] text-surface-muted">
+                          Audio transcript ({job()!.transcriptChars} chars)
+                        </span>
+                      </Show>
+                      <Show when={(job()?.locationsFound ?? 0) > 0}>
+                        <span class="rounded bg-emerald-500/12 px-1.5 py-0.5 text-[10.5px] text-emerald-600 dark:text-emerald-400">
+                          {job()!.locationsFound} location{job()!.locationsFound === 1 ? "" : "s"}
+                        </span>
+                      </Show>
+                      <Show when={(job()?.productsFound ?? 0) > 0}>
+                        <span class="rounded bg-amber-500/12 px-1.5 py-0.5 text-[10.5px] text-amber-600 dark:text-amber-400">
+                          {job()!.productsFound} product{job()!.productsFound === 1 ? "" : "s"}
+                        </span>
+                      </Show>
+                    </div>
+                  </div>
+                );
+              }}
+            </For>
           </div>
         </Show>
 
@@ -307,8 +404,9 @@ export function InstagramSettingsSection(props: { state: InstagramState }) {
           <div class="flex max-h-72 flex-col divide-y divide-separator overflow-y-auto">
             <For each={rows()}>
               {(row) => {
+                const job = () => ig.activeJobs()[row.noteId];
                 const isRunning = () =>
-                  row.status === "processing" || ig.activeNoteId() === row.noteId;
+                  row.status === "processing" || Boolean(job());
                 const dotClass = () =>
                   row.status === "analyzed"
                     ? "bg-emerald-500"
@@ -327,11 +425,11 @@ export function InstagramSettingsSection(props: { state: InstagramState }) {
                         </div>
                         <div class="truncate text-[11px] text-surface-muted">
                           {isRunning()
-                            ? ig.activePhase() || "Processing…"
+                            ? job()?.message || "Processing…"
                             : row.status === "queued"
                               ? `Queued · @${row.link.author}`
                               : row.status === "analyzed"
-                                ? `Analyzed · @${row.link.author}`
+                                ? `Processed · @${row.link.author}${row.link.location ? ` · ${row.link.location}` : ""}`
                                 : row.link.error || "Failed"}
                         </div>
                       </div>
@@ -443,7 +541,7 @@ export function InstagramSettingsSection(props: { state: InstagramState }) {
                 </div>
               </div>
 
-              <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div class="flex flex-col gap-1">
                   <label for="ig-transcription" class="text-xs font-medium text-ink">
                     Local audio transcription
@@ -464,6 +562,33 @@ export function InstagramSettingsSection(props: { state: InstagramState }) {
                     <option value="whisper-cli">Local whisper / mlx_whisper CLI</option>
                     <option value="macos-speech">macOS Speech Recognition</option>
                     <option value="off">Off</option>
+                  </select>
+                </div>
+
+                <div class="flex flex-col gap-1">
+                  <div class="flex items-baseline justify-between gap-2">
+                    <label for="ig-concurrency" class="text-xs font-medium text-ink">
+                      Parallel workers
+                    </label>
+                    <span class="text-[11px] text-surface-muted">1–6 at once</span>
+                  </div>
+                  <select
+                    id="ig-concurrency"
+                    class={selectClass}
+                    value={String(s().concurrency ?? 3)}
+                    onChange={(event) => {
+                      const val = Number(event.currentTarget.value);
+                      if (Number.isFinite(val) && val >= 1 && val <= 6) {
+                        void ig.saveSettings({ concurrency: val });
+                      }
+                    }}
+                  >
+                    <option value="1">1 (one by one)</option>
+                    <option value="2">2 in parallel</option>
+                    <option value="3">3 in parallel (recommended)</option>
+                    <option value="4">4 in parallel</option>
+                    <option value="5">5 in parallel</option>
+                    <option value="6">6 in parallel</option>
                   </select>
                 </div>
 

@@ -23,6 +23,7 @@ import type {
   AnalyzedInstagramItem,
   InstagramLink,
   InstagramNoteStatus,
+  InstagramProgressEvent,
   InstagramSavedPost,
   InstagramSettings,
   InstagramStatus,
@@ -30,20 +31,15 @@ import type {
 
 type InstagramServices = Pick<Services, "notes" | "spaces" | "ui">;
 
+export type ActiveJobTelemetry = InstagramProgressEvent & {
+  startedAt: number;
+};
+
 export type NoteQueueRow = {
   noteId: string;
   title: string;
   link: InstagramLink;
   status: InstagramNoteStatus;
-};
-
-const phaseLabels: Record<string, string> = {
-  fetching: "Fetching post from Instagram…",
-  extracting: "Extracting video frames & audio…",
-  transcribing: "Transcribing audio locally…",
-  vision: "Analyzing frames…",
-  analyzing: "Generating note & tags…",
-  searching: "Searching products & places…",
 };
 
 export type InstagramState = ReturnType<typeof createInstagramState>;
@@ -53,15 +49,35 @@ export function createInstagramState(services: InstagramServices) {
   const [fetching, setFetching] = createSignal(false);
   const [working, setWorking] = createSignal(false);
   const [paused, setPaused] = createSignal(false);
-  const [activeNoteId, setActiveNoteId] = createSignal<string | null>(null);
-  const [activePhase, setActivePhase] = createSignal<string>("");
+  const [activeJobs, setActiveJobs] = createSignal<Record<string, ActiveJobTelemetry>>({});
+  const [clock, setClock] = createSignal(Date.now());
   const [error, setError] = createSignal<string | null>(null);
 
   // Ephemeral in-memory cache of recently fetched API payloads (never written to disk).
   const fetchedPostsByShortcode = new Map<string, InstagramSavedPost>();
+  const inFlightIds = new Set<string>();
+  let clockTimer: ReturnType<typeof setInterval> | null = null;
+
+  function ensureClock(running: boolean) {
+    if (running && !clockTimer) {
+      setClock(Date.now());
+      clockTimer = setInterval(() => setClock(Date.now()), 1000);
+    } else if (!running && clockTimer) {
+      clearInterval(clockTimer);
+      clockTimer = null;
+    }
+  }
 
   const stopProgress = onInstagramProgress((event) => {
-    setActivePhase(phaseLabels[event.phase] ?? event.message);
+    if (!event.noteId) return;
+    const id = event.noteId;
+    setActiveJobs((prev) => ({
+      ...prev,
+      [id]: {
+        ...event,
+        startedAt: prev[id]?.startedAt ?? Date.now(),
+      },
+    }));
   });
 
   const stopFetched = onPostsFetched((posts) => {
@@ -285,51 +301,82 @@ export function createInstagramState(services: InstagramServices) {
     upsertLocationNotes(item);
   }
 
-  /** Sequential worker: finds the next note with `instagram:link.status === "queued"` and analyzes it. */
-  async function runWorker() {
-    if (working() || paused()) return;
-    setWorking(true);
+  /** Claim the next queued (or recovered stale processing) note not already in flight. */
+  function claimNextNote() {
+    return services.notes.latest().find((note) => {
+      if (inFlightIds.has(note.id)) return false;
+      const link = prop(note, "instagram:link");
+      if (!link) return false;
+      const s = link.status ?? (link.analyzedAt ? "analyzed" : "queued");
+      return s === "queued" || s === "processing";
+    });
+  }
+
+  async function processSingleNote(noteId: string) {
+    const note = services.notes.get(noteId);
+    const link = note ? prop(note, "instagram:link") : undefined;
+    if (!note || !link) return;
+
+    inFlightIds.add(noteId);
+    setActiveJobs((prev) => ({
+      ...prev,
+      [noteId]: {
+        noteId,
+        phase: "fetching",
+        stepIndex: 1,
+        totalSteps: 5,
+        message: "Starting analysis…",
+        startedAt: Date.now(),
+      },
+    }));
+    setNoteStatus(noteId, "processing");
+
     try {
-      while (!paused()) {
-        // Recover any note left in "processing" from a previous restart if we aren't actively running it.
-        const nextNote = services.notes.latest().find((note) => {
-          const link = prop(note, "instagram:link");
-          if (!link) return false;
-          const s = link.status ?? (link.analyzedAt ? "analyzed" : "queued");
-          return s === "queued" || s === "processing";
-        });
-        if (!nextNote) break;
-
-        const link = prop(nextNote, "instagram:link");
-        if (!link) break;
-
-        setActiveNoteId(nextNote.id);
-        setActivePhase("Starting analysis…");
-        setNoteStatus(nextNote.id, "processing");
-
-        try {
-          const cachedPost = fetchedPostsByShortcode.get(link.shortcode);
-          const analyzed = await instagramApi.invoke("analyze-post", {
-            url: link.url,
-            post: cachedPost,
-            vocabulary: collectTagVocabulary(),
-          });
-          fetchedPostsByShortcode.delete(link.shortcode);
-          applyAnalyzedItem(nextNote.id, analyzed);
-        } catch (err) {
-          const msg = formatError(err);
-          if (paused() || /abort|cancel/i.test(msg)) {
-            setNoteStatus(nextNote.id, "queued");
-            break;
-          }
-          setNoteStatus(nextNote.id, "failed", msg);
-        } finally {
-          setActiveNoteId(null);
-          setActivePhase("");
-        }
+      const cachedPost = fetchedPostsByShortcode.get(link.shortcode);
+      const analyzed = await instagramApi.invoke("analyze-post", {
+        noteId,
+        url: link.url,
+        post: cachedPost,
+        vocabulary: collectTagVocabulary(),
+      });
+      fetchedPostsByShortcode.delete(link.shortcode);
+      applyAnalyzedItem(noteId, analyzed);
+    } catch (err) {
+      const msg = formatError(err);
+      if (paused() || /abort|cancel/i.test(msg)) {
+        setNoteStatus(noteId, "queued");
+      } else {
+        setNoteStatus(noteId, "failed", msg);
       }
     } finally {
-      setWorking(false);
+      inFlightIds.delete(noteId);
+      setActiveJobs((prev) => {
+        const next = { ...prev };
+        delete next[noteId];
+        return next;
+      });
+    }
+  }
+
+  /** Parallel worker pool: keeps up to `settings.concurrency` notes processing simultaneously. */
+  function runWorker() {
+    if (paused()) return;
+    const maxConcurrent = Math.max(
+      1,
+      Math.min(6, status()?.settings.concurrency ?? 3),
+    );
+    while (!paused() && inFlightIds.size < maxConcurrent) {
+      const nextNote = claimNextNote();
+      if (!nextNote) break;
+      setWorking(true);
+      ensureClock(true);
+      void processSingleNote(nextNote.id).finally(() => {
+        if (!paused()) runWorker();
+        if (inFlightIds.size === 0) {
+          setWorking(false);
+          ensureClock(false);
+        }
+      });
     }
   }
 
@@ -350,6 +397,9 @@ export function createInstagramState(services: InstagramServices) {
       const next = await instagramApi.invoke("save-settings", partial);
       setStatus(next);
       setError(null);
+      if (partial.concurrency !== undefined && working() && !paused()) {
+        runWorker();
+      }
       return next;
     } catch (err) {
       setError(formatError(err));
@@ -582,8 +632,8 @@ export function createInstagramState(services: InstagramServices) {
     busy: fetching,
     working,
     paused,
-    activeNoteId,
-    activePhase,
+    activeJobs,
+    clock,
     error,
     refreshStatus,
     saveSettings,
@@ -602,6 +652,7 @@ export function createInstagramState(services: InstagramServices) {
     reanalyzeNote,
     promptImportUrl,
     dispose: () => {
+      ensureClock(false);
       stopProgress();
       stopFetched();
     },
