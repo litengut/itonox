@@ -26,6 +26,18 @@ export const agentProperties: readonly PropertyContribution[] = [
   ),
   {
     property: {
+      id: "no-ai-index",
+      key: "no-ai-index",
+      name: "No AI index",
+      type: { id: "checkbox" },
+      access: "editable",
+      icon: "Idea",
+      hideWhenEmpty: true,
+    },
+    stored: true,
+  },
+  {
+    property: {
       id: "ai-status",
       key: "ai-status",
       name: "AI status",

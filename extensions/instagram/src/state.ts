@@ -161,6 +161,7 @@ export function createInstagramState(services: InstagramServices) {
         title: initialPostTitle(post),
         description: post.caption.trim().slice(0, 180) || `Instagram save by @${post.author}`,
         tags,
+        "no-ai-index": true,
         "instagram:link": link,
       },
     });
@@ -275,6 +276,7 @@ export function createInstagramState(services: InstagramServices) {
           title: item.analysis.title,
           description: item.analysis.summary.slice(0, 180),
           tags: item.tags,
+          "no-ai-index": true,
           "instagram:link": { ...item.link, status: "analyzed" },
         },
       }),

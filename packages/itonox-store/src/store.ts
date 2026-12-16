@@ -43,7 +43,15 @@ import type { Accessor } from "solid-js";
 import type { ToolCall } from "@itonox/agent/tools";
 import { appBranch } from "@itonox/core/branch";
 import { activityTabKey, claudePageId, claudeTabKey, libraryChatId, type ChatMessage, type Conversation } from "@itonox/agent/chat";
-import { cleanTitle, indexInput, isUntitled, mergeAITags, withAIIndex, needsIndex } from "@itonox/agent/aiIndex";
+import {
+  cleanTitle,
+  indexInput,
+  isAIIndexExcluded,
+  isUntitled,
+  mergeAITags,
+  withAIIndex,
+  needsIndex,
+} from "@itonox/agent/aiIndex";
 import { hasTag, parseTags, readTags, withTags } from "@itonox/query/tags";
 import {
   defaultCopiesProperty,
@@ -2000,7 +2008,9 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     if (indexingNow) return;
     flushCanvasChanges();
     const candidates = notesNow.filter((item) =>
-      noteId ? item.id === noteId : needsIndex(item),
+      noteId
+        ? item.id === noteId && !isAIIndexExcluded(item)
+        : needsIndex(item),
     );
     const input = candidates
       .slice(0, auto ? 12 : 60)

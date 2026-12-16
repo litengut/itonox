@@ -44,13 +44,20 @@ export function cleanTitle(value: string) {
  */
 export const aiFingerprintKey = "ai-fingerprint";
 export const aiSuggestedKey = "ai-suggested";
+export const noAIIndexKey = "no-ai-index";
 export const aiPropertyKeys = [
   "summary",
   "description",
   "terms",
   aiFingerprintKey,
   aiSuggestedKey,
+  noAIIndexKey,
 ];
+
+/** True when the note has opted out of AI indexing via `no-ai-index`. */
+export function isAIIndexExcluded(note: Note) {
+  return note.properties[noAIIndexKey] === true;
+}
 
 function textProperty(note: Note, key: string) {
   const value = note.properties[key];
@@ -66,6 +73,7 @@ export function noteDescription(note: Note) {
 }
 
 export function needsIndex(note: Note) {
+  if (isAIIndexExcluded(note)) return false;
   const input = indexInput(note);
   const fingerprint = textProperty(note, aiFingerprintKey);
   if (!input.body.trim() && fingerprint === undefined) return false;
@@ -74,6 +82,7 @@ export function needsIndex(note: Note) {
 
 /** Whether the AI index of a note is current, outdated or missing. */
 export function indexStatus(note: Note) {
+  if (isAIIndexExcluded(note)) return undefined;
   const indexed = textProperty(note, aiFingerprintKey) !== undefined;
   if (needsIndex(note)) return indexed ? "stale" : "pending";
   return indexed ? "indexed" : undefined;
