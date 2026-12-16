@@ -85,10 +85,17 @@ export function tokenAtOffset(
   );
 }
 
+type CompletionCycle = {
+  items: QueryCompletion[];
+  index: number;
+  range: { start: number; end: number };
+  expectedQuery: string;
+};
+
 /**
  * Shared query-input editor controller for both the Sidebar `SearchBox` and
  * `CommandPalette`: tag lookup map, caret tracking, highlight scroll sync,
- * active token lookup, live completions, and diagnostic fix application.
+ * active token lookup, Tab-cycling completions, and diagnostic fix application.
  */
 export function createQueryInputState(options: {
   query: Accessor<string>;
@@ -99,10 +106,17 @@ export function createQueryInputState(options: {
   enabled?: Accessor<boolean>;
 }) {
   const [caret, setCaret] = createSignal<number | null>(null);
+  const [cycle, setCycle] = createSignal<CompletionCycle | null>(null);
   let inputEl: HTMLInputElement | undefined;
   let highlightsEl: HTMLDivElement | undefined;
 
   const isEnabled = () => (options.enabled ? options.enabled() : true);
+
+  const activeCycle = () => {
+    const current = cycle();
+    if (!current || !isEnabled()) return null;
+    return current.expectedQuery === options.query() ? current : null;
+  };
 
   const tagsByName = createMemo<Map<string, TagLookInfo>>(() => {
     if (!isEnabled()) return new Map();
@@ -125,6 +139,8 @@ export function createQueryInputState(options: {
 
   const completions = createMemo<QueryCompletion[]>(() => {
     if (!isEnabled()) return [];
+    const cycling = activeCycle();
+    if (cycling) return cycling.items;
     const raw = options.query();
     const pos = caret() ?? raw.length;
     return queryCompletions(
@@ -139,19 +155,40 @@ export function createQueryInputState(options: {
     );
   });
 
+  const activeCompletionIndex = () => activeCycle()?.index ?? -1;
+
   const syncHighlights = () => {
     if (highlightsEl && inputEl) highlightsEl.scrollLeft = inputEl.scrollLeft;
     if (inputEl) setCaret(inputEl.selectionStart);
   };
 
-  function applyCompletion(completion: QueryCompletion) {
+  function commitCompletion(
+    items: QueryCompletion[],
+    index: number,
+    replaceRange: { start: number; end: number },
+  ) {
+    const chosen = items[index]!;
     const raw = options.query();
     const next =
-      raw.slice(0, completion.replaceRange.start) +
-      completion.insertText +
-      raw.slice(completion.replaceRange.end);
+      raw.slice(0, replaceRange.start) +
+      chosen.insertText +
+      raw.slice(replaceRange.end);
+    const nextCaret = replaceRange.start + chosen.insertText.length;
+
+    // Keep the completion list visible for further Tab cycling until Space/edit,
+    // except when the inserted token opens a value prefix (`prop:` / `has:`).
+    if (chosen.insertText.endsWith(":")) {
+      setCycle(null);
+    } else {
+      setCycle({
+        items,
+        index,
+        range: { start: replaceRange.start, end: nextCaret },
+        expectedQuery: next,
+      });
+    }
+
     options.setQuery(next);
-    const nextCaret = completion.replaceRange.start + completion.insertText.length;
     setCaret(nextCaret);
     queueMicrotask(() => {
       if (inputEl) {
@@ -162,7 +199,41 @@ export function createQueryInputState(options: {
     });
   }
 
+  function applyCompletion(completion: QueryCompletion) {
+    const cycling = activeCycle();
+    if (cycling) {
+      const idx = cycling.items.findIndex((item) => item.label === completion.label);
+      commitCompletion(cycling.items, idx >= 0 ? idx : 0, cycling.range);
+      return;
+    }
+    const items = completions();
+    const idx = items.findIndex((item) => item.label === completion.label);
+    const list = idx >= 0 ? items : [completion];
+    commitCompletion(list, idx >= 0 ? idx : 0, completion.replaceRange);
+  }
+
+  function cycleCompletion(step: 1 | -1 = 1): boolean {
+    const cycling = activeCycle();
+    if (cycling) {
+      if (!cycling.items.length) return false;
+      const nextIndex =
+        (cycling.index + step + cycling.items.length) % cycling.items.length;
+      commitCompletion(cycling.items, nextIndex, cycling.range);
+      return true;
+    }
+    const items = completions();
+    if (!items.length) return false;
+    const index = step > 0 ? 0 : items.length - 1;
+    commitCompletion(items, index, items[index]!.replaceRange);
+    return true;
+  }
+
+  function clearCompletionCycle() {
+    if (cycle()) setCycle(null);
+  }
+
   function applyFix(range: { start: number; end: number }, replacement: string) {
+    setCycle(null);
     const raw = options.query();
     options.setQuery(raw.slice(0, range.start) + replacement + raw.slice(range.end));
     inputEl?.focus();
@@ -174,8 +245,11 @@ export function createQueryInputState(options: {
     tagsByName,
     activeToken,
     completions,
+    activeCompletionIndex,
     syncHighlights,
     applyCompletion,
+    cycleCompletion,
+    clearCompletionCycle,
     applyFix,
     setInputRef: (el: HTMLInputElement) => {
       inputEl = el;
@@ -294,6 +368,7 @@ export function QueryHighlightOverlay(props: {
 /** Clickable autocomplete suggestion chips shared by Sidebar and Cmd+K. */
 export function QueryCompletionChips(props: {
   completions: readonly QueryCompletion[];
+  activeIndex?: number;
   tagsByName?: ReadonlyMap<string, TagLookInfo>;
   onSelect: (completion: QueryCompletion) => void;
 }) {
@@ -305,7 +380,8 @@ export function QueryCompletionChips(props: {
         aria-label="Query suggestions"
       >
         <For each={props.completions}>
-          {(item) => {
+          {(item, index) => {
+            const selected = () => props.activeIndex === index();
             const tagColor = () => {
               if (item.kind !== "tag") return undefined;
               const name = normalizeTag(item.label.replace(/^#/, ""));
@@ -316,6 +392,7 @@ export function QueryCompletionChips(props: {
               <button
                 type="button"
                 role="option"
+                aria-selected={selected() ? "true" : "false"}
                 class={cn(
                   "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium transition-colors",
                   item.kind === "modifier"
@@ -323,6 +400,7 @@ export function QueryCompletionChips(props: {
                     : item.kind === "tag"
                       ? "bg-[color-mix(in_oklch,var(--q-chip-color)_20%,transparent)] text-popover-fg outline outline-1 outline-[color-mix(in_oklch,var(--q-chip-color)_45%,transparent)] hover:bg-[color-mix(in_oklch,var(--q-chip-color)_30%,transparent)]"
                       : "bg-blue-500/15 text-blue-300 hover:bg-blue-500/25",
+                  selected() && "ring-2 ring-accent ring-offset-1 ring-offset-popover",
                 )}
                 style={tagColor() ? { "--q-chip-color": tagColor() } : undefined}
                 title={item.detail ?? item.label}

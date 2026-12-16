@@ -475,18 +475,22 @@ export function CommandPalette() {
                         return;
                       }
                     }
-                    if (event.key !== "Tab" || event.shiftKey || scope()) return;
-                    const value = controller.getValue();
-                    const row = matches().find(({ title }) => value === `command ${title}`);
-                    if (row?.command.choices) {
-                      event.preventDefault();
-                      enterScope(row.command);
+                    if (event.key === " ") {
+                      editor.clearCompletionCycle();
                       return;
                     }
-                    const first = editor.completions()[0];
-                    if (first) {
+                    if (event.key !== "Tab" || scope()) return;
+                    if (!event.shiftKey) {
+                      const value = controller.getValue();
+                      const row = matches().find(({ title }) => value === `command ${title}`);
+                      if (row?.command.choices) {
+                        event.preventDefault();
+                        enterScope(row.command);
+                        return;
+                      }
+                    }
+                    if (editor.cycleCompletion(event.shiftKey ? -1 : 1)) {
                       event.preventDefault();
-                      editor.applyCompletion(first);
                     }
                   }}
                 />
@@ -502,6 +506,7 @@ export function CommandPalette() {
             />
             <QueryCompletionChips
               completions={editor.completions()}
+              activeIndex={editor.activeCompletionIndex()}
               tagsByName={editor.tagsByName()}
               onSelect={editor.applyCompletion}
             />

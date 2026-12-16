@@ -86,13 +86,14 @@ export function SearchBox() {
             onKeyUp={editor.syncHighlights}
             onScroll={editor.syncHighlights}
             onKeyDown={(event) => {
-              if (event.key === "Tab" && !event.shiftKey) {
-                const first = editor.completions()[0];
-                if (first) {
+              if (event.key === "Tab") {
+                if (editor.cycleCompletion(event.shiftKey ? -1 : 1)) {
                   event.preventDefault();
-                  editor.applyCompletion(first);
                   return;
                 }
+              }
+              if (event.key === " ") {
+                editor.clearCompletionCycle();
               }
               if (event.key === "Escape" && state.query()) {
                 event.stopPropagation();
@@ -140,6 +141,7 @@ export function SearchBox() {
         />
         <QueryCompletionChips
           completions={editor.completions()}
+          activeIndex={editor.activeCompletionIndex()}
           tagsByName={editor.tagsByName()}
           onSelect={editor.applyCompletion}
         />
