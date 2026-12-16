@@ -93,7 +93,10 @@ export function SearchBox() {
                 }
               }
               if (event.key === " ") {
-                editor.clearCompletionCycle();
+                if (editor.consumeSpace()) {
+                  event.preventDefault();
+                }
+                return;
               }
               if (event.key === "Escape" && state.query()) {
                 event.stopPropagation();

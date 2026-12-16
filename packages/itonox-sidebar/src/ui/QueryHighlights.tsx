@@ -224,8 +224,18 @@ export function createQueryInputState(options: {
     return true;
   }
 
-  function clearCompletionCycle() {
-    if (cycle()) setCycle(null);
+  /**
+   * Called on Space: clears the active completion cycle. When the chosen
+   * completion ends with `:` (e.g. `has:`, `read-only:`), returns `true` so
+   * the caller prevents inserting a space and immediately shows the next-level
+   * completions after `:`.
+   */
+  function consumeSpace(): boolean {
+    const cycling = activeCycle();
+    if (!cycling) return false;
+    const chosen = cycling.items[cycling.index];
+    setCycle(null);
+    return !!chosen?.insertText.endsWith(":");
   }
 
   function applyFix(range: { start: number; end: number }, replacement: string) {
@@ -245,7 +255,7 @@ export function createQueryInputState(options: {
     syncHighlights,
     applyCompletion,
     cycleCompletion,
-    clearCompletionCycle,
+    consumeSpace,
     applyFix,
     setInputRef: (el: HTMLInputElement) => {
       inputEl = el;

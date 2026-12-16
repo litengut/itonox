@@ -476,7 +476,9 @@ export function CommandPalette() {
                       }
                     }
                     if (event.key === " ") {
-                      editor.clearCompletionCycle();
+                      if (editor.consumeSpace()) {
+                        event.preventDefault();
+                      }
                       return;
                     }
                     if (event.key !== "Tab" || scope()) return;
