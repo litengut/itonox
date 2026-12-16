@@ -110,20 +110,21 @@ export function InstagramSettingsSection(props: { state: InstagramState }) {
   const current = () => ig.status();
   const rows = () => ig.queueRows();
   const activeRows = () =>
-    rows().filter((row) => row.status === "processing" || Boolean(ig.activeJobs()[row.noteId]));
+    rows().filter((row) => Boolean(ig.activeJobs()[row.noteId]));
   const settings = () => current()?.settings;
   const tools = () => current()?.tools;
   const localModels = () => tools()?.ollamaModels ?? [];
   const queueCounts = () => {
     const items = rows();
+    const active = ig.activeJobs();
     let queued = 0;
     let processing = 0;
     let analyzed = 0;
     let failed = 0;
     let skipped = 0;
     for (const item of items) {
-      if (item.status === "queued") queued++;
-      else if (item.status === "processing") processing++;
+      if (active[item.noteId]) processing++;
+      else if (item.status === "queued" || item.status === "processing") queued++;
       else if (item.status === "analyzed") analyzed++;
       else if (item.status === "failed") failed++;
       else if (item.status === "skipped") skipped++;
@@ -428,16 +429,17 @@ export function InstagramSettingsSection(props: { state: InstagramState }) {
             <For each={rows()}>
               {(row) => {
                 const job = () => ig.activeJobs()[row.noteId];
-                const isRunning = () =>
-                  row.status === "processing" || Boolean(job());
+                const isRunning = () => Boolean(job());
+                const effectiveStatus = () =>
+                  !isRunning() && row.status === "processing" ? "queued" : row.status;
                 const dotClass = () =>
-                  row.status === "analyzed"
+                  effectiveStatus() === "analyzed"
                     ? "bg-emerald-500"
                     : isRunning()
                       ? "bg-accent animate-pulse"
-                      : row.status === "failed"
+                      : effectiveStatus() === "failed"
                         ? "bg-danger"
-                        : row.status === "skipped"
+                        : effectiveStatus() === "skipped"
                           ? "bg-slate-400/70"
                           : "bg-surface-muted/50";
                 return (
@@ -451,11 +453,11 @@ export function InstagramSettingsSection(props: { state: InstagramState }) {
                         <div class="truncate text-[11px] text-surface-muted">
                           {isRunning()
                             ? job()?.message || "Processing…"
-                            : row.status === "queued"
+                            : effectiveStatus() === "queued"
                               ? `Queued · @${row.link.author}`
-                              : row.status === "analyzed"
+                              : effectiveStatus() === "analyzed"
                                 ? `Processed · @${row.link.author}${row.link.location ? ` · ${row.link.location}` : ""}`
-                                : row.status === "skipped"
+                                : effectiveStatus() === "skipped"
                                   ? `Skipped · @${row.link.author}`
                                   : row.link.error || "Failed"}
                         </div>
@@ -469,7 +471,7 @@ export function InstagramSettingsSection(props: { state: InstagramState }) {
                       >
                         Open
                       </Button>
-                      <Show when={row.status === "queued" || row.status === "failed"}>
+                      <Show when={effectiveStatus() === "queued" || effectiveStatus() === "failed"}>
                         <Button
                           size="sm"
                           variant="outline"
@@ -478,7 +480,7 @@ export function InstagramSettingsSection(props: { state: InstagramState }) {
                           Skip
                         </Button>
                       </Show>
-                      <Show when={row.status === "skipped"}>
+                      <Show when={effectiveStatus() === "skipped"}>
                         <Button
                           size="sm"
                           variant="outline"
@@ -487,7 +489,7 @@ export function InstagramSettingsSection(props: { state: InstagramState }) {
                           Queue
                         </Button>
                       </Show>
-                      <Show when={row.status === "failed"}>
+                      <Show when={effectiveStatus() === "failed"}>
                         <Button
                           size="sm"
                           variant="outline"

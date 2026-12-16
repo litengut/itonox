@@ -56,22 +56,39 @@ export async function runOllamaChat(options: {
     userMessage.images = options.imagesBase64;
   }
 
-  const response = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: options.model,
-      stream: true,
-      ...(options.formatJson && { format: "json" }),
-      messages: [
-        { role: "system", content: options.system },
-        userMessage,
-      ],
-    }),
-    signal: options.signal,
-  });
+  const timeoutController = new AbortController();
+  const onParentAbort = () => timeoutController.abort();
+  options.signal.addEventListener("abort", onParentAbort, { once: true });
+  const timer = setTimeout(() => timeoutController.abort(), 120_000);
+
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: options.model,
+        stream: true,
+        ...(options.formatJson && { format: "json" }),
+        messages: [
+          { role: "system", content: options.system },
+          userMessage,
+        ],
+      }),
+      signal: timeoutController.signal,
+    });
+  } catch (error) {
+    clearTimeout(timer);
+    options.signal.removeEventListener("abort", onParentAbort);
+    if (!options.signal.aborted && timeoutController.signal.aborted) {
+      throw new Error(`Ollama (${options.model}) timed out after 120s.`);
+    }
+    throw error;
+  }
 
   if (!response.ok) {
+    clearTimeout(timer);
+    options.signal.removeEventListener("abort", onParentAbort);
     const body = await response.text().catch(() => "");
     throw new Error(
       `Ollama (${options.model}) returned HTTP ${response.status}${body ? `: ${body.slice(0, 200)}` : ""}`,
@@ -81,41 +98,51 @@ export async function runOllamaChat(options: {
   let content = "";
   let lastEmit = 0;
 
-  if (response.body) {
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = "";
+  try {
+    if (response.body) {
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
 
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split("\n");
-      buffer = lines.pop() ?? "";
-      for (const line of lines) {
-        const trimmed = line.trim();
-        if (!trimmed) continue;
-        try {
-          const chunk: unknown = JSON.parse(trimmed);
-          const msg = isRecord(chunk) && isRecord(chunk.message) ? chunk.message : undefined;
-          if (typeof msg?.content === "string" && msg.content) {
-            content += msg.content;
-            const now = Date.now();
-            if (options.onStream && now - lastEmit >= 250) {
-              lastEmit = now;
-              const preview = content.replace(/\s+/g, " ").trim().slice(-110);
-              options.onStream(content.length, preview);
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed) continue;
+          try {
+            const chunk: unknown = JSON.parse(trimmed);
+            const msg = isRecord(chunk) && isRecord(chunk.message) ? chunk.message : undefined;
+            if (typeof msg?.content === "string" && msg.content) {
+              content += msg.content;
+              const now = Date.now();
+              if (options.onStream && now - lastEmit >= 250) {
+                lastEmit = now;
+                const preview = content.replace(/\s+/g, " ").trim().slice(-110);
+                options.onStream(content.length, preview);
+              }
             }
+          } catch {
+            // Ignore partial NDJSON line.
           }
-        } catch {
-          // Ignore partial NDJSON line.
         }
       }
+    } else {
+      const data: unknown = await response.json();
+      const message = isRecord(data) && isRecord(data.message) ? data.message : undefined;
+      content = typeof message?.content === "string" ? message.content : "";
     }
-  } else {
-    const data: unknown = await response.json();
-    const message = isRecord(data) && isRecord(data.message) ? data.message : undefined;
-    content = typeof message?.content === "string" ? message.content : "";
+  } catch (error) {
+    if (!options.signal.aborted && timeoutController.signal.aborted) {
+      throw new Error(`Ollama (${options.model}) timed out after 120s.`);
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    options.signal.removeEventListener("abort", onParentAbort);
   }
 
   if (!content.trim()) {

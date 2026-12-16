@@ -382,7 +382,17 @@ export function createInstagramState(services: InstagramServices) {
     }
   }
 
+  function recoverStaleProcessing() {
+    for (const note of services.notes.latest()) {
+      if (inFlightIds.has(note.id)) continue;
+      if (readInstagramStatus(note) === "processing") {
+        setNoteStatus(note.id, "queued");
+      }
+    }
+  }
+
   async function refreshStatus() {
+    recoverStaleProcessing();
     try {
       const next = await instagramApi.invoke("status");
       setStatus(next);

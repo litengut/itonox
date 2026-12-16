@@ -334,6 +334,7 @@ export const instagramMainExtension = defineMainExtension({
         activeAnalyses.set(key, controller);
         const onDestroyed = () => controller.abort();
         sender.once("destroyed", onDestroyed);
+        const timeout = setTimeout(() => controller.abort(), 240_000);
 
         try {
           if (!payload.post) {
@@ -363,6 +364,7 @@ export const instagramMainExtension = defineMainExtension({
             },
           });
         } finally {
+          clearTimeout(timeout);
           sender.removeListener("destroyed", onDestroyed);
           if (activeAnalyses.get(key) === controller) {
             activeAnalyses.delete(key);
