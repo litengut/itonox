@@ -1,9 +1,10 @@
 import { extensionBridge } from "@itonox/core/extensions";
 import type {
+  AnalyzedInstagramItem,
+  ExportedInstagramEntry,
   InstagramCollection,
-  InstagramItemReadyEvent,
   InstagramProgressEvent,
-  InstagramQueueState,
+  InstagramSavedPost,
   InstagramSettings,
   InstagramStatus,
   ResolvedInstagramMedia,
@@ -11,7 +12,6 @@ import type {
 
 export type InstagramApi = {
   status: () => Promise<InstagramStatus>;
-  "queue-status": () => Promise<InstagramQueueState>;
   "save-settings": (partial: Partial<InstagramSettings>) => Promise<InstagramStatus>;
   connect: () => Promise<InstagramStatus>;
   "open-login-browser": () => Promise<{ opened: boolean }>;
@@ -19,31 +19,21 @@ export type InstagramApi = {
   disconnect: () => Promise<InstagramStatus>;
   collections: () => Promise<InstagramCollection[]>;
   cancel: () => Promise<{ canceled: boolean }>;
-  "queue-pause": () => Promise<InstagramQueueState>;
-  "queue-resume": () => Promise<InstagramQueueState>;
-  "queue-retry-failed": (queueId?: string) => Promise<InstagramQueueState>;
-  "queue-clear-done": () => Promise<InstagramQueueState>;
-  "queue-remove": (queueId: string) => Promise<InstagramQueueState>;
   "resolve-media": (url: string) => Promise<ResolvedInstagramMedia>;
-  sync: (payload: {
+  "fetch-saves": (payload: {
     existingShortcodes: string[];
-    vocabulary: string[];
     collectionId?: string;
-  }) => Promise<{ added: number; skipped: number; queue: InstagramQueueState }>;
-  "import-url": (
-    url: string,
-    vocabulary: string[],
-    targetNoteId?: string,
-  ) => Promise<{ added: number; queue: InstagramQueueState }>;
-  "import-export-file": (payload: {
-    existingShortcodes: string[];
-    vocabulary: string[];
-  }) => Promise<{
-    added: number;
-    skipped: number;
+  }) => Promise<{ fetched: number; skipped: number }>;
+  "fetch-url": (url: string) => Promise<InstagramSavedPost>;
+  "pick-export-file": () => Promise<{
+    entries: ExportedInstagramEntry[];
     canceled?: boolean;
-    queue: InstagramQueueState;
   }>;
+  "analyze-post": (payload: {
+    url: string;
+    post?: InstagramSavedPost;
+    vocabulary: string[];
+  }) => Promise<AnalyzedInstagramItem>;
 };
 
 export const instagramApi = extensionBridge<InstagramApi>("instagram");
@@ -58,21 +48,11 @@ export function onInstagramProgress(
   });
 }
 
-export function onInstagramQueue(
-  listener: (state: InstagramQueueState) => void,
+export function onPostsFetched(
+  listener: (posts: InstagramSavedPost[]) => void,
 ): () => void {
-  return instagramApi.on<InstagramQueueState>("queue", (payload) => {
-    if (payload && typeof payload === "object") {
-      listener(payload);
-    }
-  });
-}
-
-export function onInstagramItemReady(
-  listener: (event: InstagramItemReadyEvent) => void,
-): () => void {
-  return instagramApi.on<InstagramItemReadyEvent>("item-ready", (payload) => {
-    if (payload && typeof payload === "object") {
+  return instagramApi.on<InstagramSavedPost[]>("posts-fetched", (payload) => {
+    if (Array.isArray(payload)) {
       listener(payload);
     }
   });

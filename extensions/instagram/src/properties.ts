@@ -14,7 +14,24 @@ type ManagedProperty = {
 
 const clean = (value: string | undefined) => value?.trim() || undefined;
 
+const statusLabels: Record<InstagramLink["status"], string> = {
+  queued: "Queued",
+  processing: "Processing",
+  analyzed: "Analyzed",
+  failed: "Failed",
+};
+
 const instagramProperties: ManagedProperty[] = [
+  {
+    def: {
+      id: "instagram:status",
+      key: "instagram-status",
+      name: "Instagram status",
+      type: { id: "text" },
+      icon: "RefreshCw",
+    },
+    read: (link) => statusLabels[link.status] ?? (link.analyzedAt ? "Analyzed" : "Queued"),
+  },
   {
     def: {
       id: "instagram:author",

@@ -351,6 +351,7 @@ export async function analyzeInstagramPost(options: {
       }),
       ...(post.savedAt && { savedAt: post.savedAt }),
       analyzedAt: Date.now(),
+      status: "analyzed",
     },
   };
 }

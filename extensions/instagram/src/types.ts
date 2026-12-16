@@ -141,7 +141,13 @@ export type InstagramAnalysis = {
   needsWebSearch?: boolean;
 };
 
-/** Stored on the note as `properties["instagram:link"]` for deduplication & metadata. */
+export type InstagramNoteStatus =
+  | "queued"
+  | "processing"
+  | "analyzed"
+  | "failed";
+
+/** Stored on the note as `properties["instagram:link"]` for deduplication & status. */
 export type InstagramLink = {
   mediaId: string;
   shortcode: string;
@@ -152,7 +158,9 @@ export type InstagramLink = {
   location?: string;
   mapsUrl?: string;
   savedAt?: number;
-  analyzedAt: number;
+  analyzedAt?: number;
+  status: InstagramNoteStatus;
+  error?: string;
 };
 
 export type AnalyzedInstagramItem = {
@@ -205,35 +213,10 @@ export type ResolvedInstagramMedia = {
   error?: string;
 };
 
-export type InstagramQueueItemStatus =
-  | "queued"
-  | "processing"
-  | "done"
-  | "failed"
-  | "canceled";
-
-export type InstagramQueueItem = {
-  id: string;
-  shortcode: string;
+export type ExportedInstagramEntry = {
   url: string;
+  shortcode: string;
+  kind: "reel" | "p";
   author?: string;
-  collection?: string;
-  status: InstagramQueueItemStatus;
-  phase?: string;
-  title?: string;
-  error?: string;
-  addedAt: number;
-  finishedAt?: number;
-};
-
-export type InstagramQueueState = {
-  items: InstagramQueueItem[];
-  running: boolean;
-  paused: boolean;
-};
-
-export type InstagramItemReadyEvent = {
-  queueId: string;
-  targetNoteId?: string;
-  item: AnalyzedInstagramItem;
+  savedAt?: number;
 };

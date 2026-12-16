@@ -7,53 +7,98 @@ import { formatError } from "@itonox/core/logFormat";
 import "./augment";
 import {
   instagramApi,
-  onInstagramItemReady,
   onInstagramProgress,
-  onInstagramQueue,
+  onPostsFetched,
 } from "./client";
 import {
   appendReelToLocationMarkdown,
+  buildInitialInstagramNoteMarkdown,
   buildLocationNoteMarkdown,
   buildLocationNoteTags,
+  initialPostTitle,
+  normalizeInstagramUrl,
   toLocationMeta,
 } from "./parse";
 import type {
   AnalyzedInstagramItem,
-  InstagramProgressEvent,
-  InstagramQueueState,
+  InstagramLink,
+  InstagramNoteStatus,
+  InstagramSavedPost,
   InstagramSettings,
   InstagramStatus,
 } from "./types";
 
 type InstagramServices = Pick<Services, "notes" | "spaces" | "ui">;
 
+export type NoteQueueRow = {
+  noteId: string;
+  title: string;
+  link: InstagramLink;
+  status: InstagramNoteStatus;
+};
+
+const phaseLabels: Record<string, string> = {
+  fetching: "Fetching post from Instagram…",
+  extracting: "Extracting video frames & audio…",
+  transcribing: "Transcribing audio locally…",
+  vision: "Analyzing frames…",
+  analyzing: "Generating note & tags…",
+  searching: "Searching products & places…",
+};
+
 export type InstagramState = ReturnType<typeof createInstagramState>;
 
 export function createInstagramState(services: InstagramServices) {
   const [status, setStatus] = createSignal<InstagramStatus | null>(null);
-  const [queue, setQueue] = createSignal<InstagramQueueState>({
-    items: [],
-    running: false,
-    paused: false,
-  });
-  const [noteIdsByQueueId, setNoteIdsByQueueId] = createSignal<
-    Record<string, string>
-  >({});
-  const [busy, setBusy] = createSignal(false);
-  const [progress, setProgress] = createSignal<InstagramProgressEvent | null>(null);
+  const [fetching, setFetching] = createSignal(false);
+  const [working, setWorking] = createSignal(false);
+  const [paused, setPaused] = createSignal(false);
+  const [activeNoteId, setActiveNoteId] = createSignal<string | null>(null);
+  const [activePhase, setActivePhase] = createSignal<string>("");
   const [error, setError] = createSignal<string | null>(null);
 
+  // Ephemeral in-memory cache of recently fetched API payloads (never written to disk).
+  const fetchedPostsByShortcode = new Map<string, InstagramSavedPost>();
+
   const stopProgress = onInstagramProgress((event) => {
-    setProgress(event);
+    setActivePhase(phaseLabels[event.phase] ?? event.message);
   });
-  const stopQueue = onInstagramQueue((next) => {
-    setQueue(next);
+
+  const stopFetched = onPostsFetched((posts) => {
+    let added = 0;
+    for (const post of posts) {
+      if (createQueuedNoteFromPost(post)) added++;
+    }
+    if (added > 0 && !paused()) {
+      void runWorker();
+    }
   });
-  const stopItemReady = onInstagramItemReady((event) => {
-    const noteId = createOrUpdateNote(event.item, event.targetNoteId);
-    setNoteIdsByQueueId((prev) => ({ ...prev, [event.queueId]: noteId }));
-    services.ui.message(`Imported "${event.item.analysis.title}".`);
-  });
+
+  /** Derive the queue directly from all Instagram notes in the Nox library. */
+  function queueRows(): NoteQueueRow[] {
+    const rows: NoteQueueRow[] = [];
+    for (const note of services.notes.all()) {
+      const link = prop(note, "instagram:link");
+      if (!link) continue;
+      const derivedStatus: InstagramNoteStatus =
+        link.status ?? (link.analyzedAt ? "analyzed" : "queued");
+      rows.push({
+        noteId: note.id,
+        title: noteTitle(note) || `@${link.author}`,
+        link,
+        status: derivedStatus,
+      });
+    }
+    // Processing first, then queued, then failed, then analyzed.
+    const order: Record<InstagramNoteStatus, number> = {
+      processing: 0,
+      queued: 1,
+      failed: 2,
+      analyzed: 3,
+    };
+    rows.sort((a, b) => order[a.status] - order[b.status]);
+    return rows;
+  }
 
   function collectExistingShortcodes(): string[] {
     const codes: string[] = [];
@@ -79,6 +124,74 @@ export function createInstagramState(services: InstagramServices) {
       .sort((a, b) => b[1] - a[1])
       .map(([tag]) => tag)
       .slice(0, 200);
+  }
+
+  /** Create a real Markdown note immediately from the Instagram API response with status = "queued". */
+  function createQueuedNoteFromPost(post: InstagramSavedPost): string | null {
+    fetchedPostsByShortcode.set(post.shortcode, post);
+    const existing = services.notes
+      .latest()
+      .find((note) => prop(note, "instagram:link")?.shortcode === post.shortcode);
+    if (existing) return null;
+
+    const tags = ["instagram"];
+    if (post.collection) {
+      const slug = post.collection
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "");
+      if (slug) tags.push(`instagram/${slug}`);
+    }
+
+    const link: InstagramLink = {
+      mediaId: post.mediaId,
+      shortcode: post.shortcode,
+      url: post.url,
+      author: post.author,
+      ...(post.collection && { collection: post.collection }),
+      ...(post.nativeLocation?.name && { location: post.nativeLocation.name }),
+      ...(post.savedAt && { savedAt: post.savedAt }),
+      status: "queued",
+    };
+
+    const created = services.notes.create("markdown", {
+      text: buildInitialInstagramNoteMarkdown(post),
+      properties: {
+        title: initialPostTitle(post),
+        description: post.caption.trim().slice(0, 180) || `Instagram save by @${post.author}`,
+        tags,
+        "instagram:link": link,
+      },
+    });
+    return created.id;
+  }
+
+  function setNoteStatus(
+    noteId: string,
+    nextStatus: InstagramNoteStatus,
+    errorMsg?: string,
+  ) {
+    const note = services.notes.get(noteId);
+    const prev = note ? prop(note, "instagram:link") : undefined;
+    if (!note || !prev) return;
+    const nextLink: InstagramLink = {
+      ...prev,
+      status: nextStatus,
+      ...(errorMsg ? { error: errorMsg } : {}),
+    };
+    if (!errorMsg) delete nextLink.error;
+    services.notes.update(
+      noteId,
+      (current) => ({
+        ...current,
+        properties: {
+          ...current.properties,
+          "instagram:link": nextLink,
+        },
+      }),
+      "sync",
+    );
   }
 
   function upsertLocationNotes(item: AnalyzedInstagramItem) {
@@ -149,57 +262,79 @@ export function createInstagramState(services: InstagramServices) {
     }
   }
 
-  function createOrUpdateNote(item: AnalyzedInstagramItem, targetNoteId?: string): string {
-    const existing =
-      targetNoteId
-        ? services.notes.get(targetNoteId)
-        : services.notes
-            .latest()
-            .find((note) => prop(note, "instagram:link")?.shortcode === item.link.shortcode);
-
-    let noteId: string;
-    if (existing && isKind(existing, "markdown")) {
-      services.notes.update(
-        existing.id,
-        (current) => ({
-          ...current,
-          text: item.markdown,
-          properties: {
-            ...current.properties,
-            title: item.analysis.title,
-            description: item.analysis.summary.slice(0, 180),
-            tags: item.tags,
-            "instagram:link": item.link,
-          },
-        }),
-        "sync",
-      );
-      noteId = existing.id;
-    } else {
-      const created = services.notes.create("markdown", {
+  function applyAnalyzedItem(noteId: string, item: AnalyzedInstagramItem) {
+    const existing = services.notes.get(noteId);
+    if (!existing || !isKind(existing, "markdown")) return;
+    services.notes.update(
+      noteId,
+      (current) => ({
+        ...current,
         text: item.markdown,
         properties: {
+          ...current.properties,
           title: item.analysis.title,
           description: item.analysis.summary.slice(0, 180),
           tags: item.tags,
-          "instagram:link": item.link,
+          "instagram:link": { ...item.link, status: "analyzed" },
         },
-      });
-      noteId = created.id;
-    }
-
+      }),
+      "sync",
+    );
     upsertLocationNotes(item);
-    return noteId;
+  }
+
+  /** Sequential worker: finds the next note with `instagram:link.status === "queued"` and analyzes it. */
+  async function runWorker() {
+    if (working() || paused()) return;
+    setWorking(true);
+    try {
+      while (!paused()) {
+        // Recover any note left in "processing" from a previous restart if we aren't actively running it.
+        const nextNote = services.notes.latest().find((note) => {
+          const link = prop(note, "instagram:link");
+          if (!link) return false;
+          const s = link.status ?? (link.analyzedAt ? "analyzed" : "queued");
+          return s === "queued" || s === "processing";
+        });
+        if (!nextNote) break;
+
+        const link = prop(nextNote, "instagram:link");
+        if (!link) break;
+
+        setActiveNoteId(nextNote.id);
+        setActivePhase("Starting analysis…");
+        setNoteStatus(nextNote.id, "processing");
+
+        try {
+          const cachedPost = fetchedPostsByShortcode.get(link.shortcode);
+          const analyzed = await instagramApi.invoke("analyze-post", {
+            url: link.url,
+            post: cachedPost,
+            vocabulary: collectTagVocabulary(),
+          });
+          fetchedPostsByShortcode.delete(link.shortcode);
+          applyAnalyzedItem(nextNote.id, analyzed);
+        } catch (err) {
+          const msg = formatError(err);
+          if (paused() || /abort|cancel/i.test(msg)) {
+            setNoteStatus(nextNote.id, "queued");
+            break;
+          }
+          setNoteStatus(nextNote.id, "failed", msg);
+        } finally {
+          setActiveNoteId(null);
+          setActivePhase("");
+        }
+      }
+    } finally {
+      setWorking(false);
+    }
   }
 
   async function refreshStatus() {
     try {
-      const [next, nextQueue] = await Promise.all([
-        instagramApi.invoke("status"),
-        instagramApi.invoke("queue-status"),
-      ]);
+      const next = await instagramApi.invoke("status");
       setStatus(next);
-      setQueue(nextQueue);
       setError(null);
       return next;
     } catch (err) {
@@ -221,22 +356,15 @@ export function createInstagramState(services: InstagramServices) {
   }
 
   async function connect() {
-    setBusy(true);
+    setFetching(true);
     setError(null);
     try {
       const next = await instagramApi.invoke("connect");
       setStatus(next);
-      if (next.connected) {
-        services.ui.message(
-          next.username
-            ? `Connected Instagram as @${next.username}.`
-            : "Connected to Instagram.",
-        );
-      }
     } catch (err) {
       setError(formatError(err));
     } finally {
-      setBusy(false);
+      setFetching(false);
     }
   }
 
@@ -254,7 +382,7 @@ export function createInstagramState(services: InstagramServices) {
       setError("Paste your Instagram sessionid cookie first.");
       return;
     }
-    setBusy(true);
+    setFetching(true);
     setError(null);
     try {
       const next = await instagramApi.invoke("connect-cookie", rawCookie);
@@ -269,12 +397,12 @@ export function createInstagramState(services: InstagramServices) {
     } catch (err) {
       setError(formatError(err));
     } finally {
-      setBusy(false);
+      setFetching(false);
     }
   }
 
   async function disconnect() {
-    setBusy(true);
+    setFetching(true);
     setError(null);
     try {
       const next = await instagramApi.invoke("disconnect");
@@ -283,7 +411,7 @@ export function createInstagramState(services: InstagramServices) {
     } catch (err) {
       setError(formatError(err));
     } finally {
-      setBusy(false);
+      setFetching(false);
     }
   }
 
@@ -297,48 +425,59 @@ export function createInstagramState(services: InstagramServices) {
   }
 
   async function sync() {
-    setBusy(true);
+    setFetching(true);
     setError(null);
+    setPaused(false);
     try {
-      const result = await instagramApi.invoke("sync", {
+      const result = await instagramApi.invoke("fetch-saves", {
         existingShortcodes: collectExistingShortcodes(),
-        vocabulary: collectTagVocabulary(),
         collectionId: status()?.settings.selectedCollectionId || undefined,
       });
-      setQueue(result.queue);
-      if (result.added > 0) {
+      if (result.fetched > 0) {
         services.ui.message(
-          `Queued ${result.added} Instagram save${result.added === 1 ? "" : "s"} for processing${
-            result.skipped ? ` (${result.skipped} already imported)` : ""
+          `Created ${result.fetched} queued Instagram note${result.fetched === 1 ? "" : "s"}${
+            result.skipped ? ` (${result.skipped} already in Nox)` : ""
           }.`,
         );
       } else {
         services.ui.message(
           result.skipped
-            ? `All ${result.skipped} fetched saves are already in Nox.`
+            ? `All ${result.skipped} saved posts are already in Nox.`
             : "No new Instagram saves found.",
         );
       }
+      await refreshStatus();
+      void runWorker();
     } catch (err) {
       const msg = formatError(err);
       setError(msg);
       services.ui.message(`Instagram sync failed: ${msg}`);
     } finally {
-      setBusy(false);
+      setFetching(false);
     }
   }
 
-  async function importUrl(rawUrl: string, targetNoteId?: string) {
+  async function importUrl(rawUrl: string) {
     setError(null);
+    const normalized = normalizeInstagramUrl(rawUrl);
+    if (!normalized) {
+      setError("Please enter a valid Instagram post or Reel URL.");
+      return;
+    }
     try {
-      const result = await instagramApi.invoke(
-        "import-url",
-        rawUrl,
-        collectTagVocabulary(),
-        targetNoteId,
-      );
-      setQueue(result.queue);
-      services.ui.message("Added Instagram post to the processing queue.");
+      const post = await instagramApi.invoke("fetch-url", normalized.url);
+      const existing = services.notes
+        .latest()
+        .find((note) => prop(note, "instagram:link")?.shortcode === post.shortcode);
+      if (existing) {
+        fetchedPostsByShortcode.set(post.shortcode, post);
+        setNoteStatus(existing.id, "queued");
+      } else {
+        createQueuedNoteFromPost(post);
+      }
+      setPaused(false);
+      void runWorker();
+      services.ui.message(`Queued Instagram post by @${post.author}.`);
     } catch (err) {
       const msg = formatError(err);
       setError(msg);
@@ -347,77 +486,76 @@ export function createInstagramState(services: InstagramServices) {
   }
 
   async function importExportFile() {
-    setBusy(true);
+    setFetching(true);
     setError(null);
     try {
-      const result = await instagramApi.invoke("import-export-file", {
-        existingShortcodes: collectExistingShortcodes(),
-        vocabulary: collectTagVocabulary(),
-      });
-      if (result.canceled) return;
-      setQueue(result.queue);
+      const picked = await instagramApi.invoke("pick-export-file");
+      if (picked.canceled || !picked.entries.length) return;
+      const existing = new Set(collectExistingShortcodes());
+      const max = status()?.settings.maxItemsPerSync ?? 0;
+      const fresh = picked.entries.filter((e) => !existing.has(e.shortcode));
+      const todo = max > 0 ? fresh.slice(0, max) : fresh;
+
+      for (const entry of todo) {
+        createQueuedNoteFromPost({
+          mediaId: entry.shortcode,
+          shortcode: entry.shortcode,
+          url: entry.url,
+          kind: entry.kind,
+          mediaType: entry.kind === "reel" ? "video" : "image",
+          caption: "",
+          author: entry.author || "unknown",
+          savedAt: entry.savedAt,
+          imageUrls: [],
+        });
+      }
+      setPaused(false);
+      void runWorker();
       services.ui.message(
-        `Queued ${result.added} save${result.added === 1 ? "" : "s"} from export.`,
+        `Created ${todo.length} queued note${todo.length === 1 ? "" : "s"} from export.`,
       );
     } catch (err) {
       const msg = formatError(err);
       setError(msg);
       services.ui.message(`Export import failed: ${msg}`);
     } finally {
-      setBusy(false);
+      setFetching(false);
     }
   }
 
-  async function reanalyzeNote(noteId: string) {
+  function reanalyzeNote(noteId: string) {
     const note = services.notes.get(noteId);
-    const link = note ? prop(note, "instagram:link") : undefined;
-    if (!link?.url) return;
-    await importUrl(link.url, noteId);
+    if (!note || !prop(note, "instagram:link")) return;
+    setNoteStatus(noteId, "queued");
+    setPaused(false);
+    void runWorker();
+    services.ui.message("Queued note for AI re-analysis.");
   }
 
   async function pauseQueue() {
-    const next = await instagramApi.invoke("queue-pause");
-    setQueue(next);
-  }
-
-  async function resumeQueue() {
-    const next = await instagramApi.invoke("queue-resume");
-    setQueue(next);
-  }
-
-  async function retryFailed(queueId?: string) {
-    const next = await instagramApi.invoke("queue-retry-failed", queueId);
-    setQueue(next);
-  }
-
-  async function clearDone() {
-    const next = await instagramApi.invoke("queue-clear-done");
-    setQueue(next);
-  }
-
-  async function removeQueueItem(queueId: string) {
-    const next = await instagramApi.invoke("queue-remove", queueId);
-    setQueue(next);
-  }
-
-  async function cancel() {
+    setPaused(true);
     await instagramApi.invoke("cancel").catch(() => {});
   }
 
-  function openNoteForQueueItem(queueId: string, shortcode: string) {
-    const knownId = noteIdsByQueueId()[queueId];
-    if (knownId) {
-      services.spaces.open({ type: "note", id: knownId });
-      services.ui.closeSettings();
-      return;
+  function resumeQueue() {
+    setPaused(false);
+    void runWorker();
+  }
+
+  function retryFailed(noteId?: string) {
+    for (const row of queueRows()) {
+      if (noteId && row.noteId !== noteId) continue;
+      if (row.status === "failed") {
+        setNoteStatus(row.noteId, "queued");
+      }
     }
-    const found = services.notes
-      .latest()
-      .find((note) => prop(note, "instagram:link")?.shortcode === shortcode);
-    if (found) {
-      services.spaces.open({ type: "note", id: found.id });
-      services.ui.closeSettings();
-    }
+    setPaused(false);
+    void runWorker();
+  }
+
+  function openNote(noteId: string) {
+    services.spaces.open({ type: "note", id: noteId });
+    services.ui.closeSettings();
   }
 
   function promptImportUrl() {
@@ -438,10 +576,12 @@ export function createInstagramState(services: InstagramServices) {
 
   return {
     status,
-    queue,
-    noteIdsByQueueId,
-    busy,
-    progress,
+    queueRows,
+    busy: fetching,
+    working,
+    paused,
+    activeNoteId,
+    activePhase,
     error,
     refreshStatus,
     saveSettings,
@@ -451,21 +591,17 @@ export function createInstagramState(services: InstagramServices) {
     disconnect,
     refreshCollections,
     sync,
-    cancel,
     pauseQueue,
     resumeQueue,
     retryFailed,
-    clearDone,
-    removeQueueItem,
-    openNoteForQueueItem,
+    openNote,
     importUrl,
     importExportFile,
     reanalyzeNote,
     promptImportUrl,
     dispose: () => {
       stopProgress();
-      stopQueue();
-      stopItemReady();
+      stopFetched();
     },
   };
 }

@@ -632,3 +632,70 @@ export function appendReelToLocationMarkdown(
   }
   return existingMarkdown.trimEnd() + `\n\n${heading}\n${mention}\n`;
 }
+
+/** Initial note title derived from the Instagram API payload before AI analysis runs. */
+export function initialPostTitle(post: {
+  caption?: string;
+  author?: string;
+  shortcode: string;
+}): string {
+  const firstLine = (post.caption ?? "")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find(Boolean);
+  if (firstLine) {
+    return firstLine.length > 64 ? firstLine.slice(0, 61).trimEnd() + "…" : firstLine;
+  }
+  return post.author && post.author !== "unknown"
+    ? `Instagram save by @${post.author}`
+    : `Instagram save ${post.shortcode}`;
+}
+
+/** Initial Markdown note body populated immediately from Instagram API fields while queued for AI. */
+export function buildInitialInstagramNoteMarkdown(post: {
+  url: string;
+  author: string;
+  collection?: string;
+  caption?: string;
+  nativeLocation?: InstagramNativeLocation;
+}): string {
+  const lines: string[] = [];
+
+  lines.push("```instagram");
+  lines.push(`url: ${post.url}`);
+  lines.push(`author: @${post.author}`);
+  lines.push("```");
+  lines.push("");
+
+  const metaParts = [
+    `Saved from **[@${post.author}](${post.url})**`,
+    ...(post.collection ? [`Collection: *${post.collection}*`] : []),
+  ];
+  lines.push(`> ${metaParts.join(" · ")}`);
+  lines.push("");
+  lines.push("*Queued for AI analysis…*");
+  lines.push("");
+
+  if (post.nativeLocation) {
+    const loc = post.nativeLocation;
+    const place = [loc.city].filter(Boolean).join(", ");
+    const coords = formatCoordinates(loc.lat, loc.lng);
+    lines.push("## Locations");
+    lines.push(`- **${loc.name}**${place ? ` — ${place}` : ""}  `);
+    lines.push(
+      `  [Open in Google Maps](${buildGoogleMapsUrl(loc)})${coords ? ` · \`${coords}\`` : ""}`,
+    );
+    if (loc.address) lines.push(`  *${loc.address}*`);
+    lines.push("");
+  }
+
+  const caption = post.caption?.trim();
+  if (caption) {
+    lines.push("---");
+    lines.push("### Original Caption");
+    lines.push(caption);
+    lines.push("");
+  }
+
+  return lines.join("\n").trimEnd() + "\n";
+}
