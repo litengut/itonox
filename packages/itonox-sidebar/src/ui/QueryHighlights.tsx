@@ -461,7 +461,7 @@ export function QueryCompletionChips(props: {
     <Show when={props.completions.length > 0}>
       <div
         ref={(el) => (listEl = el)}
-        class="flex flex-nowrap items-center gap-1.5 overflow-x-auto px-1 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        class="-mx-0.5 flex flex-nowrap items-center gap-1.5 overflow-x-auto px-0.5 py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         role="listbox"
         aria-label="Query suggestions"
       >
@@ -515,7 +515,7 @@ export function QueryFeedbackBar(props: {
 
   return (
     <Show when={firstError() || props.activeToken}>
-      <div class="flex flex-wrap items-center gap-1.5 px-1 pt-1 text-[11px] leading-snug">
+      <div class="flex flex-wrap items-center gap-1.5 text-[11px] leading-snug">
         <Show
           when={firstError()}
           fallback={

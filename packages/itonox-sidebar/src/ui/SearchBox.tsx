@@ -136,7 +136,7 @@ export function SearchBox() {
         </button>
       </div>
 
-      <div id="note-query-error">
+      <div id="note-query-error" class="flex flex-col gap-1.5 pt-1.5 empty:hidden">
         <QueryFeedbackBar
           activeToken={state.draft() ? editor.activeToken() : undefined}
           diagnostics={state.exactCustom() ? [] : parsed().diagnostics}

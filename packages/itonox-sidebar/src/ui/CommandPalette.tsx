@@ -441,7 +441,7 @@ export function CommandPalette() {
           query={query()}
           onQueryChange={(next) => app.setPaletteQuery(next)}
         >
-          <div class="px-5 pt-4 pb-3 text-surface-muted">
+          <div class="flex flex-col gap-2 px-5 py-3.5 text-surface-muted">
             <div class="flex items-center gap-3">
               <Icon icon={Search} size={18} />
               <div class="relative min-w-0 flex-1 basis-0">
