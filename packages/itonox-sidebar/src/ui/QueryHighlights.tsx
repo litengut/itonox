@@ -1,5 +1,5 @@
 /** @jsxImportSource @solidjs/web */
-import { For, Show, createMemo, createSignal, type Accessor } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal, type Accessor } from "solid-js";
 import type { PropertyCatalog } from "@itonox/core/properties";
 import { normalizeTag } from "@itonox/query/atoms";
 import { tagSearchName } from "@itonox/query/tags";
@@ -220,8 +220,6 @@ export function createQueryInputState(options: {
 
   const displayedCompletions = () =>
     completions().length > 0 ? completions() : fallbackCompletions();
-  const isFallbackCompletions = () =>
-    completions().length === 0 && fallbackCompletions().length > 0;
 
   const activeCompletionIndex = () => activeCycle()?.index ?? -1;
 
@@ -320,7 +318,6 @@ export function createQueryInputState(options: {
     activeToken,
     completions,
     displayedCompletions,
-    isFallbackCompletions,
     activeCompletionIndex,
     syncHighlights,
     applyCompletion,
@@ -441,23 +438,30 @@ export function QueryHighlightOverlay(props: {
   );
 }
 
-/** Clickable autocomplete suggestion chips shared by Sidebar and Cmd+K. */
+/**
+ * Single-row horizontal scrollable autocomplete chips shared by Sidebar and Cmd+K.
+ * Automatically scrolls the active Tab-selected chip into view.
+ */
 export function QueryCompletionChips(props: {
   completions: readonly QueryCompletion[];
   activeIndex?: number;
-  singleRow?: boolean;
   tagsByName?: ReadonlyMap<string, TagLookInfo>;
   onSelect: (completion: QueryCompletion) => void;
 }) {
+  let listEl: HTMLDivElement | undefined;
+  createEffect(
+    () => props.activeIndex,
+    (idx) => {
+      if (idx === undefined || idx < 0 || !listEl) return;
+      const child = listEl.children[idx] as HTMLElement | undefined;
+      child?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    },
+  );
   return (
     <Show when={props.completions.length > 0}>
       <div
-        class={cn(
-          "flex items-center gap-1 px-1 pt-1.5",
-          props.singleRow
-            ? "flex-nowrap overflow-hidden"
-            : "flex-wrap",
-        )}
+        ref={(el) => (listEl = el)}
+        class="flex flex-nowrap items-center gap-1.5 overflow-x-auto px-1 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         role="listbox"
         aria-label="Query suggestions"
       >
@@ -476,7 +480,7 @@ export function QueryCompletionChips(props: {
                 role="option"
                 aria-selected={selected() ? "true" : "false"}
                 class={cn(
-                  "inline-flex flex-none items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-medium transition-colors",
+                  "inline-flex flex-none items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors",
                   item.kind === "modifier"
                     ? "bg-orange-500/15 text-orange-300 hover:bg-orange-500/25"
                     : item.kind === "tag"
