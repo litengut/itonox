@@ -43,13 +43,17 @@ const describe = (error: z.ZodError) => z.prettifyError(error);
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** Split a v2 file into the note's parts. */
+/** Split a v2 file into the note's parts (strips Excalidraw interoperability wrapper fields). */
 function fromV2(file: NoteFileV2): NoteParts {
-  const { version: _version, id, properties, ...data } = file;
-  return { id, properties, data };
+  const { version: _version, id, properties, ...rest } = file;
+  if (properties.kind === "canvas") {
+    const { type: _type, source: _source, appState: _appState, ...data } = rest;
+    return { id, properties, data };
+  }
+  return { id, properties, data: rest };
 }
 
-/** The v2 object to write for a note: `{ version: 2, id, properties, ...data }`. */
+/** The v2 object to write for a note: `{ version: 2, id, properties, ...data }` (with Excalidraw fields for canvases). */
 export function noteToFile(note: {
   id: string;
   properties: Record<string, Json>;
@@ -57,10 +61,18 @@ export function noteToFile(note: {
 }): NoteFileV2 {
   const { id, properties, ...rest } = note;
   if ("version" in rest) throw new Error(`Note ${id}: "version" is reserved in note data.`);
+  const excalidrawEnvelope =
+    properties.kind === "canvas"
+      ? {
+          type: "excalidraw",
+          source: "https://excalidraw.com",
+          appState: { viewBackgroundColor: "#ffffff" },
+        }
+      : {};
   // A JSON round trip drops `undefined` fields (Excalidraw leaves some) like writing the file would.
   let plain: unknown;
   try {
-    plain = JSON.parse(JSON.stringify({ ...rest, properties }));
+    plain = JSON.parse(JSON.stringify({ ...excalidrawEnvelope, ...rest, properties }));
   } catch (error) {
     throw new Error(`Note ${id} cannot be written: ${error instanceof Error ? error.message : String(error)}`);
   }
@@ -300,6 +312,22 @@ export function migrateNoteFile(
   ctx: { id: string; now: number; preserveTags?: boolean },
 ): NoteFileMigration {
   if (!isRecord(raw)) throw new Error(`Note file ${ctx.id} is not an object.`);
+  // External Excalidraw file dropped into notes/ (has `type: "excalidraw"` & `elements`, no Nox `id`/`properties`).
+  if (
+    raw.type === "excalidraw" &&
+    Array.isArray(raw.elements) &&
+    raw.properties === undefined
+  ) {
+    return fromLegacy(
+      {
+        ...raw,
+        id: ctx.id,
+        kind: "canvas",
+        title: ctx.id.replace(/\.excalidraw$/i, "").replace(/-/g, " "),
+      },
+      ctx,
+    );
+  }
   if (raw.version === undefined) return fromLegacy(raw, ctx);
   if (raw.version !== 2) throw new Error(`Note file ${ctx.id} has an unsupported version ${String(raw.version)}.`);
   const parsed = NoteFileV2.safeParse(raw);

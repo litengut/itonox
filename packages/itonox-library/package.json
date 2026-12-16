@@ -6,6 +6,7 @@
   "exports": {
     ".": "./index.ts",
     "./library": "./library.ts",
+    "./markdownFile": "./markdownFile.ts",
     "./noteFile": "./noteFile.ts",
     "./propertiesFile": "./propertiesFile.ts",
     "./spacesFile": "./spacesFile.ts",

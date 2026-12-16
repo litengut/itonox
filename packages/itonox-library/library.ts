@@ -19,6 +19,11 @@ import {
   noteToFile,
   type DroppedNoteData,
 } from "./noteFile";
+import {
+  parseMarkdownNote,
+  preferredNoteFilename,
+  serializeMarkdownNote,
+} from "./markdownFile";
 import { migrateSpacesFile, spacesToFile } from "./spacesFile";
 
 export const filename = (id: string) =>
@@ -91,9 +96,9 @@ export const componentOf = (file: string) =>
 export const assetsDirName = "assets";
 const assetName = /^[0-9a-f]{64}\.[a-z0-9]{1,8}$/;
 export const tmpExclude = ":(glob,exclude)notes/**/*.tmp";
-/** Whether a repository path is a note's JSON file (not settings or assets). */
+/** Whether a repository path is a note file (`.md`, `.excalidraw.json`, or `.json`, not settings or assets). */
 export const isNoteFile = (file: string) =>
-  /^notes\/[^/]+\.json$/.test(file) &&
+  /^notes\/[^/]+\.(?:json|md)$/.test(file) &&
   !reservedNoteFiles.has(path.basename(file));
 /** Folder of an interactive note a repository path lies in, if any. */
 export const interactiveFolder = (file: string) => {
@@ -194,10 +199,9 @@ function dataOf(note: Note): Record<string, unknown> {
 const kindOf = (note: Note) => note.properties.kind;
 
 /**
- * Reads the text of a note file (either format, or a legacy interactive
- * `node.json` with its fields filled in) as a note. Null when it is not a
- * valid note or `name` (its file name) does not match its ID. The kind's own
- * `parse` validates the content later, in the app.
+ * Reads the parsed JSON of a note file (`.json`, `.excalidraw.json`, or legacy
+ * interactive `node.json`). Supports both title-named files (where `raw.id` is
+ * the note's ID) and legacy `<id>.json` files.
  */
 export function readNoteFile(
   raw: unknown,
@@ -206,13 +210,22 @@ export function readNoteFile(
 ): { note: Note; migrated: boolean; dropped: DroppedNoteData } | null {
   let id: string;
   try {
-    const decoded = isRecord(raw) && typeof raw.id === "string" ? raw.id : null;
-    if (name !== undefined) {
-      id = decodeURIComponent(name.replace(/\.json$/, ""));
-      if (filename(id) !== name && folderName(id) !== name) return null;
-    } else if (decoded) id = decoded;
-    else return null;
-    const { note, migrated, dropped } = migrateNoteFile(raw, { id, now: Date.now(), preserveTags });
+    const decoded =
+      isRecord(raw) && typeof raw.id === "string" && raw.id.trim()
+        ? raw.id.trim()
+        : null;
+    if (decoded) {
+      id = decoded;
+    } else if (name !== undefined) {
+      id = decodeURIComponent(name.replace(/(?:\.excalidraw)?\.json$/, ""));
+    } else {
+      return null;
+    }
+    const { note, migrated, dropped } = migrateNoteFile(raw, {
+      id,
+      now: Date.now(),
+      preserveTags,
+    });
     return {
       note: { ...note.data, id: note.id, properties: note.properties },
       migrated,
@@ -221,6 +234,48 @@ export function readNoteFile(
   } catch {
     return null;
   }
+}
+
+/** Parse either a `.md` (YAML frontmatter) or `.json`/`.excalidraw.json` note text. */
+export function parseNoteText(
+  text: string,
+  name?: string,
+  preserveTags = false,
+): { note: Note; migrated: boolean; dropped: DroppedNoteData } | null {
+  if (name?.endsWith(".md") || (!name && text.trimStart().startsWith("---\n"))) {
+    const parsed = parseMarkdownNote(text, name);
+    if (!parsed) return null;
+    return { note: parsed.note, migrated: parsed.migrated, dropped: {} };
+  }
+  return readNoteFile(parseJson(text), name, preserveTags);
+}
+
+/** Serialize a note to its on-disk text (`.md` with YAML frontmatter for Markdown, Excalidraw JSON for Canvas). */
+export function serializeNoteText(note: Note): string {
+  if (kindOf(note) === "markdown") {
+    return serializeMarkdownNote(note);
+  }
+  return JSON.stringify(noteToFile(note), null, 2) + "\n";
+}
+
+/** Title of a note file's raw text (`.md` or `.json`), or "" when missing. */
+export function noteTextTitle(text: string, name?: string): string {
+  if (name?.endsWith(".md") || text.trimStart().startsWith("---\n")) {
+    const parsed = parseMarkdownNote(text, name);
+    const title = parsed?.note.properties.title;
+    return typeof title === "string" ? title : "";
+  }
+  return noteFileTitle(parseJson(text));
+}
+
+/** Modified timestamp of a note file's raw text (`.md` or `.json`), or 0 when unknown. */
+export function noteTextModified(text: string, name?: string): number {
+  if (name?.endsWith(".md") || text.trimStart().startsWith("---\n")) {
+    const parsed = parseMarkdownNote(text, name);
+    const modified = parsed?.note.properties.modified;
+    return typeof modified === "number" && Number.isFinite(modified) ? modified : 0;
+  }
+  return noteFileModified(parseJson(text));
 }
 
 export function hasMigratedTags(config: unknown): boolean {
@@ -435,9 +490,34 @@ export function createLibrary(
     return { ...note, ...patch };
   }
 
-  /** A note file's text: version 2, binary files moved out to assets. */
-  const noteJson = async (note: Note) =>
-    JSON.stringify(noteToFile(await toStored(note)), null, 2) + "\n";
+  /** Tracks each non-interactive note's current filename on disk (`id -> filename`). */
+  const fileById = new Map<string, string>();
+
+  function chooseFilename(note: Note): string {
+    const candidate = preferredNoteFilename(note, false);
+    const lower = candidate.toLowerCase();
+    const takenByOther =
+      reservedNoteFiles.has(lower) ||
+      [...fileById.entries()].some(
+        ([otherId, otherFile]) =>
+          otherId !== note.id && otherFile.toLowerCase() === lower,
+      );
+    if (!takenByOther) return candidate;
+    return preferredNoteFilename(note, true);
+  }
+
+  /** Current filename on disk for `id` (e.g. `My-Note.md` or `Diagram.excalidraw.json`). */
+  function fileOf(id: string): string {
+    return fileById.get(id) ?? filename(id);
+  }
+
+  /** A note file's text: YAML frontmatter `.md` for Markdown, Excalidraw `.excalidraw.json` for Canvas. */
+  const noteTextForDisk = async (note: Note) => {
+    if (kindOf(note) === "markdown") {
+      return serializeMarkdownNote(note);
+    }
+    return JSON.stringify(noteToFile(await toStored(note)), null, 2) + "\n";
+  };
 
   /** Asset names every note refers to; `complete` is false if a note could not be read. */
   async function referencedAssets() {
@@ -446,6 +526,7 @@ export function createLibrary(
     let complete = true;
     for (const entry of entries) {
       if (!entry.isFile() || !isNoteFile(`notes/${entry.name}`)) continue;
+      if (entry.name.endsWith(".md")) continue;
       const note = parseJson(
         (await readOptional(path.join(directory, entry.name))) ?? "",
       );
@@ -490,23 +571,43 @@ export function createLibrary(
       );
   }
 
-  /** Reads a note JSON file; null when it is not a valid note. */
-  async function loadJsonNote(
+  /** Reads a `.md`, `.excalidraw.json`, or legacy `.json` note file; null when invalid. */
+  async function loadDiskNote(
     name: string,
     context: LoadContext,
     hydrateFiles = true,
   ): Promise<Note | null> {
     const contents = await readOptional(path.join(directory, name));
-    const read = contents === null ? null : readNoteFile(parseJson(contents), name, context.preserveTags);
+    if (contents === null) return null;
+
+    if (name.endsWith(".md")) {
+      const parsed = parseMarkdownNote(contents, name);
+      if (!parsed) return null;
+      fileById.set(parsed.note.id, name);
+      if (parsed.migrated) context.pending.push(parsed.note);
+      return parsed.note;
+    }
+
+    const raw = parseJson(contents);
+    const read = readNoteFile(raw, name, context.preserveTags);
     if (!read) return null;
     reportDropped(read.note.id, read.dropped);
+    fileById.set(read.note.id, name);
 
     // Notes saved before assets existed carry their images inline.
     const inline = storedFiles(Reflect.get(read.note, "files")).some(
       ([, file]) => file.asset === undefined && typeof file.dataURL === "string",
     );
+    const kind = kindOf(read.note);
+    const needsFormatMigration =
+      kind === "markdown" ||
+      (kind === "canvas" &&
+        (!name.endsWith(".excalidraw.json") ||
+          !(isRecord(raw) && raw.type === "excalidraw")));
     // Migrate the stored data, including references that cannot be hydrated yet.
-    if (read.migrated || inline) context.pending.push(read.note);
+    if (read.migrated || inline || needsFormatMigration) {
+      context.pending.push(read.note);
+    }
     return hydrateFiles ? hydrate(read.note) : read.note;
   }
 
@@ -523,7 +624,7 @@ export function createLibrary(
     const entries = await fs.readdir(directory, { withFileTypes: true });
     const files = entries.filter(
       (entry) =>
-        (entry.name.endsWith(".json") &&
+        ((entry.name.endsWith(".json") || entry.name.endsWith(".md")) &&
           !reservedNoteFiles.has(entry.name) &&
           entry.isFile()) ||
         (entry.isDirectory() &&
@@ -540,7 +641,7 @@ export function createLibrary(
           const name = files[index].name;
           notes[index] = files[index].isDirectory()
             ? await loadInteractive(name, context)
-            : await loadJsonNote(name, context, hydrateFiles);
+            : await loadDiskNote(name, context, hydrateFiles);
         }
       }),
     );
@@ -690,16 +791,30 @@ export function createLibrary(
     }
   }
 
-  /** Writes the note as version 2. */
+  /** Writes the note (`.md` with YAML frontmatter for Markdown, `.excalidraw.json` for Canvas). */
   async function writeNote(note: Note) {
     const interactive = kindOf(note) === "interactive";
-    if (!interactive && reservedNoteFiles.has(filename(note.id).toLowerCase()))
-      throw new Error("Reserved note ID.");
     if (!interactive) {
+      const target = chooseFilename(note);
+      if (reservedNoteFiles.has(target.toLowerCase()))
+        throw new Error("Reserved note filename.");
+      const prev = fileById.get(note.id);
       await writeAtomic(
-        path.join(directory, filename(note.id)),
-        await noteJson(note),
+        path.join(directory, target),
+        await noteTextForDisk(note),
       );
+      fileById.set(note.id, target);
+      if (prev && prev !== target && !reservedNoteFiles.has(prev.toLowerCase())) {
+        await fs.rm(path.join(directory, prev), { force: true });
+      }
+      const legacy = filename(note.id);
+      if (
+        legacy !== target &&
+        legacy !== prev &&
+        !reservedNoteFiles.has(legacy.toLowerCase())
+      ) {
+        await fs.rm(path.join(directory, legacy), { force: true });
+      }
       return;
     }
     const folder = path.join(directory, folderName(note.id));
@@ -711,8 +826,15 @@ export function createLibrary(
   }
 
   async function removeNote(id: string) {
-    if (!reservedNoteFiles.has(filename(id).toLowerCase()))
-      await fs.rm(path.join(directory, filename(id)), { force: true });
+    const tracked = fileById.get(id);
+    fileById.delete(id);
+    if (tracked && !reservedNoteFiles.has(tracked.toLowerCase())) {
+      await fs.rm(path.join(directory, tracked), { force: true });
+    }
+    const legacy = filename(id);
+    if (legacy !== tracked && !reservedNoteFiles.has(legacy.toLowerCase())) {
+      await fs.rm(path.join(directory, legacy), { force: true });
+    }
     if (encodeURIComponent(id) === assetsDirName) return;
     await fs.rm(path.join(directory, folderName(id)), {
       recursive: true,
@@ -909,6 +1031,7 @@ export function createLibrary(
     repository,
     directory,
     assetsDir,
+    fileOf,
     initialize,
     pruneAssets,
     referencedAssets,
