@@ -106,6 +106,9 @@ describe("instagram parse utilities", () => {
       author: "coffee_travel",
       collection: "Japan",
       imageUrls: ["https://cdn.example/cover.jpg"],
+      topComments: [
+        { author: "barista_ken", text: "It's Koffee Mameya in Omotesando!", likes: 42 },
+      ],
     };
 
     const analysis = parseAnalysisJson(
@@ -148,6 +151,8 @@ describe("instagram parse utilities", () => {
     expect(reelMd).toContain("`35.66543, 139.71024`");
     expect(reelMd).toContain("**Comandante C40 MK4** (Comandante) — $275");
     expect(reelMd).toContain("### Audio Transcript");
+    expect(reelMd).toContain("### Top Comments");
+    expect(reelMd).toContain("- **@barista_ken**: It's Koffee Mameya in Omotesando! *(42 likes)*");
 
     const loc: AnalyzedLocation = analysis.locations[0];
     expect(formatCoordinates(loc.lat, loc.lng)).toBe("35.66543, 139.71024");

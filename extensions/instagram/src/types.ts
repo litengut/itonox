@@ -59,6 +59,12 @@ export type InstagramNativeLocation = {
   lng?: number;
 };
 
+export type InstagramComment = {
+  author: string;
+  text: string;
+  likes?: number;
+};
+
 export type InstagramSavedPost = {
   mediaId: string;
   shortcode: string;
@@ -74,6 +80,7 @@ export type InstagramSavedPost = {
   videoUrl?: string;
   imageUrls: string[];
   nativeLocation?: InstagramNativeLocation;
+  topComments?: InstagramComment[];
 };
 
 export type AnalyzedLocation = {

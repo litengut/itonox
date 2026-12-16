@@ -7,6 +7,7 @@ import {
 } from "../parse";
 import type {
   InstagramCollection,
+  InstagramComment,
   InstagramSavedPost,
   ResolvedInstagramMedia,
 } from "../types";
@@ -457,6 +458,52 @@ export async function fetchPostByUrl(rawUrl: string): Promise<InstagramSavedPost
   throw new Error(
     "Could not load this Instagram post. Make sure you are signed in to Instagram in Settings.",
   );
+}
+
+/** Fetch the top comments for an Instagram post/Reel (best-effort; returns [] on error). */
+export async function fetchTopComments(
+  mediaId: string,
+  limit = 10,
+): Promise<InstagramComment[]> {
+  if (!mediaId) return [];
+  const encoded = encodeURIComponent(mediaId);
+  const endpoints = [
+    `https://www.instagram.com/api/v1/media/${encoded}/comments/?can_support_threading=true&permalink_enabled=false`,
+    `https://i.instagram.com/api/v1/media/${encoded}/comments/?can_support_threading=true`,
+  ];
+
+  let data: Record<string, unknown> | null = null;
+  for (const url of endpoints) {
+    try {
+      data = await igFetchJson(url);
+      break;
+    } catch {
+      // Try next endpoint.
+    }
+  }
+  if (!data) return [];
+
+  const rawComments = Array.isArray(data.comments) ? data.comments : [];
+  const parsed: InstagramComment[] = [];
+  for (const entry of rawComments) {
+    if (!isRecord(entry)) continue;
+    const text = typeof entry.text === "string" ? entry.text.trim() : "";
+    if (!text) continue;
+    const user = isRecord(entry.user) ? entry.user : undefined;
+    const author =
+      typeof user?.username === "string" && user.username.trim()
+        ? user.username.trim()
+        : "user";
+    const likes =
+      typeof entry.comment_like_count === "number" && Number.isFinite(entry.comment_like_count)
+        ? entry.comment_like_count
+        : undefined;
+    parsed.push({ author, text, ...(likes !== undefined && { likes }) });
+  }
+
+  return parsed
+    .sort((a, b) => (b.likes ?? 0) - (a.likes ?? 0))
+    .slice(0, limit);
 }
 
 /** Resolve a fresh ephemeral playback URL on demand (zero MP4 saved on disk). */

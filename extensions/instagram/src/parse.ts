@@ -489,7 +489,8 @@ export function buildInstagramNoteMarkdown(
 
   const caption = post.caption.trim();
   const cleanTranscript = transcript.trim();
-  if (caption || cleanTranscript) {
+  const topComments = (post.topComments ?? []).slice(0, 10);
+  if (caption || cleanTranscript || topComments.length) {
     lines.push("---");
     if (caption) {
       lines.push("### Original Caption");
@@ -499,6 +500,18 @@ export function buildInstagramNoteMarkdown(
     if (cleanTranscript) {
       lines.push("### Audio Transcript");
       lines.push(cleanTranscript);
+      lines.push("");
+    }
+    if (topComments.length) {
+      lines.push("### Top Comments");
+      for (const comment of topComments) {
+        const cleanText = comment.text.replace(/\s+/g, " ").trim();
+        const likes =
+          comment.likes && comment.likes > 0
+            ? ` *(${comment.likes} ${comment.likes === 1 ? "like" : "likes"})*`
+            : "";
+        lines.push(`- **@${comment.author}**: ${cleanText}${likes}`);
+      }
       lines.push("");
     }
   }
