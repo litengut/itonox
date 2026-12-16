@@ -19,6 +19,7 @@ import {
   normalizeInstagramUrl,
   toLocationMeta,
 } from "./parse";
+import { readInstagramStatus } from "./properties";
 import type {
   AnalyzedInstagramItem,
   InstagramLink,
@@ -96,8 +97,7 @@ export function createInstagramState(services: InstagramServices) {
     for (const note of services.notes.all()) {
       const link = prop(note, "instagram:link");
       if (!link) continue;
-      const derivedStatus: InstagramNoteStatus =
-        link.status ?? (link.analyzedAt ? "analyzed" : "queued");
+      const derivedStatus = readInstagramStatus(note) ?? "queued";
       rows.push({
         noteId: note.id,
         title: noteTitle(note) || `@${link.author}`,
@@ -105,12 +105,13 @@ export function createInstagramState(services: InstagramServices) {
         status: derivedStatus,
       });
     }
-    // Processing first, then queued, then failed, then analyzed.
+    // Processing first, then queued, then failed, then analyzed, then skipped.
     const order: Record<InstagramNoteStatus, number> = {
       processing: 0,
       queued: 1,
       failed: 2,
       analyzed: 3,
+      skipped: 4,
     };
     rows.sort((a, b) => order[a.status] - order[b.status]);
     return rows;
@@ -178,6 +179,7 @@ export function createInstagramState(services: InstagramServices) {
         description: post.caption.trim().slice(0, 180) || `Instagram save by @${post.author}`,
         tags,
         "no-ai-index": true,
+        "instagram:status": "queued",
         "instagram:link": link,
       },
     });
@@ -204,6 +206,7 @@ export function createInstagramState(services: InstagramServices) {
         ...current,
         properties: {
           ...current.properties,
+          "instagram:status": nextStatus,
           "instagram:link": nextLink,
         },
       }),
@@ -293,6 +296,7 @@ export function createInstagramState(services: InstagramServices) {
           description: item.analysis.summary.slice(0, 180),
           tags: item.tags,
           "no-ai-index": true,
+          "instagram:status": "analyzed",
           "instagram:link": { ...item.link, status: "analyzed" },
         },
       }),
@@ -305,9 +309,7 @@ export function createInstagramState(services: InstagramServices) {
   function claimNextNote() {
     return services.notes.latest().find((note) => {
       if (inFlightIds.has(note.id)) return false;
-      const link = prop(note, "instagram:link");
-      if (!link) return false;
-      const s = link.status ?? (link.analyzedAt ? "analyzed" : "queued");
+      const s = readInstagramStatus(note);
       return s === "queued" || s === "processing";
     });
   }
@@ -575,6 +577,12 @@ export function createInstagramState(services: InstagramServices) {
     }
   }
 
+  function skipNote(noteId: string) {
+    const note = services.notes.get(noteId);
+    if (!note || !prop(note, "instagram:link")) return;
+    setNoteStatus(noteId, "skipped");
+  }
+
   function reanalyzeNote(noteId: string) {
     const note = services.notes.get(noteId);
     if (!note || !prop(note, "instagram:link")) return;
@@ -650,6 +658,7 @@ export function createInstagramState(services: InstagramServices) {
     importUrl,
     importExportFile,
     reanalyzeNote,
+    skipNote,
     promptImportUrl,
     dispose: () => {
       ensureClock(false);

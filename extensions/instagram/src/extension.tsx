@@ -5,7 +5,10 @@ import { prop, type PropertyValues } from "@itonox/core/properties";
 import { Bookmark, Link, RefreshCw, Sparkles } from "lucide";
 import { createEffect } from "solid-js";
 import "./augment";
-import { instagramPropertyContributions } from "./properties";
+import {
+  instagramPropertyContributions,
+  readInstagramStatus,
+} from "./properties";
 import { createInstagramState } from "./state";
 import { InstagramSettingsSection } from "./ui/InstagramSettingsSection";
 
@@ -18,7 +21,7 @@ export const instagramExtension = defineExtension({
     const { services } = ext;
     const state = createInstagramState(services);
 
-    // Backfill `no-ai-index: true` and explicit `instagram:link.status` on all existing Instagram notes.
+    // Backfill `no-ai-index: true` and `instagram:status` on all existing Instagram notes.
     createEffect(
       () =>
         services.notes
@@ -26,7 +29,11 @@ export const instagramExtension = defineExtension({
           .filter((note) => {
             const link = prop(note, "instagram:link");
             if (!link) return false;
-            return note.properties["no-ai-index"] !== true || !link.status;
+            return (
+              note.properties["no-ai-index"] !== true ||
+              !link.status ||
+              typeof note.properties["instagram:status"] !== "string"
+            );
           })
           .map((note) => note.id),
       (missingIds) => {
@@ -35,17 +42,12 @@ export const instagramExtension = defineExtension({
             id,
             (current) => {
               const link = prop(current, "instagram:link");
+              const status = readInstagramStatus(current) ?? "queued";
               const properties: PropertyValues = {
                 ...current.properties,
                 "no-ai-index": true,
-                ...(link && !link.status
-                  ? {
-                      "instagram:link": {
-                        ...link,
-                        status: link.analyzedAt ? "analyzed" : "queued",
-                      },
-                    }
-                  : {}),
+                "instagram:status": status,
+                ...(link ? { "instagram:link": { ...link, status } } : {}),
               };
               delete properties["ai-fingerprint"];
               delete properties["ai-suggested"];
@@ -102,6 +104,21 @@ export const instagramExtension = defineExtension({
         run: () => {
           const note = activeNoteOf(services);
           if (note) void state.reanalyzeNote(note.id);
+        },
+      }),
+    );
+
+    ext.contribute(
+      points.commands,
+      defineCommand({
+        id: "instagram.skip",
+        category: "Settings and sync",
+        title: "Skip Instagram save",
+        icon: Bookmark,
+        when: "instagramLinked",
+        run: () => {
+          const note = activeNoteOf(services);
+          if (note) state.skipNote(note.id);
         },
       }),
     );

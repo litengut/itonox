@@ -120,13 +120,15 @@ export function InstagramSettingsSection(props: { state: InstagramState }) {
     let processing = 0;
     let analyzed = 0;
     let failed = 0;
+    let skipped = 0;
     for (const item of items) {
       if (item.status === "queued") queued++;
       else if (item.status === "processing") processing++;
       else if (item.status === "analyzed") analyzed++;
       else if (item.status === "failed") failed++;
+      else if (item.status === "skipped") skipped++;
     }
-    return { total: items.length, queued, processing, analyzed, failed };
+    return { total: items.length, queued, processing, analyzed, failed, skipped };
   };
 
   const accountDetail = () => {
@@ -373,7 +375,8 @@ export function InstagramSettingsSection(props: { state: InstagramState }) {
               <h3 class="text-[13px] font-semibold">Instagram notes &amp; queue</h3>
               <p class="m-0 text-xs text-surface-muted">
                 {queueCounts().processing > 0 ? `${queueCounts().processing} processing · ` : ""}
-                {queueCounts().queued} queued · {queueCounts().analyzed} analyzed
+                {queueCounts().queued} queued · {queueCounts().analyzed} processed
+                {queueCounts().skipped > 0 ? ` · ${queueCounts().skipped} skipped` : ""}
                 {queueCounts().failed > 0 ? ` · ${queueCounts().failed} failed` : ""}
                 {ig.paused() ? " · Paused" : ""}
               </p>
@@ -414,7 +417,9 @@ export function InstagramSettingsSection(props: { state: InstagramState }) {
                       ? "bg-accent animate-pulse"
                       : row.status === "failed"
                         ? "bg-danger"
-                        : "bg-surface-muted/50";
+                        : row.status === "skipped"
+                          ? "bg-slate-400/70"
+                          : "bg-surface-muted/50";
                 return (
                   <div class="flex items-center justify-between gap-3 px-[18px] py-2.5">
                     <div class="flex min-w-0 flex-1 items-start gap-2.5">
@@ -430,7 +435,9 @@ export function InstagramSettingsSection(props: { state: InstagramState }) {
                               ? `Queued · @${row.link.author}`
                               : row.status === "analyzed"
                                 ? `Processed · @${row.link.author}${row.link.location ? ` · ${row.link.location}` : ""}`
-                                : row.link.error || "Failed"}
+                                : row.status === "skipped"
+                                  ? `Skipped · @${row.link.author}`
+                                  : row.link.error || "Failed"}
                         </div>
                       </div>
                     </div>
@@ -442,6 +449,24 @@ export function InstagramSettingsSection(props: { state: InstagramState }) {
                       >
                         Open
                       </Button>
+                      <Show when={row.status === "queued" || row.status === "failed"}>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => ig.skipNote(row.noteId)}
+                        >
+                          Skip
+                        </Button>
+                      </Show>
+                      <Show when={row.status === "skipped"}>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => ig.reanalyzeNote(row.noteId)}
+                        >
+                          Queue
+                        </Button>
+                      </Show>
                       <Show when={row.status === "failed"}>
                         <Button
                           size="sm"

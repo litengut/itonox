@@ -5,7 +5,30 @@ import {
   type PropertyValue,
 } from "@itonox/core/properties";
 import "./augment";
-import type { InstagramLink, InstagramLocationMeta } from "./types";
+import type {
+  InstagramLink,
+  InstagramLocationMeta,
+  InstagramNoteStatus,
+} from "./types";
+
+const validStatuses = new Set<InstagramNoteStatus>([
+  "queued",
+  "processing",
+  "analyzed",
+  "failed",
+  "skipped",
+]);
+
+/** Read a note's Instagram status (prefers the user-editable `instagram:status` property). */
+export function readInstagramStatus(note: Note): InstagramNoteStatus | undefined {
+  const link = prop(note, "instagram:link");
+  if (!link) return undefined;
+  const stored = note.properties["instagram:status"];
+  if (typeof stored === "string" && validStatuses.has(stored as InstagramNoteStatus)) {
+    return stored as InstagramNoteStatus;
+  }
+  return link.status ?? (link.analyzedAt ? "analyzed" : "queued");
+}
 
 type ManagedProperty = {
   def: Extract<PropertyContribution, { read: unknown }>["property"];
@@ -15,35 +38,6 @@ type ManagedProperty = {
 const clean = (value: string | undefined) => value?.trim() || undefined;
 
 const instagramProperties: ManagedProperty[] = [
-  {
-    def: {
-      id: "instagram:processed",
-      key: "instagram-processed",
-      name: "Processed",
-      type: { id: "checkbox" },
-      icon: "Check",
-    },
-    read: (link) => link.status === "analyzed" || (link.status === undefined && Boolean(link.analyzedAt)),
-  },
-  {
-    def: {
-      id: "instagram:status",
-      key: "instagram-status",
-      name: "Instagram status",
-      type: {
-        id: "select",
-        options: [
-          { id: "analyzed", name: "Processed", look: { color: "emerald-500" } },
-          { id: "processing", name: "Processing", look: { color: "amber-500" } },
-          { id: "queued", name: "Queued", look: { color: "gray-400" } },
-          { id: "failed", name: "Failed", look: { color: "red-500" } },
-        ],
-      },
-      icon: "RefreshCw",
-      showOnCard: true,
-    },
-    read: (link) => link.status ?? (link.analyzedAt ? "analyzed" : "queued"),
-  },
   {
     def: {
       id: "instagram:author",
@@ -170,6 +164,42 @@ const locationProperties: LocationProperty[] = [
 ];
 
 export const instagramPropertyContributions: readonly PropertyContribution[] = [
+  {
+    property: {
+      id: "instagram:status",
+      key: "instagram-status",
+      name: "Instagram status",
+      type: {
+        id: "select",
+        options: [
+          { id: "analyzed", name: "Processed", look: { color: "emerald-500" } },
+          { id: "processing", name: "Processing", look: { color: "amber-500" } },
+          { id: "queued", name: "Queued", look: { color: "gray-400" } },
+          { id: "skipped", name: "Skipped", look: { color: "slate-400" } },
+          { id: "failed", name: "Failed", look: { color: "red-500" } },
+        ],
+      },
+      access: "editable",
+      icon: "RefreshCw",
+      showOnCard: true,
+      hideWhenEmpty: true,
+    },
+    stored: true,
+  },
+  {
+    property: {
+      id: "instagram:processed",
+      key: "instagram-processed",
+      name: "Processed",
+      type: { id: "checkbox" },
+      icon: "Check",
+      hideWhenEmpty: true,
+    },
+    read: (note: Note) => {
+      const status = readInstagramStatus(note);
+      return status === undefined ? undefined : status === "analyzed";
+    },
+  },
   ...instagramProperties.map(({ def, read }) => ({
     property: { ...def, hideWhenEmpty: true },
     read: (note: Note) => {

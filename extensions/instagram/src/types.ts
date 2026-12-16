@@ -155,7 +155,8 @@ export type InstagramNoteStatus =
   | "queued"
   | "processing"
   | "analyzed"
-  | "failed";
+  | "failed"
+  | "skipped";
 
 /** Stored on the note as `properties["instagram:link"]` for deduplication & status. */
 export type InstagramLink = {
