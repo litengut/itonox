@@ -105,8 +105,6 @@ export type ParsedUnifiedQuery = {
   tokens: ClassifiedToken[];
   diagnostics: QueryDiagnostic[];
   valid: boolean;
-  /** True when the draft can display live candidate results while typing (e.g. `has:`, `read-:`, `priority >=`). */
-  previewable: boolean;
   hasStructuredFilter: boolean;
   hasDerivedFilter: boolean;
   match: (note: Note, tags?: ReadonlySet<string>, now?: number) => boolean;
@@ -729,7 +727,6 @@ export function parseUnifiedQuery(
         tokens,
         diagnostics: [],
         valid: true,
-        previewable: false,
         hasStructuredFilter: false,
         hasDerivedFilter: false,
         match: () => false,
@@ -742,7 +739,6 @@ export function parseUnifiedQuery(
   const modifiers: QueryModifiers = { sorts: [], groups: [] };
   const atoms: QueryAtom[] = [];
   const textPieces: { raw: string; range: SourceRange }[] = [];
-  let previewableErrors = 0;
 
   // Phase 1: strip display modifiers (`sort:`, `group:`, `limit:`) while keeping
   // all remaining tokens in order for Boolean/filter + free-text parsing.
@@ -838,7 +834,6 @@ export function parseUnifiedQuery(
             message: `Expected a value after "${nextTok.raw}" for ${displayName}.`,
             range: errRange,
           });
-          previewableErrors++;
           classified.push({
             kind: "error",
             raw: nextTok.raw,
@@ -1003,7 +998,8 @@ export function parseUnifiedQuery(
         };
       }
 
-      // Check for incomplete colon property like `priority:`, `read-:`, or `has:`
+      // Open-ended colon property prefix like `has:`, `priority:`, or `read-:`
+      // Matches all notes with any matching property (no error banner while typing).
       const colonIdx = tok.raw.indexOf(":");
       const prefix = tok.raw.slice(0, colonIdx);
       const suffix = tok.raw.slice(colonIdx + 1);
@@ -1015,18 +1011,12 @@ export function parseUnifiedQuery(
           properties: allProps,
           op: "has",
         };
-        diagnostics.push({
-          severity: "error",
-          message: "Specify a property name after has:.",
-          range,
-        });
-        previewableErrors++;
         classified.push({
           kind: "property-name",
           raw: tok.raw,
           range,
           label: "Property check",
-          detail: "Choose a property below; showing notes with matching properties.",
+          detail: "Notes that have any matching property",
           valid: true,
         });
         return {
@@ -1047,18 +1037,12 @@ export function parseUnifiedQuery(
         const previewTerm: PropertyTerm = maybeProp
           ? { kind: "has", property: maybeProp }
           : { kind: "prefix", prefix: propKey, properties: maybePrefix!, op: "has" };
-        diagnostics.push({
-          severity: "error",
-          message: `Expected a value for ${displayName} after "${tok.raw}".`,
-          range,
-        });
-        previewableErrors++;
         classified.push({
           kind: "property-name",
           raw: tok.raw,
           range,
           label: maybeProp ? `Property: ${maybeProp.name}` : `Properties: ${propKey}*`,
-          detail: `Enter a value for ${displayName}; showing notes with matching properties.`,
+          detail: `Notes with ${displayName}`,
           property: maybeProp,
           valid: true,
         });
@@ -1429,9 +1413,7 @@ export function parseUnifiedQuery(
 
   const text = textPieces.map((p) => p.raw).join(" ").trim();
   const textTerms = searchTerms(text);
-  const errorCount = diagnostics.filter((d) => d.severity === "error").length;
-  const valid = errorCount === 0;
-  const previewable = valid || (previewableErrors > 0 && previewableErrors === errorCount);
+  const valid = diagnostics.every((d) => d.severity !== "error");
 
   const hasDerivedFilter = atoms.some((atom) => {
     if (atom.operator) return true;
@@ -1470,7 +1452,7 @@ export function parseUnifiedQuery(
   }
 
   const match = (note: Note, tags?: ReadonlySet<string>, now = Date.now()) => {
-    if (!valid && !previewable) return false;
+    if (!valid) return false;
     if (!filter) return true;
     const tagSet = tags ?? new Set(readTags(note).map(normalizeTag));
     return evalFilter(filter, note, tagSet, now);
@@ -1488,7 +1470,6 @@ export function parseUnifiedQuery(
     tokens: classified,
     diagnostics,
     valid,
-    previewable,
     hasStructuredFilter: filter !== null,
     hasDerivedFilter,
     match,

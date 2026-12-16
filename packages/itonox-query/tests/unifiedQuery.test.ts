@@ -236,23 +236,21 @@ describe("parseUnifiedQuery", () => {
       "group:read-time",
     ]);
 
-    // 5. Incomplete property expressions are previewable (show matching notes) while not yet saveable
+    // 5. Open-ended colon prefixes (`has:`, `read-:`) match live with no error diagnostic
     const hasEmpty = parseUnifiedQuery("has:", catalog);
-    expect(hasEmpty.valid).toBe(false);
-    expect(hasEmpty.previewable).toBe(true);
+    expect(hasEmpty.valid).toBe(true);
+    expect(hasEmpty.diagnostics).toEqual([]);
     expect(hasEmpty.match(readOnlyNote)).toBe(true);
 
     const colonPrefixEmpty = parseUnifiedQuery("read-:", catalog);
-    expect(colonPrefixEmpty.valid).toBe(false);
-    expect(colonPrefixEmpty.previewable).toBe(true);
+    expect(colonPrefixEmpty.valid).toBe(true);
+    expect(colonPrefixEmpty.diagnostics).toEqual([]);
     expect(colonPrefixEmpty.match(readOnlyNote)).toBe(true);
     expect(colonPrefixEmpty.match(readTimeNote)).toBe(true);
     expect(colonPrefixEmpty.match(plainNote)).toBe(false);
 
+    // Incomplete infix comparison still reports an error
     const infixEmpty = parseUnifiedQuery("priority >=", catalog);
     expect(infixEmpty.valid).toBe(false);
-    expect(infixEmpty.previewable).toBe(true);
-    expect(infixEmpty.match(readOnlyNote)).toBe(true);
-    expect(infixEmpty.match(plainNote)).toBe(false);
   });
 });
