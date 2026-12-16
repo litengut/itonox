@@ -17,6 +17,7 @@ import type {
   InstagramProgressEvent,
   InstagramSavedPost,
   InstagramSettings,
+  InstagramUsage,
 } from "../types";
 import { fetchTopComments, igMediaFetch } from "./instagramApi";
 import { enrichLocations } from "./locationEnrich";
@@ -106,6 +107,19 @@ function toImageAttachments(framesBase64: string[]): BinaryAttachment[] {
   }));
 }
 
+/** Approximate USD per 1M input/output tokens for API-equivalent cost visibility. */
+function modelRatePerMillion(model: string): { input: number; output: number } {
+  const m = model.toLowerCase();
+  if (m.includes("haiku")) return { input: 0.8, output: 4.0 };
+  if (m.includes("sonnet")) return { input: 3.0, output: 15.0 };
+  if (m.includes("opus")) return { input: 15.0, output: 75.0 };
+  if (m.includes("hydrogen")) return { input: 0.15, output: 0.6 };
+  if (m.includes("carbon")) return { input: 0.3, output: 2.5 };
+  if (m.includes("neon")) return { input: 1.25, output: 10.0 };
+  if (m.includes("gpt-")) return { input: 1.5, output: 6.0 };
+  return { input: 1.0, output: 4.0 };
+}
+
 async function runCloudJson(options: {
   sender: WebContents;
   model: string;
@@ -115,8 +129,8 @@ async function runCloudJson(options: {
   webSearch: boolean;
   signal: AbortSignal;
   onEvent?: (event: Omit<AgentEvent, "chatId">) => void;
-}): Promise<string> {
-  const { text } = await runParsed(
+}): Promise<{ text: string; usage?: { input: number; output: number } }> {
+  const { text, usage } = await runParsed(
     options.sender,
     {
       prompt: options.prompt,
@@ -136,7 +150,7 @@ async function runCloudJson(options: {
     },
     options.signal,
   );
-  return text;
+  return { text, usage };
 }
 
 function buildPostContextPayload(
@@ -203,6 +217,34 @@ export async function analyzeInstagramPost(options: {
     | "productsFound"
   > = {};
 
+  const usage: InstagramUsage = {
+    cloudInput: 0,
+    cloudOutput: 0,
+    localInput: 0,
+    localOutput: 0,
+    cloudCalls: 0,
+    estimatedUsd: 0,
+  };
+
+  const addCloudUsage = (
+    model: string,
+    u: { input: number; output: number } | undefined,
+  ) => {
+    usage.cloudCalls += 1;
+    if (!u) return;
+    usage.cloudInput += u.input;
+    usage.cloudOutput += u.output;
+    const rate = modelRatePerMillion(model);
+    usage.estimatedUsd +=
+      (u.input / 1_000_000) * rate.input + (u.output / 1_000_000) * rate.output;
+  };
+
+  const addLocalUsage = (u: { input: number; output: number } | undefined) => {
+    if (!u) return;
+    usage.localInput += u.input;
+    usage.localOutput += u.output;
+  };
+
   const recentSteps: string[] = [];
   const pushStep = (entry: string) => {
     const clean = entry.replace(/\s+/g, " ").trim();
@@ -237,6 +279,7 @@ export async function analyzeInstagramPost(options: {
       ...(activity && { activity }),
       recentSteps: [...recentSteps],
       ...(lastModel && { model: lastModel }),
+      usage: { ...usage },
       ...stats,
     });
   };
@@ -314,7 +357,7 @@ export async function analyzeInstagramPost(options: {
         prettyModel(vision),
       );
       try {
-        visualNotes = await runOllamaChat({
+        const visionRes = await runOllamaChat({
           baseUrl: settings.ollamaUrl,
           model: vision.model,
           system: VISION_SYSTEM,
@@ -332,6 +375,8 @@ export async function analyzeInstagramPost(options: {
             );
           },
         });
+        visualNotes = visionRes.text;
+        addLocalUsage(visionRes.usage);
       } catch {
         // Continue with caption + transcript if local Ollama is unreachable.
         visualNotes = "";
@@ -349,7 +394,7 @@ export async function analyzeInstagramPost(options: {
         `Reading ${media.framesBase64.length} frame${media.framesBase64.length === 1 ? "" : "s"} with ${prettyModel(vision)}…`,
         prettyModel(vision),
       );
-      visualNotes = await runCloudJson({
+      const visionRes = await runCloudJson({
         sender,
         model: vision.model,
         system: VISION_SYSTEM,
@@ -360,6 +405,8 @@ export async function analyzeInstagramPost(options: {
         signal,
         onEvent: handleCloudEvent,
       });
+      visualNotes = visionRes.text;
+      addCloudUsage(vision.model, visionRes.usage);
     }
   }
 
@@ -394,7 +441,7 @@ export async function analyzeInstagramPost(options: {
 
   let rawAnalysisText = "";
   if (analysisChoice.kind === "local") {
-    rawAnalysisText = await runOllamaChat({
+    const res = await runOllamaChat({
       baseUrl: settings.ollamaUrl,
       model: analysisChoice.model,
       system: ANALYSIS_SYSTEM,
@@ -411,12 +458,14 @@ export async function analyzeInstagramPost(options: {
         );
       },
     });
+    rawAnalysisText = res.text;
+    addLocalUsage(res.usage);
   } else {
     const model =
       analysisChoice.kind === "cloud"
         ? analysisChoice.model
         : searchChoice.model || "claude-sonnet-5-5";
-    rawAnalysisText = await runCloudJson({
+    const res = await runCloudJson({
       sender,
       model,
       system: searchInline
@@ -428,6 +477,8 @@ export async function analyzeInstagramPost(options: {
       signal,
       onEvent: handleCloudEvent,
     });
+    rawAnalysisText = res.text;
+    addCloudUsage(model, res.usage);
   }
 
   let analysis: InstagramAnalysis = parseAnalysisJson(rawAnalysisText, post);
@@ -464,7 +515,7 @@ export async function analyzeInstagramPost(options: {
           nativeLocation: enrichedPost.nativeLocation,
         },
       });
-      const enrichedText = await runCloudJson({
+      const enrichedRes = await runCloudJson({
         sender,
         model: searchChoice.model,
         system: SEARCH_SYSTEM,
@@ -473,7 +524,8 @@ export async function analyzeInstagramPost(options: {
         signal,
         onEvent: handleCloudEvent,
       });
-      analysis = parseAnalysisJson(enrichedText, post);
+      addCloudUsage(searchChoice.model, enrichedRes.usage);
+      analysis = parseAnalysisJson(enrichedRes.text, post);
       stats.locationsFound = analysis.locations.length;
       stats.productsFound = analysis.products.length;
     } catch {
@@ -524,6 +576,7 @@ export async function analyzeInstagramPost(options: {
       ...(post.savedAt && { savedAt: post.savedAt }),
       analyzedAt: Date.now(),
       status: "analyzed",
+      usage,
     },
   };
 }

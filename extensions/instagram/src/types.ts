@@ -158,6 +158,16 @@ export type InstagramNoteStatus =
   | "failed"
   | "skipped";
 
+export type InstagramUsage = {
+  cloudInput: number;
+  cloudOutput: number;
+  localInput: number;
+  localOutput: number;
+  cloudCalls: number;
+  /** Estimated API-equivalent USD cost (local Ollama calls = $0). */
+  estimatedUsd: number;
+};
+
 /** Stored on the note as `properties["instagram:link"]` for deduplication & status. */
 export type InstagramLink = {
   mediaId: string;
@@ -172,6 +182,7 @@ export type InstagramLink = {
   analyzedAt?: number;
   status: InstagramNoteStatus;
   error?: string;
+  usage?: InstagramUsage;
 };
 
 export type AnalyzedInstagramItem = {
@@ -229,6 +240,7 @@ export type InstagramProgressEvent = {
   transcriptChars?: number;
   locationsFound?: number;
   productsFound?: number;
+  usage?: InstagramUsage;
 };
 
 export type InstagramSyncResult = {

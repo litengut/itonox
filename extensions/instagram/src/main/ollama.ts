@@ -36,6 +36,11 @@ export async function listOllamaModels(
   }
 }
 
+export type OllamaChatResult = {
+  text: string;
+  usage: { input: number; output: number };
+};
+
 /** Call local Ollama `/api/chat` with streaming so callers can show live progress. */
 export async function runOllamaChat(options: {
   baseUrl?: string;
@@ -46,7 +51,7 @@ export async function runOllamaChat(options: {
   formatJson?: boolean;
   signal: AbortSignal;
   onStream?: (chars: number, snippet: string) => void;
-}): Promise<string> {
+}): Promise<OllamaChatResult> {
   const url = `${normalizeBaseUrl(options.baseUrl ?? DEFAULT_OLLAMA_URL)}/api/chat`;
   const userMessage: Record<string, unknown> = {
     role: "user",
@@ -96,6 +101,8 @@ export async function runOllamaChat(options: {
   }
 
   let content = "";
+  let inputTokens = 0;
+  let outputTokens = 0;
   let lastEmit = 0;
 
   try {
@@ -115,6 +122,14 @@ export async function runOllamaChat(options: {
           if (!trimmed) continue;
           try {
             const chunk: unknown = JSON.parse(trimmed);
+            if (isRecord(chunk)) {
+              if (typeof chunk.prompt_eval_count === "number") {
+                inputTokens = chunk.prompt_eval_count;
+              }
+              if (typeof chunk.eval_count === "number") {
+                outputTokens = chunk.eval_count;
+              }
+            }
             const msg = isRecord(chunk) && isRecord(chunk.message) ? chunk.message : undefined;
             if (typeof msg?.content === "string" && msg.content) {
               content += msg.content;
@@ -132,6 +147,10 @@ export async function runOllamaChat(options: {
       }
     } else {
       const data: unknown = await response.json();
+      if (isRecord(data)) {
+        if (typeof data.prompt_eval_count === "number") inputTokens = data.prompt_eval_count;
+        if (typeof data.eval_count === "number") outputTokens = data.eval_count;
+      }
       const message = isRecord(data) && isRecord(data.message) ? data.message : undefined;
       content = typeof message?.content === "string" ? message.content : "";
     }
@@ -148,5 +167,8 @@ export async function runOllamaChat(options: {
   if (!content.trim()) {
     throw new Error(`Ollama (${options.model}) returned an empty response.`);
   }
-  return content;
+  return {
+    text: content,
+    usage: { input: inputTokens, output: outputTokens },
+  };
 }

@@ -80,6 +80,18 @@ function ModelSelect(props: {
   );
 }
 
+function formatTokens(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}k`;
+  return String(n);
+}
+
+function formatUsd(usd: number): string {
+  if (usd <= 0) return "$0";
+  if (usd < 0.01) return `~$${usd.toFixed(4)}`;
+  return `~$${usd.toFixed(3)}`;
+}
+
 function ToolBadge(props: { label: string; ok: boolean }) {
   return (
     <span
@@ -130,6 +142,23 @@ export function InstagramSettingsSection(props: { state: InstagramState }) {
       else if (item.status === "skipped") skipped++;
     }
     return { total: items.length, queued, processing, analyzed, failed, skipped };
+  };
+  const usageTotals = () => {
+    let cloudIn = 0;
+    let cloudOut = 0;
+    let localTokens = 0;
+    let usd = 0;
+    let tracked = 0;
+    for (const item of rows()) {
+      const u = item.link.usage;
+      if (!u) continue;
+      tracked++;
+      cloudIn += u.cloudInput;
+      cloudOut += u.cloudOutput;
+      localTokens += u.localInput + u.localOutput;
+      usd += u.estimatedUsd;
+    }
+    return { cloudIn, cloudOut, localTokens, usd, tracked };
   };
 
   const accountDetail = () => {
@@ -401,6 +430,17 @@ export function InstagramSettingsSection(props: { state: InstagramState }) {
                 {queueCounts().failed > 0 ? ` · ${queueCounts().failed} failed` : ""}
                 {ig.paused() ? " · Paused" : ""}
               </p>
+              <Show when={usageTotals().tracked > 0}>
+                <p class="m-0 mt-0.5 text-[11px] text-surface-muted">
+                  AI usage ({usageTotals().tracked} tracked):{" "}
+                  {usageTotals().cloudIn + usageTotals().cloudOut > 0
+                    ? `${formatTokens(usageTotals().cloudIn)} in · ${formatTokens(usageTotals().cloudOut)} out (${formatUsd(usageTotals().usd)} · ${formatUsd(usageTotals().usd / usageTotals().tracked)}/Reel)`
+                    : "0 cloud tokens"}
+                  {usageTotals().localTokens > 0
+                    ? ` · Local ${formatTokens(usageTotals().localTokens)} tok ($0)`
+                    : ""}
+                </p>
+              </Show>
             </div>
             <div class="inline-flex flex-wrap items-center gap-1.5">
               <Show
@@ -456,7 +496,13 @@ export function InstagramSettingsSection(props: { state: InstagramState }) {
                             : effectiveStatus() === "queued"
                               ? `Queued · @${row.link.author}`
                               : effectiveStatus() === "analyzed"
-                                ? `Processed · @${row.link.author}${row.link.location ? ` · ${row.link.location}` : ""}`
+                                ? `Processed · @${row.link.author}${row.link.location ? ` · ${row.link.location}` : ""}${
+                                    row.link.usage
+                                      ? row.link.usage.cloudInput + row.link.usage.cloudOutput > 0
+                                        ? ` · ${formatTokens(row.link.usage.cloudInput + row.link.usage.cloudOutput)} tok (${formatUsd(row.link.usage.estimatedUsd)})`
+                                        : " · Local ($0)"
+                                      : ""
+                                  }`
                                 : effectiveStatus() === "skipped"
                                   ? `Skipped · @${row.link.author}`
                                   : row.link.error || "Failed"}
