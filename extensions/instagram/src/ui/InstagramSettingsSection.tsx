@@ -139,26 +139,16 @@ export function InstagramSettingsSection(props: { state: InstagramState }) {
             <Show
               when={current()?.connected}
               fallback={
-                <>
-                  <Button
-                    size="sm"
-                    disabled={ig.busy()}
-                    onClick={() => {
-                      setShowCookieBox(true);
-                      void ig.openLoginInBrowser();
-                    }}
-                  >
-                    Log in in browser
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={ig.busy()}
-                    onClick={() => void ig.connect()}
-                  >
-                    In-app window
-                  </Button>
-                </>
+                <Button
+                  size="sm"
+                  disabled={ig.busy()}
+                  onClick={() => {
+                    setShowCookieBox(true);
+                    void ig.openLoginInBrowser();
+                  }}
+                >
+                  Log in in browser
+                </Button>
               }
             >
               <Button
