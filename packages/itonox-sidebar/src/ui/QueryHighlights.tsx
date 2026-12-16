@@ -335,7 +335,7 @@ export function createQueryInputState(options: {
 }
 
 const pillMark =
-  "rounded-full py-[1px] bg-[color-mix(in_oklch,var(--q-pill-color)_18%,transparent)] shadow-[0_0_0_1.5px_color-mix(in_oklch,var(--q-pill-color)_18%,transparent),0_0_0_2.5px_color-mix(in_oklch,var(--q-pill-color)_45%,transparent)]";
+  "rounded-[6px] py-[1px] bg-[color-mix(in_oklch,var(--q-pill-color)_16%,transparent)] outline outline-1 outline-offset-[1px] outline-[color-mix(in_oklch,var(--q-pill-color)_45%,transparent)]";
 
 /**
  * Character-aligned syntax highlight overlay shared by the Sidebar search box
@@ -373,7 +373,7 @@ export function QueryHighlightOverlay(props: {
           if (token.kind === "tag" && tagColor) {
             return (
               <mark
-                class={cn("relative text-popover-fg", pillMark)}
+                class={cn("relative text-popover-fg/85", pillMark)}
                 style={{ "--q-pill-color": tagColor }}
               >
                 {text}
@@ -395,7 +395,7 @@ export function QueryHighlightOverlay(props: {
           if (token.kind === "modifier") {
             return (
               <mark
-                class={cn(pillMark, "text-orange-300")}
+                class={cn(pillMark, "text-orange-300/90")}
                 style={{ "--q-pill-color": "var(--color-orange-500, #f97316)" }}
               >
                 {text}
@@ -406,7 +406,7 @@ export function QueryHighlightOverlay(props: {
           if (token.kind === "property-name" || token.kind === "operator") {
             return (
               <mark
-                class={cn(pillMark, "text-blue-300")}
+                class={cn(pillMark, "text-blue-300/90")}
                 style={{ "--q-pill-color": "var(--color-blue-500, #3b82f6)" }}
               >
                 {text}
@@ -417,7 +417,7 @@ export function QueryHighlightOverlay(props: {
           if (token.kind === "property-value") {
             return (
               <mark
-                class={cn(pillMark, "text-emerald-300")}
+                class={cn(pillMark, "text-emerald-300/90")}
                 style={{ "--q-pill-color": "var(--color-emerald-500, #10b981)" }}
               >
                 {text}

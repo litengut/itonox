@@ -61,7 +61,7 @@ const itemKbd = "bg-transparent text-xs text-inherit opacity-70";
 const commandItem =
   "group/item flex min-h-9 cursor-default items-center gap-2.5 rounded-md px-2.5 py-1 text-[13.5px] data-highlighted:bg-accent data-highlighted:text-accent-fg";
 const inputText =
-  "m-0 px-0.5 py-1 text-[15px] leading-[1.45] [font-variant-ligatures:none]";
+  "m-0 px-0.5 py-1 text-[14px] leading-[1.45] [font-variant-ligatures:none]";
 const keyHint =
   "inline-flex items-center gap-[5px] rounded-sm bg-transparent px-1 py-0.5 enabled:hover:bg-hover enabled:hover:text-popover-fg disabled:opacity-50";
 
