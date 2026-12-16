@@ -1,0 +1,180 @@
+/** @jsxImportSource @solidjs/web */
+import { CaptureUpdateAction, getCommonBounds, newEmbeddableElement } from "@excalidraw/element";
+import { restoreElements } from "@excalidraw/excalidraw";
+import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+import { render } from "@solidjs/web";
+import { SlidersHorizontal } from "lucide";
+import { Show } from "solid-js";
+import { AppContext, PreviewContext, useApp } from "@itonox/core/context";
+import { noteTitle } from "@itonox/core/notes";
+import type { AppStore } from "@itonox/core/register";
+import { NoteProperties } from "@itonox/properties/NoteProperties";
+import { NoteTags } from "@itonox/properties/ui/NoteTags";
+import { Icon } from "@itonox/ui/Icon";
+import {
+  CanvasPropertiesModeSwitch,
+  type CanvasPropertiesMode,
+} from "./propertiesMode";
+import { propertyStampMime } from "./propertyStamp";
+
+export const propertiesCardLink = "itonox://properties";
+export const defaultCardWidth = 340;
+export const defaultCardHeight = 300;
+
+export function isPropertiesCardLink(link: string | null | undefined) {
+  if (!link) return false;
+  return link === propertiesCardLink || link.startsWith(`${propertiesCardLink}?`);
+}
+
+function PropertiesCard(props: {
+  noteId: string;
+  onStamp: (propertyId: string) => void;
+  onModeSelect?: (mode: CanvasPropertiesMode) => void;
+}) {
+  const app = useApp();
+  const note = () => app.notesById().get(props.noteId);
+
+  return (
+    <Show when={note()}>
+      {(current) => (
+        <div class="canvas-properties-card">
+          <div class="canvas-properties-card-header">
+            <Icon
+              icon={SlidersHorizontal}
+              size={12}
+              class="canvas-properties-card-icon"
+            />
+            <span class="canvas-properties-card-title">
+              {noteTitle(current()) || "Untitled"}
+            </span>
+            <CanvasPropertiesModeSwitch
+              class="canvas-properties-card-modes"
+              onSelect={props.onModeSelect}
+            />
+          </div>
+          <div class="canvas-properties-card-body scroll-on-move">
+            <NoteTags note={current()} class="canvas-properties-card-tags" />
+            <NoteProperties
+              note={current()}
+              expanded
+              onStamp={props.onStamp}
+              stampDragMime={propertyStampMime}
+            />
+          </div>
+        </div>
+      )}
+    </Show>
+  );
+}
+
+/**
+ * Mounts the draggable Properties Card inside an Excalidraw embeddable host.
+ * Returns a dispose function.
+ */
+export function mountPropertiesCard(
+  host: HTMLElement,
+  app: AppStore,
+  noteId: string,
+  onStamp: (propertyId: string) => void,
+  onModeSelect?: (mode: CanvasPropertiesMode) => void,
+) {
+  return render(
+    () => (
+      <AppContext value={app}>
+        <PreviewContext value={app}>
+          <PropertiesCard
+            noteId={noteId}
+            onStamp={onStamp}
+            onModeSelect={onModeSelect}
+          />
+        </PreviewContext>
+      </AppContext>
+    ),
+    host,
+  );
+}
+
+/**
+ * Finds an existing Properties Card element on the canvas, if one is present.
+ */
+export function findPropertiesCard(api: ExcalidrawImperativeAPI) {
+  return api
+    .getSceneElements()
+    .find(
+      (el) =>
+        el.type === "embeddable" &&
+        !el.isDeleted &&
+        isPropertiesCardLink(el.link),
+    );
+}
+
+/**
+ * Inserts a draggable Properties Card element onto the Excalidraw canvas,
+ * or focuses the existing one if already placed.
+ */
+export function insertOrFocusPropertiesCard(
+  api: ExcalidrawImperativeAPI,
+  options?: { x?: number; y?: number; width?: number; height?: number },
+) {
+  const existing = findPropertiesCard(api);
+  if (existing) {
+    api.updateScene({
+      appState: {
+        selectedElementIds: { [existing.id]: true },
+      },
+      captureUpdate: CaptureUpdateAction.NEVER,
+    });
+    api.scrollToContent([existing], { animate: true });
+    return existing;
+  }
+
+  const width = options?.width ?? defaultCardWidth;
+  const height = options?.height ?? defaultCardHeight;
+  const appState = api.getAppState();
+  const live = api.getSceneElements();
+  let x = options?.x;
+  let y = options?.y;
+  if (x === undefined || y === undefined) {
+    if (live.length) {
+      const [, minY, maxX] = getCommonBounds(live);
+      if (x === undefined) x = Math.round(maxX + 64);
+      if (y === undefined) y = Math.round(minY);
+    } else {
+      const zoom = appState.zoom.value || 1;
+      const centerX = -appState.scrollX + appState.width / (2 * zoom);
+      const centerY = -appState.scrollY + appState.height / (2 * zoom);
+      if (x === undefined) x = Math.round(centerX - width / 2);
+      if (y === undefined) y = Math.round(centerY - height / 2);
+    }
+  }
+
+  const [created] = restoreElements(
+    [
+      newEmbeddableElement({
+        type: "embeddable",
+        x,
+        y,
+        width,
+        height,
+        link: propertiesCardLink,
+        strokeColor: "#868e96",
+        strokeWidth: 1,
+        roughness: 0,
+        roundness: { type: 3 },
+      }),
+    ],
+    null,
+    { refreshDimensions: false },
+  );
+  if (!created) throw new Error("Failed to create properties card element.");
+
+  api.updateScene({
+    elements: [...api.getSceneElementsIncludingDeleted(), created],
+    appState: {
+      selectedElementIds: { [created.id]: true },
+    },
+    captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+  });
+  api.scrollToContent([created], { animate: true });
+  return created;
+}

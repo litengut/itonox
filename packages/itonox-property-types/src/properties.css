@@ -73,6 +73,16 @@
   padding: 1px 4px;
   border-radius: var(--radius-sm);
 }
+.property-row:has(.property-stamp-btn) {
+  grid-template-columns: minmax(80px, 140px) minmax(0, 1fr) 20px 20px;
+  gap: 4px 6px;
+}
+.property-row[draggable="true"] .property-name {
+  cursor: grab;
+}
+.property-row[draggable="true"]:active .property-name {
+  cursor: grabbing;
+}
 .property-row:hover,
 .property-row:focus-within {
   background: color-mix(in oklch, var(--field-hover) 60%, transparent);
@@ -96,11 +106,14 @@
   min-width: 0;
   min-height: 24px;
 }
-.property-remove {
+.property-remove,
+.property-stamp-btn {
   opacity: 0;
 }
 .property-row:hover .property-remove,
-.property-remove:focus-visible {
+.property-row:hover .property-stamp-btn,
+.property-remove:focus-visible,
+.property-stamp-btn:focus-visible {
   opacity: 1;
 }
 

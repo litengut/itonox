@@ -14,7 +14,7 @@ import {
   CollapsiblePanel,
   CollapsibleTrigger,
 } from "@ui-sdk/solid/collapsible";
-import { ChevronRight, Plus, X } from "lucide";
+import { ChevronRight, Pin, Plus, X } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { Dynamic } from "@solidjs/web";
 import { useApp } from "@itonox/core/context";
@@ -52,6 +52,8 @@ function PropertyRow(props: {
   note: Note;
   autofocus?: boolean;
   onRemove: () => void;
+  onStamp?: () => void;
+  stampDragMime?: string;
   onSettle: () => void;
   announce: (message: string) => void;
 }) {
@@ -65,10 +67,23 @@ function PropertyRow(props: {
   };
 
   return (
-    <div class="property-row" data-type={property().type.id}>
+    <div
+      class="property-row"
+      data-type={property().type.id}
+      draggable={props.stampDragMime ? "true" : undefined}
+      onDragStart={(event) => {
+        if (!props.stampDragMime || !event.dataTransfer) return;
+        event.dataTransfer.setData(props.stampDragMime, property().id);
+        event.dataTransfer.effectAllowed = "copy";
+      }}
+    >
       <span
         class="property-name"
-        title={`${property().name} · ${describeType(app.properties, property().type)}`}
+        title={
+          props.stampDragMime
+            ? `${property().name} · ${describeType(app.properties, property().type)} (drag onto canvas to place stamp)`
+            : `${property().name} · ${describeType(app.properties, property().type)}`
+        }
       >
         <Icon icon={propertyIcon(app.properties, property())} size={12} />
         <span class="property-name-text">{property().name}</span>
@@ -85,6 +100,20 @@ function PropertyRow(props: {
           onChange={set}
         />
       </span>
+      <Show when={props.onStamp}>
+        {(onStamp) => (
+          <button
+            type="button"
+            class="property-icon-button property-stamp-btn"
+            aria-label={`Place ${property().name} stamp on canvas`}
+            title={`Place ${property().name} stamp on canvas`}
+            disabled={!app.ready()}
+            onClick={() => onStamp()()}
+          >
+            <Icon icon={Pin} size={11} />
+          </button>
+        )}
+      </Show>
       <button
         type="button"
         class="property-icon-button property-remove"
@@ -245,8 +274,12 @@ function AddProperty(props: {
 export function NoteProperties(props: {
   note: Note;
   class?: string;
-  /** Always open, without the disclosure header (for popovers). */
+  /** Always open, without the disclosure header (for popovers / canvas header). */
   expanded?: boolean;
+  /** Optional action to place an individual property stamp onto the canvas. */
+  onStamp?: (propertyId: string) => void;
+  /** Optional drag MIME type so property rows can be dragged onto the canvas. */
+  stampDragMime?: string;
 }) {
   const app = useApp();
   // Properties added to this note that may still be empty, scoped to the note
@@ -345,6 +378,8 @@ export function NoteProperties(props: {
             announce={announce}
             onSettle={() => focusId() === entry().property.id && setFocusId(null)}
             onRemove={() => remove(entry())}
+            onStamp={props.onStamp ? () => props.onStamp?.(entry().property.id) : undefined}
+            stampDragMime={props.stampDragMime}
           />
         )}
       </For>

@@ -18,6 +18,8 @@ import { memo, useCallback, useEffect, useRef, useState } from "react";
 import "@excalidraw/excalidraw/css/styles.scss";
 import { canvasViewport, rememberCanvasViewport } from "@itonox/core/session";
 import { parseInteractiveEmbedLink } from "@itonox/interactive/renderer/embed";
+import { isPropertiesCardLink } from "./propertiesCard";
+import { parsePropertyStampLink } from "./propertyStamp";
 
 export type CanvasIslandNote = {
   id: string;
@@ -36,12 +38,12 @@ const CANVAS_UI_OPTIONS: UIOptions = {
   },
 };
 
-const InteractiveEmbedHost = memo(function InteractiveEmbedHost({
-  noteId,
+const SolidEmbedHost = memo(function SolidEmbedHost({
+  id,
   mount,
 }: {
-  noteId: string;
-  mount: (host: HTMLElement, noteId: string) => () => void;
+  id: string;
+  mount: (host: HTMLElement, id: string) => () => void;
 }) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const mountRef = useRef(mount);
@@ -50,8 +52,8 @@ const InteractiveEmbedHost = memo(function InteractiveEmbedHost({
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
-    return mountRef.current(host, noteId);
-  }, [noteId]);
+    return mountRef.current(host, id);
+  }, [id]);
 
   return (
     <div
@@ -70,7 +72,11 @@ const InteractiveEmbedHost = memo(function InteractiveEmbedHost({
 });
 
 const validateEmbeddable = (link: string) =>
-  parseInteractiveEmbedLink(link) ? true : undefined;
+  parseInteractiveEmbedLink(link) ||
+  isPropertiesCardLink(link) ||
+  parsePropertyStampLink(link)
+    ? true
+    : undefined;
 
 /**
  * One mounted Excalidraw instance, kept alive in the canvas pool so switching
@@ -86,6 +92,8 @@ export function CanvasIsland({
   onApi,
   onChange,
   mountInteractiveEmbed,
+  mountPropertiesCard,
+  mountPropertyStamp,
 }: {
   note: CanvasIslandNote;
   appearance: "light" | "dark";
@@ -96,6 +104,8 @@ export function CanvasIsland({
     files: BinaryFiles,
   ) => void;
   mountInteractiveEmbed: (host: HTMLElement, noteId: string) => () => void;
+  mountPropertiesCard: (host: HTMLElement) => () => void;
+  mountPropertyStamp: (host: HTMLElement, propertyId: string) => () => void;
 }) {
   const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
   const [initialData] = useState(() => {
@@ -149,13 +159,37 @@ export function CanvasIsland({
     [],
   );
 
+  const mountCardRef = useRef(mountPropertiesCard);
+  mountCardRef.current = mountPropertiesCard;
+  const mountCard = useCallback(
+    (host: HTMLElement) => mountCardRef.current(host),
+    [],
+  );
+
+  const mountStampRef = useRef(mountPropertyStamp);
+  mountStampRef.current = mountPropertyStamp;
+  const mountStamp = useCallback(
+    (host: HTMLElement, propertyId: string) =>
+      mountStampRef.current(host, propertyId),
+    [],
+  );
+
   const renderEmbeddable = useCallback(
     (element: NonDeleted<ExcalidrawEmbeddableElement>) => {
       const embeddedId = parseInteractiveEmbedLink(element.link);
-      if (!embeddedId) return null;
-      return <InteractiveEmbedHost noteId={embeddedId} mount={mountEmbed} />;
+      if (embeddedId) {
+        return <SolidEmbedHost id={embeddedId} mount={mountEmbed} />;
+      }
+      if (isPropertiesCardLink(element.link)) {
+        return <SolidEmbedHost id={noteId} mount={mountCard} />;
+      }
+      const propertyId = parsePropertyStampLink(element.link);
+      if (propertyId) {
+        return <SolidEmbedHost id={propertyId} mount={mountStamp} />;
+      }
+      return null;
     },
-    [mountEmbed],
+    [mountEmbed, mountCard, mountStamp, noteId],
   );
 
   useMathSubtype(api);

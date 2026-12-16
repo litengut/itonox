@@ -1,7 +1,7 @@
 /** @jsxImportSource @solidjs/web */
 import { readTags } from "@itonox/query/tags";
 import { Icon } from "@itonox/ui/Icon";
-import { SlidersHorizontal } from "lucide";
+import { LayoutPanelTop, Pin, SlidersHorizontal } from "lucide";
 import { viewportCoordsToSceneCoords } from "@excalidraw/common";
 import { CaptureUpdateAction } from "@excalidraw/element";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
@@ -26,7 +26,26 @@ import { fadeLayer } from "@itonox/ui/styles";
 import { NoteTags } from "@itonox/properties/ui/NoteTags";
 import { isEmptyValue } from "@itonox/property-types/scalars";
 import { NoteProperties } from "@itonox/properties/NoteProperties";
+import { CanvasHeader } from "./CanvasHeader";
 import { CanvasIsland } from "./CanvasIsland.react";
+import {
+  insertOrFocusPropertiesCard,
+  mountPropertiesCard,
+} from "./propertiesCard";
+import {
+  canvasPropertiesMode,
+  CanvasPropertiesModeSwitch,
+  type CanvasPropertiesMode,
+} from "./propertiesMode";
+import {
+  defaultStampHeight,
+  defaultStampWidth,
+  findPropertyStamps,
+  insertPropertyStamp,
+  insertSetPropertyStamps,
+  mountPropertyStamp,
+  propertyStampMime,
+} from "./propertyStamp";
 
 /** Maximum number of recently viewed canvases to keep warm in memory. */
 const maxPoolSize = 3;
@@ -41,14 +60,28 @@ function CanvasSlot(props: { id: string; active: boolean }) {
   let host!: HTMLDivElement;
   let root: Root | undefined;
   let api: ExcalidrawImperativeAPI | null = null;
+  const [slotApi, setSlotApi] = createSignal<ExcalidrawImperativeAPI | null>(null);
   let lastElements: NoteOf<"canvas">["elements"] | undefined;
   let lastFiles: NoteOf<"canvas">["files"] | undefined;
   let lastWidth = 0;
   let lastHeight = 0;
   let switching = false;
+  const noteSignal = createMemo(() => app.notesById().get(props.id));
   const viewMode = createMemo(() => {
-    return app.notesById().get(props.id)?.properties?.["read-only"] === true;
+    return noteSignal()?.properties?.["read-only"] === true;
   });
+
+  function handleModeSelect(mode: CanvasPropertiesMode) {
+    if (!api || viewMode()) return;
+    if (mode === "card") {
+      insertOrFocusPropertiesCard(api);
+    } else if (mode === "stamps") {
+      const current = noteSignal();
+      if (current && findPropertyStamps(api).length === 0) {
+        insertSetPropertyStamps(api, app, current);
+      }
+    }
+  }
 
   function renderIsland(note: NoteOf<"canvas">) {
     return h(CanvasIsland, {
@@ -57,6 +90,7 @@ function CanvasSlot(props: { id: string; active: boolean }) {
       viewModeEnabled: viewMode(),
       onApi: (instance) => {
         api = instance;
+        setSlotApi(instance);
         lastWidth = host.clientWidth;
         lastHeight = host.clientHeight;
         if (props.active) {
@@ -72,6 +106,18 @@ function CanvasSlot(props: { id: string; active: boolean }) {
       },
       mountInteractiveEmbed: (container: HTMLElement, noteId: string) =>
         mountInteractiveEmbed(container, app, noteId),
+      mountPropertiesCard: (container: HTMLElement) =>
+        mountPropertiesCard(
+          container,
+          app,
+          props.id,
+          (propertyId) => {
+            if (api && !viewMode()) insertPropertyStamp(api, propertyId);
+          },
+          handleModeSelect,
+        ),
+      mountPropertyStamp: (container: HTMLElement, propertyId: string) =>
+        mountPropertyStamp(container, app, props.id, propertyId),
     });
   }
 
@@ -158,15 +204,28 @@ function CanvasSlot(props: { id: string; active: boolean }) {
   // invalid file". Intercept it in the capture phase and hand it to the
   // extension that imports it instead.
   const onDragOver = (event: DragEvent) => {
-    if (!props.active || !event.dataTransfer?.types.includes(tabMime)) return;
+    if (!props.active) return;
+    const types = event.dataTransfer?.types;
+    if (!types?.includes(tabMime) && !types?.includes(propertyStampMime)) return;
     event.preventDefault();
-    event.dataTransfer.dropEffect = "copy";
+    event.dataTransfer!.dropEffect = "copy";
   };
   const onDrop = (event: DragEvent) => {
     if (!props.active) return;
     if (viewMode()) {
       event.preventDefault();
       event.stopPropagation();
+      return;
+    }
+    const draggedPropertyId = event.dataTransfer?.getData(propertyStampMime);
+    if (draggedPropertyId && api) {
+      event.preventDefault();
+      event.stopPropagation();
+      const at = viewportCoordsToSceneCoords(event, api.getAppState());
+      insertPropertyStamp(api, draggedPropertyId, {
+        x: Math.round(at.x - defaultStampWidth / 2),
+        y: Math.round(at.y - defaultStampHeight / 2),
+      });
       return;
     }
     const draggedTabId = event.dataTransfer?.getData(tabMime);
@@ -208,6 +267,7 @@ function CanvasSlot(props: { id: string; active: boolean }) {
       root = undefined;
       if (api && app.canvasApi() === api) app.setCanvasApi(null);
       api = null;
+      setSlotApi(null);
     };
   });
 
@@ -222,6 +282,19 @@ function CanvasSlot(props: { id: string; active: boolean }) {
         class="relative isolate min-h-0 min-w-0 flex-1 overflow-hidden rounded-[inherit] [contain:strict] [&_.excalidraw]:size-full [&_.excalidraw]:[--ui-font:var(--font-ui)] [&_.excalidraw-container]:size-full"
         ref={host}
       />
+      <Show when={canvasPropertiesMode() === "header" && noteSignal()}>
+        {(current) => (
+          <CanvasHeader
+            note={current()}
+            api={slotApi()}
+            active={props.active}
+            onStamp={(propertyId) => {
+              if (api && !viewMode()) insertPropertyStamp(api, propertyId);
+            }}
+            onModeSelect={handleModeSelect}
+          />
+        )}
+      </Show>
     </div>
   );
 }
@@ -302,7 +375,54 @@ function CanvasTags(props: { note: Note }) {
           onKeyDown={(event: KeyboardEvent) => event.stopPropagation()}
           onWheel={(event: WheelEvent) => event.stopPropagation()}
         >
-          <NoteProperties note={props.note} expanded />
+          <div class="canvas-properties-popover-bar">
+            <CanvasPropertiesModeSwitch
+              onSelect={(mode) => {
+                const api = app.canvasApi();
+                if (!api) return;
+                if (mode === "card") {
+                  insertOrFocusPropertiesCard(api);
+                } else if (mode === "stamps" && findPropertyStamps(api).length === 0) {
+                  insertSetPropertyStamps(api, app, props.note);
+                }
+              }}
+            />
+            <div class="canvas-properties-popover-actions">
+              <button
+                type="button"
+                class="canvas-properties-place-btn"
+                title="Place or focus draggable Properties Card on canvas"
+                onClick={() => {
+                  const api = app.canvasApi();
+                  if (api) insertOrFocusPropertiesCard(api);
+                }}
+              >
+                <Icon icon={LayoutPanelTop} size={12} />
+                Card
+              </button>
+              <button
+                type="button"
+                class="canvas-properties-place-btn"
+                title="Place stamps for all set properties on canvas"
+                onClick={() => {
+                  const api = app.canvasApi();
+                  if (api) insertSetPropertyStamps(api, app, props.note);
+                }}
+              >
+                <Icon icon={Pin} size={12} />
+                Stamps
+              </button>
+            </div>
+          </div>
+          <NoteProperties
+            note={props.note}
+            expanded
+            onStamp={(propertyId) => {
+              const api = app.canvasApi();
+              if (api) insertPropertyStamp(api, propertyId);
+            }}
+            stampDragMime={propertyStampMime}
+          />
         </PopoverContent>
       </Popover>
     </div>
@@ -391,7 +511,13 @@ export function Canvas(props: { active: boolean }) {
           />
         )}
       </For>
-      <Show when={props.active ? activeCanvasNote() : undefined}>
+      <Show
+        when={
+          props.active && canvasPropertiesMode() !== "header"
+            ? activeCanvasNote()
+            : undefined
+        }
+      >
         {(note) => <CanvasTags note={note()} />}
       </Show>
     </div>
