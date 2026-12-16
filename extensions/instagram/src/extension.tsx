@@ -18,25 +18,34 @@ export const instagramExtension = defineExtension({
     const { services } = ext;
     const state = createInstagramState(services);
 
-    // Backfill `no-ai-index: true` on any existing Instagram notes synced before this property existed.
+    // Backfill `no-ai-index: true` and explicit `instagram:link.status` on all existing Instagram notes.
     createEffect(
       () =>
         services.notes
           .all()
-          .filter(
-            (note) =>
-              Boolean(prop(note, "instagram:link")) &&
-              note.properties["no-ai-index"] !== true,
-          )
+          .filter((note) => {
+            const link = prop(note, "instagram:link");
+            if (!link) return false;
+            return note.properties["no-ai-index"] !== true || !link.status;
+          })
           .map((note) => note.id),
       (missingIds) => {
         for (const id of missingIds) {
           services.notes.update(
             id,
             (current) => {
+              const link = prop(current, "instagram:link");
               const properties: PropertyValues = {
                 ...current.properties,
                 "no-ai-index": true,
+                ...(link && !link.status
+                  ? {
+                      "instagram:link": {
+                        ...link,
+                        status: link.analyzedAt ? "analyzed" : "queued",
+                      },
+                    }
+                  : {}),
               };
               delete properties["ai-fingerprint"];
               delete properties["ai-suggested"];

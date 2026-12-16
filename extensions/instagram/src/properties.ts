@@ -40,6 +40,7 @@ const instagramProperties: ManagedProperty[] = [
         ],
       },
       icon: "RefreshCw",
+      showOnCard: true,
     },
     read: (link) => link.status ?? (link.analyzedAt ? "analyzed" : "queued"),
   },
