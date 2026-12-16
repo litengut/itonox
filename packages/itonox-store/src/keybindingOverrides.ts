@@ -20,6 +20,7 @@ const migrated: Record<string, { command: string; defaults: string[] }> = {
   "new-markdown": { command: "notes.newMarkdown", defaults: ["Mod+Shift+N"] },
   "import-file": { command: "workbench.import", defaults: ["Mod+Shift+O"] },
   "keep-note": { command: "tabs.keep", defaults: ["Mod+S"] },
+  "note-info": { command: "note.info", defaults: ["Mod+I"] },
   "preview-markdown": { command: "note.previewMarkdown", defaults: ["Mod+Shift+P"] },
   "prev-space": { command: "spaces.previous", defaults: ["Mod+Alt+ArrowLeft"] },
   "next-space": { command: "spaces.next", defaults: ["Mod+Alt+ArrowRight"] },

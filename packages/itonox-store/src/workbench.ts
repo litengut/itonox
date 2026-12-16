@@ -5,6 +5,7 @@ import {
   Blocks,
   Copy,
   FileText,
+  Info,
   LayoutGrid,
   Moon,
   PenLine,
@@ -22,6 +23,7 @@ import {
   X,
 } from "lucide";
 import { noteCountLabel, tagUsageCounts } from "@itonox/properties/optionUsage";
+import { toggleNoteInfo } from "@itonox/properties/ui/NoteInfoDialog";
 import { normalizeTag } from "@itonox/query/tagQuery";
 import { tagIcons } from "@itonox/property-types/look";
 import { isTemplate, noteTitle } from "@itonox/core/notes";
@@ -192,6 +194,14 @@ function workbenchSpecs(app: AppStore) {
       run: (args) => app.createFromTemplate(stringArg(args, "id")),
     },
     // --------------------------------------------------------- current note
+    {
+      id: "note.info",
+      category: "Current note",
+      title: "Note information",
+      icon: Info,
+      when: "activeNoteKind",
+      run: () => toggleNoteInfo(),
+    },
     {
       id: "note.toggleTemplate",
       category: "Current note",
@@ -427,6 +437,7 @@ function workbenchSpecs(app: AppStore) {
     { key: "Mod+T", command: "notes.newCanvas" },
     { key: "Mod+N", command: "notes.newCanvas" },
     { key: "Mod+Shift+N", command: "notes.newMarkdown" },
+    { key: "Mod+I", command: "note.info", when: "activeNoteKind" },
     { key: "Mod+Shift+P", command: "note.previewMarkdown", when: "activeNoteKind == markdown" },
     { key: "Mod+Shift+A", command: "tags.add" },
     { key: "Mod+Shift+J", command: "claude.toggle" },
