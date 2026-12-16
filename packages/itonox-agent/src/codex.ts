@@ -75,7 +75,7 @@ export async function runCodexAssistant(
   signal: AbortSignal,
 ): Promise<AgentResult> {
   const model = z.enum(codexModels).catch(codexModels[0]).parse(parsed.model);
-  const bridge = createAgentBridge(sender, parsed.chatId, signal);
+  const bridge = createAgentBridge(sender, parsed.chatId, signal, parsed.onEvent);
   const mcpServer = parsed.system
     ? undefined
     : await startItonoxMcpServer(bridge.call, parsed.tools);

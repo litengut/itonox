@@ -219,6 +219,10 @@ export type InstagramProgressEvent = {
   stepIndex: number;
   totalSteps: number;
   message: string;
+  /** Live sub-action from the AI (e.g. web search query, reasoning snippet, streaming progress). */
+  activity?: string;
+  /** Recent AI actions/steps for this Reel (most recent last). */
+  recentSteps?: string[];
   model?: string;
   framesCount?: number;
   commentsCount?: number;

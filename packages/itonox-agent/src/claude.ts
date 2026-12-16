@@ -81,7 +81,7 @@ export async function runClaudeAssistant(
   signal: AbortSignal,
 ): Promise<AgentResult> {
   const model = z.enum(claudeModels).catch(claudeModels[0]).parse(parsed.model);
-  const bridge = createAgentBridge(sender, parsed.chatId, signal);
+  const bridge = createAgentBridge(sender, parsed.chatId, signal, parsed.onEvent);
 
   const controller = new AbortController();
   const abort = () => controller.abort();

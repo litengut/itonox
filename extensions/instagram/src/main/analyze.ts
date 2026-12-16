@@ -5,6 +5,7 @@ import {
   runParsed,
   type BinaryAttachment,
 } from "@itonox/agent/runner";
+import type { AgentEvent } from "@itonox/agent/types";
 import {
   buildInstagramNoteMarkdown,
   buildNoteTags,
@@ -113,6 +114,7 @@ async function runCloudJson(options: {
   imagesBase64?: string[];
   webSearch: boolean;
   signal: AbortSignal;
+  onEvent?: (event: Omit<AgentEvent, "chatId">) => void;
 }): Promise<string> {
   const { text } = await runParsed(
     options.sender,
@@ -130,6 +132,7 @@ async function runCloudJson(options: {
       system: options.system,
       tools: [],
       webSearch: options.webSearch,
+      onEvent: options.onEvent,
     },
     options.signal,
   );
@@ -200,20 +203,68 @@ export async function analyzeInstagramPost(options: {
     | "productsFound"
   > = {};
 
+  const recentSteps: string[] = [];
+  const pushStep = (entry: string) => {
+    const clean = entry.replace(/\s+/g, " ").trim();
+    if (!clean) return;
+    if (recentSteps[recentSteps.length - 1] === clean) return;
+    recentSteps.push(clean);
+    if (recentSteps.length > 4) recentSteps.shift();
+  };
+
+  let lastPhase: InstagramProgressEvent["phase"] = "extracting";
+  let lastStepIndex = 1;
+  let lastMessage = "";
+  let lastModel: string | undefined;
+
   const report = (
     phase: InstagramProgressEvent["phase"],
     stepIndex: number,
     message: string,
     model?: string,
+    activity?: string,
   ) => {
+    lastPhase = phase;
+    lastStepIndex = stepIndex;
+    lastMessage = message;
+    if (model !== undefined) lastModel = model;
+    if (!activity) pushStep(message);
     onProgress?.({
       phase,
       stepIndex,
       totalSteps,
       message,
-      ...(model && { model }),
+      ...(activity && { activity }),
+      recentSteps: [...recentSteps],
+      ...(lastModel && { model: lastModel }),
       ...stats,
     });
+  };
+
+  let lastCloudTextEmit = 0;
+  const handleCloudEvent = (event: Omit<AgentEvent, "chatId">) => {
+    if (event.step) {
+      const label = event.step.label?.trim() || "Working";
+      const detail = event.step.detail?.replace(/\s+/g, " ").trim();
+      const summary = detail
+        ? `${label}: ${detail.slice(0, 100)}`
+        : label;
+      pushStep(summary);
+      report(lastPhase, lastStepIndex, lastMessage, lastModel, summary);
+      return;
+    }
+    if (event.text) {
+      const now = Date.now();
+      if (now - lastCloudTextEmit < 300) return;
+      lastCloudTextEmit = now;
+      report(
+        lastPhase,
+        lastStepIndex,
+        lastMessage,
+        lastModel,
+        `Streaming response (${event.text.length} chars)…`,
+      );
+    }
   };
 
   report("extracting", 1, "Fetching top comments & reading temporary video…");
@@ -271,6 +322,15 @@ export async function analyzeInstagramPost(options: {
             "Describe what is shown in these frames from a saved Instagram post. Quote any on-screen text, place names, or products.",
           imagesBase64: media.framesBase64,
           signal,
+          onStream: (chars, snippet) => {
+            report(
+              "vision",
+              3,
+              lastMessage,
+              prettyModel(vision),
+              `Vision (${chars} chars): ${snippet}`,
+            );
+          },
         });
       } catch {
         // Continue with caption + transcript if local Ollama is unreachable.
@@ -298,6 +358,7 @@ export async function analyzeInstagramPost(options: {
         imagesBase64: media.framesBase64,
         webSearch: false,
         signal,
+        onEvent: handleCloudEvent,
       });
     }
   }
@@ -340,6 +401,15 @@ export async function analyzeInstagramPost(options: {
       prompt: contextPayload,
       formatJson: true,
       signal,
+      onStream: (chars) => {
+        report(
+          "analyzing",
+          4,
+          lastMessage,
+          activeAnalysisLabel,
+          `Generating structured JSON (${chars} chars)…`,
+        );
+      },
     });
   } else {
     const model =
@@ -356,6 +426,7 @@ export async function analyzeInstagramPost(options: {
       imagesBase64: inlineCloudFrames,
       webSearch: searchInline,
       signal,
+      onEvent: handleCloudEvent,
     });
   }
 
@@ -400,6 +471,7 @@ export async function analyzeInstagramPost(options: {
         prompt: searchPrompt,
         webSearch: true,
         signal,
+        onEvent: handleCloudEvent,
       });
       analysis = parseAnalysisJson(enrichedText, post);
       stats.locationsFound = analysis.locations.length;

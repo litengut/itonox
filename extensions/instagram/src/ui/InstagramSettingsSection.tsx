@@ -281,13 +281,33 @@ export function InstagramSettingsSection(props: { state: InstagramState }) {
                     </div>
 
                     <div class="mt-1.5 flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
-                      <span class="text-ink">
+                      <span class="font-medium text-ink">
                         {job()?.message || "Processing…"}
                       </span>
                       <span class="text-surface-muted">
                         Step {job()?.stepIndex ?? 1}/{job()?.totalSteps ?? 5}
                       </span>
                     </div>
+
+                    <Show when={job()?.activity}>
+                      {(act) => (
+                        <div class="mt-1 truncate rounded bg-field-hover/70 px-2 py-1 font-mono text-[10.5px] text-ink/90">
+                          ▸ {act()}
+                        </div>
+                      )}
+                    </Show>
+
+                    <Show when={(job()?.recentSteps?.length ?? 0) > 1}>
+                      <div class="mt-1.5 flex flex-col gap-0.5 border-l-2 border-separator pl-2">
+                        <For each={job()!.recentSteps!.slice(-3)}>
+                          {(step) => (
+                            <div class="truncate text-[10.5px] text-surface-muted">
+                              {step}
+                            </div>
+                          )}
+                        </For>
+                      </div>
+                    </Show>
 
                     <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
                       <Show when={job()?.model}>

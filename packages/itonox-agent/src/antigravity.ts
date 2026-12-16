@@ -312,7 +312,7 @@ export async function runAntigravityAssistant(
     .enum(antigravityModels)
     .catch(antigravityModels[0])
     .parse(parsed.model);
-  const bridge = createAgentBridge(sender, parsed.chatId, signal);
+  const bridge = createAgentBridge(sender, parsed.chatId, signal, parsed.onEvent);
   const mcpServer = parsed.system
     ? undefined
     : await startItonoxMcpServer(bridge.call, parsed.tools);

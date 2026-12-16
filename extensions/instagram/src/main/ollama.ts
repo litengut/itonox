@@ -36,7 +36,7 @@ export async function listOllamaModels(
   }
 }
 
-/** Call local Ollama `/api/chat` (supports optional base64 JPEG images for vision models). */
+/** Call local Ollama `/api/chat` with streaming so callers can show live progress. */
 export async function runOllamaChat(options: {
   baseUrl?: string;
   model: string;
@@ -45,6 +45,7 @@ export async function runOllamaChat(options: {
   imagesBase64?: string[];
   formatJson?: boolean;
   signal: AbortSignal;
+  onStream?: (chars: number, snippet: string) => void;
 }): Promise<string> {
   const url = `${normalizeBaseUrl(options.baseUrl ?? DEFAULT_OLLAMA_URL)}/api/chat`;
   const userMessage: Record<string, unknown> = {
@@ -60,7 +61,7 @@ export async function runOllamaChat(options: {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       model: options.model,
-      stream: false,
+      stream: true,
       ...(options.formatJson && { format: "json" }),
       messages: [
         { role: "system", content: options.system },
@@ -77,9 +78,46 @@ export async function runOllamaChat(options: {
     );
   }
 
-  const data: unknown = await response.json();
-  const message = isRecord(data) && isRecord(data.message) ? data.message : undefined;
-  const content = typeof message?.content === "string" ? message.content : "";
+  let content = "";
+  let lastEmit = 0;
+
+  if (response.body) {
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed) continue;
+        try {
+          const chunk: unknown = JSON.parse(trimmed);
+          const msg = isRecord(chunk) && isRecord(chunk.message) ? chunk.message : undefined;
+          if (typeof msg?.content === "string" && msg.content) {
+            content += msg.content;
+            const now = Date.now();
+            if (options.onStream && now - lastEmit >= 250) {
+              lastEmit = now;
+              const preview = content.replace(/\s+/g, " ").trim().slice(-110);
+              options.onStream(content.length, preview);
+            }
+          }
+        } catch {
+          // Ignore partial NDJSON line.
+        }
+      }
+    }
+  } else {
+    const data: unknown = await response.json();
+    const message = isRecord(data) && isRecord(data.message) ? data.message : undefined;
+    content = typeof message?.content === "string" ? message.content : "";
+  }
+
   if (!content.trim()) {
     throw new Error(`Ollama (${options.model}) returned an empty response.`);
   }

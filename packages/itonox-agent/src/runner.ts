@@ -49,6 +49,8 @@ export type ParsedAgentRequest = {
   tools: AgentToolSpec[];
   /** Allow the provider's built-in web search/fetch tools for research tasks. */
   webSearch?: boolean;
+  /** Optional in-process listener for live steps/streaming text during background runs. */
+  onEvent?: (event: Omit<AgentEvent, "chatId">) => void;
 };
 
 /** Chat ID of indexing runs; their progress is not sent to the sidebar. */
@@ -168,6 +170,7 @@ export function createAgentBridge(
   sender: WebContents,
   chatId: string,
   signal: AbortSignal,
+  onEvent?: (event: Omit<AgentEvent, "chatId">) => void,
 ): AgentBridge {
   const pending = new Map<string, (error?: string, result?: unknown) => void>();
   const onReply = (event: IpcMainEvent, { id, result, error }: ToolReply) => {
@@ -196,6 +199,7 @@ export function createAgentBridge(
     });
 
   const emit = (event: Omit<AgentEvent, "chatId">) => {
+    onEvent?.(event);
     if (chatId !== indexChatId && !sender.isDestroyed())
       sender.send("agent:event", { chatId, ...event });
   };
