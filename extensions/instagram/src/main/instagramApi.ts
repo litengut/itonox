@@ -210,10 +210,12 @@ export async function igFetch(
   const info = await getInstagramSessionInfo();
   const headers: Record<string, string> = {
     "User-Agent": IG_USER_AGENT,
+    "Accept-Language": "en-US,en;q=0.9",
     "X-IG-App-ID": IG_APP_ID,
     "X-ASBD-ID": "129477",
     "X-IG-WWW-Claim": "0",
     "X-Requested-With": "XMLHttpRequest",
+    Origin: "https://www.instagram.com",
     Referer: "https://www.instagram.com/",
     ...(info.csrfToken && { "X-CSRFToken": info.csrfToken }),
     ...extraHeaders,
@@ -311,6 +313,39 @@ function delay(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
+async function fetchSavedPostsPage(
+  collectionId: string | undefined,
+  maxId: string | undefined,
+): Promise<Record<string, unknown>> {
+  const qs = maxId ? `?max_id=${encodeURIComponent(maxId)}` : "";
+  const endpoints = collectionId
+    ? [
+        `https://www.instagram.com/api/v1/feed/collection/${encodeURIComponent(collectionId)}/posts/${qs}`,
+        `https://i.instagram.com/api/v1/feed/collection/${encodeURIComponent(collectionId)}/posts/${qs}`,
+      ]
+    : [
+        `https://www.instagram.com/api/v1/feed/saved/posts/${qs}`,
+        `https://www.instagram.com/api/v1/feed/saved/${qs}`,
+        `https://i.instagram.com/api/v1/feed/saved/posts/${qs}`,
+        `https://i.instagram.com/api/v1/feed/saved/${qs}`,
+      ];
+
+  let lastError: unknown;
+  for (const url of endpoints) {
+    try {
+      return await igFetchJson(url);
+    } catch (error) {
+      lastError = error;
+      if (error instanceof Error && !error.message.includes("HTTP 404")) {
+        throw error;
+      }
+    }
+  }
+  throw lastError instanceof Error
+    ? lastError
+    : new Error("Could not fetch saved posts from Instagram.");
+}
+
 /** Fetch saved posts (all or from a specific collection), stopping once `limit` new items are found. */
 export async function fetchSavedPosts(options: {
   collectionId?: string;
@@ -327,12 +362,7 @@ export async function fetchSavedPosts(options: {
 
   while (posts.length < options.limit && page < maxPages) {
     if (options.signal.aborted) break;
-    const base = options.collectionId
-      ? `https://www.instagram.com/api/v1/feed/collection/${encodeURIComponent(options.collectionId)}/posts/`
-      : "https://www.instagram.com/api/v1/feed/saved/posts/";
-    const url = maxId ? `${base}?max_id=${encodeURIComponent(maxId)}` : base;
-
-    const data = await igFetchJson(url);
+    const data = await fetchSavedPostsPage(options.collectionId, maxId);
     const items = Array.isArray(data.items) ? data.items : [];
     if (!items.length) break;
 
