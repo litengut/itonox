@@ -143,8 +143,9 @@ export function SearchBox() {
           onApplyFix={editor.applyFix}
         />
         <QueryCompletionChips
-          completions={editor.completions()}
+          completions={editor.displayedCompletions()}
           activeIndex={editor.activeCompletionIndex()}
+          singleRow={editor.isFallbackCompletions()}
           tagsByName={editor.tagsByName()}
           onSelect={editor.applyCompletion}
         />

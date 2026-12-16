@@ -155,6 +155,74 @@ export function createQueryInputState(options: {
     );
   });
 
+  const fallbackCompletions = createMemo<QueryCompletion[]>(() => {
+    if (!isEnabled() || completions().length > 0) return [];
+    const raw = options.query();
+    const pos = caret() ?? raw.length;
+    const needsSpace = pos > 0 && !/\s/.test(raw[pos - 1]!);
+    const pad = needsSpace ? " " : "";
+    const replaceRange = { start: pos, end: pos };
+    const out: QueryCompletion[] = [];
+
+    for (const tag of options.tagOptions().slice(0, 2)) {
+      const escaped = /[\s&|!()"'=<>:]/.test(tag.name)
+        ? JSON.stringify(tag.name)
+        : tag.name;
+      out.push({
+        label: `#${tag.name}`,
+        insertText: `${pad}#${escaped}`,
+        kind: "tag",
+        detail: "Tag filter",
+        replaceRange,
+      });
+    }
+
+    out.push(
+      {
+        label: "has:",
+        insertText: `${pad}has:`,
+        kind: "property",
+        detail: "Property",
+        replaceRange,
+      },
+      {
+        label: "modified:today",
+        insertText: `${pad}modified:today`,
+        kind: "property",
+        detail: "Recent",
+        replaceRange,
+      },
+      {
+        label: "sort:modified",
+        insertText: `${pad}sort:modified`,
+        kind: "modifier",
+        detail: "Sort",
+        replaceRange,
+      },
+      {
+        label: "group:tag",
+        insertText: `${pad}group:tag`,
+        kind: "modifier",
+        detail: "Group",
+        replaceRange,
+      },
+      {
+        label: "limit:10",
+        insertText: `${pad}limit:10`,
+        kind: "modifier",
+        detail: "Limit",
+        replaceRange,
+      },
+    );
+
+    return out;
+  });
+
+  const displayedCompletions = () =>
+    completions().length > 0 ? completions() : fallbackCompletions();
+  const isFallbackCompletions = () =>
+    completions().length === 0 && fallbackCompletions().length > 0;
+
   const activeCompletionIndex = () => activeCycle()?.index ?? -1;
 
   const syncHighlights = () => {
@@ -202,7 +270,7 @@ export function createQueryInputState(options: {
       commitCompletion(cycling.items, idx >= 0 ? idx : 0, cycling.range);
       return;
     }
-    const items = completions();
+    const items = displayedCompletions();
     const idx = items.findIndex((item) => item.label === completion.label);
     const list = idx >= 0 ? items : [completion];
     commitCompletion(list, idx >= 0 ? idx : 0, completion.replaceRange);
@@ -251,6 +319,8 @@ export function createQueryInputState(options: {
     tagsByName,
     activeToken,
     completions,
+    displayedCompletions,
+    isFallbackCompletions,
     activeCompletionIndex,
     syncHighlights,
     applyCompletion,
@@ -375,13 +445,19 @@ export function QueryHighlightOverlay(props: {
 export function QueryCompletionChips(props: {
   completions: readonly QueryCompletion[];
   activeIndex?: number;
+  singleRow?: boolean;
   tagsByName?: ReadonlyMap<string, TagLookInfo>;
   onSelect: (completion: QueryCompletion) => void;
 }) {
   return (
     <Show when={props.completions.length > 0}>
       <div
-        class="flex flex-wrap items-center gap-1 px-1 pt-1.5"
+        class={cn(
+          "flex items-center gap-1 px-1 pt-1.5",
+          props.singleRow
+            ? "flex-nowrap overflow-hidden"
+            : "flex-wrap",
+        )}
         role="listbox"
         aria-label="Query suggestions"
       >
@@ -400,7 +476,7 @@ export function QueryCompletionChips(props: {
                 role="option"
                 aria-selected={selected() ? "true" : "false"}
                 class={cn(
-                  "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium transition-colors",
+                  "inline-flex flex-none items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-medium transition-colors",
                   item.kind === "modifier"
                     ? "bg-orange-500/15 text-orange-300 hover:bg-orange-500/25"
                     : item.kind === "tag"
