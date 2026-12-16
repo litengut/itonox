@@ -22,7 +22,7 @@ Opening a note should never change its modified date. Saving this query as **Uni
 
 ## Architecture and dependency direction
 
-**Layer 3 owns the entire parser.** Layer 1 needs no parser implementation. The current [command registry](../../packages/itonox-core/src/commands/registry.ts) already accepts a predicate. The [command service](../../packages/itonox-store/src/commandService.ts) supplies it by reading live context keys.
+**Layer 3 owns the entire parser.** See [what stays in layer 1](when-parser.md) for the command contracts and evaluation flow. The current [command registry](../../packages/itonox-core/src/commands/registry.ts) already accepts a predicate. The [command service](../../packages/itonox-store/src/commandService.ts) supplies it by reading live context keys.
 
 | Layer | Responsibility |
 | --- | --- |
