@@ -41,7 +41,7 @@ export const defaultInstagramSettings: InstagramSettings = {
   searchMode: "auto",
   transcription: "auto",
   ollamaUrl: "http://127.0.0.1:11434",
-  maxItemsPerSync: 20,
+  maxItemsPerSync: 0,
   selectedCollectionId: "",
 };
 

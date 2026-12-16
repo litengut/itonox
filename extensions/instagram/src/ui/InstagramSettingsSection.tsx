@@ -490,20 +490,23 @@ export function InstagramSettingsSection(props: { state: InstagramState }) {
                 </div>
 
                 <div class="flex flex-col gap-1">
-                  <label for="ig-max-items" class="text-xs font-medium text-ink">
-                    Max new saves per sync
-                  </label>
+                  <div class="flex items-baseline justify-between gap-2">
+                    <label for="ig-max-items" class="text-xs font-medium text-ink">
+                      Max saves per sync
+                    </label>
+                    <span class="text-[11px] text-surface-muted">0 = all saves</span>
+                  </div>
                   <input
                     id="ig-max-items"
                     type="number"
-                    min={1}
-                    max={200}
+                    min={0}
+                    max={5000}
                     class={selectClass}
                     value={s().maxItemsPerSync}
                     disabled={ig.busy()}
                     onChange={(event) => {
                       const val = Number(event.currentTarget.value);
-                      if (Number.isFinite(val) && val >= 1 && val <= 200) {
+                      if (Number.isFinite(val) && val >= 0 && val <= 5000) {
                         void ig.saveSettings({ maxItemsPerSync: Math.round(val) });
                       }
                     }}

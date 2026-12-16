@@ -359,35 +359,49 @@ async function fetchSavedPostsPage(
     : new Error("Could not fetch saved posts from Instagram.");
 }
 
-/** Fetch saved posts (all or from a specific collection), stopping once `limit` new items are found. */
+/**
+ * Fetch saved posts (all or from a specific collection).
+ * When `limit <= 0`, fetches every page until Instagram has no more saves.
+ * Calls `onBatch` after each page so items enter the queue immediately.
+ */
 export async function fetchSavedPosts(options: {
   collectionId?: string;
   collectionName?: string;
   limit: number;
   existingShortcodes: ReadonlySet<string>;
   signal: AbortSignal;
+  onBatch?: (batch: InstagramSavedPost[], skippedDelta: number) => void;
 }): Promise<{ posts: InstagramSavedPost[]; skipped: number }> {
   const posts: InstagramSavedPost[] = [];
   let skipped = 0;
   let maxId: string | undefined;
   let page = 0;
-  const maxPages = 15;
+  const unlimited = options.limit <= 0;
+  const maxPages = unlimited ? 250 : 50;
 
-  while (posts.length < options.limit && page < maxPages) {
+  while ((unlimited || posts.length < options.limit) && page < maxPages) {
     if (options.signal.aborted) break;
     const data = await fetchSavedPostsPage(options.collectionId, maxId);
     const items = Array.isArray(data.items) ? data.items : [];
     if (!items.length) break;
 
+    const batch: InstagramSavedPost[] = [];
+    let batchSkipped = 0;
     for (const raw of items) {
       const parsed = parseInstagramApiItem(raw, options.collectionName);
       if (!parsed) continue;
       if (options.existingShortcodes.has(parsed.shortcode)) {
         skipped++;
+        batchSkipped++;
         continue;
       }
       posts.push(parsed);
-      if (posts.length >= options.limit) break;
+      batch.push(parsed);
+      if (!unlimited && posts.length >= options.limit) break;
+    }
+
+    if (batch.length || batchSkipped) {
+      options.onBatch?.(batch, batchSkipped);
     }
 
     const more = data.more_available === true;

@@ -43,8 +43,8 @@ const settingsSchema = z.object({
   maxItemsPerSync: z
     .number()
     .int()
-    .min(1)
-    .max(200)
+    .min(0)
+    .max(5000)
     .catch(defaultInstagramSettings.maxItemsPerSync),
   selectedCollectionId: z.string().catch(""),
 });
@@ -88,13 +88,45 @@ export const instagramMainExtension = defineMainExtension({
   id: "instagram",
   activateMain(ext) {
     const stateFile = path.join(ext.userData, "instagram-state.json");
+    const queueFile = path.join(ext.userData, "instagram-queue.json");
 
-    // Sequential processing queue state
+    // Sequential processing queue state (persisted across restarts)
     const jobs: InternalQueueJob[] = [];
+    let queueLoaded = false;
     let queueRunning = false;
     let queuePaused = false;
     let currentController: AbortController | null = null;
+    let fetchController: AbortController | null = null;
     let lastSender: WebContents | null = null;
+
+    async function ensureQueueLoaded(): Promise<void> {
+      if (queueLoaded) return;
+      queueLoaded = true;
+      try {
+        const raw: unknown = JSON.parse(await fs.readFile(queueFile, "utf8"));
+        if (!Array.isArray(raw)) return;
+        for (const entry of raw) {
+          if (!entry || typeof entry !== "object") continue;
+          const job = entry as InternalQueueJob;
+          if (!job.item?.id || !job.item?.shortcode || !job.item?.url) continue;
+          // Any job that was mid-flight when the app closed goes back to queued.
+          if (job.item.status === "processing") {
+            job.item.status = "queued";
+            job.item.phase = undefined;
+          }
+          jobs.push(job);
+        }
+      } catch {
+        // No saved queue yet.
+      }
+    }
+
+    function persistQueue() {
+      void fs
+        .mkdir(path.dirname(queueFile), { recursive: true, mode: 0o700 })
+        .then(() => writeAtomic(queueFile, JSON.stringify(jobs, null, 2) + "\n"))
+        .catch(() => {});
+    }
 
     async function loadStore(): Promise<PersistedStore> {
       try {
@@ -122,6 +154,7 @@ export const instagramMainExtension = defineMainExtension({
     }
 
     function emitQueue() {
+      persistQueue();
       ext.emit("queue", getQueueState());
     }
 
@@ -283,7 +316,10 @@ export const instagramMainExtension = defineMainExtension({
     }
 
     ext.handle("status", () => buildStatus());
-    ext.handle("queue-status", () => getQueueState());
+    ext.handle("queue-status", async () => {
+      await ensureQueueLoaded();
+      return getQueueState();
+    });
 
     ext.handle("save-settings", async (partial: unknown) => {
       const store = await loadStore();
@@ -361,7 +397,8 @@ export const instagramMainExtension = defineMainExtension({
 
     ext.handle(
       "queue-resume",
-      (sender: WebContents) => {
+      async (sender: WebContents) => {
+        await ensureQueueLoaded();
         lastSender = sender;
         queuePaused = false;
         emitQueue();
@@ -373,7 +410,8 @@ export const instagramMainExtension = defineMainExtension({
 
     ext.handle(
       "queue-retry-failed",
-      (sender: WebContents, queueId?: unknown) => {
+      async (sender: WebContents, queueId?: unknown) => {
+        await ensureQueueLoaded();
         lastSender = sender;
         const targetId = typeof queueId === "string" ? queueId : undefined;
         for (const job of jobs) {
@@ -393,7 +431,8 @@ export const instagramMainExtension = defineMainExtension({
       { sender: true },
     );
 
-    ext.handle("queue-clear-done", () => {
+    ext.handle("queue-clear-done", async () => {
+      await ensureQueueLoaded();
       for (let i = jobs.length - 1; i >= 0; i--) {
         const s = jobs[i].item.status;
         if (s === "done" || s === "failed" || s === "canceled") {
@@ -404,7 +443,8 @@ export const instagramMainExtension = defineMainExtension({
       return getQueueState();
     });
 
-    ext.handle("queue-remove", (queueId: unknown) => {
+    ext.handle("queue-remove", async (queueId: unknown) => {
+      await ensureQueueLoaded();
       const id = z.string().min(1).parse(queueId);
       const idx = jobs.findIndex((j) => j.item.id === id);
       if (idx !== -1 && jobs[idx].item.status !== "processing") {
@@ -416,6 +456,8 @@ export const instagramMainExtension = defineMainExtension({
 
     ext.handle("cancel", () => {
       queuePaused = false;
+      fetchController?.abort();
+      fetchController = null;
       for (const job of jobs) {
         if (job.item.status === "queued") {
           job.item.status = "canceled";
@@ -426,7 +468,7 @@ export const instagramMainExtension = defineMainExtension({
       return { canceled: true };
     });
 
-    /** Fetch new saved posts from Instagram and enqueue them for sequential processing. */
+    /** Fetch new saved posts from Instagram and stream them into the queue one page at a time. */
     ext.handle(
       "sync",
       async (
@@ -437,6 +479,7 @@ export const instagramMainExtension = defineMainExtension({
           collectionId?: string;
         } = {},
       ) => {
+        await ensureQueueLoaded();
         lastSender = sender;
         const store = await loadStore();
         const existing = new Set(
@@ -446,38 +489,50 @@ export const instagramMainExtension = defineMainExtension({
         const collectionId = payload.collectionId ?? store.settings.selectedCollectionId;
         const collectionName = store.collections.find((c) => c.id === collectionId)?.name;
 
-        const fetchController = new AbortController();
-        const { posts, skipped } = await fetchSavedPosts({
-          collectionId: collectionId || undefined,
-          collectionName,
-          limit: store.settings.maxItemsPerSync,
-          existingShortcodes: existing,
-          signal: fetchController.signal,
-        });
-
+        fetchController?.abort();
+        const controller = new AbortController();
+        fetchController = controller;
         let added = 0;
-        for (const post of posts) {
-          if (isAlreadyQueued(post.shortcode)) continue;
-          jobs.push({
-            item: {
-              id: randomUUID(),
-              shortcode: post.shortcode,
-              url: post.url,
-              author: post.author,
-              collection: post.collection,
-              status: "queued",
-              addedAt: Date.now(),
-            },
-            post,
-            vocabulary,
-          });
-          added++;
-        }
 
-        queuePaused = false;
-        emitQueue();
-        void processQueue();
-        return { added, skipped, queue: getQueueState() };
+        try {
+          const { skipped } = await fetchSavedPosts({
+            collectionId: collectionId || undefined,
+            collectionName,
+            limit: store.settings.maxItemsPerSync,
+            existingShortcodes: existing,
+            signal: controller.signal,
+            onBatch: (batch) => {
+              let batchAdded = 0;
+              for (const post of batch) {
+                if (isAlreadyQueued(post.shortcode)) continue;
+                jobs.push({
+                  item: {
+                    id: randomUUID(),
+                    shortcode: post.shortcode,
+                    url: post.url,
+                    author: post.author,
+                    collection: post.collection,
+                    status: "queued",
+                    addedAt: Date.now(),
+                  },
+                  post,
+                  vocabulary,
+                });
+                added++;
+                batchAdded++;
+              }
+              if (batchAdded > 0) {
+                queuePaused = false;
+                emitQueue();
+                void processQueue();
+              }
+            },
+          });
+
+          return { added, skipped, queue: getQueueState() };
+        } finally {
+          if (fetchController === controller) fetchController = null;
+        }
       },
       { sender: true },
     );
@@ -491,6 +546,7 @@ export const instagramMainExtension = defineMainExtension({
         vocabulary: unknown = [],
         targetNoteId?: unknown,
       ) => {
+        await ensureQueueLoaded();
         lastSender = sender;
         const url = z.string().min(1).parse(rawUrl);
         const normalized = normalizeInstagramUrl(url);
@@ -534,6 +590,7 @@ export const instagramMainExtension = defineMainExtension({
           vocabulary?: string[];
         } = {},
       ) => {
+        await ensureQueueLoaded();
         lastSender = sender;
         const parent = BrowserWindow.fromWebContents(sender);
         const picked = await dialog.showOpenDialog(parent ?? undefined!, {
@@ -559,7 +616,10 @@ export const instagramMainExtension = defineMainExtension({
         const vocabulary = Array.isArray(payload.vocabulary) ? payload.vocabulary : [];
         const fresh = entries.filter((entry) => !existing.has(entry.shortcode));
         const skipped = entries.length - fresh.length;
-        const todo = fresh.slice(0, store.settings.maxItemsPerSync);
+        const todo =
+          store.settings.maxItemsPerSync > 0
+            ? fresh.slice(0, store.settings.maxItemsPerSync)
+            : fresh;
 
         let added = 0;
         for (const entry of todo) {
