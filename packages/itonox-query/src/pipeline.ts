@@ -118,7 +118,7 @@ export function lexicalSearchEligible(
     out.push({ note, match, score, source: "lexical" });
   }
 
-  return out.sort((a, b) => b.score - a.score || noteModified(b.note) - noteModified(a.note));
+  return out;
 }
 
 // ------------------------------------------------------------------- sorting
@@ -254,6 +254,7 @@ export function sortRankedNotes(
     sign: defaultDirection(d, catalog) === "desc" ? -1 : 1,
   }));
 
+  const hasText = parsed.textTerms.length > 0;
   return indexed
     .sort((a, b) => {
       for (const { directive, sign } of specs) {
@@ -266,7 +267,13 @@ export function sortRankedNotes(
         const cmp = compareValues(va, vb);
         if (cmp !== 0) return cmp * sign;
       }
-      return a.index - b.index;
+      // Preserve relevance tie-breaking for explicit sorts on text queries, then modified desc.
+      if (hasText && b.entry.score !== a.entry.score) {
+        return b.entry.score - a.entry.score;
+      }
+      return (
+        noteModified(b.entry.note) - noteModified(a.entry.note) || a.index - b.index
+      );
     })
     .map((x) => x.entry);
 }
@@ -285,14 +292,18 @@ export type ResultGroup = {
   groups: ResultGroup[];
   /** True for the trailing missing-value group ("No …"). */
   empty?: boolean;
-  /** Property id that produced this group (for setting initial values on new notes). */
+  /** Property id that produced THIS group level (not ancestors). */
   propertyId?: string;
-  /** Normalized tag name when grouped by `group:tag`. */
+  /** Normalized tag name when THIS group level is `group:tag`. */
   tagName?: string;
-  /** Path segments when grouped by `group:path`. */
+  /** Non-empty path segments ONLY when THIS group level is `group:path`. */
   pathSegments?: string[];
-  /** Optional initial property value when creating a new note in this group. */
+  /** Optional initial property value for THIS group level. */
   initial?: PropertyValue;
+  /** Accumulated tags from this group and all ancestor `group:tag` levels. */
+  inheritedTags: string[];
+  /** Accumulated property values from this group and all ancestor levels. */
+  inheritedProperties: Record<string, PropertyValue>;
 };
 
 function formatDateBucket(ms: number, bucket: DateBucket): { key: string; label: string } {
@@ -489,7 +500,11 @@ function sanitizeGroupDirectives(directives: readonly GroupDirective[]): GroupDi
 /**
  * Recursively group globally-sorted notes by one or more `group:` directives.
  * Preserves note order within each group. Missing-value groups always come last.
- * Deduplicates repeated directives and bounds total expanded groups to prevent UI freezes.
+ *
+ * Deduplicates repeated directives and bounds nested subgroup expansion so
+ * pathological queries never freeze the UI — when the nesting budget is
+ * reached, groups fall back cleanly to complete leaf groups so no notes are
+ * ever silently dropped.
  */
 export function groupRankedNotes(
   items: readonly RankedNote[],
@@ -497,9 +512,13 @@ export function groupRankedNotes(
   catalog: PropertyCatalog,
   prefix = "",
   budget = { remaining: maxTotalGroups },
+  inherited: { tags: readonly string[]; properties: Record<string, PropertyValue> } = {
+    tags: [],
+    properties: {},
+  },
 ): ResultGroup[] {
   const clean = prefix ? directives : sanitizeGroupDirectives(directives);
-  if (!clean.length || budget.remaining <= 0) return [];
+  if (!clean.length) return [];
   const [first, ...rest] = clean;
   if (!first) return [];
 
@@ -569,53 +588,56 @@ export function groupRankedNotes(
       initial?: PropertyValue;
     } = {},
   ): ResultGroup => {
-    budget.remaining--;
     const fullKey = prefix ? `${prefix}/${key}` : key;
-    if (rest.length > 0 && budget.remaining > 0) {
-      const children = groupRankedNotes(groupItems, rest, catalog, fullKey, budget);
-      const group: ResultGroup = {
-        key: fullKey,
-        label,
-        count: 0,
-        items: [],
-        groups: children,
-        ...(meta.empty && { empty: true }),
-        ...(meta.propertyId && { propertyId: meta.propertyId }),
-        ...(meta.tagName && { tagName: meta.tagName }),
-        ...(meta.pathSegments && { pathSegments: meta.pathSegments }),
-        ...(meta.initial !== undefined && { initial: meta.initial }),
-      };
-      group.count = uniqueNoteCount(group);
-      return group;
-    }
-    return {
+    const inheritedTags = meta.tagName
+      ? [...new Set([...inherited.tags, meta.tagName])]
+      : [...inherited.tags];
+    const inheritedProperties =
+      meta.propertyId && meta.initial !== undefined
+        ? { ...inherited.properties, [meta.propertyId]: meta.initial }
+        : { ...inherited.properties };
+    // Only recurse into subgroups if the nesting budget still allows it;
+    // otherwise keep this group as a complete leaf so every note remains visible.
+    const canNest = rest.length > 0 && budget.remaining > 0;
+    const children = canNest
+      ? groupRankedNotes(groupItems, rest, catalog, fullKey, budget, {
+          tags: inheritedTags,
+          properties: inheritedProperties,
+        })
+      : [];
+    const group: ResultGroup = {
       key: fullKey,
       label,
-      count: groupItems.length,
-      items: groupItems,
-      groups: [],
+      count: children.length ? 0 : groupItems.length,
+      items: children.length ? [] : groupItems,
+      groups: children,
       ...(meta.empty && { empty: true }),
       ...(meta.propertyId && { propertyId: meta.propertyId }),
       ...(meta.tagName && { tagName: meta.tagName }),
       ...(meta.pathSegments && { pathSegments: meta.pathSegments }),
       ...(meta.initial !== undefined && { initial: meta.initial }),
+      inheritedTags,
+      inheritedProperties,
     };
+    if (children.length) group.count = uniqueNoteCount(group);
+    return group;
   };
 
-  const groups: ResultGroup[] = [];
-  for (const { entry, items: groupItems } of sortedEntries) {
-    if (budget.remaining <= 0) break;
-    groups.push(
-      makeGroup(entry.key, entry.label, groupItems, {
-        propertyId: entry.propertyId,
-        tagName: entry.tagName,
-        pathSegments: entry.pathSegments,
-        initial: entry.initial,
-      }),
-    );
-  }
+  // Account for all groups at this level against the nesting budget so deeper
+  // levels stop expanding cleanly once budget is spent, while never dropping
+  // groups at the current level.
+  budget.remaining = Math.max(0, budget.remaining - sortedEntries.length - (missing.length ? 1 : 0));
 
-  if (missing.length && budget.remaining > 0) {
+  const groups: ResultGroup[] = sortedEntries.map(({ entry, items: groupItems }) =>
+    makeGroup(entry.key, entry.label, groupItems, {
+      propertyId: entry.propertyId,
+      tagName: entry.tagName,
+      pathSegments: entry.pathSegments,
+      initial: entry.initial,
+    }),
+  );
+
+  if (missing.length) {
     groups.push(
       makeGroup(`${first.field}:${emptyGroupKey}`, emptyLabel, missing, { empty: true }),
     );
@@ -659,6 +681,8 @@ export function runQueryPipeline(options: {
   notes: readonly Note[];
   parsed: ParsedUnifiedQuery;
   catalog: PropertyCatalog;
+  /** Optional pre-filtered eligible notes (avoids filtering twice in search sessions). */
+  eligible?: readonly Note[];
   semanticHits?: readonly SemanticHit[];
   opened?: LastOpened;
   now?: number;
@@ -675,10 +699,12 @@ export function runQueryPipeline(options: {
     };
   }
 
-  // 1. Structured filters first
-  const eligible = parsed.hasStructuredFilter
-    ? notes.filter((note) => parsed.match(note, undefined, now))
-    : [...notes];
+  // 1. Structured filters first (reusing precomputed eligible notes when supplied)
+  const eligible = options.eligible
+    ? [...options.eligible]
+    : parsed.hasStructuredFilter
+      ? notes.filter((note) => parsed.match(note, undefined, now))
+      : [...notes];
 
   // 2. Lexical + optional semantic merge (only when free text is present)
   let ranked: RankedNote[];

@@ -279,7 +279,7 @@ export function createSemanticIndex(
         if (need.length) missing.push({ id, keys: need });
       }
       if (changed) scheduleSave();
-      return missing;
+      return { missing, changed };
     },
 
     async embed(items: SemanticEmbedItem[]) {

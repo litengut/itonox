@@ -10,7 +10,7 @@ import {
   type PropertyOperator,
   type PropertyTerm,
 } from "./query";
-import { normalizeTag, parseOperator, type QueryAtom } from "./tagQuery";
+import { normalizeTag, parseOperator, type QueryAtom } from "./atoms";
 import { readTags, tagSearchName } from "./tags";
 import { timeBuckets } from "./timeTags";
 import type { SortDirection } from "./sorting";
@@ -636,10 +636,12 @@ function emitColonPropertyTokens(
   }
 }
 
-type StructuredUnit = {
-  node: FilterNode;
-  atom: QueryAtom;
-};
+type StructuredMatch =
+  | { kind: "tag"; next: number }
+  | { kind: "infix"; next: number; propName: string; isLength: boolean; exact?: Property; props: Property[] }
+  | { kind: "operator"; next: number; opMatch: NonNullable<ReturnType<typeof parseOperator>> }
+  | { kind: "colonProp"; next: number; parsed: NonNullable<ReturnType<typeof parsePropertyTerms>> }
+  | { kind: "legacyTag"; next: number };
 
 // ------------------------------------------------------------------ parser
 
@@ -727,14 +729,53 @@ export function parseUnifiedQuery(
     stream.push(tok);
   }
 
-  // Helper: check if stream[idx] starts a structured predicate (tag, property, operator).
-  function tryConsumeStructured(idx: number): { next: number; unit: StructuredUnit } | null {
+  const wordClassification = new Map<number, StructuredMatch | null>();
+
+  /** Classify a word token once and cache the result for both lookahead and consumption. */
+  function classifyWord(idx: number): StructuredMatch | null {
+    if (wordClassification.has(idx)) return wordClassification.get(idx)!;
     const tok = stream[idx];
-    if (!tok || tok.kind !== "word") return null;
+    let result: StructuredMatch | null = null;
+    if (tok?.kind === "word") {
+      if (tok.raw.startsWith("#")) {
+        result = { kind: "tag", next: idx + 1 };
+      } else {
+        const nextTok = stream[idx + 1];
+        if (nextTok?.kind === "cmp") {
+          const lenMatch = /^(.+?)(\.length)$/i.exec(tok.raw);
+          const propName = lenMatch ? lenMatch[1]! : tok.raw;
+          const exact = findProperty(catalog, propName);
+          const props = exact ? [exact] : matchingProperties(catalog, propName);
+          if (props.length) {
+            result = { kind: "infix", next: idx + 3, propName, isLength: !!lenMatch, exact, props };
+          }
+        }
+        if (!result && tok.raw.includes(":")) {
+          const normalized = unquoteComposite(tok.raw).replace(/^date:/i, "created:");
+          const opMatch = parseOperator(normalized);
+          if (opMatch) {
+            result = { kind: "operator", next: idx + 1, opMatch };
+          } else {
+            const parsed = parsePropertyTerms(normalized, catalog);
+            if (parsed) result = { kind: "colonProp", next: idx + 1, parsed };
+          }
+        }
+        if (!result && legacy) {
+          result = { kind: "legacyTag", next: idx + 1 };
+        }
+      }
+    }
+    wordClassification.set(idx, result);
+    return result;
+  }
+
+  function tryConsumeStructured(idx: number): { next: number; node: FilterNode } | null {
+    const match = classifyWord(idx);
+    const tok = stream[idx];
+    if (!match || !tok) return null;
     const range: SourceRange = { start: tok.start, end: tok.end };
 
-    // 1. Explicit tag: `#work`, `#"my tag"`
-    if (tok.raw.startsWith("#")) {
+    if (match.kind === "tag") {
       const inner = unquoteString(tok.raw.slice(1));
       if (!inner) {
         diagnostics.push({
@@ -750,13 +791,7 @@ export function parseUnifiedQuery(
           detail: "Add a tag name after #.",
           valid: false,
         });
-        return {
-          next: idx + 1,
-          unit: {
-            node: { kind: "tag", tag: "", range },
-            atom: { tag: "" },
-          },
-        };
+        return { next: idx + 1, node: { kind: "tag", tag: "", range } };
       }
       const tag = normalizeTag(inner);
       classified.push({
@@ -768,214 +803,163 @@ export function parseUnifiedQuery(
         tagName: tag,
         valid: true,
       });
-      const atom: QueryAtom = { tag };
-      atoms.push(atom);
-      return {
-        next: idx + 1,
-        unit: { node: { kind: "tag", tag, range }, atom },
-      };
+      atoms.push({ tag });
+      return { next: idx + 1, node: { kind: "tag", tag, range } };
     }
 
-    // 2. Infix property comparison: `priority >= 3`, `status != "on hold"`, `prio >= 4`
-    const nextTok = stream[idx + 1];
-    if (nextTok && nextTok.kind === "cmp") {
-      const lenMatch = /^(.+?)(\.length)$/i.exec(tok.raw);
-      const propName = lenMatch ? lenMatch[1]! : tok.raw;
-      const isLength = !!lenMatch;
-      const exact = findProperty(catalog, propName);
-      const props = exact ? [exact] : matchingProperties(catalog, propName);
-      if (props.length) {
-        const displayName = props.map((p) => p.name).join(", ");
-        const valTok = stream[idx + 2];
-        const op = normalizeCompareOp(nextTok.raw);
-        classified.push({
-          kind: "property-name",
-          raw: tok.raw,
-          range,
-          label: exact ? `Property: ${exact.name}` : `Properties: ${propName}*`,
-          detail: `Compare ${displayName}`,
-          property: exact,
-          valid: true,
+    if (match.kind === "infix") {
+      const { propName, isLength, exact, props } = match;
+      const nextTok = stream[idx + 1]!;
+      const valTok = stream[idx + 2];
+      const displayName = props.map((p) => p.name).join(", ");
+      const op = normalizeCompareOp(nextTok.raw);
+      classified.push({
+        kind: "property-name",
+        raw: tok.raw,
+        range,
+        label: exact ? `Property: ${exact.name}` : `Properties: ${propName}*`,
+        detail: `Compare ${displayName}`,
+        property: exact,
+        valid: true,
+      });
+      if (!valTok || valTok.kind !== "word") {
+        const errRange: SourceRange = { start: tok.start, end: nextTok.end };
+        diagnostics.push({
+          severity: "error",
+          message: `Expected a value after "${nextTok.raw}" for ${displayName}.`,
+          range: errRange,
         });
-        if (!valTok || valTok.kind !== "word") {
-          const errRange: SourceRange = { start: tok.start, end: nextTok.end };
+        classified.push({
+          kind: "error",
+          raw: nextTok.raw,
+          range: { start: nextTok.start, end: nextTok.end },
+          label: "Missing value",
+          detail: `Enter a value after ${nextTok.raw}`,
+          valid: false,
+        });
+        const terms: PropertyTerm[] = props.map((property) => ({ kind: "has", property }));
+        return { next: idx + 2, node: propertyFilterNode(terms, false, errRange) };
+      }
+      const value = unquoteString(valTok.raw);
+      const fullRange: SourceRange = { start: tok.start, end: valTok.end };
+      classified.push({
+        kind: "property-op",
+        raw: nextTok.raw,
+        range: { start: nextTok.start, end: nextTok.end },
+        label: "Comparison",
+        detail: `${displayName} ${nextTok.raw} ${value}`,
+        valid: true,
+      });
+      let terms: PropertyTerm[];
+      if (isLength) {
+        const num = Number(value);
+        if (!Number.isFinite(num)) {
           diagnostics.push({
             severity: "error",
-            message: `Expected a value after "${nextTok.raw}" for ${displayName}.`,
-            range: errRange,
+            message: `Expected a number for ${displayName}.length.`,
+            range: { start: valTok.start, end: valTok.end },
           });
           classified.push({
             kind: "error",
-            raw: nextTok.raw,
-            range: { start: nextTok.start, end: nextTok.end },
-            label: "Missing value",
-            detail: `Enter a value after ${nextTok.raw}`,
+            raw: valTok.raw,
+            range: { start: valTok.start, end: valTok.end },
+            label: "Expected number",
             valid: false,
           });
-          const terms: PropertyTerm[] = props.map((property) => ({ kind: "has", property }));
-          return {
-            next: idx + 2,
-            unit: {
-              node: propertyFilterNode(terms, false, errRange),
-              atom: { property: terms[0]! },
-            },
-          };
-        }
-        const value = unquoteString(valTok.raw);
-        const fullRange: SourceRange = { start: tok.start, end: valTok.end };
-        classified.push({
-          kind: "property-op",
-          raw: nextTok.raw,
-          range: { start: nextTok.start, end: nextTok.end },
-          label: "Comparison",
-          detail: `${displayName} ${nextTok.raw} ${value}`,
-          valid: true,
-        });
-        let terms: PropertyTerm[];
-        if (isLength) {
-          const num = Number(value);
-          if (!Number.isFinite(num)) {
-            diagnostics.push({
-              severity: "error",
-              message: `Expected a number for ${displayName}.length.`,
-              range: { start: valTok.start, end: valTok.end },
-            });
-            classified.push({
-              kind: "error",
-              raw: valTok.raw,
-              range: { start: valTok.start, end: valTok.end },
-              label: "Expected number",
-              valid: false,
-            });
-            terms = props.map((property) => ({ kind: "length", property, op, value: 0 }));
-          } else {
-            classified.push({
-              kind: "property-value",
-              raw: valTok.raw,
-              range: { start: valTok.start, end: valTok.end },
-              label: "Value",
-              detail: `${displayName} count ${nextTok.raw} ${num}`,
-              property: exact,
-              valid: true,
-            });
-            terms = props.map((property) => ({ kind: "length", property, op, value: num }));
-          }
+          terms = props.map((property) => ({ kind: "length", property, op, value: 0 }));
         } else {
           classified.push({
             kind: "property-value",
             raw: valTok.raw,
             range: { start: valTok.start, end: valTok.end },
             label: "Value",
-            detail: `${displayName} ${nextTok.raw} ${value}`,
+            detail: `${displayName} count ${nextTok.raw} ${num}`,
             property: exact,
             valid: true,
           });
-          terms = props.map((property) => ({ kind: "compare", property, op, value }));
+          terms = props.map((property) => ({ kind: "length", property, op, value: num }));
         }
-        for (const term of terms) atoms.push({ property: term });
-        return {
-          next: idx + 3,
-          unit: {
-            node: propertyFilterNode(terms, op === "!=", fullRange),
-            atom: { property: terms[0]! },
-          },
-        };
-      }
-    }
-
-    // 3. Contributed operators (`in:onenote`) and colon property terms (`modified:today`, `has:read-`, `read-:true`, `has:`, `read-:`)
-    if (tok.raw.includes(":")) {
-      const normalized = unquoteComposite(tok.raw).replace(/^date:/i, "created:");
-      const opMatch = parseOperator(normalized);
-      if (opMatch) {
+      } else {
         classified.push({
-          kind: "operator",
-          raw: tok.raw,
-          range,
-          label: `Filter: ${opMatch.operator.prefix}`,
-          detail: `Match ${opMatch.operator.prefix}:${opMatch.argument}`,
+          kind: "property-value",
+          raw: valTok.raw,
+          range: { start: valTok.start, end: valTok.end },
+          label: "Value",
+          detail: `${displayName} ${nextTok.raw} ${value}`,
+          property: exact,
           valid: true,
         });
-        const atom: QueryAtom = { operator: opMatch };
-        atoms.push(atom);
-        return {
-          next: idx + 1,
-          unit: {
-            node: {
-              kind: "operator",
-              operator: opMatch.operator,
-              argument: opMatch.argument,
-              range,
-            },
-            atom,
-          },
-        };
+        terms = props.map((property) => ({ kind: "compare", property, op, value }));
       }
-
-      const parsedProps = parsePropertyTerms(normalized, catalog);
-      if (parsedProps) {
-        emitColonPropertyTokens(
-          tok.raw,
-          tok.start,
-          parsedProps.terms,
-          parsedProps.isPrefix,
-          classified,
-        );
-        const first = parsedProps.terms[0]!;
-        if (
-          !parsedProps.isPrefix &&
-          first.kind === "compare" &&
-          first.property.id === "tags" &&
-          first.op === "="
-        ) {
-          const tag = normalizeTag(first.value);
-          const atom: QueryAtom = { tag };
-          atoms.push(atom);
-          return {
-            next: idx + 1,
-            unit: { node: { kind: "tag", tag, range }, atom },
-          };
-        }
-        for (const term of parsedProps.terms) atoms.push({ property: term });
-        return {
-          next: idx + 1,
-          unit: {
-            node: propertyFilterNode(parsedProps.terms, parsedProps.all, range),
-            atom: { property: first },
-          },
-        };
-      }
+      for (const term of terms) atoms.push({ property: term });
+      return { next: idx + 3, node: propertyFilterNode(terms, op === "!=", fullRange) };
     }
 
-    // 4. Legacy mode: bare words are tags!
-    if (legacy) {
-      const inner = unquoteString(tok.raw);
-      const tag = normalizeTag(inner);
+    if (match.kind === "operator") {
+      const { opMatch } = match;
       classified.push({
-        kind: "tag",
+        kind: "operator",
         raw: tok.raw,
         range,
-        label: `Tag: ${inner}`,
-        detail: `Legacy tag filter "${inner}"`,
-        tagName: tag,
+        label: `Filter: ${opMatch.operator.prefix}`,
+        detail: `Match ${opMatch.operator.prefix}:${opMatch.argument}`,
         valid: true,
       });
-      const atom: QueryAtom = { tag };
-      atoms.push(atom);
+      atoms.push({ operator: opMatch });
       return {
         next: idx + 1,
-        unit: { node: { kind: "tag", tag, range }, atom },
+        node: {
+          kind: "operator",
+          operator: opMatch.operator,
+          argument: opMatch.argument,
+          range,
+        },
       };
     }
 
-    return null;
+    if (match.kind === "colonProp") {
+      const { parsed: parsedProps } = match;
+      emitColonPropertyTokens(
+        tok.raw,
+        tok.start,
+        parsedProps.terms,
+        parsedProps.isPrefix,
+        classified,
+      );
+      const first = parsedProps.terms[0]!;
+      if (
+        !parsedProps.isPrefix &&
+        first.kind === "compare" &&
+        first.property.id === "tags" &&
+        first.op === "="
+      ) {
+        const tag = normalizeTag(first.value);
+        atoms.push({ tag });
+        return { next: idx + 1, node: { kind: "tag", tag, range } };
+      }
+      for (const term of parsedProps.terms) atoms.push({ property: term });
+      return {
+        next: idx + 1,
+        node: propertyFilterNode(parsedProps.terms, parsedProps.all, range),
+      };
+    }
+
+    // Legacy mode: bare words are tags
+    const inner = unquoteString(tok.raw);
+    const tag = normalizeTag(inner);
+    classified.push({
+      kind: "tag",
+      raw: tok.raw,
+      range,
+      label: `Tag: ${inner}`,
+      detail: `Legacy tag filter "${inner}"`,
+      tagName: tag,
+      valid: true,
+    });
+    atoms.push({ tag });
+    return { next: idx + 1, node: { kind: "tag", tag, range } };
   }
 
-  // Recursive descent over the stream:
-  // At top level, free-text words can appear between structured filters;
-  // inside explicit Boolean operators (`||`, `&&`, `!`, `(...)`), only structured
-  // predicates are allowed — if free text appears with `||` or `!` or inside `(...)`,
-  // flag it as ambiguous and never silently turn OR into AND.
   let pos = 0;
 
   function peek(offset = 0): RawToken | undefined {
@@ -986,21 +970,7 @@ export function parseUnifiedQuery(
     const tok = stream[idx];
     if (!tok) return false;
     if (tok.kind === "lparen" || tok.kind === "not") return true;
-    if (tok.kind !== "word") return false;
-    if (tok.raw.startsWith("#")) return true;
-    if (legacy) return true;
-    const next = stream[idx + 1];
-    if (next?.kind === "cmp") {
-      const propName = tok.raw.replace(/\.length$/i, "");
-      if (findProperty(catalog, propName) || matchingProperties(catalog, propName).length)
-        return true;
-    }
-    if (tok.raw.includes(":")) {
-      const normalized = unquoteComposite(tok.raw).replace(/^date:/i, "created:");
-      if (parseOperator(normalized)) return true;
-      if (parsePropertyTerms(normalized, catalog)) return true;
-    }
-    return false;
+    return classifyWord(idx) !== null;
   }
 
   function parsePrimary(inBooleanContext: boolean): FilterNode | null {
@@ -1073,7 +1043,7 @@ export function parseUnifiedQuery(
     const structured = tryConsumeStructured(pos);
     if (structured) {
       pos = structured.next;
-      return structured.unit.node;
+      return structured.node;
     }
 
     if (inBooleanContext && tok.kind === "word") {

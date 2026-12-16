@@ -89,7 +89,7 @@ export async function syncSemanticIndex(
   const byId = new Map(
     notes.map((note) => [note.id, { note, chunks: chunksOf(note) }]),
   );
-  const missing = await semantic.plan(
+  const { missing, changed } = await semantic.plan(
     [...byId.values()].map(({ note, chunks }) => ({
       id: note.id,
       keys: chunks.map((chunk) => chunk.key),
@@ -111,6 +111,7 @@ export async function syncSemanticIndex(
 
   if (!total) {
     setSemanticProgress(null);
+    if (changed) bumpSemanticVersion();
     return { done: 0, total: 0 };
   }
 
@@ -155,7 +156,7 @@ export async function syncSemanticIndex(
     }
   } finally {
     setSemanticProgress(null);
-    if (embeddedAny) bumpSemanticVersion();
+    if (changed || embeddedAny) bumpSemanticVersion();
   }
   return { done, total };
 }

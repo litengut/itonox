@@ -1,9 +1,14 @@
 /** @jsxImportSource @solidjs/web */
-import { For, Show, createMemo } from "solid-js";
-import type {
-  ClassifiedToken,
-  QueryCompletion,
-  QueryDiagnostic,
+import { For, Show, createMemo, createSignal, type Accessor } from "solid-js";
+import type { PropertyCatalog } from "@itonox/core/properties";
+import { normalizeTag } from "@itonox/query/atoms";
+import { tagSearchName } from "@itonox/query/tags";
+import {
+  queryCompletions,
+  type ClassifiedToken,
+  type ParsedUnifiedQuery,
+  type QueryCompletion,
+  type QueryDiagnostic,
 } from "@itonox/query/unifiedQuery";
 import {
   defaultTagColor,
@@ -78,6 +83,108 @@ export function tokenAtOffset(
   return tokens.find(
     (t) => offset >= t.range.start && offset <= t.range.end,
   );
+}
+
+/**
+ * Shared query-input editor controller for both the Sidebar `SearchBox` and
+ * `CommandPalette`: tag lookup map, caret tracking, highlight scroll sync,
+ * active token lookup, live completions, and diagnostic fix application.
+ */
+export function createQueryInputState(options: {
+  query: Accessor<string>;
+  setQuery: (next: string) => void;
+  parsed: Accessor<ParsedUnifiedQuery>;
+  catalog: PropertyCatalog;
+  tagOptions: Accessor<readonly { name: string; color: string; icon?: string }[]>;
+  enabled?: Accessor<boolean>;
+}) {
+  const [caret, setCaret] = createSignal<number | null>(null);
+  let inputEl: HTMLInputElement | undefined;
+  let highlightsEl: HTMLDivElement | undefined;
+
+  const isEnabled = () => (options.enabled ? options.enabled() : true);
+
+  const tagsByName = createMemo<Map<string, TagLookInfo>>(() => {
+    if (!isEnabled()) return new Map();
+    const map = new Map<string, TagLookInfo>();
+    for (const tag of options.tagOptions()) {
+      const info: TagLookInfo = {
+        name: tag.name,
+        color: tag.color as TagColor,
+        icon: tag.icon as TagIcon | undefined,
+      };
+      map.set(normalizeTag(tag.name), info);
+      map.set(tagSearchName(tag.name), info);
+    }
+    return map;
+  });
+
+  const activeToken = createMemo(() =>
+    tokenAtOffset(options.parsed().tokens, caret()),
+  );
+
+  const completions = createMemo<QueryCompletion[]>(() => {
+    if (!isEnabled()) return [];
+    const raw = options.query();
+    const pos = caret() ?? raw.length;
+    return queryCompletions(
+      raw,
+      pos,
+      options.catalog,
+      options.tagOptions().map((t) => t.name),
+    ).filter(
+      (c) =>
+        c.insertText.toLowerCase() !==
+        raw.slice(c.replaceRange.start, c.replaceRange.end).toLowerCase(),
+    );
+  });
+
+  const syncHighlights = () => {
+    if (highlightsEl && inputEl) highlightsEl.scrollLeft = inputEl.scrollLeft;
+    if (inputEl) setCaret(inputEl.selectionStart);
+  };
+
+  function applyCompletion(completion: QueryCompletion) {
+    const raw = options.query();
+    const next =
+      raw.slice(0, completion.replaceRange.start) +
+      completion.insertText +
+      raw.slice(completion.replaceRange.end);
+    options.setQuery(next);
+    const nextCaret = completion.replaceRange.start + completion.insertText.length;
+    setCaret(nextCaret);
+    queueMicrotask(() => {
+      if (inputEl) {
+        inputEl.focus();
+        inputEl.setSelectionRange(nextCaret, nextCaret);
+      }
+      syncHighlights();
+    });
+  }
+
+  function applyFix(range: { start: number; end: number }, replacement: string) {
+    const raw = options.query();
+    options.setQuery(raw.slice(0, range.start) + replacement + raw.slice(range.end));
+    inputEl?.focus();
+  }
+
+  return {
+    caret,
+    setCaret,
+    tagsByName,
+    activeToken,
+    completions,
+    syncHighlights,
+    applyCompletion,
+    applyFix,
+    setInputRef: (el: HTMLInputElement) => {
+      inputEl = el;
+    },
+    setHighlightsRef: (el: HTMLDivElement) => {
+      highlightsEl = el;
+    },
+    focusInput: () => inputEl?.focus(),
+  };
 }
 
 /**

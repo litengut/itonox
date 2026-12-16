@@ -29,19 +29,11 @@ import {
 import { kindLabel, noteTitle, specOf } from "@itonox/core/notes";
 import { rankSearchItems, searchTerms } from "@itonox/query/fuzzySearch";
 import { resultSnippet, type ResultGroup } from "@itonox/query/pipeline";
-import { currentQuerySyntaxVersion } from "@itonox/query/savedQueries";
 import { createSearchSession } from "@itonox/query/searchSession";
 import type { RankedNote } from "@itonox/query/semantic";
-import { normalizeTag } from "@itonox/query/tagQuery";
-import { tagSearchName } from "@itonox/query/tags";
+import { normalizeTag } from "@itonox/query/atoms";
 import { lastOpenedSignal } from "@itonox/query/timeTags";
-import { queryCompletions, type QueryCompletion } from "@itonox/query/unifiedQuery";
-import {
-  tagColorClass,
-  tagForeground,
-  type TagColor,
-  type TagIcon,
-} from "@itonox/property-types/look";
+import { tagColorClass, tagForeground } from "@itonox/property-types/look";
 import {
   Dialog,
   DialogClose,
@@ -55,11 +47,10 @@ import { cn } from "@itonox/ui/cn";
 import { readableError } from "@itonox/ui/errors";
 import { useSidebar } from "../state";
 import {
+  createQueryInputState,
   QueryCompletionChips,
   QueryFeedbackBar,
   QueryHighlightOverlay,
-  tokenAtOffset,
-  type TagLookInfo,
 } from "./QueryHighlights";
 
 const itemIcon =
@@ -142,41 +133,8 @@ export function CommandPalette() {
   const sidebar = useSidebar();
   const controller = createCommandController();
   const [highlighted, setHighlighted] = createSignal<string | null>(null);
-  const [caret, setCaret] = createSignal<number | null>(null);
-  let input!: HTMLInputElement;
-  let highlights!: HTMLDivElement;
 
   const query = () => app.paletteQuery();
-
-  // Opening Cmd+K creates a temporary draft copied from the sidebar search,
-  // so cancelling (Escape) never overwrites the sidebar search.
-  let wasOpen = false;
-  createEffect(
-    () => app.paletteOpen(),
-    (open) => {
-      if (open && !wasOpen) {
-        const sidebarDraft = sidebar?.query() ?? "";
-        app.setPaletteQuery(sidebarDraft);
-        setCaret(sidebarDraft.length);
-      }
-      wasOpen = open;
-    },
-  );
-
-  const tagsByName = createMemo<Map<string, TagLookInfo>>(() => {
-    if (!app.paletteOpen()) return new Map();
-    const map = new Map<string, TagLookInfo>();
-    for (const tag of app.tagOptions()) {
-      const info: TagLookInfo = {
-        name: tag.name,
-        color: tag.color as TagColor,
-        icon: tag.icon as TagIcon,
-      };
-      map.set(normalizeTag(tag.name), info);
-      map.set(tagSearchName(tag.name), info);
-    }
-    return map;
-  });
 
   const session = createSearchSession({
     query: () => (app.paletteOpen() ? query() : ""),
@@ -193,46 +151,6 @@ export function CommandPalette() {
 
   const parsed = session.parsed;
   const pipeline = session.pipeline;
-
-  const activeToken = createMemo(() =>
-    tokenAtOffset(parsed().tokens, caret()),
-  );
-
-  const completions = createMemo<QueryCompletion[]>(() => {
-    if (!app.paletteOpen() || commandMode() || scope()) return [];
-    const raw = query();
-    const pos = caret() ?? raw.length;
-    return queryCompletions(
-      raw,
-      pos,
-      app.properties,
-      app.tagOptions().map((t) => t.name),
-    ).filter((c) => c.insertText.toLowerCase() !== raw.slice(c.replaceRange.start, c.replaceRange.end).toLowerCase());
-  });
-
-  function applyCompletion(completion: QueryCompletion) {
-    const raw = query();
-    const next =
-      raw.slice(0, completion.replaceRange.start) +
-      completion.insertText +
-      raw.slice(completion.replaceRange.end);
-    app.setPaletteQuery(next);
-    const nextCaret = completion.replaceRange.start + completion.insertText.length;
-    setCaret(nextCaret);
-    queueMicrotask(() => {
-      if (input) {
-        input.focus();
-        input.setSelectionRange(nextCaret, nextCaret);
-      }
-      syncHighlights();
-    });
-  }
-
-  const syncHighlights = () => {
-    if (highlights && input) highlights.scrollLeft = input.scrollLeft;
-    if (input) setCaret(input.selectionStart);
-  };
-
   const commandMode = () => parsed().commandMode;
   const searching = () => query().trim().length > 0;
 
@@ -255,6 +173,30 @@ export function CommandPalette() {
     }
     return undefined;
   });
+
+  const editor = createQueryInputState({
+    query,
+    setQuery: app.setPaletteQuery,
+    parsed,
+    catalog: app.properties,
+    tagOptions: app.tagOptions,
+    enabled: () => app.paletteOpen() && !commandMode() && !scope(),
+  });
+
+  // Opening Cmd+K creates a temporary draft copied from the sidebar search,
+  // so cancelling (Escape) never overwrites the sidebar search.
+  let wasOpen = false;
+  createEffect(
+    () => app.paletteOpen(),
+    (open) => {
+      if (open && !wasOpen) {
+        const sidebarDraft = sidebar?.query() ?? "";
+        app.setPaletteQuery(sidebarDraft);
+        editor.setCaret(sidebarDraft.length);
+      }
+      wasOpen = open;
+    },
+  );
 
   const commandTerms = createMemo(() => {
     const p = parsed();
@@ -389,34 +331,20 @@ export function CommandPalette() {
     return result;
   });
 
-  const canSaveQuery = () => {
-    const draft = query().trim();
-    const p = parsed();
-    if (!draft || p.commandMode || !p.valid || scope()) return false;
-    return !app.savedQueries().some((q) => q.expression === draft);
-  };
+  const canSaveQuery = () =>
+    !!sidebar && !commandMode() && !scope() && sidebar.canSaveExpression(query());
 
   const canShowInSidebar = () => {
     const draft = query().trim();
-    const p = parsed();
-    return !!sidebar && !!draft && !p.commandMode && !scope();
+    return !!sidebar && !!draft && !commandMode() && !scope();
   };
 
   function saveCurrentQuery() {
+    if (!canSaveQuery() || !sidebar) return;
     const expression = query().trim();
-    if (!canSaveQuery()) return;
-    app.setSavedQueries((items) => [
-      ...items,
-      {
-        id: crypto.randomUUID(),
-        name: expression,
-        expression,
-        syntaxVersion: currentQuerySyntaxVersion,
-        layout: { as: "list" },
-      },
-    ]);
-    sidebar?.expandQuery(expression, true);
-    app.setMessage(`Saved query “${expression}”`);
+    if (sidebar.saveQueryExpression(expression)) {
+      app.setMessage(`Saved query “${expression}”`);
+    }
   }
 
   function showInSidebar() {
@@ -441,14 +369,7 @@ export function CommandPalette() {
 
   function enterScope(command: CommandSpec) {
     app.setPaletteQuery(`${command.title}: `);
-    input.focus();
-  }
-
-  function applyFix(range: { start: number; end: number }, replacement: string) {
-    const raw = query();
-    const next = raw.slice(0, range.start) + replacement + raw.slice(range.end);
-    app.setPaletteQuery(next);
-    input.focus();
+    editor.focusInput();
   }
 
   const tint = (row: Row) => {
@@ -525,14 +446,14 @@ export function CommandPalette() {
               <Icon icon={Search} size={18} />
               <div class="relative min-w-0 flex-1 basis-0">
                 <QueryHighlightOverlay
-                  ref={(el) => (highlights = el)}
+                  ref={editor.setHighlightsRef}
                   raw={query()}
                   tokens={parsed().tokens}
-                  tagsByName={tagsByName()}
+                  tagsByName={editor.tagsByName()}
                   class={inputText}
                 />
                 <CommandInput
-                  ref={(el: HTMLInputElement) => (input = el)}
+                  ref={(el: HTMLInputElement) => editor.setInputRef(el)}
                   id="itonox-command-input"
                   class={cn(
                     inputText,
@@ -540,10 +461,10 @@ export function CommandPalette() {
                   )}
                   aria-label="Search notes, queries, and commands"
                   placeholder="Search notes, #tags, properties, or > commands…"
-                  onInput={() => queueMicrotask(syncHighlights)}
-                  onClick={syncHighlights}
-                  onKeyUp={syncHighlights}
-                  onScroll={syncHighlights}
+                  onInput={() => queueMicrotask(editor.syncHighlights)}
+                  onClick={editor.syncHighlights}
+                  onKeyUp={editor.syncHighlights}
+                  onScroll={editor.syncHighlights}
                   onKeyDown={(event: KeyboardEvent) => {
                     if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
                       const hit = selectedNote();
@@ -562,10 +483,10 @@ export function CommandPalette() {
                       enterScope(row.command);
                       return;
                     }
-                    const first = completions()[0];
+                    const first = editor.completions()[0];
                     if (first) {
                       event.preventDefault();
-                      applyCompletion(first);
+                      editor.applyCompletion(first);
                     }
                   }}
                 />
@@ -575,13 +496,13 @@ export function CommandPalette() {
               </Show>
             </div>
             <QueryFeedbackBar
-              activeToken={activeToken()}
+              activeToken={editor.activeToken()}
               diagnostics={parsed().diagnostics}
-              onApplyFix={applyFix}
+              onApplyFix={editor.applyFix}
             />
             <QueryCompletionChips
-              completions={completions()}
-              onSelect={applyCompletion}
+              completions={editor.completions()}
+              onSelect={editor.applyCompletion}
             />
           </div>
 

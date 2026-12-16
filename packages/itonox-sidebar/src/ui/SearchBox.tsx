@@ -1,22 +1,17 @@
 /** @jsxImportSource @solidjs/web */
 import { Bookmark, Plus, Search } from "lucide";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
 import { titleWithKey } from "@itonox/core/commands";
-import { normalizeTag } from "@itonox/query/tagQuery";
-import { tagSearchName } from "@itonox/query/tags";
-import { queryCompletions, type QueryCompletion } from "@itonox/query/unifiedQuery";
-import type { TagColor, TagIcon } from "@itonox/property-types/look";
 import { Icon } from "@itonox/ui/Icon";
 import { Kbd } from "@itonox/ui/Kbd";
 import { useSidebar } from "../state";
 import { QueryFolder } from "./QueryFolders";
 import {
+  createQueryInputState,
   QueryCompletionChips,
   QueryFeedbackBar,
   QueryHighlightOverlay,
-  tokenAtOffset,
-  type TagLookInfo,
 } from "./QueryHighlights";
 
 /**
@@ -27,71 +22,18 @@ import {
 export function SearchBox() {
   const app = useApp();
   const state = useSidebar();
-  const [caret, setCaret] = createSignal<number | null>(null);
-  let inputEl!: HTMLInputElement;
-  let highlightsEl!: HTMLDivElement;
 
   const parsed = () => state.unifiedParsed();
   const hasError = () => !state.exactCustom() && !parsed().valid;
-  const activeToken = createMemo(() => tokenAtOffset(parsed().tokens, caret()));
 
-  const tagsByName = createMemo<Map<string, TagLookInfo>>(() => {
-    const map = new Map<string, TagLookInfo>();
-    for (const tag of app.tagOptions()) {
-      const info: TagLookInfo = {
-        name: tag.name,
-        color: tag.color as TagColor,
-        icon: tag.icon as TagIcon,
-      };
-      map.set(normalizeTag(tag.name), info);
-      map.set(tagSearchName(tag.name), info);
-    }
-    return map;
+  const editor = createQueryInputState({
+    query: state.query,
+    setQuery: state.updateQuery,
+    parsed,
+    catalog: app.properties,
+    tagOptions: app.tagOptions,
+    enabled: () => !!state.draft() && !state.exactCustom(),
   });
-
-  const syncHighlights = () => {
-    if (highlightsEl && inputEl) highlightsEl.scrollLeft = inputEl.scrollLeft;
-    if (inputEl) setCaret(inputEl.selectionStart);
-  };
-
-  function applyFix(range: { start: number; end: number }, replacement: string) {
-    const raw = state.query();
-    state.updateQuery(raw.slice(0, range.start) + replacement + raw.slice(range.end));
-  }
-
-  const completions = createMemo<QueryCompletion[]>(() => {
-    if (!state.draft() || state.exactCustom()) return [];
-    const raw = state.query();
-    const pos = caret() ?? raw.length;
-    return queryCompletions(
-      raw,
-      pos,
-      app.properties,
-      app.tagOptions().map((t) => t.name),
-    ).filter(
-      (c) =>
-        c.insertText.toLowerCase() !==
-        raw.slice(c.replaceRange.start, c.replaceRange.end).toLowerCase(),
-    );
-  });
-
-  function applyCompletion(completion: QueryCompletion) {
-    const raw = state.query();
-    const next =
-      raw.slice(0, completion.replaceRange.start) +
-      completion.insertText +
-      raw.slice(completion.replaceRange.end);
-    state.updateQuery(next);
-    const nextCaret = completion.replaceRange.start + completion.insertText.length;
-    setCaret(nextCaret);
-    queueMicrotask(() => {
-      if (inputEl) {
-        inputEl.focus();
-        inputEl.setSelectionRange(nextCaret, nextCaret);
-      }
-      syncHighlights();
-    });
-  }
 
   const currentSort = () => parsed().modifiers.sorts[0]?.field ?? "";
   const currentGroup = () => parsed().modifiers.groups[0]?.field ?? "";
@@ -109,15 +51,15 @@ export function SearchBox() {
         <Icon icon={Search} size={14} class="search-icon" />
         <div class="relative min-w-0 flex-1 basis-0">
           <QueryHighlightOverlay
-            ref={(el) => (highlightsEl = el)}
+            ref={editor.setHighlightsRef}
             raw={state.query()}
             tokens={parsed().tokens}
-            tagsByName={tagsByName()}
+            tagsByName={editor.tagsByName()}
             class="search-input"
           />
           <input
             ref={(el) => {
-              inputEl = el;
+              editor.setInputRef(el);
               state.setSearchInput(el);
             }}
             class="search-input relative w-full bg-transparent"
@@ -134,21 +76,21 @@ export function SearchBox() {
               const value = event.currentTarget.value;
               state.setQuery(value);
               state.setDraftOpen(true);
-              queueMicrotask(syncHighlights);
+              queueMicrotask(editor.syncHighlights);
               if (
                 app.savedQueries().some(({ expression }) => expression === value.trim())
               )
                 state.expandQuery(value.trim(), true);
             }}
-            onClick={syncHighlights}
-            onKeyUp={syncHighlights}
-            onScroll={syncHighlights}
+            onClick={editor.syncHighlights}
+            onKeyUp={editor.syncHighlights}
+            onScroll={editor.syncHighlights}
             onKeyDown={(event) => {
               if (event.key === "Tab" && !event.shiftKey) {
-                const first = completions()[0];
+                const first = editor.completions()[0];
                 if (first) {
                   event.preventDefault();
-                  applyCompletion(first);
+                  editor.applyCompletion(first);
                   return;
                 }
               }
@@ -192,13 +134,13 @@ export function SearchBox() {
 
       <div id="note-query-error">
         <QueryFeedbackBar
-          activeToken={state.draft() ? activeToken() : undefined}
+          activeToken={state.draft() ? editor.activeToken() : undefined}
           diagnostics={state.exactCustom() ? [] : parsed().diagnostics}
-          onApplyFix={applyFix}
+          onApplyFix={editor.applyFix}
         />
         <QueryCompletionChips
-          completions={completions()}
-          onSelect={applyCompletion}
+          completions={editor.completions()}
+          onSelect={editor.applyCompletion}
         />
       </div>
 

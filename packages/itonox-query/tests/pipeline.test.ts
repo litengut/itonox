@@ -190,4 +190,25 @@ describe("runQueryPipeline", () => {
     expect(res.groups).toHaveLength(10);
     expect(res.groups[0]!.groups).toHaveLength(0);
   });
+
+  it("never drops groups on a single-level group with >200 unique values and preserves nested metadata", () => {
+    const many = Array.from({ length: 205 }, (_, i) =>
+      makeNote(`n-${i}`, `Title ${i}`, { subject: `Subj ${i}` }),
+    );
+    const parsedMany = parseUnifiedQuery("group:subject", catalog);
+    const resMany = runQueryPipeline({ notes: many, parsed: parsedMany, catalog });
+    expect(resMany.groups).toHaveLength(205);
+    expect(resMany.totalUnique).toBe(205);
+
+    const nestedNote = makeNote("p1", "Doc", { path: "Work/Alpha", tags: ["urgent"] });
+    const parsedNested = parseUnifiedQuery("group:path group:tag", catalog);
+    const resNested = runQueryPipeline({ notes: [nestedNote], parsed: parsedNested, catalog });
+    const pathGroup = resNested.groups[0]!;
+    const tagChild = pathGroup.groups[0]!;
+    expect(pathGroup.pathSegments).toEqual(["Work", "Alpha"]);
+    expect(tagChild.pathSegments).toBeUndefined();
+    expect(tagChild.tagName).toBe("urgent");
+    expect(tagChild.inheritedTags).toEqual(["urgent"]);
+    expect(tagChild.inheritedProperties).toEqual({ path: "Work/Alpha" });
+  });
 });

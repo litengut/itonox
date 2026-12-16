@@ -1,6 +1,14 @@
 import { readTags, tagSearchName } from "@itonox/query/tags";
 import { isSameDay } from "date-fns";
-import { createContext, createEffect, createMemo, createSignal, useContext } from "solid-js";
+import {
+  createContext,
+  createEffect,
+  createMemo,
+  createRoot,
+  createSignal,
+  onCleanup,
+  useContext,
+} from "solid-js";
 import { searchCustomQueries } from "@itonox/query/customQueries";
 import {
   currentQuerySyntaxVersion,
@@ -12,11 +20,13 @@ import {
 import { hasBridge, itonox } from "@itonox/core/bridge";
 import { useApp } from "@itonox/core/context";
 import { queryPoints } from "@itonox/query/points";
-import { runQueryPipeline, type ResultGroup } from "@itonox/query/pipeline";
-import { createSearchSession } from "@itonox/query/searchSession";
-import type { SemanticHit } from "@itonox/query/semantic";
-import { semanticVersionSignal } from "@itonox/query/semanticIndex";
-import { lastOpenedSignal, type LastOpened } from "@itonox/query/timeTags";
+import {
+  groupRankedNotes,
+  type QueryPipelineResult,
+  type ResultGroup,
+} from "@itonox/query/pipeline";
+import { createSearchSession, type SearchSession } from "@itonox/query/searchSession";
+import { lastOpenedSignal } from "@itonox/query/timeTags";
 import {
   parseUnifiedQuery,
   withGroupModifier,
@@ -39,7 +49,6 @@ import { tagIcons } from "@itonox/property-types/look";
 import { Folder } from "lucide";
 import {
   emptyTree,
-  groupedView,
   loadTreeOpen,
   pathBranchKey,
   queryOpenKey,
@@ -161,12 +170,6 @@ export function createSidebarState() {
   const unifiedParsed = searchSession.parsed;
   const pipeline = searchSession.pipeline;
   const draft = () => query().trim();
-  const results = createMemo<IndexedNote[]>(() =>
-    pipeline().results.map(({ note }) => ({
-      item: note,
-      tags: new Set(readTags(note).map(normalizeTag)),
-    })),
-  );
   const customMatches = createMemo(() =>
     searchCustomQueries(draft(), queryPoints.customQueries.items(), app.savedQueries()),
   );
@@ -180,12 +183,14 @@ export function createSidebarState() {
     setQuery("");
     setRevealQuery({ expression: folder.expression });
   }
-  const canSave = () =>
-    !exactCustom() &&
-    !!draft() &&
-    unifiedParsed().valid &&
-    !unifiedParsed().commandMode &&
-    !app.savedQueries().some(({ expression }) => expression === draft());
+  function canSaveExpression(expression: string): boolean {
+    const trimmed = expression.trim();
+    if (!trimmed) return false;
+    const parsed = parseUnifiedQuery(trimmed, app.properties);
+    if (!parsed.valid || parsed.commandMode) return false;
+    return !app.savedQueries().some((item) => item.expression === trimmed);
+  }
+  const canSave = () => !exactCustom() && canSaveExpression(draft());
 
   // Saved queries keep their open state with the tree branches, so a query
   // like a synced source stays open across launches. They only run while open.
@@ -235,20 +240,25 @@ export function createSidebarState() {
     updateQuery(draft() ? `(${draft()}) ${op} (${unified})` : unified);
   }
 
-  function saveQuery(name?: string) {
-    const expression = draft();
-    if (!expression || !unifiedParsed().valid) return;
+  function saveQueryExpression(expression: string, name?: string): boolean {
+    const trimmed = expression.trim();
+    if (!canSaveExpression(trimmed)) return false;
     app.setSavedQueries((items) => [
       ...items,
       {
         id: crypto.randomUUID(),
-        expression,
-        name: name?.trim() || expression,
+        expression: trimmed,
+        name: name?.trim() || trimmed,
         syntaxVersion: currentQuerySyntaxVersion,
         layout: { as: "list" },
       },
     ]);
-    expandQuery(expression, true);
+    expandQuery(trimmed, true);
+    return true;
+  }
+
+  function saveQuery(name?: string) {
+    if (!exactCustom()) saveQueryExpression(draft(), name);
   }
 
   function focusSearch() {
@@ -325,208 +335,150 @@ export function createSidebarState() {
     return `${group ? `group=${group.id}` : "list"}:${expression}`;
   };
 
-  // Async semantic hits cache for open saved queries containing free text.
-  const [savedSemanticHits, setSavedSemanticHits] = createSignal<
-    Map<string, SemanticHit[]>
-  >(new Map());
-  const inFlightSavedSemantic = new Set<string>();
+  // Lifecycle-scoped `createSearchSession` instances for open ordinary saved folders.
+  // Each open folder runs the exact same query/semantic/sort/group pipeline as the draft
+  // and Cmd+K, and disposes cleanly when closed or removed.
+  type ManagedSession = { session: SearchSession; dispose: () => void };
+  const [savedSessions, setSavedSessions] = createSignal<Map<string, ManagedSession>>(
+    new Map(),
+  );
 
   createEffect(
-    () => {
-      if (!hasBridge() || !itonox.semantic) return [];
-      const version = semanticVersionSignal();
-      const notes = currentIndex();
-      const tasks: { cacheKey: string; text: string; eligibleIds: string[] }[] = [];
-      for (const folder of app.savedQueries()) {
-        if (!queryOpen(folder.expression) || customQuery(folder.expression)) continue;
-        const legacy = isLegacySavedQuery(folder);
-        const parsedSaved = parseUnifiedQuery(folder.expression, app.properties, { legacy });
-        const text = parsedSaved.text.trim();
-        if (!parsedSaved.valid || text.length < 3) continue;
-        const eligibleIds = (
-          parsedSaved.hasStructuredFilter
-            ? notes.filter(({ item, tags }) => parsedSaved.match(item, tags))
-            : notes
-        )
-          .map(({ item }) => item.id)
-          .sort();
-        if (!eligibleIds.length) continue;
-        const cacheKey = `${version}\0${text}\0${eligibleIds.join(",")}`;
-        if (!savedSemanticHits().has(cacheKey) && !inFlightSavedSemantic.has(cacheKey)) {
-          tasks.push({ cacheKey, text, eligibleIds });
+    () =>
+      app
+        .savedQueries()
+        .filter((folder) => queryOpen(folder.expression) && !customQuery(folder.expression))
+        .map((folder) => ({
+          expression: folder.expression,
+          legacy: isLegacySavedQuery(folder),
+        })),
+    (openOrdinary) => {
+      const wanted = new Map(openOrdinary.map((entry) => [entry.expression, entry]));
+      const current = savedSessions();
+      let changed = false;
+      const next = new Map(current);
+
+      for (const [expr, managed] of current) {
+        if (!wanted.has(expr)) {
+          managed.dispose();
+          next.delete(expr);
+          changed = true;
         }
       }
-      return tasks;
-    },
-    (tasks) => {
-      if (!tasks.length || !hasBridge() || !itonox.semantic) return;
-      for (const { cacheKey, text, eligibleIds } of tasks) {
-        inFlightSavedSemantic.add(cacheKey);
-        void itonox.semantic
-          .search(text, { eligibleIds, limit: 50 })
-          .then((hits) => {
-            setSavedSemanticHits((prev) => {
-              const next = new Map(prev);
-              next.set(cacheKey, hits);
-              return next;
-            });
-          })
-          .catch(() => {})
-          .finally(() => {
-            inFlightSavedSemantic.delete(cacheKey);
+
+      for (const [expr, entry] of wanted) {
+        if (next.has(expr)) continue;
+        const managed = createRoot((dispose) => {
+          const session = createSearchSession({
+            query: () => expr,
+            notes: app.notes,
+            catalog: app.properties,
+            semantic: hasBridge() ? itonox.semantic : undefined,
+            opened: () => {
+              app.openedBucket();
+              return lastOpenedSignal();
+            },
+            today: app.today,
+            parseOptions: () => ({ legacy: entry.legacy }),
+            debounceMs: 0,
           });
+          return { session, dispose };
+        });
+        next.set(expr, managed);
+        changed = true;
       }
+
+      if (changed) setSavedSessions(next);
     },
   );
 
-  let lastIndexed: readonly IndexedNote[] | undefined;
-  let lastDefinitions: unknown;
-  let lastOpenedRef: LastOpened | undefined;
-  let lastSemanticMap: Map<string, SemanticHit[]> | undefined;
-  function resultGroupsToView(
-    groups: readonly ResultGroup[],
-    rankedNotes: readonly { note: Note }[],
-  ): QueryView {
-    const looks = new Map<string, BranchLook>();
-    const toNodes = (list: readonly ResultGroup[]): QueryTreeNode<Note>[] =>
-      list.map((g) => {
-        const children = toNodes(g.groups);
-        const items = g.items.map((r) => r.note);
-        const all = [
-          ...items,
-          ...children.flatMap((c) => c.all),
-        ];
-        const tag = g.tagName ?? "";
-        const path = g.pathSegments ?? (tag ? [tag] : []);
-        looks.set(g.key, {
-          label: g.label,
-          icon: Folder,
-          ...(!tag &&
-            g.propertyId &&
-            g.initial !== undefined && {
-              initial: { [g.propertyId]: g.initial },
-            }),
-        });
-        return {
-          key: g.key,
-          tag,
-          path,
-          children,
-          items,
-          all,
-        };
-      });
-    return {
-      results: rankedNotes.map(({ note }) => ({
-        item: note,
-        tags: new Set(readTags(note).map(normalizeTag)),
-      })),
-      tree: { children: toNodes(groups), items: [] },
-      looks,
-    };
-  }
+  onCleanup(() => {
+    for (const managed of savedSessions().values()) managed.dispose();
+  });
 
-  /**
-   * What each open saved query shows. A view is reused until the notes,
-   * property definitions, opened timestamps (for opened sorts), or semantic
-   * hits change.
-   */
-  const queryViews = createMemo<Map<string, QueryView>>((prev) => {
-    const notes = indexed();
-    const definitions = app.properties.all();
-    const opened = lastOpenedSignal();
-    const semanticMap = savedSemanticHits();
-    const semanticVer = semanticVersionSignal();
-    app.openedBucket();
-    app.today();
-    const sameOpened = opened === lastOpenedRef;
-    const sameSemantic = semanticMap === lastSemanticMap;
-    const reuse =
-      notes === lastIndexed &&
-      definitions === lastDefinitions;
-    lastIndexed = notes;
-    lastDefinitions = definitions;
-    lastOpenedRef = opened;
-    lastSemanticMap = semanticMap;
-    const next = new Map<string, QueryView>();
-    for (const folder of app.savedQueries()) {
-      const { expression } = folder;
-      if (!queryOpen(expression)) continue;
-      const owner = customQuery(expression);
-      const key = viewKey(expression);
-      if (owner) {
-        if (owner.build) next.set(key, owner.build(currentIndex(), app.properties));
-        continue;
-      }
-      const legacy = isLegacySavedQuery(folder);
-      const group = groupedBy(expression);
-      const parsedSaved = parseUnifiedQuery(expression, app.properties, { legacy });
-      const usesOpened =
-        parsedSaved.modifiers.sorts.some((s) => s.field === "opened") ||
-        (!parsedSaved.hasStructuredFilter && !parsedSaved.textTerms.length && !parsedSaved.modifiers.sorts.length);
-      const hasText = parsedSaved.text.trim().length >= 3;
-      const dynamic =
-        (group && app.properties.get(group.id)?.read) ||
-        parsedSaved.hasDerivedFilter ||
-        (usesOpened && !sameOpened) ||
-        (hasText && !sameSemantic);
-      const entries = dynamic ? currentIndex() : notes;
-      const old = reuse && !dynamic ? prev?.get(key) : undefined;
-      if (old) {
-        next.set(key, old);
-        continue;
-      }
-      let semanticHits: SemanticHit[] | undefined;
-      if (hasText && semanticMap.size) {
-        const eligibleIds = (
-          parsedSaved.hasStructuredFilter
-            ? entries.filter(({ item, tags }) => parsedSaved.match(item, tags))
-            : entries
-        )
-          .map(({ item }) => item.id)
-          .sort();
-        const cacheKey = `${semanticVer}\0${parsedSaved.text.trim()}\0${eligibleIds.join(",")}`;
-        semanticHits = semanticMap.get(cacheKey);
-      }
-      const pipe = runQueryPipeline({
-        notes: entries.map((e) => e.item),
-        parsed: parsedSaved,
-        catalog: app.properties,
-        semanticHits,
-        opened,
-      });
-      if (pipe.groups.length > 0) {
-        next.set(key, resultGroupsToView(pipe.groups, pipe.results));
-      } else if (group) {
-        next.set(
-          key,
-          groupedView(
-            pipe.results.map(({ note }) => ({
-              item: note,
-              tags: new Set(readTags(note).map(normalizeTag)),
-            })),
-            "",
-            group,
+  const emptyPipeline: QueryPipelineResult = {
+    parsed: parseUnifiedQuery("", app.properties),
+    eligible: [],
+    results: [],
+    totalUnique: 0,
+    groups: [],
+  };
+
+  /** Unified pipeline result for an open ordinary saved query (preserving `match?.id` and `ResultGroup`s). */
+  function savedPipeline(expression: string): QueryPipelineResult {
+    const managed = savedSessions().get(expression);
+    if (!managed) return emptyPipeline;
+    const base = managed.session.pipeline();
+    // Carry over legacy `layout: { as: "groups", by }` when the expression has no `group:` directive.
+    if (base.groups.length === 0) {
+      const legacyGroup = groupedBy(expression);
+      if (legacyGroup) {
+        const field = legacyGroup.id === "tags" ? "tag" : legacyGroup.key;
+        return {
+          ...base,
+          groups: groupRankedNotes(
+            base.results,
+            [{ field, property: legacyGroup, range: { start: 0, end: 0 } }],
             app.properties,
           ),
-        );
-      } else {
-        next.set(key, {
-          results: pipe.results.map(({ note }) => ({
-            item: note,
-            tags: new Set(readTags(note).map(normalizeTag)),
-          })),
-          tree: { children: [], items: pipe.results.map((r) => r.note) },
-          looks: new Map(),
-        });
+        };
+      }
+    }
+    return base;
+  }
+
+  /** Custom extension query views (e.g. OneNote notebook trees), independent of ordinary queries. */
+  const customViews = createMemo<Map<string, QueryView>>(() => {
+    const next = new Map<string, QueryView>();
+    for (const folder of app.savedQueries()) {
+      if (!queryOpen(folder.expression)) continue;
+      const owner = customQuery(folder.expression);
+      if (owner?.build) {
+        next.set(folder.expression, owner.build(currentIndex(), app.properties));
       }
     }
     return next;
   });
   const emptyView: QueryView = { results: [], tree: emptyTree, looks: new Map() };
-  /** What an open saved query shows; a grouped query is always a tree. */
+  /** What an open custom extension query shows. */
   function savedView(expression: string) {
-    return queryViews().get(viewKey(expression)) ?? emptyView;
+    return customViews().get(expression) ?? emptyView;
+  }
+
+  /** Explicit drop handler for a unified `ResultGroup` (no composite-key prefix guessing). */
+  function groupDropAction(group: ResultGroup): ((noteId: string) => void) | undefined {
+    if (group.empty) return undefined;
+    if (group.pathSegments?.length) {
+      const dest = group.pathSegments.join("/");
+      return (noteId) => app.setProperty(noteId, "path", dest);
+    }
+    if (group.tagName) {
+      const tag = app.tagOptionsByName().get(group.tagName)?.name ?? group.tagName;
+      return (noteId) => app.tagNote(noteId, tag);
+    }
+    if (group.propertyId && group.initial !== undefined) {
+      const propId = group.propertyId;
+      const value = group.initial;
+      return (noteId) => app.setProperty(noteId, propId, value);
+    }
+    return undefined;
+  }
+
+  /** Create a new note inside a unified `ResultGroup`, inheriting all ancestor group defaults. */
+  function newNoteInGroup(expression: string, group: ResultGroup) {
+    const folder = app.savedQueries().find((item) => item.expression === expression);
+    const legacy = folder ? isLegacySavedQuery(folder) : false;
+    const { tags, properties } = valuesMatching(expression, app.properties, {
+      tags: group.inheritedTags,
+      properties: group.inheritedProperties,
+      legacy,
+    });
+    const original = (tag: string) => app.tagOptionsByName().get(tag)?.name ?? tag;
+    app.createTagged(
+      tags.map(original),
+      group.label,
+      Object.keys(properties).length ? properties : undefined,
+    );
   }
   function tagLook(node: QueryTreeNode<Note>): BranchLook {
     const category = app.tagOptionsByName().get(node.tag);
@@ -640,21 +592,25 @@ export function createSidebarState() {
     pipeline,
     semanticPending: searchSession.semanticPending,
     draft,
-    results,
     customMatches,
     exactCustom,
     openCustom,
     revealQuery,
     canSave,
+    canSaveExpression,
     insertTag,
     setDraftSort,
     setDraftGroup,
     loadSavedQuery,
     combineSaved,
     saveQuery,
+    saveQueryExpression,
+    savedPipeline,
     savedView,
     groupedBy,
     setGroupBy,
+    groupDropAction,
+    newNoteInGroup,
     tagLook,
     branchLook,
     branchNode,

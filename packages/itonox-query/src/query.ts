@@ -128,7 +128,7 @@ export function parsePropertyTerms(
     if (!Number.isFinite(length)) return null;
     return {
       terms: props.map((property) => ({ kind: "length", property, op: operator, value: length })),
-      all: false,
+      all: operator === "!=",
       isPrefix,
     };
   }

@@ -36,12 +36,15 @@ export const queryExtension = defineExtension({
 
     if (!hasBridge() || !itonox.semantic) return;
     const semantic = itonox.semantic;
-    let currentSync: AbortController | undefined;
+    let activeController: AbortController | undefined;
+    let inFlight: Promise<void> | undefined;
+    let pending: { forceMessage: boolean } | undefined;
+    let disposed = false;
 
-    async function runIndex(forceMessage = false) {
-      currentSync?.abort();
+    async function executeIndex(forceMessage: boolean) {
+      if (disposed || !ext.services.library.ready()) return;
       const controller = new AbortController();
-      currentSync = controller;
+      activeController = controller;
       try {
         const status = await semantic.status();
         if (!status.ready) {
@@ -68,8 +71,30 @@ export const queryExtension = defineExtension({
           ext.services.ui.message(readableError(error));
         }
       } finally {
-        if (currentSync === controller) currentSync = undefined;
+        if (activeController === controller) activeController = undefined;
       }
+    }
+
+    /** Serialize and coalesce syncs so older embed calls can never race with newer plans. */
+    function runIndex(forceMessage = false): Promise<void> {
+      if (disposed || !ext.services.library.ready()) return Promise.resolve();
+      if (inFlight) {
+        pending = { forceMessage: (pending?.forceMessage ?? false) || forceMessage };
+        return inFlight;
+      }
+      const drain = (async () => {
+        let nextForce = forceMessage;
+        while (!disposed) {
+          await executeIndex(nextForce);
+          if (!pending) break;
+          nextForce = pending.forceMessage;
+          pending = undefined;
+        }
+      })().finally(() => {
+        inFlight = undefined;
+      });
+      inFlight = drain;
+      return drain;
     }
 
     ext.contribute(
@@ -119,14 +144,20 @@ export const queryExtension = defineExtension({
       }),
     );
 
-    // Keep the local semantic index synchronized as notes load and save.
+    // Keep the local semantic index synchronized once the library has loaded and on saves.
+    ext.on("library.loaded", () => {
+      void runIndex(false);
+    });
     ext.on("notes.saved", () => {
       void runIndex(false);
     });
-    const initialTimer = setTimeout(() => void runIndex(false), 1500);
+    if (ext.services.library.ready()) {
+      void runIndex(false);
+    }
     return () => {
-      clearTimeout(initialTimer);
-      currentSync?.abort();
+      disposed = true;
+      pending = undefined;
+      activeController?.abort();
     };
   },
 });

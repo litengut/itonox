@@ -2203,6 +2203,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
       await loadProperties(reloadedProperties);
       setNotesNow(parseNotes(reloadedNotes));
       setSaveStatus("Saved locally");
+      events.emit("library.loaded", {});
     } catch (error) {
       setReady(false);
       setMessage(`Notes could not be reloaded. ${readableError(error)}`);
@@ -2651,6 +2652,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
           void persistSpaces();
         }
         setReady(true);
+        events.emit("library.loaded", {});
         restoreSession();
       })
       .catch((error) => setMessage(`Could not open notes. ${error}`));

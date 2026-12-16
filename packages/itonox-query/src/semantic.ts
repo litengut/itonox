@@ -1,6 +1,6 @@
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import { elementSearchText } from "@itonox/canvas/data";
-import { isKind, noteModified, noteText, noteTitle, type Note } from "@itonox/core/notes";
+import { isKind, noteText, noteTitle, type Note } from "@itonox/core/notes";
 import { readTags } from "./tags";
 
 export type SemanticHit = {
@@ -42,9 +42,15 @@ export type SemanticSearchOptions = {
   eligibleIds?: readonly string[];
 };
 
+export type SemanticPlanResult = {
+  missing: SemanticPlanEntry[];
+  /** True when the index pruned deleted notes or stale chunks. */
+  changed: boolean;
+};
+
 export interface SemanticBridge {
   status: () => Promise<SemanticStatus>;
-  plan: (entries: SemanticPlanEntry[]) => Promise<SemanticPlanEntry[]>;
+  plan: (entries: SemanticPlanEntry[]) => Promise<SemanticPlanResult>;
   embed: (items: SemanticEmbedItem[]) => Promise<void>;
   search: (query: string, options?: SemanticSearchOptions) => Promise<SemanticHit[]>;
   pull: () => Promise<void>;
@@ -278,7 +284,5 @@ export function mergeSemantic(
       source: "semantic",
     });
   }
-  return [...results.values()].sort(
-    (a, b) => b.score - a.score || noteModified(b.note) - noteModified(a.note),
-  );
+  return [...results.values()];
 }

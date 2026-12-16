@@ -259,28 +259,66 @@ export function TreeQueryFolder(props: CustomQueryProps) {
   );
 }
 
-function DraftResultGroup(props: {
+function ResultGroupRow(props: {
   group: ResultGroup;
   expression: string;
+  saved?: boolean;
   activeId: string | null;
 }) {
   const state = useSidebar();
-  const key = () => `draft:${props.expression}:${props.group.key}`;
-  // Default draft groups to expanded unless explicitly collapsed.
-  const open = () => !state.treeOpen().has(`closed:${key()}`);
+  const key = () =>
+    props.saved
+      ? `${queryOpenKey(props.expression)}:${props.group.key}`
+      : `draft:${props.expression}:${props.group.key}`;
+  // Draft groups default to expanded; saved groups persist open state like folders.
+  const open = () =>
+    props.saved
+      ? state.treeOpen().has(key())
+      : !state.treeOpen().has(`closed:${key()}`);
+  const drop = () => state.groupDropAction(props.group);
   return (
     <FolderRow
       open={open()}
-      onOpenChange={(next) => state.toggleTree(`closed:${key()}`, !next)}
+      onOpenChange={(next) =>
+        props.saved
+          ? state.toggleTree(key(), next)
+          : state.toggleTree(`closed:${key()}`, !next)
+      }
       icon={Folder}
       label={props.group.label}
       count={props.group.count}
+      action={
+        props.saved && !props.group.empty
+          ? {
+              label: `New note in ${props.group.label}`,
+              onClick: () => state.newNoteInGroup(props.expression, props.group),
+            }
+          : undefined
+      }
+      dropTarget={state.dropTarget() === `group:${key()}`}
+      onDragOver={(event) => {
+        const ref = parseTabKey(state.draggedTab());
+        if (!drop() || ref?.type !== "note") return;
+        event.preventDefault();
+        if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+        state.setDropTarget(`group:${key()}`);
+      }}
+      onDragLeave={state.leaveDropTarget}
+      onDrop={(event) => {
+        const handler = drop();
+        const ref = parseTabKey(state.draggedTab());
+        if (!handler || ref?.type !== "note") return;
+        event.preventDefault();
+        handler(ref.id);
+        state.endDrag();
+      }}
     >
       <For each={props.group.groups} keyed={(g) => g.key}>
         {(child) => (
-          <DraftResultGroup
+          <ResultGroupRow
             group={child()}
             expression={props.expression}
+            saved={props.saved}
             activeId={props.activeId}
           />
         )}
@@ -290,6 +328,7 @@ function DraftResultGroup(props: {
           <QueryResult
             item={entry().note}
             matchId={entry().match?.id}
+            expression={props.saved ? props.expression : undefined}
             selected={noteTab(entry().note.id) === props.activeId}
           />
         )}
@@ -298,7 +337,7 @@ function DraftResultGroup(props: {
   );
 }
 
-/** Ordinary searches are flat unless grouped by a property or `group:` directive. */
+/** Shared ordinary query renderer for both draft searches and saved queries. */
 export function QueryFolder(props: {
   name: string;
   expression: string;
@@ -308,21 +347,10 @@ export function QueryFolder(props: {
   const state = useSidebar();
   const open = () =>
     props.saved ? state.queryOpen(props.expression) : state.draftOpen();
-  const shown = () => {
-    if (!open()) return { results: [], tree: emptyTree };
-    return props.saved
-      ? state.savedView(props.expression)
-      : { results: state.results(), tree: undefined };
-  };
-  const draftPipeline = () => (!props.saved && open() ? state.pipeline() : undefined);
-  const count = () => {
+  const result = () => {
     if (!open()) return undefined;
-    if (props.saved) return shown().results.length;
-    return draftPipeline()?.totalUnique;
+    return props.saved ? state.savedPipeline(props.expression) : state.pipeline();
   };
-  const showSavedTree = () =>
-    props.saved &&
-    (!!state.groupedBy(props.expression) || (shown().tree?.children.length ?? 0) > 0);
   return (
     <FolderRow
       open={open()}
@@ -334,71 +362,37 @@ export function QueryFolder(props: {
       icon={props.saved ? Bookmark : Search}
       label={props.name}
       title={props.expression}
-      count={count()}
+      count={open() ? result()?.totalUnique : undefined}
       ariaLabel={props.saved ? undefined : `Query results for ${props.expression}`}
       attrs={{ "data-sidebar-query": props.saved ? props.expression : undefined }}
     >
       <Show
-        when={showSavedTree()}
+        when={(result()?.groups.length ?? 0) > 0}
         fallback={
-          <Show
-            when={!props.saved && (draftPipeline()?.groups.length ?? 0) > 0}
-            fallback={
-              <Show
-                when={!props.saved}
-                fallback={
-                  <For each={shown().results} keyed={({ item }) => item.id}>
-                    {(entry) => (
-                      <QueryResult
-                        item={entry().item}
-                        selected={noteTab(entry().item.id) === props.activeId}
-                      />
-                    )}
-                  </For>
-                }
-              >
-                <For
-                  each={draftPipeline()?.results ?? []}
-                  keyed={({ note }) => note.id}
-                >
-                  {(entry) => (
-                    <QueryResult
-                      item={entry().note}
-                      matchId={entry().match?.id}
-                      selected={noteTab(entry().note.id) === props.activeId}
-                    />
-                  )}
-                </For>
-              </Show>
-            }
-          >
-            <For each={draftPipeline()?.groups ?? []} keyed={(g) => g.key}>
-              {(group) => (
-                <DraftResultGroup
-                  group={group()}
-                  expression={props.expression}
-                  activeId={props.activeId}
-                />
-              )}
-            </For>
-          </Show>
+          <For each={result()?.results ?? []} keyed={({ note }) => note.id}>
+            {(entry) => (
+              <QueryResult
+                item={entry().note}
+                matchId={entry().match?.id}
+                expression={props.saved ? props.expression : undefined}
+                selected={noteTab(entry().note.id) === props.activeId}
+              />
+            )}
+          </For>
         }
       >
-        <QueryTreeLevel
-          tree={shown().tree ?? emptyTree}
-          expression={props.expression}
-          look={(node) => state.branchLook(props.expression, node)}
-          activeId={props.activeId}
-        />
+        <For each={result()?.groups ?? []} keyed={(g) => g.key}>
+          {(group) => (
+            <ResultGroupRow
+              group={group()}
+              expression={props.expression}
+              saved={props.saved}
+              activeId={props.activeId}
+            />
+          )}
+        </For>
       </Show>
-      <Show
-        when={
-          open() &&
-          (props.saved
-            ? !shown().results.length && !shown().tree?.children.length
-            : !(draftPipeline()?.results.length ?? 0))
-        }
-      >
+      <Show when={open() && !(result()?.results.length ?? 0)}>
         <p class="hint">No matching notes.</p>
       </Show>
     </FolderRow>
