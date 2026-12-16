@@ -278,7 +278,7 @@ export function SidebarMenu(props: {
             </MenuSub>
             <MenuItem
               value="combine-and"
-              disabled={!state.draft() || !state.parsed().match}
+              disabled={!state.draft() || !state.unifiedParsed().valid}
               onSelect={() => state.combineSaved(current().expression, "&")}
             >
               <MenuIcon icon={Ampersand} />
@@ -286,7 +286,7 @@ export function SidebarMenu(props: {
             </MenuItem>
             <MenuItem
               value="combine-or"
-              disabled={!state.draft() || !state.parsed().match}
+              disabled={!state.draft() || !state.unifiedParsed().valid}
               onSelect={() => state.combineSaved(current().expression, "|")}
             >
               <MenuIcon icon={Split} />
@@ -453,7 +453,7 @@ export function SidebarMenu(props: {
             <MenuItem
               value="use-tag"
               disabled={
-                !state.partial() && !state.expectsOperand() && !state.parsed().match
+                !state.partial() && !state.expectsOperand() && !state.unifiedParsed().valid
               }
               onSelect={() => state.insertTag(current().name)}
             >

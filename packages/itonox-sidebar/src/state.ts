@@ -32,7 +32,6 @@ import { propertyEquality } from "@itonox/properties/optionUsage";
 import { optionsOf } from "@itonox/core/properties";
 import {
   normalizeTag,
-  parseTagQuery,
   tagQueryTerm,
   valuesMatching,
 } from "@itonox/query/tagQuery";
@@ -40,12 +39,12 @@ import { TagColor, TagIcon } from "@itonox/property-types/look";
 import { findTagIcon, tagIcons } from "@itonox/property-types/look";
 import { Folder } from "lucide";
 import {
+  emptyTree,
   groupedView,
   loadTreeOpen,
   pathBranchKey,
   queryOpenKey,
   type QueryTreeNode,
-  queryView,
   saveTreeOpen,
   type BranchLook,
   type IndexedNote,
@@ -157,9 +156,6 @@ export function createSidebarState() {
       return item && item !== entry.item ? { ...entry, item } : entry;
     });
   });
-  const usesDerived = (query: ReturnType<typeof parseTagQuery>) =>
-    query.atoms.some(atom => atom.operator || (atom.property && app.properties.get(atom.property.property.id)?.read));
-
   // ------------------------------------------------------------ search
   const searchSession = createSearchSession({
     query,
@@ -174,7 +170,6 @@ export function createSidebarState() {
   });
   const unifiedParsed = searchSession.parsed;
   const pipeline = searchSession.pipeline;
-  const parsed = createMemo(() => parseTagQuery(query(), app.properties));
   const draft = () => query().trim();
   const results = createMemo<IndexedNote[]>(() =>
     pipeline().results.map(({ note }) => ({
@@ -406,57 +401,50 @@ export function createSidebarState() {
       }
       const legacy = isLegacySavedQuery(folder);
       const group = groupedBy(expression);
-      if (!legacy) {
-        const parsedSaved = parseUnifiedQuery(expression, app.properties);
-        const entries = parsedSaved.hasDerivedFilter ? currentIndex() : notes;
-        const pipe = runQueryPipeline({
-          notes: entries.map((e) => e.item),
-          parsed: parsedSaved,
-          catalog: app.properties,
-          opened,
-        });
-        if (pipe.groups.length > 0) {
-          next.set(key, resultGroupsToView(pipe.groups, pipe.results));
-        } else if (group) {
-          next.set(
-            key,
-            groupedView(
-              pipe.results.map(({ note }) => ({
-                item: note,
-                tags: new Set(readTags(note).map(normalizeTag)),
-              })),
-              "",
-              group,
-              app.properties,
-            ),
-          );
-        } else {
-          next.set(key, {
-            results: pipe.results.map(({ note }) => ({
+      const parsedSaved = parseUnifiedQuery(expression, app.properties, { legacy });
+      const dynamic =
+        (group && app.properties.get(group.id)?.read) || parsedSaved.hasDerivedFilter;
+      const entries = dynamic ? currentIndex() : notes;
+      const old = reuse && !dynamic ? prev?.get(key) : undefined;
+      if (old) {
+        next.set(key, old);
+        continue;
+      }
+      const pipe = runQueryPipeline({
+        notes: entries.map((e) => e.item),
+        parsed: parsedSaved,
+        catalog: app.properties,
+        opened,
+      });
+      if (pipe.groups.length > 0) {
+        next.set(key, resultGroupsToView(pipe.groups, pipe.results));
+      } else if (group) {
+        next.set(
+          key,
+          groupedView(
+            pipe.results.map(({ note }) => ({
               item: note,
               tags: new Set(readTags(note).map(normalizeTag)),
             })),
-            tree: { children: [], items: pipe.results.map((r) => r.note) },
-            looks: new Map(),
-          });
-        }
-        continue;
+            "",
+            group,
+            app.properties,
+          ),
+        );
+      } else {
+        next.set(key, {
+          results: pipe.results.map(({ note }) => ({
+            item: note,
+            tags: new Set(readTags(note).map(normalizeTag)),
+          })),
+          tree: { children: [], items: pipe.results.map((r) => r.note) },
+          looks: new Map(),
+        });
       }
-      // Virtual values can change without any note or definition changing.
-      const dynamic = (group && app.properties.get(group.id)?.read) || usesDerived(parseTagQuery(expression, app.properties));
-      const entries = dynamic ? currentIndex() : notes;
-      const old = reuse && !dynamic ? prev?.get(key) : undefined;
-      next.set(
-        key,
-        old ??
-          (group
-            ? groupedView(entries, expression, group, app.properties)
-            : queryView(entries, expression, app.properties)),
-      );
     }
     return next;
   });
-  const emptyView = queryView([], "", app.properties);
+  const emptyView: QueryView = { results: [], tree: emptyTree, looks: new Map() };
   /** What an open saved query shows; a grouped query is always a tree. */
   function savedView(expression: string) {
     return queryViews().get(viewKey(expression)) ?? emptyView;
@@ -561,7 +549,6 @@ export function createSidebarState() {
     },
     focusSearch,
     indexed,
-    parsed,
     unifiedParsed,
     pipeline,
     semanticPending: searchSession.semanticPending,
