@@ -175,18 +175,14 @@ export function createQueryInputState(options: {
       raw.slice(replaceRange.end);
     const nextCaret = replaceRange.start + chosen.insertText.length;
 
-    // Keep the completion list visible for further Tab cycling until Space/edit,
-    // except when the inserted token opens a value prefix (`prop:` / `has:`).
-    if (chosen.insertText.endsWith(":")) {
-      setCycle(null);
-    } else {
-      setCycle({
-        items,
-        index,
-        range: { start: replaceRange.start, end: nextCaret },
-        expectedQuery: next,
-      });
-    }
+    // Keep the completion list active for repeated Tab cycling (1st → 2nd → 3rd → …)
+    // until the user presses Space or types any edit.
+    setCycle({
+      items,
+      index,
+      range: { start: replaceRange.start, end: nextCaret },
+      expectedQuery: next,
+    });
 
     options.setQuery(next);
     setCaret(nextCaret);

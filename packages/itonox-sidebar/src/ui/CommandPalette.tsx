@@ -480,6 +480,12 @@ export function CommandPalette() {
                       return;
                     }
                     if (event.key !== "Tab" || scope()) return;
+                    if (editor.activeCompletionIndex() >= 0) {
+                      if (editor.cycleCompletion(event.shiftKey ? -1 : 1)) {
+                        event.preventDefault();
+                        return;
+                      }
+                    }
                     if (!event.shiftKey) {
                       const value = controller.getValue();
                       const row = matches().find(({ title }) => value === `command ${title}`);
