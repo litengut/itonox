@@ -56,30 +56,34 @@ export async function extractEphemeralMedia(options: {
   try {
     if (options.videoUrl && hasBinary("ffmpeg")) {
       options.onPhase?.("extracting");
-      const videoPath = path.join(workDir, "video.mp4");
-      const response = await options.fetcher(options.videoUrl);
-      if (response.ok) {
-        const bytes = Buffer.from(await response.arrayBuffer());
-        await fs.writeFile(videoPath, bytes);
+      try {
+        const videoPath = path.join(workDir, "video.mp4");
+        const response = await options.fetcher(options.videoUrl);
+        if (response.ok) {
+          const bytes = Buffer.from(await response.arrayBuffer());
+          await fs.writeFile(videoPath, bytes);
 
-        if (options.needFrames) {
-          const extracted = await extractKeyframesWithFfmpeg(videoPath, workDir, options.signal);
-          framesBase64.push(...extracted);
-        }
+          if (options.needFrames) {
+            const extracted = await extractKeyframesWithFfmpeg(videoPath, workDir, options.signal);
+            framesBase64.push(...extracted);
+          }
 
-        if (options.transcription !== "off") {
-          const wavPath = path.join(workDir, "audio.wav");
-          const hasAudio = await extractAudioWavWithFfmpeg(videoPath, wavPath, options.signal);
-          if (hasAudio) {
-            options.onPhase?.("transcribing");
-            transcript = await transcribeAudioLocal(
-              wavPath,
-              workDir,
-              options.transcription,
-              options.signal,
-            );
+          if (options.transcription !== "off") {
+            const wavPath = path.join(workDir, "audio.wav");
+            const hasAudio = await extractAudioWavWithFfmpeg(videoPath, wavPath, options.signal);
+            if (hasAudio) {
+              options.onPhase?.("transcribing");
+              transcript = await transcribeAudioLocal(
+                wavPath,
+                workDir,
+                options.transcription,
+                options.signal,
+              );
+            }
           }
         }
+      } catch {
+        // Fall back to cover/carousel images + caption if video download fails.
       }
     }
 

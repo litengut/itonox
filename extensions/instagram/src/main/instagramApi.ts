@@ -223,6 +223,19 @@ export async function igFetch(
   return igSession().fetch(url, { headers, credentials: "include" });
 }
 
+/**
+ * Fetch a signed Instagram CDN video or image URL directly via Node `fetch`
+ * (avoids Chromium's cross-origin CORS preflight on `cdninstagram.com`).
+ */
+export async function igMediaFetch(url: string): Promise<Response> {
+  return fetch(url, {
+    headers: {
+      "User-Agent": IG_USER_AGENT,
+      Referer: "https://www.instagram.com/",
+    },
+  });
+}
+
 async function igFetchJson(url: string): Promise<Record<string, unknown>> {
   const response = await igFetch(url, { Accept: "application/json" });
   if (response.status === 401 || response.status === 403) {

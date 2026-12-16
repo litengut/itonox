@@ -16,7 +16,7 @@ import type {
   InstagramSavedPost,
   InstagramSettings,
 } from "../types";
-import { igFetch } from "./instagramApi";
+import { igMediaFetch } from "./instagramApi";
 import { enrichLocations } from "./locationEnrich";
 import { extractEphemeralMedia } from "./media";
 import { runOllamaChat } from "./ollama";
@@ -183,7 +183,7 @@ export async function analyzeInstagramPost(options: {
   const media = await extractEphemeralMedia({
     videoUrl: post.videoUrl,
     imageUrls: post.imageUrls,
-    fetcher: (url) => igFetch(url),
+    fetcher: (url) => igMediaFetch(url),
     needFrames: vision.kind !== "off",
     transcription: settings.transcription,
     signal,
