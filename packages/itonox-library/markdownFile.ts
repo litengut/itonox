@@ -139,12 +139,9 @@ export function serializeMarkdownNote(note: Note): string {
   }
   frontmatter.push("---");
 
-  const body =
-    typeof (note as { text?: unknown }).text === "string"
-      ? (note as { text: string }).text
-      : "";
-  const normalizedBody = body ? (body.endsWith("\n") ? body : body + "\n") : "";
-  return frontmatter.join("\n") + "\n\n" + normalizedBody;
+  const rawText = Reflect.get(note, "text");
+  const body = typeof rawText === "string" ? rawText : "";
+  return frontmatter.join("\n") + "\n\n" + body;
 }
 
 function parseYamlKey(raw: string): string {

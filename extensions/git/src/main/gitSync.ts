@@ -16,21 +16,22 @@ import {
   isNoteFile,
   metaFileName,
   noteKey,
+  noteTextTitle,
   parseJson,
+  parseNoteText,
+  preferredNoteFilename,
   readOptional,
   reservedNoteFiles,
   propertiesFileName,
+  serializeNoteText,
   syncedFilePattern,
   tmpExclude,
   noteFileModified,
-  noteFileTitle,
-  readNoteFile,
   writeAtomic,
   writeJson,
   type createLibrary,
 } from "@itonox/library";
 import { mergePropertyConfigs, migratePropertiesFile } from "@itonox/library/propertiesFile";
-import { noteToFile } from "@itonox/library/noteFile";
 import type { Note } from "@itonox/core/notes/types";
 import type {
   GitLogEntry,
@@ -277,8 +278,7 @@ export function createGitSync(userData: string, library: Library) {
   const noteIds = (files: Iterable<string>) => [
     ...new Set(
       [...files].flatMap((file) => {
-        if (isNoteFile(file))
-          return [decodeURIComponent(path.basename(file, ".json"))];
+        if (isNoteFile(file)) return [library.idOf(file)];
         const folder = interactiveFolder(file);
         return folder ? [decodeURIComponent(folder)] : [];
       }),
@@ -373,7 +373,11 @@ export function createGitSync(userData: string, library: Library) {
       "HEAD",
     ];
     if (noteId !== undefined) {
-      args.push("--", `notes/${filename(noteId)}`);
+      const currentFile = library.fileOf(noteId);
+      args.push("--", `notes/${currentFile}`);
+      if (currentFile !== filename(noteId)) {
+        args.push(`notes/${filename(noteId)}`);
+      }
       if (encodeURIComponent(noteId) !== assetsDirName)
         args.push(`notes/${folderName(noteId)}`);
     }
@@ -441,8 +445,7 @@ export function createGitSync(userData: string, library: Library) {
     const text = revision
       ? await git("show", `${revision}:${file}`).catch(() => null)
       : await readOptional(path.join(repository, file));
-    const note = text === null ? null : parseJson(text);
-    return noteFileTitle(note);
+    return text === null ? "" : noteTextTitle(text, path.basename(file));
   }
 
   /**
@@ -459,7 +462,7 @@ export function createGitSync(userData: string, library: Library) {
     for (const file of files) {
       const stage = (n: 2 | 3) =>
         git("show", `:${n}:${file}`).then(
-          (text) => text + "\n",
+          (text) => (file.endsWith(".md") ? text : text + "\n"),
           () => null,
         );
       const [ours, theirs] = await Promise.all([stage(2), stage(3)]);
@@ -531,8 +534,8 @@ export function createGitSync(userData: string, library: Library) {
         await keep(ours);
         continue;
       }
-      const local = readNoteFile(parseJson(ours), name, localTags)?.note;
-      const remote = readNoteFile(parseJson(theirs), name, remoteTags)?.note;
+      const local = parseNoteText(ours, name, localTags)?.note;
+      const remote = parseNoteText(theirs, name, remoteTags)?.note;
       if (!local || !remote) {
         throw new Error(
           `Git sync stopped because ${file} changed in both copies and could not be read.`,
@@ -556,10 +559,10 @@ export function createGitSync(userData: string, library: Library) {
           conflict: { of: loser.id, source: "git", at: Date.now() },
         },
       };
-      const copyFile = `notes/${filename(copy.id)}`;
+      const copyFile = `notes/${preferredNoteFilename(copy, true)}`;
       await writeAtomic(
         path.join(repository, copyFile),
-        JSON.stringify(noteToFile(copy), null, 2) + "\n",
+        serializeNoteText(copy),
       );
       await git("add", "--", copyFile);
       copies.push(title);

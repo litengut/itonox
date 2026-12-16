@@ -123,11 +123,11 @@ export const noteKey = (file: string) => {
   return folder ? `notes/${folder}/${metaFileName}` : null;
 };
 /**
- * Files a synced branch may contain: note JSON files, shared assets, and
- * interactive note folders with their source, settings, state, and assets.
+ * Files a synced branch may contain: note `.md` / `.excalidraw.json` / `.json` files,
+ * shared assets, and interactive note folders with their source, settings, state, and assets.
  */
 export const syncedFilePattern =
-  /^notes\/(?:[\w.!'()%~-]+\.json|assets\/[0-9a-f]{64}\.[a-z0-9]{1,8}|components\/[A-Z][A-Za-z0-9]{0,63}\/(?:index\.jsx|component\.json)|(?!\.\.?\/)[\w.!'()%~-]+\/(?:index\.jsx|node\.json|state\.json|assets\/[\w][\w .()-]*))$/;
+  /^notes\/(?:(?!\.\.)[^/]+\.(?:json|md)|assets\/[0-9a-f]{64}\.[a-z0-9]{1,8}|components\/[A-Z][A-Za-z0-9]{0,63}\/(?:index\.jsx|component\.json)|(?!\.\.?\/)[\w.!'()%~-]+\/(?:index\.jsx|node\.json|state\.json|assets\/[\w][\w .()-]*))$/;
 const extensions: Record<string, string> = {
   "image/png": "png",
   "image/jpeg": "jpg",
@@ -509,6 +509,15 @@ export function createLibrary(
   /** Current filename on disk for `id` (e.g. `My-Note.md` or `Diagram.excalidraw.json`). */
   function fileOf(id: string): string {
     return fileById.get(id) ?? filename(id);
+  }
+
+  /** Note ID for a filename currently in `notes/` (falls back to decoded stem). */
+  function idOf(name: string): string {
+    const base = path.basename(name);
+    for (const [id, file] of fileById.entries()) {
+      if (file === base) return id;
+    }
+    return decodeURIComponent(base.replace(/(?:\.excalidraw)?\.json$|\.md$/, ""));
   }
 
   /** A note file's text: YAML frontmatter `.md` for Markdown, Excalidraw `.excalidraw.json` for Canvas. */
@@ -1032,6 +1041,7 @@ export function createLibrary(
     directory,
     assetsDir,
     fileOf,
+    idOf,
     initialize,
     pruneAssets,
     referencedAssets,

@@ -192,8 +192,8 @@ describe("library location", () => {
     const library = createLibrary(userData, folder);
     expect(await library.load()).toEqual([note]);
     expect(
-      await fs.readFile(path.join(folder, "notes", "note-1.json"), "utf8"),
-    ).toContain("note-1");
+      await fs.readFile(path.join(folder, "notes", "Note-note-1.md"), "utf8"),
+    ).toContain("id: note-1");
     await expect(fs.stat(path.join(userData, "library"))).rejects.toThrow();
   });
 
@@ -252,8 +252,9 @@ describe("binary assets", () => {
     // The same image in two notes is stored once.
     expect(await fs.readdir(path.join(dir, "assets"))).toEqual([asset]);
     const stored = JSON.parse(
-      await fs.readFile(path.join(dir, "one.json"), "utf8"),
+      await fs.readFile(path.join(dir, "Note-one.excalidraw.json"), "utf8"),
     );
+    expect(stored.type).toBe("excalidraw");
     expect(stored.files.img).toEqual({
       id: "img",
       mimeType: "image/png",
@@ -276,8 +277,9 @@ describe("binary assets", () => {
     const library = createLibrary(userData);
     expect(await library.load()).toEqual([imageNote("old")]);
     const stored = JSON.parse(
-      await fs.readFile(path.join(dir, "old.json"), "utf8"),
+      await fs.readFile(path.join(dir, "Note-old.excalidraw.json"), "utf8"),
     );
+    expect(stored.type).toBe("excalidraw");
     expect(stored.files.img.asset).toBe(asset);
     expect(stored.files.img.dataURL).toBeUndefined();
   });
@@ -472,11 +474,12 @@ describe("notes written before version 2", () => {
     });
     expect(note).not.toHaveProperty("markdown");
 
-    const stored = JSON.parse(await fs.readFile(path.join(dir, "old.json"), "utf8"));
-    expect(stored.version).toBe(2);
-    expect(stored.text).toBe("# hello");
-    expect(stored).not.toHaveProperty("markdown");
-    expect(await createLibrary(userData).load()).toEqual([note]);
+    const storedMd = await fs.readFile(path.join(dir, "Old-note.md"), "utf8");
+    expect(storedMd).toContain("id: old");
+    expect(storedMd).toContain("# hello");
+    expect(await createLibrary(userData).load()).toEqual([
+      { id: note.id, properties: note.properties, text: "# hello" },
+    ]);
   });
 
   it("writes a migrated note on the next save even when it did not change", async () => {
@@ -487,7 +490,7 @@ describe("notes written before version 2", () => {
     const library = createLibrary(userData);
     const loaded = await library.load();
     await library.save(loaded);
-    expect(JSON.parse(await fs.readFile(path.join(dir, "old.json"), "utf8")).version).toBe(2);
+    expect(await fs.readFile(path.join(dir, "Old-note.md"), "utf8")).toContain("id: old");
   });
 
   it("migrates an interactive folder with its description and permissions", async () => {
@@ -548,10 +551,11 @@ describe("notes written before version 2", () => {
       await fs.writeFile(path.join(dir, id + ".json"), JSON.stringify({
         ...legacyMarkdown, id, kind: "canvas", files,
       }));
-    await createLibrary(userData).load();
+    const library = createLibrary(userData);
+    await library.load();
     for (const id of ["one", "two"])
-      expect(JSON.parse(await fs.readFile(path.join(dir, id + ".json"), "utf8")))
-        .toMatchObject({ version: 2, files });
+      expect(JSON.parse(await fs.readFile(path.join(dir, library.fileOf(id)), "utf8")))
+        .toMatchObject({ type: "excalidraw", version: 2, files });
   });
 
   it("reads legacy Git metadata even with stored properties", () => {
@@ -577,7 +581,6 @@ describe("notes written before version 2", () => {
     const contents = JSON.stringify({ id: "metadata", unrelated: true });
     await fs.writeFile(metadata, contents);
     await fs.writeFile(path.join(dir, "bad.json"), "{");
-    await fs.writeFile(path.join(dir, "wrong.json"), JSON.stringify({ ...legacyMarkdown, id: "other" }));
     expect(await createLibrary(userData).load()).toEqual([]);
     expect(await fs.readFile(metadata, "utf8")).toBe(contents);
   });
@@ -604,16 +607,13 @@ describe("notes written before version 2", () => {
     );
 
     expect(await library.migrateNotes()).toEqual({ total: 2, migrated: 1, failed: 0 });
-    const stored = JSON.parse(await fs.readFile(path.join(dir, "legacy-ai.json"), "utf8"));
-    expect(stored.version).toBe(2);
-    expect(stored.ai).toBeUndefined();
-    expect(stored.properties).toMatchObject({
-      summary: "Short summary",
-      description: "Desc",
-      terms: "alpha",
-      "ai-fingerprint": "fp1",
-      "ai-suggested": ["suggested"],
-    });
+    const storedMd = await fs.readFile(path.join(dir, "Old-note.md"), "utf8");
+    expect(storedMd).toContain("id: legacy-ai");
+    expect(storedMd).toContain("summary: Short summary");
+    expect(storedMd).toContain("description: Desc");
+    expect(storedMd).toContain("terms: alpha");
+    expect(storedMd).toContain("ai-fingerprint: fp1");
+    expect(storedMd).toContain("- suggested");
 
     // Running again reports everything already up to date.
     expect(await library.migrateNotes()).toEqual({ total: 2, migrated: 0, failed: 0 });

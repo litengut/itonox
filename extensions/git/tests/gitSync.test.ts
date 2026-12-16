@@ -230,11 +230,20 @@ describe("binary assets in Git", () => {
       execFileSync("git", ["ls-files"], { cwd: repo, encoding: "utf8" })
         .trim()
         .split("\n");
-    expect(tracked()).toEqual([`notes/assets/${asset}`, "notes/one.json"]);
+    expect(tracked()).toEqual([
+      "notes/Note-one.excalidraw.json",
+      `notes/assets/${asset}`,
+    ]);
 
-    await library.save([makeNote("one")]);
+    await library.save([
+      testNote(
+        "one",
+        { kind: "canvas", title: "Note one", created: 100, modified: 100 },
+        { elements: [], files: {} },
+      ),
+    ]);
     expect(await library.autoCommit()).toBe(1);
-    expect(tracked()).toEqual(["notes/one.json"]);
+    expect(tracked()).toEqual(["notes/Note-one.excalidraw.json"]);
     const log = execFileSync("git", ["log", "--format=%s"], {
       cwd: repo,
       encoding: "utf8",
