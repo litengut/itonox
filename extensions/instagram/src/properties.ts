@@ -14,23 +14,34 @@ type ManagedProperty = {
 
 const clean = (value: string | undefined) => value?.trim() || undefined;
 
-const statusLabels: Record<InstagramLink["status"], string> = {
-  queued: "Queued",
-  processing: "Processing",
-  analyzed: "Analyzed",
-  failed: "Failed",
-};
-
 const instagramProperties: ManagedProperty[] = [
+  {
+    def: {
+      id: "instagram:processed",
+      key: "instagram-processed",
+      name: "Processed",
+      type: { id: "checkbox" },
+      icon: "Check",
+    },
+    read: (link) => link.status === "analyzed" || (link.status === undefined && Boolean(link.analyzedAt)),
+  },
   {
     def: {
       id: "instagram:status",
       key: "instagram-status",
       name: "Instagram status",
-      type: { id: "text" },
+      type: {
+        id: "select",
+        options: [
+          { id: "analyzed", name: "Processed", look: { color: "emerald-500" } },
+          { id: "processing", name: "Processing", look: { color: "amber-500" } },
+          { id: "queued", name: "Queued", look: { color: "gray-400" } },
+          { id: "failed", name: "Failed", look: { color: "red-500" } },
+        ],
+      },
       icon: "RefreshCw",
     },
-    read: (link) => statusLabels[link.status] ?? (link.analyzedAt ? "Analyzed" : "Queued"),
+    read: (link) => link.status ?? (link.analyzedAt ? "analyzed" : "queued"),
   },
   {
     def: {
