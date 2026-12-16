@@ -331,7 +331,7 @@ export function SearchBox() {
         </div>
       </Show>
 
-      <Show when={state.draft() && !state.exactCustom() && parsed().valid}>
+      <Show when={state.draft() && !state.exactCustom() && (parsed().valid || parsed().previewable)}>
         <div class="draft-results scroll-on-move">
           <QueryFolder
             name={state.draft()}

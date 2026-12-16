@@ -72,7 +72,7 @@ export function createSearchSession(options: SearchSessionOptions): SearchSessio
   const eligible = createMemo(() => {
     options.today?.();
     const p = parsed();
-    if (!p.valid || p.commandMode) return [];
+    if ((!p.valid && !p.previewable) || p.commandMode) return [];
     const all = options.notes();
     if (!p.hasStructuredFilter) return [...all];
     const now = Date.now();
@@ -81,7 +81,7 @@ export function createSearchSession(options: SearchSessionOptions): SearchSessio
 
   const semanticKey = createMemo(() => {
     const p = parsed();
-    if (!p.valid || p.commandMode || p.text.trim().length < 3) return "";
+    if ((!p.valid && !p.previewable) || p.commandMode || p.text.trim().length < 3) return "";
     const ids = eligible()
       .map((n) => n.id)
       .sort()

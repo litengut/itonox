@@ -602,7 +602,7 @@ export function runQueryPipeline(options: {
 }): QueryPipelineResult {
   const { notes, parsed, catalog, semanticHits, opened, now = Date.now() } = options;
 
-  if (!parsed.valid || parsed.commandMode) {
+  if ((!parsed.valid && !parsed.previewable) || parsed.commandMode) {
     return {
       parsed,
       eligible: [],
