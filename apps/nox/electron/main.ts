@@ -424,6 +424,19 @@ app.whenReady().then(() => {
   };
   protocol.handle("itonox", async (request) => {
     const url = new URL(request.url);
+    // itonox://assets/<sha256>.<ext>: a shared asset in `notes/assets/`.
+    if (url.hostname === "assets") {
+      const [name, ...rest] = url.pathname
+        .split("/")
+        .filter(Boolean)
+        .map(decodeURIComponent);
+      if (!name || rest.length) return new Response(null, { status: 404 });
+      try {
+        return await serveLocalFile(library.sharedAssetPath(name));
+      } catch {
+        return new Response(null, { status: 404 });
+      }
+    }
     // itonox://node/<note id>/assets/<name>: an interactive note's asset.
     if (url.hostname === "node") {
       const [id, folder, name, ...rest] = url.pathname

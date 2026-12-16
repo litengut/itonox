@@ -200,9 +200,11 @@ export async function analyzeInstagramPost(options: {
   settings: InstagramSettings;
   vocabulary: string[];
   signal: AbortSignal;
+  saveSharedAsset?: (data: Uint8Array, mimeType: string) => Promise<string>;
   onProgress?: (event: Omit<InstagramProgressEvent, "noteId">) => void;
 }): Promise<AnalyzedInstagramItem> {
-  const { post, settings, vocabulary, signal, sender, onProgress } = options;
+  const { post, settings, vocabulary, signal, sender, saveSharedAsset, onProgress } =
+    options;
   const vision = parseModelChoice(settings.visionModel);
   const analysisChoice = parseModelChoice(settings.analysisModel);
   const searchChoice = parseModelChoice(settings.searchModel);
@@ -546,6 +548,7 @@ export async function analyzeInstagramPost(options: {
         analysis.locations,
         media.framesBase64,
         signal,
+        saveSharedAsset,
       ),
     };
   }

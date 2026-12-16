@@ -163,18 +163,34 @@ async function searchWikimediaCommonsImage(
  * 1. Verified `imageUrl` from AI/web search
  * 2. OpenStreetMap `image` tag or official website `og:image`
  * 3. Wikipedia / Wikimedia Commons online photo search
- * 4. Permanent video screenshot frame (`data:image/jpeg;base64,...`) from the Reel itself
+ * 4. Video screenshot saved into Nox's shared asset library (`itonox://assets/<sha256>.jpg`)
  */
 export async function enrichLocations(
   locations: AnalyzedLocation[],
   videoFramesBase64: readonly string[],
   signal: AbortSignal,
+  saveSharedAsset?: (data: Uint8Array, mimeType: string) => Promise<string>,
 ): Promise<AnalyzedLocation[]> {
-  const videoScreenshotDataUrl = videoFramesBase64.length
-    ? `data:image/jpeg;base64,${
-        videoFramesBase64[Math.floor(videoFramesBase64.length / 2)]
-      }`
-    : undefined;
+  let savedScreenshotUrl: string | undefined;
+  const getVideoScreenshotUrl = async (): Promise<string | undefined> => {
+    if (savedScreenshotUrl) return savedScreenshotUrl;
+    if (!videoFramesBase64.length) return undefined;
+    const frameBase64 = videoFramesBase64[Math.floor(videoFramesBase64.length / 2)];
+    if (saveSharedAsset) {
+      try {
+        const assetFilename = await saveSharedAsset(
+          Buffer.from(frameBase64, "base64"),
+          "image/jpeg",
+        );
+        savedScreenshotUrl = `itonox://assets/${assetFilename}`;
+        return savedScreenshotUrl;
+      } catch {
+        // Fall through to inline data URL if asset write fails.
+      }
+    }
+    savedScreenshotUrl = `data:image/jpeg;base64,${frameBase64}`;
+    return savedScreenshotUrl;
+  };
 
   const enriched: AnalyzedLocation[] = [];
   for (const loc of locations) {
@@ -211,9 +227,9 @@ export async function enrichLocations(
     if (!imageUrl) {
       imageUrl = await searchWikimediaCommonsImage(loc, signal);
     }
-    // Fallback: permanent screenshot directly from the Reel video (never expires).
-    if (!imageUrl && videoScreenshotDataUrl) {
-      imageUrl = videoScreenshotDataUrl;
+    // Fallback: save video screenshot to Nox's shared asset library (never expires, keeps .md clean).
+    if (!imageUrl) {
+      imageUrl = await getVideoScreenshotUrl();
     }
 
     const updated: AnalyzedLocation = {

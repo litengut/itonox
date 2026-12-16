@@ -241,6 +241,9 @@ export function parseImageEmbed(body: string): ImageEmbedData | null {
       url = line;
     }
   }
+  if (/^itonox:\/\/assets\/[0-9a-f]{64}\.[a-z0-9]{1,8}$/i.test(url)) {
+    return { url, alt, caption };
+  }
   if (/^data:image\/(?:jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(url)) {
     return { url, alt, caption };
   }

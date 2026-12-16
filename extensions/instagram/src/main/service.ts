@@ -356,6 +356,8 @@ export const instagramMainExtension = defineMainExtension({
             settings: store.settings,
             vocabulary,
             signal: controller.signal,
+            saveSharedAsset: (data, mimeType) =>
+              ext.library().writeSharedAsset(data, mimeType),
             onProgress: (event) => {
               emitProgress({
                 noteId: payload.noteId,

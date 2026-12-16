@@ -520,25 +520,85 @@ export function createLibrary(
     return decodeURIComponent(base.replace(/(?:\.excalidraw)?\.json$|\.md$/, ""));
   }
 
+  const inlineDataImage = /data:(image\/(?:png|jpeg|jpg|gif|webp|avif|bmp|svg\+xml));base64,([A-Za-z0-9+/=]{64,})/g;
+
+  async function replaceInlineImagesInString(value: string): Promise<string> {
+    if (!value.includes("data:image/")) return value;
+    const matches = [...value.matchAll(inlineDataImage)];
+    if (!matches.length) return value;
+    let result = value;
+    for (const match of matches) {
+      const [full, rawMime, b64] = match;
+      const mime = rawMime.toLowerCase() === "image/jpg" ? "image/jpeg" : rawMime.toLowerCase();
+      const asset = await writeSharedAsset(Buffer.from(b64, "base64"), mime);
+      result = result.replace(full, `itonox://assets/${asset}`);
+    }
+    return result;
+  }
+
+  /** Move any inline base64 images inside a Markdown note's text or properties into `notes/assets/`. */
+  async function extractMarkdownBase64Assets(note: Note): Promise<Note> {
+    const rawText = Reflect.get(note, "text");
+    const nextText =
+      typeof rawText === "string"
+        ? await replaceInlineImagesInString(rawText)
+        : rawText;
+    const propsJson = JSON.stringify(note.properties);
+    const nextProps = propsJson.includes("data:image/")
+      ? (JSON.parse(await replaceInlineImagesInString(propsJson)) as Note["properties"])
+      : note.properties;
+    if (nextText === rawText && nextProps === note.properties) return note;
+    return { ...note, properties: nextProps, ...(typeof nextText === "string" && { text: nextText }) };
+  }
+
   /** A note file's text: YAML frontmatter `.md` for Markdown, Excalidraw `.excalidraw.json` for Canvas. */
   const noteTextForDisk = async (note: Note) => {
     if (kindOf(note) === "markdown") {
-      return serializeMarkdownNote(note);
+      return serializeMarkdownNote(await extractMarkdownBase64Assets(note));
     }
     return JSON.stringify(noteToFile(await toStored(note)), null, 2) + "\n";
   };
+
+  /** Save a binary file into `notes/assets/<sha256>.<ext>` and return its asset filename. */
+  async function writeSharedAsset(
+    data: Uint8Array,
+    mimeType: string,
+  ): Promise<string> {
+    await initialize();
+    const ext = extensions[mimeType.toLowerCase()] ?? "bin";
+    const hash = createHash("sha256").update(data).digest("hex");
+    const name = `${hash}.${ext}`;
+    const target = path.join(assetsDir, name);
+    if (!(await exists(target))) {
+      await fs.mkdir(assetsDir, { recursive: true, mode: 0o700 });
+      await fs.writeFile(target + ".tmp", data, { mode: 0o600 });
+      await fs.rename(target + ".tmp", target);
+    }
+    return name;
+  }
+
+  /** Absolute path of a shared library asset in `notes/assets/`. */
+  function sharedAssetPath(name: string): string {
+    if (!assetName.test(name)) throw new Error("Invalid shared asset name.");
+    return path.join(assetsDir, name);
+  }
 
   /** Asset names every note refers to; `complete` is false if a note could not be read. */
   async function referencedAssets() {
     const entries = await fs.readdir(directory, { withFileTypes: true });
     const names = new Set<string>();
     let complete = true;
+    const mdAssetPattern = /itonox:\/\/assets\/([0-9a-f]{64}\.[a-z0-9]{1,8})/g;
     for (const entry of entries) {
       if (!entry.isFile() || !isNoteFile(`notes/${entry.name}`)) continue;
-      if (entry.name.endsWith(".md")) continue;
-      const note = parseJson(
-        (await readOptional(path.join(directory, entry.name))) ?? "",
-      );
+      const rawText = (await readOptional(path.join(directory, entry.name))) ?? "";
+      if (entry.name.endsWith(".md")) {
+        for (const match of rawText.matchAll(mdAssetPattern)) {
+          if (match[1]) names.add(match[1]);
+        }
+        continue;
+      }
+      const note = parseJson(rawText);
       if (!note) complete = false;
       for (const name of assetRefs(note)) names.add(name);
     }
@@ -1029,6 +1089,8 @@ export function createLibrary(
     assetPath,
     writeAsset,
     removeAsset,
+    writeSharedAsset,
+    sharedAssetPath,
     loadSpaces,
     saveSpaces,
     loadPropertyConfig,
