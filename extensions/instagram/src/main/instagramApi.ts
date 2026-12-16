@@ -1,4 +1,4 @@
-import { BrowserWindow, session } from "electron";
+import { BrowserWindow, session, shell } from "electron";
 import { isRecord } from "@itonox/core/guards";
 import {
   normalizeInstagramUrl,
@@ -39,6 +39,110 @@ export async function getInstagramSessionInfo(): Promise<{
 
 export async function disconnectInstagram(): Promise<void> {
   await igSession().clearStorageData();
+}
+
+/** Open Instagram's login page in the user's default system browser. */
+export async function openInstagramInBrowser(): Promise<void> {
+  await shell.openExternal("https://www.instagram.com/accounts/login/");
+}
+
+/** Parse either a raw `sessionid` value or a full `Cookie:` header string. */
+function parseCookieInput(raw: string): {
+  sessionId: string;
+  userId: string;
+  csrfToken?: string;
+} {
+  const trimmed = raw.trim().replace(/^cookie:\s*/i, "");
+  let sessionId = "";
+  let userId = "";
+  let csrfToken: string | undefined;
+
+  if (trimmed.includes("=")) {
+    for (const part of trimmed.split(";")) {
+      const eq = part.indexOf("=");
+      if (eq === -1) continue;
+      const key = part.slice(0, eq).trim().toLowerCase();
+      const val = part.slice(eq + 1).trim();
+      if (key === "sessionid" && val) sessionId = val;
+      else if (key === "ds_user_id" && val) userId = val;
+      else if (key === "csrftoken" && val) csrfToken = val;
+    }
+  } else {
+    sessionId = trimmed;
+  }
+
+  if (!sessionId) {
+    throw new Error("Could not find a valid Instagram sessionid cookie.");
+  }
+
+  if (!userId) {
+    let decoded = sessionId;
+    try {
+      decoded = decodeURIComponent(sessionId);
+    } catch {
+      // Keep raw value if not URI-encoded.
+    }
+    const prefix = decoded.split(":")[0]?.trim() ?? "";
+    if (/^\d+$/.test(prefix)) userId = prefix;
+  }
+
+  if (!userId) {
+    throw new Error(
+      "Could not determine Instagram user ID from sessionid. Paste the full sessionid value.",
+    );
+  }
+
+  return { sessionId, userId, csrfToken };
+}
+
+/** Connect using a `sessionid` cookie copied from the user's browser. */
+export async function connectWithSessionCookie(
+  rawCookie: string,
+): Promise<{ connected: boolean; userId: string }> {
+  const { sessionId, userId, csrfToken } = parseCookieInput(rawCookie);
+  const ses = igSession();
+  const expirationDate = Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 90;
+
+  await ses.cookies.set({
+    url: "https://www.instagram.com",
+    name: "sessionid",
+    value: sessionId,
+    domain: ".instagram.com",
+    path: "/",
+    secure: true,
+    httpOnly: true,
+    expirationDate,
+  });
+  await ses.cookies.set({
+    url: "https://www.instagram.com",
+    name: "ds_user_id",
+    value: userId,
+    domain: ".instagram.com",
+    path: "/",
+    secure: true,
+    expirationDate,
+  });
+  if (csrfToken) {
+    await ses.cookies.set({
+      url: "https://www.instagram.com",
+      name: "csrftoken",
+      value: csrfToken,
+      domain: ".instagram.com",
+      path: "/",
+      secure: true,
+      expirationDate,
+    });
+  } else {
+    // Hit Instagram homepage once so Chromium stores a fresh csrftoken cookie.
+    await ses
+      .fetch("https://www.instagram.com/", {
+        headers: { "User-Agent": IG_USER_AGENT },
+        credentials: "include",
+      })
+      .catch(() => {});
+  }
+
+  return { connected: true, userId };
 }
 
 /** Open an Electron BrowserWindow for interactive Instagram login (handles 2FA natively). */

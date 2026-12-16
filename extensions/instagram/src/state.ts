@@ -214,6 +214,39 @@ export function createInstagramState(services: InstagramServices) {
     }
   }
 
+  async function openLoginInBrowser() {
+    setError(null);
+    try {
+      await instagramApi.invoke("open-login-browser");
+    } catch (err) {
+      setError(formatError(err));
+    }
+  }
+
+  async function connectWithCookie(rawCookie: string) {
+    if (!rawCookie.trim()) {
+      setError("Paste your Instagram sessionid cookie first.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const next = await instagramApi.invoke("connect-cookie", rawCookie);
+      setStatus(next);
+      if (next.connected) {
+        services.ui.message(
+          next.username
+            ? `Connected Instagram as @${next.username}.`
+            : "Connected to Instagram.",
+        );
+      }
+    } catch (err) {
+      setError(formatError(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function disconnect() {
     setBusy(true);
     setError(null);
@@ -376,6 +409,8 @@ export function createInstagramState(services: InstagramServices) {
     refreshStatus,
     saveSettings,
     connect,
+    openLoginInBrowser,
+    connectWithCookie,
     disconnect,
     refreshCollections,
     sync,

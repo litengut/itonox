@@ -5,7 +5,7 @@ import { Icon } from "@itonox/ui/Icon";
 import { alert } from "@itonox/ui/styles";
 import { fullTime, relativeTime } from "@itonox/ui/time";
 import { Bookmark, RefreshCw } from "lucide";
-import { For, Show } from "solid-js";
+import { For, Show, createSignal } from "solid-js";
 import type { InstagramState } from "../state";
 import type { TranscriptionBackend, WebSearchMode } from "../types";
 
@@ -103,6 +103,8 @@ function ToolBadge(props: { label: string; ok: boolean }) {
 
 export function InstagramSettingsSection(props: { state: InstagramState }) {
   const ig = props.state;
+  const [showCookieBox, setShowCookieBox] = createSignal(false);
+  const [cookieInput, setCookieInput] = createSignal("");
   void ig.refreshStatus();
 
   const current = () => ig.status();
@@ -137,9 +139,26 @@ export function InstagramSettingsSection(props: { state: InstagramState }) {
             <Show
               when={current()?.connected}
               fallback={
-                <Button size="sm" disabled={ig.busy()} onClick={() => void ig.connect()}>
-                  Connect Instagram
-                </Button>
+                <>
+                  <Button
+                    size="sm"
+                    disabled={ig.busy()}
+                    onClick={() => {
+                      setShowCookieBox(true);
+                      void ig.openLoginInBrowser();
+                    }}
+                  >
+                    Log in in browser
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={ig.busy()}
+                    onClick={() => void ig.connect()}
+                  >
+                    In-app window
+                  </Button>
+                </>
               }
             >
               <Button
@@ -165,6 +184,50 @@ export function InstagramSettingsSection(props: { state: InstagramState }) {
             </Show>
           </div>
         </div>
+
+        <Show when={!current()?.connected && showCookieBox()}>
+          <div class="flex flex-col gap-2 border-t border-separator px-[18px] py-3">
+            <p class="m-0 text-xs text-surface-muted">
+              After signing in in your browser, open DevTools → Application → Cookies →{" "}
+              <code>instagram.com</code> and copy <code>sessionid</code> (or paste the full{" "}
+              <code>Cookie</code> header).
+            </p>
+            <div class="flex items-center gap-2">
+              <input
+                type="password"
+                class={selectClass}
+                placeholder="Paste Instagram sessionid cookie…"
+                value={cookieInput()}
+                disabled={ig.busy()}
+                onInput={(event) => setCookieInput(event.currentTarget.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    void ig.connectWithCookie(cookieInput()).then(() => {
+                      if (ig.status()?.connected) {
+                        setCookieInput("");
+                        setShowCookieBox(false);
+                      }
+                    });
+                  }
+                }}
+              />
+              <Button
+                size="sm"
+                disabled={ig.busy() || !cookieInput().trim()}
+                onClick={() =>
+                  void ig.connectWithCookie(cookieInput()).then(() => {
+                    if (ig.status()?.connected) {
+                      setCookieInput("");
+                      setShowCookieBox(false);
+                    }
+                  })
+                }
+              >
+                Connect
+              </Button>
+            </div>
+          </div>
+        </Show>
 
         <Show when={ig.busy() && ig.progress()}>
           {(prog) => (

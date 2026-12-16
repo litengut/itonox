@@ -17,12 +17,14 @@ import {
 } from "../types";
 import { analyzeInstagramPost } from "./analyze";
 import {
+  connectWithSessionCookie,
   disconnectInstagram,
   fetchCollections,
   fetchLoggedInUsername,
   fetchPostByUrl,
   fetchSavedPosts,
   getInstagramSessionInfo,
+  openInstagramInBrowser,
   openInstagramLoginWindow,
   resolveMediaForPlayback,
 } from "./instagramApi";
@@ -173,6 +175,22 @@ export const instagramMainExtension = defineMainExtension({
       },
       { sender: true },
     );
+
+    ext.handle("open-login-browser", async () => {
+      await openInstagramInBrowser();
+      return { opened: true };
+    });
+
+    ext.handle("connect-cookie", async (rawCookie: unknown) => {
+      const value = z.string().min(1).parse(rawCookie);
+      await connectWithSessionCookie(value);
+      const store = await loadStore();
+      store.username = await fetchLoggedInUsername();
+      store.collections = await fetchCollections().catch(() => []);
+      store.lastError = undefined;
+      await saveStore(store);
+      return buildStatus();
+    });
 
     ext.handle("disconnect", async () => {
       await disconnectInstagram();
