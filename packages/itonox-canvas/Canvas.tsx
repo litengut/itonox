@@ -26,14 +26,12 @@ import { fadeLayer } from "@itonox/ui/styles";
 import { NoteTags } from "@itonox/properties/ui/NoteTags";
 import { isEmptyValue } from "@itonox/property-types/scalars";
 import { NoteProperties } from "@itonox/properties/NoteProperties";
-import { CanvasHeader } from "./CanvasHeader";
 import { CanvasIsland } from "./CanvasIsland.react";
 import {
   insertOrFocusPropertiesCard,
   mountPropertiesCard,
 } from "./propertiesCard";
 import {
-  canvasPropertiesMode,
   CanvasPropertiesModeSwitch,
   type CanvasPropertiesMode,
 } from "./propertiesMode";
@@ -60,7 +58,6 @@ function CanvasSlot(props: { id: string; active: boolean }) {
   let host!: HTMLDivElement;
   let root: Root | undefined;
   let api: ExcalidrawImperativeAPI | null = null;
-  const [slotApi, setSlotApi] = createSignal<ExcalidrawImperativeAPI | null>(null);
   let lastElements: NoteOf<"canvas">["elements"] | undefined;
   let lastFiles: NoteOf<"canvas">["files"] | undefined;
   let lastWidth = 0;
@@ -90,7 +87,6 @@ function CanvasSlot(props: { id: string; active: boolean }) {
       viewModeEnabled: viewMode(),
       onApi: (instance) => {
         api = instance;
-        setSlotApi(instance);
         lastWidth = host.clientWidth;
         lastHeight = host.clientHeight;
         if (props.active) {
@@ -267,7 +263,6 @@ function CanvasSlot(props: { id: string; active: boolean }) {
       root = undefined;
       if (api && app.canvasApi() === api) app.setCanvasApi(null);
       api = null;
-      setSlotApi(null);
     };
   });
 
@@ -282,19 +277,6 @@ function CanvasSlot(props: { id: string; active: boolean }) {
         class="relative isolate min-h-0 min-w-0 flex-1 overflow-hidden rounded-[inherit] [contain:strict] [&_.excalidraw]:size-full [&_.excalidraw]:[--ui-font:var(--font-ui)] [&_.excalidraw-container]:size-full"
         ref={host}
       />
-      <Show when={canvasPropertiesMode() === "header" && noteSignal()}>
-        {(current) => (
-          <CanvasHeader
-            note={current()}
-            api={slotApi()}
-            active={props.active}
-            onStamp={(propertyId) => {
-              if (api && !viewMode()) insertPropertyStamp(api, propertyId);
-            }}
-            onModeSelect={handleModeSelect}
-          />
-        )}
-      </Show>
     </div>
   );
 }
@@ -511,13 +493,7 @@ export function Canvas(props: { active: boolean }) {
           />
         )}
       </For>
-      <Show
-        when={
-          props.active && canvasPropertiesMode() !== "header"
-            ? activeCanvasNote()
-            : undefined
-        }
-      >
+      <Show when={props.active ? activeCanvasNote() : undefined}>
         {(note) => <CanvasTags note={note()} />}
       </Show>
     </div>

@@ -88,9 +88,36 @@ export function indexStatus(note: Note) {
   return indexed ? "indexed" : undefined;
 }
 
+export function parseAITags(tags: readonly string[]) {
+  return parseTags(tags.join(",").replaceAll("/", ","));
+}
+
 function suggestedTags(note: Note) {
   const value = note.properties[aiSuggestedKey];
   return Array.isArray(value) ? value.map(String) : [];
+}
+
+/** Only split paths recorded in this note's AI history. Removed suggestions stay history-only. */
+export function migrateNestedAITags(note: Note): Note {
+  const history = suggestedTags(note);
+  const paths = new Set(history.filter((tag) => tag.includes("/")).map((tag) => tag.toLowerCase()));
+  if (!paths.size) return note;
+
+  const current = readTags(note);
+  const keep = current.filter((tag) => !paths.has(tag.toLowerCase()));
+  const properties: Note["properties"] = { ...note.properties, [aiSuggestedKey]: parseAITags(history) };
+  if (keep.length !== current.length) {
+    const seen = new Set(keep.map((tag) => tag.toLowerCase()));
+    properties.tags = current.flatMap((tag) => {
+      if (!paths.has(tag.toLowerCase())) return [tag];
+      return parseAITags([tag]).filter((part) => {
+        if (seen.has(part)) return false;
+        seen.add(part);
+        return true;
+      });
+    });
+  }
+  return { ...note, properties };
 }
 
 /**
@@ -101,7 +128,7 @@ export function mergeAITags(note: Note, suggested: string[]) {
   const previous = new Set(suggestedTags(note));
   const current = readTags(note);
   const have = new Set(current.map((tag) => tag.toLowerCase()));
-  const added = parseTags(suggested.join(","))
+  const added = parseAITags(suggested)
     .filter((tag) => tag.length <= 40)
     .filter((tag) => !previous.has(tag) && !have.has(tag))
     .slice(0, 4);
@@ -119,7 +146,7 @@ export function withAIIndex(
     description: result.description.trim(),
     terms: result.terms.trim(),
     [aiFingerprintKey]: indexInput(note).fingerprint,
-    [aiSuggestedKey]: [...new Set([...suggestedTags(note), ...suggested])],
+    [aiSuggestedKey]: [...new Set([...suggestedTags(note), ...parseAITags(suggested)])],
   };
   const properties = { ...note.properties };
   for (const [key, value] of Object.entries(values)) {

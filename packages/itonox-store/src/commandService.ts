@@ -2,7 +2,6 @@ import { createMemo, type Accessor } from "solid-js";
 import { points } from "@itonox/core/extensions";
 import {
   candidatesFor,
-  evaluateWhen,
   eventToKeyCombo,
   keyLabelFor,
   resolveKeybindings,
@@ -10,6 +9,7 @@ import {
   type CommandService,
   type ContextReader,
   type KeybindingOverride,
+  type WhenEvaluator,
 } from "@itonox/core/commands";
 import { readableError } from "@itonox/ui/errors";
 
@@ -25,6 +25,7 @@ export type CommandServiceOptions = {
   syncing: Accessor<boolean>;
   setPaletteOpen: (open: boolean) => void;
   showMessage: (text: string) => void;
+  evaluateWhen: WhenEvaluator;
 };
 
 /**
@@ -37,7 +38,7 @@ export function createCommandService(options: CommandServiceOptions) {
   // immediately without waiting for a memo flush.
   const read: ContextReader = (key) =>
     points.contextKeys.items().find((spec) => (spec.key as string) === key)?.value();
-  const holds = (when?: string) => evaluateWhen(when, read);
+  const holds = (when?: string) => options.evaluateWhen(when, read);
 
   const bindings = createMemo(() =>
     resolveKeybindings([...points.keybindings.items()], options.overrides()),

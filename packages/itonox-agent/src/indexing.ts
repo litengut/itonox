@@ -13,7 +13,7 @@ Write in the note's language. Preserve names, numbers and uncertainty.
 - description — Give a standalone preview in one sentence of at most 25 words. Lead with the subject.
 - summary — Capture the most useful facts, decisions or open questions in 1–4 plain-text sentences. Keep sparse notes brief. Do not turn plans into completed work.
 - terms — Supply space-separated search keywords, including distinctive names, acronyms and close synonyms. Omit generic filler and unrelated concepts.
-- tags — Choose up to four distinct topic tags of at most 40 characters each. Reuse matching vocabulary exactly. For missing topics use lowercase hyphenated names and / for hierarchy. Exclude # prefixes and key:value properties. Use an empty array if no topic is clear.
+- tags — Choose up to four distinct topic tags of at most 40 characters each. Reuse matching vocabulary exactly. For missing topics use lowercase hyphenated names. Give each topic its own tag, e.g. ["mathematics", "analysis"]. Never combine tags with slashes. Exclude # prefixes and key:value properties. Use an empty array if no topic is clear.
 
 For empty bodies, boilerplate or unlabeled shapes with no useful content, keep the id, set all other strings to "" and return tags as [].
 

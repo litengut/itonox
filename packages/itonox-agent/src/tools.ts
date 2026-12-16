@@ -17,7 +17,7 @@ Editing notes
 
 Properties
 - All note metadata is properties. get_app_state.properties lists every definition with its id, key, type, options and card settings. read_note and list results show a note's values by property key, with option names.
-- Tags is the built-in multi-select property with id "tags". Its values are free tag names, not option IDs. Prefer existing tags from its options list, use lowercase hyphenated names and / for hierarchy.
+- Tags is the built-in multi-select property with id "tags". Its values are free tag names, not option IDs. Prefer existing flat tags from its options list. Use lowercase hyphenated names. Give each topic its own tag, e.g. ["mathematics", "analysis"]. Never combine tags with slashes.
 - Built-in Created, Modified and Opened are automatic. They can be filtered and shown on cards but never set.
 - Values by type: text and url strings, number numbers, checkbox booleans, date "YYYY-MM-DD", select one option, multi-select an array of options, array an ordered list of its itemType. Options may be given by ID or name; set_property adds a missing option name to the property.
 - Use set_property on one or many notes: value replaces (null clears), add/remove change the values of Tags, multi-select or array properties while keeping the rest. Example: set_property { noteIds, propertyId: "tags", add: ["research"] }. Example: set_property { propertyId: "status", value: "Done" }.

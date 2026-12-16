@@ -8,8 +8,7 @@
     "./store": "./src/store.ts",
     "./types": "./src/types.ts",
     "./workbench": "./src/workbench.ts",
-    "./helpers": "./src/helpers.ts",
-    "./ui/CommandPalette": "./src/ui/CommandPalette.tsx"
+    "./helpers": "./src/helpers.ts"
   },
   "dependencies": {
     "@excalidraw/common": "0.18.0",

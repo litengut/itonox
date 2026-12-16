@@ -1,16 +1,16 @@
 /** @jsxImportSource @solidjs/web */
 import { createSignal } from "solid-js";
 
-export type CanvasPropertiesMode = "header" | "card" | "stamps";
+export type CanvasPropertiesMode = "card" | "stamps";
 
 const modeKey = "itonox:canvas-properties-mode";
 
 function readStoredMode(): CanvasPropertiesMode {
   try {
     const raw = localStorage.getItem(modeKey);
-    if (raw === "header" || raw === "card" || raw === "stamps") return raw;
+    if (raw === "card" || raw === "stamps") return raw;
   } catch {}
-  return "header";
+  return "card";
 }
 
 const [modeSignal, setModeSignal] = createSignal<CanvasPropertiesMode>(
@@ -27,7 +27,6 @@ export function setCanvasPropertiesMode(next: CanvasPropertiesMode) {
 }
 
 const modes: readonly { id: CanvasPropertiesMode; label: string; title: string }[] = [
-  { id: "header", label: "Header", title: "World-space note header at the top of the canvas" },
   { id: "card", label: "Card", title: "Draggable Properties Card element on the canvas" },
   { id: "stamps", label: "Stamps", title: "Individual draggable property stamps on the canvas" },
 ];

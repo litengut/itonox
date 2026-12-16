@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./extension": "./src/extension.ts",
+    "./when": "./src/when.ts",
     "./*": "./src/*.ts"
   },
   "dependencies": {

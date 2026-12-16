@@ -1,150 +1,80 @@
 import { assembleNote, type Note } from "@itonox/core/notes";
 import type { PropertyCatalog, PropertyValues } from "@itonox/core/properties";
-import { queryPoints, type QueryOperator } from "./points";
 import {
-  matchPropertyTerm,
-  parsePropertyTerm,
-  termValue,
-  type PropertyTerm,
-} from "./query";
+  normalizeTag,
+  parseOperator,
+  tagQueryTerm,
+  type QueryAtom,
+} from "./atoms";
+import { matchPropertyTerm, termValue } from "./query";
+import { parseUnifiedQuery, type FilterNode } from "./unifiedQuery";
 
-export function normalizeTag(tag: string) {
-  return tag.toLowerCase();
-}
+export { normalizeTag, parseOperator, tagQueryTerm, type QueryAtom };
 
-export function tagQueryTerm(tag: string) {
-  return /^[^\s&|!()"#]+$/.test(tag) ? tag : JSON.stringify(tag);
-}
-
-/** One query term: a plain tag (normalized) or a property term. */
-export type QueryAtom =
-  | { tag: string; property?: undefined; operator?: undefined }
-  | { tag?: undefined; property: PropertyTerm; operator?: undefined }
-  | {
-      tag?: undefined;
-      property?: undefined;
-      operator: { operator: QueryOperator; argument: string };
-    };
 type Atom = QueryAtom;
 type Evaluate = (test: (atom: Atom) => boolean) => boolean;
 
-const quoted = String.raw`"(?:[^"\\]|\\.)*"`;
-// A term may end in a quoted value (`status:"in progress"`) and use `!=`.
-const tokenPattern = new RegExp(
-  String.raw`${quoted}|[&|!()]|#?[^\s&|!()"#]+(?:!=)?(?:${quoted}|[^\s&|!()"#]*)|\S`,
-  "g",
-);
-const operatorPattern = /^[&|!()]$/;
-
-/** The contributed operator a term like `in:onenote` names, with its argument. */
-export function parseOperator(term: string) {
-  const colon = term.indexOf(":");
-  if (colon <= 0) return null;
-  const prefix = term.slice(0, colon).toLowerCase();
-  const operator = queryPoints.operators.items().find((item) => item.prefix === prefix);
-  return operator ? { operator, argument: term.slice(colon + 1) } : null;
-}
-
-function parse(value: string, catalog: PropertyCatalog) {
-  const tokens = value.match(tokenPattern) ?? [];
-  const atoms: Atom[] = [];
-  let index = 0;
-
-  function take(token: string) {
-    if (tokens[index] !== token) return false;
-    index++;
-    return true;
-  }
-
-  function atom(token: string): Atom {
-    let text = token.replace(/^#/, "");
-    const value = /^([^"]+)("(?:[^"\\]|\\.)*")$/.exec(token);
-    if (token.startsWith('"') || value) {
-      try {
-        text = value ? value[1]! + JSON.parse(value[2]!) : JSON.parse(token);
-      } catch {
-        throw new Error("Enter a valid tag in double quotes.");
-      }
+function toEvaluator(node: FilterNode | null): Evaluate {
+  if (!node) return () => true;
+  switch (node.kind) {
+    case "tag": {
+      const atom: Atom = { tag: node.tag };
+      return (test) => test(atom);
     }
-    // Operators (`in:onenote`) are matched before property terms.
-    const operator = token.startsWith("#") ? null : parseOperator(text);
-    if (operator) return { operator };
-    const property = token.startsWith("#") ? null : parsePropertyTerm(text, catalog);
-    if (!property) return { tag: normalizeTag(text) };
-    // `tags:work` is the plain tag `work`.
-    if (property.property.id === "tags" && property.kind === "compare" && property.op === "=")
-      return { tag: normalizeTag(property.value) };
-    return { property };
-  }
-
-  function operand(): Evaluate {
-    if (take("!")) {
-      const inner = operand();
-      return (test) => !inner(test);
+    case "property": {
+      const atom: Atom = { property: node.term };
+      return (test) => test(atom);
     }
-    if (take("(")) {
-      const inner = expression();
-      if (!take(")")) throw new Error("Close the group with ).");
-      return inner;
+    case "operator": {
+      const atom: Atom = {
+        operator: { operator: node.operator, argument: node.argument },
+      };
+      return (test) => test(atom);
     }
-    const token = tokens[index++];
-    if (!token || token === "#" || operatorPattern.test(token)) {
-      throw new Error("Enter a tag or a group in parentheses.");
+    case "not": {
+      const child = toEvaluator(node.child);
+      return (test) => !child(test);
     }
-    const term = atom(token);
-    atoms.push(term);
-    return (test) => test(term);
+    case "and": {
+      const children = node.children.map(toEvaluator);
+      return (test) => children.every((fn) => fn(test));
+    }
+    case "or": {
+      const children = node.children.map(toEvaluator);
+      return (test) => children.some((fn) => fn(test));
+    }
   }
-
-  function intersection(): Evaluate {
-    const terms = [operand()];
-    while (take("&")) terms.push(operand());
-    return (test) => terms.every((term) => term(test));
-  }
-
-  function expression(): Evaluate {
-    const terms = [intersection()];
-    while (take("|")) terms.push(intersection());
-    return (test) => terms.some((term) => term(test));
-  }
-
-  const evaluate: Evaluate = tokens.length ? expression() : () => true;
-  if (index < tokens.length) throw new Error("Join tags with & or |.");
-  return { evaluate, atoms };
 }
 
 /**
- * Parses a query of plain tags and property terms joined with `&`, `|`, `!`
- * and parentheses. `match` takes a note's normalized plain tags and the note;
- * `terms` are the plain tags the query names.
+ * Legacy-compatible wrapper over `parseUnifiedQuery(..., { legacy: true })`.
+ * `match` takes a note's normalized plain tags and the note; `terms` are the
+ * plain tags the query names.
  */
 export function parseTagQuery(value: string, catalog: PropertyCatalog) {
-  try {
-    const { evaluate, atoms } = parse(value, catalog);
-    const terms = new Set(atoms.flatMap(({ tag }) => (tag === undefined ? [] : [tag])));
-    const match = (tags: ReadonlySet<string>, note: Note) =>
-      evaluate((atom) =>
-        atom.operator
-          ? atom.operator.operator.match(note, atom.operator.argument)
-          : atom.property
-            ? matchPropertyTerm(atom.property, note, catalog)
-            : tags.has(atom.tag),
-      );
-    return { match, evaluate, atoms, terms: terms as ReadonlySet<string>, error: null };
-  } catch (error) {
+  const parsed = parseUnifiedQuery(value, catalog, { legacy: true });
+  if (!parsed.valid) {
     return {
       match: null,
       evaluate: null,
       atoms: [] as Atom[],
       terms: new Set<string>() as ReadonlySet<string>,
-      error:
-        error instanceof RangeError
-          ? "This query has too many nested groups."
-          : error instanceof Error
-            ? error.message
-            : String(error),
+      error: parsed.diagnostics[0]?.message ?? "Invalid query.",
     };
   }
+  const evaluate = toEvaluator(parsed.filter);
+  const terms = new Set(
+    parsed.atoms.flatMap(({ tag }) => (tag === undefined ? [] : [tag])),
+  );
+  const match = (tags: ReadonlySet<string>, note: Note) =>
+    parsed.match(note, tags);
+  return {
+    match,
+    evaluate,
+    atoms: parsed.atoms,
+    terms: terms as ReadonlySet<string>,
+    error: null,
+  };
 }
 
 /** Plain tags and property values for a new note. */
@@ -158,9 +88,9 @@ function addAtom(values: NewNoteValues, atom: Atom, catalog: PropertyCatalog): N
   // Operators and terms no value can satisfy add nothing to a new note.
   if (atom.operator) return values;
   if (!atom.property) return { ...values, tags: [...values.tags, atom.tag] };
-  const { property } = atom.property;
   const value = termValue(atom.property, catalog);
   if (value === undefined) return values;
+  const { property } = atom.property;
   const previous = values.properties[property.id];
   const merged =
     Array.isArray(value) && Array.isArray(previous)
@@ -179,21 +109,29 @@ function addAtom(values: NewNoteValues, atom: Atom, catalog: PropertyCatalog): N
 export function valuesMatching(
   expression: string,
   catalog: PropertyCatalog,
-  base: { tags?: readonly string[]; properties?: PropertyValues } = {},
+  base: { tags?: readonly string[]; properties?: PropertyValues; legacy?: boolean } = {},
 ): NewNoteValues {
   const start: NewNoteValues = {
     tags: [...new Set((base.tags ?? []).map(normalizeTag))],
     properties: { ...base.properties },
   };
-  const { evaluate, atoms } = parseTagQuery(expression, catalog);
-  if (!evaluate) return start;
+  const parsed = parseUnifiedQuery(expression, catalog, { legacy: base.legacy ?? true });
+  if (!parsed.valid) return start;
+  const evaluate = toEvaluator(parsed.filter);
+  const atoms = parsed.atoms;
   const seen = new Set<string>();
   const extra = atoms
     .filter((atom) => {
       if (atom.operator) return false;
-      if (atom.property ? termValue(atom.property, catalog) === undefined : start.tags.includes(atom.tag))
+      if (
+        atom.property
+          ? termValue(atom.property, catalog) === undefined
+          : start.tags.includes(atom.tag)
+      )
         return false;
-      const key = atom.property ? JSON.stringify([atom.property.property.id, termValue(atom.property, catalog)]) : atom.tag;
+      const key = atom.property
+        ? JSON.stringify([atom.property.property.id, termValue(atom.property, catalog)])
+        : atom.tag;
       if (seen.has(key)) return false;
       seen.add(key);
       return true;

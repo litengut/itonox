@@ -22,6 +22,24 @@ import type {
 export type { NoteChanges, NoteMigrationResult, Preferences };
 import type { PropertyConfig, PropertyMigration } from "@itonox/library/types";
 import type { RendererLogEntry } from "@itonox/core/logFormat";
+import type {
+  SemanticBridge,
+  SemanticDownloadProgress,
+  SemanticEmbedItem,
+  SemanticHit,
+  SemanticPlanEntry,
+  SemanticSearchOptions,
+  SemanticStatus,
+} from "@itonox/query/semantic";
+export type {
+  SemanticBridge,
+  SemanticDownloadProgress,
+  SemanticEmbedItem,
+  SemanticHit,
+  SemanticPlanEntry,
+  SemanticSearchOptions,
+  SemanticStatus,
+};
 
 export type LibraryFolderChange =
   | { canceled: true }
@@ -101,6 +119,8 @@ export interface ItonoxBridge {
   setWindowButtonsVisible: (visible: boolean) => void;
   /** Writes one line to the app log file (use src/app/log.ts, not this). */
   log: (entry: RendererLogEntry) => void;
+  /** Local semantic search (EmbeddingGemma 2 via llama.cpp). */
+  semantic: SemanticBridge;
   /** Shows the app log file in Finder; resolves to its path. */
   revealLogs: () => Promise<string>;
 }

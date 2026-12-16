@@ -4,9 +4,12 @@
  * everything that reads or writes them goes through here.
  */
 import "./augment";
-import type { PropertyId } from "@itonox/core/properties";
+import type { PropertyCatalog, PropertyId } from "@itonox/core/properties";
 import type { Space } from "@itonox/core/spaces";
 import { queryPoints } from "./points";
+import { convertLegacyExpression } from "./unifiedQuery";
+
+export const currentQuerySyntaxVersion = 2;
 
 export type SavedQueryLayout =
   | { as: "list" }
@@ -18,8 +21,36 @@ export type SavedQuery = {
   id: string;
   name: string;
   expression: string;
+  /** 2 = unified query syntax; omitted or 1 = legacy bare-tag syntax. */
+  syntaxVersion?: number;
   layout: SavedQueryLayout;
 };
+
+/** Whether a saved query still uses unversioned legacy bare-tag rules. */
+export const isLegacySavedQuery = (query: Pick<SavedQuery, "syntaxVersion">): boolean =>
+  !query.syntaxVersion || query.syntaxVersion < currentQuerySyntaxVersion;
+
+/**
+ * Upgrade a legacy saved query to syntaxVersion 2: converts bare tags to `#tag`
+ * and carries over `layout.as === "groups"` into `group:<key>` without duplicating it.
+ */
+export function upgradeSavedQuery(
+  query: SavedQuery,
+  catalog: PropertyCatalog,
+): SavedQuery {
+  if (!isLegacySavedQuery(query)) return query;
+  const groupKey =
+    query.layout?.as === "groups"
+      ? catalog.get(query.layout.by)?.property.key
+      : undefined;
+  const expression = convertLegacyExpression(query.expression, catalog, groupKey);
+  return {
+    ...query,
+    syntaxVersion: currentQuerySyntaxVersion,
+    expression,
+    layout: { as: "list" },
+  };
+}
 
 /** The folders new spaces start with, as contributed to `queryPoints.defaultQueries`. */
 export const defaultQueries = () => [

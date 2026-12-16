@@ -21,7 +21,7 @@ import type { AppStore } from "@itonox/store/types";
 import { Canvas } from "@itonox/canvas/Canvas";
 import { ClaudePanel } from "@itonox/agent/ui/ClaudePanel";
 import { AppDialogs } from "./dialogs/AppDialogs";
-import { CommandPalette } from "@itonox/store/ui/CommandPalette";
+import { CommandPalette } from "@itonox/sidebar/ui/CommandPalette";
 import { Sidebar } from "@itonox/sidebar/ui/Sidebar";
 import { createSidebarState, SidebarContext } from "@itonox/sidebar/state";
 import {
@@ -831,8 +831,8 @@ function Shell() {
               </div>
           </main>
         </div>
+        <CommandPalette />
       </SidebarContext>
-      <CommandPalette />
       <AppDialogs />
     </div>
   );

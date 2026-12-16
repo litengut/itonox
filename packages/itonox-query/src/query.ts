@@ -7,6 +7,7 @@ import {
   type Scalar,
 } from "@itonox/core/properties";
 import { inTimeBucket, timeBuckets } from "./timeTags";
+import { unquoteString } from "./when";
 
 export type PropertyOperator = "=" | "!=" | ">" | ">=" | "<" | "<=";
 
@@ -35,49 +36,140 @@ export function findProperty(catalog: PropertyCatalog, name: string) {
   return name.trim() ? catalog.resolve(name)?.property : undefined;
 }
 
-function unquote(value: string) {
-  if (!/^".*"$/s.test(value)) return value;
-  try {
-    return String(JSON.parse(value));
-  } catch {
-    return value.slice(1, -1);
+/**
+ * Shared property matcher used by both prefix filtering and autocomplete:
+ * - empty `prefix`: all registered properties
+ * - exact match (`catalog.resolve`): `[exact]` when `exactOnly` is not disabled
+ * - otherwise: properties whose key, name, or id starts with `prefix` (case-insensitive)
+ */
+export function matchingProperties(
+  catalog: PropertyCatalog,
+  prefix: string,
+  options: { includeSubstring?: boolean } = {},
+): Property[] {
+  const needle = prefix.trim().toLowerCase();
+  const all = catalog.all().map((entry) => entry.property);
+  if (!needle) return all;
+  const starts: Property[] = [];
+  const contains: Property[] = [];
+  for (const prop of all) {
+    const key = prop.key.toLowerCase();
+    const name = prop.name.toLowerCase();
+    const id = prop.id.toLowerCase();
+    if (key.startsWith(needle) || name.startsWith(needle) || id.startsWith(needle)) {
+      starts.push(prop);
+    } else if (
+      options.includeSubstring &&
+      (key.includes(needle) || name.includes(needle) || id.includes(needle))
+    ) {
+      contains.push(prop);
+    }
   }
+  return [...starts, ...contains];
+}
+
+export type ParsedPropertyTerms = {
+  terms: PropertyTerm[];
+  /** True when all matched properties must hold (`empty` / `!=`), false when any may hold. */
+  all: boolean;
+  /** True when the input was a prefix rather than an exact property name. */
+  isPrefix: boolean;
+};
+
+/**
+ * Parses a property query term into one or more regular `PropertyTerm`s.
+ * Exact property names produce 1 term; prefixes (`has:`, `has:read-`, `read-:true`,
+ * `read-:`, `prio:>3`) expand into regular terms for every matching property.
+ */
+export function parsePropertyTerms(
+  text: string,
+  catalog: PropertyCatalog,
+): ParsedPropertyTerms | null {
+  const term = unquoteString(text.trim());
+  if (!term || term.startsWith("#")) return null;
+
+  const has = /^has:(.*)$/is.exec(term);
+  if (has) {
+    const wanted = unquoteString(has[1]!).trim();
+    const exact = wanted ? findProperty(catalog, wanted) : undefined;
+    if (exact) return { terms: [{ kind: "has", property: exact }], all: false, isPrefix: false };
+    const matches = matchingProperties(catalog, wanted);
+    if (!matches.length) return null;
+    return {
+      terms: matches.map((property) => ({ kind: "has", property })),
+      all: false,
+      isPrefix: true,
+    };
+  }
+
+  const parts = /^([^:<>=!]+?)(\.length)?:(.*)$/is.exec(term);
+  if (!parts) return null;
+  const rawName = parts[1]!;
+  const exact = findProperty(catalog, rawName);
+  const props = exact ? [exact] : matchingProperties(catalog, rawName);
+  if (!props.length) return null;
+  const isPrefix = !exact;
+
+  const [, op = "=", rawValue = ""] = /^(>=|<=|!=|>|<|=)?(.*)$/s.exec(parts[3]!) ?? [];
+  const value = unquoteString(rawValue.trim()).trim();
+  const operator = op as PropertyOperator;
+
+  // Open-ended `<prop>:` / `<propPrefix>:` matches notes that have any matching property.
+  if (!value) {
+    return {
+      terms: props.map((property) => ({ kind: "has", property })),
+      all: false,
+      isPrefix: isPrefix || props.length > 1,
+    };
+  }
+
+  if (parts[2]) {
+    const length = Number(value);
+    if (!Number.isFinite(length)) return null;
+    return {
+      terms: props.map((property) => ({ kind: "length", property, op: operator, value: length })),
+      all: operator === "!=",
+      isPrefix,
+    };
+  }
+
+  if (value.toLowerCase() === "empty" && !parts[3]?.startsWith("=")) {
+    if (operator === "=") {
+      return {
+        terms: props.map((property) => ({ kind: "empty", property })),
+        all: true,
+        isPrefix,
+      };
+    }
+    if (operator === "!=") {
+      return {
+        terms: props.map((property) => ({ kind: "has", property })),
+        all: false,
+        isPrefix,
+      };
+    }
+  }
+
+  return {
+    terms: props.map((property) => ({ kind: "compare", property, op: operator, value })),
+    all: operator === "!=",
+    isPrefix,
+  };
 }
 
 /**
- * Parses one query term as a property term, or null when it names no known
- * property (it is then a plain tag, as before properties).
+ * Parses one exact property term, or null when it names no known property.
  */
 export function parsePropertyTerm(
   text: string,
   catalog: PropertyCatalog,
 ): PropertyTerm | null {
-  const term = unquote(text.trim());
-  if (!term || term.startsWith("#")) return null;
-  const has = /^has:(.+)$/is.exec(term);
-  if (has) {
-    const property = findProperty(catalog, unquote(has[1]!));
-    if (property) return { kind: "has", property };
-  }
-  const parts = /^([^:<>=!]+?)(\.length)?:(.*)$/is.exec(term);
-  if (!parts) return null;
-  const property = findProperty(catalog, parts[1]!);
-  if (!property) return null;
-  const [, op = "=", rawValue = ""] = /^(>=|<=|!=|>|<|=)?(.*)$/s.exec(parts[3]!) ?? [];
-  const value = unquote(rawValue.trim()).trim();
-  if (!value) return null;
-  const operator = op as PropertyOperator;
-  if (parts[2]) {
-    const length = Number(value);
-    return Number.isFinite(length)
-      ? { kind: "length", property, op: operator, value: length }
-      : null;
-  }
-  if (value.toLowerCase() === "empty" && !parts[3]?.startsWith("=")) {
-    if (operator === "=") return { kind: "empty", property };
-    if (operator === "!=") return { kind: "has", property };
-  }
-  return { kind: "compare", property, op: operator, value };
+  const parsed = parsePropertyTerms(text, catalog);
+  if (!parsed || parsed.isPrefix || parsed.terms.length !== 1) return null;
+  // Preserve legacy behavior: bare `prop:` with no value returns null here.
+  const colon = text.indexOf(":");
+  if (colon > 0 && !text.slice(colon + 1).trim()) return null;
+  return parsed.terms[0]!;
 }
 
 const isEmptyScalar = (value: unknown) =>
@@ -168,6 +260,16 @@ function compareScalar(
         inTimeBucket(time, bucket as (typeof timeBuckets)[number], now) === (op === "=")
       );
     }
+    if (op === "=" && bucket && !datePattern.test(bucket)) {
+      const prefixBuckets = timeBuckets.filter((b) => b.startsWith(bucket));
+      if (prefixBuckets.length) {
+        const time = Date.parse(text.length === 10 ? text + "T00:00:00" : text);
+        return (
+          Number.isFinite(time) &&
+          prefixBuckets.some((b) => inTimeBucket(time, b, now))
+        );
+      }
+    }
     if (/^\d{4}-\d{2}-\d{2}$/.test(wanted))
       return compareOrder(text.slice(0, 10).localeCompare(wanted), op);
     const a = Date.parse(text);
@@ -187,7 +289,7 @@ export function matchPropertyTerm(
   note: Note,
   catalog: PropertyCatalog,
   now = Date.now(),
-) {
+): boolean {
   const { property } = term;
   const kind = kindOf(catalog, property);
   const value = catalog.read(note, property.id);
@@ -206,13 +308,37 @@ export function matchPropertyTerm(
   const wanted = term.value;
   if (kind.checkbox) {
     const lower = wanted.toLowerCase();
-    if (!truthy.has(lower) && !falsy.has(lower)) return false;
-    const equal = items.length > 0 === truthy.has(lower);
+    let wantTrue: boolean | undefined;
+    if (truthy.has(lower)) wantTrue = true;
+    else if (falsy.has(lower)) wantTrue = false;
+    else if (term.op === "=" && lower) {
+      if ("true".startsWith(lower)) wantTrue = true;
+      else if ("false".startsWith(lower)) wantTrue = false;
+    }
+    if (wantTrue === undefined) return false;
+    const equal = items.length > 0 === wantTrue;
     return term.op === "!=" ? !equal : term.op === "=" ? equal : false;
   }
   const candidates = kind.choice
     ? items.map((id) => catalog.toText(property.type, id))
     : items;
+  if (kind.choice && term.op === "=" && wanted) {
+    const opts = optionsOf(property.type);
+    const lower = wanted.toLowerCase();
+    const hasExact = opts.some(
+      (o) => o.id === wanted || o.name.toLowerCase() === lower,
+    );
+    if (!hasExact) {
+      const prefixOpts = opts.filter((o) => o.name.toLowerCase().startsWith(lower));
+      if (prefixOpts.length) {
+        const ids = new Set(prefixOpts.map((o) => o.id));
+        const names = new Set(prefixOpts.map((o) => o.name.toLowerCase()));
+        return items.some(
+          (id, idx) => ids.has(String(id)) || names.has(String(candidates[idx]).toLowerCase()),
+        );
+      }
+    }
+  }
   const matches = (item: Scalar, index: number) =>
     compareScalar(kind, item, term.op === "!=" ? "=" : term.op, wanted, now) ||
     (kind.choice && (term.op === "=" || term.op === "!=") && items[index] === wanted);
