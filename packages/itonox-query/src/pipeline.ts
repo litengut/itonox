@@ -7,6 +7,7 @@ import {
   noteCreationDate,
   noteDateKey,
   noteModified,
+  notePreview,
   noteText,
   noteTitle,
   type Note,
@@ -573,6 +574,15 @@ export type QueryPipelineResult = {
   /** Grouped results when `group:` modifiers are present; empty array otherwise. */
   groups: ResultGroup[];
 };
+
+/** Shared snippet text for a search result (matching canvas element text or note preview). */
+export function resultSnippet(entry: RankedNote): string {
+  if (entry.match) {
+    const text = elementSearchText(entry.match).trim();
+    if (text) return text;
+  }
+  return notePreview(entry.note) ?? "";
+}
 
 /**
  * Execute the complete unified query pipeline:

@@ -1,0 +1,237 @@
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createMemo } from "solid-js";
+import type { ClassifiedToken, QueryDiagnostic } from "@itonox/query/unifiedQuery";
+import {
+  defaultTagColor,
+  tagColorValue,
+  tagIcons,
+  type TagColor,
+  type TagIcon,
+} from "@itonox/property-types/look";
+import { Icon } from "@itonox/ui/Icon";
+import { cn } from "@itonox/ui/cn";
+
+export type TagLookInfo = {
+  name: string;
+  color: TagColor;
+  icon?: TagIcon;
+};
+
+type HighlightSlice =
+  | { plain: true; text: string }
+  | {
+      plain: false;
+      text: string;
+      token: ClassifiedToken;
+      tagColor?: string;
+      tagIcon?: TagIcon;
+    };
+
+/**
+ * Build contiguous text + classified token slices from a raw query string
+ * and its parser token ranges so the highlight overlay aligns character-for-character
+ * with the underlying `<input>`.
+ */
+export function buildHighlightSlices(
+  raw: string,
+  tokens: readonly ClassifiedToken[],
+  tagsByName: ReadonlyMap<string, TagLookInfo>,
+): HighlightSlice[] {
+  const out: HighlightSlice[] = [];
+  let cursor = 0;
+  for (const token of tokens) {
+    if (token.range.start < cursor) continue;
+    if (token.range.start > cursor) {
+      out.push({ plain: true, text: raw.slice(cursor, token.range.start) });
+    }
+    const text = raw.slice(token.range.start, token.range.end);
+    if (token.kind === "tag" && token.tagName) {
+      const info = tagsByName.get(token.tagName);
+      out.push({
+        plain: false,
+        text,
+        token,
+        tagColor: tagColorValue(info?.color ?? defaultTagColor(token.tagName)),
+        tagIcon: info?.icon,
+      });
+    } else {
+      out.push({ plain: false, text, token });
+    }
+    cursor = token.range.end;
+  }
+  if (cursor < raw.length) {
+    out.push({ plain: true, text: raw.slice(cursor) });
+  }
+  return out;
+}
+
+/** Find the token containing or immediately preceding the caret offset. */
+export function tokenAtOffset(
+  tokens: readonly ClassifiedToken[],
+  offset: number | null,
+): ClassifiedToken | undefined {
+  if (offset === null) return undefined;
+  return tokens.find(
+    (t) => offset >= t.range.start && offset <= t.range.end,
+  );
+}
+
+/**
+ * Character-aligned syntax highlight overlay shared by the Sidebar search box
+ * and Cmd+K palette.
+ *
+ * Color scheme (with accessible focus/hover labels so color is optional):
+ * - `#tag`: each tag's own color
+ * - Boolean punctuation (`(`, `)`, `&&`, `||`, `!`): muted
+ * - Free-text phrase: purple
+ * - Modifiers (`group:`, `sort:`, `limit:`): orange
+ * - Property name: blue
+ * - Property value: green
+ * - Error / incomplete: red wavy underline
+ */
+export function QueryHighlightOverlay(props: {
+  ref?: (el: HTMLDivElement) => void;
+  raw: string;
+  tokens: readonly ClassifiedToken[];
+  tagsByName: ReadonlyMap<string, TagLookInfo>;
+  class?: string;
+}) {
+  const slices = createMemo(() =>
+    buildHighlightSlices(props.raw, props.tokens, props.tagsByName),
+  );
+
+  return (
+    <div
+      ref={props.ref}
+      class={cn(
+        "pointer-events-none absolute inset-0 overflow-hidden whitespace-pre text-transparent forced-colors:invisible",
+        props.class,
+      )}
+      aria-hidden="true"
+    >
+      <For each={slices()}>
+        {(s) => {
+          if (s.plain) return <>{s.text}</>;
+          const { token, text, tagColor, tagIcon } = s;
+
+          if (token.kind === "tag" && tagColor) {
+            return (
+              <mark
+                class="relative rounded-[4px] bg-[color-mix(in_oklch,var(--q-tag-color)_22%,transparent)] text-inherit outline outline-1 outline-[color-mix(in_oklch,var(--q-tag-color)_55%,transparent)]"
+                style={{ "--q-tag-color": tagColor }}
+              >
+                {text}
+                <Show when={tagIcon}>
+                  {(name) => (
+                    <span class="sr-only">
+                      <Icon icon={tagIcons[name() as TagIcon]} size={10} />
+                    </span>
+                  )}
+                </Show>
+              </mark>
+            );
+          }
+
+          if (token.kind === "text") {
+            return (
+              <mark class="rounded-[4px] bg-purple-500/20 text-inherit outline outline-1 outline-purple-500/45">
+                {text}
+              </mark>
+            );
+          }
+
+          if (token.kind === "modifier") {
+            return (
+              <mark class="rounded-[4px] bg-orange-500/20 text-inherit outline outline-1 outline-orange-500/45">
+                {text}
+              </mark>
+            );
+          }
+
+          if (token.kind === "property-name" || token.kind === "operator") {
+            return (
+              <mark class="rounded-[4px] bg-blue-500/20 text-inherit outline outline-1 outline-blue-500/45">
+                {text}
+              </mark>
+            );
+          }
+
+          if (token.kind === "property-value") {
+            return (
+              <mark class="rounded-[4px] bg-emerald-500/20 text-inherit outline outline-1 outline-emerald-500/45">
+                {text}
+              </mark>
+            );
+          }
+
+          if (token.kind === "boolean" || token.kind === "property-op" || token.kind === "command-prefix") {
+            return (
+              <mark class="rounded-[3px] bg-surface-fg/10 text-inherit">
+                {text}
+              </mark>
+            );
+          }
+
+          // Error / incomplete token: red underline
+          return (
+            <mark class="rounded-[3px] bg-red-500/18 text-inherit underline decoration-red-500 decoration-wavy underline-offset-2">
+              {text}
+            </mark>
+          );
+        }}
+      </For>
+    </div>
+  );
+}
+
+/** Accessible token classification hint + diagnostic bar with one-click fix. */
+export function QueryFeedbackBar(props: {
+  activeToken?: ClassifiedToken;
+  diagnostics: readonly QueryDiagnostic[];
+  onApplyFix?: (range: { start: number; end: number }, replacement: string) => void;
+}) {
+  const firstError = () =>
+    props.diagnostics.find((d) => d.severity === "error") ?? props.diagnostics[0];
+
+  return (
+    <Show when={firstError() || props.activeToken}>
+      <div class="flex flex-wrap items-center gap-1.5 px-1 pt-1 text-[11px] leading-snug">
+        <Show
+          when={firstError()}
+          fallback={
+            <Show when={props.activeToken}>
+              {(tok) => (
+                <span class="inline-flex items-center gap-1.5 text-surface-muted" role="status">
+                  <span class="font-medium text-popover-fg">{tok().label}</span>
+                  <Show when={tok().detail}>
+                    <span>· {tok().detail}</span>
+                  </Show>
+                </span>
+              )}
+            </Show>
+          }
+        >
+          {(diag) => (
+            <span class="inline-flex flex-wrap items-center gap-1.5 text-red-400" role="alert">
+              <span>{diag().message}</span>
+              <Show when={props.onApplyFix ? diag().suggestion : undefined}>
+                {(sug) => (
+                  <button
+                    type="button"
+                    class="rounded bg-red-500/15 px-1.5 py-0.5 text-[11px] font-medium text-red-300 hover:bg-red-500/25"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() =>
+                      props.onApplyFix?.(sug().range, sug().replacement)
+                    }
+                  >
+                    Use {sug().label}
+                  </button>
+                )}
+              </Show>
+            </span>
+          )}
+        </Show>
+      </div>
+    </Show>
+  );
+}

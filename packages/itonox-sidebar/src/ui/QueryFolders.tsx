@@ -4,11 +4,13 @@ import {
   Bookmark,
   ChevronRight,
   FileText,
+  Folder,
   Plus,
   Search,
 } from "lucide";
 import { For, Show } from "solid-js";
 import type { CustomQueryProps } from "@itonox/query/customQueries";
+import type { ResultGroup } from "@itonox/query/pipeline";
 import { customQuery } from "@itonox/query/savedQueries";
 import { useApp } from "@itonox/core/context";
 import { noteTitle, specOf, type Note } from "@itonox/core/notes";
@@ -99,7 +101,12 @@ export function FolderRow(props: {
 }
 
 /** A note listed under a query or tag branch. */
-export function QueryResult(props: { item: Note; selected: boolean; expression?: string }) {
+export function QueryResult(props: {
+  item: Note;
+  selected: boolean;
+  expression?: string;
+  matchId?: string;
+}) {
   const state = useSidebar();
   const app = useApp();
   return (
@@ -121,8 +128,8 @@ export function QueryResult(props: { item: Note; selected: boolean; expression?:
         event.dataTransfer.setData(tabMime, props.item.id);
         event.dataTransfer.effectAllowed = "copyMove";
       }}
-      onClick={() => app.open(props.item.id)}
-      onDblClick={() => app.open(props.item.id, undefined, true)}
+      onClick={() => app.open(props.item.id, props.matchId)}
+      onDblClick={() => app.open(props.item.id, props.matchId, true)}
     >
       <Icon
         icon={specOf(props.item)?.icon ?? FileText}
@@ -252,7 +259,46 @@ export function TreeQueryFolder(props: CustomQueryProps) {
   );
 }
 
-/** Ordinary searches are flat unless grouped by a property. */
+function DraftResultGroup(props: {
+  group: ResultGroup;
+  expression: string;
+  activeId: string | null;
+}) {
+  const state = useSidebar();
+  const key = () => `draft:${props.expression}:${props.group.key}`;
+  // Default draft groups to expanded unless explicitly collapsed.
+  const open = () => !state.treeOpen().has(`closed:${key()}`);
+  return (
+    <FolderRow
+      open={open()}
+      onOpenChange={(next) => state.toggleTree(`closed:${key()}`, !next)}
+      icon={Folder}
+      label={props.group.label}
+      count={props.group.count}
+    >
+      <For each={props.group.groups} keyed={(g) => g.key}>
+        {(child) => (
+          <DraftResultGroup
+            group={child()}
+            expression={props.expression}
+            activeId={props.activeId}
+          />
+        )}
+      </For>
+      <For each={props.group.items} keyed={({ note }) => `${props.group.key}:${note.id}`}>
+        {(entry) => (
+          <QueryResult
+            item={entry().note}
+            matchId={entry().match?.id}
+            selected={noteTab(entry().note.id) === props.activeId}
+          />
+        )}
+      </For>
+    </FolderRow>
+  );
+}
+
+/** Ordinary searches are flat unless grouped by a property or `group:` directive. */
 export function QueryFolder(props: {
   name: string;
   expression: string;
@@ -268,6 +314,15 @@ export function QueryFolder(props: {
       ? state.savedView(props.expression)
       : { results: state.results(), tree: undefined };
   };
+  const draftPipeline = () => (!props.saved && open() ? state.pipeline() : undefined);
+  const count = () => {
+    if (!open()) return undefined;
+    if (props.saved) return shown().results.length;
+    return draftPipeline()?.totalUnique;
+  };
+  const showSavedTree = () =>
+    props.saved &&
+    (!!state.groupedBy(props.expression) || (shown().tree?.children.length ?? 0) > 0);
   return (
     <FolderRow
       open={open()}
@@ -279,21 +334,54 @@ export function QueryFolder(props: {
       icon={props.saved ? Bookmark : Search}
       label={props.name}
       title={props.expression}
-      count={props.saved && open() ? shown().results.length : undefined}
+      count={count()}
       ariaLabel={props.saved ? undefined : `Query results for ${props.expression}`}
       attrs={{ "data-sidebar-query": props.saved ? props.expression : undefined }}
     >
       <Show
-        when={props.saved && state.groupedBy(props.expression)}
+        when={showSavedTree()}
         fallback={
-          <For each={shown().results} keyed={({ item }) => item.id}>
-            {(entry) => (
-              <QueryResult
-                item={entry().item}
-                selected={noteTab(entry().item.id) === props.activeId}
-              />
-            )}
-          </For>
+          <Show
+            when={!props.saved && (draftPipeline()?.groups.length ?? 0) > 0}
+            fallback={
+              <Show
+                when={!props.saved}
+                fallback={
+                  <For each={shown().results} keyed={({ item }) => item.id}>
+                    {(entry) => (
+                      <QueryResult
+                        item={entry().item}
+                        selected={noteTab(entry().item.id) === props.activeId}
+                      />
+                    )}
+                  </For>
+                }
+              >
+                <For
+                  each={draftPipeline()?.results ?? []}
+                  keyed={({ note }) => note.id}
+                >
+                  {(entry) => (
+                    <QueryResult
+                      item={entry().note}
+                      matchId={entry().match?.id}
+                      selected={noteTab(entry().note.id) === props.activeId}
+                    />
+                  )}
+                </For>
+              </Show>
+            }
+          >
+            <For each={draftPipeline()?.groups ?? []} keyed={(g) => g.key}>
+              {(group) => (
+                <DraftResultGroup
+                  group={group()}
+                  expression={props.expression}
+                  activeId={props.activeId}
+                />
+              )}
+            </For>
+          </Show>
         }
       >
         <QueryTreeLevel
@@ -303,7 +391,14 @@ export function QueryFolder(props: {
           activeId={props.activeId}
         />
       </Show>
-      <Show when={open() && !shown().results.length && !shown().tree?.children.length}>
+      <Show
+        when={
+          open() &&
+          (props.saved
+            ? !shown().results.length && !shown().tree?.children.length
+            : !(draftPipeline()?.results.length ?? 0))
+        }
+      >
         <p class="hint">No matching notes.</p>
       </Show>
     </FolderRow>

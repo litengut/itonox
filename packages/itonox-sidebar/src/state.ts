@@ -1,12 +1,27 @@
-import { readTags } from "@itonox/query/tags";
+import { readTags, tagSearchName } from "@itonox/query/tags";
 import { isSameDay } from "date-fns";
 import { createContext, createMemo, createSignal, useContext } from "solid-js";
 import { searchCustomQueries } from "@itonox/query/customQueries";
-import { customQuery, type SavedQuery } from "@itonox/query/savedQueries";
+import {
+  currentQuerySyntaxVersion,
+  customQuery,
+  isLegacySavedQuery,
+  type SavedQuery,
+} from "@itonox/query/savedQueries";
+import { hasBridge, itonox } from "@itonox/core/bridge";
 import { useApp } from "@itonox/core/context";
 import { queryPoints } from "@itonox/query/points";
 import { rankSearchItems, searchTerms } from "@itonox/query/fuzzySearch";
-import { timeBuckets } from "@itonox/query/timeTags";
+import { runQueryPipeline, type ResultGroup } from "@itonox/query/pipeline";
+import { createSearchSession } from "@itonox/query/searchSession";
+import { lastOpenedSignal, timeBuckets } from "@itonox/query/timeTags";
+import {
+  parseUnifiedQuery,
+  withGroupModifier,
+  withSortModifier,
+  type DateBucket,
+} from "@itonox/query/unifiedQuery";
+import type { SortDirection } from "@itonox/query/sorting";
 import {
   noteCreationDate,
   noteModified,
@@ -146,15 +161,27 @@ export function createSidebarState() {
     query.atoms.some(atom => atom.operator || (atom.property && app.properties.get(atom.property.property.id)?.read));
 
   // ------------------------------------------------------------ search
+  const searchSession = createSearchSession({
+    query,
+    notes: app.notes,
+    catalog: app.properties,
+    semantic: hasBridge() ? itonox.semantic : undefined,
+    opened: () => {
+      app.openedBucket();
+      return lastOpenedSignal();
+    },
+    today: app.today,
+  });
+  const unifiedParsed = searchSession.parsed;
+  const pipeline = searchSession.pipeline;
   const parsed = createMemo(() => parseTagQuery(query(), app.properties));
   const draft = () => query().trim();
-  const results = createMemo(() => {
-    const query = parsed();
-    const { match } = query;
-    if (!match) return [];
-    const entries = usesDerived(query) ? currentIndex() : indexed();
-    return entries.filter(({ tags, item }) => match(tags, item));
-  });
+  const results = createMemo<IndexedNote[]>(() =>
+    pipeline().results.map(({ note }) => ({
+      item: note,
+      tags: new Set(readTags(note).map(normalizeTag)),
+    })),
+  );
   const customMatches = createMemo(() =>
     searchCustomQueries(draft(), queryPoints.customQueries.items(), app.savedQueries()),
   );
@@ -171,14 +198,16 @@ export function createSidebarState() {
   const canSave = () =>
     !exactCustom() &&
     !!draft() &&
-    !!parsed().match &&
+    unifiedParsed().valid &&
+    !unifiedParsed().commandMode &&
     !app.savedQueries().some(({ expression }) => expression === draft());
   const expectsOperand = () => !draft() || /[&|!(]$/.test(draft());
   const partial = () => {
-    const term = query().match(/[^\s&|!()"#]+$/)?.[0] ?? "";
-    return term &&
-      !filterChoices().some(({ tag }) => tag.toLowerCase() === term.toLowerCase())
-      ? term
+    const term = query().match(/[^\s&|!()"]+$/)?.[0] ?? "";
+    const stripped = term.replace(/^#/, "");
+    return stripped &&
+      !filterChoices().some(({ tag }) => tag.toLowerCase() === stripped.toLowerCase())
+      ? stripped
       : "";
   };
   const filterChoices = createMemo(() => {
@@ -232,7 +261,7 @@ export function createSidebarState() {
   }
 
   function insertTag(tag: string, property = false) {
-    const term = (!property && tag.includes(":") ? "#" : "") + tagQueryTerm(tag);
+    const term = property ? tag : `#${tagQueryTerm(tag)}`;
     const current = query();
     const part = partial();
     if (part) {
@@ -240,21 +269,36 @@ export function createSidebarState() {
       updateQuery(prefix + term);
     } else if (expectsOperand()) {
       updateQuery(current + term);
-    } else if (parsed().match) {
-      updateQuery(`(${draft()}) & ${term}`);
+    } else if (unifiedParsed().valid) {
+      updateQuery(`${draft()} ${term}`);
     }
   }
 
-  function combineSaved(saved: string, operator: "&" | "|") {
-    updateQuery(draft() ? `(${draft()}) ${operator} (${saved})` : saved);
+  function setDraftSort(sort: { field: string; direction?: SortDirection } | null) {
+    updateQuery(withSortModifier(query(), app.properties, sort));
   }
 
-  function saveQuery() {
+  function setDraftGroup(group: { field: string; bucket?: DateBucket } | null) {
+    updateQuery(withGroupModifier(query(), app.properties, group));
+  }
+
+  function combineSaved(saved: string, operator: "&" | "|") {
+    const op = operator === "&" ? "&&" : "||";
+    updateQuery(draft() ? `(${draft()}) ${op} (${saved})` : saved);
+  }
+
+  function saveQuery(name?: string) {
     const expression = draft();
-    if (!expression) return;
+    if (!expression || !unifiedParsed().valid) return;
     app.setSavedQueries((items) => [
       ...items,
-      { id: crypto.randomUUID(), expression, name: expression, layout: { as: "list" } },
+      {
+        id: crypto.randomUUID(),
+        expression,
+        name: name?.trim() || expression,
+        syntaxVersion: currentQuerySyntaxVersion,
+        layout: { as: "list" },
+      },
     ]);
     expandQuery(expression, true);
   }
@@ -299,6 +343,42 @@ export function createSidebarState() {
 
   let lastIndexed: readonly IndexedNote[] | undefined;
   let lastDefinitions: unknown;
+  function resultGroupsToView(
+    groups: readonly ResultGroup[],
+    rankedNotes: readonly { note: Note }[],
+  ): QueryView {
+    const looks = new Map<string, BranchLook>();
+    const toNodes = (list: readonly ResultGroup[]): QueryTreeNode<Note>[] =>
+      list.map((g) => {
+        const children = toNodes(g.groups);
+        const items = g.items.map((r) => r.note);
+        const all = [
+          ...items,
+          ...children.flatMap((c) => c.all),
+        ];
+        looks.set(g.key, {
+          label: g.label,
+          icon: Folder,
+        });
+        return {
+          key: g.key,
+          tag: "",
+          path: [],
+          children,
+          items,
+          all,
+        };
+      });
+    return {
+      results: rankedNotes.map(({ note }) => ({
+        item: note,
+        tags: new Set(readTags(note).map(normalizeTag)),
+      })),
+      tree: { children: toNodes(groups), items: [] },
+      looks,
+    };
+  }
+
   /**
    * What each open saved query shows. A view is reused until the notes or
    * property definitions change, so opening one query doesn't rerun the others.
@@ -306,13 +386,17 @@ export function createSidebarState() {
   const queryViews = createMemo<Map<string, QueryView>>((prev) => {
     const notes = indexed();
     const definitions = app.properties.all();
+    const opened = lastOpenedSignal();
+    app.openedBucket();
+    app.today();
     const reuse =
       notes === lastIndexed &&
       definitions === lastDefinitions;
     lastIndexed = notes;
     lastDefinitions = definitions;
     const next = new Map<string, QueryView>();
-    for (const { expression } of app.savedQueries()) {
+    for (const folder of app.savedQueries()) {
+      const { expression } = folder;
       if (!queryOpen(expression)) continue;
       const owner = customQuery(expression);
       const key = viewKey(expression);
@@ -320,7 +404,44 @@ export function createSidebarState() {
         if (owner.build) next.set(key, owner.build(currentIndex(), app.properties));
         continue;
       }
+      const legacy = isLegacySavedQuery(folder);
       const group = groupedBy(expression);
+      if (!legacy) {
+        const parsedSaved = parseUnifiedQuery(expression, app.properties);
+        const entries = parsedSaved.hasDerivedFilter ? currentIndex() : notes;
+        const pipe = runQueryPipeline({
+          notes: entries.map((e) => e.item),
+          parsed: parsedSaved,
+          catalog: app.properties,
+          opened,
+        });
+        if (pipe.groups.length > 0) {
+          next.set(key, resultGroupsToView(pipe.groups, pipe.results));
+        } else if (group) {
+          next.set(
+            key,
+            groupedView(
+              pipe.results.map(({ note }) => ({
+                item: note,
+                tags: new Set(readTags(note).map(normalizeTag)),
+              })),
+              "",
+              group,
+              app.properties,
+            ),
+          );
+        } else {
+          next.set(key, {
+            results: pipe.results.map(({ note }) => ({
+              item: note,
+              tags: new Set(readTags(note).map(normalizeTag)),
+            })),
+            tree: { children: [], items: pipe.results.map((r) => r.note) },
+            looks: new Map(),
+          });
+        }
+        continue;
+      }
       // Virtual values can change without any note or definition changing.
       const dynamic = (group && app.properties.get(group.id)?.read) || usesDerived(parseTagQuery(expression, app.properties));
       const entries = dynamic ? currentIndex() : notes;
@@ -441,6 +562,9 @@ export function createSidebarState() {
     focusSearch,
     indexed,
     parsed,
+    unifiedParsed,
+    pipeline,
+    semanticPending: searchSession.semanticPending,
     draft,
     results,
     customMatches,
@@ -452,6 +576,8 @@ export function createSidebarState() {
     partial,
     suggestions,
     insertTag,
+    setDraftSort,
+    setDraftGroup,
     combineSaved,
     saveQuery,
     savedView,
