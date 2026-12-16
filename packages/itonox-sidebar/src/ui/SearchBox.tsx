@@ -12,6 +12,7 @@ import {
   QueryCompletionChips,
   QueryFeedbackBar,
   QueryHighlightOverlay,
+  QueryTokenPills,
 } from "./QueryHighlights";
 
 /**
@@ -47,68 +48,86 @@ export function SearchBox() {
 
   return (
     <section class="search" aria-label="Queries">
-      <div class="search-field" data-invalid={hasError() ? "" : undefined}>
-        <Icon icon={Search} size={14} class="search-icon" />
-        <div class="relative min-w-0 flex-1 basis-0">
-          <QueryHighlightOverlay
-            ref={editor.setHighlightsRef}
-            raw={state.query()}
-            tokens={parsed().tokens}
+      <div
+        class="search-field"
+        data-invalid={hasError() ? "" : undefined}
+        onClick={() => editor.focusInput()}
+      >
+        <Icon icon={Search} size={14} class="search-icon flex-none" />
+        <div class="flex min-w-0 flex-1 basis-0 flex-wrap items-center gap-1">
+          <QueryTokenPills
+            pills={editor.pills()}
             tagsByName={editor.tagsByName()}
-            class="search-input"
+            onRemove={editor.removePill}
           />
-          <input
-            ref={(el) => {
-              editor.setInputRef(el);
-              state.setSearchInput(el);
-            }}
-            class="search-input relative w-full bg-transparent text-transparent caret-popover-fg forced-colors:text-popover-fg"
-            type="search"
-            id="note-tag-query"
-            placeholder="Search notes, #tags, properties…"
-            aria-label="Search"
-            aria-describedby={hasError() ? "note-query-error" : undefined}
-            aria-invalid={hasError() ? "true" : "false"}
-            autocomplete="off"
-            spellcheck={false}
-            value={state.query()}
-            onInput={(event) => {
-              const value = event.currentTarget.value;
-              state.setQuery(value);
-              state.setDraftOpen(true);
-              queueMicrotask(editor.syncHighlights);
-              if (
-                app.savedQueries().some(({ expression }) => expression === value.trim())
-              )
-                state.expandQuery(value.trim(), true);
-            }}
-            onClick={editor.syncHighlights}
-            onKeyUp={editor.syncHighlights}
-            onScroll={editor.syncHighlights}
-            onKeyDown={(event) => {
-              if (event.key === "Tab") {
-                if (editor.cycleCompletion(event.shiftKey ? -1 : 1)) {
-                  event.preventDefault();
+          <div class="relative min-w-[48px] flex-1 basis-[48px]">
+            <QueryHighlightOverlay
+              ref={editor.setHighlightsRef}
+              raw={editor.inputText()}
+              tokens={editor.inputTokens()}
+              tagsByName={editor.tagsByName()}
+              class="search-input"
+            />
+            <input
+              ref={(el) => {
+                editor.setInputRef(el);
+                state.setSearchInput(el);
+              }}
+              class="search-input relative w-full bg-transparent text-transparent caret-popover-fg forced-colors:text-popover-fg"
+              type="search"
+              id="note-tag-query"
+              placeholder={
+                editor.pills().length > 0 ? "Filter…" : "Search notes, #tags, properties…"
+              }
+              aria-label="Search"
+              aria-describedby={hasError() ? "note-query-error" : undefined}
+              aria-invalid={hasError() ? "true" : "false"}
+              autocomplete="off"
+              spellcheck={false}
+              value={editor.inputText()}
+              onInput={(event) => {
+                const value = event.currentTarget.value;
+                editor.setInputText(value);
+                state.setDraftOpen(true);
+                queueMicrotask(editor.syncHighlights);
+                const full = state.query().trim();
+                if (app.savedQueries().some(({ expression }) => expression === full))
+                  state.expandQuery(full, true);
+              }}
+              onClick={editor.syncHighlights}
+              onKeyUp={editor.syncHighlights}
+              onScroll={editor.syncHighlights}
+              onKeyDown={(event) => {
+                if (event.key === "Backspace") {
+                  if (editor.popLastPill()) {
+                    event.preventDefault();
+                    return;
+                  }
+                }
+                if (event.key === "Tab") {
+                  if (editor.cycleCompletion(event.shiftKey ? -1 : 1)) {
+                    event.preventDefault();
+                    return;
+                  }
+                }
+                if (event.key === " ") {
+                  if (editor.consumeSpace()) {
+                    event.preventDefault();
+                  }
                   return;
                 }
-              }
-              if (event.key === " ") {
-                if (editor.consumeSpace()) {
-                  event.preventDefault();
+                if (event.key === "Escape" && state.query()) {
+                  event.stopPropagation();
+                  state.setQuery("");
                 }
-                return;
-              }
-              if (event.key === "Escape" && state.query()) {
-                event.stopPropagation();
-                state.setQuery("");
-              }
-              if (event.key === "Enter") {
-                const match = state.exactCustom();
-                if (match) state.openCustom(match.folder);
-                else if (state.canSave()) state.saveQuery();
-              }
-            }}
-          />
+                if (event.key === "Enter") {
+                  const match = state.exactCustom();
+                  if (match) state.openCustom(match.folder);
+                  else if (state.canSave()) state.saveQuery();
+                }
+              }}
+            />
+          </div>
         </div>
         <Show when={state.canSave()}>
           <button

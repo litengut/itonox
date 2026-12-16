@@ -51,6 +51,7 @@ import {
   QueryCompletionChips,
   QueryFeedbackBar,
   QueryHighlightOverlay,
+  QueryTokenPills,
 } from "./QueryHighlights";
 
 const itemIcon =
@@ -438,73 +439,93 @@ export function CommandPalette() {
           autoHighlight
           filter={false}
           onValueChange={(value) => setHighlighted(value)}
-          query={query()}
-          onQueryChange={(next) => app.setPaletteQuery(next)}
+          query={editor.inputText()}
+          onQueryChange={(next) => editor.setInputText(next)}
         >
           <div class="flex flex-col gap-2 px-5 py-3.5 text-surface-muted">
             <div class="flex items-center gap-3">
-              <Icon icon={Search} size={18} />
-              <div class="relative min-w-0 flex-1 basis-0">
-                <QueryHighlightOverlay
-                  ref={editor.setHighlightsRef}
-                  raw={query()}
-                  tokens={parsed().tokens}
+              <Icon icon={Search} size={18} class="flex-none" />
+              <div
+                class="flex min-w-0 flex-1 basis-0 flex-wrap items-center gap-1.5"
+                onClick={() => editor.focusInput()}
+              >
+                <QueryTokenPills
+                  pills={editor.pills()}
                   tagsByName={editor.tagsByName()}
-                  class={inputText}
+                  onRemove={editor.removePill}
                 />
-                <CommandInput
-                  ref={(el: HTMLInputElement) => editor.setInputRef(el)}
-                  id="itonox-command-input"
-                  class={cn(
-                    inputText,
-                    "relative box-border block w-full max-w-none bg-transparent text-transparent caret-popover-fg shadow-none outline-none placeholder:text-fg-faint placeholder:opacity-100 forced-colors:text-popover-fg",
-                  )}
-                  aria-label="Search notes, queries, and commands"
-                  placeholder="Search notes, #tags, properties, or > commands…"
-                  onInput={() => queueMicrotask(editor.syncHighlights)}
-                  onClick={editor.syncHighlights}
-                  onKeyUp={editor.syncHighlights}
-                  onScroll={editor.syncHighlights}
-                  onKeyDown={(event: KeyboardEvent) => {
-                    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-                      const hit = selectedNote();
-                      if (hit) {
-                        event.preventDefault();
-                        app.setPaletteOpen(false);
-                        app.open(hit.note.id, searching() ? hit.match?.id : undefined, true);
+                <div class="relative min-w-[80px] flex-1 basis-[80px]">
+                  <QueryHighlightOverlay
+                    ref={editor.setHighlightsRef}
+                    raw={editor.inputText()}
+                    tokens={editor.inputTokens()}
+                    tagsByName={editor.tagsByName()}
+                    class={inputText}
+                  />
+                  <CommandInput
+                    ref={(el: HTMLInputElement) => editor.setInputRef(el)}
+                    id="itonox-command-input"
+                    class={cn(
+                      inputText,
+                      "relative box-border block w-full max-w-none bg-transparent text-transparent caret-popover-fg shadow-none outline-none placeholder:text-fg-faint placeholder:opacity-100 forced-colors:text-popover-fg",
+                    )}
+                    aria-label="Search notes, queries, and commands"
+                    placeholder={
+                      editor.pills().length > 0
+                        ? "Add filter or search text…"
+                        : "Search notes, #tags, properties, or > commands…"
+                    }
+                    onInput={() => queueMicrotask(editor.syncHighlights)}
+                    onClick={editor.syncHighlights}
+                    onKeyUp={editor.syncHighlights}
+                    onScroll={editor.syncHighlights}
+                    onKeyDown={(event: KeyboardEvent) => {
+                      if (event.key === "Backspace") {
+                        if (editor.popLastPill()) {
+                          event.preventDefault();
+                          return;
+                        }
+                      }
+                      if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                        const hit = selectedNote();
+                        if (hit) {
+                          event.preventDefault();
+                          app.setPaletteOpen(false);
+                          app.open(hit.note.id, searching() ? hit.match?.id : undefined, true);
+                          return;
+                        }
+                      }
+                      if (event.key === " ") {
+                        if (editor.consumeSpace()) {
+                          event.preventDefault();
+                        }
                         return;
                       }
-                    }
-                    if (event.key === " ") {
-                      if (editor.consumeSpace()) {
-                        event.preventDefault();
+                      if (event.key !== "Tab" || scope()) return;
+                      if (editor.activeCompletionIndex() >= 0) {
+                        if (editor.cycleCompletion(event.shiftKey ? -1 : 1)) {
+                          event.preventDefault();
+                          return;
+                        }
                       }
-                      return;
-                    }
-                    if (event.key !== "Tab" || scope()) return;
-                    if (editor.activeCompletionIndex() >= 0) {
+                      if (!event.shiftKey) {
+                        const value = controller.getValue();
+                        const row = matches().find(({ title }) => value === `command ${title}`);
+                        if (row?.command.choices) {
+                          event.preventDefault();
+                          enterScope(row.command);
+                          return;
+                        }
+                      }
                       if (editor.cycleCompletion(event.shiftKey ? -1 : 1)) {
                         event.preventDefault();
-                        return;
                       }
-                    }
-                    if (!event.shiftKey) {
-                      const value = controller.getValue();
-                      const row = matches().find(({ title }) => value === `command ${title}`);
-                      if (row?.command.choices) {
-                        event.preventDefault();
-                        enterScope(row.command);
-                        return;
-                      }
-                    }
-                    if (editor.cycleCompletion(event.shiftKey ? -1 : 1)) {
-                      event.preventDefault();
-                    }
-                  }}
-                />
+                    }}
+                  />
+                </div>
               </div>
               <Show when={session.semanticPending()}>
-                <span class="text-[11px] text-purple-400">Semantic…</span>
+                <span class="flex-none text-[11px] text-purple-400">Semantic…</span>
               </Show>
             </div>
             <QueryFeedbackBar

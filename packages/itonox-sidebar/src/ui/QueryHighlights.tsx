@@ -1,4 +1,5 @@
 /** @jsxImportSource @solidjs/web */
+import { X } from "lucide";
 import { For, Show, createEffect, createMemo, createSignal, type Accessor } from "solid-js";
 import type { PropertyCatalog } from "@itonox/core/properties";
 import { normalizeTag } from "@itonox/query/atoms";
@@ -13,7 +14,6 @@ import {
 import {
   defaultTagColor,
   tagColorValue,
-  tagIcons,
   type TagColor,
   type TagIcon,
 } from "@itonox/property-types/look";
@@ -25,6 +25,161 @@ export type TagLookInfo = {
   color: TagColor;
   icon?: TagIcon;
 };
+
+export type QueryPillKind = "tag" | "modifier" | "property";
+
+export type QueryPill = {
+  id: string;
+  kind: QueryPillKind;
+  text: string;
+  tagName?: string;
+  label: string;
+  detail?: string;
+  range: { start: number; end: number };
+};
+
+export type QueryPillSplit = {
+  pills: QueryPill[];
+  prefixEnd: number;
+  rest: string;
+};
+
+/**
+ * Extract leading committed structured tokens (followed by whitespace) into
+ * real pill chips while leaving the active token / free text in `rest`.
+ * Falls back to plain text editing (`pills: []`) for command mode, Boolean
+ * expressions (`&&`, `||`, `!`, `(`), or invalid queries.
+ */
+export function extractQueryPills(
+  raw: string,
+  parsed: ParsedUnifiedQuery,
+): QueryPillSplit {
+  if (
+    !raw ||
+    parsed.commandMode ||
+    parsed.tokens.some((t) => t.kind === "boolean" || t.kind === "error")
+  ) {
+    return { pills: [], prefixEnd: 0, rest: raw };
+  }
+
+  const tokens = parsed.tokens;
+  const pills: QueryPill[] = [];
+  let prefixEnd = 0;
+  let i = 0;
+
+  while (i < tokens.length) {
+    const tok = tokens[i]!;
+    if (!tok.valid) break;
+
+    let candidate: Omit<QueryPill, "id"> | null = null;
+    let nextIndex = i + 1;
+
+    if (tok.kind === "tag" && tok.tagName) {
+      candidate = {
+        kind: "tag",
+        text: raw.slice(tok.range.start, tok.range.end),
+        tagName: tok.tagName,
+        label: tok.label,
+        detail: tok.detail,
+        range: tok.range,
+      };
+    } else if (tok.kind === "modifier") {
+      candidate = {
+        kind: "modifier",
+        text: raw.slice(tok.range.start, tok.range.end),
+        label: tok.label,
+        detail: tok.detail,
+        range: tok.range,
+      };
+    } else if (tok.kind === "operator") {
+      candidate = {
+        kind: "property",
+        text: raw.slice(tok.range.start, tok.range.end),
+        label: tok.label,
+        detail: tok.detail,
+        range: tok.range,
+      };
+    } else if (tok.kind === "property-name") {
+      const op = tokens[i + 1];
+      const val = tokens[i + 2];
+      if (op?.kind === "property-op") {
+        if (
+          val &&
+          val.valid &&
+          (val.kind === "property-value" || val.kind === "property-name") &&
+          (op.raw !== ":" ||
+            (op.range.start === tok.range.end && val.range.start === op.range.end))
+        ) {
+          const range = { start: tok.range.start, end: val.range.end };
+          candidate = {
+            kind: "property",
+            text: raw.slice(range.start, range.end),
+            label: tok.label,
+            detail: val.detail ?? tok.detail,
+            range,
+          };
+          nextIndex = i + 3;
+        } else {
+          // Incomplete property filter like `has:` or `modified:` — keep editable.
+          break;
+        }
+      } else {
+        candidate = {
+          kind: "property",
+          text: raw.slice(tok.range.start, tok.range.end),
+          label: tok.label,
+          detail: tok.detail,
+          range: tok.range,
+        };
+      }
+    } else {
+      break;
+    }
+
+    if (!candidate) break;
+    // Only commit into a pill once followed by whitespace.
+    const end = candidate.range.end;
+    if (end >= raw.length || !/\s/.test(raw[end]!)) break;
+
+    pills.push({
+      ...candidate,
+      id: `${candidate.range.start}:${candidate.range.end}:${candidate.text}`,
+    });
+
+    let nextStart = end;
+    while (nextStart < raw.length && /\s/.test(raw[nextStart]!)) nextStart++;
+    prefixEnd = nextStart;
+    i = nextIndex;
+  }
+
+  return {
+    pills,
+    prefixEnd,
+    rest: raw.slice(prefixEnd),
+  };
+}
+
+/** Shared pill styling used by both inline query pills and completion chips. */
+function queryChipClass(kind: QueryPillKind, interactive = true): string {
+  return cn(
+    "inline-flex flex-none items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors",
+    kind === "modifier"
+      ? cn(
+          "bg-orange-500/15 text-orange-300 outline outline-1 outline-orange-500/35",
+          interactive && "hover:bg-orange-500/25",
+        )
+      : kind === "tag"
+        ? cn(
+            "bg-[color-mix(in_oklch,var(--q-chip-color)_20%,transparent)] text-popover-fg outline outline-1 outline-[color-mix(in_oklch,var(--q-chip-color)_45%,transparent)]",
+            interactive &&
+              "hover:bg-[color-mix(in_oklch,var(--q-chip-color)_30%,transparent)]",
+          )
+        : cn(
+            "bg-blue-500/15 text-blue-300 outline outline-1 outline-blue-500/35",
+            interactive && "hover:bg-blue-500/25",
+          ),
+  );
+}
 
 type HighlightSlice =
   | { plain: true; text: string }
@@ -133,6 +288,87 @@ export function createQueryInputState(options: {
     return map;
   });
 
+  const pillSplit = createMemo<QueryPillSplit>(() => {
+    const raw = options.query();
+    if (!isEnabled()) return { pills: [], prefixEnd: 0, rest: raw };
+    return extractQueryPills(raw, options.parsed());
+  });
+
+  const pills = () => pillSplit().pills;
+  const inputText = () => pillSplit().rest;
+
+  const inputTokens = createMemo<ClassifiedToken[]>(() => {
+    const offset = pillSplit().prefixEnd;
+    if (offset === 0) return options.parsed().tokens;
+    const out: ClassifiedToken[] = [];
+    for (const token of options.parsed().tokens) {
+      if (token.range.end <= offset) continue;
+      out.push({
+        ...token,
+        range: {
+          start: Math.max(0, token.range.start - offset),
+          end: Math.max(0, token.range.end - offset),
+        },
+      });
+    }
+    return out;
+  });
+
+  const setInputText = (nextRest: string) => {
+    const raw = options.query();
+    const prefix = raw.slice(0, pillSplit().prefixEnd);
+    options.setQuery(prefix + nextRest);
+  };
+
+  const removePill = (pill: QueryPill) => {
+    setCycle(null);
+    const raw = options.query();
+    let end = pill.range.end;
+    while (end < raw.length && /\s/.test(raw[end]!)) end++;
+    const next = raw.slice(0, pill.range.start) + raw.slice(end);
+    options.setQuery(next);
+    queueMicrotask(() => {
+      if (inputEl) {
+        inputEl.focus();
+        const len = inputEl.value.length;
+        inputEl.setSelectionRange(len, len);
+      }
+      syncHighlights();
+    });
+  };
+
+  /**
+   * Called on Backspace: when the caret is at offset 0 of `<input>` and there
+   * are committed pills before it, pops the last pill back into editable text
+   * (when `<input>` is empty) or removes it (when `<input>` already has text).
+   */
+  const popLastPill = (): boolean => {
+    if (!inputEl) return false;
+    if (inputEl.selectionStart !== 0 || inputEl.selectionEnd !== 0) return false;
+    const currentPills = pills();
+    if (!currentPills.length) return false;
+    const last = currentPills[currentPills.length - 1]!;
+    setCycle(null);
+    const raw = options.query();
+    if (!inputText()) {
+      // Remove the trailing whitespace after the last pill so it seamlessly
+      // re-enters `<input>` as editable text.
+      const next = raw.slice(0, last.range.end);
+      options.setQuery(next);
+      queueMicrotask(() => {
+        if (inputEl) {
+          inputEl.focus();
+          const len = inputEl.value.length;
+          inputEl.setSelectionRange(len, len);
+        }
+        syncHighlights();
+      });
+      return true;
+    }
+    removePill(last);
+    return true;
+  };
+
   const activeToken = createMemo(() =>
     tokenAtOffset(options.parsed().tokens, caret()),
   );
@@ -225,37 +461,52 @@ export function createQueryInputState(options: {
 
   const syncHighlights = () => {
     if (highlightsEl && inputEl) highlightsEl.scrollLeft = inputEl.scrollLeft;
-    if (inputEl) setCaret(inputEl.selectionStart);
+    if (inputEl) {
+      const localCaret = inputEl.selectionStart;
+      setCaret(localCaret === null ? null : pillSplit().prefixEnd + localCaret);
+    }
   };
 
   function commitCompletion(
     items: QueryCompletion[],
     index: number,
     replaceRange: { start: number; end: number },
+    keepCycling = true,
   ) {
     const chosen = items[index]!;
     const raw = options.query();
+    const needsTrailingSpace =
+      !keepCycling &&
+      !chosen.insertText.endsWith(":") &&
+      (replaceRange.end >= raw.length || !/\s/.test(raw[replaceRange.end]!));
+    const inserted = needsTrailingSpace ? `${chosen.insertText} ` : chosen.insertText;
     const next =
-      raw.slice(0, replaceRange.start) +
-      chosen.insertText +
-      raw.slice(replaceRange.end);
-    const nextCaret = replaceRange.start + chosen.insertText.length;
+      raw.slice(0, replaceRange.start) + inserted + raw.slice(replaceRange.end);
+    const nextCaret = replaceRange.start + inserted.length;
 
     // Keep the completion list active for repeated Tab cycling (1st → 2nd → 3rd → …)
     // until the user presses Space or types any edit.
-    setCycle({
-      items,
-      index,
-      range: { start: replaceRange.start, end: nextCaret },
-      expectedQuery: next,
-    });
+    if (keepCycling) {
+      setCycle({
+        items,
+        index,
+        range: { start: replaceRange.start, end: nextCaret },
+        expectedQuery: next,
+      });
+    } else {
+      setCycle(null);
+    }
 
     options.setQuery(next);
     setCaret(nextCaret);
     queueMicrotask(() => {
       if (inputEl) {
         inputEl.focus();
-        inputEl.setSelectionRange(nextCaret, nextCaret);
+        const localCaret = Math.max(
+          0,
+          Math.min(inputEl.value.length, nextCaret - pillSplit().prefixEnd),
+        );
+        inputEl.setSelectionRange(localCaret, localCaret);
       }
       syncHighlights();
     });
@@ -265,13 +516,13 @@ export function createQueryInputState(options: {
     const cycling = activeCycle();
     if (cycling) {
       const idx = cycling.items.findIndex((item) => item.label === completion.label);
-      commitCompletion(cycling.items, idx >= 0 ? idx : 0, cycling.range);
+      commitCompletion(cycling.items, idx >= 0 ? idx : 0, cycling.range, false);
       return;
     }
     const items = displayedCompletions();
     const idx = items.findIndex((item) => item.label === completion.label);
     const list = idx >= 0 ? items : [completion];
-    commitCompletion(list, idx >= 0 ? idx : 0, completion.replaceRange);
+    commitCompletion(list, idx >= 0 ? idx : 0, completion.replaceRange, false);
   }
 
   function cycleCompletion(step: 1 | -1 = 1): boolean {
@@ -280,13 +531,13 @@ export function createQueryInputState(options: {
       if (!cycling.items.length) return false;
       const nextIndex =
         (cycling.index + step + cycling.items.length) % cycling.items.length;
-      commitCompletion(cycling.items, nextIndex, cycling.range);
+      commitCompletion(cycling.items, nextIndex, cycling.range, true);
       return true;
     }
     const items = completions();
     if (!items.length) return false;
     const index = step > 0 ? 0 : items.length - 1;
-    commitCompletion(items, index, items[index]!.replaceRange);
+    commitCompletion(items, index, items[index]!.replaceRange, true);
     return true;
   }
 
@@ -314,6 +565,12 @@ export function createQueryInputState(options: {
   return {
     caret,
     setCaret,
+    pills,
+    inputText,
+    inputTokens,
+    setInputText,
+    removePill,
+    popLastPill,
     tagsByName,
     activeToken,
     completions,
@@ -334,16 +591,53 @@ export function createQueryInputState(options: {
   };
 }
 
-const pillMark =
-  "rounded-[6px] py-[1px] bg-[color-mix(in_oklch,var(--q-pill-color)_16%,transparent)] outline outline-1 outline-offset-[1px] outline-[color-mix(in_oklch,var(--q-pill-color)_45%,transparent)]";
+/**
+ * Inline pill chips for committed structured query tokens (`#tag`, `group:`,
+ * `sort:`, `has:`, `prop:value`, etc.), styled identically to `QueryCompletionChips`.
+ */
+export function QueryTokenPills(props: {
+  pills: readonly QueryPill[];
+  tagsByName: ReadonlyMap<string, TagLookInfo>;
+  onRemove: (pill: QueryPill) => void;
+}) {
+  return (
+    <For each={props.pills}>
+      {(pill) => {
+        const tagColor = () => {
+          if (pill.kind !== "tag" || !pill.tagName) return undefined;
+          const info = props.tagsByName.get(pill.tagName);
+          return tagColorValue(info?.color ?? defaultTagColor(pill.tagName));
+        };
+        return (
+          <span
+            class={cn(queryChipClass(pill.kind, false), "pr-1.5")}
+            style={tagColor() ? { "--q-chip-color": tagColor() } : undefined}
+            title={pill.detail ? `${pill.label} · ${pill.detail}` : pill.label}
+          >
+            <span>{pill.text}</span>
+            <button
+              type="button"
+              class="inline-flex size-3.5 items-center justify-center rounded-full opacity-60 transition-opacity hover:opacity-100"
+              aria-label={`Remove ${pill.text}`}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={(event) => {
+                event.stopPropagation();
+                props.onRemove(pill);
+              }}
+            >
+              <Icon icon={X} size={10} />
+            </button>
+          </span>
+        );
+      }}
+    </For>
+  );
+}
 
 /**
- * Character-aligned syntax highlight overlay shared by the Sidebar search box
- * and Cmd+K palette.
- *
- * Renders the visible colored text and rounded pill highlights while the
- * foreground `<input>` uses `text-transparent caret-popover-fg` so font colors
- * match the completion chips below with pixel-exact caret alignment.
+ * Character-aligned syntax highlight overlay for the active `<input>` text.
+ * Uses clean text coloring without cramped inline borders (committed tokens
+ * render as full pill chips via `QueryTokenPills`).
  */
 export function QueryHighlightOverlay(props: {
   ref?: (el: HTMLDivElement) => void;
@@ -368,22 +662,15 @@ export function QueryHighlightOverlay(props: {
       <For each={slices()}>
         {(s) => {
           if (s.plain) return <>{s.text}</>;
-          const { token, text, tagColor, tagIcon } = s;
+          const { token, text, tagColor } = s;
 
           if (token.kind === "tag" && tagColor) {
             return (
               <mark
-                class={cn("relative text-popover-fg/85", pillMark)}
-                style={{ "--q-pill-color": tagColor }}
+                class="bg-transparent"
+                style={{ color: `color-mix(in oklch, ${tagColor} 78%, white)` }}
               >
                 {text}
-                <Show when={tagIcon}>
-                  {(name) => (
-                    <span class="sr-only">
-                      <Icon icon={tagIcons[name() as TagIcon]} size={10} />
-                    </span>
-                  )}
-                </Show>
               </mark>
             );
           }
@@ -393,49 +680,28 @@ export function QueryHighlightOverlay(props: {
           }
 
           if (token.kind === "modifier") {
-            return (
-              <mark
-                class={cn(pillMark, "text-orange-300/90")}
-                style={{ "--q-pill-color": "var(--color-orange-500, #f97316)" }}
-              >
-                {text}
-              </mark>
-            );
+            return <mark class="bg-transparent text-orange-300">{text}</mark>;
           }
 
           if (token.kind === "property-name" || token.kind === "operator") {
-            return (
-              <mark
-                class={cn(pillMark, "text-blue-300/90")}
-                style={{ "--q-pill-color": "var(--color-blue-500, #3b82f6)" }}
-              >
-                {text}
-              </mark>
-            );
+            return <mark class="bg-transparent text-blue-300">{text}</mark>;
           }
 
           if (token.kind === "property-value") {
-            return (
-              <mark
-                class={cn(pillMark, "text-emerald-300/90")}
-                style={{ "--q-pill-color": "var(--color-emerald-500, #10b981)" }}
-              >
-                {text}
-              </mark>
-            );
+            return <mark class="bg-transparent text-emerald-300">{text}</mark>;
           }
 
-          if (token.kind === "boolean" || token.kind === "property-op" || token.kind === "command-prefix") {
-            return (
-              <mark class="rounded-full bg-surface-fg/10 text-surface-muted shadow-[0_0_0_1px_color-mix(in_oklch,var(--color-surface-fg)_10%,transparent)]">
-                {text}
-              </mark>
-            );
+          if (
+            token.kind === "boolean" ||
+            token.kind === "property-op" ||
+            token.kind === "command-prefix"
+          ) {
+            return <mark class="bg-transparent text-surface-muted">{text}</mark>;
           }
 
           // Error / incomplete token: red underline
           return (
-            <mark class="rounded-full bg-red-500/18 text-red-300 underline decoration-red-500 decoration-wavy underline-offset-2">
+            <mark class="bg-transparent text-red-300 underline decoration-red-500 decoration-wavy underline-offset-2">
               {text}
             </mark>
           );
@@ -475,6 +741,12 @@ export function QueryCompletionChips(props: {
         <For each={props.completions}>
           {(item, index) => {
             const selected = () => props.activeIndex === index();
+            const pillKind = (): QueryPillKind =>
+              item.kind === "modifier"
+                ? "modifier"
+                : item.kind === "tag"
+                  ? "tag"
+                  : "property";
             const tagColor = () => {
               if (item.kind !== "tag") return undefined;
               const name = normalizeTag(item.label.replace(/^#/, ""));
@@ -487,12 +759,7 @@ export function QueryCompletionChips(props: {
                 role="option"
                 aria-selected={selected() ? "true" : "false"}
                 class={cn(
-                  "inline-flex flex-none items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors",
-                  item.kind === "modifier"
-                    ? "bg-orange-500/15 text-orange-300 hover:bg-orange-500/25"
-                    : item.kind === "tag"
-                      ? "bg-[color-mix(in_oklch,var(--q-chip-color)_20%,transparent)] text-popover-fg outline outline-1 outline-[color-mix(in_oklch,var(--q-chip-color)_45%,transparent)] hover:bg-[color-mix(in_oklch,var(--q-chip-color)_30%,transparent)]"
-                      : "bg-blue-500/15 text-blue-300 hover:bg-blue-500/25",
+                  queryChipClass(pillKind(), true),
                   selected() && "ring-2 ring-accent ring-offset-1 ring-offset-popover",
                 )}
                 style={tagColor() ? { "--q-chip-color": tagColor() } : undefined}
