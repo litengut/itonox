@@ -11,10 +11,9 @@ import {
 import { hasBridge, itonox } from "@itonox/core/bridge";
 import { useApp } from "@itonox/core/context";
 import { queryPoints } from "@itonox/query/points";
-import { rankSearchItems, searchTerms } from "@itonox/query/fuzzySearch";
 import { runQueryPipeline, type ResultGroup } from "@itonox/query/pipeline";
 import { createSearchSession } from "@itonox/query/searchSession";
-import { lastOpenedSignal, timeBuckets } from "@itonox/query/timeTags";
+import { lastOpenedSignal } from "@itonox/query/timeTags";
 import {
   parseUnifiedQuery,
   withGroupModifier,
@@ -28,15 +27,12 @@ import {
   noteTitle,
   type Note,
 } from "@itonox/core/notes";
-import { propertyEquality } from "@itonox/properties/optionUsage";
-import { optionsOf } from "@itonox/core/properties";
 import {
   normalizeTag,
   tagQueryTerm,
   valuesMatching,
 } from "@itonox/query/tagQuery";
-import { TagColor, TagIcon } from "@itonox/property-types/look";
-import { findTagIcon, tagIcons } from "@itonox/property-types/look";
+import { tagIcons } from "@itonox/property-types/look";
 import { Folder } from "lucide";
 import {
   emptyTree,
@@ -52,15 +48,6 @@ import {
 } from "./model";
 
 /** What the pointer was over when a context menu opened. */
-/** A tag or property filter offered as a chip under the search box. */
-export type FilterChoice = {
-  tag: string;
-  color: TagColor;
-  icon: TagIcon;
-  /** Property filters are not tags: they cannot be dropped on or tagged. */
-  term?: boolean;
-};
-
 export type ContextTarget = {
   expression?: string;
   tag?: string;
@@ -196,48 +183,6 @@ export function createSidebarState() {
     unifiedParsed().valid &&
     !unifiedParsed().commandMode &&
     !app.savedQueries().some(({ expression }) => expression === draft());
-  const expectsOperand = () => !draft() || /[&|!(]$/.test(draft());
-  const partial = () => {
-    const term = query().match(/[^\s&|!()"]+$/)?.[0] ?? "";
-    const stripped = term.replace(/^#/, "");
-    return stripped &&
-      !filterChoices().some(({ tag }) => tag.toLowerCase() === stripped.toLowerCase())
-      ? stripped
-      : "";
-  };
-  const filterChoices = createMemo(() => {
-    const choices: FilterChoice[] = app
-      .tagOptions()
-      .map(({ name, color, icon }) => ({ tag: name, color, icon }));
-    const seen = new Set(choices.map(item => normalizeTag(item.tag)));
-    for (const operator of queryPoints.operators.items()) {
-      for (const value of operator.suggest?.() ?? []) {
-        const tag = `${operator.prefix}:${value}`;
-        const key = normalizeTag(tag);
-        if (seen.has(key)) continue;
-        choices.push({ tag, icon: "Search", color: "slate-500", term: true });
-        seen.add(key);
-      }
-    }
-    for (const { property: def } of app.properties.all()) {
-      if (def.id === "tags") continue;
-      const terms = def.type.id === "datetime"
-        ? timeBuckets.map(bucket => `${def.key}:${bucket}`)
-        : [`has:${def.key}`, `${def.key}:empty`];
-      for (const option of optionsOf(def.type)) terms.push(propertyEquality(def.key, option.name));
-      if (def.type.id === "list") terms.push(`${def.key}.length:>0`);
-      if (def.type.id === "checkbox") terms.push(`${def.key}:true`, `${def.key}:false`);
-      for (const tag of terms) {
-        if (seen.has(tag)) continue;
-        choices.push({ tag, icon: findTagIcon(def.icon) ?? "Search", color: "slate-500", term: true });
-        seen.add(tag);
-      }
-    }
-    return choices;
-  });
-  const suggestions = createMemo(() =>
-    rankSearchItems(filterChoices(), searchTerms(partial()), ({ tag }) => tag),
-  );
 
   // Saved queries keep their open state with the tree branches, so a query
   // like a synced source stays open across launches. They only run while open.
@@ -255,18 +200,10 @@ export function createSidebarState() {
     searchInput?.focus();
   }
 
-  function insertTag(tag: string, property = false) {
-    const term = property ? tag : `#${tagQueryTerm(tag)}`;
-    const current = query();
-    const part = partial();
-    if (part) {
-      const prefix = current.slice(0, -part.length).replace(/#$/, "");
-      updateQuery(prefix + term);
-    } else if (expectsOperand()) {
-      updateQuery(current + term);
-    } else if (unifiedParsed().valid) {
-      updateQuery(`${draft()} ${term}`);
-    }
+  function insertTag(tag: string) {
+    const term = `#${tagQueryTerm(tag)}`;
+    const current = draft();
+    updateQuery(current ? `${current} ${term}` : term);
   }
 
   function setDraftSort(sort: { field: string; direction?: SortDirection } | null) {
@@ -559,9 +496,6 @@ export function createSidebarState() {
     openCustom,
     revealQuery,
     canSave,
-    expectsOperand,
-    partial,
-    suggestions,
     insertTag,
     setDraftSort,
     setDraftGroup,

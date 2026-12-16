@@ -108,7 +108,7 @@ function addAtom(values: NewNoteValues, atom: Atom, catalog: PropertyCatalog): N
   if (atom.operator) return values;
   if (!atom.property) return { ...values, tags: [...values.tags, atom.tag] };
   const value = termValue(atom.property, catalog);
-  if (value === undefined || atom.property.kind === "prefix") return values;
+  if (value === undefined) return values;
   const { property } = atom.property;
   const previous = values.properties[property.id];
   const merged =
@@ -146,10 +146,9 @@ export function valuesMatching(
           : start.tags.includes(atom.tag)
       )
         return false;
-      const key =
-        atom.property && atom.property.kind !== "prefix"
-          ? JSON.stringify([atom.property.property.id, termValue(atom.property, catalog)])
-          : atom.tag ?? "";
+      const key = atom.property
+        ? JSON.stringify([atom.property.property.id, termValue(atom.property, catalog)])
+        : atom.tag;
       if (seen.has(key)) return false;
       seen.add(key);
       return true;

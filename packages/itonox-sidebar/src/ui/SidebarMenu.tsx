@@ -452,9 +452,6 @@ export function SidebarMenu(props: {
           <>
             <MenuItem
               value="use-tag"
-              disabled={
-                !state.partial() && !state.expectsOperand() && !state.unifiedParsed().valid
-              }
               onSelect={() => state.insertTag(current().name)}
             >
               <MenuIcon icon={Search} />

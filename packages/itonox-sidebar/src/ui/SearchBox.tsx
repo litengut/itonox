@@ -3,17 +3,10 @@ import { Bookmark, Plus, Search } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
 import { titleWithKey } from "@itonox/core/commands";
-import { parseTabKey } from "@itonox/core/spaces";
 import { normalizeTag } from "@itonox/query/tagQuery";
 import { tagSearchName } from "@itonox/query/tags";
 import { queryCompletions, type QueryCompletion } from "@itonox/query/unifiedQuery";
-import {
-  tagColorClass,
-  tagForeground,
-  tagIcons,
-  type TagColor,
-  type TagIcon,
-} from "@itonox/property-types/look";
+import type { TagColor, TagIcon } from "@itonox/property-types/look";
 import { Icon } from "@itonox/ui/Icon";
 import { Kbd } from "@itonox/ui/Kbd";
 import { useSidebar } from "../state";
@@ -257,13 +250,8 @@ export function SearchBox() {
         </div>
       </Show>
 
-      <Show
-        when={
-          state.customMatches().length ||
-          (state.draft() && (state.partial() || state.expectsOperand()))
-        }
-      >
-        <div class="chips" aria-label="Queries and filters">
+      <Show when={state.customMatches().length}>
+        <div class="chips" aria-label="Custom queries">
           <For each={state.customMatches()} keyed={(entry) => entry.folder.expression}>
             {(entry) => (
               <button
@@ -278,56 +266,6 @@ export function SearchBox() {
               </button>
             )}
           </For>
-          <Show
-            when={
-              !state.exactCustom() &&
-              state.draft() &&
-              (state.partial() || state.expectsOperand())
-            }
-          >
-            <For each={state.suggestions()} keyed={(category) => category.tag}>
-              {(category) => (
-                <button
-                  type="button"
-                  class="chip"
-                  data-sidebar-tag={category().term ? undefined : category().tag}
-                  data-drop-target={
-                    state.dropTarget() === `tag:${category().tag}` ? "" : undefined
-                  }
-                  aria-label={`Use filter ${category().tag}`}
-                  title={category().tag}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => state.insertTag(category().tag, category().term)}
-                  onDragOver={(event) => {
-                    if (category().term || !state.draggedTab() || !app.ready()) return;
-                    event.preventDefault();
-                    if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
-                    state.setDropTarget(`tag:${category().tag}`);
-                  }}
-                  onDragLeave={(event) => state.leaveDropTarget(event)}
-                  onDrop={(event) => {
-                    const dragged = state.draggedTab();
-                    const ref = parseTabKey(dragged);
-                    if (category().term || ref?.type !== "note" || !app.ready()) return;
-                    event.preventDefault();
-                    app.tagNote(ref.id, category().tag);
-                    state.endDrag();
-                  }}
-                >
-                  <span
-                    class={[
-                      "tag-icon",
-                      tagColorClass(category().color),
-                      tagForeground(category().color),
-                    ]}
-                  >
-                    <Icon icon={tagIcons[category().icon]} size={11} />
-                  </span>
-                  <span class="chip-label">{category().tag}</span>
-                </button>
-              )}
-            </For>
-          </Show>
         </div>
       </Show>
 

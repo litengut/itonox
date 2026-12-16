@@ -3,10 +3,10 @@ import { optionsOf, type Property, type PropertyCatalog } from "@itonox/core/pro
 import { searchTerms } from "./fuzzySearch";
 import { queryPoints, type QueryOperator } from "./points";
 import {
-  findPropertiesByPrefix,
   findProperty,
+  matchingProperties,
   matchPropertyTerm,
-  parsePropertyTerm,
+  parsePropertyTerms,
   type PropertyOperator,
   type PropertyTerm,
 } from "./query";
@@ -560,64 +560,38 @@ function unquoteComposite(raw: string): string {
   return match[1]! + unquoteString(match[2]!);
 }
 
+function propertyFilterNode(
+  terms: PropertyTerm[],
+  all: boolean,
+  range: SourceRange,
+): FilterNode {
+  if (terms.length === 1) return { kind: "property", term: terms[0]!, range };
+  return {
+    kind: all ? "and" : "or",
+    children: terms.map((term) => ({ kind: "property", term, range })),
+    range,
+  };
+}
+
 function emitColonPropertyTokens(
   raw: string,
   start: number,
-  term: PropertyTerm,
+  terms: readonly PropertyTerm[],
+  isPrefix: boolean,
   out: ClassifiedToken[],
 ) {
+  const first = terms[0]!;
+  const names = terms.map((t) => t.property.name).join(", ");
   const colon = raw.indexOf(":");
-  if (term.kind === "prefix") {
-    const names = term.properties.map((p) => p.name).join(", ");
-    const isHas = term.op === "has" && raw.toLowerCase().startsWith("has:");
-    if (colon <= 0) {
-      out.push({
-        kind: "property-name",
-        raw,
-        range: { start, end: start + raw.length },
-        label: `Properties: ${term.prefix}*`,
-        detail: `Matches: ${names}`,
-        valid: true,
-      });
-      return;
-    }
-    out.push({
-      kind: "property-name",
-      raw: raw.slice(0, colon),
-      range: { start, end: start + colon },
-      label: isHas ? "Property check" : `Properties: ${term.prefix}*`,
-      detail: `Matching properties: ${names}`,
-      valid: true,
-    });
-    out.push({
-      kind: "property-op",
-      raw: ":",
-      range: { start: start + colon, end: start + colon + 1 },
-      label: "Operator",
-      valid: true,
-    });
-    const right = raw.slice(colon + 1);
-    if (right) {
-      out.push({
-        kind: isHas ? "property-name" : "property-value",
-        raw: right,
-        range: { start: start + colon + 1, end: start + raw.length },
-        label: isHas ? `Prefix: ${term.prefix}*` : "Value",
-        detail: isHas
-          ? `Matching properties: ${names}`
-          : `${names} ${term.compareOp ?? "="} ${term.value ?? term.op}`,
-        valid: true,
-      });
-    }
-    return;
-  }
+  const isHas = first.kind === "has" && raw.toLowerCase().startsWith("has:");
   if (colon <= 0) {
     out.push({
       kind: "property-name",
       raw,
       range: { start, end: start + raw.length },
-      label: `Property: ${term.property.name}`,
-      property: term.property,
+      label: isPrefix ? `Properties: ${raw}` : `Property: ${first.property.name}`,
+      detail: names,
+      property: isPrefix ? undefined : first.property,
       valid: true,
     });
     return;
@@ -628,12 +602,13 @@ function emitColonPropertyTokens(
     kind: "property-name",
     raw: left,
     range: { start, end: start + colon },
-    label: term.kind === "has" ? "Property check" : `Property: ${term.property.name}`,
-    detail:
-      term.kind === "has"
-        ? `Notes that have ${term.property.name}`
-        : `Filter by ${term.property.name}`,
-    property: term.property,
+    label: isHas
+      ? "Property check"
+      : isPrefix
+        ? `Properties: ${left}*`
+        : `Property: ${first.property.name}`,
+    detail: `Filter by ${names}`,
+    property: isPrefix ? undefined : first.property,
     valid: true,
   });
   out.push({
@@ -645,19 +620,12 @@ function emitColonPropertyTokens(
   });
   if (right) {
     out.push({
-      kind: term.kind === "has" ? "property-name" : "property-value",
+      kind: isHas ? "property-name" : "property-value",
       raw: right,
       range: { start: start + colon + 1, end: start + raw.length },
-      label: term.kind === "has" ? `Property: ${term.property.name}` : "Value",
-      detail:
-        term.kind === "compare"
-          ? `${term.property.name} ${term.op} ${term.value}`
-          : term.kind === "empty"
-            ? `${term.property.name} is empty`
-            : term.kind === "has"
-              ? `Has ${term.property.name}`
-              : `${term.property.name} count ${term.op} ${term.value}`,
-      property: term.property,
+      label: isHas ? (isPrefix ? `Prefix: ${right}*` : `Property: ${first.property.name}`) : "Value",
+      detail: isHas ? `Matching properties: ${names}` : `${names}: ${right}`,
+      property: isPrefix ? undefined : first.property,
       valid: true,
     });
   }
@@ -803,28 +771,25 @@ export function parseUnifiedQuery(
       };
     }
 
-    // 2. Infix property comparison: `priority >= 3`, `status != "on hold"`, `authors.length > 2`
-    // Also supports prefix property names like `prio >= 3` or `read- == true`.
+    // 2. Infix property comparison: `priority >= 3`, `status != "on hold"`, `prio >= 4`
     const nextTok = stream[idx + 1];
     if (nextTok && nextTok.kind === "cmp") {
       const lenMatch = /^(.+?)(\.length)$/i.exec(tok.raw);
       const propName = lenMatch ? lenMatch[1]! : tok.raw;
       const isLength = !!lenMatch;
-      const property = findProperty(catalog, propName);
-      const prefixMatches = property ? null : findPropertiesByPrefix(catalog, propName);
-      if (property || prefixMatches?.length) {
-        const displayName = property
-          ? property.name
-          : prefixMatches!.map((p) => p.name).join(", ");
+      const exact = findProperty(catalog, propName);
+      const props = exact ? [exact] : matchingProperties(catalog, propName);
+      if (props.length) {
+        const displayName = props.map((p) => p.name).join(", ");
         const valTok = stream[idx + 2];
         const op = normalizeCompareOp(nextTok.raw);
         classified.push({
           kind: "property-name",
           raw: tok.raw,
           range,
-          label: property ? `Property: ${property.name}` : `Properties: ${propName}*`,
+          label: exact ? `Property: ${exact.name}` : `Properties: ${propName}*`,
           detail: `Compare ${displayName}`,
-          property,
+          property: exact,
           valid: true,
         });
         if (!valTok || valTok.kind !== "word") {
@@ -842,19 +807,12 @@ export function parseUnifiedQuery(
             detail: `Enter a value after ${nextTok.raw}`,
             valid: false,
           });
-          const previewTerm: PropertyTerm = property
-            ? { kind: "has", property }
-            : {
-                kind: "prefix",
-                prefix: propName,
-                properties: prefixMatches!,
-                op: "has",
-              };
+          const terms: PropertyTerm[] = props.map((property) => ({ kind: "has", property }));
           return {
             next: idx + 2,
             unit: {
-              node: { kind: "property", term: previewTerm, range: errRange },
-              atom: { property: previewTerm },
+              node: propertyFilterNode(terms, false, errRange),
+              atom: { property: terms[0]! },
             },
           };
         }
@@ -868,7 +826,7 @@ export function parseUnifiedQuery(
           detail: `${displayName} ${nextTok.raw} ${value}`,
           valid: true,
         });
-        let term: PropertyTerm;
+        let terms: PropertyTerm[];
         if (isLength) {
           const num = Number(value);
           if (!Number.isFinite(num)) {
@@ -884,16 +842,7 @@ export function parseUnifiedQuery(
               label: "Expected number",
               valid: false,
             });
-            term = property
-              ? { kind: "length", property, op, value: 0 }
-              : {
-                  kind: "prefix",
-                  prefix: propName,
-                  properties: prefixMatches!,
-                  op: "length",
-                  compareOp: op,
-                  value: 0,
-                };
+            terms = props.map((property) => ({ kind: "length", property, op, value: 0 }));
           } else {
             classified.push({
               kind: "property-value",
@@ -901,19 +850,10 @@ export function parseUnifiedQuery(
               range: { start: valTok.start, end: valTok.end },
               label: "Value",
               detail: `${displayName} count ${nextTok.raw} ${num}`,
-              property,
+              property: exact,
               valid: true,
             });
-            term = property
-              ? { kind: "length", property, op, value: num }
-              : {
-                  kind: "prefix",
-                  prefix: propName,
-                  properties: prefixMatches!,
-                  op: "length",
-                  compareOp: op,
-                  value: num,
-                };
+            terms = props.map((property) => ({ kind: "length", property, op, value: num }));
           }
         } else {
           classified.push({
@@ -922,30 +862,23 @@ export function parseUnifiedQuery(
             range: { start: valTok.start, end: valTok.end },
             label: "Value",
             detail: `${displayName} ${nextTok.raw} ${value}`,
-            property,
+            property: exact,
             valid: true,
           });
-          term = property
-            ? { kind: "compare", property, op, value }
-            : {
-                kind: "prefix",
-                prefix: propName,
-                properties: prefixMatches!,
-                op: "compare",
-                compareOp: op,
-                value,
-              };
+          terms = props.map((property) => ({ kind: "compare", property, op, value }));
         }
-        const atom: QueryAtom = { property: term };
-        atoms.push(atom);
+        for (const term of terms) atoms.push({ property: term });
         return {
           next: idx + 3,
-          unit: { node: { kind: "property", term, range: fullRange }, atom },
+          unit: {
+            node: propertyFilterNode(terms, op === "!=", fullRange),
+            atom: { property: terms[0]! },
+          },
         };
       }
     }
 
-    // 3. Contributed operators (`in:onenote`, etc.) and colon property terms (`modified:today`, `has:deadline`, `priority:>3`, `kind:canvas`)
+    // 3. Contributed operators (`in:onenote`) and colon property terms (`modified:today`, `has:read-`, `read-:true`, `has:`, `read-:`)
     if (tok.raw.includes(":")) {
       const normalized = unquoteComposite(tok.raw).replace(/^date:/i, "created:");
       const opMatch = parseOperator(normalized);
@@ -974,15 +907,23 @@ export function parseUnifiedQuery(
         };
       }
 
-      const propTerm = parsePropertyTerm(normalized, catalog);
-      if (propTerm) {
-        emitColonPropertyTokens(tok.raw, tok.start, propTerm, classified);
+      const parsedProps = parsePropertyTerms(normalized, catalog);
+      if (parsedProps) {
+        emitColonPropertyTokens(
+          tok.raw,
+          tok.start,
+          parsedProps.terms,
+          parsedProps.isPrefix,
+          classified,
+        );
+        const first = parsedProps.terms[0]!;
         if (
-          propTerm.kind === "compare" &&
-          propTerm.property.id === "tags" &&
-          propTerm.op === "="
+          !parsedProps.isPrefix &&
+          first.kind === "compare" &&
+          first.property.id === "tags" &&
+          first.op === "="
         ) {
-          const tag = normalizeTag(propTerm.value);
+          const tag = normalizeTag(first.value);
           const atom: QueryAtom = { tag };
           atoms.push(atom);
           return {
@@ -990,67 +931,12 @@ export function parseUnifiedQuery(
             unit: { node: { kind: "tag", tag, range }, atom },
           };
         }
-        const atom: QueryAtom = { property: propTerm };
-        atoms.push(atom);
-        return {
-          next: idx + 1,
-          unit: { node: { kind: "property", term: propTerm, range }, atom },
-        };
-      }
-
-      // Open-ended colon property prefix like `has:`, `priority:`, or `read-:`
-      // Matches all notes with any matching property (no error banner while typing).
-      const colonIdx = tok.raw.indexOf(":");
-      const prefix = tok.raw.slice(0, colonIdx);
-      const suffix = tok.raw.slice(colonIdx + 1);
-      if (prefix.toLowerCase() === "has" && !suffix) {
-        const allProps = catalog.all().map((entry) => entry.property);
-        const previewTerm: PropertyTerm = {
-          kind: "prefix",
-          prefix: "",
-          properties: allProps,
-          op: "has",
-        };
-        classified.push({
-          kind: "property-name",
-          raw: tok.raw,
-          range,
-          label: "Property check",
-          detail: "Notes that have any matching property",
-          valid: true,
-        });
+        for (const term of parsedProps.terms) atoms.push({ property: term });
         return {
           next: idx + 1,
           unit: {
-            node: { kind: "property", term: previewTerm, range },
-            atom: { property: previewTerm },
-          },
-        };
-      }
-      const propKey = prefix.replace(/\.length$/i, "");
-      const maybeProp = findProperty(catalog, propKey);
-      const maybePrefix = maybeProp ? null : findPropertiesByPrefix(catalog, propKey);
-      if ((maybeProp || maybePrefix?.length) && (!suffix || /^(>=|<=|!=|>|<|=)$/.test(suffix))) {
-        const displayName = maybeProp
-          ? maybeProp.name
-          : maybePrefix!.map((p) => p.name).join(", ");
-        const previewTerm: PropertyTerm = maybeProp
-          ? { kind: "has", property: maybeProp }
-          : { kind: "prefix", prefix: propKey, properties: maybePrefix!, op: "has" };
-        classified.push({
-          kind: "property-name",
-          raw: tok.raw,
-          range,
-          label: maybeProp ? `Property: ${maybeProp.name}` : `Properties: ${propKey}*`,
-          detail: `Notes with ${displayName}`,
-          property: maybeProp,
-          valid: true,
-        });
-        return {
-          next: idx + 1,
-          unit: {
-            node: { kind: "property", term: previewTerm, range },
-            atom: { property: previewTerm },
+            node: propertyFilterNode(parsedProps.terms, parsedProps.all, range),
+            atom: { property: first },
           },
         };
       }
@@ -1101,18 +987,13 @@ export function parseUnifiedQuery(
     const next = stream[idx + 1];
     if (next?.kind === "cmp") {
       const propName = tok.raw.replace(/\.length$/i, "");
-      if (findProperty(catalog, propName) || findPropertiesByPrefix(catalog, propName).length)
+      if (findProperty(catalog, propName) || matchingProperties(catalog, propName).length)
         return true;
     }
     if (tok.raw.includes(":")) {
       const normalized = unquoteComposite(tok.raw).replace(/^date:/i, "created:");
       if (parseOperator(normalized)) return true;
-      if (parsePropertyTerm(normalized, catalog)) return true;
-      const prefix = tok.raw.slice(0, tok.raw.indexOf(":"));
-      if (prefix.toLowerCase() === "has" && tok.raw.endsWith(":")) return true;
-      const keyName = prefix.replace(/\.length$/i, "");
-      if (findProperty(catalog, keyName) || findPropertiesByPrefix(catalog, keyName).length)
-        return true;
+      if (parsePropertyTerms(normalized, catalog)) return true;
     }
     return false;
   }
@@ -1415,14 +1296,11 @@ export function parseUnifiedQuery(
   const textTerms = searchTerms(text);
   const valid = diagnostics.every((d) => d.severity !== "error");
 
-  const hasDerivedFilter = atoms.some((atom) => {
-    if (atom.operator) return true;
-    if (!atom.property) return false;
-    if (atom.property.kind === "prefix") {
-      return atom.property.properties.some((p) => !!catalog.get(p.id)?.read);
-    }
-    return !!catalog.get(atom.property.property.id)?.read;
-  });
+  const hasDerivedFilter = atoms.some(
+    (atom) =>
+      !!atom.operator ||
+      (!!atom.property && !!catalog.get(atom.property.property.id)?.read),
+  );
 
   function evalFilter(
     node: FilterNode,
@@ -1612,34 +1490,18 @@ export function queryCompletions(
     return out.slice(0, 12);
   }
 
-  // 2. `has:<prefix>` property completions (includes all registered properties, even hidden/read-only)
+  // 2. `has:<prefix>` property completions — uses the exact same `matchingProperties` helper
   if (lower.startsWith("has:")) {
     const needle = lower.slice(4);
-    const props = catalog.all().map((entry) => entry.property);
-    const prefixMatches: QueryCompletion[] = [];
-    const subMatches: QueryCompletion[] = [];
-    for (const prop of props) {
-      const keyLower = prop.key.toLowerCase();
-      const nameLower = prop.name.toLowerCase();
-      if (!needle || keyLower.startsWith(needle) || nameLower.startsWith(needle)) {
-        prefixMatches.push({
-          label: `has:${prop.key}`,
-          insertText: `has:${prop.key}`,
-          kind: "property",
-          detail: prop.name,
-          replaceRange,
-        });
-      } else if (keyLower.includes(needle) || nameLower.includes(needle)) {
-        subMatches.push({
-          label: `has:${prop.key}`,
-          insertText: `has:${prop.key}`,
-          kind: "property",
-          detail: prop.name,
-          replaceRange,
-        });
-      }
-    }
-    return [...prefixMatches, ...subMatches].slice(0, 12);
+    return matchingProperties(catalog, needle, { includeSubstring: true })
+      .slice(0, 12)
+      .map((prop) => ({
+        label: `has:${prop.key}`,
+        insertText: `has:${prop.key}`,
+        kind: "property" as const,
+        detail: prop.name,
+        replaceRange,
+      }));
   }
 
   // 3. Modifier completions (`sort:`, `group:`, `limit:`) — include all registered properties
@@ -1693,7 +1555,7 @@ export function queryCompletions(
     const propKey = prefix.slice(0, colonIdx);
     const valNeedle = prefix.slice(colonIdx + 1).toLowerCase();
     const exact = findProperty(catalog, propKey);
-    const matchedProps = exact ? [exact] : findPropertiesByPrefix(catalog, propKey);
+    const matchedProps = exact ? [exact] : matchingProperties(catalog, propKey);
     if (matchedProps.length) {
       for (const prop of matchedProps) {
         const candidates: { val: string; detail?: string }[] = [];
