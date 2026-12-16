@@ -186,9 +186,13 @@ const libraryChatKey = "claudeLibraryChat";
 const chatHistoryKey = "claudeChatHistory";
 const chatHistoryLimit = 50;
 
+import type { WhenEvaluator } from "@itonox/core/commands";
+
 export type AppStoreOptions = {
   /** Every extension to install, in activation order (the app's `extensions` list); the enabled ones activate before the library loads. */
   extensions: RegisteredExtensions | readonly [];
+  /** Evaluates `when` context expressions (injected by the app shell from `@itonox/query/when`). */
+  evaluateWhen?: WhenEvaluator;
 };
 
 export function createAppStore(options: AppStoreOptions): AppStore {
@@ -2289,6 +2293,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     syncing,
     setPaletteOpen,
     showMessage: setMessage,
+    evaluateWhen: options.evaluateWhen ?? ((expression) => !expression?.trim()),
   });
 
   const openThemeEditor = (spaceId?: string) => {

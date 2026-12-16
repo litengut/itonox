@@ -137,6 +137,12 @@ export type ContextKeySpec<K extends keyof ContextKeys = keyof ContextKeys> = {
 /** Reads a context key; unknown keys are undefined. */
 export type ContextReader = (key: string) => unknown;
 
+/** Evaluates a `when` context expression against a live context reader. */
+export type WhenEvaluator = (
+  expression: string | undefined,
+  read: ContextReader,
+) => boolean;
+
 export type MenuId =
   | "note/context"
   | "tab/context"

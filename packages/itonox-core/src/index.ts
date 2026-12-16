@@ -7,7 +7,6 @@ export * from "./session";
 export * from "./spaces/index";
 export * from "./scrollRail";
 export * from "./commands/types";
-export * from "./commands/when";
 export * from "./commands/keys";
 export * from "./commands/keybindings";
 export * from "./commands/menus";

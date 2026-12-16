@@ -1,5 +1,4 @@
 export * from "./types";
-export * from "./when";
 export * from "./keys";
 export * from "./keybindings";
 export * from "./registry";

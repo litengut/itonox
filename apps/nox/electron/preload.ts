@@ -50,6 +50,15 @@ const bridge: ItonoxBridge = {
   reply: (reply) => ipcRenderer.send("agent:reply", reply),
   setWindowButtonsVisible: (visible) =>
     ipcRenderer.send("window:buttons", visible),
+  semantic: {
+    status: () => ipcRenderer.invoke("semantic:status"),
+    plan: (entries) => ipcRenderer.invoke("semantic:plan", entries),
+    embed: (items) => ipcRenderer.invoke("semantic:embed", items),
+    search: (query, options) => ipcRenderer.invoke("semantic:search", query, options),
+    pull: () => ipcRenderer.invoke("semantic:pull"),
+    onPullProgress: (listener) => subscribe("semantic:pull-progress", listener),
+    clear: () => ipcRenderer.invoke("semantic:clear"),
+  },
   log: (entry) => ipcRenderer.send("log:write", entry),
   revealLogs: () => ipcRenderer.invoke("logs:reveal"),
 };
