@@ -88,6 +88,29 @@ function suggestedTags(note: Note) {
   return Array.isArray(value) ? value.map(String) : [];
 }
 
+/** Only split paths recorded in this note's AI history. Removed suggestions stay history-only. */
+export function migrateNestedAITags(note: Note): Note {
+  const history = suggestedTags(note);
+  const paths = new Set(history.filter((tag) => tag.includes("/")).map((tag) => tag.toLowerCase()));
+  if (!paths.size) return note;
+
+  const current = readTags(note);
+  const keep = current.filter((tag) => !paths.has(tag.toLowerCase()));
+  const properties: Note["properties"] = { ...note.properties, [aiSuggestedKey]: parseAITags(history) };
+  if (keep.length !== current.length) {
+    const seen = new Set(keep.map((tag) => tag.toLowerCase()));
+    properties.tags = current.flatMap((tag) => {
+      if (!paths.has(tag.toLowerCase())) return [tag];
+      return parseAITags([tag]).filter((part) => {
+        if (seen.has(part)) return false;
+        seen.add(part);
+        return true;
+      });
+    });
+  }
+  return { ...note, properties };
+}
+
 /**
  * Merge AI-suggested tags, skipping ones the user already removed. Callers
  * drop tags extensions manage (sync tags) first.
