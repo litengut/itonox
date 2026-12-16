@@ -247,50 +247,151 @@ const categoryValues = [
   "other",
 ] as const satisfies readonly InstagramCategory[];
 
+const optStr = z
+  .unknown()
+  .optional()
+  .transform((v) => (typeof v === "string" ? v.trim() || undefined : undefined));
+
+const optNum = z
+  .unknown()
+  .optional()
+  .transform((v) => {
+    if (typeof v === "number" && Number.isFinite(v)) return v;
+    if (typeof v === "string" && v.trim()) {
+      const n = Number(v.trim());
+      if (Number.isFinite(n)) return n;
+    }
+    return undefined;
+  });
+
+const locationItemSchema = z.union([
+  z.string().transform((name) => ({
+    name: name.trim(),
+    city: undefined,
+    country: undefined,
+    address: undefined,
+    lat: undefined,
+    lng: undefined,
+    mapsUrl: undefined,
+    description: undefined,
+    reelNotes: undefined,
+    imageUrl: undefined,
+    notes: undefined,
+  })),
+  z
+    .object({
+      name: optStr,
+      title: optStr,
+      city: optStr,
+      country: optStr,
+      address: optStr,
+      lat: optNum,
+      latitude: optNum,
+      lng: optNum,
+      lon: optNum,
+      longitude: optNum,
+      mapsUrl: optStr,
+      googleMapsUrl: optStr,
+      description: optStr,
+      reelNotes: optStr,
+      imageUrl: optStr,
+      notes: optStr,
+    })
+    .transform((loc) => ({
+      name: loc.name ?? loc.title ?? "",
+      city: loc.city,
+      country: loc.country,
+      address: loc.address,
+      lat: loc.lat ?? loc.latitude,
+      lng: loc.lng ?? loc.lon ?? loc.longitude,
+      mapsUrl: loc.mapsUrl ?? loc.googleMapsUrl,
+      description: loc.description,
+      reelNotes: loc.reelNotes,
+      imageUrl: loc.imageUrl,
+      notes: loc.notes,
+    })),
+]);
+
+const productLinkSchema = z.object({
+  label: optStr,
+  title: optStr,
+  url: optStr,
+});
+
+const productItemSchema = z.union([
+  z.string().transform((name) => ({
+    name: name.trim(),
+    brand: undefined,
+    category: undefined,
+    price: undefined,
+    description: undefined,
+    searchQuery: undefined,
+    links: [] as Array<{ label: string; url: string }>,
+  })),
+  z
+    .object({
+      name: optStr,
+      brand: optStr,
+      category: optStr,
+      price: optStr,
+      description: optStr,
+      searchQuery: optStr,
+      links: z
+        .unknown()
+        .optional()
+        .transform((raw) => {
+          if (!Array.isArray(raw)) return [];
+          const out: Array<{ label: string; url: string }> = [];
+          for (const item of raw) {
+            const parsed = productLinkSchema.safeParse(item);
+            if (parsed.success && parsed.data.url) {
+              out.push({
+                label: parsed.data.label ?? parsed.data.title ?? "Link",
+                url: parsed.data.url,
+              });
+            }
+          }
+          return out;
+        }),
+    })
+    .transform((prod) => ({
+      name: prod.name ?? "",
+      brand: prod.brand,
+      category: prod.category,
+      price: prod.price,
+      description: prod.description,
+      searchQuery: prod.searchQuery,
+      links: prod.links,
+    })),
+]);
+
 const analysisSchema = z.object({
-  title: z.string().catch(""),
-  summary: z.string().catch(""),
+  title: optStr,
+  summary: optStr,
   category: z.enum(categoryValues).catch("other"),
-  keyPoints: z.array(z.string()).catch([]),
-  locations: z
-    .array(
-      z.object({
-        name: z.string(),
-        city: z.string().optional(),
-        country: z.string().optional(),
-        address: z.string().optional(),
-        lat: z.number().optional(),
-        lng: z.number().optional(),
-        mapsUrl: z.string().optional(),
-        description: z.string().optional(),
-        reelNotes: z.string().optional(),
-        imageUrl: z.string().optional(),
-        notes: z.string().optional(),
-      }),
-    )
-    .catch([]),
-  products: z
-    .array(
-      z.object({
-        name: z.string(),
-        brand: z.string().optional(),
-        category: z.string().optional(),
-        price: z.string().optional(),
-        description: z.string().optional(),
-        searchQuery: z.string().optional(),
-        links: z
-          .array(
-            z.object({
-              label: z.string(),
-              url: z.string(),
-            }),
-          )
-          .catch([]),
-      }),
-    )
-    .catch([]),
-  tags: z.array(z.string()).catch([]),
-  needsWebSearch: z.boolean().optional(),
+  keyPoints: z
+    .unknown()
+    .optional()
+    .transform((v) =>
+      Array.isArray(v)
+        ? v.filter((x): x is string => typeof x === "string" && x.trim().length > 0)
+        : [],
+    ),
+  locations: z.unknown().optional(),
+  location: z.unknown().optional(),
+  products: z.unknown().optional(),
+  tags: z
+    .unknown()
+    .optional()
+    .transform((v) =>
+      Array.isArray(v)
+        ? v.filter((x): x is string => typeof x === "string")
+        : [],
+    ),
+  needsWebSearch: z
+    .unknown()
+    .optional()
+    .transform((v) => (typeof v === "boolean" ? v : undefined)),
 });
 
 /** Extract the outermost JSON object from a model reply and validate/normalize it. */
@@ -310,28 +411,36 @@ export function parseAnalysisJson(
   }
   const data = analysisSchema.parse(parsedRaw);
 
-  const locations: AnalyzedLocation[] = data.locations
-    .filter((loc) => loc.name.trim().length > 0)
-    .map((loc) => {
-      const safeMaps = sanitizeExternalUrl(loc.mapsUrl);
-      const isGoogleMaps =
-        safeMaps && /google\.[^/]+\/maps|maps\.app\.goo\.gl/i.test(safeMaps);
-      return {
-        name: loc.name.trim(),
-        ...(loc.city?.trim() && { city: loc.city.trim() }),
-        ...(loc.country?.trim() && { country: loc.country.trim() }),
-        ...(loc.address?.trim() && { address: loc.address.trim() }),
-        ...(loc.lat !== undefined && { lat: loc.lat }),
-        ...(loc.lng !== undefined && { lng: loc.lng }),
-        mapsUrl: isGoogleMaps ? safeMaps : buildGoogleMapsUrl(loc),
-        ...(loc.description?.trim() && { description: loc.description.trim() }),
-        ...(loc.reelNotes?.trim() && { reelNotes: loc.reelNotes.trim() }),
-        ...(sanitizeExternalUrl(loc.imageUrl) && {
-          imageUrl: sanitizeExternalUrl(loc.imageUrl),
-        }),
-        ...(loc.notes?.trim() && { notes: loc.notes.trim() }),
-      };
+  const rawLocations = Array.isArray(data.locations)
+    ? data.locations
+    : data.location
+      ? [data.location]
+      : [];
+
+  const locations: AnalyzedLocation[] = [];
+  for (const entry of rawLocations) {
+    const parsedLoc = locationItemSchema.safeParse(entry);
+    if (!parsedLoc.success || !parsedLoc.data.name) continue;
+    const loc = parsedLoc.data;
+    const safeMaps = sanitizeExternalUrl(loc.mapsUrl);
+    const isGoogleMaps =
+      safeMaps && /google\.[^/]+\/maps|maps\.app\.goo\.gl/i.test(safeMaps);
+    locations.push({
+      name: loc.name.trim(),
+      ...(loc.city && { city: loc.city }),
+      ...(loc.country && { country: loc.country }),
+      ...(loc.address && { address: loc.address }),
+      ...(loc.lat !== undefined && { lat: loc.lat }),
+      ...(loc.lng !== undefined && { lng: loc.lng }),
+      mapsUrl: isGoogleMaps ? safeMaps : buildGoogleMapsUrl(loc),
+      ...(loc.description && { description: loc.description }),
+      ...(loc.reelNotes && { reelNotes: loc.reelNotes }),
+      ...(sanitizeExternalUrl(loc.imageUrl) && {
+        imageUrl: sanitizeExternalUrl(loc.imageUrl),
+      }),
+      ...(loc.notes && { notes: loc.notes }),
     });
+  }
 
   // Always preserve Instagram's own tagged location if the model missed it.
   if (!locations.length && post.nativeLocation) {
@@ -345,22 +454,27 @@ export function parseAnalysisJson(
     });
   }
 
-  const products: AnalyzedProduct[] = data.products
-    .filter((prod) => prod.name.trim().length > 0)
-    .map((prod) => ({
+  const rawProducts = Array.isArray(data.products) ? data.products : [];
+  const products: AnalyzedProduct[] = [];
+  for (const entry of rawProducts) {
+    const parsedProd = productItemSchema.safeParse(entry);
+    if (!parsedProd.success || !parsedProd.data.name) continue;
+    const prod = parsedProd.data;
+    products.push({
       name: prod.name.trim(),
-      ...(prod.brand?.trim() && { brand: prod.brand.trim() }),
-      ...(prod.category?.trim() && { category: prod.category.trim() }),
-      ...(prod.price?.trim() && { price: prod.price.trim() }),
-      ...(prod.description?.trim() && { description: prod.description.trim() }),
-      ...(prod.searchQuery?.trim() && { searchQuery: prod.searchQuery.trim() }),
+      ...(prod.brand && { brand: prod.brand }),
+      ...(prod.category && { category: prod.category }),
+      ...(prod.price && { price: prod.price }),
+      ...(prod.description && { description: prod.description }),
+      ...(prod.searchQuery && { searchQuery: prod.searchQuery }),
       links: prod.links
         .map((link) => {
           const safe = sanitizeExternalUrl(link.url);
           return safe ? { label: link.label.trim() || "Link", url: safe } : null;
         })
         .filter((link): link is { label: string; url: string } => Boolean(link)),
-    }));
+    });
+  }
 
   const tags = [
     ...new Set(
@@ -375,8 +489,8 @@ export function parseAnalysisJson(
     `Instagram save by @${post.author}`;
 
   return {
-    title: data.title.trim() || fallbackTitle,
-    summary: data.summary.trim() || post.caption.trim().slice(0, 300),
+    title: data.title || fallbackTitle,
+    summary: data.summary || post.caption.trim().slice(0, 300),
     category: data.category,
     keyPoints: data.keyPoints.map((pt) => pt.trim()).filter(Boolean),
     locations,

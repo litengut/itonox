@@ -187,4 +187,59 @@ describe("instagram parse utilities", () => {
       "https://www.google.com/maps/search/?api=1&query=Caf%C3%A9%20Kitsun%C3%A9%2C%20Paris",
     );
   });
+
+  it("preserves locations and products when local LLMs emit null fields or string coordinates", () => {
+    const post: InstagramSavedPost = {
+      mediaId: "999",
+      shortcode: "AbCdEf12345",
+      url: "https://www.instagram.com/reel/AbCdEf12345/",
+      kind: "reel",
+      mediaType: "video",
+      caption: "Great bakery in Berlin",
+      author: "berlin_food",
+      imageUrls: [],
+    };
+    const analysis = parseAnalysisJson(
+      JSON.stringify({
+        title: "Zeit für Brot Berlin",
+        summary: "Cinnamon rolls in Mitte.",
+        category: "place",
+        keyPoints: ["Get the Schnecke"],
+        locations: [
+          {
+            name: "Zeit für Brot",
+            city: "Berlin",
+            country: null,
+            address: null,
+            lat: "52.5271",
+            lng: "13.4098",
+            mapsUrl: null,
+            description: "Organic bakery famous for cinnamon rolls.",
+            reelNotes: null,
+            imageUrl: null,
+          },
+        ],
+        products: [
+          {
+            name: "V60 Dripper",
+            brand: null,
+            price: null,
+            description: "Ceramic pour-over",
+            links: null,
+          },
+        ],
+        tags: ["berlin", "bakery"],
+        needsWebSearch: null,
+      }),
+      post,
+    );
+
+    expect(analysis.locations).toHaveLength(1);
+    expect(analysis.locations[0].name).toBe("Zeit für Brot");
+    expect(analysis.locations[0].lat).toBe(52.5271);
+    expect(analysis.locations[0].lng).toBe(13.4098);
+    expect(analysis.locations[0].mapsUrl).toContain("google.com/maps/search");
+    expect(analysis.products).toHaveLength(1);
+    expect(analysis.products[0].name).toBe("V60 Dripper");
+  });
 });
