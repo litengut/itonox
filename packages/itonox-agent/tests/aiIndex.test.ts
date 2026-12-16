@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { points } from "@itonox/core/extensions";
 import { assembleNote } from "@itonox/core/notes";
 import { testNote } from "@itonox/core/testing";
-import { mergeAITags, needsIndex, withAIIndex } from "../src/aiIndex";
+import { mergeAITags, migrateNestedAITags, needsIndex, withAIIndex } from "../src/aiIndex";
 import { withTags } from "@itonox/query/tags";
 
 const textKind = {
@@ -28,6 +28,15 @@ test("AI tags merge without re-adding removed suggestions", () => {
   expect(mergeAITags(note, ["Planning", "Roadmap", "work", "x".repeat(41)])).toEqual(["work", "roadmap"]);
 });
 
+test("AI splits nested suggestions and remembers the individual tags", () => {
+  const note = withTags(plan(), ["personal/work"]);
+  const suggestions = ["Mathematics / Analysis", "analysis"];
+  expect(mergeAITags(note, suggestions)).toEqual(["personal/work", "mathematics", "analysis"]);
+
+  const indexed = withAIIndex(note, { summary: "", description: "", terms: "" }, suggestions);
+  expect(mergeAITags(indexed, ["analysis", "mathematics"])).toEqual(["personal/work"]);
+});
+
 test("an AI index is stored as properties and goes stale on edits", () => {
   const base = plan();
   expect(needsIndex(base)).toBe(true);
@@ -38,4 +47,20 @@ test("an AI index is stored as properties and goes stale on edits", () => {
   expect(
     needsIndex(assembleNote(indexed.id, indexed.properties, { text: "changed" })),
   ).toBe(true);
+});
+
+test("migration splits only recorded AI tags and preserves removed suggestions", () => {
+  const note = withTags(plan(), ["personal/work", "mathematics/analysis", "Analysis"]);
+  const migrated = migrateNestedAITags({
+    ...note,
+    properties: {
+      ...note.properties,
+      "ai-suggested": ["mathematics/analysis", "removed/topic"],
+    },
+  });
+  expect(migrated.properties.tags).toEqual(["personal/work", "mathematics", "Analysis"]);
+  expect(migrated.properties["ai-suggested"]).toEqual(["mathematics", "analysis", "removed", "topic"]);
+  expect(mergeAITags(migrated, ["removed", "topic"])).toEqual(migrated.properties.tags);
+  expect(migrateNestedAITags(migrated)).toBe(migrated);
+  expect(migrateNestedAITags(note)).toBe(note);
 });

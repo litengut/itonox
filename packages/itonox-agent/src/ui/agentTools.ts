@@ -22,6 +22,7 @@ import {
   type Note,
   type NoteOf,
 } from "@itonox/core/notes";
+import { parseAITags } from "../aiIndex";
 import { parseTags, readTags } from "@itonox/query/tags";
 import { searchNotes } from "@itonox/query/noteSearch";
 import {
@@ -277,7 +278,7 @@ export function createAgentTools(deps: ToolDeps) {
     }
   };
   function cleanTags(values: readonly Scalar[]) {
-    return parseTags(values.map(String).join(","));
+    return parseAITags(values.map(String));
   }
   /** An option ID for an ID or name; a new name becomes an option. */
   function choiceId(def: Property, item: Json, create = true) {

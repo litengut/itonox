@@ -854,7 +854,6 @@ export function createLibrary(
       await fs.mkdir(backup, { recursive: true, mode: 0o700 });
       await writeAtomic(path.join(backup, propertiesFileName), raw);
     }
-    await savePropertyConfig(config);
     for (const { id, file, copy, properties } of changes) {
       const original = await fs.readFile(copy, "utf8");
       if (original !== (await fs.readFile(file, "utf8")))
@@ -871,6 +870,8 @@ export function createLibrary(
           : note.data;
       await writeJson(file, noteToFile({ ...fields, id: note.id, properties }));
     }
+    // Record completion only after all note writes succeed so a retry can finish partial work.
+    await savePropertyConfig(config);
   }
 
   function loadPreferencesSync(): Preferences | null {

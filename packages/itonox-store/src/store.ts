@@ -43,7 +43,7 @@ import type { Accessor } from "solid-js";
 import type { ToolCall } from "@itonox/agent/tools";
 import { appBranch } from "@itonox/core/branch";
 import { activityTabKey, claudePageId, claudeTabKey, libraryChatId, type ChatMessage, type Conversation } from "@itonox/agent/chat";
-import { cleanTitle, indexInput, isUntitled, mergeAITags, withAIIndex, needsIndex } from "@itonox/agent/aiIndex";
+import { cleanTitle, indexInput, isUntitled, mergeAITags, parseAITags, withAIIndex, needsIndex } from "@itonox/agent/aiIndex";
 import { hasTag, parseTags, readTags, withTags } from "@itonox/query/tags";
 import {
   defaultCopiesProperty,
@@ -58,7 +58,7 @@ import {
   type Note,
   type NoteKind,
 } from "@itonox/core/notes";
-import { aiPropertyKeys } from "@itonox/agent/aiIndex";
+import { aiPropertyKeys, migrateNestedAITags } from "@itonox/agent/aiIndex";
 import { isStatePropertyId } from "@itonox/interactive/types";
 import { buildNote, createNoteService, parseNotes, touched } from "./noteService";
 import { parseConversation, parseSavedChats } from "./savedPreferences";
@@ -1043,6 +1043,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
   );
   /** One-time library migrations, listed in the property config. */
   const magicTagsMigration = "magic-tags-to-properties";
+  const flatAITagsMigration = "split-nested-ai-tags";
   let migratedNow = new Set<string>();
   function propertyConfig(properties = savedProperties()): PropertyConfig {
     return {
@@ -1090,7 +1091,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     flush();
   }
 
-  async function loadProperties(raw: string | null) {
+  async function loadLibraryNotes(raw: string | null, rawNotes: Note[]) {
     let loadedFile: ReturnType<typeof migratePropertiesFile> | undefined;
     if (raw !== null) {
       let parsed: unknown;
@@ -1104,12 +1105,33 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     const { config, legacy } = loadedFile ?? { config: emptyPropertyConfig, legacy: false };
     hiddenOverviewTagsNow = parseHiddenOverviewTags(config.hiddenOverviewTags);
     loadStoredProperties(config);
-    // Notes themselves migrate when the library reads them (`migrateNoteFile`);
-    // only the property config is rewritten here.
-    migratedNow = new Set([...(config.migrated ?? []), magicTagsMigration]);
-    if (raw === null || legacy)
-      await itonox.migrateProperties({ config: propertyConfig(), notes: [] });
+    const migrations = new Set([...(config.migrated ?? []), magicTagsMigration]);
+    const changes: PropertyMigration["notes"] = [];
+    let items = rawNotes;
+    if (!migrations.has(flatAITagsMigration)) {
+      items = rawNotes.map((note) => {
+        const next = migrateNestedAITags(note);
+        if (next !== note) {
+          changes.push({
+            id: note.id,
+            kind: String(note.properties.kind),
+            previousProperties: note.properties,
+            properties: next.properties,
+          });
+        }
+        return next;
+      });
+      migrations.add(flatAITagsMigration);
+    }
+    if (raw === null || legacy || !config.migrated?.includes(flatAITagsMigration)) {
+      await itonox.migrateProperties({
+        config: { ...config, migrated: [...migrations] },
+        notes: changes,
+      });
+    }
+    migratedNow = migrations;
     setHiddenOverviewTagsSignal(hiddenOverviewTagsNow);
+    return parseNotes(items);
   }
 
   function saveProperties(next: SavedProperty[]) {
@@ -2019,7 +2041,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     setIndexProgress(
       `Indexing ${input.length} note${input.length === 1 ? "" : "s"}…`,
     );
-    const vocabulary = [...new Set(notesNow.flatMap(readTags))];
+    const vocabulary = parseAITags(notesNow.flatMap(readTags));
     const started = Date.now();
     const chosen = loadModel();
     const modelLabel = indexingModelLabel(chosen);
@@ -2044,7 +2066,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
             });
             return item;
           }
-          const suggested = parseTags((result.tags ?? []).join(","));
+          const suggested = result.tags ?? [];
           const current = readTags(item);
           const tags =
             autoTag() || noteId ? mergeAITags(item, suggested) : current;
@@ -2200,8 +2222,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
         spacesNow = reloadedSpaces;
         setSpacesSignal(reloadedSpaces);
       }
-      await loadProperties(reloadedProperties);
-      setNotesNow(parseNotes(reloadedNotes));
+      setNotesNow(await loadLibraryNotes(reloadedProperties, reloadedNotes));
       setSaveStatus("Saved locally");
       events.emit("library.loaded", {});
     } catch (error) {
@@ -2637,8 +2658,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
             : createDefaultSpaces();
         spacesNow = nextSpaces;
         setSpacesSignal(nextSpaces);
-        await loadProperties(savedProperties);
-        const items = parseNotes(rawNotes);
+        const items = await loadLibraryNotes(savedProperties, rawNotes);
         spacesLoaded = true;
         propertiesLoaded = true;
         loaded = true;

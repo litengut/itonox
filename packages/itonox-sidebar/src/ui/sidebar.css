@@ -244,8 +244,8 @@ html[data-resizing] * {
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 34px;
-  padding: 0 6px 0 11px;
+  min-height: 34px;
+  padding: 4px 6px 4px 11px;
   box-sizing: border-box;
   border-radius: 12px;
   background: var(--field);
