@@ -108,9 +108,24 @@ export function InstagramSettingsSection(props: { state: InstagramState }) {
   void ig.refreshStatus();
 
   const current = () => ig.status();
+  const q = () => ig.queue();
   const settings = () => current()?.settings;
   const tools = () => current()?.tools;
   const localModels = () => tools()?.ollamaModels ?? [];
+  const queueCounts = () => {
+    const items = q().items;
+    let queued = 0;
+    let processing = 0;
+    let done = 0;
+    let failed = 0;
+    for (const item of items) {
+      if (item.status === "queued") queued++;
+      else if (item.status === "processing") processing++;
+      else if (item.status === "done") done++;
+      else if (item.status === "failed" || item.status === "canceled") failed++;
+    }
+    return { total: items.length, queued, processing, done, failed };
+  };
 
   const accountDetail = () => {
     const s = current();
@@ -159,18 +174,9 @@ export function InstagramSettingsSection(props: { state: InstagramState }) {
               >
                 Disconnect
               </Button>
-              <Show
-                when={ig.busy()}
-                fallback={
-                  <Button size="sm" onClick={() => void ig.sync()}>
-                    Sync saves
-                  </Button>
-                }
-              >
-                <Button size="sm" variant="outline" onClick={() => void ig.cancel()}>
-                  Cancel
-                </Button>
-              </Show>
+              <Button size="sm" disabled={ig.busy()} onClick={() => void ig.sync()}>
+                {ig.busy() ? "Fetching…" : "Sync saves"}
+              </Button>
             </Show>
           </div>
         </div>
@@ -263,6 +269,120 @@ export function InstagramSettingsSection(props: { state: InstagramState }) {
           </div>
         </Show>
       </section>
+
+      {/* Processing Queue */}
+      <Show when={queueCounts().total > 0}>
+        <section class="overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-separator px-[18px] py-3">
+            <div>
+              <h3 class="text-[13px] font-semibold">Processing queue</h3>
+              <p class="m-0 text-xs text-surface-muted">
+                {queueCounts().processing > 0 ? `${queueCounts().processing} processing · ` : ""}
+                {queueCounts().queued} queued · {queueCounts().done} done
+                {queueCounts().failed > 0 ? ` · ${queueCounts().failed} failed` : ""}
+                {q().paused ? " · Paused" : ""}
+              </p>
+            </div>
+            <div class="inline-flex flex-wrap items-center gap-1.5">
+              <Show
+                when={q().paused}
+                fallback={
+                  <Show when={q().running || queueCounts().queued > 0}>
+                    <Button size="sm" variant="outline" onClick={() => void ig.pauseQueue()}>
+                      Pause
+                    </Button>
+                  </Show>
+                }
+              >
+                <Button size="sm" onClick={() => void ig.resumeQueue()}>
+                  Resume
+                </Button>
+              </Show>
+              <Show when={queueCounts().failed > 0}>
+                <Button size="sm" variant="outline" onClick={() => void ig.retryFailed()}>
+                  Retry failed
+                </Button>
+              </Show>
+              <Show when={queueCounts().done > 0 || queueCounts().failed > 0}>
+                <Button size="sm" variant="outline" onClick={() => void ig.clearDone()}>
+                  Clear finished
+                </Button>
+              </Show>
+              <Show when={q().running || queueCounts().queued > 0}>
+                <Button size="sm" variant="outline" onClick={() => void ig.cancel()}>
+                  Stop all
+                </Button>
+              </Show>
+            </div>
+          </div>
+
+          <div class="flex max-h-72 flex-col divide-y divide-separator overflow-y-auto">
+            <For each={q().items}>
+              {(item) => {
+                const dotClass = () =>
+                  item.status === "done"
+                    ? "bg-emerald-500"
+                    : item.status === "processing"
+                      ? "bg-accent animate-pulse"
+                      : item.status === "failed" || item.status === "canceled"
+                        ? "bg-danger"
+                        : "bg-surface-muted/50";
+                return (
+                  <div class="flex items-center justify-between gap-3 px-[18px] py-2.5">
+                    <div class="flex min-w-0 flex-1 items-start gap-2.5">
+                      <span class={`mt-1.5 size-2 flex-none rounded-full ${dotClass()}`} />
+                      <div class="min-w-0 flex-1">
+                        <div class="truncate text-xs font-medium text-ink">
+                          {item.title ||
+                            (item.author ? `@${item.author}` : item.shortcode)}
+                        </div>
+                        <div class="truncate text-[11px] text-surface-muted">
+                          {item.status === "processing"
+                            ? item.phase || "Processing…"
+                            : item.status === "queued"
+                              ? `Queued · ${item.shortcode}`
+                              : item.status === "done"
+                                ? `Saved note${item.author ? ` · @${item.author}` : ""}`
+                                : item.error || item.status}
+                        </div>
+                      </div>
+                    </div>
+                    <div class="inline-flex flex-none items-center gap-1.5">
+                      <Show when={item.status === "done"}>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => ig.openNoteForQueueItem(item.id, item.shortcode)}
+                        >
+                          Open
+                        </Button>
+                      </Show>
+                      <Show when={item.status === "failed" || item.status === "canceled"}>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => void ig.retryFailed(item.id)}
+                        >
+                          Retry
+                        </Button>
+                      </Show>
+                      <Show when={item.status !== "processing"}>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => void ig.removeQueueItem(item.id)}
+                        >
+                          ×
+                        </Button>
+                      </Show>
+                    </div>
+                  </div>
+                );
+              }}
+            </For>
+          </div>
+        </section>
+      </Show>
 
       {/* AI Models & Local Tools */}
       <Show when={settings()}>

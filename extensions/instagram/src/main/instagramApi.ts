@@ -211,6 +211,8 @@ export async function igFetch(
   const headers: Record<string, string> = {
     "User-Agent": IG_USER_AGENT,
     "X-IG-App-ID": IG_APP_ID,
+    "X-ASBD-ID": "129477",
+    "X-IG-WWW-Claim": "0",
     "X-Requested-With": "XMLHttpRequest",
     Referer: "https://www.instagram.com/",
     ...(info.csrfToken && { "X-CSRFToken": info.csrfToken }),
@@ -252,7 +254,32 @@ export async function fetchLoggedInUsername(): Promise<string | undefined> {
 }
 
 export async function fetchCollections(): Promise<InstagramCollection[]> {
-  const data = await igFetchJson("https://www.instagram.com/api/v1/collections/list/");
+  const endpoints = [
+    "https://www.instagram.com/api/v1/collections/list/?collection_types=%5B%22ALL_MEDIA_AUTO_COLLECTION%22%2C%22MEDIA%22%2C%22AUDIO_AUTO_COLLECTION%22%5D&include_public_only=0&get_cover_media_lists=true",
+    "https://i.instagram.com/api/v1/collections/list/?collection_types=%5B%22ALL_MEDIA_AUTO_COLLECTION%22%2C%22MEDIA%22%5D",
+    "https://www.instagram.com/api/v1/collections/list/",
+  ];
+
+  let data: Record<string, unknown> | null = null;
+  let lastError: unknown;
+  for (const endpoint of endpoints) {
+    try {
+      data = await igFetchJson(endpoint);
+      break;
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  if (!data) {
+    // Some accounts or web endpoints return 404 for collections; "All saved posts" still works.
+    if (lastError instanceof Error && lastError.message.includes("HTTP 404")) {
+      return [];
+    }
+    throw lastError instanceof Error
+      ? lastError
+      : new Error("Could not load Instagram collections.");
+  }
+
   const items = Array.isArray(data.items) ? data.items : [];
   const collections: InstagramCollection[] = [];
   for (const item of items) {

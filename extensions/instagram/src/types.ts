@@ -204,3 +204,36 @@ export type ResolvedInstagramMedia = {
   embedUrl: string;
   error?: string;
 };
+
+export type InstagramQueueItemStatus =
+  | "queued"
+  | "processing"
+  | "done"
+  | "failed"
+  | "canceled";
+
+export type InstagramQueueItem = {
+  id: string;
+  shortcode: string;
+  url: string;
+  author?: string;
+  collection?: string;
+  status: InstagramQueueItemStatus;
+  phase?: string;
+  title?: string;
+  error?: string;
+  addedAt: number;
+  finishedAt?: number;
+};
+
+export type InstagramQueueState = {
+  items: InstagramQueueItem[];
+  running: boolean;
+  paused: boolean;
+};
+
+export type InstagramItemReadyEvent = {
+  queueId: string;
+  targetNoteId?: string;
+  item: AnalyzedInstagramItem;
+};

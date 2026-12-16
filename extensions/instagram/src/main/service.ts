@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { BrowserWindow, dialog, type WebContents } from "electron";
@@ -5,15 +6,15 @@ import { z } from "zod";
 import { defineMainExtension } from "@itonox/core/mainExtensions";
 import { formatError } from "@itonox/core/logFormat";
 import { writeAtomic } from "@itonox/library/library";
-import { parseInstagramExportJson } from "../parse";
+import { normalizeInstagramUrl, parseInstagramExportJson } from "../parse";
 import {
   defaultInstagramSettings,
-  type AnalyzedInstagramItem,
   type InstagramCollection,
   type InstagramProgressEvent,
-  type InstagramSettings,
+  type InstagramQueueItem,
+  type InstagramQueueState,
+  type InstagramSavedPost,
   type InstagramStatus,
-  type InstagramSyncResult,
 } from "../types";
 import { analyzeInstagramPost } from "./analyze";
 import {
@@ -66,11 +67,34 @@ const storeSchema = z.object({
 
 type PersistedStore = z.infer<typeof storeSchema>;
 
+type InternalQueueJob = {
+  item: InstagramQueueItem;
+  post?: InstagramSavedPost;
+  savedAt?: number;
+  vocabulary: string[];
+  targetNoteId?: string;
+};
+
+const phaseLabels: Record<string, string> = {
+  fetching: "Fetching post from Instagram…",
+  extracting: "Extracting video frames & audio…",
+  transcribing: "Transcribing audio locally…",
+  vision: "Analyzing frames…",
+  analyzing: "Generating note & tags…",
+  searching: "Searching products & places…",
+};
+
 export const instagramMainExtension = defineMainExtension({
   id: "instagram",
   activateMain(ext) {
     const stateFile = path.join(ext.userData, "instagram-state.json");
-    let activeController: AbortController | null = null;
+
+    // Sequential processing queue state
+    const jobs: InternalQueueJob[] = [];
+    let queueRunning = false;
+    let queuePaused = false;
+    let currentController: AbortController | null = null;
+    let lastSender: WebContents | null = null;
 
     async function loadStore(): Promise<PersistedStore> {
       try {
@@ -89,8 +113,121 @@ export const instagramMainExtension = defineMainExtension({
       await writeAtomic(stateFile, JSON.stringify(store, null, 2) + "\n");
     }
 
+    function getQueueState(): InstagramQueueState {
+      return {
+        items: jobs.map((j) => ({ ...j.item })),
+        running: queueRunning,
+        paused: queuePaused,
+      };
+    }
+
+    function emitQueue() {
+      ext.emit("queue", getQueueState());
+    }
+
     function emitProgress(progress: InstagramProgressEvent) {
       ext.emit("progress", progress);
+    }
+
+    function isAlreadyQueued(shortcode: string): boolean {
+      return jobs.some(
+        (j) =>
+          j.item.shortcode === shortcode &&
+          (j.item.status === "queued" || j.item.status === "processing"),
+      );
+    }
+
+    async function processQueue() {
+      if (queueRunning || queuePaused) return;
+      if (!lastSender || lastSender.isDestroyed()) return;
+
+      queueRunning = true;
+      emitQueue();
+
+      try {
+        while (!queuePaused) {
+          const nextJob = jobs.find((j) => j.item.status === "queued");
+          if (!nextJob) break;
+          if (!lastSender || lastSender.isDestroyed()) break;
+
+          const sender = lastSender;
+          const controller = new AbortController();
+          currentController = controller;
+          const onDestroyed = () => controller.abort();
+          sender.once("destroyed", onDestroyed);
+
+          nextJob.item.status = "processing";
+          nextJob.item.error = undefined;
+          nextJob.item.phase = phaseLabels.fetching;
+          emitQueue();
+
+          try {
+            const store = await loadStore();
+            const post = nextJob.post ?? (await fetchPostByUrl(nextJob.item.url));
+            if (nextJob.savedAt) post.savedAt = nextJob.savedAt;
+            nextJob.post = post;
+            nextJob.item.author = post.author;
+            nextJob.item.collection = post.collection;
+            emitQueue();
+
+            const analyzed = await analyzeInstagramPost({
+              sender,
+              post,
+              settings: store.settings,
+              vocabulary: nextJob.vocabulary,
+              signal: controller.signal,
+              onPhase: (phase) => {
+                nextJob.item.phase = phaseLabels[phase] ?? `${phase}…`;
+                emitQueue();
+                const doneCount = jobs.filter((j) => j.item.status === "done").length;
+                emitProgress({
+                  phase,
+                  current: doneCount + 1,
+                  total: jobs.length,
+                  message: `${nextJob.item.phase} (@${post.author})`,
+                });
+              },
+            });
+
+            nextJob.item.status = "done";
+            nextJob.item.title = analyzed.analysis.title;
+            nextJob.item.phase = undefined;
+            nextJob.item.finishedAt = Date.now();
+            emitQueue();
+
+            // Emit each finished note immediately so it appears in Nox right away!
+            ext.emit("item-ready", {
+              queueId: nextJob.item.id,
+              targetNoteId: nextJob.targetNoteId,
+              item: analyzed,
+            });
+
+            store.lastSyncedAt = Date.now();
+            store.lastError = undefined;
+            await saveStore(store).catch(() => {});
+          } catch (error) {
+            if (controller.signal.aborted) {
+              nextJob.item.status = queuePaused ? "queued" : "canceled";
+              nextJob.item.phase = undefined;
+              emitQueue();
+              break;
+            }
+            const msg = formatError(error);
+            ext.log.warn(`Instagram queue item ${nextJob.item.shortcode} failed: ${msg}`);
+            nextJob.item.status = "failed";
+            nextJob.item.phase = undefined;
+            nextJob.item.error = msg;
+            nextJob.item.finishedAt = Date.now();
+            emitQueue();
+          } finally {
+            sender.removeListener("destroyed", onDestroyed);
+            currentController = null;
+          }
+        }
+      } finally {
+        queueRunning = false;
+        emitQueue();
+      }
     }
 
     async function buildStatus(): Promise<InstagramStatus> {
@@ -100,7 +237,6 @@ export const instagramMainExtension = defineMainExtension({
         detectLocalTools(store.settings.ollamaUrl),
       ]);
 
-      // If the default local model isn't installed, pick the first available local model cleanly.
       const settings = { ...store.settings };
       if (tools.ollamaModels.length) {
         const preferred =
@@ -147,6 +283,7 @@ export const instagramMainExtension = defineMainExtension({
     }
 
     ext.handle("status", () => buildStatus());
+    ext.handle("queue-status", () => getQueueState());
 
     ext.handle("save-settings", async (partial: unknown) => {
       const store = await loadStore();
@@ -210,16 +347,86 @@ export const instagramMainExtension = defineMainExtension({
       return collections;
     });
 
-    ext.handle("cancel", () => {
-      activeController?.abort();
-      return { canceled: true };
-    });
-
     ext.handle("resolve-media", async (url: unknown) => {
       const rawUrl = z.string().min(1).parse(url);
       return resolveMediaForPlayback(rawUrl);
     });
 
+    ext.handle("queue-pause", () => {
+      queuePaused = true;
+      currentController?.abort();
+      emitQueue();
+      return getQueueState();
+    });
+
+    ext.handle(
+      "queue-resume",
+      (sender: WebContents) => {
+        lastSender = sender;
+        queuePaused = false;
+        emitQueue();
+        void processQueue();
+        return getQueueState();
+      },
+      { sender: true },
+    );
+
+    ext.handle(
+      "queue-retry-failed",
+      (sender: WebContents, queueId?: unknown) => {
+        lastSender = sender;
+        const targetId = typeof queueId === "string" ? queueId : undefined;
+        for (const job of jobs) {
+          if (targetId && job.item.id !== targetId) continue;
+          if (job.item.status === "failed" || job.item.status === "canceled") {
+            job.item.status = "queued";
+            job.item.error = undefined;
+            job.item.phase = undefined;
+            job.item.finishedAt = undefined;
+          }
+        }
+        queuePaused = false;
+        emitQueue();
+        void processQueue();
+        return getQueueState();
+      },
+      { sender: true },
+    );
+
+    ext.handle("queue-clear-done", () => {
+      for (let i = jobs.length - 1; i >= 0; i--) {
+        const s = jobs[i].item.status;
+        if (s === "done" || s === "failed" || s === "canceled") {
+          jobs.splice(i, 1);
+        }
+      }
+      emitQueue();
+      return getQueueState();
+    });
+
+    ext.handle("queue-remove", (queueId: unknown) => {
+      const id = z.string().min(1).parse(queueId);
+      const idx = jobs.findIndex((j) => j.item.id === id);
+      if (idx !== -1 && jobs[idx].item.status !== "processing") {
+        jobs.splice(idx, 1);
+        emitQueue();
+      }
+      return getQueueState();
+    });
+
+    ext.handle("cancel", () => {
+      queuePaused = false;
+      for (const job of jobs) {
+        if (job.item.status === "queued") {
+          job.item.status = "canceled";
+        }
+      }
+      currentController?.abort();
+      emitQueue();
+      return { canceled: true };
+    });
+
+    /** Fetch new saved posts from Instagram and enqueue them for sequential processing. */
     ext.handle(
       "sync",
       async (
@@ -229,15 +436,8 @@ export const instagramMainExtension = defineMainExtension({
           vocabulary?: string[];
           collectionId?: string;
         } = {},
-      ): Promise<InstagramSyncResult> => {
-        if (activeController) {
-          throw new Error("An Instagram sync is already running.");
-        }
-        const controller = new AbortController();
-        activeController = controller;
-        const onDestroyed = () => controller.abort();
-        sender.once("destroyed", onDestroyed);
-
+      ) => {
+        lastSender = sender;
         const store = await loadStore();
         const existing = new Set(
           Array.isArray(payload.existingShortcodes) ? payload.existingShortcodes : [],
@@ -246,151 +446,85 @@ export const instagramMainExtension = defineMainExtension({
         const collectionId = payload.collectionId ?? store.settings.selectedCollectionId;
         const collectionName = store.collections.find((c) => c.id === collectionId)?.name;
 
-        try {
-          emitProgress({
-            phase: "fetching",
-            current: 0,
-            total: store.settings.maxItemsPerSync,
-            message: "Fetching saved posts from Instagram…",
+        const fetchController = new AbortController();
+        const { posts, skipped } = await fetchSavedPosts({
+          collectionId: collectionId || undefined,
+          collectionName,
+          limit: store.settings.maxItemsPerSync,
+          existingShortcodes: existing,
+          signal: fetchController.signal,
+        });
+
+        let added = 0;
+        for (const post of posts) {
+          if (isAlreadyQueued(post.shortcode)) continue;
+          jobs.push({
+            item: {
+              id: randomUUID(),
+              shortcode: post.shortcode,
+              url: post.url,
+              author: post.author,
+              collection: post.collection,
+              status: "queued",
+              addedAt: Date.now(),
+            },
+            post,
+            vocabulary,
           });
-
-          const { posts, skipped } = await fetchSavedPosts({
-            collectionId: collectionId || undefined,
-            collectionName,
-            limit: store.settings.maxItemsPerSync,
-            existingShortcodes: existing,
-            signal: controller.signal,
-          });
-
-          const items: AnalyzedInstagramItem[] = [];
-          const failed: InstagramSyncResult["failed"] = [];
-
-          for (let i = 0; i < posts.length; i++) {
-            if (controller.signal.aborted) break;
-            const post = posts[i];
-            const label = `@${post.author}`;
-            try {
-              const analyzed = await analyzeInstagramPost({
-                sender,
-                post,
-                settings: store.settings,
-                vocabulary,
-                signal: controller.signal,
-                onPhase: (phase) => {
-                  const verb =
-                    phase === "extracting"
-                      ? "Reading media"
-                      : phase === "transcribing"
-                        ? "Transcribing audio locally"
-                        : phase === "vision"
-                          ? "Analyzing frames"
-                          : phase === "searching"
-                            ? "Searching products & places"
-                            : "Generating note & tags";
-                  emitProgress({
-                    phase,
-                    current: i + 1,
-                    total: posts.length,
-                    message: `${i + 1}/${posts.length}: ${verb} (${label})…`,
-                  });
-                },
-              });
-              items.push(analyzed);
-            } catch (error) {
-              if (controller.signal.aborted) break;
-              const msg = formatError(error);
-              ext.log.warn(`Instagram analysis failed for ${post.shortcode}: ${msg}`);
-              failed.push({ shortcode: post.shortcode, url: post.url, error: msg });
-            }
-          }
-
-          store.lastSyncedAt = Date.now();
-          store.lastError = undefined;
-          await saveStore(store);
-
-          emitProgress({
-            phase: "done",
-            current: items.length,
-            total: posts.length,
-            message: controller.signal.aborted
-              ? "Sync canceled."
-              : `Imported ${items.length} save${items.length === 1 ? "" : "s"}.`,
-          });
-
-          return {
-            items,
-            skipped,
-            failed,
-            ...(controller.signal.aborted && { canceled: true }),
-          };
-        } catch (error) {
-          const msg = formatError(error);
-          if (!controller.signal.aborted) {
-            store.lastError = msg;
-            await saveStore(store).catch(() => {});
-          }
-          throw error;
-        } finally {
-          sender.removeListener("destroyed", onDestroyed);
-          activeController = null;
+          added++;
         }
+
+        queuePaused = false;
+        emitQueue();
+        void processQueue();
+        return { added, skipped, queue: getQueueState() };
       },
       { sender: true },
     );
 
+    /** Enqueue a single Instagram post/Reel URL (can be called even while queue is running). */
     ext.handle(
       "import-url",
       async (
         sender: WebContents,
         rawUrl: unknown,
         vocabulary: unknown = [],
-      ): Promise<AnalyzedInstagramItem> => {
+        targetNoteId?: unknown,
+      ) => {
+        lastSender = sender;
         const url = z.string().min(1).parse(rawUrl);
+        const normalized = normalizeInstagramUrl(url);
+        if (!normalized) {
+          throw new Error("Please enter a valid Instagram post or Reel URL.");
+        }
         const vocab = Array.isArray(vocabulary)
           ? vocabulary.filter((v): v is string => typeof v === "string")
           : [];
-        const store = await loadStore();
-        const controller = new AbortController();
-        const onDestroyed = () => controller.abort();
-        sender.once("destroyed", onDestroyed);
+        const noteId = typeof targetNoteId === "string" ? targetNoteId : undefined;
 
-        try {
-          emitProgress({
-            phase: "fetching",
-            current: 1,
-            total: 1,
-            message: "Loading post from Instagram…",
-          });
-          const post = await fetchPostByUrl(url);
-          const analyzed = await analyzeInstagramPost({
-            sender,
-            post,
-            settings: store.settings,
-            vocabulary: vocab,
-            signal: controller.signal,
-            onPhase: (phase) => {
-              emitProgress({
-                phase,
-                current: 1,
-                total: 1,
-                message: `Processing @${post.author} (${phase})…`,
-              });
+        if (!isAlreadyQueued(normalized.shortcode)) {
+          jobs.push({
+            item: {
+              id: randomUUID(),
+              shortcode: normalized.shortcode,
+              url: normalized.url,
+              status: "queued",
+              addedAt: Date.now(),
             },
+            vocabulary: vocab,
+            targetNoteId: noteId,
           });
-          emitProgress({
-            phase: "done",
-            current: 1,
-            total: 1,
-            message: `Imported "${analyzed.analysis.title}".`,
-          });
-          return analyzed;
-        } finally {
-          sender.removeListener("destroyed", onDestroyed);
         }
+
+        queuePaused = false;
+        emitQueue();
+        void processQueue();
+        return { added: 1, queue: getQueueState() };
       },
       { sender: true },
     );
 
+    /** Pick an Instagram export `saved_posts.json` and enqueue all unsynced posts. */
     ext.handle(
       "import-export-file",
       async (
@@ -399,7 +533,8 @@ export const instagramMainExtension = defineMainExtension({
           existingShortcodes?: string[];
           vocabulary?: string[];
         } = {},
-      ): Promise<InstagramSyncResult & { canceled?: boolean }> => {
+      ) => {
+        lastSender = sender;
         const parent = BrowserWindow.fromWebContents(sender);
         const picked = await dialog.showOpenDialog(parent ?? undefined!, {
           title: "Import Instagram saved_posts.json",
@@ -408,7 +543,7 @@ export const instagramMainExtension = defineMainExtension({
         });
         const filePath = picked.filePaths[0];
         if (picked.canceled || !filePath) {
-          return { items: [], skipped: 0, failed: [], canceled: true };
+          return { added: 0, skipped: 0, canceled: true, queue: getQueueState() };
         }
 
         const raw: unknown = JSON.parse(await fs.readFile(filePath, "utf8"));
@@ -422,68 +557,32 @@ export const instagramMainExtension = defineMainExtension({
           Array.isArray(payload.existingShortcodes) ? payload.existingShortcodes : [],
         );
         const vocabulary = Array.isArray(payload.vocabulary) ? payload.vocabulary : [];
-        const todo = entries
-          .filter((entry) => !existing.has(entry.shortcode))
-          .slice(0, store.settings.maxItemsPerSync);
-        const skipped = entries.length - entries.filter((e) => !existing.has(e.shortcode)).length;
+        const fresh = entries.filter((entry) => !existing.has(entry.shortcode));
+        const skipped = entries.length - fresh.length;
+        const todo = fresh.slice(0, store.settings.maxItemsPerSync);
 
-        const controller = new AbortController();
-        activeController = controller;
-        const onDestroyed = () => controller.abort();
-        sender.once("destroyed", onDestroyed);
-
-        const items: AnalyzedInstagramItem[] = [];
-        const failed: InstagramSyncResult["failed"] = [];
-
-        try {
-          for (let i = 0; i < todo.length; i++) {
-            if (controller.signal.aborted) break;
-            const entry = todo[i];
-            try {
-              emitProgress({
-                phase: "fetching",
-                current: i + 1,
-                total: todo.length,
-                message: `${i + 1}/${todo.length}: Fetching ${entry.shortcode}…`,
-              });
-              const post = await fetchPostByUrl(entry.url);
-              if (entry.savedAt) post.savedAt = entry.savedAt;
-              const analyzed = await analyzeInstagramPost({
-                sender,
-                post,
-                settings: store.settings,
-                vocabulary,
-                signal: controller.signal,
-                onPhase: (phase) => {
-                  emitProgress({
-                    phase,
-                    current: i + 1,
-                    total: todo.length,
-                    message: `${i + 1}/${todo.length}: ${phase} (@${post.author})…`,
-                  });
-                },
-              });
-              items.push(analyzed);
-            } catch (error) {
-              if (controller.signal.aborted) break;
-              failed.push({
-                shortcode: entry.shortcode,
-                url: entry.url,
-                error: formatError(error),
-              });
-            }
-          }
-          emitProgress({
-            phase: "done",
-            current: items.length,
-            total: todo.length,
-            message: `Imported ${items.length} save${items.length === 1 ? "" : "s"} from export.`,
+        let added = 0;
+        for (const entry of todo) {
+          if (isAlreadyQueued(entry.shortcode)) continue;
+          jobs.push({
+            item: {
+              id: randomUUID(),
+              shortcode: entry.shortcode,
+              url: entry.url,
+              author: entry.author,
+              status: "queued",
+              addedAt: Date.now(),
+            },
+            savedAt: entry.savedAt,
+            vocabulary,
           });
-          return { items, skipped, failed };
-        } finally {
-          sender.removeListener("destroyed", onDestroyed);
-          activeController = null;
+          added++;
         }
+
+        queuePaused = false;
+        emitQueue();
+        void processQueue();
+        return { added, skipped, queue: getQueueState() };
       },
       { sender: true },
     );

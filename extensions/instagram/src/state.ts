@@ -5,7 +5,12 @@ import { isKind, noteTitle } from "@itonox/core/notes";
 import { prop } from "@itonox/core/properties";
 import { formatError } from "@itonox/core/logFormat";
 import "./augment";
-import { instagramApi, onInstagramProgress } from "./client";
+import {
+  instagramApi,
+  onInstagramItemReady,
+  onInstagramProgress,
+  onInstagramQueue,
+} from "./client";
 import {
   appendReelToLocationMarkdown,
   buildLocationNoteMarkdown,
@@ -15,6 +20,7 @@ import {
 import type {
   AnalyzedInstagramItem,
   InstagramProgressEvent,
+  InstagramQueueState,
   InstagramSettings,
   InstagramStatus,
 } from "./types";
@@ -25,12 +31,28 @@ export type InstagramState = ReturnType<typeof createInstagramState>;
 
 export function createInstagramState(services: InstagramServices) {
   const [status, setStatus] = createSignal<InstagramStatus | null>(null);
+  const [queue, setQueue] = createSignal<InstagramQueueState>({
+    items: [],
+    running: false,
+    paused: false,
+  });
+  const [noteIdsByQueueId, setNoteIdsByQueueId] = createSignal<
+    Record<string, string>
+  >({});
   const [busy, setBusy] = createSignal(false);
   const [progress, setProgress] = createSignal<InstagramProgressEvent | null>(null);
   const [error, setError] = createSignal<string | null>(null);
 
-  const stopListening = onInstagramProgress((event) => {
+  const stopProgress = onInstagramProgress((event) => {
     setProgress(event);
+  });
+  const stopQueue = onInstagramQueue((next) => {
+    setQueue(next);
+  });
+  const stopItemReady = onInstagramItemReady((event) => {
+    const noteId = createOrUpdateNote(event.item, event.targetNoteId);
+    setNoteIdsByQueueId((prev) => ({ ...prev, [event.queueId]: noteId }));
+    services.ui.message(`Imported "${event.item.analysis.title}".`);
   });
 
   function collectExistingShortcodes(): string[] {
@@ -172,8 +194,12 @@ export function createInstagramState(services: InstagramServices) {
 
   async function refreshStatus() {
     try {
-      const next = await instagramApi.invoke("status");
+      const [next, nextQueue] = await Promise.all([
+        instagramApi.invoke("status"),
+        instagramApi.invoke("queue-status"),
+      ]);
       setStatus(next);
+      setQueue(nextQueue);
       setError(null);
       return next;
     } catch (err) {
@@ -271,38 +297,28 @@ export function createInstagramState(services: InstagramServices) {
   }
 
   async function sync() {
-    if (busy()) return;
     setBusy(true);
     setError(null);
-    setProgress({
-      phase: "fetching",
-      current: 0,
-      total: status()?.settings.maxItemsPerSync ?? 20,
-      message: "Starting Instagram sync…",
-    });
     try {
       const result = await instagramApi.invoke("sync", {
         existingShortcodes: collectExistingShortcodes(),
         vocabulary: collectTagVocabulary(),
         collectionId: status()?.settings.selectedCollectionId || undefined,
       });
-
-      let lastId: string | undefined;
-      for (const item of result.items) {
-        lastId = createOrUpdateNote(item);
+      setQueue(result.queue);
+      if (result.added > 0) {
+        services.ui.message(
+          `Queued ${result.added} Instagram save${result.added === 1 ? "" : "s"} for processing${
+            result.skipped ? ` (${result.skipped} already imported)` : ""
+          }.`,
+        );
+      } else {
+        services.ui.message(
+          result.skipped
+            ? `All ${result.skipped} fetched saves are already in Nox.`
+            : "No new Instagram saves found.",
+        );
       }
-
-      const parts = [
-        `Imported ${result.items.length} Instagram save${result.items.length === 1 ? "" : "s"}`,
-      ];
-      if (result.skipped > 0) parts.push(`${result.skipped} already imported`);
-      if (result.failed.length > 0) parts.push(`${result.failed.length} failed`);
-      services.ui.message(parts.join(" · ") + ".");
-
-      if (lastId && result.items.length === 1) {
-        services.spaces.open({ type: "note", id: lastId });
-      }
-      await refreshStatus();
     } catch (err) {
       const msg = formatError(err);
       setError(msg);
@@ -312,32 +328,25 @@ export function createInstagramState(services: InstagramServices) {
     }
   }
 
-  async function importUrl(rawUrl: string) {
-    if (busy()) return;
-    setBusy(true);
+  async function importUrl(rawUrl: string, targetNoteId?: string) {
     setError(null);
-    setProgress({
-      phase: "fetching",
-      current: 1,
-      total: 1,
-      message: "Importing Instagram post…",
-    });
     try {
-      const item = await instagramApi.invoke("import-url", rawUrl, collectTagVocabulary());
-      const noteId = createOrUpdateNote(item);
-      services.spaces.open({ type: "note", id: noteId });
-      services.ui.message(`Imported "${item.analysis.title}".`);
+      const result = await instagramApi.invoke(
+        "import-url",
+        rawUrl,
+        collectTagVocabulary(),
+        targetNoteId,
+      );
+      setQueue(result.queue);
+      services.ui.message("Added Instagram post to the processing queue.");
     } catch (err) {
       const msg = formatError(err);
       setError(msg);
       services.ui.message(`Instagram import failed: ${msg}`);
-    } finally {
-      setBusy(false);
     }
   }
 
   async function importExportFile() {
-    if (busy()) return;
     setBusy(true);
     setError(null);
     try {
@@ -346,13 +355,10 @@ export function createInstagramState(services: InstagramServices) {
         vocabulary: collectTagVocabulary(),
       });
       if (result.canceled) return;
-      for (const item of result.items) {
-        createOrUpdateNote(item);
-      }
+      setQueue(result.queue);
       services.ui.message(
-        `Imported ${result.items.length} save${result.items.length === 1 ? "" : "s"} from export.`,
+        `Queued ${result.added} save${result.added === 1 ? "" : "s"} from export.`,
       );
-      await refreshStatus();
     } catch (err) {
       const msg = formatError(err);
       setError(msg);
@@ -365,24 +371,53 @@ export function createInstagramState(services: InstagramServices) {
   async function reanalyzeNote(noteId: string) {
     const note = services.notes.get(noteId);
     const link = note ? prop(note, "instagram:link") : undefined;
-    if (!link?.url || busy()) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const item = await instagramApi.invoke("import-url", link.url, collectTagVocabulary());
-      createOrUpdateNote(item, noteId);
-      services.ui.message(`Re-analyzed "${item.analysis.title}".`);
-    } catch (err) {
-      const msg = formatError(err);
-      setError(msg);
-      services.ui.message(`Re-analysis failed: ${msg}`);
-    } finally {
-      setBusy(false);
-    }
+    if (!link?.url) return;
+    await importUrl(link.url, noteId);
+  }
+
+  async function pauseQueue() {
+    const next = await instagramApi.invoke("queue-pause");
+    setQueue(next);
+  }
+
+  async function resumeQueue() {
+    const next = await instagramApi.invoke("queue-resume");
+    setQueue(next);
+  }
+
+  async function retryFailed(queueId?: string) {
+    const next = await instagramApi.invoke("queue-retry-failed", queueId);
+    setQueue(next);
+  }
+
+  async function clearDone() {
+    const next = await instagramApi.invoke("queue-clear-done");
+    setQueue(next);
+  }
+
+  async function removeQueueItem(queueId: string) {
+    const next = await instagramApi.invoke("queue-remove", queueId);
+    setQueue(next);
   }
 
   async function cancel() {
     await instagramApi.invoke("cancel").catch(() => {});
+  }
+
+  function openNoteForQueueItem(queueId: string, shortcode: string) {
+    const knownId = noteIdsByQueueId()[queueId];
+    if (knownId) {
+      services.spaces.open({ type: "note", id: knownId });
+      services.ui.closeSettings();
+      return;
+    }
+    const found = services.notes
+      .latest()
+      .find((note) => prop(note, "instagram:link")?.shortcode === shortcode);
+    if (found) {
+      services.spaces.open({ type: "note", id: found.id });
+      services.ui.closeSettings();
+    }
   }
 
   function promptImportUrl() {
@@ -392,7 +427,7 @@ export function createInstagramState(services: InstagramServices) {
       value: "",
       detail:
         "Paste a permanent link like https://www.instagram.com/reels/Dd9sFhsJsbN/",
-      confirmLabel: "Import",
+      confirmLabel: "Add to queue",
       confirm: (value) => {
         const trimmed = value.trim();
         if (!trimmed) throw new Error("Enter an Instagram URL.");
@@ -403,6 +438,8 @@ export function createInstagramState(services: InstagramServices) {
 
   return {
     status,
+    queue,
+    noteIdsByQueueId,
     busy,
     progress,
     error,
@@ -415,10 +452,20 @@ export function createInstagramState(services: InstagramServices) {
     refreshCollections,
     sync,
     cancel,
+    pauseQueue,
+    resumeQueue,
+    retryFailed,
+    clearDone,
+    removeQueueItem,
+    openNoteForQueueItem,
     importUrl,
     importExportFile,
     reanalyzeNote,
     promptImportUrl,
-    dispose: stopListening,
+    dispose: () => {
+      stopProgress();
+      stopQueue();
+      stopItemReady();
+    },
   };
 }
