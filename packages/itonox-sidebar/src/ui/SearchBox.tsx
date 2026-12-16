@@ -6,6 +6,7 @@ import { titleWithKey } from "@itonox/core/commands";
 import { parseTabKey } from "@itonox/core/spaces";
 import { normalizeTag } from "@itonox/query/tagQuery";
 import { tagSearchName } from "@itonox/query/tags";
+import { queryCompletions, type QueryCompletion } from "@itonox/query/unifiedQuery";
 import {
   tagColorClass,
   tagForeground,
@@ -18,6 +19,7 @@ import { Kbd } from "@itonox/ui/Kbd";
 import { useSidebar } from "../state";
 import { QueryFolder } from "./QueryFolders";
 import {
+  QueryCompletionChips,
   QueryFeedbackBar,
   QueryHighlightOverlay,
   tokenAtOffset,
@@ -62,6 +64,40 @@ export function SearchBox() {
   function applyFix(range: { start: number; end: number }, replacement: string) {
     const raw = state.query();
     state.updateQuery(raw.slice(0, range.start) + replacement + raw.slice(range.end));
+  }
+
+  const completions = createMemo<QueryCompletion[]>(() => {
+    if (!state.draft() || state.exactCustom()) return [];
+    const raw = state.query();
+    const pos = caret() ?? raw.length;
+    return queryCompletions(
+      raw,
+      pos,
+      app.properties,
+      app.tagOptions().map((t) => t.name),
+    ).filter(
+      (c) =>
+        c.insertText.toLowerCase() !==
+        raw.slice(c.replaceRange.start, c.replaceRange.end).toLowerCase(),
+    );
+  });
+
+  function applyCompletion(completion: QueryCompletion) {
+    const raw = state.query();
+    const next =
+      raw.slice(0, completion.replaceRange.start) +
+      completion.insertText +
+      raw.slice(completion.replaceRange.end);
+    state.updateQuery(next);
+    const nextCaret = completion.replaceRange.start + completion.insertText.length;
+    setCaret(nextCaret);
+    queueMicrotask(() => {
+      if (inputEl) {
+        inputEl.focus();
+        inputEl.setSelectionRange(nextCaret, nextCaret);
+      }
+      syncHighlights();
+    });
   }
 
   const currentSort = () => parsed().modifiers.sorts[0]?.field ?? "";
@@ -115,6 +151,14 @@ export function SearchBox() {
             onKeyUp={syncHighlights}
             onScroll={syncHighlights}
             onKeyDown={(event) => {
+              if (event.key === "Tab" && !event.shiftKey) {
+                const first = completions()[0];
+                if (first) {
+                  event.preventDefault();
+                  applyCompletion(first);
+                  return;
+                }
+              }
               if (event.key === "Escape" && state.query()) {
                 event.stopPropagation();
                 state.setQuery("");
@@ -158,6 +202,10 @@ export function SearchBox() {
           activeToken={state.draft() ? activeToken() : undefined}
           diagnostics={state.exactCustom() ? [] : parsed().diagnostics}
           onApplyFix={applyFix}
+        />
+        <QueryCompletionChips
+          completions={completions()}
+          onSelect={applyCompletion}
         />
       </div>
 

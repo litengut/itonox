@@ -1,5 +1,5 @@
 import type { Note } from "@itonox/core/notes";
-import type { Property, PropertyCatalog } from "@itonox/core/properties";
+import { optionsOf, type Property, type PropertyCatalog } from "@itonox/core/properties";
 import { searchTerms } from "./fuzzySearch";
 import { queryPoints, type QueryOperator } from "./points";
 import {
@@ -11,6 +11,7 @@ import {
 } from "./query";
 import { normalizeTag, parseOperator, type QueryAtom } from "./tagQuery";
 import { readTags, tagSearchName } from "./tags";
+import { timeBuckets } from "./timeTags";
 import type { SortDirection } from "./sorting";
 import { unquoteString, type SourceRange } from "./when";
 
@@ -565,6 +566,47 @@ function emitColonPropertyTokens(
   out: ClassifiedToken[],
 ) {
   const colon = raw.indexOf(":");
+  if (term.kind === "has-prefix") {
+    const names = term.properties.map((p) => p.name).join(", ");
+    if (colon <= 0) {
+      out.push({
+        kind: "property-name",
+        raw,
+        range: { start, end: start + raw.length },
+        label: "Property prefix check",
+        detail: `Matches properties starting with "${term.prefix}": ${names}`,
+        valid: true,
+      });
+      return;
+    }
+    out.push({
+      kind: "property-name",
+      raw: raw.slice(0, colon),
+      range: { start, end: start + colon },
+      label: "Property check",
+      detail: `Notes with any property starting with "${term.prefix}"`,
+      valid: true,
+    });
+    out.push({
+      kind: "property-op",
+      raw: ":",
+      range: { start: start + colon, end: start + colon + 1 },
+      label: "Operator",
+      valid: true,
+    });
+    const right = raw.slice(colon + 1);
+    if (right) {
+      out.push({
+        kind: "property-name",
+        raw: right,
+        range: { start: start + colon + 1, end: start + raw.length },
+        label: `Prefix: ${term.prefix}*`,
+        detail: `Matching properties: ${names}`,
+        valid: true,
+      });
+    }
+    return;
+  }
   if (colon <= 0) {
     out.push({
       kind: "property-name",
@@ -896,8 +938,8 @@ export function parseUnifiedQuery(
       if (propTerm) {
         emitColonPropertyTokens(tok.raw, tok.start, propTerm, classified);
         if (
-          propTerm.property.id === "tags" &&
           propTerm.kind === "compare" &&
+          propTerm.property.id === "tags" &&
           propTerm.op === "="
         ) {
           const tag = normalizeTag(propTerm.value);
@@ -1325,11 +1367,14 @@ export function parseUnifiedQuery(
   const textTerms = searchTerms(text);
   const valid = diagnostics.every((d) => d.severity !== "error");
 
-  const hasDerivedFilter = atoms.some(
-    (atom) =>
-      !!atom.operator ||
-      (!!atom.property && !!catalog.get(atom.property.property.id)?.read),
-  );
+  const hasDerivedFilter = atoms.some((atom) => {
+    if (atom.operator) return true;
+    if (!atom.property) return false;
+    if (atom.property.kind === "has-prefix") {
+      return atom.property.properties.some((p) => !!catalog.get(p.id)?.read);
+    }
+    return !!catalog.get(atom.property.property.id)?.read;
+  });
 
   function evalFilter(
     node: FilterNode,
@@ -1519,7 +1564,37 @@ export function queryCompletions(
     return out.slice(0, 12);
   }
 
-  // 2. Modifier completions (`sort:`, `group:`, `limit:`)
+  // 2. `has:<prefix>` property completions (includes all registered properties, even hidden/read-only)
+  if (lower.startsWith("has:")) {
+    const needle = lower.slice(4);
+    const props = catalog.all().map((entry) => entry.property);
+    const prefixMatches: QueryCompletion[] = [];
+    const subMatches: QueryCompletion[] = [];
+    for (const prop of props) {
+      const keyLower = prop.key.toLowerCase();
+      const nameLower = prop.name.toLowerCase();
+      if (!needle || keyLower.startsWith(needle) || nameLower.startsWith(needle)) {
+        prefixMatches.push({
+          label: `has:${prop.key}`,
+          insertText: `has:${prop.key}`,
+          kind: "property",
+          detail: prop.name,
+          replaceRange,
+        });
+      } else if (keyLower.includes(needle) || nameLower.includes(needle)) {
+        subMatches.push({
+          label: `has:${prop.key}`,
+          insertText: `has:${prop.key}`,
+          kind: "property",
+          detail: prop.name,
+          replaceRange,
+        });
+      }
+    }
+    return [...prefixMatches, ...subMatches].slice(0, 12);
+  }
+
+  // 3. Modifier completions (`sort:`, `group:`, `limit:`)
   if (lower.startsWith("sort:")) {
     const fieldNeedle = lower.slice(5);
     const fields = [
@@ -1564,9 +1639,43 @@ export function queryCompletions(
     return out.slice(0, 12);
   }
 
+  // 4. `<property>:<valuePrefix>` completions
+  const colonIdx = prefix.indexOf(":");
+  if (colonIdx > 0) {
+    const propKey = prefix.slice(0, colonIdx);
+    const valNeedle = prefix.slice(colonIdx + 1).toLowerCase();
+    const prop = findProperty(catalog, propKey);
+    if (prop) {
+      const candidates: { val: string; detail?: string }[] = [];
+      if (catalog.isTypeOf(prop.type, "datetime")) {
+        for (const bucket of timeBuckets) candidates.push({ val: bucket, detail: prop.name });
+      }
+      if (catalog.isTypeOf(prop.type, "checkbox")) {
+        candidates.push({ val: "true", detail: prop.name }, { val: "false", detail: prop.name });
+      }
+      for (const opt of optionsOf(prop.type)) {
+        const formatted = /\s/.test(opt.name) ? JSON.stringify(opt.name) : opt.name;
+        candidates.push({ val: formatted, detail: prop.name });
+      }
+      candidates.push({ val: "empty", detail: `No ${prop.name}` });
+      for (const c of candidates) {
+        if (!valNeedle || c.val.toLowerCase().includes(valNeedle)) {
+          out.push({
+            label: `${prop.key}:${c.val}`,
+            insertText: `${prop.key}:${c.val}`,
+            kind: "property",
+            detail: c.detail,
+            replaceRange,
+          });
+        }
+      }
+      return out.slice(0, 12);
+    }
+  }
+
   if (!prefix) return [];
 
-  // 3. Contributed operators
+  // 5. Contributed operators
   for (const op of queryPoints.operators.items()) {
     for (const val of op.suggest?.() ?? []) {
       const full = `${op.prefix}:${val}`;
@@ -1582,7 +1691,16 @@ export function queryCompletions(
     }
   }
 
-  // 4. Property keys and modifiers matching prefix
+  // 6. Property keys and modifiers matching prefix
+  if ("has:".startsWith(lower)) {
+    out.push({
+      label: "has:",
+      insertText: "has:",
+      kind: "property",
+      detail: "Filter notes that have a property",
+      replaceRange,
+    });
+  }
   for (const mod of ["sort:modified", "sort:created", "sort:opened", "sort:title", "group:tag", "group:kind", "limit:10"]) {
     if (mod.includes(lower)) {
       out.push({
@@ -1595,7 +1713,7 @@ export function queryCompletions(
     }
   }
 
-  for (const { property } of catalog.visible()) {
+  for (const { property } of catalog.all()) {
     if (property.id === "tags") continue;
     if (property.key.toLowerCase().includes(lower) || property.name.toLowerCase().includes(lower)) {
       out.push({

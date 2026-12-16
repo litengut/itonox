@@ -16,6 +16,7 @@ export type PropertyOperator = "=" | "!=" | ">" | ">=" | "<" | "<=";
  */
 export type PropertyTerm =
   | { kind: "has"; property: Property }
+  | { kind: "has-prefix"; prefix: string; properties: Property[] }
   | { kind: "empty"; property: Property }
   | {
       kind: "length";
@@ -33,6 +34,24 @@ export type PropertyTerm =
 /** The property a query names by its key, display name or id, ignoring case. */
 export function findProperty(catalog: PropertyCatalog, name: string) {
   return name.trim() ? catalog.resolve(name)?.property : undefined;
+}
+
+/** All registered properties whose key, display name, or id starts with `prefix` (case-insensitive). */
+export function findPropertiesByPrefix(
+  catalog: PropertyCatalog,
+  prefix: string,
+): Property[] {
+  const needle = prefix.trim().toLowerCase();
+  if (!needle) return [];
+  return catalog
+    .all()
+    .map((entry) => entry.property)
+    .filter(
+      (prop) =>
+        prop.key.toLowerCase().startsWith(needle) ||
+        prop.name.toLowerCase().startsWith(needle) ||
+        prop.id.toLowerCase().startsWith(needle),
+    );
 }
 
 function unquote(value: string) {
@@ -56,8 +75,11 @@ export function parsePropertyTerm(
   if (!term || term.startsWith("#")) return null;
   const has = /^has:(.+)$/is.exec(term);
   if (has) {
-    const property = findProperty(catalog, unquote(has[1]!));
+    const wanted = unquote(has[1]!).trim();
+    const property = findProperty(catalog, wanted);
     if (property) return { kind: "has", property };
+    const matches = findPropertiesByPrefix(catalog, wanted);
+    if (matches.length) return { kind: "has-prefix", prefix: wanted, properties: matches };
   }
   const parts = /^([^:<>=!]+?)(\.length)?:(.*)$/is.exec(term);
   if (!parts) return null;
@@ -187,7 +209,24 @@ export function matchPropertyTerm(
   note: Note,
   catalog: PropertyCatalog,
   now = Date.now(),
-) {
+): boolean {
+  if (term.kind === "has-prefix") {
+    if (
+      term.properties.some((property) =>
+        matchPropertyTerm({ kind: "has", property }, note, catalog, now),
+      )
+    ) {
+      return true;
+    }
+    const lower = term.prefix.toLowerCase();
+    for (const [key, raw] of Object.entries(note.properties ?? {})) {
+      if (!key.toLowerCase().startsWith(lower)) continue;
+      if (raw === undefined || raw === null || raw === "" || raw === false) continue;
+      if (Array.isArray(raw) && raw.length === 0) continue;
+      return true;
+    }
+    return false;
+  }
   const { property } = term;
   const kind = kindOf(catalog, property);
   const value = catalog.read(note, property.id);

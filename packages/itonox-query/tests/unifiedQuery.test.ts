@@ -5,6 +5,7 @@ import { createTestCatalog } from "@itonox/property-types/testing";
 import {
   convertLegacyExpression,
   parseUnifiedQuery,
+  queryCompletions,
   withGroupModifier,
   withSortModifier,
 } from "../src/unifiedQuery";
@@ -31,6 +32,8 @@ function makeCatalog() {
       userProp("subject", "subject", "Subject", { id: "text" }),
       userProp("project", "project", "Project", { id: "text" }),
       userProp("deadline", "deadline", "Deadline", { id: "date" }),
+      userProp("read-only", "read-only", "Read-only", { id: "checkbox" }),
+      userProp("read-time", "read-time", "Read time", { id: "number" }),
     ],
   });
   return catalog;
@@ -181,5 +184,25 @@ describe("parseUnifiedQuery", () => {
     expect(convertLegacyExpression("(work | school) & !archived", catalog, "subject")).toBe(
       "(#work || #school) && !#archived group:subject",
     );
+  });
+
+  it("matches notes with any property starting with a has: prefix and suggests completions", () => {
+    const readOnlyNote = makeNote("1", "Locked", { "read-only": true });
+    const readTimeNote = makeNote("2", "Article", { "read-time": 5 });
+    const editableNote = makeNote("3", "Draft", { "read-only": false });
+    const plainNote = makeNote("4", "Plain");
+
+    const parsed = parseUnifiedQuery("has:read-", catalog);
+    expect(parsed.valid).toBe(true);
+    expect(parsed.hasStructuredFilter).toBe(true);
+    expect(parsed.text).toBe("");
+    expect(parsed.match(readOnlyNote)).toBe(true);
+    expect(parsed.match(readTimeNote)).toBe(true);
+    expect(parsed.match(editableNote)).toBe(false);
+    expect(parsed.match(plainNote)).toBe(false);
+
+    const completions = queryCompletions("has:read-", 9, catalog, []);
+    expect(completions.map((c) => c.label)).toEqual(["has:read-only", "has:read-time"]);
+    expect(completions[0]!.replaceRange).toEqual({ start: 0, end: 9 });
   });
 });

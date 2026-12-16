@@ -35,6 +35,7 @@ import type { RankedNote } from "@itonox/query/semantic";
 import { normalizeTag } from "@itonox/query/tagQuery";
 import { tagSearchName } from "@itonox/query/tags";
 import { lastOpenedSignal } from "@itonox/query/timeTags";
+import { queryCompletions, type QueryCompletion } from "@itonox/query/unifiedQuery";
 import {
   tagColorClass,
   tagForeground,
@@ -54,6 +55,7 @@ import { cn } from "@itonox/ui/cn";
 import { readableError } from "@itonox/ui/errors";
 import { useSidebar } from "../state";
 import {
+  QueryCompletionChips,
   QueryFeedbackBar,
   QueryHighlightOverlay,
   tokenAtOffset,
@@ -186,6 +188,36 @@ export function CommandPalette() {
   const activeToken = createMemo(() =>
     tokenAtOffset(parsed().tokens, caret()),
   );
+
+  const completions = createMemo<QueryCompletion[]>(() => {
+    if (!app.paletteOpen() || commandMode() || scope()) return [];
+    const raw = query();
+    const pos = caret() ?? raw.length;
+    return queryCompletions(
+      raw,
+      pos,
+      app.properties,
+      app.tagOptions().map((t) => t.name),
+    ).filter((c) => c.insertText.toLowerCase() !== raw.slice(c.replaceRange.start, c.replaceRange.end).toLowerCase());
+  });
+
+  function applyCompletion(completion: QueryCompletion) {
+    const raw = query();
+    const next =
+      raw.slice(0, completion.replaceRange.start) +
+      completion.insertText +
+      raw.slice(completion.replaceRange.end);
+    app.setPaletteQuery(next);
+    const nextCaret = completion.replaceRange.start + completion.insertText.length;
+    setCaret(nextCaret);
+    queueMicrotask(() => {
+      if (input) {
+        input.focus();
+        input.setSelectionRange(nextCaret, nextCaret);
+      }
+      syncHighlights();
+    });
+  }
 
   const syncHighlights = () => {
     if (highlights && input) highlights.scrollLeft = input.scrollLeft;
@@ -516,9 +548,16 @@ export function CommandPalette() {
                     if (event.key !== "Tab" || event.shiftKey || scope()) return;
                     const value = controller.getValue();
                     const row = matches().find(({ title }) => value === `command ${title}`);
-                    if (!row?.command.choices) return;
-                    event.preventDefault();
-                    enterScope(row.command);
+                    if (row?.command.choices) {
+                      event.preventDefault();
+                      enterScope(row.command);
+                      return;
+                    }
+                    const first = completions()[0];
+                    if (first) {
+                      event.preventDefault();
+                      applyCompletion(first);
+                    }
                   }}
                 />
               </div>
@@ -530,6 +569,10 @@ export function CommandPalette() {
               activeToken={activeToken()}
               diagnostics={parsed().diagnostics}
               onApplyFix={applyFix}
+            />
+            <QueryCompletionChips
+              completions={completions()}
+              onSelect={applyCompletion}
             />
           </div>
 

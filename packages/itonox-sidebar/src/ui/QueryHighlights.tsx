@@ -1,6 +1,10 @@
 /** @jsxImportSource @solidjs/web */
 import { For, Show, createMemo } from "solid-js";
-import type { ClassifiedToken, QueryDiagnostic } from "@itonox/query/unifiedQuery";
+import type {
+  ClassifiedToken,
+  QueryCompletion,
+  QueryDiagnostic,
+} from "@itonox/query/unifiedQuery";
 import {
   defaultTagColor,
   tagColorValue,
@@ -184,7 +188,46 @@ export function QueryHighlightOverlay(props: {
   );
 }
 
-/** Accessible token classification hint + diagnostic bar with one-click fix. */
+/** Clickable autocomplete suggestion chips shared by Sidebar and Cmd+K. */
+export function QueryCompletionChips(props: {
+  completions: readonly QueryCompletion[];
+  onSelect: (completion: QueryCompletion) => void;
+}) {
+  return (
+    <Show when={props.completions.length > 0}>
+      <div
+        class="flex flex-wrap items-center gap-1 px-1 pt-1.5"
+        role="listbox"
+        aria-label="Query suggestions"
+      >
+        <For each={props.completions}>
+          {(item) => (
+            <button
+              type="button"
+              role="option"
+              class={cn(
+                "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium transition-colors",
+                item.kind === "modifier"
+                  ? "bg-orange-500/15 text-orange-300 hover:bg-orange-500/25"
+                  : item.kind === "tag"
+                    ? "bg-purple-500/15 text-purple-200 hover:bg-purple-500/25"
+                    : "bg-blue-500/15 text-blue-300 hover:bg-blue-500/25",
+              )}
+              title={item.detail ?? item.label}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => props.onSelect(item)}
+            >
+              <span>{item.label}</span>
+              <Show when={item.detail && item.detail !== item.label}>
+                <span class="opacity-65">{item.detail}</span>
+              </Show>
+            </button>
+          )}
+        </For>
+      </div>
+    </Show>
+  );
+}
 export function QueryFeedbackBar(props: {
   activeToken?: ClassifiedToken;
   diagnostics: readonly QueryDiagnostic[];

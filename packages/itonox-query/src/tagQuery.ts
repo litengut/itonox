@@ -107,9 +107,9 @@ function addAtom(values: NewNoteValues, atom: Atom, catalog: PropertyCatalog): N
   // Operators and terms no value can satisfy add nothing to a new note.
   if (atom.operator) return values;
   if (!atom.property) return { ...values, tags: [...values.tags, atom.tag] };
-  const { property } = atom.property;
   const value = termValue(atom.property, catalog);
-  if (value === undefined) return values;
+  if (value === undefined || atom.property.kind === "has-prefix") return values;
+  const { property } = atom.property;
   const previous = values.properties[property.id];
   const merged =
     Array.isArray(value) && Array.isArray(previous)
@@ -146,9 +146,10 @@ export function valuesMatching(
           : start.tags.includes(atom.tag)
       )
         return false;
-      const key = atom.property
-        ? JSON.stringify([atom.property.property.id, termValue(atom.property, catalog)])
-        : atom.tag;
+      const key =
+        atom.property && atom.property.kind !== "has-prefix"
+          ? JSON.stringify([atom.property.property.id, termValue(atom.property, catalog)])
+          : atom.tag ?? "";
       if (seen.has(key)) return false;
       seen.add(key);
       return true;

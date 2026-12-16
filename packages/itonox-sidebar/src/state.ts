@@ -219,7 +219,7 @@ export function createSidebarState() {
         seen.add(key);
       }
     }
-    for (const { property: def } of app.properties.visible()) {
+    for (const { property: def } of app.properties.all()) {
       if (def.id === "tags") continue;
       const terms = def.type.id === "datetime"
         ? timeBuckets.map(bucket => `${def.key}:${bucket}`)
