@@ -79,6 +79,10 @@ export function indexStatus(note: Note) {
   return indexed ? "indexed" : undefined;
 }
 
+export function parseAITags(tags: readonly string[]) {
+  return parseTags(tags.join(",").replaceAll("/", ","));
+}
+
 function suggestedTags(note: Note) {
   const value = note.properties[aiSuggestedKey];
   return Array.isArray(value) ? value.map(String) : [];
@@ -92,7 +96,7 @@ export function mergeAITags(note: Note, suggested: string[]) {
   const previous = new Set(suggestedTags(note));
   const current = readTags(note);
   const have = new Set(current.map((tag) => tag.toLowerCase()));
-  const added = parseTags(suggested.join(","))
+  const added = parseAITags(suggested)
     .filter((tag) => tag.length <= 40)
     .filter((tag) => !previous.has(tag) && !have.has(tag))
     .slice(0, 4);
@@ -110,7 +114,7 @@ export function withAIIndex(
     description: result.description.trim(),
     terms: result.terms.trim(),
     [aiFingerprintKey]: indexInput(note).fingerprint,
-    [aiSuggestedKey]: [...new Set([...suggestedTags(note), ...suggested])],
+    [aiSuggestedKey]: [...new Set([...suggestedTags(note), ...parseAITags(suggested)])],
   };
   const properties = { ...note.properties };
   for (const [key, value] of Object.entries(values)) {

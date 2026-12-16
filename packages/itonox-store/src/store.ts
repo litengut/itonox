@@ -43,7 +43,7 @@ import type { Accessor } from "solid-js";
 import type { ToolCall } from "@itonox/agent/tools";
 import { appBranch } from "@itonox/core/branch";
 import { activityTabKey, claudePageId, claudeTabKey, libraryChatId, type ChatMessage, type Conversation } from "@itonox/agent/chat";
-import { cleanTitle, indexInput, isUntitled, mergeAITags, withAIIndex, needsIndex } from "@itonox/agent/aiIndex";
+import { cleanTitle, indexInput, isUntitled, mergeAITags, parseAITags, withAIIndex, needsIndex } from "@itonox/agent/aiIndex";
 import { hasTag, parseTags, readTags, withTags } from "@itonox/query/tags";
 import {
   defaultCopiesProperty,
@@ -2019,7 +2019,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     setIndexProgress(
       `Indexing ${input.length} note${input.length === 1 ? "" : "s"}…`,
     );
-    const vocabulary = [...new Set(notesNow.flatMap(readTags))];
+    const vocabulary = parseAITags(notesNow.flatMap(readTags));
     const started = Date.now();
     const chosen = loadModel();
     const modelLabel = indexingModelLabel(chosen);
@@ -2044,7 +2044,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
             });
             return item;
           }
-          const suggested = parseTags((result.tags ?? []).join(","));
+          const suggested = result.tags ?? [];
           const current = readTags(item);
           const tags =
             autoTag() || noteId ? mergeAITags(item, suggested) : current;

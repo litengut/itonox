@@ -28,6 +28,15 @@ test("AI tags merge without re-adding removed suggestions", () => {
   expect(mergeAITags(note, ["Planning", "Roadmap", "work", "x".repeat(41)])).toEqual(["work", "roadmap"]);
 });
 
+test("AI splits nested suggestions and remembers the individual tags", () => {
+  const note = withTags(plan(), ["personal/work"]);
+  const suggestions = ["Mathematics / Analysis", "analysis"];
+  expect(mergeAITags(note, suggestions)).toEqual(["personal/work", "mathematics", "analysis"]);
+
+  const indexed = withAIIndex(note, { summary: "", description: "", terms: "" }, suggestions);
+  expect(mergeAITags(indexed, ["analysis", "mathematics"])).toEqual(["personal/work"]);
+});
+
 test("an AI index is stored as properties and goes stale on edits", () => {
   const base = plan();
   expect(needsIndex(base)).toBe(true);
