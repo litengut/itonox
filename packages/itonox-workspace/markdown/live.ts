@@ -14,6 +14,14 @@ import {
   type ViewUpdate,
 } from "@codemirror/view";
 import { renderNote } from "./syntax";
+import {
+  createImageEmbedElement,
+  createInstagramEmbedElement,
+  parseImageEmbed,
+  parseInstagramEmbed,
+  type ImageEmbedData,
+  type InstagramEmbedData,
+} from "./instagramEmbed";
 
 class TaskBox extends WidgetType {
   constructor(readonly checked: boolean) {
@@ -73,6 +81,56 @@ class TablePreview extends WidgetType {
   }
 }
 
+class InstagramEmbedWidget extends WidgetType {
+  constructor(
+    readonly raw: string,
+    readonly embed: InstagramEmbedData,
+  ) {
+    super();
+  }
+  eq(other: InstagramEmbedWidget) {
+    return this.raw === other.raw;
+  }
+  ignoreEvent() {
+    return true;
+  }
+  toDOM(view: EditorView) {
+    const el = createInstagramEmbedElement(this.embed, {
+      onEdit: () => {
+        const pos = view.posAtDOM(el);
+        view.dispatch({ selection: { anchor: pos } });
+        view.focus();
+      },
+    });
+    return el;
+  }
+}
+
+class ImageEmbedWidget extends WidgetType {
+  constructor(
+    readonly raw: string,
+    readonly embed: ImageEmbedData,
+  ) {
+    super();
+  }
+  eq(other: ImageEmbedWidget) {
+    return this.raw === other.raw;
+  }
+  ignoreEvent() {
+    return true;
+  }
+  toDOM(view: EditorView) {
+    const el = createImageEmbedElement(this.embed, {
+      onEdit: () => {
+        const pos = view.posAtDOM(el);
+        view.dispatch({ selection: { anchor: pos } });
+        view.focus();
+      },
+    });
+    return el;
+  }
+}
+
 function touches(state: EditorState, from: number, to: number) {
   const selection = state.selection.main;
   return from <= selection.to && to >= selection.from;
@@ -82,13 +140,37 @@ function touches(state: EditorState, from: number, to: number) {
 function tables(state: EditorState) {
   const ranges: Range<Decoration>[] = [];
   syntaxTree(state).iterate({
-    enter({ name, from, to }) {
+    enter({ name, from, to, node }) {
       if (name === "Document") return;
       if (name === "Table") {
         const widget = new TablePreview(state.sliceDoc(from, to));
         ranges.push(
           Decoration.replace({ widget, block: true }).range(from, to),
         );
+      } else if (name === "FencedCode") {
+        const info = node.getChild("CodeInfo");
+        const lang = info ? state.sliceDoc(info.from, info.to).trim() : "";
+        if (lang === "instagram") {
+          const textNode = node.getChild("CodeText");
+          const body = textNode ? state.sliceDoc(textNode.from, textNode.to) : "";
+          const embed = parseInstagramEmbed(body);
+          if (embed) {
+            const widget = new InstagramEmbedWidget(state.sliceDoc(from, to), embed);
+            ranges.push(
+              Decoration.replace({ widget, block: true }).range(from, to),
+            );
+          }
+        } else if (lang === "image") {
+          const textNode = node.getChild("CodeText");
+          const body = textNode ? state.sliceDoc(textNode.from, textNode.to) : "";
+          const embed = parseImageEmbed(body);
+          if (embed) {
+            const widget = new ImageEmbedWidget(state.sliceDoc(from, to), embed);
+            ranges.push(
+              Decoration.replace({ widget, block: true }).range(from, to),
+            );
+          }
+        }
       }
       return false;
     },

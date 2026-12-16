@@ -1,0 +1,93 @@
+/** @jsxImportSource @solidjs/web */
+import { activeNoteOf, defineExtension, points } from "@itonox/core/extensions";
+import { defineCommand } from "@itonox/core/commands";
+import { prop } from "@itonox/core/properties";
+import { Bookmark, Link, RefreshCw, Sparkles } from "lucide";
+import "./augment";
+import { instagramPropertyContributions } from "./properties";
+import { createInstagramState } from "./state";
+import { InstagramSettingsSection } from "./ui/InstagramSettingsSection";
+
+export const instagramExtension = defineExtension({
+  id: "instagram",
+  name: "Instagram saves",
+  description:
+    "Pull saved Instagram Reels and posts, analyze them with local or cloud AI, extract locations & products, and create tagged notes.",
+  activate(ext) {
+    const { services } = ext;
+    const state = createInstagramState(services);
+
+    ext.contribute(points.contextKeys, {
+      key: "instagramLinked",
+      value: () => {
+        const note = activeNoteOf(services);
+        return Boolean(note && prop(note, "instagram:link"));
+      },
+    });
+
+    for (const contribution of instagramPropertyContributions) {
+      ext.contribute(points.properties, contribution);
+    }
+
+    ext.contribute(
+      points.commands,
+      defineCommand({
+        id: "instagram.sync",
+        category: "Settings and sync",
+        title: "Sync Instagram saves",
+        icon: RefreshCw,
+        run: () => void state.sync(),
+      }),
+    );
+
+    ext.contribute(
+      points.commands,
+      defineCommand({
+        id: "instagram.importUrl",
+        category: "Settings and sync",
+        title: "Import Instagram Reel or post by URL",
+        icon: Link,
+        run: () => state.promptImportUrl(),
+      }),
+    );
+
+    ext.contribute(
+      points.commands,
+      defineCommand({
+        id: "instagram.reanalyze",
+        category: "Settings and sync",
+        title: "Re-analyze Instagram save with AI",
+        icon: Sparkles,
+        when: "instagramLinked",
+        run: () => {
+          const note = activeNoteOf(services);
+          if (note) void state.reanalyzeNote(note.id);
+        },
+      }),
+    );
+
+    ext.contribute(
+      points.commands,
+      defineCommand({
+        id: "instagram.settings",
+        category: "Settings and sync",
+        title: "Instagram saves settings",
+        icon: Bookmark,
+        run: () => services.ui.openSettings("instagram"),
+      }),
+    );
+
+    ext.contribute(points.settingsSections, {
+      id: "instagram",
+      label: "Instagram saves",
+      hint: "AI import & models",
+      description:
+        "Pull saved Instagram posts, choose local/cloud AI models, and turn saves into tagged notes.",
+      icon: Bookmark,
+      order: 650,
+      component: () => <InstagramSettingsSection state={state} />,
+    });
+
+    return () => state.dispose();
+  },
+});

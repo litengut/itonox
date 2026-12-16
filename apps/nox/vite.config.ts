@@ -57,6 +57,14 @@ export default defineConfig({
         replacement: resolve(extensions, "git/src") + "/$1",
       },
       {
+        find: /^@itonox\/ext-instagram$/,
+        replacement: resolve(extensions, "instagram/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/ext-instagram\/(.+)$/,
+        replacement: resolve(extensions, "instagram/src") + "/$1",
+      },
+      {
         find: /^@itonox\/ext-onenote\/(.+)$/,
         replacement: resolve(extensions, "onenote/src") + "/$1",
       },

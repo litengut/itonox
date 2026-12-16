@@ -1,0 +1,403 @@
+/** @jsxImportSource @solidjs/web */
+import { promptModels, providerMeta } from "@itonox/agent/models";
+import { Button } from "@itonox/ui/Button";
+import { Icon } from "@itonox/ui/Icon";
+import { alert } from "@itonox/ui/styles";
+import { fullTime, relativeTime } from "@itonox/ui/time";
+import { Bookmark, RefreshCw } from "lucide";
+import { For, Show } from "solid-js";
+import type { InstagramState } from "../state";
+import type { TranscriptionBackend, WebSearchMode } from "../types";
+
+const selectClass =
+  "h-8 w-full rounded-md border border-border bg-surface-1 px-2.5 text-xs text-ink outline-none focus:border-accent";
+
+function ModelSelect(props: {
+  id: string;
+  label: string;
+  hint: string;
+  value: string;
+  localModels: readonly string[];
+  allowOff?: boolean;
+  allowLocal?: boolean;
+  disabled?: boolean;
+  onChange: (value: string) => void;
+}) {
+  const providers = ["claude", "antigravity", "codex"] as const;
+  const knownValues = () => {
+    const set = new Set<string>();
+    if (props.allowOff) set.add("off");
+    if (props.allowLocal !== false) {
+      for (const m of props.localModels) set.add(`local:${m}`);
+    }
+    for (const m of promptModels) set.add(`cloud:${m.value}`);
+    return set;
+  };
+
+  return (
+    <div class="flex flex-col gap-1">
+      <div class="flex items-baseline justify-between gap-2">
+        <label for={props.id} class="text-xs font-medium text-ink">
+          {props.label}
+        </label>
+        <span class="text-[11px] text-surface-muted">{props.hint}</span>
+      </div>
+      <select
+        id={props.id}
+        class={selectClass}
+        value={props.value}
+        disabled={props.disabled}
+        onChange={(event) => props.onChange(event.currentTarget.value)}
+      >
+        <Show when={props.allowOff}>
+          <option value="off">Off (skip this step)</option>
+        </Show>
+        <Show when={!knownValues().has(props.value) && props.value}>
+          <option value={props.value}>{props.value} (custom)</option>
+        </Show>
+        <Show when={props.allowLocal !== false && props.localModels.length > 0}>
+          <optgroup label="Local (Ollama — Free)">
+            <For each={props.localModels}>
+              {(model) => <option value={`local:${model}`}>Local · {model}</option>}
+            </For>
+          </optgroup>
+        </Show>
+        <For each={providers}>
+          {(provider) => (
+            <optgroup label={`Cloud · ${providerMeta[provider].label}`}>
+              <For each={promptModels.filter((m) => m.provider === provider)}>
+                {(model) => (
+                  <option value={`cloud:${model.value}`}>
+                    {providerMeta[provider].label} · {model.label}
+                  </option>
+                )}
+              </For>
+            </optgroup>
+          )}
+        </For>
+      </select>
+    </div>
+  );
+}
+
+function ToolBadge(props: { label: string; ok: boolean }) {
+  return (
+    <span
+      class={[
+        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium",
+        props.ok
+          ? "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
+          : "bg-field-hover text-surface-muted",
+      ].join(" ")}
+    >
+      <span
+        class={[
+          "size-1.5 rounded-full",
+          props.ok ? "bg-emerald-500" : "bg-surface-muted/60",
+        ].join(" ")}
+      />
+      {props.label}
+    </span>
+  );
+}
+
+export function InstagramSettingsSection(props: { state: InstagramState }) {
+  const ig = props.state;
+  void ig.refreshStatus();
+
+  const current = () => ig.status();
+  const settings = () => current()?.settings;
+  const tools = () => current()?.tools;
+  const localModels = () => tools()?.ollamaModels ?? [];
+
+  const accountDetail = () => {
+    const s = current();
+    if (!s) return "Pull saved Reels & posts, analyze with local/cloud AI, and create tagged notes.";
+    if (!s.connected) return "Not connected. Sign in to pull your saved Instagram posts and Reels.";
+    return s.username
+      ? `Connected as @${s.username} · Videos stream on demand (zero MP4s stored on disk)`
+      : "Connected to Instagram · Videos stream on demand (zero MP4s stored on disk)";
+  };
+
+  return (
+    <div class="flex flex-col gap-3">
+      {/* Account & Sync */}
+      <section class="overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border">
+        <div class="flex flex-wrap items-center justify-between gap-3 px-[18px] py-3.5">
+          <div class="flex min-w-0 flex-1 items-center gap-3">
+            <div class="grid size-[34px] flex-none place-items-center rounded-md bg-field-hover text-surface-muted">
+              <Icon icon={Bookmark} size={17} />
+            </div>
+            <div class="min-w-0">
+              <h2 class="text-[13.5px] font-semibold">Instagram saves</h2>
+              <p class="m-0 text-xs text-surface-muted">{accountDetail()}</p>
+            </div>
+          </div>
+          <div class="inline-flex flex-wrap items-center gap-2">
+            <Show
+              when={current()?.connected}
+              fallback={
+                <Button size="sm" disabled={ig.busy()} onClick={() => void ig.connect()}>
+                  Connect Instagram
+                </Button>
+              }
+            >
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={ig.busy()}
+                onClick={() => void ig.disconnect()}
+              >
+                Disconnect
+              </Button>
+              <Show
+                when={ig.busy()}
+                fallback={
+                  <Button size="sm" onClick={() => void ig.sync()}>
+                    Sync saves
+                  </Button>
+                }
+              >
+                <Button size="sm" variant="outline" onClick={() => void ig.cancel()}>
+                  Cancel
+                </Button>
+              </Show>
+            </Show>
+          </div>
+        </div>
+
+        <Show when={ig.busy() && ig.progress()}>
+          {(prog) => (
+            <div class="border-t border-separator px-[18px] py-2.5">
+              <p class="m-0 text-xs text-ink">{prog().message}</p>
+            </div>
+          )}
+        </Show>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 border-t border-separator px-[18px] py-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={ig.busy()}
+              onClick={() => ig.promptImportUrl()}
+            >
+              Import URL…
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={ig.busy()}
+              onClick={() => void ig.importExportFile()}
+            >
+              Import saved_posts.json…
+            </Button>
+          </div>
+          <Show when={current()?.lastSyncedAt}>
+            {(ts) => (
+              <span class="text-xs text-surface-muted" title={fullTime(ts())}>
+                Last synced {relativeTime(ts(), Date.now())}
+              </span>
+            )}
+          </Show>
+        </div>
+
+        <Show when={ig.error() || current()?.lastError}>
+          <div class="border-t border-separator px-[18px] py-3">
+            <div class={alert("danger")} role="alert">
+              {ig.error() || current()?.lastError}
+            </div>
+          </div>
+        </Show>
+      </section>
+
+      {/* AI Models & Local Tools */}
+      <Show when={settings()}>
+        {(s) => (
+          <section class="overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border">
+            <div class="flex items-center justify-between gap-3 border-b border-separator px-[18px] py-3">
+              <div>
+                <h3 class="text-[13px] font-semibold">Models &amp; Pipeline</h3>
+                <p class="m-0 text-xs text-surface-muted">
+                  Pick local (Ollama, free) or cloud models (Claude Code, Antigravity, Codex) for each step.
+                </p>
+              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={ig.busy()}
+                onClick={() => void ig.refreshStatus()}
+                title="Refresh detected Ollama models and local tools"
+              >
+                <Icon icon={RefreshCw} size={13} />
+              </Button>
+            </div>
+
+            <div class="flex flex-col gap-3.5 px-[18px] py-3.5">
+              <ModelSelect
+                id="ig-vision-model"
+                label="Vision / Frame recognition"
+                hint="Reads on-screen text, products & places in Reels"
+                value={s().visionModel}
+                localModels={localModels()}
+                allowOff
+                disabled={ig.busy()}
+                onChange={(visionModel) => void ig.saveSettings({ visionModel })}
+              />
+
+              <ModelSelect
+                id="ig-analysis-model"
+                label="Note analysis & tagging"
+                hint="Summarizes, extracts locations/products & picks tags"
+                value={s().analysisModel}
+                localModels={localModels()}
+                disabled={ig.busy()}
+                onChange={(analysisModel) => void ig.saveSettings({ analysisModel })}
+              />
+
+              <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <ModelSelect
+                  id="ig-search-model"
+                  label="Web search model"
+                  hint="Uses built-in search for products & places"
+                  value={s().searchModel}
+                  localModels={[]}
+                  allowLocal={false}
+                  disabled={ig.busy() || s().searchMode === "off"}
+                  onChange={(searchModel) => void ig.saveSettings({ searchModel })}
+                />
+
+                <div class="flex flex-col gap-1">
+                  <div class="flex items-baseline justify-between gap-2">
+                    <label for="ig-search-mode" class="text-xs font-medium text-ink">
+                      When to run web search
+                    </label>
+                    <span class="text-[11px] text-surface-muted">Saves cloud quota</span>
+                  </div>
+                  <select
+                    id="ig-search-mode"
+                    class={selectClass}
+                    value={s().searchMode}
+                    disabled={ig.busy()}
+                    onChange={(event) =>
+                      void ig.saveSettings({
+                        searchMode: event.currentTarget.value as WebSearchMode,
+                      })
+                    }
+                  >
+                    <option value="auto">Auto (only when products or places need lookup)</option>
+                    <option value="always">Always search every save</option>
+                    <option value="off">Off (no cloud web search)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div class="flex flex-col gap-1">
+                  <label for="ig-transcription" class="text-xs font-medium text-ink">
+                    Local audio transcription
+                  </label>
+                  <select
+                    id="ig-transcription"
+                    class={selectClass}
+                    value={s().transcription}
+                    disabled={ig.busy()}
+                    onChange={(event) =>
+                      void ig.saveSettings({
+                        transcription: event.currentTarget.value as TranscriptionBackend,
+                      })
+                    }
+                  >
+                    <option value="auto">Auto (Whisper CLI → uvx mlx-whisper → macOS Speech)</option>
+                    <option value="mlx-whisper">mlx-whisper via uvx (Apple Silicon)</option>
+                    <option value="whisper-cli">Local whisper / mlx_whisper CLI</option>
+                    <option value="macos-speech">macOS Speech Recognition</option>
+                    <option value="off">Off</option>
+                  </select>
+                </div>
+
+                <div class="flex flex-col gap-1">
+                  <label for="ig-max-items" class="text-xs font-medium text-ink">
+                    Max new saves per sync
+                  </label>
+                  <input
+                    id="ig-max-items"
+                    type="number"
+                    min={1}
+                    max={200}
+                    class={selectClass}
+                    value={s().maxItemsPerSync}
+                    disabled={ig.busy()}
+                    onChange={(event) => {
+                      const val = Number(event.currentTarget.value);
+                      if (Number.isFinite(val) && val >= 1 && val <= 200) {
+                        void ig.saveSettings({ maxItemsPerSync: Math.round(val) });
+                      }
+                    }}
+                  />
+                </div>
+              </div>
+
+              <Show when={current()?.connected}>
+                <div class="flex flex-col gap-1">
+                  <div class="flex items-center justify-between gap-2">
+                    <label for="ig-collection" class="text-xs font-medium text-ink">
+                      Instagram collection
+                    </label>
+                    <button
+                      type="button"
+                      class="text-[11px] text-accent hover:underline"
+                      onClick={() => void ig.refreshCollections()}
+                    >
+                      Refresh collections
+                    </button>
+                  </div>
+                  <select
+                    id="ig-collection"
+                    class={selectClass}
+                    value={s().selectedCollectionId}
+                    disabled={ig.busy()}
+                    onChange={(event) =>
+                      void ig.saveSettings({
+                        selectedCollectionId: event.currentTarget.value,
+                      })
+                    }
+                  >
+                    <option value="">All saved posts</option>
+                    <For each={current()?.collections ?? []}>
+                      {(col) => (
+                        <option value={col.id}>
+                          {col.name}
+                          {col.count !== undefined ? ` (${col.count})` : ""}
+                        </option>
+                      )}
+                    </For>
+                  </select>
+                </div>
+              </Show>
+
+              <Show when={tools()}>
+                {(t) => (
+                  <div class="flex flex-wrap items-center gap-1.5 border-t border-separator pt-3">
+                    <ToolBadge
+                      label={
+                        t().ollamaReachable
+                          ? `Ollama (${t().ollamaModels.length} local)`
+                          : "Ollama offline"
+                      }
+                      ok={t().ollamaReachable}
+                    />
+                    <ToolBadge label="ffmpeg" ok={t().ffmpeg} />
+                    <ToolBadge label="uvx mlx-whisper" ok={t().uv} />
+                    <ToolBadge label="whisper CLI" ok={t().whisperCli} />
+                    <ToolBadge label="macOS Speech" ok={t().swift} />
+                  </div>
+                )}
+              </Show>
+            </div>
+          </section>
+        )}
+      </Show>
+    </div>
+  );
+}

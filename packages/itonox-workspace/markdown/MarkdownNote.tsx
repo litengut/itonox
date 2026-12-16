@@ -50,6 +50,12 @@ import {
 import { FormatBar } from "./FormatBar";
 import { createEditor, withMarkdown, type ToolbarState } from "./editor";
 import { propertyCompletions, propertyValues } from "./properties";
+import {
+  createImageEmbedElement,
+  createInstagramEmbedElement,
+  parseImageEmbed,
+  parseInstagramEmbed,
+} from "./instagramEmbed";
 import { renderPreview, resolveNote, type LinkTarget } from "./syntax";
 import "./editor.css";
 
@@ -279,6 +285,24 @@ export function MarkdownNote(props: { id: string; active: boolean }) {
           ? formatPropertyValue(values[def.name]) || "—"
           : `{{${span.dataset.prop}}}`;
         span.classList.toggle("text-danger", !def);
+      }
+      for (const code of previewRoot.querySelectorAll<HTMLElement>(
+        "pre > code.language-instagram",
+      )) {
+        const embed = parseInstagramEmbed(code.textContent ?? "");
+        const pre = code.parentElement;
+        if (embed && pre) {
+          pre.replaceWith(createInstagramEmbedElement(embed));
+        }
+      }
+      for (const code of previewRoot.querySelectorAll<HTMLElement>(
+        "pre > code.language-image",
+      )) {
+        const embed = parseImageEmbed(code.textContent ?? "");
+        const pre = code.parentElement;
+        if (embed && pre) {
+          pre.replaceWith(createImageEmbedElement(embed));
+        }
       }
       layoutPreview();
     },

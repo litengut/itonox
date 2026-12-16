@@ -47,6 +47,8 @@ export type ParsedAgentRequest = {
   system?: string;
   /** Tools the app offers (none for a one-off `system` run). */
   tools: AgentToolSpec[];
+  /** Allow the provider's built-in web search/fetch tools for research tasks. */
+  webSearch?: boolean;
 };
 
 /** Chat ID of indexing runs; their progress is not sent to the sidebar. */

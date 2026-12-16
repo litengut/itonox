@@ -41,6 +41,8 @@
       "@itonox/property-types/*": ["./packages/itonox-property-types/src/*"],
       "@itonox/ext-git": ["./extensions/git/src/index.ts"],
       "@itonox/ext-git/*": ["./extensions/git/src/*"],
+      "@itonox/ext-instagram": ["./extensions/instagram/src/index.ts"],
+      "@itonox/ext-instagram/*": ["./extensions/instagram/src/*"],
       "@itonox/ext-pdf": ["./extensions/pdf/src/index.ts"],
       "@itonox/ext-pdf/*": ["./extensions/pdf/src/*"],
       "@itonox/ext-onenote/*": ["./extensions/onenote/src/*"],

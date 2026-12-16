@@ -1,0 +1,1 @@
+export { instagramMainExtension } from "./service";

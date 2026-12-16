@@ -99,7 +99,7 @@ export async function runClaudeAssistant(
         systemPrompt: parsed.system ?? agentInstructions,
         cwd: app.getPath("userData"),
         settingSources: [],
-        tools: [],
+        tools: parsed.webSearch ? ["WebSearch", "WebFetch"] : [],
         mcpServers: parsed.system
           ? {}
           : {
@@ -109,15 +109,18 @@ export async function runClaudeAssistant(
                 url: hostedMcpUrl,
               },
             },
-        allowedTools: parsed.system
-          ? []
-          : [
-              ...parsed.tools.map(
-                ({ name }) => `mcp__${localMcpServerName}__${name}`,
-              ),
-              `mcp__${hostedMcpServerName}__read_me`,
-              `mcp__${hostedMcpServerName}__export_to_excalidraw`,
-            ],
+        allowedTools: [
+          ...(parsed.webSearch ? ["WebSearch", "WebFetch"] : []),
+          ...(parsed.system
+            ? []
+            : [
+                ...parsed.tools.map(
+                  ({ name }) => `mcp__${localMcpServerName}__${name}`,
+                ),
+                `mcp__${hostedMcpServerName}__read_me`,
+                `mcp__${hostedMcpServerName}__export_to_excalidraw`,
+              ]),
+        ],
         persistSession: !parsed.system,
         permissionMode: "dontAsk",
         thinking: { type: "adaptive", display: "summarized" },

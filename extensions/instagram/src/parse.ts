@@ -1,0 +1,634 @@
+import { isRecord } from "@itonox/core/guards";
+import { z } from "zod";
+import type {
+  AnalyzedLocation,
+  AnalyzedProduct,
+  InstagramAnalysis,
+  InstagramCategory,
+  InstagramLocationMeta,
+  InstagramNativeLocation,
+  InstagramSavedPost,
+} from "./types";
+
+const shortcodePattern =
+  /^https?:\/\/(?:www\.)?instagram\.com\/(?:(reels?|p|tv)\/([A-Za-z0-9_-]+)|[^/]+\/(reels?|p)\/([A-Za-z0-9_-]+))/i;
+
+/** Normalize `/reels/X/`, `/reel/X/`, `/p/X/`, `/user/reel/X/` to a canonical URL + shortcode. */
+export function normalizeInstagramUrl(
+  raw: string,
+): { url: string; shortcode: string; kind: "reel" | "p" } | null {
+  const match = shortcodePattern.exec(raw.trim());
+  if (!match) return null;
+  const rawKind = (match[1] ?? match[3] ?? "p").toLowerCase();
+  const shortcode = match[2] ?? match[4];
+  if (!shortcode) return null;
+  const kind: "reel" | "p" = rawKind.startsWith("reel") ? "reel" : "p";
+  return {
+    shortcode,
+    kind,
+    url: `https://www.instagram.com/${kind}/${shortcode}/`,
+  };
+}
+
+/** Convert an Instagram base64-like shortcode into its numeric media ID string. */
+export function shortcodeToMediaId(shortcode: string): string | null {
+  const alphabet =
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  let id = 0n;
+  for (const ch of shortcode) {
+    const idx = alphabet.indexOf(ch);
+    if (idx === -1) return null;
+    id = id * 64n + BigInt(idx);
+  }
+  return id.toString();
+}
+
+export function sanitizeExternalUrl(raw: string | undefined): string | undefined {
+  if (!raw) return undefined;
+  const trimmed = raw.trim();
+  if (!/^https?:\/\//i.test(trimmed)) return undefined;
+  try {
+    return new URL(trimmed).href;
+  } catch {
+    return undefined;
+  }
+}
+
+export function buildGoogleMapsUrl(loc: {
+  name: string;
+  address?: string;
+  city?: string;
+  country?: string;
+  lat?: number;
+  lng?: number;
+}): string {
+  const queryParts = [loc.name, loc.address, loc.city, loc.country]
+    .map((part) => part?.trim())
+    .filter((part): part is string => Boolean(part));
+  if (queryParts.length) {
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+      queryParts.join(", "),
+    )}`;
+  }
+  if (typeof loc.lat === "number" && typeof loc.lng === "number") {
+    return `https://www.google.com/maps/search/?api=1&query=${loc.lat},${loc.lng}`;
+  }
+  return "https://www.google.com/maps/";
+}
+
+function readString(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function readNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+function extractImageUrl(item: Record<string, unknown>): string | undefined {
+  const versions = isRecord(item.image_versions2) ? item.image_versions2 : undefined;
+  const candidates = Array.isArray(versions?.candidates) ? versions.candidates : [];
+  for (const cand of candidates) {
+    if (isRecord(cand) && typeof cand.url === "string" && cand.url) {
+      return cand.url;
+    }
+  }
+  if (typeof item.display_url === "string" && item.display_url) return item.display_url;
+  return undefined;
+}
+
+function extractVideoUrl(item: Record<string, unknown>): string | undefined {
+  const versions = Array.isArray(item.video_versions) ? item.video_versions : [];
+  for (const ver of versions) {
+    if (isRecord(ver) && typeof ver.url === "string" && ver.url) {
+      return ver.url;
+    }
+  }
+  if (typeof item.video_url === "string" && item.video_url) return item.video_url;
+  return undefined;
+}
+
+function extractLocation(raw: unknown): InstagramNativeLocation | undefined {
+  if (!isRecord(raw)) return undefined;
+  const name = readString(raw.name);
+  if (!name) return undefined;
+  return {
+    name,
+    ...(readString(raw.address) && { address: readString(raw.address) }),
+    ...(readString(raw.city) && { city: readString(raw.city) }),
+    ...(readNumber(raw.lat) !== undefined && { lat: readNumber(raw.lat) }),
+    ...(readNumber(raw.lng) !== undefined && { lng: readNumber(raw.lng) }),
+  };
+}
+
+/** Parse one item from Instagram's `/api/v1/feed/saved/posts/` or media info API. */
+export function parseInstagramApiItem(
+  raw: unknown,
+  collection?: string,
+): InstagramSavedPost | null {
+  if (!isRecord(raw)) return null;
+  const media = isRecord(raw.media) ? raw.media : raw;
+  const shortcode = readString(media.code) || readString(media.shortcode);
+  if (!shortcode) return null;
+
+  const mediaId =
+    readString(media.pk) ||
+    (typeof media.pk === "number" ? String(media.pk) : "") ||
+    readString(media.id) ||
+    shortcodeToMediaId(shortcode) ||
+    shortcode;
+
+  const productType = readString(media.product_type).toLowerCase();
+  const isClips = productType === "clips" || media.is_video === true || Boolean(extractVideoUrl(media));
+  const kind: "reel" | "p" = productType === "clips" ? "reel" : "p";
+
+  const carouselRaw = Array.isArray(media.carousel_media) ? media.carousel_media : [];
+  const imageUrls: string[] = [];
+  let videoUrl = extractVideoUrl(media);
+
+  if (carouselRaw.length) {
+    for (const slide of carouselRaw) {
+      if (!isRecord(slide)) continue;
+      const img = extractImageUrl(slide);
+      if (img) imageUrls.push(img);
+      if (!videoUrl) videoUrl = extractVideoUrl(slide);
+    }
+  }
+  if (!imageUrls.length) {
+    const cover = extractImageUrl(media);
+    if (cover) imageUrls.push(cover);
+  }
+
+  const captionObj = isRecord(media.caption) ? media.caption : undefined;
+  const caption =
+    readString(captionObj?.text) ||
+    readString(media.caption) ||
+    "";
+
+  const user = isRecord(media.user)
+    ? media.user
+    : isRecord(media.owner)
+      ? media.owner
+      : undefined;
+  const author = readString(user?.username) || "unknown";
+  const authorName = readString(user?.full_name) || undefined;
+
+  const takenAtSec = readNumber(media.taken_at) ?? readNumber(media.taken_at_timestamp);
+  const mediaType: InstagramSavedPost["mediaType"] = carouselRaw.length
+    ? "carousel"
+    : videoUrl || isClips
+      ? "video"
+      : "image";
+
+  return {
+    mediaId,
+    shortcode,
+    url: `https://www.instagram.com/${kind}/${shortcode}/`,
+    kind,
+    mediaType,
+    caption,
+    author,
+    ...(authorName && { authorName }),
+    ...(takenAtSec && { takenAt: takenAtSec * 1000 }),
+    ...(collection && { collection }),
+    ...(videoUrl && { videoUrl }),
+    imageUrls,
+    nativeLocation: extractLocation(media.location),
+  };
+}
+
+/** Parse Instagram's official "Download Your Information" `saved_posts.json`. */
+export function parseInstagramExportJson(raw: unknown): Array<{
+  url: string;
+  shortcode: string;
+  kind: "reel" | "p";
+  author?: string;
+  savedAt?: number;
+}> {
+  if (!isRecord(raw)) return [];
+  const list = Array.isArray(raw.saved_saved_media)
+    ? raw.saved_saved_media
+    : Array.isArray(raw.saved_posts)
+      ? raw.saved_posts
+      : [];
+  const results: Array<{
+    url: string;
+    shortcode: string;
+    kind: "reel" | "p";
+    author?: string;
+    savedAt?: number;
+  }> = [];
+  const seen = new Set<string>();
+  for (const entry of list) {
+    if (!isRecord(entry)) continue;
+    const author = readString(entry.title) || undefined;
+    const map = isRecord(entry.string_map_data) ? entry.string_map_data : undefined;
+    const savedOn = map && isRecord(map["Saved on"]) ? map["Saved on"] : undefined;
+    const href = readString(savedOn?.href) || readString(entry.href) || readString(entry.url);
+    const parsed = normalizeInstagramUrl(href);
+    if (!parsed || seen.has(parsed.shortcode)) continue;
+    seen.add(parsed.shortcode);
+    const ts = readNumber(savedOn?.timestamp);
+    results.push({
+      ...parsed,
+      ...(author && { author }),
+      ...(ts && { savedAt: ts * 1000 }),
+    });
+  }
+  return results;
+}
+
+const categoryValues = [
+  "place",
+  "product",
+  "recipe",
+  "tutorial",
+  "inspiration",
+  "event",
+  "other",
+] as const satisfies readonly InstagramCategory[];
+
+const analysisSchema = z.object({
+  title: z.string().catch(""),
+  summary: z.string().catch(""),
+  category: z.enum(categoryValues).catch("other"),
+  keyPoints: z.array(z.string()).catch([]),
+  locations: z
+    .array(
+      z.object({
+        name: z.string(),
+        city: z.string().optional(),
+        country: z.string().optional(),
+        address: z.string().optional(),
+        lat: z.number().optional(),
+        lng: z.number().optional(),
+        mapsUrl: z.string().optional(),
+        description: z.string().optional(),
+        reelNotes: z.string().optional(),
+        imageUrl: z.string().optional(),
+        notes: z.string().optional(),
+      }),
+    )
+    .catch([]),
+  products: z
+    .array(
+      z.object({
+        name: z.string(),
+        brand: z.string().optional(),
+        category: z.string().optional(),
+        price: z.string().optional(),
+        description: z.string().optional(),
+        searchQuery: z.string().optional(),
+        links: z
+          .array(
+            z.object({
+              label: z.string(),
+              url: z.string(),
+            }),
+          )
+          .catch([]),
+      }),
+    )
+    .catch([]),
+  tags: z.array(z.string()).catch([]),
+  needsWebSearch: z.boolean().optional(),
+});
+
+/** Extract the outermost JSON object from a model reply and validate/normalize it. */
+export function parseAnalysisJson(
+  rawText: string,
+  post: InstagramSavedPost,
+): InstagramAnalysis {
+  const start = rawText.indexOf("{");
+  const end = rawText.lastIndexOf("}");
+  let parsedRaw: unknown = {};
+  if (start !== -1 && end > start) {
+    try {
+      parsedRaw = JSON.parse(rawText.slice(start, end + 1));
+    } catch {
+      parsedRaw = {};
+    }
+  }
+  const data = analysisSchema.parse(parsedRaw);
+
+  const locations: AnalyzedLocation[] = data.locations
+    .filter((loc) => loc.name.trim().length > 0)
+    .map((loc) => {
+      const safeMaps = sanitizeExternalUrl(loc.mapsUrl);
+      const isGoogleMaps =
+        safeMaps && /google\.[^/]+\/maps|maps\.app\.goo\.gl/i.test(safeMaps);
+      return {
+        name: loc.name.trim(),
+        ...(loc.city?.trim() && { city: loc.city.trim() }),
+        ...(loc.country?.trim() && { country: loc.country.trim() }),
+        ...(loc.address?.trim() && { address: loc.address.trim() }),
+        ...(loc.lat !== undefined && { lat: loc.lat }),
+        ...(loc.lng !== undefined && { lng: loc.lng }),
+        mapsUrl: isGoogleMaps ? safeMaps : buildGoogleMapsUrl(loc),
+        ...(loc.description?.trim() && { description: loc.description.trim() }),
+        ...(loc.reelNotes?.trim() && { reelNotes: loc.reelNotes.trim() }),
+        ...(sanitizeExternalUrl(loc.imageUrl) && {
+          imageUrl: sanitizeExternalUrl(loc.imageUrl),
+        }),
+        ...(loc.notes?.trim() && { notes: loc.notes.trim() }),
+      };
+    });
+
+  // Always preserve Instagram's own tagged location if the model missed it.
+  if (!locations.length && post.nativeLocation) {
+    locations.push({
+      name: post.nativeLocation.name,
+      ...(post.nativeLocation.city && { city: post.nativeLocation.city }),
+      ...(post.nativeLocation.address && { address: post.nativeLocation.address }),
+      ...(post.nativeLocation.lat !== undefined && { lat: post.nativeLocation.lat }),
+      ...(post.nativeLocation.lng !== undefined && { lng: post.nativeLocation.lng }),
+      mapsUrl: buildGoogleMapsUrl(post.nativeLocation),
+    });
+  }
+
+  const products: AnalyzedProduct[] = data.products
+    .filter((prod) => prod.name.trim().length > 0)
+    .map((prod) => ({
+      name: prod.name.trim(),
+      ...(prod.brand?.trim() && { brand: prod.brand.trim() }),
+      ...(prod.category?.trim() && { category: prod.category.trim() }),
+      ...(prod.price?.trim() && { price: prod.price.trim() }),
+      ...(prod.description?.trim() && { description: prod.description.trim() }),
+      ...(prod.searchQuery?.trim() && { searchQuery: prod.searchQuery.trim() }),
+      links: prod.links
+        .map((link) => {
+          const safe = sanitizeExternalUrl(link.url);
+          return safe ? { label: link.label.trim() || "Link", url: safe } : null;
+        })
+        .filter((link): link is { label: string; url: string } => Boolean(link)),
+    }));
+
+  const tags = [
+    ...new Set(
+      data.tags
+        .map((tag) => tag.trim().replace(/^#+/, "").toLowerCase())
+        .filter((tag) => tag.length > 0 && tag.length <= 40 && !tag.includes(":")),
+    ),
+  ].slice(0, 6);
+
+  const fallbackTitle =
+    post.caption.split(/\r?\n/)[0]?.trim().slice(0, 60) ||
+    `Instagram save by @${post.author}`;
+
+  return {
+    title: data.title.trim() || fallbackTitle,
+    summary: data.summary.trim() || post.caption.trim().slice(0, 300),
+    category: data.category,
+    keyPoints: data.keyPoints.map((pt) => pt.trim()).filter(Boolean),
+    locations,
+    products,
+    tags,
+    needsWebSearch: data.needsWebSearch,
+  };
+}
+
+/** Merge default `instagram` + collection + AI tags into a clean tag list. */
+export function buildNoteTags(
+  post: InstagramSavedPost,
+  analysis: InstagramAnalysis,
+): string[] {
+  const tags = new Set<string>(["instagram"]);
+  if (post.collection) {
+    const slug = post.collection
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
+    if (slug) tags.add(`instagram/${slug}`);
+  }
+  if (analysis.category && analysis.category !== "other") {
+    tags.add(analysis.category);
+  }
+  for (const tag of analysis.tags) {
+    if (tag) tags.add(tag);
+  }
+  return [...tags].slice(0, 8);
+}
+
+/** Build the Markdown note body with the inline Instagram embed, locations, products, and transcript. */
+export function buildInstagramNoteMarkdown(
+  post: InstagramSavedPost,
+  analysis: InstagramAnalysis,
+  transcript: string,
+): string {
+  const lines: string[] = [];
+
+  lines.push("```instagram");
+  lines.push(`url: ${post.url}`);
+  lines.push(`author: @${post.author}`);
+  lines.push("```");
+  lines.push("");
+
+  const metaParts = [
+    `Saved from **[@${post.author}](${post.url})**`,
+    ...(post.collection ? [`Collection: *${post.collection}*`] : []),
+  ];
+  lines.push(`> ${metaParts.join(" · ")}`);
+  lines.push("");
+
+  if (analysis.summary) {
+    lines.push("## Summary");
+    lines.push(analysis.summary);
+    lines.push("");
+  }
+
+  if (analysis.keyPoints.length) {
+    lines.push("## Key Takeaways");
+    for (const point of analysis.keyPoints) {
+      lines.push(`- ${point}`);
+    }
+    lines.push("");
+  }
+
+  if (analysis.locations.length) {
+    lines.push("## Locations");
+    for (const loc of analysis.locations) {
+      const place = [loc.city, loc.country].filter(Boolean).join(", ");
+      const wikiName = loc.name.replace(/[\[\]|]/g, "").trim();
+      const heading = place ? `[[${wikiName}]] — ${place}` : `[[${wikiName}]]`;
+      const coords = formatCoordinates(loc.lat, loc.lng);
+      lines.push(`- ${heading}  `);
+      lines.push(
+        `  [Open in Google Maps](${loc.mapsUrl})${coords ? ` · \`${coords}\`` : ""}`,
+      );
+      const details = [loc.address, loc.reelNotes || loc.notes]
+        .filter(Boolean)
+        .join(" · ");
+      if (details) lines.push(`  *${details}*`);
+    }
+    lines.push("");
+  }
+
+  if (analysis.products.length) {
+    lines.push("## Products");
+    for (const prod of analysis.products) {
+      const brand = prod.brand ? ` (${prod.brand})` : "";
+      const price = prod.price ? ` — ${prod.price}` : "";
+      lines.push(`- **${prod.name}**${brand}${price}`);
+      if (prod.description) {
+        lines.push(`  ${prod.description}`);
+      }
+      if (prod.links.length) {
+        const linkText = prod.links
+          .map((link) => `[${link.label}](${link.url})`)
+          .join(" · ");
+        lines.push(`  ${linkText}`);
+      } else {
+        const query = encodeURIComponent(
+          prod.searchQuery || [prod.brand, prod.name].filter(Boolean).join(" "),
+        );
+        lines.push(`  [Search product](https://www.google.com/search?q=${query})`);
+      }
+    }
+    lines.push("");
+  }
+
+  const caption = post.caption.trim();
+  const cleanTranscript = transcript.trim();
+  if (caption || cleanTranscript) {
+    lines.push("---");
+    if (caption) {
+      lines.push("### Original Caption");
+      lines.push(caption);
+      lines.push("");
+    }
+    if (cleanTranscript) {
+      lines.push("### Audio Transcript");
+      lines.push(cleanTranscript);
+      lines.push("");
+    }
+  }
+
+  return lines.join("\n").trimEnd() + "\n";
+}
+
+/** Format coordinates as `"lat, lng"` with 5 decimal places (~1m precision). */
+export function formatCoordinates(
+  lat: number | undefined,
+  lng: number | undefined,
+): string | undefined {
+  if (
+    typeof lat !== "number" ||
+    typeof lng !== "number" ||
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lng)
+  ) {
+    return undefined;
+  }
+  return `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+}
+
+export function toLocationMeta(loc: AnalyzedLocation): InstagramLocationMeta {
+  const coordinates = formatCoordinates(loc.lat, loc.lng);
+  return {
+    name: loc.name.trim(),
+    ...(coordinates && { coordinates }),
+    ...(loc.lat !== undefined && { lat: loc.lat }),
+    ...(loc.lng !== undefined && { lng: loc.lng }),
+    ...(loc.address && { address: loc.address }),
+    ...(loc.city && { city: loc.city }),
+    ...(loc.country && { country: loc.country }),
+    mapsUrl: loc.mapsUrl || buildGoogleMapsUrl(loc),
+    ...(loc.imageUrl && { imageUrl: loc.imageUrl }),
+  };
+}
+
+export function buildLocationNoteTags(loc: AnalyzedLocation): string[] {
+  const tags = new Set<string>(["location", "place"]);
+  if (loc.country) {
+    const slug = loc.country
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
+    if (slug) tags.add(`place/${slug}`);
+  }
+  if (loc.city) {
+    const slug = loc.city
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
+    if (slug) tags.add(`place/${slug}`);
+  }
+  return [...tags].slice(0, 6);
+}
+
+function buildReelMentionLine(
+  loc: AnalyzedLocation,
+  reelTitle: string,
+  author: string,
+): string {
+  const safeTitle = reelTitle.replace(/[\[\]|]/g, "").trim();
+  const said = (loc.reelNotes || loc.notes || "").trim();
+  const handle = author.startsWith("@") ? author : `@${author}`;
+  return said
+    ? `- [[${safeTitle}]] (${handle}) — ${said}`
+    : `- [[${safeTitle}]] (${handle})`;
+}
+
+/** Build a dedicated Markdown note for a specific location mentioned in a Reel. */
+export function buildLocationNoteMarkdown(
+  loc: AnalyzedLocation,
+  reelTitle: string,
+  author: string,
+): string {
+  const lines: string[] = [];
+
+  if (loc.imageUrl) {
+    lines.push("```image");
+    lines.push(`url: ${loc.imageUrl}`);
+    lines.push(`caption: ${loc.name}`);
+    lines.push("```");
+    lines.push("");
+  }
+
+  const place = [loc.city, loc.country].filter(Boolean).join(", ");
+  const coords = formatCoordinates(loc.lat, loc.lng);
+  const infoParts = [
+    ...(place ? [`**${place}**`] : []),
+    `[Open in Google Maps](${loc.mapsUrl || buildGoogleMapsUrl(loc)})`,
+    ...(coords ? [`\`${coords}\``] : []),
+  ];
+  lines.push(`> ${infoParts.join(" · ")}`);
+  if (loc.address) {
+    lines.push(`> ${loc.address}`);
+  }
+  lines.push("");
+
+  const description =
+    loc.description?.trim() ||
+    (place ? `${loc.name} in ${place}.` : `${loc.name}.`);
+  lines.push("## Description");
+  lines.push(description);
+  lines.push("");
+
+  lines.push("## Mentioned in Reels");
+  lines.push(buildReelMentionLine(loc, reelTitle, author));
+  lines.push("");
+
+  return lines.join("\n").trimEnd() + "\n";
+}
+
+/** Append a new Reel mention to an existing Location note without duplicating it. */
+export function appendReelToLocationMarkdown(
+  existingMarkdown: string,
+  loc: AnalyzedLocation,
+  reelTitle: string,
+  author: string,
+): string {
+  const safeTitle = reelTitle.replace(/[\[\]|]/g, "").trim();
+  if (existingMarkdown.includes(`[[${safeTitle}]]`)) {
+    return existingMarkdown;
+  }
+  const mention = buildReelMentionLine(loc, reelTitle, author);
+  const heading = "## Mentioned in Reels";
+  if (existingMarkdown.includes(heading)) {
+    return existingMarkdown.trimEnd() + "\n" + mention + "\n";
+  }
+  return existingMarkdown.trimEnd() + `\n\n${heading}\n${mention}\n`;
+}

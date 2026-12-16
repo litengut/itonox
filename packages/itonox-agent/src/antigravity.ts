@@ -76,6 +76,13 @@ type AcpPromptResponse = {
 };
 
 const hostedAllowedTools = new Set(["read_me", "export_to_excalidraw"]);
+const webSearchToolNames = new Set([
+  "search_web",
+  "web_search",
+  "read_url_content",
+  "fetch_url",
+  "web_fetch",
+]);
 
 function isAllowedMcpServer(name: string) {
   return name === localMcpServerName || name === hostedMcpServerName;
@@ -134,6 +141,7 @@ function matchesAllowedToolLabel(
 export function shouldAllowAntigravityPermission(
   toolCall: Record<string, unknown>,
   tools: readonly AgentToolSpec[],
+  options: { webSearch?: boolean } = {},
 ): boolean {
   const rawName = typeof toolCall.name === "string" ? toolCall.name.trim() : "";
   const rawTitle = typeof toolCall.title === "string" ? toolCall.title.trim() : "";
@@ -187,6 +195,7 @@ export function shouldAllowAntigravityPermission(
   const allowedToolNames = new Set([
     ...tools.map((tool) => tool.name),
     ...hostedAllowedTools,
+    ...(options.webSearch ? webSearchToolNames : []),
   ]);
   const argToolName =
     typeof rawArgs.ToolName === "string"
@@ -438,7 +447,9 @@ export async function runAntigravityAssistant(
       if (msg.id !== undefined && msg.method === "session/request_permission") {
         const toolCallValue = msg.params?.toolCall;
         const toolCall = isRecord(toolCallValue) ? toolCallValue : {};
-        const isSafeMcp = shouldAllowAntigravityPermission(toolCall, parsed.tools);
+        const isSafeMcp = shouldAllowAntigravityPermission(toolCall, parsed.tools, {
+          webSearch: parsed.webSearch,
+        });
         if (!isSafeMcp) {
           const rawArgs =
             (isRecord(toolCall.rawInput) ? toolCall.rawInput : undefined) ??

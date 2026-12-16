@@ -1,0 +1,296 @@
+import { BrowserWindow, session } from "electron";
+import { isRecord } from "@itonox/core/guards";
+import {
+  normalizeInstagramUrl,
+  parseInstagramApiItem,
+  shortcodeToMediaId,
+} from "../parse";
+import type {
+  InstagramCollection,
+  InstagramSavedPost,
+  ResolvedInstagramMedia,
+} from "../types";
+
+export const INSTAGRAM_PARTITION = "persist:ext-instagram";
+const IG_APP_ID = "936619743392459";
+const IG_USER_AGENT =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+function igSession() {
+  return session.fromPartition(INSTAGRAM_PARTITION);
+}
+
+export async function getInstagramSessionInfo(): Promise<{
+  connected: boolean;
+  userId?: string;
+  csrfToken?: string;
+}> {
+  const cookies = await igSession().cookies.get({ domain: "instagram.com" });
+  const byName = new Map(cookies.map((c) => [c.name, c.value]));
+  const sessionId = byName.get("sessionid");
+  const userId = byName.get("ds_user_id");
+  const csrfToken = byName.get("csrftoken");
+  return {
+    connected: Boolean(sessionId && userId),
+    userId,
+    csrfToken,
+  };
+}
+
+export async function disconnectInstagram(): Promise<void> {
+  await igSession().clearStorageData();
+}
+
+/** Open an Electron BrowserWindow for interactive Instagram login (handles 2FA natively). */
+export async function openInstagramLoginWindow(
+  parent?: BrowserWindow | null,
+): Promise<{ connected: boolean; userId?: string }> {
+  const existing = await getInstagramSessionInfo();
+  if (existing.connected) {
+    return { connected: true, userId: existing.userId };
+  }
+
+  return new Promise((resolve) => {
+    const win = new BrowserWindow({
+      width: 460,
+      height: 700,
+      parent: parent ?? undefined,
+      title: "Sign in to Instagram",
+      webPreferences: {
+        partition: INSTAGRAM_PARTITION,
+        nodeIntegration: false,
+        contextIsolation: true,
+        sandbox: true,
+      },
+    });
+    win.setMenuBarVisibility(false);
+
+    let done = false;
+    const finish = (result: { connected: boolean; userId?: string }) => {
+      if (done) return;
+      done = true;
+      clearInterval(poller);
+      if (!win.isDestroyed()) win.close();
+      resolve(result);
+    };
+
+    const checkLogin = async () => {
+      const info = await getInstagramSessionInfo();
+      if (info.connected) {
+        finish({ connected: true, userId: info.userId });
+      }
+    };
+
+    const poller = setInterval(() => void checkLogin(), 1000);
+    win.webContents.on("did-navigate", () => void checkLogin());
+    win.webContents.on("did-navigate-in-page", () => void checkLogin());
+    win.on("closed", () => {
+      if (!done) {
+        done = true;
+        clearInterval(poller);
+        void getInstagramSessionInfo().then((info) =>
+          resolve({ connected: info.connected, userId: info.userId }),
+        );
+      }
+    });
+
+    void win.loadURL("https://www.instagram.com/accounts/login/");
+  });
+}
+
+/** Authenticated fetch using the isolated Instagram Electron session. */
+export async function igFetch(
+  url: string,
+  extraHeaders: Record<string, string> = {},
+): Promise<Response> {
+  const info = await getInstagramSessionInfo();
+  const headers: Record<string, string> = {
+    "User-Agent": IG_USER_AGENT,
+    "X-IG-App-ID": IG_APP_ID,
+    "X-Requested-With": "XMLHttpRequest",
+    Referer: "https://www.instagram.com/",
+    ...(info.csrfToken && { "X-CSRFToken": info.csrfToken }),
+    ...extraHeaders,
+  };
+  return igSession().fetch(url, { headers, credentials: "include" });
+}
+
+async function igFetchJson(url: string): Promise<Record<string, unknown>> {
+  const response = await igFetch(url, { Accept: "application/json" });
+  if (response.status === 401 || response.status === 403) {
+    throw new Error("Instagram session expired. Please reconnect in Settings.");
+  }
+  if (response.status === 429) {
+    throw new Error("Instagram rate-limited the request. Wait a few minutes and try again.");
+  }
+  if (!response.ok) {
+    throw new Error(`Instagram returned HTTP ${response.status}.`);
+  }
+  const data: unknown = await response.json();
+  if (!isRecord(data)) {
+    throw new Error("Instagram returned an unexpected response.");
+  }
+  return data;
+}
+
+export async function fetchLoggedInUsername(): Promise<string | undefined> {
+  try {
+    const info = await getInstagramSessionInfo();
+    if (!info.connected || !info.userId) return undefined;
+    const data = await igFetchJson(
+      `https://www.instagram.com/api/v1/users/${encodeURIComponent(info.userId)}/info/`,
+    );
+    const user = isRecord(data.user) ? data.user : undefined;
+    return typeof user?.username === "string" ? user.username : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export async function fetchCollections(): Promise<InstagramCollection[]> {
+  const data = await igFetchJson("https://www.instagram.com/api/v1/collections/list/");
+  const items = Array.isArray(data.items) ? data.items : [];
+  const collections: InstagramCollection[] = [];
+  for (const item of items) {
+    if (!isRecord(item)) continue;
+    const id = typeof item.collection_id === "string" ? item.collection_id : "";
+    const name = typeof item.collection_name === "string" ? item.collection_name : "";
+    if (!id || !name || id === "ALL_MEDIA_AUTO_COLLECTION") continue;
+    const count =
+      typeof item.collection_media_count === "number"
+        ? item.collection_media_count
+        : undefined;
+    collections.push({ id, name, count });
+  }
+  return collections;
+}
+
+function delay(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(new Error("Canceled."));
+    const timer = setTimeout(resolve, ms);
+    signal.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(timer);
+        reject(new Error("Canceled."));
+      },
+      { once: true },
+    );
+  });
+}
+
+/** Fetch saved posts (all or from a specific collection), stopping once `limit` new items are found. */
+export async function fetchSavedPosts(options: {
+  collectionId?: string;
+  collectionName?: string;
+  limit: number;
+  existingShortcodes: ReadonlySet<string>;
+  signal: AbortSignal;
+}): Promise<{ posts: InstagramSavedPost[]; skipped: number }> {
+  const posts: InstagramSavedPost[] = [];
+  let skipped = 0;
+  let maxId: string | undefined;
+  let page = 0;
+  const maxPages = 15;
+
+  while (posts.length < options.limit && page < maxPages) {
+    if (options.signal.aborted) break;
+    const base = options.collectionId
+      ? `https://www.instagram.com/api/v1/feed/collection/${encodeURIComponent(options.collectionId)}/posts/`
+      : "https://www.instagram.com/api/v1/feed/saved/posts/";
+    const url = maxId ? `${base}?max_id=${encodeURIComponent(maxId)}` : base;
+
+    const data = await igFetchJson(url);
+    const items = Array.isArray(data.items) ? data.items : [];
+    if (!items.length) break;
+
+    for (const raw of items) {
+      const parsed = parseInstagramApiItem(raw, options.collectionName);
+      if (!parsed) continue;
+      if (options.existingShortcodes.has(parsed.shortcode)) {
+        skipped++;
+        continue;
+      }
+      posts.push(parsed);
+      if (posts.length >= options.limit) break;
+    }
+
+    const more = data.more_available === true;
+    const nextMaxId = typeof data.next_max_id === "string" ? data.next_max_id : undefined;
+    if (!more || !nextMaxId) break;
+    maxId = nextMaxId;
+    page++;
+    // Polite jitter between pages to avoid triggering Instagram rate limits.
+    await delay(1100 + Math.floor(Math.random() * 900), options.signal);
+  }
+
+  return { posts, skipped };
+}
+
+/** Fetch a single post or Reel by its permanent Instagram URL. */
+export async function fetchPostByUrl(rawUrl: string): Promise<InstagramSavedPost> {
+  const normalized = normalizeInstagramUrl(rawUrl);
+  if (!normalized) {
+    throw new Error("Please enter a valid Instagram post or Reel URL.");
+  }
+
+  // Primary: Instagram's media info endpoint using the shortcode-derived numeric media ID.
+  const mediaId = shortcodeToMediaId(normalized.shortcode);
+  if (mediaId) {
+    try {
+      const data = await igFetchJson(
+        `https://www.instagram.com/api/v1/media/${encodeURIComponent(mediaId)}/info/`,
+      );
+      const items = Array.isArray(data.items) ? data.items : [];
+      if (items.length) {
+        const parsed = parseInstagramApiItem(items[0]);
+        if (parsed) return parsed;
+      }
+    } catch {
+      // Fall through to web ?__a=1&__d=dis endpoint.
+    }
+  }
+
+  // Secondary: web JSON endpoint for the permalink.
+  const webData = await igFetchJson(`${normalized.url}?__a=1&__d=dis`);
+  const items = Array.isArray(webData.items) ? webData.items : [];
+  if (items.length) {
+    const parsed = parseInstagramApiItem(items[0]);
+    if (parsed) return parsed;
+  }
+  const graphql = isRecord(webData.graphql) ? webData.graphql : undefined;
+  const media = graphql && isRecord(graphql.shortcode_media) ? graphql.shortcode_media : undefined;
+  if (media) {
+    const parsed = parseInstagramApiItem(media);
+    if (parsed) return parsed;
+  }
+
+  throw new Error(
+    "Could not load this Instagram post. Make sure you are signed in to Instagram in Settings.",
+  );
+}
+
+/** Resolve a fresh ephemeral playback URL on demand (zero MP4 saved on disk). */
+export async function resolveMediaForPlayback(
+  rawUrl: string,
+): Promise<ResolvedInstagramMedia> {
+  const normalized = normalizeInstagramUrl(rawUrl);
+  if (!normalized) {
+    return { embedUrl: rawUrl, error: "Invalid Instagram URL." };
+  }
+  const embedUrl = `https://www.instagram.com/${normalized.kind}/${normalized.shortcode}/embed/`;
+  try {
+    const post = await fetchPostByUrl(normalized.url);
+    return {
+      videoUrl: post.videoUrl,
+      imageUrl: post.imageUrls[0],
+      embedUrl,
+    };
+  } catch (error) {
+    return {
+      embedUrl,
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
+}

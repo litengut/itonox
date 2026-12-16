@@ -9,6 +9,7 @@ import { sidebarExtension } from "@itonox/sidebar/extension";
 import { interactiveExtension } from "@itonox/interactive/extension";
 import { agentExtension } from "@itonox/agent/extension";
 import { gitExtension } from "@itonox/ext-git/extension";
+import { instagramExtension } from "@itonox/ext-instagram/extension";
 import { oneNoteExtension } from "@itonox/ext-onenote/extension";
 import { pdfExtension } from "@itonox/ext-pdf/extension";
 
@@ -29,6 +30,7 @@ export const extensions = checkExtensions([
   sidebarExtension,
   agentExtension,
   gitExtension,
+  instagramExtension,
   oneNoteExtension,
   pdfExtension,
 ] as const);

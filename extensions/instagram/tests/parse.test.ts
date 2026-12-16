@@ -1,0 +1,185 @@
+import { describe, expect, it } from "vitest";
+import {
+  appendReelToLocationMarkdown,
+  buildGoogleMapsUrl,
+  buildInstagramNoteMarkdown,
+  buildLocationNoteMarkdown,
+  buildLocationNoteTags,
+  buildNoteTags,
+  formatCoordinates,
+  normalizeInstagramUrl,
+  parseAnalysisJson,
+  parseInstagramApiItem,
+  parseInstagramExportJson,
+  shortcodeToMediaId,
+  toLocationMeta,
+} from "../src/parse";
+import type { AnalyzedLocation, InstagramSavedPost } from "../src/types";
+
+describe("instagram parse utilities", () => {
+  it("normalizes /reels/, /reel/, /p/, and /user/reel/ URLs to canonical permalinks", () => {
+    expect(
+      normalizeInstagramUrl("https://www.instagram.com/reels/Dd9sFhsJsbN/"),
+    ).toEqual({
+      shortcode: "Dd9sFhsJsbN",
+      kind: "reel",
+      url: "https://www.instagram.com/reel/Dd9sFhsJsbN/",
+    });
+    expect(
+      normalizeInstagramUrl("https://instagram.com/someuser/reel/Dd9sFhsJsbN/?igsh=abc"),
+    ).toEqual({
+      shortcode: "Dd9sFhsJsbN",
+      kind: "reel",
+      url: "https://www.instagram.com/reel/Dd9sFhsJsbN/",
+    });
+    expect(
+      normalizeInstagramUrl("https://www.instagram.com/p/C8x123AbC_/"),
+    ).toEqual({
+      shortcode: "C8x123AbC_",
+      kind: "p",
+      url: "https://www.instagram.com/p/C8x123AbC_/",
+    });
+  });
+
+  it("converts shortcodes to numeric media IDs", () => {
+    expect(shortcodeToMediaId("B")).toBe("1");
+    expect(shortcodeToMediaId("Dd9sFhsJsbN")).toMatch(/^\d+$/);
+  });
+
+  it("parses Instagram saved API items with native location", () => {
+    const post = parseInstagramApiItem(
+      {
+        media: {
+          pk: "123456",
+          code: "Dd9sFhsJsbN",
+          product_type: "clips",
+          caption: { text: "Best ramen in Shibuya!" },
+          user: { username: "foodguide", full_name: "Food Guide" },
+          video_versions: [{ url: "https://cdn.example/video.mp4" }],
+          image_versions2: { candidates: [{ url: "https://cdn.example/poster.jpg" }] },
+          location: {
+            name: "Ichiran Shibuya",
+            city: "Tokyo",
+            lat: 35.6612,
+            lng: 139.7011,
+          },
+        },
+      },
+      "Tokyo Trip",
+    );
+
+    expect(post).not.toBeNull();
+    expect(post!.url).toBe("https://www.instagram.com/reel/Dd9sFhsJsbN/");
+    expect(post!.author).toBe("foodguide");
+    expect(post!.collection).toBe("Tokyo Trip");
+    expect(post!.nativeLocation?.name).toBe("Ichiran Shibuya");
+    expect(post!.nativeLocation?.lat).toBe(35.6612);
+  });
+
+  it("parses Instagram export saved_posts.json", () => {
+    const entries = parseInstagramExportJson({
+      saved_saved_media: [
+        {
+          title: "creator1",
+          string_map_data: {
+            "Saved on": {
+              href: "https://www.instagram.com/reels/Dd9sFhsJsbN/",
+              timestamp: 1734000000,
+            },
+          },
+        },
+      ],
+    });
+    expect(entries).toHaveLength(1);
+    expect(entries[0].shortcode).toBe("Dd9sFhsJsbN");
+    expect(entries[0].author).toBe("creator1");
+  });
+
+  it("builds Reel Markdown with wiki-linked locations and Location notes with coordinates & preview image", () => {
+    const post: InstagramSavedPost = {
+      mediaId: "123",
+      shortcode: "Dd9sFhsJsbN",
+      url: "https://www.instagram.com/reel/Dd9sFhsJsbN/",
+      kind: "reel",
+      mediaType: "video",
+      caption: "Hidden coffee gem in Tokyo + my favorite travel grinder",
+      author: "coffee_travel",
+      collection: "Japan",
+      imageUrls: ["https://cdn.example/cover.jpg"],
+    };
+
+    const analysis = parseAnalysisJson(
+      JSON.stringify({
+        title: "Koffee Mameya Tokyo",
+        summary: "Specialty coffee bar in Omotesando with a great hand grinder recommendation.",
+        category: "place",
+        keyPoints: ["Order the tasting flight", "Arrive early before the line"],
+        locations: [
+          {
+            name: "Koffee Mameya",
+            city: "Tokyo",
+            country: "Japan",
+            address: "4-15-3 Jingumae, Shibuya",
+            lat: 35.66543,
+            lng: 139.71024,
+            description: "Minimalist specialty coffee counter in Omotesando.",
+            reelNotes: "Recommended the seasonal Ethiopian pour-over flight.",
+            imageUrl: "https://images.example/koffee-mameya.jpg",
+          },
+        ],
+        products: [
+          {
+            name: "Comandante C40 MK4",
+            brand: "Comandante",
+            price: "$275",
+            description: "High-precision manual coffee grinder.",
+            links: [{ label: "Official Site", url: "https://comandantegrinder.com/" }],
+          },
+        ],
+        tags: ["coffee", "tokyo"],
+      }),
+      post,
+    );
+
+    const reelMd = buildInstagramNoteMarkdown(post, analysis, "Try the Ethiopian pour-over here.");
+    expect(reelMd).toContain("```instagram\nurl: https://www.instagram.com/reel/Dd9sFhsJsbN/");
+    expect(reelMd).toContain("[[Koffee Mameya]] — Tokyo, Japan");
+    expect(reelMd).toContain("https://www.google.com/maps/search/?api=1&query=");
+    expect(reelMd).toContain("`35.66543, 139.71024`");
+    expect(reelMd).toContain("**Comandante C40 MK4** (Comandante) — $275");
+    expect(reelMd).toContain("### Audio Transcript");
+
+    const loc: AnalyzedLocation = analysis.locations[0];
+    expect(formatCoordinates(loc.lat, loc.lng)).toBe("35.66543, 139.71024");
+    expect(toLocationMeta(loc).coordinates).toBe("35.66543, 139.71024");
+    expect(buildLocationNoteTags(loc)).toContain("location");
+    expect(buildNoteTags(post, analysis)).toContain("instagram");
+
+    const locMd = buildLocationNoteMarkdown(loc, analysis.title, post.author);
+    expect(locMd).toContain("```image\nurl: https://images.example/koffee-mameya.jpg");
+    expect(locMd).toContain("## Description");
+    expect(locMd).toContain("Minimalist specialty coffee counter in Omotesando.");
+    expect(locMd).toContain("## Mentioned in Reels");
+    expect(locMd).toContain(
+      "- [[Koffee Mameya Tokyo]] (@coffee_travel) — Recommended the seasonal Ethiopian pour-over flight.",
+    );
+
+    // Appending the same Reel is idempotent; appending a second Reel adds a new bullet.
+    expect(appendReelToLocationMarkdown(locMd, loc, analysis.title, post.author)).toBe(locMd);
+    const updated = appendReelToLocationMarkdown(
+      locMd,
+      { ...loc, reelNotes: "Best matcha latte nearby too." },
+      "Omotesando Coffee Walk",
+      "tokyo_eats",
+    );
+    expect(updated).toContain(
+      "- [[Omotesando Coffee Walk]] (@tokyo_eats) — Best matcha latte nearby too.",
+    );
+  });
+
+  it("builds fallback Google Maps URLs cleanly", () => {
+    expect(buildGoogleMapsUrl({ name: "Café Kitsuné", city: "Paris" })).toBe(
+      "https://www.google.com/maps/search/?api=1&query=Caf%C3%A9%20Kitsun%C3%A9%2C%20Paris",
+    );
+  });
+});

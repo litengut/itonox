@@ -1,0 +1,206 @@
+export type TranscriptionBackend =
+  | "auto"
+  | "mlx-whisper"
+  | "whisper-cli"
+  | "macos-speech"
+  | "off";
+
+export type WebSearchMode = "auto" | "always" | "off";
+
+/**
+ * Model selector string:
+ * - `"off"` — disable this stage
+ * - `"local:<ollamaModel>"` — run locally via Ollama (e.g. `"local:gemma4:e4b"`)
+ * - `"cloud:<promptModel>"` — run via Nox's agent runner (Claude Code, Antigravity, or Codex)
+ */
+export type ModelChoice = string;
+
+export type InstagramSettings = {
+  /** Model for reading video keyframes / images (local Ollama or cloud). */
+  visionModel: ModelChoice;
+  /** Model for summarizing, extracting locations/products, and tagging. */
+  analysisModel: ModelChoice;
+  /** Cloud model with built-in web search for product & location lookup. */
+  searchModel: ModelChoice;
+  /** When to call the web search model: only when needed, always, or never. */
+  searchMode: WebSearchMode;
+  /** Local audio transcription backend on this machine. */
+  transcription: TranscriptionBackend;
+  /** Local Ollama API base URL. */
+  ollamaUrl: string;
+  /** Max new saves to import in a single sync run. */
+  maxItemsPerSync: number;
+  /** Collection id to sync, or "" for all saved posts. */
+  selectedCollectionId: string;
+};
+
+export const defaultInstagramSettings: InstagramSettings = {
+  visionModel: "local:gemma4:e4b",
+  analysisModel: "local:gemma4:e4b",
+  searchModel: "cloud:claude-sonnet-5-5",
+  searchMode: "auto",
+  transcription: "auto",
+  ollamaUrl: "http://127.0.0.1:11434",
+  maxItemsPerSync: 20,
+  selectedCollectionId: "",
+};
+
+export type InstagramCollection = {
+  id: string;
+  name: string;
+  count?: number;
+};
+
+export type InstagramNativeLocation = {
+  name: string;
+  address?: string;
+  city?: string;
+  lat?: number;
+  lng?: number;
+};
+
+export type InstagramSavedPost = {
+  mediaId: string;
+  shortcode: string;
+  url: string;
+  kind: "reel" | "p";
+  mediaType: "video" | "image" | "carousel";
+  caption: string;
+  author: string;
+  authorName?: string;
+  takenAt?: number;
+  savedAt?: number;
+  collection?: string;
+  videoUrl?: string;
+  imageUrls: string[];
+  nativeLocation?: InstagramNativeLocation;
+};
+
+export type AnalyzedLocation = {
+  name: string;
+  city?: string;
+  country?: string;
+  address?: string;
+  lat?: number;
+  lng?: number;
+  mapsUrl: string;
+  /** Short description of the place itself. */
+  description?: string;
+  /** What was said or shown in the Reel about this location. */
+  reelNotes?: string;
+  /** Preview image URL for the location note. */
+  imageUrl?: string;
+  notes?: string;
+};
+
+/** Stored on a dedicated Location note as `properties["instagram:location-meta"]`. */
+export type InstagramLocationMeta = {
+  name: string;
+  coordinates?: string;
+  lat?: number;
+  lng?: number;
+  address?: string;
+  city?: string;
+  country?: string;
+  mapsUrl: string;
+  imageUrl?: string;
+};
+
+export type AnalyzedProductLink = {
+  label: string;
+  url: string;
+};
+
+export type AnalyzedProduct = {
+  name: string;
+  brand?: string;
+  category?: string;
+  price?: string;
+  description?: string;
+  searchQuery?: string;
+  links: AnalyzedProductLink[];
+};
+
+export type InstagramCategory =
+  | "place"
+  | "product"
+  | "recipe"
+  | "tutorial"
+  | "inspiration"
+  | "event"
+  | "other";
+
+export type InstagramAnalysis = {
+  title: string;
+  summary: string;
+  category: InstagramCategory;
+  keyPoints: string[];
+  locations: AnalyzedLocation[];
+  products: AnalyzedProduct[];
+  tags: string[];
+  needsWebSearch?: boolean;
+};
+
+/** Stored on the note as `properties["instagram:link"]` for deduplication & metadata. */
+export type InstagramLink = {
+  mediaId: string;
+  shortcode: string;
+  url: string;
+  author: string;
+  collection?: string;
+  category?: string;
+  location?: string;
+  mapsUrl?: string;
+  savedAt?: number;
+  analyzedAt: number;
+};
+
+export type AnalyzedInstagramItem = {
+  post: InstagramSavedPost;
+  analysis: InstagramAnalysis;
+  transcript: string;
+  markdown: string;
+  link: InstagramLink;
+  tags: string[];
+};
+
+export type LocalToolsStatus = {
+  ffmpeg: boolean;
+  whisperCli: boolean;
+  uv: boolean;
+  swift: boolean;
+  ollamaReachable: boolean;
+  ollamaModels: string[];
+};
+
+export type InstagramStatus = {
+  connected: boolean;
+  username?: string;
+  userId?: string;
+  settings: InstagramSettings;
+  collections: InstagramCollection[];
+  tools: LocalToolsStatus;
+  lastSyncedAt?: number;
+  lastError?: string;
+};
+
+export type InstagramProgressEvent = {
+  phase: "fetching" | "extracting" | "transcribing" | "vision" | "analyzing" | "searching" | "done";
+  current: number;
+  total: number;
+  message: string;
+};
+
+export type InstagramSyncResult = {
+  items: AnalyzedInstagramItem[];
+  skipped: number;
+  failed: Array<{ shortcode: string; url: string; error: string }>;
+  canceled?: boolean;
+};
+
+export type ResolvedInstagramMedia = {
+  videoUrl?: string;
+  imageUrl?: string;
+  embedUrl: string;
+  error?: string;
+};

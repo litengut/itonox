@@ -113,6 +113,7 @@ export async function runCodexAssistant(
       'sandbox_mode="read-only"',
       "-c",
       'approval_policy="never"',
+      ...(parsed.webSearch ? ["-c", 'web_search="live"'] : []),
       "-m",
       model,
       ...(parsed.reasoning
