@@ -186,9 +186,14 @@ function scanTokens(source: string): { tokens: RawToken[]; diagnostics: QueryDia
 
     // Word, tag, property:value, or quoted string.
     // A word may contain an embedded quoted segment like status:"on hold" or #"my tag".
+    // Apostrophes inside ordinary words (e.g. `don't`, `John's`) stay part of the word;
+    // single quotes only open a quoted literal at the start of a token or right after `:` / `#`.
     while (i < n) {
       const c = source[i]!;
-      if (c === '"' || c === "'") {
+      const canStartSingleQuote =
+        c === "'" &&
+        (i === start || source[i - 1] === ":" || source[i - 1] === "#");
+      if (c === '"' || canStartSingleQuote) {
         const quoteStart = i;
         const quote = c;
         i++;
@@ -1252,7 +1257,8 @@ export function parseUnifiedQuery(
       continue;
     }
 
-    // Free-text word(s): group contiguous free-text words into a single highlight span.
+    // Free-text word(s): group contiguous free-text words into a single highlight span,
+    // stopping if a stripped modifier (non-whitespace) sits between them in `raw`.
     const start = tok.start;
     let end = tok.end;
     const words: string[] = [unquoteString(tok.raw)];
@@ -1260,6 +1266,7 @@ export function parseUnifiedQuery(
     while (pos < stream.length) {
       const next = peek()!;
       if (next.kind !== "word" || isStructuredAt(pos)) break;
+      if (!/^\s*$/.test(raw.slice(end, next.start))) break;
       words.push(unquoteString(next.raw));
       end = next.end;
       pos++;
@@ -1310,6 +1317,9 @@ export function parseUnifiedQuery(
   ): boolean {
     switch (node.kind) {
       case "tag":
+        if (legacy) {
+          return tags.has(node.tag);
+        }
         return (
           tags.has(node.tag) ||
           readTags(note).some(
@@ -1456,6 +1466,11 @@ export type QueryCompletion = {
   replaceRange: SourceRange;
 };
 
+/** Quote a tag or property value whenever it contains whitespace or query syntax characters. */
+function escapeQueryValue(value: string): string {
+  return /[\s&|!()"'=<>:]/.test(value) ? JSON.stringify(value) : value;
+}
+
 export function queryCompletions(
   source: string,
   cursor: number,
@@ -1477,7 +1492,7 @@ export function queryCompletions(
     const needle = lower.slice(1);
     for (const tag of tagNames) {
       if (!needle || tag.toLowerCase().includes(needle)) {
-        const formatted = /\s/.test(tag) ? `#"${tag}"` : `#${tag}`;
+        const formatted = `#${escapeQueryValue(tag)}`;
         out.push({
           label: `#${tag}`,
           insertText: formatted,
@@ -1566,7 +1581,10 @@ export function queryCompletions(
           candidates.push({ val: "true", detail: prop.name }, { val: "false", detail: prop.name });
         }
         for (const opt of optionsOf(prop.type)) {
-          const formatted = /\s/.test(opt.name) ? JSON.stringify(opt.name) : opt.name;
+          const isLiteralEmpty = opt.name.toLowerCase() === "empty";
+          const formatted = isLiteralEmpty
+            ? `=${escapeQueryValue(opt.name)}`
+            : escapeQueryValue(opt.name);
           candidates.push({ val: formatted, detail: prop.name });
         }
         candidates.push({ val: "empty", detail: `No ${prop.name}` });

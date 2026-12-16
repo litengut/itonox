@@ -177,4 +177,17 @@ describe("runQueryPipeline", () => {
     expect(upgraded.expression).toBe("#work && !#archived group:subject");
     expect(upgraded.layout).toEqual({ as: "list" });
   });
+
+  it("deduplicates repeated group:tag directives so grouping stays bounded", () => {
+    const tagged = makeNote("1", "Many tags", {
+      tags: ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"],
+    });
+    const parsed = parseUnifiedQuery(
+      "group:tag group:tag group:tag group:tag group:tag group:tag",
+      catalog,
+    );
+    const res = runQueryPipeline({ notes: [tagged], parsed, catalog });
+    expect(res.groups).toHaveLength(10);
+    expect(res.groups[0]!.groups).toHaveLength(0);
+  });
 });

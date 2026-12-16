@@ -3,6 +3,7 @@ import type { Note } from "@itonox/core/notes";
 import type { PropertyCatalog } from "@itonox/core/properties";
 import { runQueryPipeline, type QueryPipelineResult } from "./pipeline";
 import type { SemanticBridge, SemanticHit, SemanticStatus } from "./semantic";
+import { semanticVersionSignal } from "./semanticIndex";
 import { lastOpenedSignal, type LastOpened } from "./timeTags";
 import { parseUnifiedQuery, type ParseUnifiedOptions } from "./unifiedQuery";
 
@@ -86,7 +87,7 @@ export function createSearchSession(options: SearchSessionOptions): SearchSessio
       .map((n) => n.id)
       .sort()
       .join(",");
-    const ver = options.semanticVersion?.() ?? 0;
+    const ver = options.semanticVersion ? options.semanticVersion() : semanticVersionSignal();
     return `${ver}\0${p.text.trim()}\0${ids}`;
   });
 

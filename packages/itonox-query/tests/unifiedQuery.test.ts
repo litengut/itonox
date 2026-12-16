@@ -253,4 +253,34 @@ describe("parseUnifiedQuery", () => {
     const infixEmpty = parseUnifiedQuery("priority >=", catalog);
     expect(infixEmpty.valid).toBe(false);
   });
+
+  it("handles apostrophes in search words, mid-phrase modifiers, legacy exact tags, and escaped completions", () => {
+    // Apostrophes inside words do not trigger unclosed-quote errors
+    const apostrophe = parseUnifiedQuery("don't forget John's notes", catalog);
+    expect(apostrophe.valid).toBe(true);
+    expect(apostrophe.text).toBe("don't forget John's notes");
+
+    // Modifier between free-text words produces non-overlapping token ranges
+    const midMod = parseUnifiedQuery("neural sort:modified networks", catalog);
+    expect(midMod.valid).toBe(true);
+    expect(midMod.text).toBe("neural networks");
+    expect(
+      midMod.tokens.map((t) => [t.kind, midMod.raw.slice(t.range.start, t.range.end)]),
+    ).toEqual([
+      ["text", "neural"],
+      ["modifier", "sort:modified"],
+      ["text", "networks"],
+    ]);
+
+    // Legacy queries match full normalized tags only (not nested sub-tag segments)
+    const nested = makeNote("n1", "Nested", { tags: ["personal/work"] });
+    const exact = makeNote("n2", "Exact", { tags: ["work"] });
+    const legacyWork = parseUnifiedQuery("work", catalog, { legacy: true });
+    expect(legacyWork.match(exact)).toBe(true);
+    expect(legacyWork.match(nested)).toBe(false);
+
+    // Autocomplete escapes special query syntax characters like `&`
+    const tagCompletions = queryCompletions("#R", 2, catalog, ["R&D", "research"]);
+    expect(tagCompletions.find((c) => c.label === "#R&D")?.insertText).toBe('#"R&D"');
+  });
 });

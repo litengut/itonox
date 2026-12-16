@@ -127,6 +127,15 @@ type Section =
   | { kind: "commands"; key: string; label: string; commands: Row[] }
   | { kind: "notes"; key: string; label: string; count?: number; items: RankedNote[] };
 
+const noteRowValue = (sectionKey: string, noteId: string) =>
+  `note ${sectionKey}\0${noteId}`;
+
+function parseNoteRowId(value: string | null): string | undefined {
+  if (!value?.startsWith("note ")) return undefined;
+  const sep = value.indexOf("\0");
+  return sep >= 0 ? value.slice(sep + 1) : value.slice(5);
+}
+
 /** Unified Cmd+K palette: same note query engine as the sidebar, plus commands and actions. */
 export function CommandPalette() {
   const app = useApp();
@@ -323,11 +332,9 @@ export function CommandPalette() {
     () => visibleNoteResults().map((r) => r.note.id),
     (ids) => {
       const current = highlighted();
-      if (current?.startsWith("note ")) {
-        const id = current.slice(5);
-        if (ids.includes(id)) {
-          queueMicrotask(() => controller.setValue?.(current));
-        }
+      const id = parseNoteRowId(current);
+      if (id && ids.includes(id)) {
+        queueMicrotask(() => controller.setValue?.(current!));
       }
     },
   );
@@ -416,13 +423,15 @@ export function CommandPalette() {
     if (!canShowInSidebar() || !sidebar) return;
     const expr = query();
     app.setPaletteOpen(false);
+    if (app.sidebarCollapsed()) app.setSidebarCollapsed(false);
+    if (app.sidebarMode() === "compact") app.setSidebarMode("expanded");
     sidebar.updateQuery(expr);
+    queueMicrotask(() => sidebar.focusSearch());
   }
 
   const selectedNote = createMemo(() => {
-    const val = highlighted();
-    if (!val?.startsWith("note ")) return undefined;
-    const id = val.slice(5);
+    const id = parseNoteRowId(highlighted());
+    if (!id) return undefined;
     return visibleNoteResults().find((r) => r.note.id === id);
   });
 
@@ -613,7 +622,7 @@ export function CommandPalette() {
                           <CommandItem
                             class={commandItem}
                             aria-label={noteTitle(result().note)}
-                            value={`note ${result().note.id}`}
+                            value={noteRowValue(section().key, result().note.id)}
                             onSelect={() => {
                               const { note, match } = result();
                               app.setPaletteOpen(false);

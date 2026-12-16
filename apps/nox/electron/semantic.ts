@@ -80,6 +80,7 @@ export function createSemanticIndex(
   let dimensions = 0;
   let loaded: Promise<void> | undefined;
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  let dirty = false;
   let saving = Promise.resolve();
 
   function load() {
@@ -119,13 +120,16 @@ export function createSemanticIndex(
   }
 
   function scheduleSave() {
+    dirty = true;
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
+      saveTimer = undefined;
       saving = saving.then(save, save);
     }, 1500);
   }
 
   async function save() {
+    dirty = false;
     const stored: StoredIndex = {
       version: indexVersion,
       model,
@@ -355,6 +359,8 @@ export function createSemanticIndex(
 
     async dispose() {
       clearTimeout(saveTimer);
+      saveTimer = undefined;
+      if (dirty) saving = saving.then(save, save);
       await saving;
       await runtime.stop();
     },

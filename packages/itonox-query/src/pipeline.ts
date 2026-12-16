@@ -285,6 +285,12 @@ export type ResultGroup = {
   groups: ResultGroup[];
   /** True for the trailing missing-value group ("No …"). */
   empty?: boolean;
+  /** Property id that produced this group (for setting initial values on new notes). */
+  propertyId?: string;
+  /** Normalized tag name when grouped by `group:tag`. */
+  tagName?: string;
+  /** Path segments when grouped by `group:path`. */
+  pathSegments?: string[];
   /** Optional initial property value when creating a new note in this group. */
   initial?: PropertyValue;
 };
@@ -326,6 +332,9 @@ type GroupBucketEntry = {
   key: string;
   label: string;
   sortKey?: string;
+  propertyId?: string;
+  tagName?: string;
+  pathSegments?: string[];
   initial?: PropertyValue;
 };
 
@@ -341,6 +350,7 @@ function bucketsForNote(
         key: `tag:${normalizeTag(tag)}`,
         label: `#${tag}`,
         sortKey: tag.toLowerCase(),
+        tagName: normalizeTag(tag),
       })),
       emptyLabel: "No tags",
       isDate: false,
@@ -415,6 +425,7 @@ function bucketsForNote(
         key,
         label: bucket.label,
         sortKey: bucket.key,
+        propertyId: prop.id,
         ...(settable && { initial: noteDateKey(ts) }),
       });
       continue;
@@ -423,10 +434,19 @@ function bucketsForNote(
     if (seen.has(key)) continue;
     seen.add(key);
     const label = catalog.toText(prop.type, isMany && !isChoice ? [val] : val) || String(val);
+    const pathSegments =
+      prop.id === "path"
+        ? String(val)
+            .split("/")
+            .map((seg) => seg.trim())
+            .filter(Boolean)
+        : undefined;
     buckets.push({
       key,
       label,
       sortKey: String(val),
+      propertyId: prop.id,
+      ...(pathSegments?.length && { pathSegments }),
       ...(settable && { initial: isMany ? [val] : val }),
     });
   }
@@ -449,18 +469,38 @@ function uniqueNoteCount(group: ResultGroup): number {
   return ids.size;
 }
 
+const maxGroupDepth = 4;
+const maxTotalGroups = 200;
+
+/** Deduplicate repeated `group:` directives (e.g. `group:tag group:tag`) and cap nesting depth. */
+function sanitizeGroupDirectives(directives: readonly GroupDirective[]): GroupDirective[] {
+  const seen = new Set<string>();
+  const out: GroupDirective[] = [];
+  for (const d of directives) {
+    const sig = `${d.field}:${d.bucket ?? ""}`;
+    if (seen.has(sig)) continue;
+    seen.add(sig);
+    out.push(d);
+    if (out.length >= maxGroupDepth) break;
+  }
+  return out;
+}
+
 /**
  * Recursively group globally-sorted notes by one or more `group:` directives.
  * Preserves note order within each group. Missing-value groups always come last.
+ * Deduplicates repeated directives and bounds total expanded groups to prevent UI freezes.
  */
 export function groupRankedNotes(
   items: readonly RankedNote[],
   directives: readonly GroupDirective[],
   catalog: PropertyCatalog,
   prefix = "",
+  budget = { remaining: maxTotalGroups },
 ): ResultGroup[] {
-  if (!directives.length) return [];
-  const [first, ...rest] = directives;
+  const clean = prefix ? directives : sanitizeGroupDirectives(directives);
+  if (!clean.length || budget.remaining <= 0) return [];
+  const [first, ...rest] = clean;
   if (!first) return [];
 
   const bucketsMap = new Map<
@@ -521,20 +561,29 @@ export function groupRankedNotes(
     key: string,
     label: string,
     groupItems: RankedNote[],
-    empty = false,
-    initial?: PropertyValue,
+    meta: {
+      empty?: boolean;
+      propertyId?: string;
+      tagName?: string;
+      pathSegments?: string[];
+      initial?: PropertyValue;
+    } = {},
   ): ResultGroup => {
+    budget.remaining--;
     const fullKey = prefix ? `${prefix}/${key}` : key;
-    if (rest.length > 0) {
-      const children = groupRankedNotes(groupItems, rest, catalog, fullKey);
+    if (rest.length > 0 && budget.remaining > 0) {
+      const children = groupRankedNotes(groupItems, rest, catalog, fullKey, budget);
       const group: ResultGroup = {
         key: fullKey,
         label,
         count: 0,
         items: [],
         groups: children,
-        ...(empty && { empty: true }),
-        ...(initial !== undefined && { initial }),
+        ...(meta.empty && { empty: true }),
+        ...(meta.propertyId && { propertyId: meta.propertyId }),
+        ...(meta.tagName && { tagName: meta.tagName }),
+        ...(meta.pathSegments && { pathSegments: meta.pathSegments }),
+        ...(meta.initial !== undefined && { initial: meta.initial }),
       };
       group.count = uniqueNoteCount(group);
       return group;
@@ -545,17 +594,31 @@ export function groupRankedNotes(
       count: groupItems.length,
       items: groupItems,
       groups: [],
-      ...(empty && { empty: true }),
-      ...(initial !== undefined && { initial }),
+      ...(meta.empty && { empty: true }),
+      ...(meta.propertyId && { propertyId: meta.propertyId }),
+      ...(meta.tagName && { tagName: meta.tagName }),
+      ...(meta.pathSegments && { pathSegments: meta.pathSegments }),
+      ...(meta.initial !== undefined && { initial: meta.initial }),
     };
   };
 
-  const groups = sortedEntries.map(({ entry, items: groupItems }) =>
-    makeGroup(entry.key, entry.label, groupItems, false, entry.initial),
-  );
+  const groups: ResultGroup[] = [];
+  for (const { entry, items: groupItems } of sortedEntries) {
+    if (budget.remaining <= 0) break;
+    groups.push(
+      makeGroup(entry.key, entry.label, groupItems, {
+        propertyId: entry.propertyId,
+        tagName: entry.tagName,
+        pathSegments: entry.pathSegments,
+        initial: entry.initial,
+      }),
+    );
+  }
 
-  if (missing.length) {
-    groups.push(makeGroup(`${first.field}:${emptyGroupKey}`, emptyLabel, missing, true));
+  if (missing.length && budget.remaining > 0) {
+    groups.push(
+      makeGroup(`${first.field}:${emptyGroupKey}`, emptyLabel, missing, { empty: true }),
+    );
   }
 
   return groups;

@@ -239,7 +239,7 @@ export function SidebarMenu(props: {
             <Show when={!customQuery(current().expression)}>
             <MenuItem
               value="edit-query"
-              onSelect={() => state.updateQuery(current().expression)}
+              onSelect={() => state.loadSavedQuery(current().expression)}
             >
               <MenuIcon icon={TextCursorInput} />
               Load into search

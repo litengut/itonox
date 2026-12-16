@@ -9,6 +9,7 @@ export * from "./query";
 export * from "./savedQueries";
 export * from "./searchSession";
 export * from "./semantic";
+export * from "./semanticIndex";
 export * from "./sorting";
 export * from "./tagQuery";
 export * from "./timeTags";

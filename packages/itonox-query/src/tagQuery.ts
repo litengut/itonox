@@ -128,14 +128,16 @@ function addAtom(values: NewNoteValues, atom: Atom, catalog: PropertyCatalog): N
 export function valuesMatching(
   expression: string,
   catalog: PropertyCatalog,
-  base: { tags?: readonly string[]; properties?: PropertyValues } = {},
+  base: { tags?: readonly string[]; properties?: PropertyValues; legacy?: boolean } = {},
 ): NewNoteValues {
   const start: NewNoteValues = {
     tags: [...new Set((base.tags ?? []).map(normalizeTag))],
     properties: { ...base.properties },
   };
-  const { evaluate, atoms } = parseTagQuery(expression, catalog);
-  if (!evaluate) return start;
+  const parsed = parseUnifiedQuery(expression, catalog, { legacy: base.legacy ?? true });
+  if (!parsed.valid) return start;
+  const evaluate = toEvaluator(parsed.filter);
+  const atoms = parsed.atoms;
   const seen = new Set<string>();
   const extra = atoms
     .filter((atom) => {
