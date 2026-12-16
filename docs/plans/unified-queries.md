@@ -4,7 +4,15 @@ Proposed implementation plan
 
 The sidebar and Cmd+K should show the same notes in the same order for the same query. Cmd+K adds commands and contextual actions. Users can save any content search as a live **Query** in the current space.
 
-## Example
+## From search to a saved Query
+
+1. Type `neural networks` in the sidebar or Cmd+K. Search titles, note contents and canvas elements immediately. Add local semantic matches as they arrive.
+2. Add `#university` to restrict the search. The tag takes its own color while the phrase stays purple. Focus either segment to see its classification.
+3. Pick **Group by → Subject** and **Sort by → Modified**. The input gains `group:subject sort:modified`. Editing the text updates the controls too.
+4. Choose **Save query**, name it **University research**, and save it in the current space. Reopening it from **Queries** runs the expression against the current library.
+5. Refine the query by adding a second tag and excluding archived notes. Preview the results, then update the saved definition or save a separate copy.
+
+### Resulting expression
 
 ```text
 (#university || #research) && !#archived neural networks group:subject sort:modified
@@ -20,9 +28,70 @@ The sidebar and Cmd+K should show the same notes in the same order for the same 
 
 Opening a note should never change its modified date. Saving this query as **University research** keeps the expression and updates membership as notes change.
 
+## Query reference
+
+| Expression | Behavior |
+| --- | --- |
+| `machine learning` | Search for the whole concept using local embeddings and lexical matching. |
+| `#work !#archived` | Require the work tag and exclude archived notes. No embedding request is needed. |
+| `priority >= 3 && status != "on hold"` | Compare typed property values. Quoted values remain part of the filter. |
+| `modified:today has:deadline` | Combine a relative date with a property existence check. |
+| `kind:canvas circuit diagrams` | Find matching canvases and retain the best matching element when available. |
+| `sort:priority:desc sort:modified:desc` | Sort by priority, breaking ties by most recently edited. |
+| `group:project group:status` | Nest status groups inside projects. |
+| `sort:opened limit:10` | Show the ten most recently opened notes. |
+| `> export` | Search available commands in Cmd+K only. |
+
+Property examples assume the named properties are registered. Suggest available fields, operators and values at the cursor. A sentence such as `show notes from yesterday` remains a semantic phrase. To enforce a date constraint, enter `modified:yesterday`.
+
+## Sidebar and Cmd+K
+
+Both surfaces use the same content results, snippets, groups and sort order. Keep the selected note stable by ID when delayed semantic matches change the ranking.
+
+| Interaction | Sidebar | Cmd+K |
+| --- | --- | --- |
+| Empty input | Keep the space's Queries available alongside recent notes. | Show the same recent notes plus available commands. |
+| Search | Update the inline results as the user types. | Show the same results with separate command and action sections. |
+| Select a result | Open the note or matching canvas element. | Offer the same navigation plus actions for the selected item, such as opening in a new tab or copying a link. |
+| Save | Save a new Query or update an existing one. | Save the content expression or send it to the sidebar for further editing. |
+
+Use the command registry to check visibility and availability. Keep command labels and action metadata out of the embedding input. Opening the palette creates a temporary draft so cancelling never overwrites a sidebar search.
+
+## How a saved Query runs
+
+Store the expression as the source of truth for filters, search text, grouping, sorting and limits. Keep presentation preferences separately. For example, a saved record could look like this.
+
+```json
+{
+  "id": "q-university-research",
+  "name": "University research",
+  "syntaxVersion": 2,
+  "expression": "(#university || #research) && !#archived neural networks group:subject sort:modified"
+}
+```
+
+The version number is illustrative. Store neither result IDs nor embedding vectors in this record. A new matching note should appear without editing the Query. Renaming or deleting the Query leaves the notes intact.
+
+```text
+Expression → parse and classify → evaluate structured filters
+                                        │
+                         ┌──────────────┴───────────────┐
+                     Free text                      Filters only
+                         │                              │
+              Lexical + local semantic                  │
+                 merge by note ID                       │
+                         └──────────────┬───────────────┘
+                                        ↓
+                        Sort → limit unique notes → group
+                                        ↓
+                         Sidebar and Cmd+K content results
+```
+
+When a query contains text, determine relevance before applying an explicit sort. For example, `neural networks sort:modified` orders relevant matches by edit time. It should never include unrelated notes simply because they were edited recently.
+
 ## Architecture and dependency direction
 
-**Layer 3 owns the entire parser.** See [what stays in layer 1](when-parser.md) for the command contracts and evaluation flow. The current [command registry](../../packages/itonox-core/src/commands/registry.ts) already accepts a predicate. The [command service](../../packages/itonox-store/src/commandService.ts) supplies it by reading live context keys.
+**Layer 3 owns the entire parser.** The current [command registry](../../packages/itonox-core/src/commands/registry.ts) already accepts a predicate. The [command service](../../packages/itonox-store/src/commandService.ts) supplies it by reading live context keys.
 
 | Layer | Responsibility |
 | --- | --- |
@@ -33,6 +102,8 @@ Opening a note should never change its modified date. Saving this query as **Uni
 | 6 · App shell | Supply `evaluateWhen` when constructing the store. Connect the local embedding provider through the desktop bridge. |
 
 Move [the existing evaluator](../../packages/itonox-core/src/commands/when.ts) and its parser tests to query. Remove the old core exports and update consumers together. Avoid re-exporting query from core, which would create a dependency cycle. The reader type `(key: string) => unknown` can stay in core as a shared callback signature or be inferred at the injection point. It contains no parsing logic.
+
+For a command with `when: "activeNoteKind == canvas && !readOnly"`, the store passes the condition and a live context reader to the evaluator. Cache the syntax tree and read the current values each time. This lets a tab change affect command availability immediately, even before the semantic index loads. The [parser migration checklist](when-parser.md) covers the package move in more detail.
 
 ### One grammar, two evaluation modes
 
