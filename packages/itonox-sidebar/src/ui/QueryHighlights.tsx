@@ -194,7 +194,7 @@ export function createQueryInputState(options: {
  * Color scheme (with accessible focus/hover labels so color is optional):
  * - `#tag`: each tag's own color
  * - Boolean punctuation (`(`, `)`, `&&`, `||`, `!`): muted
- * - Free-text phrase: purple
+ * - Free-text phrase: unhighlighted plain text
  * - Modifiers (`group:`, `sort:`, `limit:`): orange
  * - Property name: blue
  * - Property value: green
@@ -244,11 +244,7 @@ export function QueryHighlightOverlay(props: {
           }
 
           if (token.kind === "text") {
-            return (
-              <mark class="rounded-[4px] bg-purple-500/20 text-inherit outline outline-1 outline-purple-500/45">
-                {text}
-              </mark>
-            );
+            return <>{text}</>;
           }
 
           if (token.kind === "modifier") {
