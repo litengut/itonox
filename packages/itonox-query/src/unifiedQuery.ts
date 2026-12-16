@@ -3,6 +3,7 @@ import { optionsOf, type Property, type PropertyCatalog } from "@itonox/core/pro
 import { searchTerms } from "./fuzzySearch";
 import { queryPoints, type QueryOperator } from "./points";
 import {
+  findPropertiesByPrefix,
   findProperty,
   matchPropertyTerm,
   parsePropertyTerm,
@@ -566,15 +567,16 @@ function emitColonPropertyTokens(
   out: ClassifiedToken[],
 ) {
   const colon = raw.indexOf(":");
-  if (term.kind === "has-prefix") {
+  if (term.kind === "prefix") {
     const names = term.properties.map((p) => p.name).join(", ");
+    const isHas = term.op === "has" && raw.toLowerCase().startsWith("has:");
     if (colon <= 0) {
       out.push({
         kind: "property-name",
         raw,
         range: { start, end: start + raw.length },
-        label: "Property prefix check",
-        detail: `Matches properties starting with "${term.prefix}": ${names}`,
+        label: `Properties: ${term.prefix}*`,
+        detail: `Matches: ${names}`,
         valid: true,
       });
       return;
@@ -583,8 +585,8 @@ function emitColonPropertyTokens(
       kind: "property-name",
       raw: raw.slice(0, colon),
       range: { start, end: start + colon },
-      label: "Property check",
-      detail: `Notes with any property starting with "${term.prefix}"`,
+      label: isHas ? "Property check" : `Properties: ${term.prefix}*`,
+      detail: `Matching properties: ${names}`,
       valid: true,
     });
     out.push({
@@ -597,11 +599,13 @@ function emitColonPropertyTokens(
     const right = raw.slice(colon + 1);
     if (right) {
       out.push({
-        kind: "property-name",
+        kind: isHas ? "property-name" : "property-value",
         raw: right,
         range: { start: start + colon + 1, end: start + raw.length },
-        label: `Prefix: ${term.prefix}*`,
-        detail: `Matching properties: ${names}`,
+        label: isHas ? `Prefix: ${term.prefix}*` : "Value",
+        detail: isHas
+          ? `Matching properties: ${names}`
+          : `${names} ${term.compareOp ?? "="} ${term.value ?? term.op}`,
         valid: true,
       });
     }
@@ -800,21 +804,26 @@ export function parseUnifiedQuery(
     }
 
     // 2. Infix property comparison: `priority >= 3`, `status != "on hold"`, `authors.length > 2`
+    // Also supports prefix property names like `prio >= 3` or `read- == true`.
     const nextTok = stream[idx + 1];
     if (nextTok && nextTok.kind === "cmp") {
       const lenMatch = /^(.+?)(\.length)$/i.exec(tok.raw);
       const propName = lenMatch ? lenMatch[1]! : tok.raw;
       const isLength = !!lenMatch;
       const property = findProperty(catalog, propName);
-      if (property) {
+      const prefixMatches = property ? null : findPropertiesByPrefix(catalog, propName);
+      if (property || prefixMatches?.length) {
+        const displayName = property
+          ? property.name
+          : prefixMatches!.map((p) => p.name).join(", ");
         const valTok = stream[idx + 2];
         const op = normalizeCompareOp(nextTok.raw);
         classified.push({
           kind: "property-name",
           raw: tok.raw,
           range,
-          label: `Property: ${property.name}`,
-          detail: `Compare ${property.name}`,
+          label: property ? `Property: ${property.name}` : `Properties: ${propName}*`,
+          detail: `Compare ${displayName}`,
           property,
           valid: true,
         });
@@ -822,7 +831,7 @@ export function parseUnifiedQuery(
           const errRange: SourceRange = { start: tok.start, end: nextTok.end };
           diagnostics.push({
             severity: "error",
-            message: `Expected a value after "${nextTok.raw}" for ${property.name}.`,
+            message: `Expected a value after "${nextTok.raw}" for ${displayName}.`,
             range: errRange,
           });
           classified.push({
@@ -833,15 +842,21 @@ export function parseUnifiedQuery(
             detail: `Enter a value after ${nextTok.raw}`,
             valid: false,
           });
+          const fallbackTerm: PropertyTerm = property
+            ? { kind: "compare", property, op, value: "" }
+            : {
+                kind: "prefix",
+                prefix: propName,
+                properties: prefixMatches!,
+                op: "compare",
+                compareOp: op,
+                value: "",
+              };
           return {
             next: idx + 2,
             unit: {
-              node: {
-                kind: "property",
-                term: { kind: "compare", property, op, value: "" },
-                range: errRange,
-              },
-              atom: { property: { kind: "compare", property, op, value: "" } },
+              node: { kind: "property", term: fallbackTerm, range: errRange },
+              atom: { property: fallbackTerm },
             },
           };
         }
@@ -852,7 +867,7 @@ export function parseUnifiedQuery(
           raw: nextTok.raw,
           range: { start: nextTok.start, end: nextTok.end },
           label: "Comparison",
-          detail: `${property.name} ${nextTok.raw} ${value}`,
+          detail: `${displayName} ${nextTok.raw} ${value}`,
           valid: true,
         });
         let term: PropertyTerm;
@@ -861,7 +876,7 @@ export function parseUnifiedQuery(
           if (!Number.isFinite(num)) {
             diagnostics.push({
               severity: "error",
-              message: `Expected a number for ${property.name}.length.`,
+              message: `Expected a number for ${displayName}.length.`,
               range: { start: valTok.start, end: valTok.end },
             });
             classified.push({
@@ -871,18 +886,36 @@ export function parseUnifiedQuery(
               label: "Expected number",
               valid: false,
             });
-            term = { kind: "length", property, op, value: 0 };
+            term = property
+              ? { kind: "length", property, op, value: 0 }
+              : {
+                  kind: "prefix",
+                  prefix: propName,
+                  properties: prefixMatches!,
+                  op: "length",
+                  compareOp: op,
+                  value: 0,
+                };
           } else {
             classified.push({
               kind: "property-value",
               raw: valTok.raw,
               range: { start: valTok.start, end: valTok.end },
               label: "Value",
-              detail: `${property.name} count ${nextTok.raw} ${num}`,
+              detail: `${displayName} count ${nextTok.raw} ${num}`,
               property,
               valid: true,
             });
-            term = { kind: "length", property, op, value: num };
+            term = property
+              ? { kind: "length", property, op, value: num }
+              : {
+                  kind: "prefix",
+                  prefix: propName,
+                  properties: prefixMatches!,
+                  op: "length",
+                  compareOp: op,
+                  value: num,
+                };
           }
         } else {
           classified.push({
@@ -890,11 +923,20 @@ export function parseUnifiedQuery(
             raw: valTok.raw,
             range: { start: valTok.start, end: valTok.end },
             label: "Value",
-            detail: `${property.name} ${nextTok.raw} ${value}`,
+            detail: `${displayName} ${nextTok.raw} ${value}`,
             property,
             valid: true,
           });
-          term = { kind: "compare", property, op, value };
+          term = property
+            ? { kind: "compare", property, op, value }
+            : {
+                kind: "prefix",
+                prefix: propName,
+                properties: prefixMatches!,
+                op: "compare",
+                compareOp: op,
+                value,
+              };
         }
         const atom: QueryAtom = { property: term };
         atoms.push(atom);
@@ -1056,7 +1098,8 @@ export function parseUnifiedQuery(
     const next = stream[idx + 1];
     if (next?.kind === "cmp") {
       const propName = tok.raw.replace(/\.length$/i, "");
-      if (findProperty(catalog, propName)) return true;
+      if (findProperty(catalog, propName) || findPropertiesByPrefix(catalog, propName).length)
+        return true;
     }
     if (tok.raw.includes(":")) {
       const normalized = unquoteComposite(tok.raw).replace(/^date:/i, "created:");
@@ -1370,7 +1413,7 @@ export function parseUnifiedQuery(
   const hasDerivedFilter = atoms.some((atom) => {
     if (atom.operator) return true;
     if (!atom.property) return false;
-    if (atom.property.kind === "has-prefix") {
+    if (atom.property.kind === "prefix") {
       return atom.property.properties.some((p) => !!catalog.get(p.id)?.read);
     }
     return !!catalog.get(atom.property.property.id)?.read;
@@ -1594,12 +1637,12 @@ export function queryCompletions(
     return [...prefixMatches, ...subMatches].slice(0, 12);
   }
 
-  // 3. Modifier completions (`sort:`, `group:`, `limit:`)
+  // 3. Modifier completions (`sort:`, `group:`, `limit:`) — include all registered properties
   if (lower.startsWith("sort:")) {
     const fieldNeedle = lower.slice(5);
     const fields = [
       ...builtinSortFields,
-      ...catalog.visible().map((p) => p.property.key),
+      ...catalog.all().map((p) => p.property.key),
     ];
     for (const field of fields) {
       if (!fieldNeedle || field.toLowerCase().includes(fieldNeedle)) {
@@ -1621,7 +1664,7 @@ export function queryCompletions(
       "tag",
       "kind",
       ...catalog
-        .visible()
+        .all()
         .map((p) => p.property.key)
         .filter((k) => k !== "tags"),
     ];
@@ -1639,34 +1682,37 @@ export function queryCompletions(
     return out.slice(0, 12);
   }
 
-  // 4. `<property>:<valuePrefix>` completions
+  // 4. `<property>:<valuePrefix>` completions (works for exact OR prefix property names like `read-:`)
   const colonIdx = prefix.indexOf(":");
   if (colonIdx > 0) {
     const propKey = prefix.slice(0, colonIdx);
     const valNeedle = prefix.slice(colonIdx + 1).toLowerCase();
-    const prop = findProperty(catalog, propKey);
-    if (prop) {
-      const candidates: { val: string; detail?: string }[] = [];
-      if (catalog.isTypeOf(prop.type, "datetime")) {
-        for (const bucket of timeBuckets) candidates.push({ val: bucket, detail: prop.name });
-      }
-      if (catalog.isTypeOf(prop.type, "checkbox")) {
-        candidates.push({ val: "true", detail: prop.name }, { val: "false", detail: prop.name });
-      }
-      for (const opt of optionsOf(prop.type)) {
-        const formatted = /\s/.test(opt.name) ? JSON.stringify(opt.name) : opt.name;
-        candidates.push({ val: formatted, detail: prop.name });
-      }
-      candidates.push({ val: "empty", detail: `No ${prop.name}` });
-      for (const c of candidates) {
-        if (!valNeedle || c.val.toLowerCase().includes(valNeedle)) {
-          out.push({
-            label: `${prop.key}:${c.val}`,
-            insertText: `${prop.key}:${c.val}`,
-            kind: "property",
-            detail: c.detail,
-            replaceRange,
-          });
+    const exact = findProperty(catalog, propKey);
+    const matchedProps = exact ? [exact] : findPropertiesByPrefix(catalog, propKey);
+    if (matchedProps.length) {
+      for (const prop of matchedProps) {
+        const candidates: { val: string; detail?: string }[] = [];
+        if (catalog.isTypeOf(prop.type, "datetime")) {
+          for (const bucket of timeBuckets) candidates.push({ val: bucket, detail: prop.name });
+        }
+        if (catalog.isTypeOf(prop.type, "checkbox")) {
+          candidates.push({ val: "true", detail: prop.name }, { val: "false", detail: prop.name });
+        }
+        for (const opt of optionsOf(prop.type)) {
+          const formatted = /\s/.test(opt.name) ? JSON.stringify(opt.name) : opt.name;
+          candidates.push({ val: formatted, detail: prop.name });
+        }
+        candidates.push({ val: "empty", detail: `No ${prop.name}` });
+        for (const c of candidates) {
+          if (!valNeedle || c.val.toLowerCase().includes(valNeedle)) {
+            out.push({
+              label: `${prop.key}:${c.val}`,
+              insertText: `${prop.key}:${c.val}`,
+              kind: "property",
+              detail: c.detail,
+              replaceRange,
+            });
+          }
         }
       }
       return out.slice(0, 12);
@@ -1721,6 +1767,13 @@ export function queryCompletions(
         insertText: `${property.key}:`,
         kind: "property",
         detail: property.name,
+        replaceRange,
+      });
+      out.push({
+        label: `has:${property.key}`,
+        insertText: `has:${property.key}`,
+        kind: "property",
+        detail: `Has ${property.name}`,
         replaceRange,
       });
     }

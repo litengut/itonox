@@ -105,7 +105,7 @@ export function SearchBox() {
 
   const groupableProperties = createMemo(() =>
     app.properties
-      .visible()
+      .all()
       .map((entry) => entry.property)
       .filter((prop) => prop.id !== "tags"),
   );

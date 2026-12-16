@@ -16,7 +16,6 @@ export type PropertyOperator = "=" | "!=" | ">" | ">=" | "<" | "<=";
  */
 export type PropertyTerm =
   | { kind: "has"; property: Property }
-  | { kind: "has-prefix"; prefix: string; properties: Property[] }
   | { kind: "empty"; property: Property }
   | {
       kind: "length";
@@ -29,6 +28,14 @@ export type PropertyTerm =
       property: Property;
       op: PropertyOperator;
       value: string;
+    }
+  | {
+      kind: "prefix";
+      prefix: string;
+      properties: Property[];
+      op: "has" | "empty" | "length" | "compare";
+      compareOp?: PropertyOperator;
+      value?: string | number;
     };
 
 /** The property a query names by its key, display name or id, ignoring case. */
@@ -79,27 +86,54 @@ export function parsePropertyTerm(
     const property = findProperty(catalog, wanted);
     if (property) return { kind: "has", property };
     const matches = findPropertiesByPrefix(catalog, wanted);
-    if (matches.length) return { kind: "has-prefix", prefix: wanted, properties: matches };
+    if (matches.length) return { kind: "prefix", prefix: wanted, properties: matches, op: "has" };
   }
   const parts = /^([^:<>=!]+?)(\.length)?:(.*)$/is.exec(term);
   if (!parts) return null;
-  const property = findProperty(catalog, parts[1]!);
-  if (!property) return null;
+  const rawName = parts[1]!;
+  const property = findProperty(catalog, rawName);
+  const prefixMatches = property ? null : findPropertiesByPrefix(catalog, rawName);
+  if (!property && !prefixMatches?.length) return null;
   const [, op = "=", rawValue = ""] = /^(>=|<=|!=|>|<|=)?(.*)$/s.exec(parts[3]!) ?? [];
   const value = unquote(rawValue.trim()).trim();
   if (!value) return null;
   const operator = op as PropertyOperator;
   if (parts[2]) {
     const length = Number(value);
-    return Number.isFinite(length)
+    if (!Number.isFinite(length)) return null;
+    return property
       ? { kind: "length", property, op: operator, value: length }
-      : null;
+      : {
+          kind: "prefix",
+          prefix: rawName,
+          properties: prefixMatches!,
+          op: "length",
+          compareOp: operator,
+          value: length,
+        };
   }
   if (value.toLowerCase() === "empty" && !parts[3]?.startsWith("=")) {
-    if (operator === "=") return { kind: "empty", property };
-    if (operator === "!=") return { kind: "has", property };
+    if (operator === "=") {
+      return property
+        ? { kind: "empty", property }
+        : { kind: "prefix", prefix: rawName, properties: prefixMatches!, op: "empty" };
+    }
+    if (operator === "!=") {
+      return property
+        ? { kind: "has", property }
+        : { kind: "prefix", prefix: rawName, properties: prefixMatches!, op: "has" };
+    }
   }
-  return { kind: "compare", property, op: operator, value };
+  return property
+    ? { kind: "compare", property, op: operator, value }
+    : {
+        kind: "prefix",
+        prefix: rawName,
+        properties: prefixMatches!,
+        op: "compare",
+        compareOp: operator,
+        value,
+      };
 }
 
 const isEmptyScalar = (value: unknown) =>
@@ -210,22 +244,46 @@ export function matchPropertyTerm(
   catalog: PropertyCatalog,
   now = Date.now(),
 ): boolean {
-  if (term.kind === "has-prefix") {
-    if (
-      term.properties.some((property) =>
-        matchPropertyTerm({ kind: "has", property }, note, catalog, now),
-      )
-    ) {
-      return true;
+  if (term.kind === "prefix") {
+    if (term.op === "has") {
+      if (
+        term.properties.some((property) =>
+          matchPropertyTerm({ kind: "has", property }, note, catalog, now),
+        )
+      ) {
+        return true;
+      }
+      const lower = term.prefix.toLowerCase();
+      for (const [key, raw] of Object.entries(note.properties ?? {})) {
+        if (!key.toLowerCase().startsWith(lower)) continue;
+        if (raw === undefined || raw === null || raw === "" || raw === false) continue;
+        if (Array.isArray(raw) && raw.length === 0) continue;
+        return true;
+      }
+      return false;
     }
-    const lower = term.prefix.toLowerCase();
-    for (const [key, raw] of Object.entries(note.properties ?? {})) {
-      if (!key.toLowerCase().startsWith(lower)) continue;
-      if (raw === undefined || raw === null || raw === "" || raw === false) continue;
-      if (Array.isArray(raw) && raw.length === 0) continue;
-      return true;
+    if (term.op === "empty") {
+      return term.properties.every((property) =>
+        matchPropertyTerm({ kind: "empty", property }, note, catalog, now),
+      );
     }
-    return false;
+    if (term.op === "length") {
+      return term.properties.some((property) =>
+        matchPropertyTerm(
+          { kind: "length", property, op: term.compareOp ?? "=", value: Number(term.value ?? 0) },
+          note,
+          catalog,
+          now,
+        ),
+      );
+    }
+    const compareOp = term.compareOp ?? "=";
+    const value = String(term.value ?? "");
+    const check = (property: Property) =>
+      matchPropertyTerm({ kind: "compare", property, op: compareOp, value }, note, catalog, now);
+    return compareOp === "!="
+      ? term.properties.every(check)
+      : term.properties.some(check);
   }
   const { property } = term;
   const kind = kindOf(catalog, property);

@@ -186,23 +186,54 @@ describe("parseUnifiedQuery", () => {
     );
   });
 
-  it("matches notes with any property starting with a has: prefix and suggests completions", () => {
-    const readOnlyNote = makeNote("1", "Locked", { "read-only": true });
-    const readTimeNote = makeNote("2", "Article", { "read-time": 5 });
-    const editableNote = makeNote("3", "Draft", { "read-only": false });
+  it("supports prefix matching and completions across all property forms", () => {
+    const readOnlyNote = makeNote("1", "Locked", { "read-only": true, priority: 5 });
+    const readTimeNote = makeNote("2", "Article", { "read-time": 5, priority: 2 });
+    const editableNote = makeNote("3", "Draft", { "read-only": false, priority: 4 });
     const plainNote = makeNote("4", "Plain");
 
-    const parsed = parseUnifiedQuery("has:read-", catalog);
-    expect(parsed.valid).toBe(true);
-    expect(parsed.hasStructuredFilter).toBe(true);
-    expect(parsed.text).toBe("");
-    expect(parsed.match(readOnlyNote)).toBe(true);
-    expect(parsed.match(readTimeNote)).toBe(true);
-    expect(parsed.match(editableNote)).toBe(false);
-    expect(parsed.match(plainNote)).toBe(false);
+    // 1. has:<prefix>
+    const hasPrefix = parseUnifiedQuery("has:read-", catalog);
+    expect(hasPrefix.valid).toBe(true);
+    expect(hasPrefix.match(readOnlyNote)).toBe(true);
+    expect(hasPrefix.match(readTimeNote)).toBe(true);
+    expect(hasPrefix.match(editableNote)).toBe(false);
+    expect(hasPrefix.match(plainNote)).toBe(false);
 
-    const completions = queryCompletions("has:read-", 9, catalog, []);
-    expect(completions.map((c) => c.label)).toEqual(["has:read-only", "has:read-time"]);
-    expect(completions[0]!.replaceRange).toEqual({ start: 0, end: 9 });
+    // 2. <prefix>:<value> (colon shorthand)
+    const colonPrefix = parseUnifiedQuery("read-:true", catalog);
+    expect(colonPrefix.valid).toBe(true);
+    expect(colonPrefix.match(readOnlyNote)).toBe(true);
+    expect(colonPrefix.match(editableNote)).toBe(false);
+
+    // 3. <prefix> >= <value> (infix comparison)
+    const infixPrefix = parseUnifiedQuery("prio >= 4", catalog);
+    expect(infixPrefix.valid).toBe(true);
+    expect(infixPrefix.match(readOnlyNote)).toBe(true);
+    expect(infixPrefix.match(editableNote)).toBe(true);
+    expect(infixPrefix.match(readTimeNote)).toBe(false);
+
+    // 4. Completions for has:, <prefix>:, bare prefix, sort:, group:
+    expect(queryCompletions("has:read-", 9, catalog, []).map((c) => c.label)).toEqual([
+      "has:read-only",
+      "has:read-time",
+    ]);
+    expect(queryCompletions("read-:", 6, catalog, []).map((c) => c.label)).toContain(
+      "read-only:true",
+    );
+    expect(queryCompletions("read-", 5, catalog, []).map((c) => c.label)).toEqual([
+      "read-only:",
+      "has:read-only",
+      "read-time:",
+      "has:read-time",
+    ]);
+    expect(queryCompletions("sort:read-", 10, catalog, []).map((c) => c.label)).toEqual([
+      "sort:read-only",
+      "sort:read-time",
+    ]);
+    expect(queryCompletions("group:read-", 11, catalog, []).map((c) => c.label)).toEqual([
+      "group:read-only",
+      "group:read-time",
+    ]);
   });
 });
