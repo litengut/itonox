@@ -62,7 +62,7 @@ export function SearchBox() {
               editor.setInputRef(el);
               state.setSearchInput(el);
             }}
-            class="search-input relative w-full bg-transparent"
+            class="search-input relative w-full bg-transparent text-transparent caret-popover-fg forced-colors:text-popover-fg"
             type="search"
             id="note-tag-query"
             placeholder="Search notes, #tags, properties…"

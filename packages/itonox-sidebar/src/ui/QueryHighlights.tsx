@@ -335,15 +335,15 @@ export function createQueryInputState(options: {
 }
 
 const pillMark =
-  "rounded-full py-[1px] bg-[color-mix(in_oklch,var(--q-pill-color)_20%,transparent)] text-inherit shadow-[0_0_0_2px_color-mix(in_oklch,var(--q-pill-color)_20%,transparent),0_0_0_3px_color-mix(in_oklch,var(--q-pill-color)_48%,transparent)]";
+  "rounded-full py-[1px] bg-[color-mix(in_oklch,var(--q-pill-color)_18%,transparent)] shadow-[0_0_0_1.5px_color-mix(in_oklch,var(--q-pill-color)_18%,transparent),0_0_0_2.5px_color-mix(in_oklch,var(--q-pill-color)_45%,transparent)]";
 
 /**
  * Character-aligned syntax highlight overlay shared by the Sidebar search box
  * and Cmd+K palette.
  *
- * Uses `box-shadow` spread + `rounded-full` to match the pill chips below
- * with breathing room around the text while keeping character alignment
- * pixel-exact with the underlying `<input>`.
+ * Renders the visible colored text and rounded pill highlights while the
+ * foreground `<input>` uses `text-transparent caret-popover-fg` so font colors
+ * match the completion chips below with pixel-exact caret alignment.
  */
 export function QueryHighlightOverlay(props: {
   ref?: (el: HTMLDivElement) => void;
@@ -360,7 +360,7 @@ export function QueryHighlightOverlay(props: {
     <div
       ref={props.ref}
       class={cn(
-        "pointer-events-none absolute inset-0 overflow-hidden whitespace-pre text-transparent forced-colors:invisible",
+        "pointer-events-none absolute inset-0 overflow-hidden whitespace-pre text-popover-fg forced-colors:invisible",
         props.class,
       )}
       aria-hidden="true"
@@ -373,7 +373,7 @@ export function QueryHighlightOverlay(props: {
           if (token.kind === "tag" && tagColor) {
             return (
               <mark
-                class={cn("relative", pillMark)}
+                class={cn("relative text-popover-fg", pillMark)}
                 style={{ "--q-pill-color": tagColor }}
               >
                 {text}
@@ -395,7 +395,7 @@ export function QueryHighlightOverlay(props: {
           if (token.kind === "modifier") {
             return (
               <mark
-                class={pillMark}
+                class={cn(pillMark, "text-orange-300")}
                 style={{ "--q-pill-color": "var(--color-orange-500, #f97316)" }}
               >
                 {text}
@@ -406,7 +406,7 @@ export function QueryHighlightOverlay(props: {
           if (token.kind === "property-name" || token.kind === "operator") {
             return (
               <mark
-                class={pillMark}
+                class={cn(pillMark, "text-blue-300")}
                 style={{ "--q-pill-color": "var(--color-blue-500, #3b82f6)" }}
               >
                 {text}
@@ -417,7 +417,7 @@ export function QueryHighlightOverlay(props: {
           if (token.kind === "property-value") {
             return (
               <mark
-                class={pillMark}
+                class={cn(pillMark, "text-emerald-300")}
                 style={{ "--q-pill-color": "var(--color-emerald-500, #10b981)" }}
               >
                 {text}
@@ -427,7 +427,7 @@ export function QueryHighlightOverlay(props: {
 
           if (token.kind === "boolean" || token.kind === "property-op" || token.kind === "command-prefix") {
             return (
-              <mark class="rounded-full bg-surface-fg/10 text-inherit shadow-[0_0_0_1px_color-mix(in_oklch,var(--color-surface-fg)_10%,transparent)]">
+              <mark class="rounded-full bg-surface-fg/10 text-surface-muted shadow-[0_0_0_1px_color-mix(in_oklch,var(--color-surface-fg)_10%,transparent)]">
                 {text}
               </mark>
             );
@@ -435,7 +435,7 @@ export function QueryHighlightOverlay(props: {
 
           // Error / incomplete token: red underline
           return (
-            <mark class="rounded-[3px] bg-red-500/18 text-inherit underline decoration-red-500 decoration-wavy underline-offset-2">
+            <mark class="rounded-full bg-red-500/18 text-red-300 underline decoration-red-500 decoration-wavy underline-offset-2">
               {text}
             </mark>
           );
