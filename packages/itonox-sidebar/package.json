@@ -17,6 +17,7 @@
     "./ui/Essentials": "./src/ui/Essentials.tsx",
     "./ui/LibraryPage": "./src/ui/LibraryPage.tsx",
     "./ui/QueryFolders": "./src/ui/QueryFolders.tsx",
+    "./ui/QueryHighlights": "./src/ui/QueryHighlights.tsx",
     "./ui/RailIcon": "./src/ui/RailIcon.tsx",
     "./ui/SearchBox": "./src/ui/SearchBox.tsx",
     "./ui/ShortcutsPanel": "./src/ui/ShortcutsPanel.tsx",

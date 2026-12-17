@@ -6,6 +6,11 @@ import QuartzCore
 
 // MARK: - Data Models
 
+private struct MapRingLabelPayload: Decodable {
+    let label: String
+    let colorHex: String
+}
+
 private struct MapNotePayload: Decodable {
     let id: String
     let title: String
@@ -15,6 +20,8 @@ private struct MapNotePayload: Decodable {
     let previewImage: String?
     let previewText: String?
     let accentHex: String?
+    let ringColors: [String]?
+    let ringLabels: [MapRingLabelPayload]?
 }
 
 private final class NoteCircleAnnotation: NSObject, MKAnnotation {
@@ -24,6 +31,9 @@ private final class NoteCircleAnnotation: NSObject, MKAnnotation {
     let previewImage: String?
     let previewText: String?
     let accentColor: NSColor
+    let ringColors: [NSColor]
+    let ringColorHexes: [String]
+    let ringLabels: [(label: String, color: NSColor)]
     @objc dynamic var coordinate: CLLocationCoordinate2D
 
     var title: String? { noteTitle }
@@ -36,7 +46,10 @@ private final class NoteCircleAnnotation: NSObject, MKAnnotation {
         coordinate: CLLocationCoordinate2D,
         previewImage: String?,
         previewText: String?,
-        accentColor: NSColor
+        accentColor: NSColor,
+        ringColors: [NSColor],
+        ringColorHexes: [String],
+        ringLabels: [(label: String, color: NSColor)]
     ) {
         self.noteId = noteId
         self.noteTitle = title
@@ -45,6 +58,9 @@ private final class NoteCircleAnnotation: NSObject, MKAnnotation {
         self.previewImage = previewImage
         self.previewText = previewText
         self.accentColor = accentColor
+        self.ringColors = ringColors
+        self.ringColorHexes = ringColorHexes
+        self.ringLabels = ringLabels
         super.init()
     }
 }
@@ -170,17 +186,68 @@ private final class ImageLoader {
     }
 }
 
+private func applySegmentedRing(
+    to container: CALayer,
+    colors: [NSColor],
+    diameter: CGFloat,
+    lineWidth: CGFloat,
+    fallbackColor: NSColor = .white
+) {
+    container.sublayers?.forEach { $0.removeFromSuperlayer() }
+    container.frame = CGRect(x: 0, y: 0, width: diameter, height: diameter)
+
+    let displayColors = Array(colors.prefix(6))
+    let center = CGPoint(x: diameter / 2, y: diameter / 2)
+    let radius = (diameter - lineWidth) / 2
+
+    if displayColors.count <= 1 {
+        let shape = CAShapeLayer()
+        shape.frame = container.bounds
+        let path = CGMutablePath()
+        path.addArc(center: center, radius: radius, startAngle: 0, endAngle: .pi * 2, clockwise: false)
+        shape.path = path
+        shape.fillColor = nil
+        shape.strokeColor = (displayColors.first ?? fallbackColor).cgColor
+        shape.lineWidth = lineWidth
+        container.addSublayer(shape)
+        return
+    }
+
+    let count = displayColors.count
+    let fullCircle = CGFloat.pi * 2
+    let step = fullCircle / CGFloat(count)
+    let gap: CGFloat = min(0.08, step * 0.14)
+    let startBase = CGFloat.pi / 2
+
+    for (index, color) in displayColors.enumerated() {
+        let segStart = startBase - CGFloat(index) * step - gap / 2
+        let segEnd = startBase - CGFloat(index + 1) * step + gap / 2
+        let shape = CAShapeLayer()
+        shape.frame = container.bounds
+        let path = CGMutablePath()
+        path.addArc(center: center, radius: radius, startAngle: segStart, endAngle: segEnd, clockwise: true)
+        shape.path = path
+        shape.fillColor = nil
+        shape.strokeColor = color.cgColor
+        shape.lineWidth = lineWidth
+        shape.lineCap = .butt
+        container.addSublayer(shape)
+    }
+}
+
 // MARK: - Circle Annotation View
 
 private final class NoteCircleAnnotationView: MKAnnotationView {
     static let reuseId = "NoxNoteCircleAnnotation"
-    private let circleSize: CGFloat = 42
+    private let circleSize: CGFloat = 44
     private let circleLayer = CALayer()
     private let imageLayer = CALayer()
+    private let ringLayer = CALayer()
     private let glyphLabel = NSTextField(labelWithString: "")
     private let titlePill = NSView()
     private let titleLabel = NSTextField(labelWithString: "")
     private var currentImageSource: String?
+    private var currentRingColors: [NSColor] = []
     var onDoubleClick: ((NoteCircleAnnotation) -> Void)?
 
     override init(annotation: MKAnnotation?, reuseIdentifier: String?) {
@@ -202,25 +269,28 @@ private final class NoteCircleAnnotationView: MKAnnotationView {
         frame = NSRect(x: 0, y: 0, width: circleSize, height: circleSize)
         centerOffset = NSPoint(x: 0, y: 0)
 
-        // Outer circle with shadow & border ring
+        // Outer circle with shadow
         circleLayer.frame = CGRect(x: 0, y: 0, width: circleSize, height: circleSize)
         circleLayer.cornerRadius = circleSize / 2
-        circleLayer.borderWidth = 2.5
-        circleLayer.borderColor = NSColor.white.cgColor
+        circleLayer.borderWidth = 0
         circleLayer.shadowColor = NSColor.black.cgColor
         circleLayer.shadowOpacity = 0.34
         circleLayer.shadowRadius = 6
         circleLayer.shadowOffset = CGSize(width: 0, height: -2)
         layer?.addSublayer(circleLayer)
 
-        // Inner circular image layer
-        let inset: CGFloat = 2.5
+        // Inner circular image layer inset inside the ring
+        let inset: CGFloat = 3.2
         let innerSize = circleSize - inset * 2
         imageLayer.frame = CGRect(x: inset, y: inset, width: innerSize, height: innerSize)
         imageLayer.cornerRadius = innerSize / 2
         imageLayer.masksToBounds = true
         imageLayer.contentsGravity = .resizeAspectFill
         circleLayer.addSublayer(imageLayer)
+
+        // Property-controlled ring layer around the preview circle
+        ringLayer.frame = circleLayer.bounds
+        circleLayer.addSublayer(ringLayer)
 
         // Fallback monogram glyph inside circle
         glyphLabel.alignment = .center
@@ -253,6 +323,7 @@ private final class NoteCircleAnnotationView: MKAnnotationView {
     func configure(with note: NoteCircleAnnotation?) {
         guard let note = note else { return }
         circleLayer.backgroundColor = note.accentColor.cgColor
+        currentRingColors = note.ringColors
 
         let initial = note.noteTitle.trimmingCharacters(in: .whitespacesAndNewlines).first.map { String($0).uppercased() } ?? "•"
         glyphLabel.stringValue = initial
@@ -289,14 +360,19 @@ private final class NoteCircleAnnotationView: MKAnnotationView {
 
     private func updateSelectionAppearance(selected: Bool, animated: Bool) {
         let scale: CGFloat = selected ? 1.18 : 1.0
-        let borderColor = selected ? NSColor.controlAccentColor.cgColor : NSColor.white.cgColor
-        let borderWidth: CGFloat = selected ? 3.2 : 2.5
+        let ringWidth: CGFloat = selected ? 3.8 : 3.2
+        let fallbackRing: NSColor = selected ? .controlAccentColor : .white
 
         let apply = {
             self.circleLayer.transform = CATransform3DMakeScale(scale, scale, 1.0)
-            self.circleLayer.borderColor = borderColor
-            self.circleLayer.borderWidth = borderWidth
-            self.circleLayer.shadowOpacity = selected ? 0.5 : 0.34
+            applySegmentedRing(
+                to: self.ringLayer,
+                colors: self.currentRingColors,
+                diameter: self.circleSize,
+                lineWidth: ringWidth,
+                fallbackColor: fallbackRing
+            )
+            self.circleLayer.shadowOpacity = selected ? 0.52 : 0.34
             self.circleLayer.shadowRadius = selected ? 10 : 6
         }
 
@@ -327,6 +403,7 @@ private final class NoteCircleAnnotationView: MKAnnotationView {
 private final class NoteClusterAnnotationView: MKAnnotationView {
     static let reuseId = "NoxNoteClusterAnnotation"
     private let circleSize: CGFloat = 44
+    private let ringLayer = CALayer()
     private let countLabel = NSTextField(labelWithString: "")
 
     override init(annotation: MKAnnotation?, reuseIdentifier: String?) {
@@ -337,13 +414,13 @@ private final class NoteClusterAnnotationView: MKAnnotationView {
         frame = NSRect(x: 0, y: 0, width: circleSize, height: circleSize)
 
         layer?.cornerRadius = circleSize / 2
-        layer?.backgroundColor = NSColor.controlAccentColor.cgColor
-        layer?.borderWidth = 2.5
-        layer?.borderColor = NSColor.white.cgColor
+        layer?.backgroundColor = NSColor(white: 0.14, alpha: 0.92).cgColor
+        layer?.borderWidth = 0
         layer?.shadowColor = NSColor.black.cgColor
         layer?.shadowOpacity = 0.35
         layer?.shadowRadius = 7
         layer?.shadowOffset = CGSize(width: 0, height: -2)
+        layer?.addSublayer(ringLayer)
 
         countLabel.alignment = .center
         countLabel.font = NSFont.systemFont(ofSize: 15, weight: .bold)
@@ -364,6 +441,24 @@ private final class NoteClusterAnnotationView: MKAnnotationView {
     func configure(with cluster: MKClusterAnnotation?) {
         guard let cluster = cluster else { return }
         countLabel.stringValue = "\(cluster.memberAnnotations.count)"
+
+        var seenHex = Set<String>()
+        var colors: [NSColor] = []
+        for member in cluster.memberAnnotations {
+            guard let note = member as? NoteCircleAnnotation else { continue }
+            for (idx, hex) in note.ringColorHexes.enumerated() {
+                let key = hex.lowercased()
+                if !seenHex.contains(key), idx < note.ringColors.count {
+                    seenHex.insert(key)
+                    colors.append(note.ringColors[idx])
+                }
+                if colors.count >= 6 { break }
+            }
+            if colors.count >= 6 { break }
+        }
+
+        layer?.backgroundColor = (colors.isEmpty ? NSColor.controlAccentColor : NSColor(white: 0.14, alpha: 0.92)).cgColor
+        applySegmentedRing(to: ringLayer, colors: colors, diameter: circleSize, lineWidth: 3.0, fallbackColor: .white)
     }
 }
 
@@ -432,6 +527,56 @@ private final class NotePreviewViewController: NSViewController {
             locField.maximumNumberOfLines = 2
             locField.preferredMaxLayoutWidth = width - 24
             stack.addArrangedSubview(locField)
+        }
+
+        if !note.ringLabels.isEmpty {
+            let badgesRow = NSStackView()
+            badgesRow.orientation = .horizontal
+            badgesRow.alignment = .centerY
+            badgesRow.spacing = 5
+            for item in note.ringLabels.prefix(4) {
+                let pill = NSView()
+                pill.wantsLayer = true
+                pill.layer?.cornerRadius = 9
+                pill.layer?.backgroundColor = item.color.withAlphaComponent(0.18).cgColor
+                pill.layer?.borderWidth = 1
+                pill.layer?.borderColor = item.color.withAlphaComponent(0.6).cgColor
+                pill.translatesAutoresizingMaskIntoConstraints = false
+
+                let dot = NSView()
+                dot.wantsLayer = true
+                dot.layer?.cornerRadius = 3
+                dot.layer?.backgroundColor = item.color.cgColor
+                dot.translatesAutoresizingMaskIntoConstraints = false
+
+                let label = NSTextField(labelWithString: item.label)
+                label.font = NSFont.systemFont(ofSize: 10.5, weight: .medium)
+                label.textColor = .labelColor
+                label.lineBreakMode = .byTruncatingTail
+                label.maximumNumberOfLines = 1
+                label.translatesAutoresizingMaskIntoConstraints = false
+
+                pill.addSubview(dot)
+                pill.addSubview(label)
+                NSLayoutConstraint.activate([
+                    dot.widthAnchor.constraint(equalToConstant: 6),
+                    dot.heightAnchor.constraint(equalToConstant: 6),
+                    dot.leadingAnchor.constraint(equalTo: pill.leadingAnchor, constant: 6),
+                    dot.centerYAnchor.constraint(equalTo: pill.centerYAnchor),
+                    label.leadingAnchor.constraint(equalTo: dot.trailingAnchor, constant: 4),
+                    label.trailingAnchor.constraint(equalTo: pill.trailingAnchor, constant: -7),
+                    label.topAnchor.constraint(equalTo: pill.topAnchor, constant: 2),
+                    label.bottomAnchor.constraint(equalTo: pill.bottomAnchor, constant: -2),
+                ])
+                badgesRow.addArrangedSubview(pill)
+            }
+            if note.ringLabels.count > 4 {
+                let more = NSTextField(labelWithString: "+\(note.ringLabels.count - 4)")
+                more.font = NSFont.systemFont(ofSize: 10.5, weight: .medium)
+                more.textColor = .secondaryLabelColor
+                badgesRow.addArrangedSubview(more)
+            }
+            stack.addArrangedSubview(badgesRow)
         }
 
         if hasPreviewText, let text = note.previewText {
@@ -630,6 +775,9 @@ private final class NoxMapController: NSObject, MKMapViewDelegate {
 
     private func makeAnnotation(for item: MapNotePayload, coordinate: CLLocationCoordinate2D) -> NoteCircleAnnotation {
         let color = item.accentHex != nil ? colorFromHex(item.accentHex) : deterministicColor(for: item.id)
+        let ringHexes = (item.ringColors ?? []).filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        let ringColors = ringHexes.map { colorFromHex($0) }
+        let ringLabels = (item.ringLabels ?? []).map { (label: $0.label, color: colorFromHex($0.colorHex)) }
         return NoteCircleAnnotation(
             noteId: item.id,
             title: item.title,
@@ -637,7 +785,10 @@ private final class NoxMapController: NSObject, MKMapViewDelegate {
             coordinate: coordinate,
             previewImage: item.previewImage,
             previewText: item.previewText,
-            accentColor: color
+            accentColor: color,
+            ringColors: ringColors,
+            ringColorHexes: ringHexes,
+            ringLabels: ringLabels
         )
     }
 

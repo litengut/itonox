@@ -7,15 +7,47 @@ import {
   onSettled,
   Show,
 } from "solid-js";
-import { ExternalLink, List, LocateFixed, MapPin } from "lucide";
+import {
+  CircleDot,
+  ExternalLink,
+  List,
+  LocateFixed,
+  MapPin,
+  Search,
+  X,
+} from "lucide";
 import { useApp } from "@itonox/core/context";
 import { useServices } from "@itonox/core/extensions";
+import { runQueryPipeline } from "@itonox/query/pipeline";
+import { parseUnifiedQuery } from "@itonox/query/unifiedQuery";
+import {
+  createQueryInputState,
+  QueryCompletionChips,
+  QueryFeedbackBar,
+  QueryHighlightOverlay,
+  QueryTokenPills,
+} from "@itonox/sidebar/ui/QueryHighlights";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
 import { mapApi, onMapEvent } from "../client";
-import { extractMapNotes } from "../extract";
-import type { MapAvailability, MapStyleMode } from "../types";
+import { extractMapNotes, listRingProperties } from "../extract";
+import type { MapAvailability, MapNoteItem, MapStyleMode } from "../types";
 import "./map.css";
+
+function ringWrapperStyle(colors: readonly string[] | undefined): string | undefined {
+  if (!colors || colors.length === 0) return undefined;
+  const shown = colors.slice(0, 6);
+  if (shown.length === 1) {
+    return `background: ${shown[0]}`;
+  }
+  const step = 360 / shown.length;
+  const stops = shown.map((color, idx) => {
+    const start = (idx * step).toFixed(2);
+    const end = ((idx + 1) * step).toFixed(2);
+    return `${color} ${start}deg ${end}deg`;
+  });
+  return `background: conic-gradient(${stops.join(", ")})`;
+}
 
 export function MapPage(props: { active: boolean }) {
   const app = useApp();
@@ -28,10 +60,60 @@ export function MapPage(props: { active: boolean }) {
   const [mapStyle, setMapStyle] = createSignal<MapStyleMode>("standard");
   const [listOpen, setListOpen] = createSignal(false);
   const [selectedId, setSelectedId] = createSignal<string | null>(null);
+  const [query, setQuery] = createSignal("");
+  const [queryFocused, setQueryFocused] = createSignal(false);
+  const [ringPropertyId, setRingPropertyId] = createSignal<string>("tags");
 
-  const mapNotes = createMemo(() =>
-    extractMapNotes(app.notes(), services.properties),
+  const ringProperties = createMemo(() => listRingProperties(services.properties));
+
+  const parsedQuery = createMemo(() =>
+    parseUnifiedQuery(query(), services.properties),
   );
+  const hasQuery = () => query().trim().length > 0;
+  const hasQueryError = () => hasQuery() && !parsedQuery().valid;
+
+  const editor = createQueryInputState({
+    query,
+    setQuery,
+    parsed: parsedQuery,
+    catalog: services.properties,
+    tagOptions: app.tagOptions,
+    enabled: () => queryFocused() || hasQuery(),
+  });
+
+  const allMapItems = createMemo(() =>
+    extractMapNotes(app.notes(), services.properties, {
+      ringPropertyId: ringPropertyId() || null,
+    }),
+  );
+
+  const allMapItemsById = createMemo(
+    () => new Map(allMapItems().map((item) => [item.id, item])),
+  );
+
+  const locatedNotes = createMemo(() => {
+    const byId = allMapItemsById();
+    return app.notes().filter((note) => byId.has(note.id));
+  });
+
+  const mapNotes = createMemo<MapNoteItem[]>((prev) => {
+    const all = allMapItems();
+    if (!query().trim()) return all;
+    const parsed = parsedQuery();
+    if (!parsed.valid) return prev ?? all;
+    const byId = allMapItemsById();
+    const matched = runQueryPipeline({
+      notes: locatedNotes(),
+      parsed,
+      catalog: services.properties,
+    }).results;
+    const out: MapNoteItem[] = [];
+    for (const hit of matched) {
+      const item = byId.get(hit.note.id);
+      if (item) out.push(item);
+    }
+    return out;
+  });
 
   // Hide the native NSView whenever a Chromium overlay sits above the content card.
   const nativeVisible = createMemo(
@@ -121,7 +203,7 @@ export function MapPage(props: { active: boolean }) {
     },
   );
 
-  // Sync notes with location/preview properties into Apple Maps.
+  // Sync filtered notes (with location, preview & ring colors) into Apple Maps.
   createEffect(
     () => ({ attached: attached(), items: mapNotes() }),
     ({ attached: isAttached, items }) => {
@@ -148,13 +230,16 @@ export function MapPage(props: { active: boolean }) {
     },
   );
 
-  // Re-measure frame when sidebar width, Claude panel, or notes list drawer changes.
+  // Re-measure frame when sidebar width, list drawer, or query feedback changes.
   createEffect(
     () => ({
       attached: attached(),
       list: listOpen(),
       sidebarW: app.sidebarWidth(),
       collapsed: app.sidebarCollapsed(),
+      queryLen: query().length,
+      completions: editor.displayedCompletions().length,
+      diagnostics: parsedQuery().diagnostics.length,
     }),
     ({ attached: isAttached }) => {
       if (isAttached) scheduleFrame();
@@ -167,18 +252,123 @@ export function MapPage(props: { active: boolean }) {
     { id: "imagery", label: "Satellite" },
   ];
 
+  const countLabel = () => {
+    const shown = mapNotes().length;
+    const total = allMapItems().length;
+    if (hasQuery() && parsedQuery().valid) {
+      return `${shown} / ${total} ${total === 1 ? "note" : "notes"}`;
+    }
+    return `${shown} ${shown === 1 ? "note" : "notes"}`;
+  };
+
   return (
     <section class="map-page">
       <header class="map-toolbar">
         <div class="map-toolbar-left">
           <Icon icon={MapPin} size={15} />
           <span class="map-toolbar-title">Notes Map</span>
-          <span class="map-toolbar-count">
-            {mapNotes().length} {mapNotes().length === 1 ? "note" : "notes"}
-          </span>
+          <span class="map-toolbar-count">{countLabel()}</span>
+        </div>
+
+        <div
+          class="map-query-field"
+          data-invalid={hasQueryError() ? "" : undefined}
+          onClick={() => editor.focusInput()}
+        >
+          <Icon icon={Search} size={13} class="map-query-icon" />
+          <div class="map-query-tokens">
+            <QueryTokenPills
+              pills={editor.pills()}
+              tagsByName={editor.tagsByName()}
+              onRemove={editor.removePill}
+            />
+            <div class="map-query-input-wrap">
+              <QueryHighlightOverlay
+                ref={editor.setHighlightsRef}
+                raw={editor.inputText()}
+                tokens={editor.inputTokens()}
+                tagsByName={editor.tagsByName()}
+                class="map-query-input"
+              />
+              <input
+                ref={(el) => editor.setInputRef(el)}
+                class="map-query-input map-query-input-real"
+                type="search"
+                placeholder={
+                  editor.pills().length > 0
+                    ? "Filter…"
+                    : "Query map notes (#tag, property:value, text)…"
+                }
+                aria-label="Filter map notes"
+                aria-invalid={hasQueryError() ? "true" : "false"}
+                autocomplete="off"
+                spellcheck={false}
+                value={editor.inputText()}
+                onFocus={() => setQueryFocused(true)}
+                onBlur={() => setQueryFocused(false)}
+                onInput={(event) => {
+                  editor.setInputText(event.currentTarget.value);
+                  queueMicrotask(editor.syncHighlights);
+                }}
+                onClick={editor.syncHighlights}
+                onKeyUp={editor.syncHighlights}
+                onScroll={editor.syncHighlights}
+                onKeyDown={(event) => {
+                  if (event.key === "Backspace" && editor.popLastPill()) {
+                    event.preventDefault();
+                    return;
+                  }
+                  if (event.key === "Tab" && editor.cycleCompletion(event.shiftKey ? -1 : 1)) {
+                    event.preventDefault();
+                    return;
+                  }
+                  if (event.key === " " && editor.consumeSpace()) {
+                    event.preventDefault();
+                    return;
+                  }
+                  if (event.key === "Escape" && query()) {
+                    event.stopPropagation();
+                    setQuery("");
+                  }
+                }}
+              />
+            </div>
+          </div>
+          <Show when={hasQuery()}>
+            <button
+              type="button"
+              class="map-query-clear"
+              title="Clear query"
+              aria-label="Clear query"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={(e) => {
+                e.stopPropagation();
+                setQuery("");
+                editor.focusInput();
+              }}
+            >
+              <Icon icon={X} size={12} />
+            </button>
+          </Show>
         </div>
 
         <div class="map-toolbar-actions">
+          <label class="map-ring-picker" title="Property controlling the rings around map previews">
+            <Icon icon={CircleDot} size={13} class="map-ring-picker-icon" />
+            <span class="map-ring-picker-label">Ring</span>
+            <select
+              class="map-ring-select"
+              aria-label="Ring color property"
+              value={ringPropertyId()}
+              onChange={(e) => setRingPropertyId(e.currentTarget.value)}
+            >
+              <option value="">None</option>
+              <For each={ringProperties()}>
+                {(prop) => <option value={prop.id}>{prop.name}</option>}
+              </For>
+            </select>
+          </label>
+
           <div class="map-style-group" role="tablist" aria-label="Map style">
             <For each={styles}>
               {(item) => (
@@ -219,7 +409,32 @@ export function MapPage(props: { active: boolean }) {
         </div>
       </header>
 
-      <Show when={availability()?.available && mapNotes().length === 0}>
+      <Show
+        when={
+          (queryFocused() || hasQuery()) &&
+          (parsedQuery().diagnostics.length > 0 ||
+            editor.displayedCompletions().length > 0 ||
+            editor.activeToken() !== undefined)
+        }
+      >
+        <div class="map-query-assist">
+          <QueryFeedbackBar
+            activeToken={queryFocused() ? editor.activeToken() : undefined}
+            diagnostics={parsedQuery().diagnostics}
+            onApplyFix={editor.applyFix}
+          />
+          <Show when={queryFocused()}>
+            <QueryCompletionChips
+              completions={editor.displayedCompletions()}
+              activeIndex={editor.activeCompletionIndex()}
+              tagsByName={editor.tagsByName()}
+              onSelect={editor.applyCompletion}
+            />
+          </Show>
+        </div>
+      </Show>
+
+      <Show when={availability()?.available && allMapItems().length === 0}>
         <div class="map-empty-banner">
           <Icon icon={MapPin} size={13} />
           <span>
@@ -228,6 +443,28 @@ export function MapPage(props: { active: boolean }) {
             or a place name) and an optional <code>preview</code> property
             (image URL or text) to any note.
           </span>
+        </div>
+      </Show>
+
+      <Show
+        when={
+          availability()?.available &&
+          allMapItems().length > 0 &&
+          hasQuery() &&
+          parsedQuery().valid &&
+          mapNotes().length === 0
+        }
+      >
+        <div class="map-empty-banner">
+          <Icon icon={Search} size={13} />
+          <span>No mapped notes match this query.</span>
+          <button
+            type="button"
+            class="map-banner-clear"
+            onClick={() => setQuery("")}
+          >
+            Clear query
+          </button>
         </div>
       </Show>
 
@@ -248,7 +485,11 @@ export function MapPage(props: { active: boolean }) {
               when={mapNotes().length > 0}
               fallback={
                 <div class="map-status-empty">
-                  <p>No notes have a location property yet.</p>
+                  <p>
+                    {hasQuery()
+                      ? "No mapped notes match this query."
+                      : "No notes have a location property yet."}
+                  </p>
                 </div>
               }
             >
@@ -266,18 +507,45 @@ export function MapPage(props: { active: boolean }) {
                       services.spaces.open({ type: "note", id: item().id })
                     }
                   >
-                    <div class="map-list-circle">
-                      <Show
-                        when={item().previewImage}
-                        fallback={item().title.trim().charAt(0).toUpperCase() || "•"}
+                    <div
+                      class="map-list-circle-ring"
+                      style={ringWrapperStyle(item().ringColors)}
+                    >
+                      <div
+                        class="map-list-circle"
+                        style={
+                          item().accentHex
+                            ? `background: ${item().accentHex}`
+                            : undefined
+                        }
                       >
-                        {(src) => <img src={src()} alt="" />}
-                      </Show>
+                        <Show
+                          when={item().previewImage}
+                          fallback={item().title.trim().charAt(0).toUpperCase() || "•"}
+                        >
+                          {(src) => <img src={src()} alt="" />}
+                        </Show>
+                      </div>
                     </div>
                     <div class="map-list-meta">
                       <span class="map-list-title">{item().title}</span>
                       <Show when={item().locationText}>
                         {(loc) => <span class="map-list-sub">{loc()}</span>}
+                      </Show>
+                      <Show when={item().ringLabels && item().ringLabels!.length > 0}>
+                        <div class="map-list-tags">
+                          <For each={item().ringLabels!.slice(0, 3)}>
+                            {(tag) => (
+                              <span class="map-list-tag">
+                                <span
+                                  class="map-list-tag-dot"
+                                  style={`background: ${tag.colorHex}`}
+                                />
+                                {tag.label}
+                              </span>
+                            )}
+                          </For>
+                        </div>
                       </Show>
                       <Show when={item().previewText}>
                         {(txt) => <span class="map-list-preview">{txt()}</span>}

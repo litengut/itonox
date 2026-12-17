@@ -1,6 +1,14 @@
 import { noteTitle, type Note } from "@itonox/core/notes";
-import type { Property, PropertyCatalog, PropertyValue } from "@itonox/core/properties";
-import type { MapNoteItem } from "./types";
+import {
+  optionsOf,
+  type Property,
+  type PropertyCatalog,
+  type PropertyValue,
+} from "@itonox/core/properties";
+import { defaultTagColor, shownLook, type TagColor } from "@itonox/property-types/look";
+import { readTags } from "@itonox/query/tags";
+import { resolveTagColorHex } from "./colors";
+import type { MapNoteItem, MapRingLabel } from "./types";
 
 export interface ParsedCoordinates {
   lat: number;
@@ -200,15 +208,133 @@ function readFirstValue(
   return undefined;
 }
 
+export interface MapRingPropertyOption {
+  id: string;
+  name: string;
+}
+
+export interface ExtractMapNotesOptions {
+  /**
+   * Property id (e.g. `"tags"`, or any catalog property id) whose values
+   * control the colored ring(s) around each map preview circle.
+   * Pass `null` or `""` for no property-driven rings (plain white ring).
+   * Defaults to `"tags"`.
+   */
+  ringPropertyId?: string | null;
+  /** Optional custom resolver from Tailwind `TagColor` to `#rrggbb` hex. */
+  resolveColor?: (color: TagColor) => string;
+}
+
+const EXCLUDED_RING_KEYS = new Set(["location", "coordinates", "preview"]);
+
+/**
+ * Lists properties suitable for controlling the preview rings on the map,
+ * placing `tags` first, followed by choice/checkbox properties, then other
+ * visible properties.
+ */
+export function listRingProperties(catalog: PropertyCatalog): MapRingPropertyOption[] {
+  const entries = catalog
+    .all()
+    .map((entry) => entry.property)
+    .filter(
+      (prop) =>
+        prop.access !== "hidden" &&
+        !EXCLUDED_RING_KEYS.has(prop.key.toLowerCase()) &&
+        !EXCLUDED_RING_KEYS.has(prop.id.toLowerCase()),
+    );
+
+  const rank = (prop: Property): number => {
+    if (prop.id === "tags" || prop.key === "tags") return 0;
+    if (prop.type.id === "multi-select" || prop.type.id === "select") return 1;
+    if (prop.type.id === "checkbox") return 2;
+    return 3;
+  };
+
+  entries.sort((a, b) => {
+    const diff = rank(a) - rank(b);
+    return diff !== 0 ? diff : a.name.localeCompare(b.name);
+  });
+
+  return entries.map((prop) => ({ id: prop.id, name: prop.name }));
+}
+
+function extractRingLabels(
+  note: Note,
+  catalog: PropertyCatalog,
+  ringPropertyId: string,
+  resolveColor: (color: TagColor) => string,
+): MapRingLabel[] {
+  const prop = catalog.get(ringPropertyId)?.property;
+  const isTags =
+    ringPropertyId === "tags" || prop?.id === "tags" || prop?.key === "tags";
+
+  const rawValue = prop
+    ? catalog.read(note, prop.id) ??
+      note.properties[prop.id] ??
+      note.properties[prop.key]
+    : isTags
+      ? readTags(note)
+      : note.properties[ringPropertyId];
+
+  if (rawValue === undefined || rawValue === null || rawValue === "") {
+    return [];
+  }
+
+  const options = prop ? optionsOf(prop.type) : [];
+  const findOption = (raw: string) => {
+    const lower = raw.toLowerCase();
+    return options.find(
+      (opt) => opt.id === raw || opt.name.toLowerCase() === lower,
+    );
+  };
+
+  const results: MapRingLabel[] = [];
+  const seen = new Set<string>();
+  const push = (label: string, color: TagColor) => {
+    const key = label.toLowerCase();
+    if (!label || seen.has(key)) return;
+    seen.add(key);
+    results.push({ label, colorHex: resolveColor(color) });
+  };
+
+  if (prop?.type.id === "checkbox" || typeof rawValue === "boolean") {
+    if (typeof rawValue === "boolean") {
+      push(rawValue ? "Yes" : "No", rawValue ? "emerald-500" : "slate-400");
+    }
+    return results;
+  }
+
+  const values = Array.isArray(rawValue) ? rawValue : [rawValue];
+  for (const entry of values) {
+    const text = asNonEmptyString(entry);
+    if (!text) continue;
+    const opt = findOption(text);
+    if (opt) {
+      push(opt.name, shownLook(opt).color);
+    } else if (isTags || prop?.type.id === "select" || prop?.type.id === "multi-select") {
+      push(text, shownLook({ name: text }).color);
+    } else {
+      push(text, defaultTagColor(text));
+    }
+  }
+
+  return results;
+}
+
 /**
  * Extracts all notes that have a `location` property (or Instagram location
  * metadata) into items ready for the native Apple Maps view, including their
- * `preview` property if present.
+ * `preview` property and property-controlled ring colors if present.
  */
 export function extractMapNotes(
   notes: readonly Note[],
   catalog: PropertyCatalog,
+  options: ExtractMapNotesOptions = {},
 ): MapNoteItem[] {
+  const ringPropertyId =
+    options.ringPropertyId === undefined ? "tags" : options.ringPropertyId;
+  const resolveColor = options.resolveColor ?? resolveTagColorHex;
+
   const locationProps = findCatalogProperties(
     catalog,
     (p) =>
@@ -279,6 +405,12 @@ export function extractMapNotes(
       if (igImg) preview.previewImage = igImg;
     }
 
+    const ringLabels = ringPropertyId
+      ? extractRingLabels(note, catalog, ringPropertyId, resolveColor)
+      : [];
+    const ringColors = ringLabels.map((r) => r.colorHex);
+    const accentHex = ringColors[0];
+
     items.push({
       id: note.id,
       title: noteTitle(note),
@@ -286,6 +418,9 @@ export function extractMapNotes(
       ...(coords && { lat: coords.lat, lng: coords.lng }),
       ...(preview.previewImage && { previewImage: preview.previewImage }),
       ...(preview.previewText && { previewText: preview.previewText }),
+      ...(accentHex && { accentHex }),
+      ...(ringColors.length > 0 && { ringColors }),
+      ...(ringLabels.length > 0 && { ringLabels }),
     });
   }
 

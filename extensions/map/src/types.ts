@@ -1,6 +1,11 @@
 export type MapStyleMode = "standard" | "hybrid" | "imagery";
 export type MapAppearanceMode = "auto" | "light" | "dark";
 
+export interface MapRingLabel {
+  label: string;
+  colorHex: string;
+}
+
 export interface MapNoteItem {
   id: string;
   title: string;
@@ -10,6 +15,10 @@ export interface MapNoteItem {
   previewImage?: string;
   previewText?: string;
   accentHex?: string;
+  /** Hex colors (`#rrggbb`) for the ring(s) around the circular preview. */
+  ringColors?: string[];
+  /** Human-readable labels & colors for the active ring property (shown in popover/list). */
+  ringLabels?: MapRingLabel[];
 }
 
 export interface MapFrame {
