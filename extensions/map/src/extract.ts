@@ -213,6 +213,10 @@ export interface MapRingPropertyOption {
   name: string;
 }
 
+export interface MapRingValueOption extends MapRingLabel {
+  count: number;
+}
+
 export interface ExtractMapNotesOptions {
   /**
    * Property id (e.g. `"tags"`, or any catalog property id) whose values
@@ -221,6 +225,12 @@ export interface ExtractMapNotesOptions {
    * Defaults to `"tags"`.
    */
   ringPropertyId?: string | null;
+  /**
+   * Optional allowlist of values (e.g. `["restaurant", "activity"]`) for the
+   * ring property. When non-empty, only matching values (or sub-tags like
+   * `restaurant/ramen`) appear on the outer ring; other values are ignored.
+   */
+  ringValues?: readonly string[] | null;
   /** Optional custom resolver from Tailwind `TagColor` to `#rrggbb` hex. */
   resolveColor?: (color: TagColor) => string;
 }
@@ -258,11 +268,24 @@ export function listRingProperties(catalog: PropertyCatalog): MapRingPropertyOpt
   return entries.map((prop) => ({ id: prop.id, name: prop.name }));
 }
 
+function matchesRingAllowlist(
+  label: string,
+  allowlist: readonly string[] | null | undefined,
+): boolean {
+  if (!allowlist || allowlist.length === 0) return true;
+  const lower = label.toLowerCase();
+  return allowlist.some((allowed) => {
+    const target = allowed.toLowerCase();
+    return lower === target || lower.startsWith(`${target}/`);
+  });
+}
+
 function extractRingLabels(
   note: Note,
   catalog: PropertyCatalog,
   ringPropertyId: string,
   resolveColor: (color: TagColor) => string,
+  allowlist?: readonly string[] | null,
 ): MapRingLabel[] {
   const prop = catalog.get(ringPropertyId)?.property;
   const isTags =
@@ -293,6 +316,7 @@ function extractRingLabels(
   const push = (label: string, color: TagColor) => {
     const key = label.toLowerCase();
     if (!label || seen.has(key)) return;
+    if (!matchesRingAllowlist(label, allowlist)) return;
     seen.add(key);
     results.push({ label, colorHex: resolveColor(color) });
   };
@@ -319,6 +343,56 @@ function extractRingLabels(
   }
 
   return results;
+}
+
+/**
+ * Lists all distinct values available for a ring property across the given
+ * notes (plus any defined options on that property), with their resolved color
+ * and note count so the user can pick specific values (e.g. `restaurant`,
+ * `activity`) to control the outer ring.
+ */
+export function listRingPropertyValues(
+  notes: readonly Note[],
+  catalog: PropertyCatalog,
+  ringPropertyId: string | null | undefined,
+  resolveColor: (color: TagColor) => string = resolveTagColorHex,
+): MapRingValueOption[] {
+  if (!ringPropertyId) return [];
+
+  const byKey = new Map<string, MapRingValueOption>();
+  const prop = catalog.get(ringPropertyId)?.property;
+
+  // Seed with defined options (if any) so configured choices are always pickable.
+  if (prop) {
+    for (const opt of optionsOf(prop.type)) {
+      const key = opt.name.toLowerCase();
+      if (!byKey.has(key)) {
+        byKey.set(key, {
+          label: opt.name,
+          colorHex: resolveColor(shownLook(opt).color),
+          count: 0,
+        });
+      }
+    }
+  }
+
+  for (const note of notes) {
+    const labels = extractRingLabels(note, catalog, ringPropertyId, resolveColor);
+    for (const item of labels) {
+      const key = item.label.toLowerCase();
+      const existing = byKey.get(key);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        byKey.set(key, { ...item, count: 1 });
+      }
+    }
+  }
+
+  return [...byKey.values()].sort((a, b) => {
+    if (b.count !== a.count) return b.count - a.count;
+    return a.label.localeCompare(b.label);
+  });
 }
 
 /**
@@ -406,7 +480,13 @@ export function extractMapNotes(
     }
 
     const ringLabels = ringPropertyId
-      ? extractRingLabels(note, catalog, ringPropertyId, resolveColor)
+      ? extractRingLabels(
+          note,
+          catalog,
+          ringPropertyId,
+          resolveColor,
+          options.ringValues,
+        )
       : [];
     const ringColors = ringLabels.map((r) => r.colorHex);
     const accentHex = ringColors[0];

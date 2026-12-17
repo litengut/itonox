@@ -4,7 +4,11 @@ import type { SavedProperty } from "@itonox/core/properties";
 import { createTestCatalog } from "@itonox/property-types/testing";
 import { runQueryPipeline } from "@itonox/query/pipeline";
 import { parseUnifiedQuery } from "@itonox/query/unifiedQuery";
-import { extractMapNotes, listRingProperties } from "../src/extract";
+import {
+  extractMapNotes,
+  listRingProperties,
+  listRingPropertyValues,
+} from "../src/extract";
 
 const userProp = (
   id: string,
@@ -28,6 +32,8 @@ function makeCatalog() {
         options: [
           { id: "food", name: "food", look: { color: "orange-500" } },
           { id: "favorite", name: "favorite", look: { color: "pink-500" } },
+          { id: "restaurant", name: "restaurant", look: { color: "amber-500" } },
+          { id: "activity", name: "activity", look: { color: "sky-500" } },
         ],
       }),
       userProp("status", "status", "Status", {
@@ -154,5 +160,48 @@ describe("extractMapNotes ring colors", () => {
     );
     const items = extractMapNotes(filtered, catalog);
     expect(items.map((i) => i.id)).toEqual(["n1"]);
+  });
+
+  it("limits outer ring to selected ringValues (e.g. restaurant and activity) and ignores other tags", () => {
+    const notes = [
+      makeNote("n1", "Ramen Shop", {
+        location: "35.6762, 139.6503",
+        tags: ["instagram", "tokyo", "restaurant"],
+      }),
+      makeNote("n2", "Kayaking", {
+        location: "35.6895, 139.6917",
+        tags: ["tokyo", "activity", "restaurant/ramen"],
+      }),
+      makeNote("n3", "Hotel", {
+        location: "35.6586, 139.7454",
+        tags: ["instagram", "tokyo"],
+      }),
+    ];
+
+    const items = extractMapNotes(notes, catalog, {
+      ringPropertyId: "tags",
+      ringValues: ["restaurant", "activity"],
+    });
+
+    expect(items[0]!.ringLabels).toEqual([
+      { label: "restaurant", colorHex: "#f59e0b" },
+    ]);
+    expect(items[0]!.ringColors).toEqual(["#f59e0b"]);
+
+    expect(items[1]!.ringLabels?.map((r) => r.label)).toEqual([
+      "activity",
+      "restaurant/ramen",
+    ]);
+
+    // Hotel only has #instagram and #tokyo -> no outer ring color
+    expect(items[2]!.ringColors).toBeUndefined();
+    expect(items[2]!.ringLabels).toBeUndefined();
+
+    const available = listRingPropertyValues(notes, catalog, "tags");
+    const byLabel = new Map(available.map((v) => [v.label, v.count]));
+    expect(byLabel.get("tokyo")).toBe(3);
+    expect(byLabel.get("instagram")).toBe(2);
+    expect(byLabel.get("restaurant")).toBe(1);
+    expect(byLabel.get("activity")).toBe(1);
   });
 });

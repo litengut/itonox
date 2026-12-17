@@ -135,13 +135,20 @@
   display: none;
 }
 
+.map-ring-group {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 8px;
+  background: var(--surface-subtle, rgba(128, 128, 128, 0.14));
+  padding: 2px;
+  gap: 2px;
+}
+
 .map-ring-picker {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 8px;
-  border-radius: 8px;
-  background: var(--surface-subtle, rgba(128, 128, 128, 0.14));
+  padding: 2px 6px;
   color: var(--text-secondary, inherit);
   font-size: 11.5px;
 }
@@ -164,6 +171,123 @@
   outline: none;
   cursor: pointer;
   max-width: 120px;
+}
+
+.map-ring-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: none;
+  border-radius: 6px;
+  padding: 3px 7px;
+  font-size: 11px;
+  font-weight: 500;
+  background: transparent;
+  color: var(--text-secondary, inherit);
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.map-ring-filter-btn:hover {
+  color: var(--text-primary, inherit);
+  background: var(--surface-subtle, rgba(128, 128, 128, 0.16));
+}
+
+.map-ring-filter-btn[data-active] {
+  background: var(--surface-elevated, rgba(255, 255, 255, 0.14));
+  color: var(--text-primary, inherit);
+}
+
+.map-ring-filter-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.map-ring-filter-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+}
+
+.map-ring-values-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  max-height: 92px;
+  overflow-y: auto;
+  border-bottom: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
+  background: var(--surface-subtle, rgba(128, 128, 128, 0.07));
+  flex-shrink: 0;
+}
+
+.map-ring-values-label {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-secondary, inherit);
+  margin-right: 2px;
+}
+
+.map-ring-values-empty {
+  font-size: 11.5px;
+  color: var(--text-secondary, inherit);
+  opacity: 0.8;
+}
+
+.map-ring-value-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.12));
+  background: transparent;
+  color: var(--text-secondary, inherit);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.map-ring-value-chip:hover {
+  color: var(--text-primary, inherit);
+  background: var(--surface-subtle, rgba(128, 128, 128, 0.16));
+}
+
+.map-ring-value-chip[data-selected] {
+  color: var(--text-primary, inherit);
+  background: var(--surface-elevated, rgba(255, 255, 255, 0.14));
+  border-color: var(--text-secondary, rgba(255, 255, 255, 0.32));
+}
+
+.map-ring-value-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex: none;
+}
+
+.map-ring-value-count {
+  font-size: 10px;
+  opacity: 0.65;
+}
+
+.map-ring-values-clear {
+  margin-left: auto;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary, inherit);
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.map-ring-values-clear:hover {
+  color: var(--text-primary, inherit);
+  background: var(--surface-subtle, rgba(128, 128, 128, 0.16));
 }
 
 .map-banner-clear {

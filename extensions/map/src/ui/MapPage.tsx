@@ -14,6 +14,7 @@ import {
   LocateFixed,
   MapPin,
   Search,
+  SlidersHorizontal,
   X,
 } from "lucide";
 import { useApp } from "@itonox/core/context";
@@ -30,7 +31,11 @@ import {
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
 import { mapApi, onMapEvent } from "../client";
-import { extractMapNotes, listRingProperties } from "../extract";
+import {
+  extractMapNotes,
+  listRingProperties,
+  listRingPropertyValues,
+} from "../extract";
 import type { MapAvailability, MapNoteItem, MapStyleMode } from "../types";
 import "./map.css";
 
@@ -49,12 +54,43 @@ function ringWrapperStyle(colors: readonly string[] | undefined): string | undef
   return `background: conic-gradient(${stops.join(", ")})`;
 }
 
+const RING_STORAGE_KEY = "itonox:map:ring-config";
+
+interface StoredRingConfig {
+  propertyId: string;
+  valuesByProperty: Record<string, string[]>;
+}
+
+function loadRingConfig(): StoredRingConfig {
+  try {
+    const raw = localStorage.getItem(RING_STORAGE_KEY);
+    if (!raw) return { propertyId: "tags", valuesByProperty: {} };
+    const parsed = JSON.parse(raw) as Partial<StoredRingConfig>;
+    return {
+      propertyId: typeof parsed.propertyId === "string" ? parsed.propertyId : "tags",
+      valuesByProperty:
+        parsed.valuesByProperty && typeof parsed.valuesByProperty === "object"
+          ? parsed.valuesByProperty
+          : {},
+    };
+  } catch {
+    return { propertyId: "tags", valuesByProperty: {} };
+  }
+}
+
+function saveRingConfig(config: StoredRingConfig) {
+  try {
+    localStorage.setItem(RING_STORAGE_KEY, JSON.stringify(config));
+  } catch {}
+}
+
 export function MapPage(props: { active: boolean }) {
   const app = useApp();
   const services = useServices();
 
   let hostRef!: HTMLDivElement;
 
+  const initialRing = loadRingConfig();
   const [availability, setAvailability] = createSignal<MapAvailability | null>(null);
   const [attached, setAttached] = createSignal(false);
   const [mapStyle, setMapStyle] = createSignal<MapStyleMode>("standard");
@@ -62,9 +98,42 @@ export function MapPage(props: { active: boolean }) {
   const [selectedId, setSelectedId] = createSignal<string | null>(null);
   const [query, setQuery] = createSignal("");
   const [queryFocused, setQueryFocused] = createSignal(false);
-  const [ringPropertyId, setRingPropertyId] = createSignal<string>("tags");
+  const [ringPropertyId, setRingPropertyId] = createSignal<string>(initialRing.propertyId);
+  const [ringValuesByProp, setRingValuesByProp] = createSignal<Record<string, string[]>>(
+    initialRing.valuesByProperty,
+  );
+  const [ringPickerOpen, setRingPickerOpen] = createSignal(false);
 
   const ringProperties = createMemo(() => listRingProperties(services.properties));
+
+  const selectedRingValues = createMemo<string[]>(() => {
+    const propId = ringPropertyId();
+    if (!propId) return [];
+    return ringValuesByProp()[propId] ?? [];
+  });
+
+  function setSelectedRingValues(next: string[]) {
+    const propId = ringPropertyId();
+    if (!propId) return;
+    setRingValuesByProp((prev) => ({ ...prev, [propId]: next }));
+  }
+
+  function toggleRingValue(label: string) {
+    const lower = label.toLowerCase();
+    const current = selectedRingValues();
+    const exists = current.some((v) => v.toLowerCase() === lower);
+    setSelectedRingValues(
+      exists
+        ? current.filter((v) => v.toLowerCase() !== lower)
+        : [...current, label],
+    );
+  }
+
+  // Persist ring property & selected values across sessions.
+  createEffect(
+    () => ({ propertyId: ringPropertyId(), valuesByProperty: ringValuesByProp() }),
+    (cfg) => saveRingConfig(cfg),
+  );
 
   const parsedQuery = createMemo(() =>
     parseUnifiedQuery(query(), services.properties),
@@ -84,6 +153,7 @@ export function MapPage(props: { active: boolean }) {
   const allMapItems = createMemo(() =>
     extractMapNotes(app.notes(), services.properties, {
       ringPropertyId: ringPropertyId() || null,
+      ringValues: selectedRingValues(),
     }),
   );
 
@@ -94,6 +164,25 @@ export function MapPage(props: { active: boolean }) {
   const locatedNotes = createMemo(() => {
     const byId = allMapItemsById();
     return app.notes().filter((note) => byId.has(note.id));
+  });
+
+  const availableRingValues = createMemo(() =>
+    listRingPropertyValues(
+      locatedNotes(),
+      services.properties,
+      ringPropertyId() || null,
+    ),
+  );
+
+  const selectedRingColors = createMemo(() => {
+    const selected = selectedRingValues();
+    if (selected.length === 0) return [];
+    const byLower = new Map(
+      availableRingValues().map((v) => [v.label.toLowerCase(), v.colorHex]),
+    );
+    return selected
+      .map((label) => byLower.get(label.toLowerCase()))
+      .filter((hex): hex is string => Boolean(hex));
   });
 
   const mapNotes = createMemo<MapNoteItem[]>((prev) => {
@@ -230,11 +319,12 @@ export function MapPage(props: { active: boolean }) {
     },
   );
 
-  // Re-measure frame when sidebar width, list drawer, or query feedback changes.
+  // Re-measure frame when sidebar width, list drawer, ring bar, or query feedback changes.
   createEffect(
     () => ({
       attached: attached(),
       list: listOpen(),
+      ringPicker: ringPickerOpen(),
       sidebarW: app.sidebarWidth(),
       collapsed: app.sidebarCollapsed(),
       queryLen: query().length,
@@ -353,21 +443,64 @@ export function MapPage(props: { active: boolean }) {
         </div>
 
         <div class="map-toolbar-actions">
-          <label class="map-ring-picker" title="Property controlling the rings around map previews">
-            <Icon icon={CircleDot} size={13} class="map-ring-picker-icon" />
-            <span class="map-ring-picker-label">Ring</span>
-            <select
-              class="map-ring-select"
-              aria-label="Ring color property"
-              value={ringPropertyId()}
-              onChange={(e) => setRingPropertyId(e.currentTarget.value)}
-            >
-              <option value="">None</option>
-              <For each={ringProperties()}>
-                {(prop) => <option value={prop.id}>{prop.name}</option>}
-              </For>
-            </select>
-          </label>
+          <div class="map-ring-group">
+            <label class="map-ring-picker" title="Property controlling the rings around map previews">
+              <Icon icon={CircleDot} size={13} class="map-ring-picker-icon" />
+              <span class="map-ring-picker-label">Ring</span>
+              <select
+                class="map-ring-select"
+                aria-label="Ring color property"
+                value={ringPropertyId()}
+                onChange={(e) => {
+                  const next = e.currentTarget.value;
+                  setRingPropertyId(next);
+                  if (!next) setRingPickerOpen(false);
+                }}
+              >
+                <option value="">None</option>
+                <For each={ringProperties()}>
+                  {(prop) => <option value={prop.id}>{prop.name}</option>}
+                </For>
+              </select>
+            </label>
+
+            <Show when={ringPropertyId()}>
+              <button
+                type="button"
+                class="map-ring-filter-btn"
+                data-active={
+                  ringPickerOpen() || selectedRingValues().length > 0
+                    ? ""
+                    : undefined
+                }
+                title="Choose which values show on the outer ring (e.g. restaurant, activity)"
+                aria-expanded={ringPickerOpen() ? "true" : "false"}
+                onClick={() => setRingPickerOpen((prev) => !prev)}
+              >
+                <Show
+                  when={selectedRingValues().length > 0}
+                  fallback={
+                    <>
+                      <Icon icon={SlidersHorizontal} size={11} />
+                      <span>All</span>
+                    </>
+                  }
+                >
+                  <span class="map-ring-filter-dots">
+                    <For each={selectedRingColors().slice(0, 4)}>
+                      {(hex) => (
+                        <span
+                          class="map-ring-filter-dot"
+                          style={`background: ${hex}`}
+                        />
+                      )}
+                    </For>
+                  </span>
+                  <span>{selectedRingValues().length}</span>
+                </Show>
+              </button>
+            </Show>
+          </div>
 
           <div class="map-style-group" role="tablist" aria-label="Map style">
             <For each={styles}>
@@ -408,6 +541,68 @@ export function MapPage(props: { active: boolean }) {
           </Button>
         </div>
       </header>
+
+      <Show when={ringPickerOpen() && ringPropertyId()}>
+        <div class="map-ring-values-bar" aria-label="Choose ring values">
+          <span class="map-ring-values-label">Show ring for:</span>
+          <button
+            type="button"
+            class="map-ring-value-chip"
+            data-selected={selectedRingValues().length === 0 ? "" : undefined}
+            onClick={() => setSelectedRingValues([])}
+          >
+            All
+          </button>
+          <Show
+            when={availableRingValues().length > 0}
+            fallback={
+              <span class="map-ring-values-empty">
+                No values found on mapped notes for this property.
+              </span>
+            }
+          >
+            <For each={availableRingValues()}>
+              {(item) => {
+                const isSelected = () =>
+                  selectedRingValues().some(
+                    (v) => v.toLowerCase() === item.label.toLowerCase(),
+                  );
+                return (
+                  <button
+                    type="button"
+                    class="map-ring-value-chip"
+                    data-selected={isSelected() ? "" : undefined}
+                    style={
+                      isSelected()
+                        ? `border-color: ${item.colorHex}; background: color-mix(in srgb, ${item.colorHex} 18%, transparent)`
+                        : undefined
+                    }
+                    onClick={() => toggleRingValue(item.label)}
+                  >
+                    <span
+                      class="map-ring-value-dot"
+                      style={`background: ${item.colorHex}`}
+                    />
+                    <span>{item.label}</span>
+                    <Show when={item.count > 0}>
+                      <span class="map-ring-value-count">{item.count}</span>
+                    </Show>
+                  </button>
+                );
+              }}
+            </For>
+          </Show>
+          <Show when={selectedRingValues().length > 0}>
+            <button
+              type="button"
+              class="map-ring-values-clear"
+              onClick={() => setSelectedRingValues([])}
+            >
+              Reset
+            </button>
+          </Show>
+        </div>
+      </Show>
 
       <Show
         when={
