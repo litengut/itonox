@@ -7,7 +7,9 @@ import {
   buildLocationNoteTags,
   buildNoteTags,
   formatCoordinates,
+  inferLocationType,
   normalizeInstagramUrl,
+  normalizeLocationType,
   parseAnalysisJson,
   parseInstagramApiItem,
   parseInstagramExportJson,
@@ -236,10 +238,46 @@ describe("instagram parse utilities", () => {
 
     expect(analysis.locations).toHaveLength(1);
     expect(analysis.locations[0].name).toBe("Zeit für Brot");
+    expect(analysis.locations[0].type).toBe("cafe");
+    expect(toLocationMeta(analysis.locations[0]).type).toBe("cafe");
     expect(analysis.locations[0].lat).toBe(52.5271);
     expect(analysis.locations[0].lng).toBe(13.4098);
     expect(analysis.locations[0].mapsUrl).toContain("google.com/maps/search");
     expect(analysis.products).toHaveLength(1);
     expect(analysis.products[0].name).toBe("V60 Dripper");
+  });
+
+  it("normalizes and infers location types for AI-analyzed and existing location notes", () => {
+    expect(normalizeLocationType("restaurant")).toBe("restaurant");
+    expect(normalizeLocationType("Coffee Shop")).toBe("cafe");
+    expect(normalizeLocationType("Cocktail Bar")).toBe("bar");
+    expect(normalizeLocationType("Museum")).toBe("activity");
+    expect(normalizeLocationType("unknown-xyz")).toBeUndefined();
+
+    expect(
+      inferLocationType({
+        name: "Ichiran Ramen",
+        description: "Late night tonkotsu ramen spot.",
+      }),
+    ).toBe("restaurant");
+    expect(
+      inferLocationType({
+        name: "TeamLab Planets",
+        description: "Immersive digital art museum and interactive experience.",
+      }),
+    ).toBe("activity");
+    expect(
+      inferLocationType({
+        name: "Senso-ji",
+        description: "Historic Buddhist temple in Asakusa.",
+      }),
+    ).toBe("landmark");
+    expect(
+      inferLocationType({
+        name: "Mystery Place",
+        tags: ["instagram", "tokyo", "restaurant"],
+      }),
+    ).toBe("restaurant");
+    expect(inferLocationType({ name: "Some Generic Place" })).toBe("other");
   });
 });

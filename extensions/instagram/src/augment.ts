@@ -1,9 +1,10 @@
-import type { InstagramLink, InstagramLocationMeta } from "./types";
+import type { InstagramLink, InstagramLocationMeta, LocationType } from "./types";
 
 declare module "@itonox/core/properties/types" {
   interface PropertyTypes {
     "instagram:link": InstagramLink;
     "instagram:location-meta": InstagramLocationMeta;
+    "instagram:location-type": LocationType;
   }
 }
 

@@ -8,6 +8,7 @@ import type {
   InstagramLocationMeta,
   InstagramNativeLocation,
   InstagramSavedPost,
+  LocationType,
 } from "./types";
 
 const shortcodePattern =
@@ -264,9 +265,108 @@ const optNum = z
     return undefined;
   });
 
+export const locationTypeValues = [
+  "restaurant",
+  "cafe",
+  "bar",
+  "activity",
+  "landmark",
+  "nature",
+  "shop",
+  "hotel",
+  "other",
+] as const satisfies readonly LocationType[];
+
+const validLocationTypes = new Set<string>(locationTypeValues);
+
+const LOCATION_TYPE_KEYWORDS: ReadonlyArray<[LocationType, RegExp]> = [
+  [
+    "cafe",
+    /\b(caf[eé]|coffee|espresso|roaster|matcha|tea\s*house|bakery|patisserie|pâtisserie|gelato|ice\s*cream|dessert|pastry|boulangerie|brunch)\b/i,
+  ],
+  [
+    "bar",
+    /\b(bar|pub|cocktail|speakeasy|brewery|taproom|winery|wine\s*bar|izakaya|nightclub|club|lounge|tavern)\b/i,
+  ],
+  [
+    "restaurant",
+    /\b(restaurant|bistro|trattoria|osteria|pizzeria|ramen|sushi|steakhouse|diner|eatery|grill|kitchen|taqueria|noodle|bbq|barbecue|seafood|omakase|dining|food\s*hall|street\s*food|deli|burger|taco)\b/i,
+  ],
+  [
+    "hotel",
+    /\b(hotel|resort|hostel|ryokan|motel|villa|airbnb|lodge|inn\b|guesthouse|bed\s*&\s*breakfast|accommodation|stay)\b/i,
+  ],
+  [
+    "shop",
+    /\b(shop|store|boutique|market|mall|bookstore|bookshop|thrift|vintage|concept\s*store|souvenir|department\s*store|flea\s*market|gallery\s*shop)\b/i,
+  ],
+  [
+    "nature",
+    /\b(park|beach|mountain|lake|waterfall|forest|trail|hike|hiking|canyon|valley|island|garden|botanical|national\s*park|river|cliff|cave|coast|glacier|volcano)\b/i,
+  ],
+  [
+    "landmark",
+    /\b(landmark|monument|temple|shrine|cathedral|church|basilica|mosque|castle|palace|tower|bridge|fortress|ruins|historic|memorial|square|plaza|viewpoint|lookout|observatory|statue)\b/i,
+  ],
+  [
+    "activity",
+    /\b(activity|experience|tour|museum|gallery|theme\s*park|amusement|aquarium|zoo|spa|onsen|sauna|bathhouse|surf|kayak|dive|diving|ski|climb|climbing|golf|workshop|class|concert|theater|theatre|cinema|festival|arcade|bowling|escape\s*room|adventure|excursion)\b/i,
+  ],
+];
+
+/** Normalize an explicit location type string (including common synonyms) to a canonical `LocationType`. */
+export function normalizeLocationType(raw: unknown): LocationType | undefined {
+  if (typeof raw !== "string") return undefined;
+  const cleaned = raw.trim().toLowerCase();
+  if (!cleaned) return undefined;
+  if (validLocationTypes.has(cleaned)) return cleaned as LocationType;
+
+  for (const [type, pattern] of LOCATION_TYPE_KEYWORDS) {
+    if (pattern.test(cleaned)) return type;
+  }
+  return undefined;
+}
+
+/** Infer a `LocationType` from a location's name, description, notes, tags, or markdown text. */
+export function inferLocationType(input: {
+  name?: string;
+  description?: string;
+  reelNotes?: string;
+  notes?: string;
+  tags?: readonly string[];
+  text?: string;
+}): LocationType {
+  // Check tags first since they are often explicit (e.g. #restaurant, #activity).
+  if (input.tags?.length) {
+    for (const tag of input.tags) {
+      const normalized = normalizeLocationType(tag.replace(/^#/, "").split("/").pop());
+      if (normalized && normalized !== "other") return normalized;
+    }
+  }
+
+  const combined = [
+    input.name,
+    input.description,
+    input.reelNotes,
+    input.notes,
+    input.text,
+  ]
+    .filter((s): s is string => typeof s === "string" && s.trim().length > 0)
+    .join(" ");
+
+  if (combined) {
+    for (const [type, pattern] of LOCATION_TYPE_KEYWORDS) {
+      if (pattern.test(combined)) return type;
+    }
+  }
+
+  return "other";
+}
+
 const locationItemSchema = z.union([
   z.string().transform((name) => ({
     name: name.trim(),
+    type: undefined as string | undefined,
     city: undefined,
     country: undefined,
     address: undefined,
@@ -282,6 +382,10 @@ const locationItemSchema = z.union([
     .object({
       name: optStr,
       title: optStr,
+      type: optStr,
+      locationType: optStr,
+      placeType: optStr,
+      category: optStr,
       city: optStr,
       country: optStr,
       address: optStr,
@@ -299,6 +403,7 @@ const locationItemSchema = z.union([
     })
     .transform((loc) => ({
       name: loc.name ?? loc.title ?? "",
+      type: loc.type ?? loc.locationType ?? loc.placeType ?? loc.category,
       city: loc.city,
       country: loc.country,
       address: loc.address,
@@ -425,8 +530,17 @@ export function parseAnalysisJson(
     const safeMaps = sanitizeExternalUrl(loc.mapsUrl);
     const isGoogleMaps =
       safeMaps && /google\.[^/]+\/maps|maps\.app\.goo\.gl/i.test(safeMaps);
+    const locType =
+      normalizeLocationType(loc.type) ??
+      inferLocationType({
+        name: loc.name,
+        description: loc.description,
+        reelNotes: loc.reelNotes,
+        notes: loc.notes,
+      });
     locations.push({
       name: loc.name.trim(),
+      type: locType,
       ...(loc.city && { city: loc.city }),
       ...(loc.country && { country: loc.country }),
       ...(loc.address && { address: loc.address }),
@@ -651,8 +765,17 @@ export function formatCoordinates(
 
 export function toLocationMeta(loc: AnalyzedLocation): InstagramLocationMeta {
   const coordinates = formatCoordinates(loc.lat, loc.lng);
+  const type =
+    normalizeLocationType(loc.type) ??
+    inferLocationType({
+      name: loc.name,
+      description: loc.description,
+      reelNotes: loc.reelNotes,
+      notes: loc.notes,
+    });
   return {
     name: loc.name.trim(),
+    type,
     ...(coordinates && { coordinates }),
     ...(loc.lat !== undefined && { lat: loc.lat }),
     ...(loc.lng !== undefined && { lng: loc.lng }),

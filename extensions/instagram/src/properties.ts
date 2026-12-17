@@ -9,7 +9,9 @@ import type {
   InstagramLink,
   InstagramLocationMeta,
   InstagramNoteStatus,
+  LocationType,
 } from "./types";
+import { inferLocationType, normalizeLocationType } from "./parse";
 
 const validStatuses = new Set<InstagramNoteStatus>([
   "queued",
@@ -163,7 +165,61 @@ const locationProperties: LocationProperty[] = [
   },
 ];
 
+/** Read a location note's type (prefers the editable `instagram:location-type` property). */
+export function readLocationType(note: Note): LocationType | undefined {
+  const stored = normalizeLocationType(note.properties["instagram:location-type"]);
+  if (stored) return stored;
+  const meta = locationMetaOf(note);
+  if (!meta) return undefined;
+  const fromMeta = normalizeLocationType(meta.type);
+  if (fromMeta) return fromMeta;
+  const rawTags = note.properties.tags;
+  const tags: string[] = [];
+  if (Array.isArray(rawTags)) {
+    for (const item of rawTags) {
+      if (typeof item === "string") tags.push(item);
+    }
+  }
+  const description =
+    typeof note.properties.description === "string"
+      ? note.properties.description
+      : undefined;
+  const text = "text" in note && typeof note.text === "string" ? note.text : undefined;
+  return inferLocationType({
+    name: meta.name,
+    description,
+    tags,
+    text,
+  });
+}
+
 export const instagramPropertyContributions: readonly PropertyContribution[] = [
+  {
+    property: {
+      id: "instagram:location-type",
+      key: "location-type",
+      name: "Location type",
+      type: {
+        id: "select",
+        options: [
+          { id: "restaurant", name: "Restaurant", look: { color: "orange-500" } },
+          { id: "cafe", name: "Cafe", look: { color: "amber-500" } },
+          { id: "bar", name: "Bar", look: { color: "purple-500" } },
+          { id: "activity", name: "Activity", look: { color: "sky-500" } },
+          { id: "landmark", name: "Landmark", look: { color: "rose-500" } },
+          { id: "nature", name: "Nature", look: { color: "emerald-500" } },
+          { id: "shop", name: "Shop", look: { color: "pink-500" } },
+          { id: "hotel", name: "Hotel", look: { color: "indigo-500" } },
+          { id: "other", name: "Other", look: { color: "slate-400" } },
+        ],
+      },
+      access: "editable",
+      icon: "Tag",
+      showOnCard: true,
+      hideWhenEmpty: true,
+    },
+    stored: true,
+  },
   {
     property: {
       id: "instagram:status",

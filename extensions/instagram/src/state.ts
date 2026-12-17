@@ -17,6 +17,7 @@ import {
   buildLocationNoteTags,
   initialPostTitle,
   normalizeInstagramUrl,
+  normalizeLocationType,
   toLocationMeta,
 } from "./parse";
 import { readInstagramStatus } from "./properties";
@@ -233,9 +234,17 @@ export function createInstagramState(services: InstagramServices) {
         const lng = meta.lng ?? prevMeta?.lng;
         const address = meta.address ?? prevMeta?.address;
         const imageUrl = meta.imageUrl ?? prevMeta?.imageUrl;
+        const existingType = normalizeLocationType(
+          existing.properties["instagram:location-type"],
+        );
+        const resolvedType =
+          existingType && existingType !== "other"
+            ? existingType
+            : meta.type ?? prevMeta?.type ?? "other";
         const mergedMeta = {
           ...prevMeta,
           ...meta,
+          type: resolvedType,
           ...(coordinates !== undefined && { coordinates }),
           ...(lat !== undefined && { lat }),
           ...(lng !== undefined && { lng }),
@@ -255,6 +264,7 @@ export function createInstagramState(services: InstagramServices) {
             text: updatedText,
             properties: {
               ...current.properties,
+              "instagram:location-type": resolvedType,
               "instagram:location-meta": mergedMeta,
             },
           }),
@@ -266,6 +276,7 @@ export function createInstagramState(services: InstagramServices) {
           item.analysis.title,
           item.post.author,
         );
+        const locationType = meta.type ?? "other";
         services.notes.create("markdown", {
           text,
           properties: {
@@ -275,7 +286,8 @@ export function createInstagramState(services: InstagramServices) {
               180,
             ),
             tags: buildLocationNoteTags(loc),
-            "instagram:location-meta": meta,
+            "instagram:location-type": locationType,
+            "instagram:location-meta": { ...meta, type: locationType },
           },
         });
       }

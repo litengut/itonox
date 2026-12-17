@@ -44,6 +44,7 @@ Given a post's metadata, caption, top comments, audio transcript, visual descrip
   "locations": [
     {
       "name": "Specific place, restaurant, cafe, shop, hotel, or landmark name",
+      "type": "restaurant" | "cafe" | "bar" | "activity" | "landmark" | "nature" | "shop" | "hotel" | "other",
       "city": "City if known",
       "country": "Country if known",
       "address": "Street address if known",
@@ -72,6 +73,7 @@ Given a post's metadata, caption, top comments, audio transcript, visual descrip
 
 Rules:
 - Set "needsWebSearch": true if there is any product to look up (for real purchase/official links & price) OR any location whose exact address/city needs verification. Otherwise false.
+- For every entry in "locations", always classify "type" as one of: "restaurant", "cafe", "bar", "activity", "landmark", "nature", "shop", "hotel", or "other".
 - If no locations are mentioned, return "locations": [].
 - If no products are mentioned, return "products": [].
 - Never fabricate URLs you have not verified; leave "links": [] unless you verified them via web search.`;
@@ -79,7 +81,7 @@ Rules:
 const SEARCH_SYSTEM = `You enrich an analyzed Instagram save using your built-in web search tool.
 Given the draft JSON analysis and post context:
 1. For each product in "products", search the web to find its official page or major retailer links (1-3 verified https URLs), approximate current price, and accurate brand/model name.
-2. For each location in "locations", search the web to verify its exact name, city/country, street address, latitude/longitude coordinates ("lat", "lng"), a concise 1-2 sentence "description", an optional verified preview "imageUrl", and a Google Maps search URL (https://www.google.com/maps/search/?api=1&query=...). Keep "reelNotes" describing what the Reel said about it.
+2. For each location in "locations", search the web to verify its exact name, accurate "type" ("restaurant" | "cafe" | "bar" | "activity" | "landmark" | "nature" | "shop" | "hotel" | "other"), city/country, street address, latitude/longitude coordinates ("lat", "lng"), a concise 1-2 sentence "description", an optional verified preview "imageUrl", and a Google Maps search URL (https://www.google.com/maps/search/?api=1&query=...). Keep "reelNotes" describing what the Reel said about it.
 3. Keep all other fields (title, summary, category, keyPoints, tags) accurate and improve them only if search reveals a clearer name/fact.
 
 Reply with ONLY the updated JSON object matching the exact same schema, no markdown fences or commentary.`;

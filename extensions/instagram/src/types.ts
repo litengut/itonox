@@ -86,8 +86,20 @@ export type InstagramSavedPost = {
   topComments?: InstagramComment[];
 };
 
+export type LocationType =
+  | "restaurant"
+  | "cafe"
+  | "bar"
+  | "activity"
+  | "landmark"
+  | "nature"
+  | "shop"
+  | "hotel"
+  | "other";
+
 export type AnalyzedLocation = {
   name: string;
+  type?: LocationType;
   city?: string;
   country?: string;
   address?: string;
@@ -106,6 +118,7 @@ export type AnalyzedLocation = {
 /** Stored on a dedicated Location note as `properties["instagram:location-meta"]`. */
 export type InstagramLocationMeta = {
   name: string;
+  type?: LocationType;
   coordinates?: string;
   lat?: number;
   lng?: number;

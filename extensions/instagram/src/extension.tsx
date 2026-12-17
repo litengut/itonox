@@ -8,6 +8,7 @@ import "./augment";
 import {
   instagramPropertyContributions,
   readInstagramStatus,
+  readLocationType,
 } from "./properties";
 import { createInstagramState } from "./state";
 import { InstagramSettingsSection } from "./ui/InstagramSettingsSection";
@@ -52,6 +53,43 @@ export const instagramExtension = defineExtension({
               delete properties["ai-fingerprint"];
               delete properties["ai-suggested"];
               return { ...current, properties };
+            },
+            "sync",
+          );
+        }
+      },
+    );
+
+    // Backfill `instagram:location-type` on all existing Location notes.
+    createEffect(
+      () =>
+        services.notes
+          .all()
+          .filter((note) => {
+            const meta = prop(note, "instagram:location-meta");
+            if (!meta) return false;
+            return (
+              typeof note.properties["instagram:location-type"] !== "string" ||
+              !meta.type
+            );
+          })
+          .map((note) => note.id),
+      (missingLocationIds) => {
+        for (const id of missingLocationIds) {
+          services.notes.update(
+            id,
+            (current) => {
+              const meta = prop(current, "instagram:location-meta");
+              if (!meta) return current;
+              const locationType = readLocationType(current) ?? "other";
+              return {
+                ...current,
+                properties: {
+                  ...current.properties,
+                  "instagram:location-type": locationType,
+                  "instagram:location-meta": { ...meta, type: locationType },
+                },
+              };
             },
             "sync",
           );
