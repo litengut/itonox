@@ -77,7 +77,7 @@ function loadAddon(): NativeAddon | null {
   return null;
 }
 
-/** Resolve `itonox://node/<id>/assets/<name>` preview images to local file paths for Swift. */
+/** Resolve `itonox://assets/<name>` and `itonox://node/<id>/assets/<name>` preview images to local file paths for Swift. */
 function resolvePreviewImage(
   ext: MainExtensionContext,
   raw: string | undefined,
@@ -85,6 +85,17 @@ function resolvePreviewImage(
   if (!raw) return undefined;
   const trimmed = raw.trim();
   if (!trimmed) return undefined;
+  if (trimmed.startsWith("itonox://assets/")) {
+    try {
+      const url = new URL(trimmed);
+      const name = decodeURIComponent(url.pathname.replace(/^\/+/, ""));
+      if (name && !name.includes("/") && !name.includes("\\")) {
+        return ext.library().sharedAssetPath(name);
+      }
+    } catch {
+      return undefined;
+    }
+  }
   if (trimmed.startsWith("itonox://node/")) {
     try {
       const url = new URL(trimmed);
