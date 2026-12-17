@@ -253,6 +253,11 @@ export function MapPage(props: { active: boolean }) {
     const observer = new ResizeObserver(() => scheduleFrame());
     if (hostRef) observer.observe(hostRef);
     window.addEventListener("resize", scheduleFrame);
+    window.visualViewport?.addEventListener("resize", scheduleFrame);
+    const hideOnUnload = () => {
+      void mapApi.invoke("set-visible", false).catch(() => {});
+    };
+    window.addEventListener("beforeunload", hideOnUnload);
 
     void mapApi
       .invoke("attach")
@@ -277,6 +282,8 @@ export function MapPage(props: { active: boolean }) {
       unsubEvent();
       observer.disconnect();
       window.removeEventListener("resize", scheduleFrame);
+      window.visualViewport?.removeEventListener("resize", scheduleFrame);
+      window.removeEventListener("beforeunload", hideOnUnload);
       if (frameRaf) cancelAnimationFrame(frameRaf);
       void mapApi.invoke("set-visible", false).catch(() => {});
     };

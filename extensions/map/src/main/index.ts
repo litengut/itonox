@@ -117,14 +117,44 @@ export const mapMainExtension: MainExtension = {
   id: "map",
   activateMain(ext) {
     const handles = new Map<number, unknown>();
+    const lastFrames = new Map<number, MapFrame>();
 
     function windowFor(sender: WebContents): BrowserWindow | null {
       const win = BrowserWindow.fromWebContents(sender);
       return win && !win.isDestroyed() ? win : null;
     }
 
+    function hideForWindow(winId: number) {
+      const handle = handles.get(winId);
+      const addon = loadAddon();
+      if (!handle || !addon) return;
+      try {
+        addon.setVisible(handle, false);
+      } catch {}
+    }
+
+    function applyFrame(
+      sender: WebContents,
+      winId: number,
+      handle: unknown,
+      addon: NativeAddon,
+      frame: MapFrame,
+    ) {
+      lastFrames.set(winId, frame);
+      const zoom = sender.isDestroyed() ? 1 : sender.getZoomFactor() || 1;
+      addon.setFrame(
+        handle,
+        (Number(frame.x) || 0) * zoom,
+        (Number(frame.y) || 0) * zoom,
+        Math.max(0, (Number(frame.width) || 0) * zoom),
+        Math.max(0, (Number(frame.height) || 0) * zoom),
+        Math.max(0, (Number(frame.cornerRadius) || 0) * zoom),
+      );
+    }
+
     function destroyForWindow(winId: number) {
       const handle = handles.get(winId);
+      lastFrames.delete(winId);
       if (!handle) return;
       handles.delete(winId);
       try {
@@ -134,7 +164,7 @@ export const mapMainExtension: MainExtension = {
       }
     }
 
-    function getOrCreateHandle(sender: WebContents): { handle: unknown; addon: NativeAddon } | null {
+    function getOrCreateHandle(sender: WebContents): { handle: unknown; addon: NativeAddon; winId: number } | null {
       const addon = loadAddon();
       if (!addon) return null;
       const win = windowFor(sender);
@@ -153,8 +183,22 @@ export const mapMainExtension: MainExtension = {
         });
         handles.set(winId, handle);
         win.once("closed", () => destroyForWindow(winId));
+        // Hide the native overlay on renderer reload/navigation so it never
+        // stays stranded on top of another view (like All notes).
+        sender.on("did-start-navigation", (_event, _url, isInPlace, isMainFrame) => {
+          if (isMainFrame && !isInPlace) hideForWindow(winId);
+        });
+        sender.on("render-process-gone", () => hideForWindow(winId));
+        // Re-apply frame in native points whenever Electron zoom changes.
+        sender.on("zoom-changed", () => {
+          const frame = lastFrames.get(winId);
+          const currentHandle = handles.get(winId);
+          if (frame && currentHandle) {
+            applyFrame(sender, winId, currentHandle, addon, frame);
+          }
+        });
       }
-      return { handle, addon };
+      return { handle, addon, winId };
     }
 
     ext.handle("available", (): MapAvailability => {
@@ -179,14 +223,7 @@ export const mapMainExtension: MainExtension = {
       (sender: WebContents, frame: MapFrame) => {
         const pair = getOrCreateHandle(sender);
         if (!pair || !frame) return;
-        pair.addon.setFrame(
-          pair.handle,
-          Number(frame.x) || 0,
-          Number(frame.y) || 0,
-          Math.max(0, Number(frame.width) || 0),
-          Math.max(0, Number(frame.height) || 0),
-          Math.max(0, Number(frame.cornerRadius) || 0),
-        );
+        applyFrame(sender, pair.winId, pair.handle, pair.addon, frame);
       },
       { sender: true },
     );
