@@ -3,10 +3,10 @@ import { createInterface } from "node:readline";
 import { app, type WebContents } from "electron";
 import { z } from "zod";
 import { isRecord } from "@itonox/core/guards";
-import type { AgentEvent } from "./types";
-import type { AgentStep } from "./types";
-import type { AgentToolSpec } from "./types";
-import { agentInstructions, toolStep } from "./tools";
+import type { AgentEvent } from "../types";
+import type { AgentStep } from "../types";
+import type { AgentToolSpec } from "../types";
+import { toolStep } from "../steps";
 import {
   augmentedEnv,
   createAgentBridge,
@@ -15,14 +15,14 @@ import {
   resolveBinary,
   type AgentResult,
   type ParsedAgentRequest,
-} from "./runner";
+} from "../runner";
 import {
   hostedMcpServerName,
   hostedMcpUrl,
   localMcpServerName,
   startItonoxMcpServer,
-} from "./mcpServer";
-import { providerModelIds } from "./models";
+} from "../mcpServer";
+import { providerModelIds } from "../models";
 
 const antigravityModels = providerModelIds("antigravity");
 const sessionPrefix = "antigravity:";
@@ -372,7 +372,7 @@ function pickThoughtLevel(
 }
 
 export async function runAntigravityAssistant(
-  sender: WebContents,
+  sender: WebContents | undefined,
   parsed: ParsedAgentRequest,
   signal: AbortSignal,
 ): Promise<AgentResult> {
@@ -381,7 +381,7 @@ export async function runAntigravityAssistant(
     .catch(antigravityModels[0])
     .parse(parsed.model);
   const bridge = createAgentBridge(sender, parsed.chatId, signal, parsed.onEvent);
-  const mcpServer = parsed.system
+  const mcpServer = parsed.oneShot
     ? undefined
     : await startItonoxMcpServer(bridge.call, parsed.tools);
 
@@ -680,7 +680,7 @@ export async function runAntigravityAssistant(
           antigravity: {
             systemPrompt: {
               append: antigravitySystemPrompt(
-                parsed.system ?? agentInstructions,
+                parsed.instructions,
                 { hasMcp: Boolean(mcpServer), webSearch: parsed.webSearch },
               ),
             },

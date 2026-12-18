@@ -1,14 +1,7 @@
 import { pageTab } from "@itonox/core/spaces";
 
-/** One step of an agent turn (tool call, reasoning, plan…), saved with chat messages. */
-export type AgentStep = {
-  id: string;
-  kind: "tool" | "reasoning" | "plan" | "command" | "error";
-  label: string;
-  detail?: string;
-  status: "running" | "done" | "failed";
-  items?: { text: string; completed: boolean }[];
-};
+import type { AgentStep } from "@itonox/ai/types";
+export type { AgentStep };
 
 export type ChatMessage = {
   /** "Codex" is the assistant role kept from saved conversations. */

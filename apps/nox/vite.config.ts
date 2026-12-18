@@ -82,6 +82,14 @@ export default defineConfig(({ mode }) => ({
         replacement: resolve(extensions, "onenote/src") + "/$1",
       },
       {
+        find: /^@itonox\/ai$/,
+        replacement: resolve(packages, "itonox-ai/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/ai\/(.+)$/,
+        replacement: resolve(packages, "itonox-ai/src") + "/$1",
+      },
+      {
         find: /^@itonox\/agent$/,
         replacement: resolve(packages, "itonox-agent/src/index.ts"),
       },

@@ -7,23 +7,24 @@ import {
   type SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
-import type { AgentEvent } from "./types";
-import type { AgentToolSpec } from "./types";
-import { agentInstructions, toolStep, type CallTool } from "./tools";
+import type { AgentEvent } from "../types";
+import type { AgentToolSpec } from "../types";
+import type { CallTool } from "../types";
+import { toolStep } from "../steps";
 import {
   createAgentBridge,
   createStepTracker,
   resumeSessionId,
   type AgentResult,
   type ParsedAgentRequest,
-} from "./runner";
+} from "../runner";
 import {
   buildMcpServer,
   hostedMcpServerName,
   hostedMcpUrl,
   localMcpServerName,
-} from "./mcpServer";
-import { providerModelIds } from "./models";
+} from "../mcpServer";
+import { providerModelIds } from "../models";
 
 const sessionPrefix = "claude:";
 const claudeModels = providerModelIds("claude");
@@ -76,7 +77,7 @@ function userPrompt(
 }
 
 export async function runClaudeAssistant(
-  sender: WebContents,
+  sender: WebContents | undefined,
   parsed: ParsedAgentRequest,
   signal: AbortSignal,
 ): Promise<AgentResult> {
@@ -96,11 +97,11 @@ export async function runClaudeAssistant(
       prompt: userPrompt(parsed.promptText, parsed.binaryAttachments),
       options: {
         model,
-        systemPrompt: parsed.system ?? agentInstructions,
+        systemPrompt: parsed.instructions,
         cwd: app.getPath("userData"),
         settingSources: [],
         tools: parsed.webSearch ? ["WebSearch", "WebFetch"] : [],
-        mcpServers: parsed.system
+        mcpServers: parsed.oneShot
           ? {}
           : {
               [localMcpServerName]: canvasServer(bridge.call, parsed.tools),
@@ -111,7 +112,7 @@ export async function runClaudeAssistant(
             },
         allowedTools: [
           ...(parsed.webSearch ? ["WebSearch", "WebFetch"] : []),
-          ...(parsed.system
+          ...(parsed.oneShot
             ? []
             : [
                 ...parsed.tools.map(
@@ -121,7 +122,7 @@ export async function runClaudeAssistant(
                 `mcp__${hostedMcpServerName}__export_to_excalidraw`,
               ]),
         ],
-        persistSession: !parsed.system,
+        persistSession: !parsed.oneShot,
         permissionMode: "dontAsk",
         thinking: { type: "adaptive", display: "summarized" },
         ...(parsed.reasoning && { effort: parsed.reasoning }),

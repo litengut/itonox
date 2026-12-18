@@ -10,7 +10,7 @@
     "./types": "./src/types.ts"
   },
   "dependencies": {
-    "@itonox/agent": "0.1.0",
+    "@itonox/ai": "0.1.0",
     "@itonox/core": "0.1.0",
     "@itonox/library": "0.1.0",
     "@itonox/ui": "0.1.0",

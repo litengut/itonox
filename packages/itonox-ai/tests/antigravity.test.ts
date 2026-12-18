@@ -9,7 +9,7 @@ const {
   antigravitySystemPrompt,
   mapToolUpdate,
   shouldAllowAntigravityPermission,
-} = await import("../src/antigravity");
+} = await import("../src/providers/antigravity");
 
 const tools: AgentToolSpec[] = [
   {

@@ -1,11 +1,8 @@
 import type { WebContents } from "electron";
-import { modelProvider } from "@itonox/agent/models";
-import {
-  indexChatId,
-  runParsed,
-  type BinaryAttachment,
-} from "@itonox/agent/runner";
-import type { AgentEvent } from "@itonox/agent/types";
+import { generate } from "@itonox/ai/generate";
+import { runOllamaChat } from "@itonox/ai/ollama";
+import type { BinaryAttachment } from "@itonox/ai/runner";
+import type { AgentEvent } from "@itonox/ai/types";
 import {
   buildInstagramNoteMarkdown,
   buildNoteTags,
@@ -22,7 +19,6 @@ import type {
 import { fetchTopComments, igMediaFetch } from "./instagramApi";
 import { enrichLocations } from "./locationEnrich";
 import { extractEphemeralMedia } from "./media";
-import { runOllamaChat } from "./ollama";
 
 const VISION_SYSTEM = `You analyze frames from a saved Instagram post or Reel. Be concise and factual.
 Extract:
@@ -132,27 +128,19 @@ async function runCloudJson(options: {
   signal: AbortSignal;
   onEvent?: (event: Omit<AgentEvent, "chatId">) => void;
 }): Promise<{ text: string; usage?: { input: number; output: number } }> {
-  const { text, usage } = await runParsed(
-    options.sender,
+  return generate(
     {
+      system: options.system,
       prompt: options.prompt,
-      promptText: options.prompt,
-      textAttachments: [],
-      binaryAttachments: options.imagesBase64?.length
+      model: options.model,
+      effort: options.webSearch ? "medium" : "low",
+      attachments: options.imagesBase64?.length
         ? toImageAttachments(options.imagesBase64)
         : [],
-      reasoning: options.webSearch ? "medium" : "low",
-      model: options.model,
-      provider: modelProvider(options.model),
-      chatId: indexChatId,
-      system: options.system,
-      tools: [],
       webSearch: options.webSearch,
-      onEvent: options.onEvent,
     },
-    options.signal,
+    { signal: options.signal, onEvent: options.onEvent, sender: options.sender },
   );
-  return { text, usage };
 }
 
 function buildPostContextPayload(

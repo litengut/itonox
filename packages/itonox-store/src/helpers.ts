@@ -1,4 +1,4 @@
-import type { AgentEvent } from "@itonox/agent/types";
+import type { AgentEvent } from "@itonox/ai/types";
 import { readPreference, writePreference } from "@itonox/core/preferences";
 import { parseIndexLog } from "./savedPreferences";
 import type { IndexLogEntry, LiveTurn } from "./types";

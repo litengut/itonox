@@ -4,7 +4,7 @@ import {
   promptModels,
   type PromptEffort,
   type PromptModel,
-} from "@itonox/agent/models";
+} from "@itonox/ai/models";
 
 export const modelKey = "claudeModel";
 export const effortKey = "claudeEffort";

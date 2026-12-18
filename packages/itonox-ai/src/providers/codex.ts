@@ -6,9 +6,9 @@ import path from "node:path";
 import { createInterface } from "node:readline";
 import { app, type WebContents } from "electron";
 import { z } from "zod";
-import type { AgentEvent } from "./types";
-import type { AgentStep } from "./types";
-import { agentInstructions, toolStep } from "./tools";
+import type { AgentEvent } from "../types";
+import type { AgentStep } from "../types";
+import { toolStep } from "../steps";
 import {
   augmentedEnv,
   createAgentBridge,
@@ -17,14 +17,14 @@ import {
   resolveBinary,
   type AgentResult,
   type ParsedAgentRequest,
-} from "./runner";
+} from "../runner";
 import {
   hostedMcpServerName,
   hostedMcpUrl,
   localMcpServerName,
   startItonoxMcpServer,
-} from "./mcpServer";
-import { providerModelIds } from "./models";
+} from "../mcpServer";
+import { providerModelIds } from "../models";
 
 const codexModels = providerModelIds("codex");
 const sessionPrefix = "codex:";
@@ -70,13 +70,13 @@ function mapItemStatus(
 }
 
 export async function runCodexAssistant(
-  sender: WebContents,
+  sender: WebContents | undefined,
   parsed: ParsedAgentRequest,
   signal: AbortSignal,
 ): Promise<AgentResult> {
   const model = z.enum(codexModels).catch(codexModels[0]).parse(parsed.model);
   const bridge = createAgentBridge(sender, parsed.chatId, signal, parsed.onEvent);
-  const mcpServer = parsed.system
+  const mcpServer = parsed.oneShot
     ? undefined
     : await startItonoxMcpServer(bridge.call, parsed.tools);
 
@@ -134,7 +134,7 @@ export async function runCodexAssistant(
           ]
         : ["--ephemeral"]),
       "-c",
-      `developer_instructions=${JSON.stringify(parsed.system ?? agentInstructions)}`,
+      `developer_instructions=${JSON.stringify(parsed.instructions)}`,
       ...tempImages.flatMap((file) => ["-i", file]),
     ];
 

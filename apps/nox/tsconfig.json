@@ -16,6 +16,8 @@
       "@excalidraw/math/*": ["./packages/math/src/*"],
       "@excalidraw/utils": ["./packages/utils/src/index.ts"],
       "@excalidraw/utils/*": ["./packages/utils/src/*"],
+      "@itonox/ai": ["./packages/itonox-ai/src/index.ts"],
+      "@itonox/ai/*": ["./packages/itonox-ai/src/*"],
       "@itonox/agent": ["./packages/itonox-agent/src/index.ts"],
       "@itonox/agent/*": ["./packages/itonox-agent/src/*"],
       "@itonox/interactive/*": ["./packages/itonox-interactive/src/*"],

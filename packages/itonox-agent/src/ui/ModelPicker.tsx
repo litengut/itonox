@@ -16,7 +16,7 @@ import {
   type EffortLevel,
   type PromptEffort,
   type PromptModel,
-} from "@itonox/agent/models";
+} from "@itonox/ai/models";
 import { effortKey, modelKey, writeSetting } from "./modelSettings";
 import "./claude.css";
 

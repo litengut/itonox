@@ -10,7 +10,7 @@ import {
   providerMeta,
   type PromptEffort,
   type PromptModel,
-} from "@itonox/agent/models";
+} from "@itonox/ai/models";
 import { loadEffort, loadModel } from "./modelSettings";
 import type { PromptAttachment, PromptSubmission } from "./types";
 import { ModelPicker } from "./ModelPicker";

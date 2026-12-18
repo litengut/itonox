@@ -1,6 +1,3 @@
-import { isRecord } from "@itonox/core/guards";
-import type { AgentToolSpec } from "./types";
-
 export const agentInstructions = String.raw`You are the assistant in Nox, a desktop notebook for Markdown, Excalidraw canvases, and interactive notes. Use the local itonox tools to work in the user's live library.
 
 Scope and evidence
@@ -46,31 +43,5 @@ Actions and replies
 - Keep drawings local. The separate excalidraw_hosted service provides read_me for format help. Use export_to_excalidraw only for an explicitly requested hosted link and send only the requested elements.
 - Reply in the user's language unless asked otherwise. Lead with the answer or outcome. Name relevant notes and keep explanations concise. Report what actually changed, any skipped work, and anything awaiting confirmation. A dialog, queued sync or background job is still pending.`;
 
-export type ToolCall = { id: string; chatId: string; name: string; args: unknown };
-export type CallTool = (name: string, args: unknown) => Promise<unknown>;
-
-/** Labels of the hosted Excalidraw service's tools. */
-const hostedLabels: Record<string, string> = {
-  read_me: "Read Excalidraw reference",
-  export_to_excalidraw: "Exported to excalidraw.com",
-};
-
-/** The sidebar step text for a tool call, from the spec the app sent. */
-export function toolStep(
-  specs: readonly Pick<AgentToolSpec, "name" | "label" | "detail">[],
-  name: string,
-  args: unknown,
-) {
-  const spec = specs.find((item) => item.name === name);
-  const value = isRecord(args) ? args : {};
-  const strings = (spec?.detail ?? []).flatMap((key) =>
-    typeof value[key] === "string" && value[key] ? [(value[key] as string).replace(/_/g, " ")] : [],
-  );
-  const counts = (spec?.detail ?? []).flatMap((key) =>
-    Array.isArray(value[key]) && value[key].length ? [`${key} ${value[key].length}`] : [],
-  );
-  return {
-    label: spec?.label ?? hostedLabels[name] ?? name.replace(/_/g, " "),
-    detail: (strings[0] ?? (counts.join(", ") || undefined))?.slice(0, 80),
-  };
-}
+export type { CallTool, ToolCall } from "@itonox/ai/types";
+export { toolStep } from "@itonox/ai/steps";

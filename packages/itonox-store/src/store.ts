@@ -40,7 +40,7 @@ import type {
 import { FileText } from "lucide";
 import { createEffect, createMemo, createSignal, flush, onSettled } from "solid-js";
 import type { Accessor } from "solid-js";
-import type { ToolCall } from "@itonox/agent/tools";
+import type { ToolCall } from "@itonox/ai/types";
 import { appBranch } from "@itonox/core/branch";
 import { activityTabKey, claudePageId, claudeTabKey, libraryChatId, type ChatMessage, type Conversation } from "@itonox/agent/chat";
 import {
@@ -80,7 +80,7 @@ import {
   recordOpened,
   today,
 } from "@itonox/query/timeTags";
-import { indexingModelLabel, promptModels } from "@itonox/agent/models";
+import { indexingModelLabel, promptModels } from "@itonox/ai/models";
 import { loadModel } from "@itonox/agent/ui/modelSettings";
 import { pausePreviews } from "@itonox/canvas/previewCache";
 import { trustSource } from "@itonox/interactive/renderer/trust";

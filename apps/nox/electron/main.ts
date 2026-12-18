@@ -279,8 +279,11 @@ ipcMain.handle(
     agentRuns.set(senderId, controller);
     sender.once("destroyed", cancel);
     try {
-      const { runAssistant } = await import("@itonox/agent/runner");
-      return await runAssistant(sender, request, controller.signal);
+      const [{ runAssistant }, { agentInstructions }] = await Promise.all([
+        import("@itonox/ai/runner"),
+        import("@itonox/agent/tools"),
+      ]);
+      return await runAssistant(sender, request, agentInstructions, controller.signal);
     } catch (error) {
       if (controller.signal.aborted) return { stopped: true };
       throw error;

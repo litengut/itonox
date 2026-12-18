@@ -1,5 +1,5 @@
 /** @jsxImportSource @solidjs/web */
-import { promptModels, providerMeta } from "@itonox/agent/models";
+import { promptModels, providerMeta } from "@itonox/ai/models";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
 import { Select, type SelectOption } from "@itonox/ui/Select";

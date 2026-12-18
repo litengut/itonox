@@ -269,13 +269,14 @@ layer 0   @itonox/ui                 primitives (Button, Dialog, Menu, Icon…)
 layer 1   @itonox/core               model, registries, points, services (interfaces)
 layer 2   @itonox/property-types     built-in property types + built-in properties
           @itonox/library            main process: files on disk (LibraryAdapter)
+          @itonox/ai                 model catalog, providers (Claude/Codex/Antigravity/Ollama), generate()
 layer 3   @itonox/query              query language, saved queries, trees, search
           @itonox/workspace          markdown kind, note frame, All notes, conflict banner
           @itonox/canvas             canvas kind, canvas service
           @itonox/interactive        interactive kind, sandbox, component library
 layer 4   @itonox/properties         property panel, badges, Properties settings
           @itonox/sidebar            sidebar, tabs, spaces UI, Library drawer
-          @itonox/agent              Claude/Codex, chat pages, agent tools, AI index
+          @itonox/agent              chat pages, agent tools, AI index (runs on @itonox/ai)
           extensions/git · onenote · pdf
 layer 5   @itonox/store              implements core's services, installs extensions
 layer 6   apps/nox                   shell: layout, extension list, Electron
@@ -288,13 +289,14 @@ A package may import only from lower layers. Within a layer, only through
 | --- | --- | --- | --- |
 | property-types | core, ui | `propertyTypes`, `properties` | `PropertyTypeConfigs`, `PropertyTypes` (built-in ids) |
 | library | core (types only) | — (main process) | `LibraryAdapter` implementation |
+| ai | core | — (main extension `ai`) | — |
 | query | core, ui | `commands`, `keybindings`, `menus`, `queryPoints.words` | `queryPoints`, `SpaceData.query`, `Services.query` |
 | workspace | core, ui, query | `noteKinds`, `commands`, `noteBanners` | `NoteKinds.markdown` |
 | canvas | core, ui | `noteKinds`, `importers`, `exporters`, `properties`, `contextKeys`, `commands`, `keybindings` | `NoteKinds.canvas`, `Services.canvas`, `ContextKeys.canvasFocused` |
 | interactive | core, ui | `noteKinds`, `properties`, `dialogs`, `commands` | `NoteKinds.interactive`, `PropertyTypes["interactive:permissions"]` |
 | properties | core, ui, property-types | `settingsSections`, `dialogs`, `commands`, `menus` | — |
 | sidebar | core, ui, query | `settingsSections`, `commands`, `keybindings`, `contextKeys`, `dialogs` | `SpaceLook` palettes |
-| agent | core, ui, query | `pages`, `properties`, `settingsSections`, `commands`, `keybindings`, `contextKeys` | `Services.agent`, `ContextKeys.agentRunning`, `CommandSources.agent` |
+| agent | core, ui, query, ai | `pages`, `properties`, `settingsSections`, `commands`, `keybindings`, `contextKeys` | `Services.agent`, `ContextKeys.agentRunning`, `CommandSources.agent` |
 | ext-git | core, ui | `syncProviders`, `settingsSections`, `commands`, `keybindings`, `dialogs`, `conflictActions`, events | `PropertyTypes["git:…"]` if any |
 | ext-onenote | core, ui, query | `syncProviders`, `properties`, `queryPoints.*`, `conflictActions`, `noteDeleters`, `exporters`, … | `PropertyTypes["onenote:link"]` |
 | ext-pdf | core, ui | `importers`, `exporters`, `commands`, `dialogs` | — (`requires: ["canvas"]`) |
@@ -367,8 +369,14 @@ Each entry: **role**, **owns**, **adds**, **uses**, **moves in from today**.
 - **Uses:** `services.spaces` for all tab/space state, `services.query` for folders and trees, `syncProviders` for the footer, `services.commands` for the shortcuts panel (it lists keybindings × commands; no own list).
 - **Adds:** Appearance and Sidebar settings sections, space and tab commands and keys (⌘1–9, ⌃Tab, next/prev space), `sidebarFocused` context key.
 
+### @itonox/ai
+- **Role:** the one way any package talks to a model. No UI, no feature knowledge.
+- **Owns:** the model catalog (`promptModels`, efforts, indexing models), the shared run types (`AgentRequest`, `AgentEvent`, `AgentStep`, `AgentToolSpec`), the runner and providers (Claude Agent SDK, Codex CLI, Antigravity CLI, local Ollama), the MCP server that exposes app tools to them.
+- **Offers:** `generate` / `generateJson` (one-off prompt on any model, `ollama:<name>` for local) from `@itonox/ai/generate` in the main process, and the same `generate` from `@itonox/ai/client` in the renderer (through the `ai` main extension). Chat turns with tools go through `runAssistant(sender, request, instructions, signal)`; the caller owns its system prompt.
+- **Entry points:** `@itonox/ai` (renderer-safe: catalog, types, helpers), `/client` (renderer), `/generate`, `/runner`, `/ollama`, `/main` (main process only).
+
 ### @itonox/agent
-- **Role:** the assistant: runners (Claude, Codex, Antigravity), chats, AI index.
+- **Role:** the assistant: chats, the Nox system prompt and agent tools, AI index. Runs models through `@itonox/ai`.
 - **Owns:** chat types (`Conversation`, `ChatMessage`, `AgentStep`) and chat storage, model settings, the MCP bridge: every command with `agent` set becomes a tool; it adds `CommandSources.agent` (the turn context: `afterTurn`, `touch`, `note`).
 - **Adds:** pages `claude` and `ai-activity`, `Services.agent`, `agentRunning`, properties `summary`, `description`, `terms` (stored) and `ai-status` (derived), the AI settings section, commands and keys, its own agent commands (`find_notes`, `set_property`, `create_note`…). Indexing runs through the normal runner and writes properties.
 - **Uses:** `query` for `find_notes`, `notes`/`properties` services for everything it changes.

@@ -8,8 +8,7 @@ import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
-import type { AgentToolSpec } from "./types";
-import type { CallTool } from "./tools";
+import type { AgentToolSpec, CallTool } from "./types";
 
 export const localMcpServerName = "itonox";
 export const hostedMcpServerName = "excalidraw_hosted";

@@ -1,7 +1,6 @@
-// Renderer-safe entry: tools, types and the model catalog only. The runner
-// and providers (Electron, SDKs) live behind their own subpath exports.
+// Renderer-safe entry: tools and types. The model catalog, runner and
+// providers live in `@itonox/ai`.
 export * from "./tools";
 export * from "./types";
-export * from "./models";
 export * from "./augment";
 export * from "./bridge";

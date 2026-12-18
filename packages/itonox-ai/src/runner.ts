@@ -8,12 +8,12 @@ import { z } from "zod";
 import type {
   AgentEvent,
   AgentRequest,
+  AgentStep,
+  AgentToolSpec,
   AgentUsage,
+  CallTool,
   ToolReply,
 } from "./types";
-import type { AgentStep } from "./types";
-import type { AgentToolSpec } from "./types";
-import type { CallTool } from "./tools";
 import {
   defaultModel,
   modelProvider,
@@ -43,9 +43,11 @@ export type ParsedAgentRequest = {
   provider: AgentProvider;
   threadId?: string;
   chatId: string;
-  /** Instructions of a one-off run with no tools or saved session (indexing). */
-  system?: string;
-  /** Tools the app offers (none for a one-off `system` run). */
+  /** The system prompt. */
+  instructions: string;
+  /** A one-off run: no tools, no MCP servers, no saved session (see `generate`). */
+  oneShot?: boolean;
+  /** Tools the app offers (none for a one-shot run). */
   tools: AgentToolSpec[];
   /** Allow the provider's built-in web search/fetch tools for research tasks. */
   webSearch?: boolean;
@@ -53,7 +55,7 @@ export type ParsedAgentRequest = {
   onEvent?: (event: Omit<AgentEvent, "chatId">) => void;
 };
 
-/** Chat ID of indexing runs; their progress is not sent to the sidebar. */
+/** Chat ID of background runs; their progress is not sent to the window. */
 export const indexChatId = "index";
 
 export type AgentResult = {
@@ -103,7 +105,11 @@ const attachmentSchema = z
   )
   .max(8);
 
-export function parseAgentRequest(request: AgentRequest): ParsedAgentRequest {
+/** Validates a chat request from the renderer and builds the prompt text. */
+export function parseAgentRequest(
+  request: AgentRequest,
+  instructions: string,
+): ParsedAgentRequest {
   const files = attachmentSchema.parse(request.attachments ?? []);
   const textAttachments = files.filter(
     (file): file is TextAttachment => "text" in file,
@@ -162,12 +168,17 @@ export function parseAgentRequest(request: AgentRequest): ParsedAgentRequest {
     provider,
     threadId: request.threadId,
     chatId: request.chatId,
+    instructions,
     tools: toolSpecsSchema.parse(request.tools ?? []),
   };
 }
 
+/**
+ * Tool calls and live events of one run. Tools run in the window that sent
+ * the request (`sender`); a run without a window has no tools.
+ */
 export function createAgentBridge(
-  sender: WebContents,
+  sender: WebContents | undefined,
   chatId: string,
   signal: AbortSignal,
   onEvent?: (event: Omit<AgentEvent, "chatId">) => void,
@@ -177,11 +188,12 @@ export function createAgentBridge(
     if (event.sender !== sender) return;
     pending.get(id)?.(error, result);
   };
-  ipcMain.on("agent:reply", onReply);
+  if (sender) ipcMain.on("agent:reply", onReply);
 
   const call: CallTool = (name, args) =>
     new Promise((resolve, reject) => {
       if (signal.aborted) return reject(new Error("Request stopped."));
+      if (!sender) return reject(new Error("This run has no tools."));
       if (sender.isDestroyed())
         return reject(new Error("Nox window closed."));
       const id = randomUUID();
@@ -200,7 +212,7 @@ export function createAgentBridge(
 
   const emit = (event: Omit<AgentEvent, "chatId">) => {
     onEvent?.(event);
-    if (chatId !== indexChatId && !sender.isDestroyed())
+    if (sender && chatId !== indexChatId && !sender.isDestroyed())
       sender.send("agent:event", { chatId, ...event });
   };
 
@@ -264,27 +276,30 @@ export function resolveBinary(name: string): string {
   return name;
 }
 
+/** Runs a chat turn from the renderer with the given system prompt. */
 export async function runAssistant(
   sender: WebContents,
   request: AgentRequest,
+  instructions: string,
   signal: AbortSignal,
 ): Promise<AgentResult> {
-  return runParsed(sender, parseAgentRequest(request), signal);
+  return runParsed(sender, parseAgentRequest(request, instructions), signal);
 }
 
+/** Runs a parsed request on the provider of its model. */
 export async function runParsed(
-  sender: WebContents,
+  sender: WebContents | undefined,
   parsed: ParsedAgentRequest,
   signal: AbortSignal,
 ): Promise<AgentResult> {
   if (parsed.provider === "antigravity") {
-    const { runAntigravityAssistant } = await import("./antigravity");
+    const { runAntigravityAssistant } = await import("./providers/antigravity");
     return runAntigravityAssistant(sender, parsed, signal);
   }
   if (parsed.provider === "codex") {
-    const { runCodexAssistant } = await import("./codex");
+    const { runCodexAssistant } = await import("./providers/codex");
     return runCodexAssistant(sender, parsed, signal);
   }
-  const { runClaudeAssistant } = await import("./claude");
+  const { runClaudeAssistant } = await import("./providers/claude");
   return runClaudeAssistant(sender, parsed, signal);
 }
