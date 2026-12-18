@@ -20,15 +20,7 @@ import { Icon } from "@itonox/ui/Icon";
 import { Select } from "@itonox/ui/Select";
 import { ToggleRow } from "@itonox/ui/Controls";
 import { cn } from "@itonox/ui/cn";
-import {
-  alert,
-  checkbox,
-  checkboxIndicator,
-  field as fieldClass,
-  fieldInput,
-  fieldLabel,
-  spin,
-} from "@itonox/ui/styles";
+import { alert, checkbox, checkboxIndicator, field as fieldClass, fieldInput, fieldLabel, spin, card } from "@itonox/ui/styles";
 import {
   setListedSections,
   appendSyncLog,
@@ -308,7 +300,7 @@ export function OneNoteSettingsSection(props: {
   const shown = () => !!busy() || !!summary() || !!error();
 
   return (
-    <section class="overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border">
+    <section class={card}>
       <div class="flex flex-wrap items-center justify-between gap-3 px-[18px] py-3.5">
         <div class="flex items-center gap-3">
           <div class="grid size-[34px] flex-none place-items-center rounded-md bg-accent-soft text-accent">

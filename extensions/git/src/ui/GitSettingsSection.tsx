@@ -3,7 +3,7 @@ import { Button } from "@itonox/ui/Button";
 import { readableError } from "@itonox/ui/errors";
 import { Icon } from "@itonox/ui/Icon";
 import { Select } from "@itonox/ui/Select";
-import { alert, fieldInput } from "@itonox/ui/styles";
+import { alert, fieldInput, card } from "@itonox/ui/styles";
 import { fullTime, relativeTime } from "@itonox/ui/time";
 import { GitBranch } from "lucide";
 import { createEffect, createSignal, Show } from "solid-js";
@@ -189,7 +189,7 @@ export function GitSettingsSection(props: { state: GitState }) {
   };
 
   return (
-    <section class="overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border">
+    <section class={card}>
       <div class="flex flex-wrap items-center justify-between gap-3 px-[18px] py-3.5">
         <div class="min-w-0 flex-1">
           <SectionHead icon={GitBranch} title="Git sync" detail={gitDetail()} />

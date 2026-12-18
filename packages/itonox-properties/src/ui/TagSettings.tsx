@@ -1,5 +1,5 @@
 /** @jsxImportSource @solidjs/web */
-import { Switch, SwitchThumb } from "@ui-sdk/solid/switch";
+import { Switch } from "@itonox/ui/Controls";
 import { ChevronRight, PenLine, Plus, Search, Trash2 } from "lucide";
 import { createMemo, createSignal, For, Show, type Accessor } from "solid-js";
 import { useApp } from "@itonox/core/context";
@@ -8,7 +8,6 @@ import { SidebarTag } from "@itonox/properties/tags";
 import { normalizeTag } from "@itonox/query/tagQuery";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
-import { switchRoot, switchThumb } from "@itonox/ui/styles";
 import {
   badge,
   chevron,
@@ -159,9 +158,7 @@ function TagRow(props: {
                 Leave this tag's badge off cards in the All notes view.
               </span>
             </span>
-            <Switch class={switchRoot} checked={isHidden()} onCheckedChange={setHidden}>
-              <SwitchThumb class={switchThumb} />
-            </Switch>
+            <Switch checked={isHidden()} onChange={setHidden} />
           </label>
           <div class="flex flex-wrap gap-1.5">
             <Button

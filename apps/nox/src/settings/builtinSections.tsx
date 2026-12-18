@@ -8,21 +8,9 @@ import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
 import { Kbd } from "@itonox/ui/Kbd";
 import { cn } from "@itonox/ui/cn";
-import {
-  fieldInput,
-  segmented,
-  segmentedIndicator,
-  segmentedItem,
-  switchRoot,
-  switchThumb,
-} from "@itonox/ui/styles";
+import { Segmented, Switch, ToggleRow } from "@itonox/ui/Controls";
+import { card, fieldInput } from "@itonox/ui/styles";
 import { Input } from "@ui-sdk/solid/input";
-import {
-  SegmentedControl,
-  SegmentedControlIndicator,
-  SegmentedControlItem,
-} from "@ui-sdk/solid/segmented-control";
-import { Switch, SwitchThumb } from "@ui-sdk/solid/switch";
 import {
   Blocks,
   EyeOff,
@@ -38,35 +26,7 @@ import {
 import { createSignal, For, Show } from "solid-js";
 import type { Appearance, SidebarCollapsedStyle } from "@itonox/store/types";
 
-const card = "overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border";
 const cardRow = cn(card, "flex flex-wrap items-center justify-between gap-3 px-[18px] py-3.5");
-
-function ToggleRow(props: {
-  title: string;
-  detail?: string;
-  checked: boolean;
-  disabled?: boolean;
-  onChange: (on: boolean) => void;
-}) {
-  return (
-    <label class="flex cursor-default items-center justify-between gap-4">
-      <span>
-        <span class="font-medium">{props.title}</span>
-        <Show when={props.detail}>
-          <span class="m-0 block text-[11px] text-surface-muted">{props.detail}</span>
-        </Show>
-      </span>
-      <Switch
-        class={switchRoot}
-        checked={props.checked}
-        disabled={props.disabled}
-        onCheckedChange={props.onChange}
-      >
-        <SwitchThumb class={switchThumb} />
-      </Switch>
-    </label>
-  );
-}
 
 function SectionHead(props: {
   icon: Parameters<typeof Icon>[0]["icon"];
@@ -98,22 +58,15 @@ export function AppearanceSection() {
             title="Appearance"
             detail="Choose between light and dark workspace themes."
           />
-          <SegmentedControl
-            class={segmented}
-            aria-label="Appearance"
+          <Segmented
+            label="Appearance"
             value={app.appearance()}
-            onValueChange={(value) => value && app.setAppearance(value as Appearance)}
-          >
-            <SegmentedControlIndicator class={segmentedIndicator} />
-            <SegmentedControlItem class={segmentedItem} value="light">
-              <Icon icon={Sun} size={12} />
-              Light
-            </SegmentedControlItem>
-            <SegmentedControlItem class={segmentedItem} value="dark">
-              <Icon icon={Moon} size={12} />
-              Dark
-            </SegmentedControlItem>
-          </SegmentedControl>
+            onChange={(value) => app.setAppearance(value as Appearance)}
+            options={[
+              { value: "light", label: "Light", icon: Sun },
+              { value: "dark", label: "Dark", icon: Moon },
+            ]}
+          />
         </section>
             </>
   );
@@ -129,22 +82,15 @@ export function SidebarSection() {
             title="When collapsed"
             detail="Keep an icon rail, or hide the sidebar completely."
           />
-          <SegmentedControl
-            class={segmented}
-            aria-label="When collapsed"
+          <Segmented
+            label="When collapsed"
             value={app.collapsedStyle()}
-            onValueChange={(value) =>
-              value && app.setCollapsedStyle(value as SidebarCollapsedStyle)
-            }
-          >
-            <SegmentedControlIndicator class={segmentedIndicator} />
-            <SegmentedControlItem class={segmentedItem} value="rail">
-              Icon rail
-            </SegmentedControlItem>
-            <SegmentedControlItem class={segmentedItem} value="hidden">
-              Hidden
-            </SegmentedControlItem>
-          </SegmentedControl>
+            onChange={(value) => app.setCollapsedStyle(value as SidebarCollapsedStyle)}
+            options={[
+              { value: "rail", label: "Icon rail" },
+              { value: "hidden", label: "Hidden" },
+            ]}
+          />
         </section>
 
         <section class={cardRow}>
@@ -154,13 +100,10 @@ export function SidebarSection() {
             detail="Hide the sidebar until you move the pointer to the left edge."
           />
           <Switch
-            class={switchRoot}
-            aria-label="Compact mode"
+            label="Compact mode"
             checked={app.sidebarMode() === "compact"}
-            onCheckedChange={(on) => app.setSidebarMode(on ? "compact" : "expanded")}
-          >
-            <SwitchThumb class={switchThumb} />
-          </Switch>
+            onChange={(on) => app.setSidebarMode(on ? "compact" : "expanded")}
+          />
         </section>
             </>
   );

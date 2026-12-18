@@ -3,9 +3,10 @@ import { promptModels, providerMeta } from "@itonox/agent/models";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
 import { Select, type SelectOption } from "@itonox/ui/Select";
-import { alert } from "@itonox/ui/styles";
+import { alert, card, sectionLabel } from "@itonox/ui/styles";
 import { fullTime, relativeTime } from "@itonox/ui/time";
-import { Bookmark, RefreshCw } from "lucide";
+import { OptionCards } from "@itonox/ui/OptionCards";
+import { Bookmark, CircleOff, Globe, RefreshCw, Sparkles } from "lucide";
 import { For, Show, createSignal } from "solid-js";
 import type { InstagramState } from "../state";
 import type { TranscriptionBackend, WebSearchMode } from "../types";
@@ -170,7 +171,7 @@ export function InstagramSettingsSection(props: { state: InstagramState }) {
   return (
     <div class="flex flex-col gap-3">
       {/* Account & Sync */}
-      <section class="overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border">
+      <section class={card}>
         <div class="flex flex-wrap items-center justify-between gap-3 px-[18px] py-3.5">
           <div class="flex min-w-0 flex-1 items-center gap-3">
             <div class="grid size-[34px] flex-none place-items-center rounded-md bg-field-hover text-surface-muted">
@@ -258,7 +259,7 @@ export function InstagramSettingsSection(props: { state: InstagramState }) {
 
         <Show when={activeRows().length > 0}>
           <div class="flex flex-col gap-2 border-t border-separator px-[18px] py-3">
-            <div class="text-[11px] font-semibold uppercase tracking-wide text-surface-muted">
+            <div class={sectionLabel}>
               Processing now ({activeRows().length})
             </div>
             <For each={activeRows()}>
@@ -416,7 +417,7 @@ export function InstagramSettingsSection(props: { state: InstagramState }) {
 
       {/* Note-derived Processing Queue */}
       <Show when={queueCounts().total > 0}>
-        <section class="overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border">
+        <section class={card}>
           <div class="flex flex-wrap items-center justify-between gap-2 border-b border-separator px-[18px] py-3">
             <div>
               <h3 class="text-[13px] font-semibold">Instagram notes &amp; queue</h3>
@@ -553,7 +554,7 @@ export function InstagramSettingsSection(props: { state: InstagramState }) {
       {/* AI Models & Local Tools */}
       <Show when={settings()}>
         {(s) => (
-          <section class="overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border">
+          <section class={card}>
             <div class="flex items-center justify-between gap-3 border-b border-separator px-[18px] py-3">
               <div>
                 <h3 class="text-[13px] font-semibold">Models &amp; Pipeline</h3>
@@ -594,40 +595,35 @@ export function InstagramSettingsSection(props: { state: InstagramState }) {
                 onChange={(analysisModel) => void ig.saveSettings({ analysisModel })}
               />
 
-              <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <ModelSelect
-                  id="ig-search-model"
-                  label="Web search model"
-                  hint="Uses built-in search for products & places"
-                  value={s().searchModel}
-                  localModels={[]}
-                  allowLocal={false}
-                  disabled={ig.busy() || s().searchMode === "off"}
-                  onChange={(searchModel) => void ig.saveSettings({ searchModel })}
-                />
+              <ModelSelect
+                id="ig-search-model"
+                label="Web search model"
+                hint="Uses built-in search for products & places"
+                value={s().searchModel}
+                localModels={[]}
+                allowLocal={false}
+                disabled={ig.busy() || s().searchMode === "off"}
+                onChange={(searchModel) => void ig.saveSettings({ searchModel })}
+              />
 
-                <div class="flex flex-col gap-1">
-                  <div class="flex items-baseline justify-between gap-2">
-                    <label for="ig-search-mode" class="text-xs font-medium text-ink">
-                      When to run web search
-                    </label>
-                    <span class="text-[11px] text-surface-muted">Saves cloud quota</span>
-                  </div>
-                  <Select
-                    label="When to run web search"
-                    class="w-full"
-                    value={s().searchMode}
-                    disabled={ig.busy()}
-                    options={[
-                      { value: "auto", label: "Auto (only when products or places need lookup)" },
-                      { value: "always", label: "Always search every save" },
-                      { value: "off", label: "Off (no cloud web search)" },
-                    ]}
-                    onChange={(searchMode) =>
-                      void ig.saveSettings({ searchMode: searchMode as WebSearchMode })
-                    }
-                  />
+              <div class="flex flex-col gap-1.5">
+                <div class="flex items-baseline justify-between gap-2">
+                  <span class="text-xs font-medium text-ink">When to run web search</span>
+                  <span class="text-[11px] text-surface-muted">Saves cloud quota</span>
                 </div>
+                <OptionCards
+                  label="When to run web search"
+                  columns={3}
+                  value={s().searchMode}
+                  options={[
+                    { value: "auto", label: "Auto", icon: Sparkles, detail: "Only when products or places need lookup.", disabled: ig.busy() },
+                    { value: "always", label: "Always", icon: Globe, detail: "Search on every save.", disabled: ig.busy() },
+                    { value: "off", label: "Off", icon: CircleOff, detail: "No cloud web search.", disabled: ig.busy() },
+                  ]}
+                  onChange={(searchMode) =>
+                    void ig.saveSettings({ searchMode: searchMode as WebSearchMode })
+                  }
+                />
               </div>
 
               <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
