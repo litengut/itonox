@@ -6,7 +6,10 @@ import {
   safeStorage,
   shell,
 } from "electron";
-import { cloudflareSignIn, oauthReady } from "./cloudflareSignIn";
+import {
+  cloudflareSignIn,
+  publishingAccount,
+} from "./cloudflareSignIn";
 import { provision } from "./setupPublishing";
 import { zipSync, strToU8 } from "fflate";
 import fs from "node:fs/promises";
@@ -81,17 +84,18 @@ ipcMain.handle(
         { mode: 0o600 },
       );
     };
-    if (action === "oauth-ready") return oauthReady ? "yes" : "no";
     if (action === "setup" || action === "sign-in") {
       if (await fs.stat(config).catch(() => null))
         throw Error(
           "A Worker is already connected. Reopen Publishing to view it.",
         );
-      return provision(
-        input.account,
-        action === "sign-in" ? await cloudflareSignIn() : input.token,
-        remember,
-      );
+      if (action === "sign-in") {
+        const token = await cloudflareSignIn();
+        BrowserWindow.fromWebContents(event.sender)?.focus();
+        const account = await publishingAccount(token);
+        return provision(account, token, remember);
+      }
+      return provision(input.account, input.token, remember);
     }
     if (action === "connect") {
       const url = new URL(input.endpoint);

@@ -13,17 +13,14 @@ export function Connection(props: { connected: (origin: string) => void }) {
   const [busy, setBusy] = createSignal(false);
   const [status, setStatus] = createSignal("");
   const [existing, setExisting] = createSignal(false);
-  const [available, setAvailable] = createSignal(false);
-  const [manual, setManual] = createSignal(false);
-  const oauth = () => available() && !manual();
-  void invoke({ action: "oauth-ready" })
-    .then((v) => setAvailable(v === "yes"))
-    .catch(() => {});
+  const [advanced, setAdvanced] = createSignal(false);
+  const oauth = () => !advanced();
   const visit = (url: string) =>
     void invoke({ action: "visit", url }).catch((e) => setStatus(String(e)));
   async function connect() {
     const id = account().trim();
     if (
+      !oauth() &&
       !existing() &&
       !confirm(
         "Create one shared Worker and one private R2 bucket in account " +
@@ -37,19 +34,21 @@ export function Connection(props: { connected: (origin: string) => void }) {
       existing()
         ? "Checking your publishing key…"
         : oauth()
-        ? "Approve the request in your browser. Nox will then set up hosting."
+        ? "Approve in your browser, then choose an account if prompted. Nox will set up hosting automatically."
         : "Creating storage and deploying your shared Worker…",
     );
     try {
       const origin = await invoke(
-        existing()
+        oauth()
+          ? { action: "sign-in" }
+          : existing()
           ? {
               action: "connect",
               endpoint: endpoint().trim().replace(/\/$/, ""),
               secret: secret().trim(),
             }
           : {
-              action: oauth() ? "sign-in" : "setup",
+              action: "setup",
               account: id,
               token: token().trim(),
             },
@@ -65,65 +64,69 @@ export function Connection(props: { connected: (origin: string) => void }) {
   }
   return (
     <fieldset class="publish-fields publish-connect" disabled={busy()}>
-      <strong>Connect Cloudflare</strong>
-      <p>
-        Set up hosting once for all your notes. You can export a ZIP without
-        connecting.
-      </p>
-      <Show
-        when={!existing()}
-        fallback={
-          <>
-            <label>
-              Worker address
-              <input
-                type="url"
-                placeholder="https://nox-notes.example.workers.dev"
-                value={endpoint()}
-                onInput={(e) => setEndpoint(e.currentTarget.value)}
-              />
-            </label>
-            <label>
-              Publishing key
-              <input
-                type="password"
-                value={secret()}
-                onInput={(e) => setSecret(e.currentTarget.value)}
-              />
-            </label>
-            <p>
-              Use the PUBLISH_KEY you set when deploying the Nox Worker. Nox
-              encrypts this key on this device.
-            </p>
-          </>
-        }
-      >
-        <strong>1. Choose your account</strong>
-        <p>
-          Open Cloudflare, select your account and copy its account ID. Enable
-          R2 storage and activate your workers.dev address under Workers &amp;
-          Pages.
-        </p>
-        <Button size="sm" onClick={() => visit("https://dash.cloudflare.com/")}>
-          Open Cloudflare dashboard ↗
+      <Show when={oauth()}>
+        <Button
+          variant="primary"
+          disabled={busy()}
+          onClick={() => void connect()}
+        >
+          Sign in with Cloudflare
         </Button>
-        <label>
-          Account ID
-          <input
-            placeholder="32 characters"
-            value={account()}
-            onInput={(e) => setAccount(e.currentTarget.value)}
-          />
-        </label>
-        <Show when={oauth()}>
-          <strong>2. Authorize Nox</strong>
+        <p>
+          Signing in sets up one shared Worker and private R2 storage for your
+          notes. Cloudflare usage charges may apply. Nothing is published until
+          you choose Publish.
+        </p>
+      </Show>
+      <Show when={advanced()}>
+        <Show
+          when={!existing()}
+          fallback={
+            <>
+              <label>
+                Worker address
+                <input
+                  type="url"
+                  placeholder="https://nox-notes.example.workers.dev"
+                  value={endpoint()}
+                  onInput={(e) => setEndpoint(e.currentTarget.value)}
+                />
+              </label>
+              <label>
+                Publishing key
+                <input
+                  type="password"
+                  value={secret()}
+                  onInput={(e) => setSecret(e.currentTarget.value)}
+                />
+              </label>
+              <p>
+                Use the PUBLISH_KEY you set when deploying the Nox Worker. Nox
+                encrypts this key on this device.
+              </p>
+            </>
+          }
+        >
+          <strong>1. Choose your account</strong>
           <p>
-            Sign in through your browser and approve access to Workers and R2.
-            Nox uses that authorization once to create hosting and stores the
-            publishing key encrypted on this device.
+            Open Cloudflare, select your account and copy its account ID. Enable
+            R2 storage and activate your workers.dev address under Workers &amp;
+            Pages.
           </p>
-        </Show>
-        <Show when={!oauth()}>
+          <Button
+            size="sm"
+            onClick={() => visit("https://dash.cloudflare.com/")}
+          >
+            Open Cloudflare dashboard ↗
+          </Button>
+          <label>
+            Account ID
+            <input
+              placeholder="32 characters"
+              value={account()}
+              onInput={(e) => setAccount(e.currentTarget.value)}
+            />
+          </label>
           <strong>2. Create a setup token</strong>
           <p>
             Choose Create Token → Custom token. Under Account, grant Edit for
@@ -154,36 +157,37 @@ export function Connection(props: { connected: (origin: string) => void }) {
             the setup token afterward.
           </p>
         </Show>
-        <Show when={available()}>
-          <Button variant="ghost" onClick={() => setManual(!manual())}>
-            {oauth() ? "Use an API token instead" : "Use browser sign-in"}
-          </Button>
-        </Show>
+        <Button
+          variant="primary"
+          disabled={
+            existing() ? !endpoint() || !secret() : !account() || !token()
+          }
+          onClick={() => void connect()}
+        >
+          {existing() ? "Connect existing Worker" : "Set up Cloudflare"}
+        </Button>
+        <Button
+          variant="ghost"
+          onClick={() => {
+            setExisting(!existing());
+            setStatus("");
+          }}
+        >
+          {existing() ? "Create a new Worker" : "I already have a Nox Worker"}
+        </Button>
       </Show>
-      <Button
-        variant="primary"
-        disabled={
-          existing()
-            ? !endpoint() || !secret()
-            : !account() || (!oauth() && !token())
-        }
-        onClick={() => void connect()}
-      >
-        {existing()
-          ? "Connect existing Worker"
-          : oauth()
-          ? "Sign in with Cloudflare"
-          : "Set up Cloudflare"}
-      </Button>
-      <Button
-        variant="ghost"
-        onClick={() => {
-          setExisting(!existing());
-          setStatus("");
-        }}
-      >
-        {existing() ? "Create a new Worker" : "I already have a Nox Worker"}
-      </Button>
+      <Show when={status() || advanced()}>
+        <Button
+          variant="ghost"
+          onClick={() => {
+            setAdvanced(!advanced());
+            setExisting(false);
+            setStatus("");
+          }}
+        >
+          {advanced() ? "Back to sign-in" : "Other connection options"}
+        </Button>
+      </Show>
       <Show when={status()}>
         <div role="status">{status()}</div>
       </Show>

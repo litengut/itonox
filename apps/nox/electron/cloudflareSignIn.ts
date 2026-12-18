@@ -1,4 +1,4 @@
-import { shell } from "electron";
+import { Menu, shell } from "electron";
 import { createHash, randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 
@@ -88,4 +88,44 @@ export async function cloudflareSignIn() {
     clearTimeout(timeout);
     if (server.listening) server.close();
   }
+}
+
+/** Keep the OAuth bearer token and account discovery in the main process. */
+export async function publishingAccount(token: string) {
+  const accounts: { id: string; name: string }[] = [];
+  for (let page = 1; ; page++) {
+    const response = await fetch(
+      "https://api.cloudflare.com/client/v4/accounts?per_page=50&page=" + page,
+      { headers: { Authorization: "Bearer " + token }, redirect: "error" },
+    );
+    const data = (await response.json()) as {
+      success: boolean;
+      result: { id: string; name: string }[];
+      result_info?: { total_pages: number };
+    };
+    if (!response.ok || !data.success || !Array.isArray(data.result))
+      throw Error(
+        "Cloudflare could not list your accounts. Check your account permissions and sign in again.",
+      );
+    accounts.push(...data.result);
+    if (page >= (data.result_info?.total_pages ?? 1)) break;
+  }
+  if (!accounts.length)
+    throw Error(
+      "No Cloudflare account is available for this login. Try another account.",
+    );
+  if (accounts.length === 1) return accounts[0].id;
+
+  return new Promise<string>((resolve, reject) => {
+    const menu = Menu.buildFromTemplate(
+      accounts.map(({ id, name }) => ({
+        label: name + " · " + id.slice(-6),
+        click: () => resolve(id),
+      })),
+    );
+    menu.popup({
+      callback: () =>
+        setImmediate(() => reject(Error("Account selection cancelled."))),
+    });
+  });
 }

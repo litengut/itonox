@@ -39,7 +39,7 @@ Choose **Preview**, then **Export HTML ZIP**. Extract the archive and serve its 
 
 ### Connect one Cloudflare Worker
 
-Choose **Connect Cloudflare** in the Publish dialog or open **Settings → Publishing**. Enter your account ID and follow the prompts to authorize setup. Nox creates the shared Worker and private storage, then encrypts the publishing key on your device. If you already deployed a Nox Worker, choose **I already have a Nox Worker**. This panel lists the current notebook's published sites.
+Choose **Sign in with Cloudflare** in the Publish dialog or under **Settings → Publishing**. Approve access in your browser. Nox detects your account and asks you to choose only if you have several. Nox creates the shared Worker and private storage, then encrypts the publishing key on your device. If sign-in fails, **Other connection options** lets you use a setup token or connect an existing Nox Worker. This panel lists the current notebook's published sites.
 
 In the note's **Publish** dialog, enter the complete HTTPS URL. Use a lowercase path with a trailing slash, such as `https://notes.example.com/dashboard/`, or use the root of a dedicated hostname. Under **Add custom domain** in settings, you can attach an unused hostname to the Worker. Wait for Cloudflare to activate HTTPS before switching the note URL.
 
