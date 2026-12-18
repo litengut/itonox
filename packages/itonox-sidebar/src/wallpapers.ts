@@ -12,6 +12,8 @@
  * only changes CSS variables.
  */
 
+import { itonox } from "@itonox/core/bridge";
+
 export const wallpapers = {
   contours: { label: "Contours" },
   dunes: { label: "Dunes" },
@@ -362,6 +364,33 @@ export function ensureWallpaper(wallpaper: Wallpaper) {
     root.setProperty(`--wp-${wallpaper}-index`, `url(${index})`);
     root.setProperty(`--wp-${wallpaper}-ready`, "1");
   });
+}
+
+let position = "0px 0px";
+let anchored = false;
+
+function placeLayers() {
+  for (const layer of document.querySelectorAll<HTMLElement>(".window-tint"))
+    layer.style.setProperty("--wallpaper-position", position);
+}
+
+/**
+ * Pin the wallpaper to the screen instead of the window. The images are drawn
+ * screen-sized from the display's top-left corner, so shifting them by where
+ * the window sits keeps the lines still while the window moves, and lines
+ * them up with the same wallpaper set as the desktop picture. Only the tint
+ * layers get the position, so a window drag restyles nothing else.
+ */
+export function anchorWallpaper() {
+  placeLayers();
+  if (anchored || !itonox?.onWindowOrigin) return;
+  anchored = true;
+  const place = ({ x, y }: { x: number; y: number }) => {
+    position = `${-x}px ${-y}px`;
+    placeLayers();
+  };
+  itonox.onWindowOrigin(place);
+  void itonox.windowOrigin().then(place);
 }
 
 /** Point a tint layer (or `:root`) at a wallpaper's images. */

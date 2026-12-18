@@ -6,6 +6,7 @@ import {
   shell,
   protocol,
   net,
+  screen,
 } from "electron";
 import {
   assertAssetName,
@@ -303,6 +304,19 @@ ipcMain.on("window:buttons", (event, visible) => {
   // put them back where the sidebar's title bar expects them.
   if (visible) window.setWindowButtonPosition(trafficLightPosition);
 });
+/**
+ * Where the window's content sits on its display, so the renderer can pin the
+ * line-art wallpaper to the screen and line it up with the desktop wallpaper.
+ */
+function windowOrigin(window: BrowserWindow) {
+  const content = window.getContentBounds();
+  const display = screen.getDisplayMatching(window.getBounds()).bounds;
+  return { x: content.x - display.x, y: content.y - display.y };
+}
+ipcMain.handle("window:origin", ({ sender }) => {
+  const window = BrowserWindow.fromWebContents(sender);
+  return window ? windowOrigin(window) : { x: 0, y: 0 };
+});
 ipcMain.on("agent:stop", ({ sender }) => agentRuns.get(sender.id)?.abort());
 ipcMain.handle(
   "agent:index",
@@ -368,6 +382,17 @@ function open() {
   window.once("ready-to-show", reveal);
   setTimeout(reveal, 3000);
   trackWindowState(window);
+  const sendOrigin = () => {
+    if (!window.isDestroyed())
+      window.webContents.send("window:origin", windowOrigin(window));
+  };
+  window.on("move", sendOrigin);
+  window.on("moved", sendOrigin);
+  window.on("resize", sendOrigin);
+  window.on("enter-full-screen", sendOrigin);
+  window.on("leave-full-screen", sendOrigin);
+  screen.on("display-metrics-changed", sendOrigin);
+  window.once("closed", () => screen.removeListener("display-metrics-changed", sendOrigin));
   window.webContents.on("before-input-event", (_, input) => {
     const primary = process.platform === "darwin" ? input.meta : input.control;
     window.webContents.setIgnoreMenuShortcuts(

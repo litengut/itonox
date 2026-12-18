@@ -7,7 +7,7 @@ import {
   type SpaceCustomTheme,
   type SpaceTheme,
 } from "./themes";
-import { applyWallpaper, resolveWallpaper } from "./wallpapers";
+import { anchorWallpaper, applyWallpaper, resolveWallpaper } from "./wallpapers";
 
 export type Tint = SpaceCustomTheme;
 
@@ -38,6 +38,7 @@ function layers() {
   if (!baseLayer || !baseLayer.isConnected) {
     baseLayer = document.querySelector<HTMLElement>(".window-tint");
     baseLayerKey = "";
+    anchorWallpaper();
   }
   if (!nextLayer || !nextLayer.isConnected) {
     nextLayer = document.querySelector<HTMLElement>(".window-tint-next");

@@ -117,6 +117,9 @@ export interface ItonoxBridge {
   reply: (reply: ToolReply) => void;
   /** macOS: show or hide the traffic lights. */
   setWindowButtonsVisible: (visible: boolean) => void;
+  /** Where the window's content sits on its display, and its moves. */
+  windowOrigin: () => Promise<{ x: number; y: number }>;
+  onWindowOrigin: (listener: (origin: { x: number; y: number }) => void) => () => void;
   /** Writes one line to the app log file (use src/app/log.ts, not this). */
   log: (entry: RendererLogEntry) => void;
   /** Local semantic search (EmbeddingGemma 2 via llama.cpp). */
