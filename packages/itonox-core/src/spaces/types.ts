@@ -19,7 +19,8 @@ export interface SpaceData {}
 export type SpaceLook = {
   theme: string; // palette name, owned by @itonox/sidebar
   appearance?: "auto" | "light" | "dark";
-  custom?: Record<string, number>; // gradient/grain knobs
+  custom?: Record<string, number>; // color/grain knobs
+  wallpaper?: string; // line pattern name, owned by @itonox/sidebar
 };
 
 export type Space = {

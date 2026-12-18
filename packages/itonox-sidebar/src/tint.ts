@@ -7,6 +7,7 @@ import {
   type SpaceCustomTheme,
   type SpaceTheme,
 } from "./themes";
+import { applyWallpaper, resolveWallpaper } from "./wallpapers";
 
 export type Tint = SpaceCustomTheme;
 
@@ -63,6 +64,7 @@ function applyTint(style: CSSStyleDeclaration, tint: Tint) {
   if (tint.grain !== undefined)
     style.setProperty("--grain-amount", round(tint.grain, 1000));
   else style.removeProperty("--grain-amount");
+  applyWallpaper(style, resolveWallpaper(tint.wallpaper));
 }
 
 /**
@@ -85,6 +87,7 @@ function tintKey(tint: Tint) {
     tint.l ?? "",
     tint.angle ?? "",
     tint.grain ?? "",
+    resolveWallpaper(tint.wallpaper),
   ].join(":");
 }
 
@@ -186,5 +189,7 @@ export function themeTint(theme: SpaceTheme): Tint {
 }
 
 export function spaceTint(space: Pick<Space, "look">): Tint {
-  return customThemeFromLook(space.look) ?? themeTint(resolveSpaceTheme(space.look.theme));
+  const tint =
+    customThemeFromLook(space.look) ?? themeTint(resolveSpaceTheme(space.look.theme));
+  return { ...tint, wallpaper: resolveWallpaper(space.look.wallpaper) };
 }

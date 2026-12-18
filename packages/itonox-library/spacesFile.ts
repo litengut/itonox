@@ -28,6 +28,7 @@ const lookSchema = z.object({
   theme: z.string(),
   appearance: z.enum(["auto", "light", "dark"]).optional(),
   custom: z.record(z.string(), z.number().finite()).optional(),
+  wallpaper: z.string().optional(),
 });
 
 const spaceSchema = z.object({

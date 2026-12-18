@@ -1,5 +1,6 @@
 import { isRecord } from "@itonox/core/guards";
 import type { SpaceLook } from "@itonox/core/spaces";
+import { isWallpaper, type Wallpaper } from "./wallpapers";
 
 /** Space colors. `h` and `c` are the OKLCH hue and chroma of the window tint. */
 export const spaceThemes = {
@@ -58,6 +59,11 @@ export type SpaceCustomTheme = {
   l?: number;
   /** Grain intensity (0–1). Defaults to 0.625 (Zen's 10/16). */
   grain?: number;
+  /**
+   * Line pattern on the window. Spaces keep it on `SpaceLook.wallpaper`
+   * (see `spaceTint`); the Library drawer keeps it here.
+   */
+  wallpaper?: Wallpaper;
 };
 
 export const defaultGrain = 10 / 16;
@@ -144,6 +150,7 @@ export function parseCustomTheme(raw: unknown): SpaceCustomTheme | undefined {
     out.l = Math.round(clamp(obj.l, -0.12, 0.12) * 1000) / 1000;
   if (typeof obj.grain === "number" && Number.isFinite(obj.grain))
     out.grain = Math.round(clamp(obj.grain, 0, 1) * 1000) / 1000;
+  if (isWallpaper(obj.wallpaper)) out.wallpaper = obj.wallpaper;
   return out;
 }
 
@@ -183,7 +190,13 @@ export function withLookTheme(look: SpaceLook, theme: SpaceTheme): SpaceLook {
   return {
     theme,
     ...(look.appearance ? { appearance: look.appearance } : {}),
+    ...(look.wallpaper ? { wallpaper: look.wallpaper } : {}),
   };
+}
+
+/** Return `look` with its wallpaper (line pattern) changed. */
+export function withLookWallpaper(look: SpaceLook, wallpaper: Wallpaper): SpaceLook {
+  return { ...look, wallpaper };
 }
 
 /** Return `look` with its custom override replaced or cleared. */
@@ -195,6 +208,7 @@ export function withLookCustom(
     theme: look.theme,
     ...(look.appearance ? { appearance: look.appearance } : {}),
     ...(custom ? { custom: customThemeToRecord(custom) } : {}),
+    ...(look.wallpaper ? { wallpaper: look.wallpaper } : {}),
   };
 }
 
@@ -207,5 +221,6 @@ export function withLookAppearance(
     theme: look.theme,
     ...(appearance ? { appearance } : {}),
     ...(look.custom ? { custom: look.custom } : {}),
+    ...(look.wallpaper ? { wallpaper: look.wallpaper } : {}),
   };
 }

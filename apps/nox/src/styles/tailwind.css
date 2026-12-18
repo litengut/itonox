@@ -40,12 +40,12 @@
 
   :root,
   .live-tint {
-    /* Light: tinted paper with contour lines (mirrors src/styles/zen.css) */
+    /* Light: tinted paper with wallpaper lines (mirrors src/styles/zen.css) */
     --win-base: oklch(clamp(0.8, calc(0.93 + var(--space-l)), 0.985) calc(var(--space-c) * 0.45) var(--space-h));
     --win-line: oklch(0.5 calc(var(--space-c2) * 1.4) var(--space-h2));
     --win-line-2: oklch(0.45 calc(var(--space-c3) * 1.5) var(--space-h3));
-    --contour-opacity: 0.2;
-    --contour-index-opacity: 0.32;
+    --wallpaper-opacity: 0.2;
+    --wallpaper-index-opacity: 0.32;
     --win-1: var(--win-base);
     --win-2: var(--win-base);
     --win-3: var(--win-base);
@@ -99,8 +99,8 @@
     --win-base: oklch(clamp(0.12, calc(0.235 + var(--space-l)), 0.42) calc(var(--space-c) * 0.4) var(--space-h));
     --win-line: oklch(0.8 calc(var(--space-c2) * 1.2) var(--space-h2));
     --win-line-2: oklch(0.84 calc(var(--space-c3) * 1.3) var(--space-h3));
-    --contour-opacity: 0.13;
-    --contour-index-opacity: 0.24;
+    --wallpaper-opacity: 0.13;
+    --wallpaper-index-opacity: 0.24;
     --win-1: var(--win-base);
     --win-2: var(--win-base);
     --win-3: var(--win-base);

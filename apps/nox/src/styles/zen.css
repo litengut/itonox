@@ -49,15 +49,16 @@
   --ease-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
 
   /*
-   * Light: pale tinted paper with a topographic map drawn on it. The first
-   * color is the paper, the second the contour lines, the third every fifth
-   * (index) line. See src/contours.ts.
+   * Light: pale tinted paper with line art drawn on it (a wallpaper: contour
+   * lines, dunes, tides…). The first color is the paper, the second the
+   * lines, the third every fifth (index) line. See
+   * packages/itonox-sidebar/src/wallpapers.ts.
    */
   --win-base: oklch(clamp(0.8, calc(0.93 + var(--space-l)), 0.985) calc(var(--space-c) * 0.45) var(--space-h));
   --win-line: oklch(0.5 calc(var(--space-c2) * 1.4) var(--space-h2));
   --win-line-2: oklch(0.45 calc(var(--space-c3) * 1.5) var(--space-h3));
-  --contour-opacity: 0.2;
-  --contour-index-opacity: 0.32;
+  --wallpaper-opacity: 0.2;
+  --wallpaper-index-opacity: 0.32;
   --win-1: var(--win-base);
   --win-2: var(--win-base);
   --win-3: var(--win-base);
@@ -110,8 +111,8 @@
   --win-base: oklch(clamp(0.12, calc(0.235 + var(--space-l)), 0.42) calc(var(--space-c) * 0.4) var(--space-h));
   --win-line: oklch(0.8 calc(var(--space-c2) * 1.2) var(--space-h2));
   --win-line-2: oklch(0.84 calc(var(--space-c3) * 1.3) var(--space-h3));
-  --contour-opacity: 0.13;
-  --contour-index-opacity: 0.24;
+  --wallpaper-opacity: 0.13;
+  --wallpaper-index-opacity: 0.24;
   --win-1: var(--win-base);
   --win-2: var(--win-base);
   --win-3: var(--win-base);
@@ -220,10 +221,19 @@ textarea:focus-visible,
   height: 100%;
 }
 /*
- * The window's tinted ground and contour lines, on a layer of its own so a
- * swipe can crossfade on the GPU. The line images come from src/contours.ts
- * and only mask the line colors, so every space reuses them.
+ * The window's tinted ground and wallpaper lines, on a layer of its own so a
+ * swipe can crossfade on the GPU. The line images come from the sidebar's
+ * wallpapers.ts and only mask the line colors, so spaces share them.
+ *
+ * A second mask layer calms the lines behind the docked sidebar so its text
+ * stays readable; they come back in full past its edge.
  */
+.zen-window {
+  --wallpaper-calm: var(--sidebar-w, 0px);
+}
+.zen-window[data-mode="compact"] {
+  --wallpaper-calm: 0px;
+}
 .window-tint {
   position: absolute;
   inset: 0;
@@ -238,25 +248,32 @@ textarea:focus-visible,
   content: "";
   position: absolute;
   inset: 0;
+  --calm-mask: linear-gradient(
+    to right,
+    oklch(0 0 0 / 22%) calc(var(--wallpaper-calm) - 16px),
+    #000 calc(var(--wallpaper-calm) + 72px)
+  );
   -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;
   -webkit-mask-position: 0 0;
   mask-position: 0 0;
-  -webkit-mask-size: var(--contour-size, cover);
-  mask-size: var(--contour-size, cover);
+  -webkit-mask-size: var(--wallpaper-size, cover), 100% 100%;
+  mask-size: var(--wallpaper-size, cover), 100% 100%;
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
   transition: opacity 600ms var(--ease-out);
 }
 .window-tint::before {
   background: var(--win-line);
-  -webkit-mask-image: var(--contour-fine);
-  mask-image: var(--contour-fine);
-  opacity: calc(var(--contour-opacity) * var(--contour-ready, 0));
+  -webkit-mask-image: var(--wallpaper-fine, none), var(--calm-mask);
+  mask-image: var(--wallpaper-fine, none), var(--calm-mask);
+  opacity: calc(var(--wallpaper-opacity) * var(--wallpaper-ready, 0));
 }
 .window-tint::after {
   background: var(--win-line-2);
-  -webkit-mask-image: var(--contour-index);
-  mask-image: var(--contour-index);
-  opacity: calc(var(--contour-index-opacity) * var(--contour-ready, 0));
+  -webkit-mask-image: var(--wallpaper-index, none), var(--calm-mask);
+  mask-image: var(--wallpaper-index, none), var(--calm-mask);
+  opacity: calc(var(--wallpaper-index-opacity) * var(--wallpaper-ready, 0));
 }
 .window-tint-next {
   opacity: 0;
