@@ -15,7 +15,6 @@ import { provision, R2ActivationRequired } from "./setupPublishing";
 import { zipSync, strToU8 } from "fflate";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { connectDomain } from "./publishingDomain";
 import { createHash, randomUUID } from "node:crypto";
 
 // Keep sign-in available briefly while the user completes Cloudflare checkout.
@@ -174,7 +173,6 @@ export const publishingMainExtension = defineMainExtension({
         }
         if (input.endpoint !== endpoint)
           throw Error("Worker connection changed. Review the destination.");
-        if (action === "domain") return connectDomain(input, endpoint);
         if (action === "publish" || action === "settings") {
           const target = new URL(input.url);
           if (target.origin !== endpoint) {

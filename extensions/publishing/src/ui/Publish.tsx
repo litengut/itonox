@@ -28,7 +28,6 @@ import {
   Connection,
   HostingDetails,
   loadConnection,
-  connectedAccount,
 } from "./Connection";
 
 const [enabled, setEnabled] = createSignal(false, { ownedWrite: true });
