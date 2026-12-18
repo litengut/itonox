@@ -36,4 +36,6 @@ An update writes the new version before changing the active pointer. Earlier ver
 
 The desktop setup flow bundles this Worker and can create it directly. The Wrangler instructions above are an alternative for manual deployments.
 
-To enable browser sign-in across a distribution, register Nox once in Cloudflare under Manage Account → OAuth clients. Choose a public client with authorization code, PKCE, token endpoint authentication method `none` and redirect URI `http://127.0.0.1:49173/cloudflare/callback`. Grant Workers Scripts and Workers R2 Storage edit permissions. Set `NOX_CF_CLIENT` to the public client ID and `NOX_CF_SCOPES` to the space-separated scope names from the registration when building the desktop app. Never bundle a client secret. Builds without registration offer one-time token setup.
+Desktop builds use the registered Nox OAuth client with PKCE and the callback `http://127.0.0.1:49173/cloudflare/callback`. The client requests `workers-scripts.edit` and `workers-r2.write`. Cloudflare restricts the registration to private use until the publisher verifies its website and enables public distribution. Use the API token option if your account cannot authorize the client.
+
+For a separate registration, override `NOX_CF_CLIENT` and `NOX_CF_SCOPES` at build time. Set the client ID to an empty string to disable browser sign-in. Never bundle a client secret.
