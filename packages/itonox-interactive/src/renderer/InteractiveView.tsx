@@ -168,7 +168,10 @@ function InteractivePane(props: { id: string }) {
       </Show>
 
       <div
-        class="interactive-stage rail-scroll"
+        class={
+          // Until the note runs, reviews and errors float on the dot grid.
+          "interactive-stage rail-scroll" + (ready().length ? "" : " bg-dots")
+        }
         data-interactive-root={id}
         hidden={mode() === "source"}
       >

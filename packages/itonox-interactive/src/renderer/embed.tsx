@@ -115,14 +115,14 @@ function InteractiveEmbed(props: { noteId: string }) {
         <Show
           when={exists()}
           fallback={
-            <div class="interactive-embed-empty">
+            <div class="interactive-embed-empty bg-dots">
               <Icon icon={ShieldAlert} size={18} class="text-fg-muted" />
               <span>This interactive note was deleted or not found.</span>
             </div>
           }
         >
           <Show when={!trusted() && !checking()}>
-            <div class="interactive-embed-empty">
+            <div class="interactive-embed-empty bg-dots">
               <Icon icon={ShieldAlert} size={18} class="text-warning" />
               <span>Review this note's code before running it.</span>
               <Button variant="primary" size="xs" onClick={() => openNote()}>
@@ -133,7 +133,7 @@ function InteractiveEmbed(props: { noteId: string }) {
 
           <Show when={compileError()}>
             {(error) => (
-              <div class="interactive-embed-empty">
+              <div class="interactive-embed-empty bg-dots">
                 <Icon icon={ShieldAlert} size={16} class="text-danger" />
                 <span class="line-clamp-3 font-mono text-[11px]">
                   {error().error}

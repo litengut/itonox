@@ -155,7 +155,7 @@ export function Overview() {
         </label>
 
         <Show when={!app.overviewResults().length}>
-          <div class="overview-empty">
+          <div class="overview-empty bg-dots">
             <span class="overview-empty-icon">
               <Icon icon={LayoutGrid} size={20} />
             </span>
