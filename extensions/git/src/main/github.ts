@@ -25,7 +25,14 @@ async function api<T>(url: string, init: RequestInit & { token?: string } = {}):
     },
   });
   if (!response.ok) {
-    const error = Error(`GitHub answered ${response.status}.`) as Error & { status: number };
+    const body = (await response.json().catch(() => null)) as {
+      error_description?: string;
+      message?: string;
+    } | null;
+    const detail = body?.error_description ?? body?.message;
+    const error = Error(
+      detail ? `GitHub: ${detail}` : `GitHub answered ${response.status}.`,
+    ) as Error & { status: number };
     error.status = response.status;
     throw error;
   }
