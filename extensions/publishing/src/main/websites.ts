@@ -11,7 +11,11 @@ import {
   shell,
 } from "electron";
 import { cloudflareSignIn, publishingAccount } from "./cloudflareSignIn";
-import { provision, R2ActivationRequired } from "./setupPublishing";
+import {
+  provision,
+  R2ActivationRequired,
+  updateWorker,
+} from "./setupPublishing";
 import { zipSync, strToU8 } from "fflate";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -158,6 +162,12 @@ export const publishingMainExtension = defineMainExtension({
         const { endpoint, secret, account } = saved;
         if (action === "connection")
           return JSON.stringify({ endpoint, account });
+        if (action === "update-worker") {
+          const token = await cloudflareSignIn();
+          BrowserWindow.fromWebContents(sender)?.focus();
+          const id = account?.id ?? (await publishingAccount(token)).id;
+          return updateWorker(id, token, endpoint, secret);
+        }
         if (action === "check") {
           const res = await fetch(endpoint + "/_publish", {
             method: "POST",
@@ -209,7 +219,14 @@ export const publishingMainExtension = defineMainExtension({
           ),
         });
         const result = await res.text();
-        if (!res.ok) throw Error(result.slice(0, 200));
+        if (!res.ok)
+          throw Error(
+            /^\s*</.test(result)
+              ? "The Worker failed (HTTP " +
+                  res.status +
+                  "). It may be outdated: choose Update Worker in Settings → Publishing."
+              : result.slice(0, 200),
+          );
         return result;
       },
       { sender: true },

@@ -237,6 +237,17 @@ function Settings() {
         >
           Check connection
         </Button>
+        <Button
+          variant="secondary"
+          onClick={() => {
+            setStatus("Sign in to Cloudflare in your browser to update the Worker…");
+            void invoke({ action: "update-worker" })
+              .then(setStatus)
+              .catch((e) => setStatus(String(e)));
+          }}
+        >
+          Update Worker
+        </Button>
         <Show when={status()}><div role="status">{status()}</div></Show>
         <details>
           <summary>Use a custom domain</summary>

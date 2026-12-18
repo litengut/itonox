@@ -4,20 +4,7 @@ import { resolve } from "node:path";
 
 export class R2ActivationRequired extends Error {}
 
-export async function provision(
-  account: string,
-  token: string,
-  remember: (endpoint: string, secret: string) => Promise<void>,
-) {
-  if (!/^[a-f0-9]{32}$/.test(account) || !token.trim())
-    throw Error(
-      "Enter the 32-character account ID and a Cloudflare API token.",
-    );
-  const source = await readFile(
-    resolve(import.meta.dirname, "publishing-worker.mjs"),
-  );
-  const name = "nox-notes-" + randomBytes(5).toString("hex");
-  const secret = randomBytes(32).toString("hex");
+function cloudflare(account: string, token: string) {
   async function api(
     route: string,
     step: string,
@@ -59,15 +46,19 @@ export async function provision(
       );
     return data.result;
   }
-  const { subdomain } = await api(
-    "/workers/subdomain",
-    "Open Workers & Pages in Cloudflare and activate your workers.dev subdomain",
+  return api;
+}
+
+/** Uploads the bundled Worker with its bindings, keeping the publishing key. */
+async function uploadWorker(
+  api: ReturnType<typeof cloudflare>,
+  name: string,
+  secret: string,
+  step: string,
+) {
+  const source = await readFile(
+    resolve(import.meta.dirname, "publishing-worker.mjs"),
   );
-  if (!subdomain || !/^[a-z0-9-]+$/.test(subdomain))
-    throw Error(
-      "Activate your workers.dev subdomain in Workers & Pages first.",
-    );
-  const endpoint = "https://" + name + "." + subdomain + ".workers.dev";
   const form = new FormData();
   form.set(
     "metadata",
@@ -93,24 +84,66 @@ export async function provision(
     }),
     "worker.mjs",
   );
+  await api("/workers/scripts/" + name, step, "PUT", form);
+}
+
+/** Replaces the deployed Worker code with the version bundled in this app. */
+export async function updateWorker(
+  account: string,
+  token: string,
+  endpoint: string,
+  secret: string,
+) {
+  const name = new URL(endpoint).hostname.split(".")[0];
+  if (!/^nox-notes-[a-f0-9]+$/.test(name))
+    throw Error("This connection was not created by Nox.");
+  await uploadWorker(
+    cloudflare(account, token),
+    name,
+    secret,
+    "Worker update failed. Check Workers Scripts edit permission",
+  );
+  return "Worker updated.";
+}
+
+export async function provision(
+  account: string,
+  token: string,
+  remember: (endpoint: string, secret: string) => Promise<void>,
+) {
+  if (!/^[a-f0-9]{32}$/.test(account) || !token.trim())
+    throw Error(
+      "Enter the 32-character account ID and a Cloudflare API token.",
+    );
+  const name = "nox-notes-" + randomBytes(5).toString("hex");
+  const secret = randomBytes(32).toString("hex");
+  const api = cloudflare(account, token);
+  const { subdomain } = await api(
+    "/workers/subdomain",
+    "Open Workers & Pages in Cloudflare and activate your workers.dev subdomain",
+  );
+  if (!subdomain || !/^[a-z0-9-]+$/.test(subdomain))
+    throw Error(
+      "Activate your workers.dev subdomain in Workers & Pages first.",
+    );
+  const endpoint = "https://" + name + "." + subdomain + ".workers.dev";
   await api(
     "/r2/buckets",
     "Cloudflare could not create the private storage bucket",
     "POST",
     { name },
   );
-  const script = "/workers/scripts/" + name;
-  await api(
-    script,
+  await uploadWorker(
+    api,
+    name,
+    secret,
     "Storage " +
       name +
       " was created. Worker upload failed. Check Workers Scripts edit permission",
-    "PUT",
-    form,
   );
   await remember(endpoint, secret);
   await api(
-    script + "/subdomain",
+    "/workers/scripts/" + name + "/subdomain",
     "Worker created. Enable its workers.dev address under Settings → Domains & Routes, then check the connection",
     "POST",
     { enabled: true, previews_enabled: false },
