@@ -6,6 +6,17 @@ Open an interactive note and choose **Publish website** beside Run and Source. R
 
 Use one shared Cloudflare Worker for all published notes. Each note gets a stable path such as `/dashboard/` or `/portfolio/` on the same host. ZIP exports remain standalone per note. Visitors can use the note’s controls without installing Nox. Shared live data, collaboration and publishing whole notebooks are outside the first release.
 
+## Where each part lives
+
+| Level | Responsibility |
+| --- | --- |
+| Application | **Settings → Publishing** connects Cloudflare, manages domains and authentication, and sets defaults for new publications. |
+| Notebook | **Published websites** lists each note’s URL, audience, pending edits, deployment history and errors. |
+| Note | **Publish website** controls the URL, access, included data, theme and update mode. Offer preview, ZIP export, publish, update, rollback and unpublish. |
+| Extension | A standalone Publishing extension coordinates builds and uploads. Interactive notes supply the compiler and runtime. Electron main handles credentials, file writes and Cloudflare requests. |
+| Cloudflare | One shared Worker handles routing and access. Private R2 storage holds versioned bundles, policies and deployment history. |
+| Visitor browser | Run the sandboxed interactive view with approved data and visitor-local state. |
+
 ## 1. Build a portable site
 
 - Add a website builder in `packages/itonox-interactive`. Reuse the trust checks in `renderer/build.ts` and compilation in `renderer/runtime.ts`, including referenced library components. Refuse unapproved code and surface build diagnostics before writing or uploading anything.
@@ -55,26 +66,20 @@ Under **Note URL**, choose a connected domain or **Add custom domain** and edit 
 
 Validate the hostname against the author’s Cloudflare zones. Explain that [Workers Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) route the entire hostname to the Worker. Refuse conflicting DNS records or existing sites. Confirm the hostname before connecting it and show DNS and certificate status. Keep the current URL active until HTTPS verification succeeds. Then switch the canonical address and reject obsolete routes, including alternate workers.dev and preview URLs. Never expose an unlisted note through a predictable root or slug. Disconnecting a shared domain requires moving its remaining notes first.
 
-## 6. Connect updates to GitHub sync
+## 6. Update a published note
 
-Add an **Update mode** dropdown to each note’s publishing settings. Require an explicit first publication. Explain that automatic updates can go live without another preview, including changes received from collaborators.
+Require an explicit first publication. Store the **Update mode** on the authorizing device, outside the notebook.
 
-| Mode | When Nox updates the published note |
-| --- | --- |
-| Manual (default) | The author previews the changes and chooses **Update website**. |
-| On GitHub sync | Nox completes a successful [Git sync](../sync.md) with the configured repository and branch and the published inputs have changed. |
-| On save | Local edits settle and save successfully. Combine rapid saves into one update. |
+- **Manual** (default) lets the author preview changes and choose **Update website**.
+- **On save** publishes after a successful local edit and save. Combine rapid saves into one update. Opening or reloading a library and receiving remote changes never trigger publishing.
 
-- Keep export, manual publishing and on-save updates available without Git. Store automatic publishing preferences on the authorizing device. Keep credentials, passwords, access rules and deployment settings out of the synced library.
-- Have the Git extension report the synchronized commit after a successful push or incoming fast-forward. Build from that revision so later edits stay local. A local auto-commit, a failed sync or a push elsewhere on GitHub cannot trigger this mode.
-- Compare each opted-in publication’s source, shared components, assets and approved snapshot inputs with the live build. Skip unchanged bundles and discard superseded jobs. Never publish a new note, conflict copy or additional data automatically.
-- Pause affected updates for unresolved conflicts, untrusted code or changes to the approved data selection. Show **Review required** with the reason. Keep the current site live on failure and offer **Retry** independently of Git sync.
-- Record the trigger, time, bundle hash and exact Git commit when available in deployment history. Let the author preview and restore an earlier R2 version without changing the notebook, current URL or access policy. Pause automatic updates after rollback until the author resumes them.
+Use the same builder and upload queue for both modes. Skip unchanged bundles and discard superseded jobs. Pause automatic updates for untrusted code or changes to the approved data selection. Show **Review required** with the reason. Keep the current site live on failure and offer **Retry**.
+
+Record the trigger, time and bundle hash in deployment history. Let the author preview and restore an earlier R2 version without changing the notebook, current URL or access policy. Pause automatic updates after rollback until the author resumes them.
 
 ## 7. Release checks
 
-- Verify all three modes with local saves, auto-commits, incoming changes, failed pushes, conflicting inputs and unchanged syncs. Check that edits made during sync stay out of that deployment. Restore a previous version and verify that the next sync leaves it in place.
-
+- Verify manual publishing, rapid local saves, failed saves and unchanged builds. Check that library reloads leave the live site untouched and rollback pauses automatic updates.
 - Exercise every dropdown option on default and custom hosts. Check direct asset requests, expired sessions, rotated links, policy changes, cached responses and attempts through alternate hosts. Verify ZIP export stays independent.
 - Connect two notes to one domain and a third to its own subdomain. Check path collisions, DNS conflicts, failed certificate setup and changing one URL without affecting the others.
 
