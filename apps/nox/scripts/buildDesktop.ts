@@ -49,7 +49,7 @@ const entries = [
 export async function buildDesktop(outdir: string) {
   // Ship the Worker with its dependencies so setup needs no local CLI.
   const worker = await Bun.build({
-    entrypoints: [resolve(root, "../../publishing-worker/worker.js")],
+    entrypoints: [resolve(root, "../../extensions/publishing-worker/worker.js")],
     target: "browser",
     format: "esm",
     naming: "publishing-worker.mjs",
