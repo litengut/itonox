@@ -40,6 +40,7 @@ import { readPreference, writePreference } from "@itonox/core/preferences";
 import { onRail, railSourceAt, type RailSource } from "@itonox/core/scrollRail";
 import { Overview } from "@itonox/workspace/Overview";
 import { TabStrip } from "@itonox/sidebar/ui/TabStrip";
+import { installContours } from "./contours";
 import "./styles/tailwind.css";
 import "./styles/zen.css";
 import "./styles/shell.css";
@@ -703,6 +704,7 @@ function Shell() {
 
   let workbench!: HTMLDivElement;
   onSettled(() => trackWorkspaceScroll(workbench));
+  onSettled(() => void installContours());
   // Shared by the sidebar and the horizontal tab strip (drag and drop).
   const sidebarState = createSidebarState();
 

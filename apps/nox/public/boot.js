@@ -1,5 +1,5 @@
 // Runs before the app loads: apply the saved appearance and the last space's
-// tint so the first frame is that gradient (styled in index.html).
+// tint so the first frame has that space's ground color (styled in index.html).
 try {
   const prefs = window.itonox?.loadPreferencesSync?.() ?? {};
   const root = document.documentElement;

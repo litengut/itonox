@@ -456,8 +456,8 @@ export function ThemeEditorDialog() {
                   type="button"
                   class="flex h-7 w-7 items-center justify-center rounded-md text-[var(--fg-muted)] transition hover:bg-white/10 hover:text-[var(--fg)] disabled:opacity-30"
                   disabled={stops().length >= 3}
-                  title="Add gradient color"
-                  aria-label="Add gradient color"
+                  title={stops().length === 1 ? "Add contour line color" : "Add index line color"}
+                  aria-label="Add line color"
                   onClick={addStop}
                 >
                   <Icon icon={Plus} size={16} />
@@ -466,8 +466,8 @@ export function ThemeEditorDialog() {
                   type="button"
                   class="flex h-7 w-7 items-center justify-center rounded-md text-[var(--fg-muted)] transition hover:bg-white/10 hover:text-[var(--fg)] disabled:opacity-30"
                   disabled={stops().length <= 1}
-                  title="Remove gradient color"
-                  aria-label="Remove gradient color"
+                  title="Remove line color"
+                  aria-label="Remove line color"
                   onClick={removeStop}
                 >
                   <Icon icon={Minus} size={16} />

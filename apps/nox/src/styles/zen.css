@@ -1,7 +1,7 @@
 /*
  * Zen design language for Nox.
  *
- * The window is a grainy ("sandy") gradient tinted by the active space. The
+ * The window is tinted paper with a topographic map, colored by the active space. The
  * sidebar floats directly on it without a panel of its own, and the content
  * sits on a rounded, softly shadowed card inset from the window edges.
  *
@@ -48,10 +48,19 @@
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
 
-  /* Light: a pale, sun-bleached sand */
-  --win-1: oklch(clamp(0.74, calc(0.9 + var(--space-l)), 0.98) calc(var(--space-c) * 1.1) var(--space-h));
-  --win-2: oklch(clamp(0.68, calc(0.85 + var(--space-l)), 0.96) calc(var(--space-c2) * 1.4) var(--space-h2));
-  --win-3: oklch(clamp(0.78, calc(0.93 + var(--space-l)), 0.99) calc(var(--space-c3) * 0.6) var(--space-h3));
+  /*
+   * Light: pale tinted paper with a topographic map drawn on it. The first
+   * color is the paper, the second the contour lines, the third every fifth
+   * (index) line. See src/contours.ts.
+   */
+  --win-base: oklch(clamp(0.8, calc(0.93 + var(--space-l)), 0.985) calc(var(--space-c) * 0.45) var(--space-h));
+  --win-line: oklch(0.5 calc(var(--space-c2) * 1.4) var(--space-h2));
+  --win-line-2: oklch(0.45 calc(var(--space-c3) * 1.5) var(--space-h3));
+  --contour-opacity: 0.2;
+  --contour-index-opacity: 0.32;
+  --win-1: var(--win-base);
+  --win-2: var(--win-base);
+  --win-3: var(--win-base);
   --grain-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n' color-interpolation-filters='sRGB'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='1.8 0 0 0 -0.4  1.8 0 0 0 -0.4  1.8 0 0 0 -0.4  0 0 0 0 1'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
   --grain-tile: 220px;
   --grain-amount: 0.625;
@@ -97,10 +106,15 @@
 
 :root.dark,
 :root.dark .live-tint {
-  /* Dark: dusk over dunes */
-  --win-1: oklch(clamp(0.14, calc(0.3 + var(--space-l)), 0.52) calc(var(--space-c) * 0.9) var(--space-h));
-  --win-2: oklch(clamp(0.1, calc(0.22 + var(--space-l)), 0.44) calc(var(--space-c2) * 0.8) var(--space-h2));
-  --win-3: oklch(clamp(0.18, calc(0.36 + var(--space-l)), 0.58) calc(var(--space-c3) * 0.7) var(--space-h3));
+  /* Dark: the same map at night, faint light lines on deep tinted ground */
+  --win-base: oklch(clamp(0.12, calc(0.235 + var(--space-l)), 0.42) calc(var(--space-c) * 0.4) var(--space-h));
+  --win-line: oklch(0.8 calc(var(--space-c2) * 1.2) var(--space-h2));
+  --win-line-2: oklch(0.84 calc(var(--space-c3) * 1.3) var(--space-h3));
+  --contour-opacity: 0.13;
+  --contour-index-opacity: 0.24;
+  --win-1: var(--win-base);
+  --win-2: var(--win-base);
+  --win-3: var(--win-base);
   --grain-scale: 0.34;
   --grain-opacity: calc(var(--grain-amount) * var(--grain-scale));
   --grain-blend: overlay;
@@ -205,7 +219,11 @@ textarea:focus-visible,
   isolation: isolate;
   height: 100%;
 }
-/* The same gradient on a layer of its own, so a swipe can crossfade on the GPU. */
+/*
+ * The window's tinted ground and contour lines, on a layer of its own so a
+ * swipe can crossfade on the GPU. The line images come from src/contours.ts
+ * and only mask the line colors, so every space reuses them.
+ */
 .window-tint {
   position: absolute;
   inset: 0;
@@ -213,10 +231,32 @@ textarea:focus-visible,
   pointer-events: none;
   contain: strict;
   transform: translateZ(0);
-  background:
-    radial-gradient(120% 90% at 0% 0%, var(--win-3) 0%, transparent 60%),
-    radial-gradient(90% 120% at 100% 100%, var(--win-1) 0%, transparent 65%),
-    linear-gradient(var(--win-angle, 160deg), var(--win-1), var(--win-2));
+  background: var(--win-base);
+}
+.window-tint::before,
+.window-tint::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: 0 0;
+  mask-position: 0 0;
+  -webkit-mask-size: var(--contour-size, cover);
+  mask-size: var(--contour-size, cover);
+  transition: opacity 600ms var(--ease-out);
+}
+.window-tint::before {
+  background: var(--win-line);
+  -webkit-mask-image: var(--contour-fine);
+  mask-image: var(--contour-fine);
+  opacity: calc(var(--contour-opacity) * var(--contour-ready, 0));
+}
+.window-tint::after {
+  background: var(--win-line-2);
+  -webkit-mask-image: var(--contour-index);
+  mask-image: var(--contour-index);
+  opacity: calc(var(--contour-index-opacity) * var(--contour-ready, 0));
 }
 .window-tint-next {
   opacity: 0;

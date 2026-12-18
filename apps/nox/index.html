@@ -9,25 +9,18 @@
     />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <title>Nox</title>
-    <!-- First paint: the last space's gradient (see public/boot.js), until
-         the app's styles load. Mirrors .window-tint in src/styles/zen.css. -->
+    <!-- First paint: the last space's ground color (see public/boot.js),
+         until the app's styles load. Mirrors .window-tint in src/styles/zen.css. -->
     <style>
       html {
         --space-h: 275;
         --space-c: 0.09;
-        --space-h2: 300;
-        --space-h3: 285;
-        background:
-          radial-gradient(120% 90% at 0% 0%, oklch(0.93 calc(var(--space-c) * 0.6) var(--space-h3)) 0%, transparent 60%),
-          radial-gradient(90% 120% at 100% 100%, oklch(0.9 calc(var(--space-c) * 1.1) var(--space-h)) 0%, transparent 65%),
-          linear-gradient(160deg, oklch(0.9 calc(var(--space-c) * 1.1) var(--space-h)), oklch(0.85 calc(var(--space-c) * 1.4) var(--space-h2)));
+        --space-l: 0;
+        background: oklch(clamp(0.8, calc(0.93 + var(--space-l)), 0.985) calc(var(--space-c) * 0.45) var(--space-h));
         min-height: 100%;
       }
       html.dark {
-        background:
-          radial-gradient(120% 90% at 0% 0%, oklch(0.36 calc(var(--space-c) * 0.7) var(--space-h3)) 0%, transparent 60%),
-          radial-gradient(90% 120% at 100% 100%, oklch(0.3 calc(var(--space-c) * 0.9) var(--space-h)) 0%, transparent 65%),
-          linear-gradient(160deg, oklch(0.3 calc(var(--space-c) * 0.9) var(--space-h)), oklch(0.22 calc(var(--space-c) * 0.8) var(--space-h2)));
+        background: oklch(clamp(0.12, calc(0.235 + var(--space-l)), 0.42) calc(var(--space-c) * 0.4) var(--space-h));
       }
     </style>
     <script src="./boot.js"></script>

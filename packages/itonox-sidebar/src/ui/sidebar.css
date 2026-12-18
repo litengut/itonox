@@ -78,10 +78,7 @@ html[data-resizing] .sidebar {
 }
 .sidebar[data-mode="compact"]::before,
 .sidebar[data-railed]::before {
-  background:
-    radial-gradient(120% 90% at 0% 0%, var(--win-3) 0%, transparent 60%),
-    radial-gradient(90% 120% at 100% 100%, var(--win-1) 0%, transparent 65%),
-    linear-gradient(var(--win-angle, 160deg), var(--win-1), var(--win-2));
+  background: var(--win-base);
   box-shadow:
     0 0 0 1px color-mix(in oklch, var(--fg) 8%, transparent),
     0 18px 48px -12px rgb(0 0 0 / 0.45),
@@ -614,10 +611,11 @@ html[data-resizing] * {
   padding: 16px 14px 12px;
   box-sizing: border-box;
   border-radius: 16px;
-  background:
-    radial-gradient(120% 80% at 15% 0%, oklch(0.55 calc(var(--card-c) * 1.4) var(--card-h) / 30%), transparent 65%),
-    radial-gradient(100% 100% at 90% 100%, oklch(0.35 calc(var(--card-c) * 1.2) calc(var(--card-h) + 28) / 36%), transparent 70%),
-    color-mix(in oklch, var(--win-2) 68%, oklch(0 0 0 / 26%));
+  background: color-mix(
+    in oklch,
+    oklch(0.5 calc(var(--card-c) * 1.2) var(--card-h)) 18%,
+    color-mix(in oklch, var(--win-2) 70%, oklch(0 0 0 / 26%))
+  );
   box-shadow:
     inset 0 0 0 1px color-mix(in oklch, var(--fg) 10%, transparent),
     0 14px 34px -16px oklch(0 0 0 / 45%);
@@ -1234,11 +1232,7 @@ html[data-resizing] * {
   border: 0;
   border-radius: 50%;
   cursor: default;
-  background: linear-gradient(
-    135deg,
-    oklch(0.78 calc(var(--swatch-c) * 1.9) calc(var(--swatch-h) - 18)),
-    oklch(0.6 calc(var(--swatch-c) * 2.2) calc(var(--swatch-h) + 22))
-  );
+  background: oklch(0.68 calc(var(--swatch-c) * 2) var(--swatch-h));
   box-shadow: inset 0 0 0 1px oklch(0 0 0 / 16%);
   transition: transform 140ms var(--ease-spring), box-shadow 140ms;
 }
