@@ -36,6 +36,7 @@ import { untrustedComponents } from "@itonox/interactive/renderer/build";
 import { isTrusted } from "@itonox/interactive/renderer/trust";
 import { website } from "./website";
 import "./publish.css";
+import { Dropdown } from "./Dropdown";
 import {
   Connection,
   HostingDetails,
@@ -368,37 +369,32 @@ function Settings() {
             <small class="publish-error">{domainError()}</small>
           </Show>
         </div>
-        <label class="publish-stack">
+        <div class="publish-stack">
           <span>Default domain</span>
-          <select
+          <Dropdown
+            label="Default domain"
             value={defaultDomain()}
-            onChange={(e) => chooseDefault(e.currentTarget.value)}
-          >
-            <option value="">{endpoint()}</option>
-            <For each={savedDomains()}>
-              {(origin) => <option value={origin}>{origin}</option>}
-            </For>
-          </select>
+            onChange={chooseDefault}
+            options={[
+              { value: "", label: endpoint() },
+              ...savedDomains().map((origin) => ({ value: origin, label: origin })),
+            ]}
+          />
           <small>Used for newly published notes.</small>
-        </label>
+        </div>
       </Show>
-      <label>
-        Default access
-        <select
+      <div class="publish-stack">
+        <span>Default access</span>
+        <Dropdown
+          label="Default access"
           value={defaults()}
-          onChange={(e) => {
-            setDefaults(e.currentTarget.value);
-            localStorage.setItem(
-              "website-default-access",
-              e.currentTarget.value,
-            );
+          onChange={(value) => {
+            setDefaults(value);
+            localStorage.setItem("website-default-access", value);
           }}
-        >
-          <For each={ACCESS}>
-            {(v) => <option value={v}>{v}</option>}
-          </For>
-        </select>
-      </label>
+          options={ACCESS.map((v) => ({ value: v, label: v }))}
+        />
+      </div>
       <strong class="publish-list-heading">Published websites</strong>
       <For
         each={sites()}
@@ -906,17 +902,15 @@ export function Publish(props: { id: string }) {
                 <div class="publish-stack">
                   <span>Address</span>
                   <div class="publish-address-input">
-                    <select
-                      aria-label="Domain"
+                    <Dropdown
+                      label="Domain"
                       value={site().domain}
-                      onChange={(e) => patch({ domain: e.currentTarget.value })}
-                    >
-                      <For each={domainOptions()}>
-                        {(origin) => (
-                          <option value={origin}>{new URL(origin).host}</option>
-                        )}
-                      </For>
-                    </select>
+                      onChange={(domain) => patch({ domain })}
+                      options={domainOptions().map((origin) => ({
+                        value: origin,
+                        label: new URL(origin).host,
+                      }))}
+                    />
                     <span>/</span>
                     <input
                       aria-label="Path"

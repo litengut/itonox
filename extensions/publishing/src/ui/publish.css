@@ -253,11 +253,6 @@
   gap: 6px;
   min-width: 0;
 }
-.publish-fields .publish-address-input select {
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 55%;
-}
 .publish-fields .publish-address-input input {
   flex: 1 1 80px;
   min-width: 80px;
@@ -579,7 +574,10 @@
   box-shadow: none !important;
   background: transparent;
 }
-.publish-panel .publish-address-input select {
+.publish-panel .publish-address-input .publish-dropdown {
+  max-width: 60%;
+  border: 0;
+  border-radius: 0;
   background: var(--publish-soft);
   border-right: 1px solid var(--publish-line);
 }
@@ -602,4 +600,41 @@
   .publish-stage {
     padding: 12px;
   }
+}
+
+/* Custom dropdown trigger (see Dropdown.tsx) */
+.publish-dropdown {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  height: 32px;
+  padding: 0 9px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: 8px;
+  background: var(--surface-bg);
+  cursor: pointer;
+  transition: border-color 120ms, background 120ms;
+}
+.publish-dropdown:hover {
+  background: color-mix(in srgb, currentColor 4%, var(--surface-bg));
+}
+.publish-dropdown:focus-visible,
+.publish-dropdown[data-open] {
+  outline: none;
+  border-color: var(--accent, #6366f1);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #6366f1) 22%, transparent);
+}
+.publish-dropdown > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.publish-dropdown > svg {
+  opacity: 0.55;
 }
