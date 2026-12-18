@@ -35,7 +35,7 @@ function SectionHead(props: {
 }) {
   return (
     <div class="flex items-center gap-3">
-      <div class="grid size-[34px] flex-none place-items-center rounded-md bg-field-hover text-surface-muted">
+      <div class="grid size-[34px] flex-none place-items-center rounded-md bg-surface text-surface-muted shadow-[0_1px_2px_oklch(0_0_0/8%)] inset-ring inset-ring-border">
         <Icon icon={props.icon} size={17} />
       </div>
       <div>

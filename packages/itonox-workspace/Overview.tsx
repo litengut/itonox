@@ -195,7 +195,7 @@ export function Overview() {
                     })()}
                   >
                     {(canvas) => (
-                      <div class="note-card-preview">
+                      <div class="note-card-preview bg-dots">
                         <DrawingPreview
                           elements={canvas().elements}
                           files={canvas().files}

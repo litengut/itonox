@@ -20,8 +20,8 @@ const variants: Record<ButtonVariant, string> = {
   ghost:
     "hover:bg-hover aria-expanded:bg-hover data-open:bg-hover aria-pressed:bg-active aria-pressed:shadow-active",
   primary:
-    "bg-accent text-accent-fg shadow-[0_1px_2px_oklch(0_0_0/18%)] hover:brightness-106",
-  secondary: "bg-field hover:bg-field-hover",
+    "bg-accent text-accent-fg shadow-[inset_0_1px_0_oklch(1_0_0/20%),0_0_0_0.5px_oklch(0_0_0/14%),0_1px_2px_oklch(0_0_0/18%)] hover:brightness-106",
+  secondary: "bg-field inset-ring inset-ring-border hover:bg-field-hover",
   outline: "inset-ring inset-ring-border hover:bg-hover",
   destructive:
     "bg-danger-soft text-danger hover:bg-[color-mix(in_oklch,var(--danger)_20%,transparent)]",

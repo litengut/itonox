@@ -5,6 +5,7 @@ import { Dynamic } from "@solidjs/web";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
 import { Kbd } from "@itonox/ui/Kbd";
+import { sectionLabel } from "@itonox/ui/styles";
 import { ArrowLeft } from "lucide";
 import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
 import { points } from "@itonox/core/extensions";
@@ -41,8 +42,8 @@ export function SettingsPage() {
     <div
       ref={scroller}
       class="relative z-3 h-full animate-fade-in overflow-y-auto bg-surface text-surface-fg scroll-on-move group-data-[library=settings]/shell:pr-[calc(var(--library-compact-w)-var(--sidebar-w,248px))] [&_a]:text-accent [&_a]:underline">
-      <div class="mx-auto box-border flex w-full max-w-[680px] flex-col gap-3.5 px-7 pt-7 pb-12">
-        <header class="flex items-center justify-between gap-3 pb-1.5">
+      <div class="mx-auto box-border flex w-full max-w-[680px] flex-col gap-3.5 px-7 pb-12">
+        <header class="sticky top-0 z-2 -mx-7 flex items-center justify-between gap-3 bg-[color-mix(in_oklch,var(--surface)_82%,transparent)] px-7 pt-7 pb-3 backdrop-blur-[16px] backdrop-saturate-150">
           <div class="inline-flex items-center gap-2">
             <Button
               variant="ghost"
@@ -54,7 +55,7 @@ export function SettingsPage() {
               <Icon icon={ArrowLeft} size={16} />
             </Button>
             <div>
-              <p class="m-0 text-[11px] font-medium tracking-wide text-surface-muted uppercase">Settings</p>
+              <p class={sectionLabel}>Settings</p>
               <h1 class="text-lg font-semibold tracking-[-0.01em]">{current().label}</h1>
               <p class="m-0 text-xs text-surface-muted">{current().description}</p>
             </div>
