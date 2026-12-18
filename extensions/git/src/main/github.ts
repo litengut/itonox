@@ -7,7 +7,7 @@ import type { GitHubSignIn } from "../types";
  * Public client id of the Nox GitHub OAuth App (device flow enabled). Device
  * flow needs no client secret and no redirect, so it is safe to ship.
  */
-const clientId = process.env.NOX_GITHUB_CLIENT ?? "";
+const clientId = process.env.NOX_GITHUB_CLIENT ?? "Ov23li79ChreaQzbfLT6";
 /** The private repository notes sync to, created on first sign-in. */
 const repoName = "nox-notes";
 
