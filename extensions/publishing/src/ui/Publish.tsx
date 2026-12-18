@@ -8,10 +8,13 @@ import { itonox } from "@itonox/core/bridge";
 import { isKind, noteTitle, type Note } from "@itonox/core/notes";
 import { prop } from "@itonox/core/properties";
 import { useApp } from "@itonox/core/context";
-import { Button } from "@itonox/ui/Button";
+import { Button, buttonClass } from "@itonox/ui/Button";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
   DialogTitle,
   DialogClose,
 } from "@itonox/ui/Dialog";
@@ -150,7 +153,6 @@ function Settings() {
   const [endpoint, setEndpoint] = createSignal("");
 
   const [status, setStatus] = createSignal("");
-  const domain = { account: "", zone: "", hostname: "", token: "" };
   const [defaults, setDefaults] = createSignal(
     localStorage.getItem("website-default-access") || "Private",
   );
@@ -222,57 +224,22 @@ function Settings() {
           </Button>
         </details>
         <details>
-          <summary>Add custom domain</summary>
+          <summary>Use a custom domain</summary>
           <p>
-            Use an unused hostname like notes.example.com. The whole hostname
-            will point to this Worker. Copy the zone ID from your domain
-            overview. Create a token with Zone DNS Read and Account Workers
-            Scripts Edit. After HTTPS activates, enter the new address in the
-            note’s Publish dialog.
+            In Cloudflare, open your Worker → Settings → Domains &amp; Routes and
+            add a custom domain such as notes.example.com. Once HTTPS is active,
+            replace the default address in a note’s Publish dialog with your
+            domain.
           </p>
-          <Show when={!connectedAccount()?.id}>
-            <label>
-              Account ID
-              <input
-                onInput={(e) => (domain.account = e.currentTarget.value.trim())}
-              />
-            </label>
-          </Show>
-          <For each={["zone", "hostname", "token"] as const}>
-            {(field) => (
-              <label>
-                {
-                  {
-                    zone: "Zone ID",
-                    hostname: "Hostname",
-                    token: "One-time Cloudflare API token",
-                  }[field]
-                }
-                <input
-                  type={field === "token" ? "password" : "text"}
-                  onInput={(e) =>
-                    (domain[field] = e.currentTarget.value.trim())
-                  }
-                />
-              </label>
-            )}
-          </For>
           <Button
-            onClick={() => {
-              if (
-                confirm("Attach " + domain.hostname + " to " + endpoint() + "?")
-              )
-                void invoke({
-                  action: "domain",
-                  endpoint: endpoint(),
-                  ...domain,
-                  account: connectedAccount()?.id || domain.account,
-                })
-                  .then(setStatus)
-                  .catch((e) => setStatus(String(e)));
-            }}
+            onClick={() =>
+              void invoke({
+                action: "visit",
+                url: "https://dash.cloudflare.com/?to=/:account/workers-and-pages",
+              })
+            }
           >
-            Attach domain
+            Open Cloudflare ↗
           </Button>
         </details>
       </Show>
@@ -452,8 +419,16 @@ export function Publish(props: { id: string }) {
       }
       if (action === "export" || action === "publish") {
         const reviewed = preview();
-        if (!reviewed || reviewed.signature !== signature())
-          throw Error("Preview the current build first.");
+        if (!reviewed || reviewed.signature !== signature()) {
+          await run("preview");
+          if (preview())
+            setStatus(
+              "Preview opened. Check it, then choose " +
+                (action === "export" ? "Export ZIP" : "Publish") +
+                " again.",
+            );
+          return;
+        }
         if (action === "export") {
           setStatus(await invoke({ action, html: reviewed.html }));
           return;
@@ -506,6 +481,38 @@ export function Publish(props: { id: string }) {
       [field]: list.includes(id) ? list.filter((x) => x !== id) : [...list, id],
     });
   }
+  const markdownNotes = () => all().filter((n) => isKind(n, "markdown"));
+  const fieldOptions = () =>
+    Array.from(
+      new Set(
+        site().records.flatMap((id) =>
+          Object.keys(app.notesById().get(id)?.properties || {}),
+        ),
+      ),
+    ).filter((field) => !["kind", "title"].includes(field) && !field.includes(":"));
+  const fresh = () => preview()?.signature === signature();
+  /** Catches address mistakes before the server's domain check does. */
+  const urlProblem = () => {
+    let u: URL;
+    try {
+      u = new URL(site().url);
+    } catch {
+      return "Enter a full address starting with https://";
+    }
+    const worker = site().endpoint ? new URL(site().endpoint).host : "";
+    if (u.host === worker) return "";
+    if (u.protocol !== "https:") return "The address must start with https://";
+    if (u.host.endsWith(".workers.dev"))
+      return "This isn't your Worker. Use " + worker + " or a custom domain you added to it in Cloudflare.";
+    return "";
+  };
+  const accessHelp: Record<string, string> = {
+    Private: "Only your verified owner email can open it. Needs Cloudflare Access (Settings → Publishing).",
+    Restricted: "Only you and invited emails can open it. Needs Cloudflare Access (Settings → Publishing).",
+    Password: "Visitors need a shared password.",
+    Unlisted: "Anyone with the link can view. Saving sharing settings rotates the link.",
+    Public: "Anyone can open it without signing in.",
+  };
   return (
     <Show when={enabled()}>
       <Button
@@ -526,242 +533,264 @@ export function Publish(props: { id: string }) {
           }
         }}
       >
-        <DialogContent class="w-[min(560px,95vw)]">
-          <DialogTitle>Publish website</DialogTitle>
+        <DialogContent class="w-[min(520px,calc(100vw-32px))] overflow-x-hidden">
+          <DialogHeader>
+            <DialogTitle>Publish website</DialogTitle>
+            <DialogDescription>
+              Visitors can see the note's code, title and any data you include.
+            </DialogDescription>
+          </DialogHeader>
           <fieldset disabled={busy()} class="publish-fields">
-            <p>
-              Visitors can inspect the code, title and selected files. ZIP
-              copies have no access restrictions.
-            </p>
-            <details>
-              <summary>
-                Include data · {site().assets.length} assets,{" "}
-                {site().records.length} notes
-              </summary>
-              <For each={assets()}>
-                {(name) => (
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={site().assets.includes(name)}
-                      onChange={() => toggle("assets", name)}
-                    />
-                    {name}
-                  </label>
-                )}
-              </For>
-              <p>Selected Markdown notes include ID and title.</p>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={site().includeText}
-                  onChange={(e) =>
-                    patch({ includeText: e.currentTarget.checked })
-                  }
-                />
-                Include full Markdown text
+            <section class="publish-section">
+              <h3>Content</h3>
+              <label class="publish-row">
+                <span>Theme</span>
+                <select
+                  value={site().appearance}
+                  onChange={(e) => patch({ appearance: e.currentTarget.value })}
+                >
+                  <option value="light">Light</option>
+                  <option value="dark">Dark</option>
+                </select>
               </label>
-              <For
-                each={Array.from(
-                  new Set(
-                    site().records.flatMap((id) =>
-                      Object.keys(app.notesById().get(id)?.properties || {}),
-                    ),
-                  ),
-                ).filter(
-                  (field) =>
-                    !["kind", "title"].includes(field) && !field.includes(":"),
-                )}
-              >
-                {(field) => (
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={site().fields.includes(field)}
-                      onChange={() => toggle("fields", field)}
-                    />
-                    Include property · {field}
-                  </label>
-                )}
-              </For>
-              <For each={all().filter((n) => isKind(n, "markdown"))}>
-                {(n) => (
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={site().records.includes(n.id)}
-                      onChange={() => toggle("records", n.id)}
-                    />
-                    {noteTitle(n)}
-                  </label>
-                )}
-              </For>
-            </details>
-            <label>
-              Theme
-              <select
-                value={site().appearance}
-                onChange={(e) => patch({ appearance: e.currentTarget.value })}
-              >
-                <option value="light">Light</option>
-                <option value="dark">Dark</option>
-              </select>
-            </label>
-            <p>Preview the website first to enable export and publishing.</p>
-            <div class="flex gap-2">
-              <Button onClick={() => void run("preview")}>Preview</Button>
-              <Button disabled={!preview()} onClick={() => void run("export")}>
-                Export HTML ZIP
-              </Button>
-            </div>
-            <hr />
+              <details class="publish-data">
+                <summary>
+                  Include data
+                  <span class="publish-muted">
+                    {site().assets.length} assets · {site().records.length} notes
+                  </span>
+                </summary>
+                <div class="publish-data-body">
+                  <Show when={assets().length}>
+                    <strong>Assets</strong>
+                    <For each={assets()}>
+                      {(name) => (
+                        <label class="publish-check">
+                          <input
+                            type="checkbox"
+                            checked={site().assets.includes(name)}
+                            onChange={() => toggle("assets", name)}
+                          />
+                          {name}
+                        </label>
+                      )}
+                    </For>
+                  </Show>
+                  <strong>Notes</strong>
+                  <p>Selected notes include their ID and title.</p>
+                  <For
+                    each={markdownNotes()}
+                    fallback={<p>No Markdown notes in this library.</p>}
+                  >
+                    {(n) => (
+                      <label class="publish-check">
+                        <input
+                          type="checkbox"
+                          checked={site().records.includes(n.id)}
+                          onChange={() => toggle("records", n.id)}
+                        />
+                        {noteTitle(n)}
+                      </label>
+                    )}
+                  </For>
+                  <Show when={site().records.length}>
+                    <label class="publish-check">
+                      <input
+                        type="checkbox"
+                        checked={site().includeText}
+                        onChange={(e) =>
+                          patch({ includeText: e.currentTarget.checked })
+                        }
+                      />
+                      Include full Markdown text
+                    </label>
+                    <For each={fieldOptions()}>
+                      {(field) => (
+                        <label class="publish-check">
+                          <input
+                            type="checkbox"
+                            checked={site().fields.includes(field)}
+                            onChange={() => toggle("fields", field)}
+                          />
+                          Property · {field}
+                        </label>
+                      )}
+                    </For>
+                  </Show>
+                </div>
+              </details>
+            </section>
+
             <Show
               when={site().endpoint}
               fallback={
-                <Connection
-                  connected={(origin) => {
-                    patch({
-                      endpoint: origin,
-                      url: origin + "/note-" + site().id.slice(0, 12) + "/",
-                    });
-                    setStatus(
-                      "Hosting configured. Choose an address and access level below.",
-                    );
-                  }}
-                />
+                <section class="publish-section">
+                  <h3>Hosting</h3>
+                  <Connection
+                    connected={(origin) => {
+                      patch({
+                        endpoint: origin,
+                        url: origin + "/note-" + site().id.slice(0, 12) + "/",
+                      });
+                      setStatus("Hosting configured. Choose an address and access level below.");
+                    }}
+                  />
+                </section>
               }
             >
-              <HostingDetails />
-              <label>
-                Note URL · Worker or connected custom domain
-                <input
-                  value={site().url}
-                  onInput={(e) => patch({ url: e.currentTarget.value })}
-                />
-              </label>
-              <p>
-                Use a short path such as /portfolio/ with lowercase letters,
-                numbers or hyphens. To use your own domain, attach it in
-                Settings → Publishing first.
-              </p>
-              <label>
-                Access
-                <select
-                  value={site().access}
-                  onChange={(e) => patch({ access: e.currentTarget.value })}
-                >
-                  <For
-                    each={[
-                      "Private",
-                      "Restricted",
-                      "Password",
-                      "Unlisted",
-                      "Public",
-                    ]}
+              <section class="publish-section">
+                <h3>Hosting</h3>
+                <HostingDetails />
+                <label class="publish-stack">
+                  <span>Address</span>
+                  <input
+                    value={site().url}
+                    spellcheck="false"
+                    aria-invalid={urlProblem() ? "true" : "false"}
+                    onInput={(e) => patch({ url: e.currentTarget.value.trim() })}
+                  />
+                  <Show
+                    when={urlProblem()}
+                    fallback={
+                      <small>
+                        Change the path, e.g. /portfolio/, or replace the host
+                        with a custom domain you added in Cloudflare.
+                      </small>
+                    }
                   >
-                    {(v) => <option value={v}>{v}</option>}
-                  </For>
-                </select>
-              </label>
-              <Show when={["Private", "Restricted"].includes(site().access)}>
-                <p>
-                  {site().access === "Private"
-                    ? "Only your verified owner email can open this note."
-                    : "Only you and the invited emails can open this note."}{" "}
-                  Set up Cloudflare Access under Settings → Publishing → Set up
-                  private and invited access. For a shared password, choose
-                  Password instead.
-                </p>
-              </Show>
-              <Show when={site().access === "Public"}>
-                <p>Anyone can open this website without signing in.</p>
-              </Show>
-              <Show when={site().access === "Restricted"}>
-                <label>
-                  Invited emails, separated by commas
-                  <input
-                    value={site().emails}
-                    onInput={(e) => patch({ emails: e.currentTarget.value })}
-                  />
+                    <small class="publish-error">{urlProblem()}</small>
+                  </Show>
                 </label>
-              </Show>
-              <Show when={site().access === "Password"}>
-                <label>
-                  Set password (12+ characters)
-                  <input
-                    type="password"
-                    value={password()}
-                    onInput={(e) => setPassword(e.currentTarget.value)}
-                  />
+                <label class="publish-stack">
+                  <span>Access</span>
+                  <select
+                    value={site().access}
+                    onChange={(e) => patch({ access: e.currentTarget.value })}
+                  >
+                    <For each={["Private", "Restricted", "Password", "Unlisted", "Public"]}>
+                      {(v) => <option value={v}>{v}</option>}
+                    </For>
+                  </select>
+                  <small>{accessHelp[site().access]}</small>
                 </label>
-              </Show>
-              <Show when={site().access === "Unlisted"}>
-                Anyone with the link can view. Saving settings rotates the link.
-              </Show>
-              <label>
-                Update mode
-                <select
-                  value={site().auto ? "auto" : "manual"}
-                  onChange={(e) =>
-                    patch({ auto: e.currentTarget.value === "auto" })
-                  }
-                >
-                  <option value="manual">Manual</option>
-                  <option value="auto">
-                    On save · publish without preview
-                  </option>
-                </select>
-              </label>
-              <div class="flex flex-wrap gap-2">
-                <Button
-                  variant="primary"
-                  disabled={!preview()}
-                  onClick={() => void run("publish")}
-                >
-                  {site().active ? "Update website" : "Publish to Cloudflare"}
-                </Button>
-                <Show when={site().active}>
-                  <Button onClick={() => void run("settings")}>
-                    Save sharing settings
-                  </Button>
-                  <Button onClick={() => void run("history")}>History</Button>
-                  <Button onClick={() => void run("remove")}>Unpublish</Button>
+                <Show when={site().access === "Restricted"}>
+                  <label class="publish-stack">
+                    <span>Invited emails</span>
+                    <input
+                      placeholder="ana@example.com, ben@example.com"
+                      value={site().emails}
+                      onInput={(e) => patch({ emails: e.currentTarget.value })}
+                    />
+                  </label>
                 </Show>
-              </div>
+                <Show when={site().access === "Password"}>
+                  <label class="publish-stack">
+                    <span>Password</span>
+                    <input
+                      type="password"
+                      placeholder="At least 12 characters"
+                      value={password()}
+                      onInput={(e) => setPassword(e.currentTarget.value)}
+                    />
+                  </label>
+                </Show>
+                <label class="publish-stack">
+                  <span>Updates</span>
+                  <select
+                    value={site().auto ? "auto" : "manual"}
+                    onChange={(e) => patch({ auto: e.currentTarget.value === "auto" })}
+                  >
+                    <option value="manual">Manual — publish when I choose</option>
+                    <option value="auto">Automatic — republish on every save</option>
+                  </select>
+                </label>
+              </section>
+
               <Show when={site().active}>
-                <Button
-                  onClick={() =>
-                    void invoke({ action: "visit", url: site().link }).catch(
-                      (e) => setStatus(String(e)),
-                    )
-                  }
-                >
-                  Open site
-                </Button>
-                <Button
-                  onClick={() =>
-                    void navigator.clipboard.writeText(site().link)
-                  }
-                >
-                  Copy link · {site().link}
-                </Button>
-              </Show>
-              <For each={history()}>
-                {(v) => (
-                  <div class="flex gap-2">
-                    <Button onClick={() => void run("version", v.version)}>
-                      Preview
+                <section class="publish-section">
+                  <h3>
+                    Live site
+                    <Show when={site().state}>
+                      <span class="publish-muted">{site().state}</span>
+                    </Show>
+                  </h3>
+                  <div class="publish-link">
+                    <span title={site().link}>{site().link}</span>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        void navigator.clipboard.writeText(site().link);
+                        setStatus("Link copied");
+                      }}
+                    >
+                      Copy
                     </Button>
-                    <Button onClick={() => void run("restore", v.version)}>
-                      Restore {new Date(v.at).toLocaleString()}
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() =>
+                        void invoke({ action: "visit", url: site().link }).catch((e) =>
+                          setStatus(String(e)),
+                        )
+                      }
+                    >
+                      Open
                     </Button>
                   </div>
-                )}
-              </For>
+                  <div class="flex flex-wrap gap-2">
+                    <Button size="sm" variant="outline" onClick={() => void run("settings")}>
+                      Save sharing settings
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => void run("history")}>
+                      Version history
+                    </Button>
+                    <Button size="sm" variant="destructive" class="ml-auto" onClick={() => void run("remove")}>
+                      Unpublish
+                    </Button>
+                  </div>
+                  <For each={history()}>
+                    {(v) => (
+                      <div class="publish-version">
+                        <span>{new Date(v.at).toLocaleString()}</span>
+                        <Button size="xs" variant="ghost" onClick={() => void run("version", v.version)}>
+                          Preview
+                        </Button>
+                        <Button size="xs" variant="ghost" onClick={() => void run("restore", v.version)}>
+                          Restore
+                        </Button>
+                      </div>
+                    )}
+                  </For>
+                </section>
+              </Show>
             </Show>
           </fieldset>
-          <div role="status">{busy() ? "Working…" : status()}</div>
-          <DialogClose>Close</DialogClose>
+
+          <Show when={busy() || status()}>
+            <div role="status" class="publish-status">
+              {busy() ? "Working…" : status()}
+            </div>
+          </Show>
+          <DialogFooter class="flex-wrap items-center">
+            <Button variant="ghost" class="mr-auto" disabled={busy()} onClick={() => void run("export")}>
+              Export ZIP
+            </Button>
+            <DialogClose class={buttonClass("ghost")}>Close</DialogClose>
+            <Button variant="secondary" disabled={busy()} onClick={() => void run("preview")}>
+              Preview
+            </Button>
+            <Show when={site().endpoint}>
+              <Button
+                variant="primary"
+                disabled={busy() || !!urlProblem()}
+                title={fresh() ? "" : "Opens a preview first"}
+                onClick={() => void run("publish")}
+              >
+                {site().active ? "Update website" : "Publish"}
+              </Button>
+            </Show>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </Show>

@@ -120,3 +120,113 @@
   padding-top: 16px;
   border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent);
 }
+
+/* Publish dialog */
+.publish-section {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.publish-section + .publish-section {
+  padding-top: 14px;
+  border-top: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+}
+.publish-section h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--fg-muted);
+}
+.publish-fields .publish-stack {
+  display: grid;
+  gap: 4px;
+}
+.publish-fields .publish-stack > span,
+.publish-fields .publish-row > span {
+  font-weight: 500;
+}
+.publish-fields .publish-row > span {
+  width: 64px;
+}
+.publish-fields .publish-stack :is(input, select) {
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+.publish-fields small {
+  color: var(--fg-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.publish-fields small.publish-error,
+.publish-fields [aria-invalid="true"] {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+.publish-muted {
+  color: var(--fg-muted);
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.publish-fields details.publish-data {
+  max-height: none;
+  overflow: visible;
+  border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+  border-radius: 8px;
+}
+.publish-data summary {
+  display: flex;
+  gap: 8px;
+  padding: 8px 10px;
+}
+.publish-data-body {
+  display: grid;
+  gap: 6px;
+  max-height: 200px;
+  overflow: auto;
+  padding: 4px 10px 10px;
+}
+.publish-fields .publish-check {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+.publish-link {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 6px 6px 6px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+}
+.publish-link > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+}
+.publish-version {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.publish-version > span {
+  flex: 1;
+}
+.publish-status {
+  font-size: 12.5px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+  overflow-wrap: anywhere;
+}
