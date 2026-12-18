@@ -34,3 +34,14 @@
   margin: 0;
   opacity: 0.8;
 }
+.publish-account {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  border-radius: 8px;
+}
+.publish-account span, .publish-account p {
+  font-size: 12px;
+  color: var(--fg-muted);
+}

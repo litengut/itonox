@@ -4,17 +4,7 @@ One Worker serves all note URLs from one private R2 bucket. Each deployment stor
 
 ## First deployment
 
-Install workspace dependencies with Bun in the repository root. Enable R2 on the intended Cloudflare account. From this directory, use Wrangler 4 and confirm the account before deploying.
-
-```sh
-wrangler login
-wrangler whoami
-wrangler r2 bucket create nox-notes
-wrangler deploy
-wrangler secret put PUBLISH_KEY
-```
-
-Generate a unique random publishing key with a password manager, at least 32 characters long. Enter it at the secret prompt and in **Settings → Publishing** in Nox. Use the HTTPS workers.dev origin printed by Wrangler. The key grants administrative access to all publications. Keep it out of note content and version control. Leave public bucket access disabled.
+Choose **Sign in with Cloudflare** in Nox. The desktop app creates the shared Worker and private R2 bucket, then saves the generated publishing key and selected account in encrypted storage. The OAuth token is used only during setup.
 
 ## Private and restricted notes
 
@@ -34,8 +24,8 @@ An update writes the new version before changing the active pointer. Earlier ver
 
 ## Desktop distribution
 
-The desktop setup flow bundles this Worker and can create it directly. The Wrangler instructions above are an alternative for manual deployments.
+The desktop setup flow bundles this Worker and can create it directly.
 
-Desktop builds use the registered Nox OAuth client with PKCE and the callback `http://127.0.0.1:49173/cloudflare/callback`. The client requests `workers-scripts.edit` and `workers-r2.write`. Cloudflare restricts the registration to private use until the publisher verifies its website and enables public distribution. Use the API token option if your account cannot authorize the client.
+Desktop builds use the registered Nox OAuth client with PKCE and the callback `http://127.0.0.1:49173/cloudflare/callback`. The client requests `workers-scripts.edit` and `workers-r2.write`. Cloudflare restricts the registration to private use until the publisher verifies its website and enables public distribution.
 
 For a separate registration, override `NOX_CF_CLIENT` and `NOX_CF_SCOPES` at build time. Set the client ID to an empty string to disable browser sign-in. Never bundle a client secret.

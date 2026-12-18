@@ -6,10 +6,7 @@ import {
   safeStorage,
   shell,
 } from "electron";
-import {
-  cloudflareSignIn,
-  publishingAccount,
-} from "./cloudflareSignIn";
+import { cloudflareSignIn, publishingAccount } from "./cloudflareSignIn";
 import { provision } from "./setupPublishing";
 import { zipSync, strToU8 } from "fflate";
 import fs from "node:fs/promises";
@@ -77,51 +74,35 @@ ipcMain.handle(
         safeStorage.getSelectedStorageBackend() === "basic_text")
     )
       throw Error("OS secure storage unavailable");
-    const remember = async (endpoint: string, secret: string) => {
-      await fs.writeFile(
-        config,
-        safeStorage.encryptString(JSON.stringify({ endpoint, secret })),
-        { mode: 0o600 },
-      );
-    };
-    if (action === "setup" || action === "sign-in") {
+    if (action === "sign-in") {
       if (await fs.stat(config).catch(() => null))
         throw Error(
           "A Worker is already connected. Reopen Publishing to view it.",
         );
-      if (action === "sign-in") {
-        const token = await cloudflareSignIn();
-        BrowserWindow.fromWebContents(event.sender)?.focus();
-        const account = await publishingAccount(token);
-        return provision(account, token, remember);
-      }
-      return provision(input.account, input.token, remember);
-    }
-    if (action === "connect") {
-      const url = new URL(input.endpoint);
-      if (
-        url.protocol !== "https:" ||
-        url.origin !== input.endpoint ||
-        input.secret.length < 32
-      )
-        throw Error(
-          "Enter the HTTPS Worker origin and a key of at least 32 characters.",
-        );
-      const res = await fetch(url.origin + "/_publish", {
-        method: "POST",
-        redirect: "error",
-        headers: { Authorization: "Bearer " + input.secret },
-        body: JSON.stringify({ action: "history", id: randomUUID() }),
-      });
-      if (!res.ok || (await res.text()) !== "[]")
-        throw Error("Check Worker address and publishing key");
-      await remember(url.origin, input.secret);
-      return url.origin;
+      const token = await cloudflareSignIn();
+      BrowserWindow.fromWebContents(event.sender)?.focus();
+      const account = await publishingAccount(token);
+      const endpoint = await provision(
+        account.id,
+        token,
+        async (endpoint, secret) => {
+          await fs.writeFile(
+            config,
+            safeStorage.encryptString(
+              JSON.stringify({ endpoint, secret, account }),
+            ),
+            { mode: 0o600 },
+          );
+        },
+      );
+      return JSON.stringify({ endpoint, account });
     }
     const raw = await fs.readFile(config).catch(() => null);
     if (!raw) throw Error("Connect a Worker in Settings → Publishing first.");
-    const { endpoint, secret } = JSON.parse(safeStorage.decryptString(raw));
-    if (action === "endpoint") return endpoint;
+    const { endpoint, secret, account } = JSON.parse(
+      safeStorage.decryptString(raw),
+    );
+    if (action === "connection") return JSON.stringify({ endpoint, account });
     if (action === "check") {
       const res = await fetch(endpoint + "/_publish", {
         method: "POST",

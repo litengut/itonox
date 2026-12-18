@@ -19,7 +19,12 @@ import { untrustedComponents } from "../renderer/build";
 import { isTrusted } from "../renderer/trust";
 import { website } from "./website";
 import "./publish.css";
-import { Connection } from "./Connection";
+import {
+  Connection,
+  ConnectedAccount,
+  loadConnection,
+  connectedAccount,
+} from "./Connection";
 
 const [enabled, setEnabled] = createSignal(false, { ownedWrite: true });
 const [changed, refresh] = createSignal(0, { ownedWrite: true });
@@ -150,7 +155,7 @@ function Settings() {
   );
   const [folder, setFolder] = createSignal("");
   void itonox.libraryFolder().then(setFolder);
-  void invoke({ action: "endpoint" })
+  void loadConnection()
     .then(setEndpoint)
     .catch(() => {});
   const sites = () => {
@@ -175,8 +180,7 @@ function Settings() {
           />
         }
       >
-        <strong>Shared hosting</strong>
-        <p>{endpoint()}</p>
+        <ConnectedAccount />
         <Button
           onClick={() =>
             void invoke({ action: "check" })
@@ -220,17 +224,24 @@ function Settings() {
           <summary>Add custom domain</summary>
           <p>
             Use an unused hostname like notes.example.com. The whole hostname
-            will point to this Worker. Copy the account and zone IDs from your
-            domain overview. Create a token with Zone DNS Read and Account
-            Workers Scripts Edit. After HTTPS activates, enter the new address
-            in the note’s Publish dialog.
+            will point to this Worker. Copy the zone ID from your domain
+            overview. Create a token with Zone DNS Read and Account Workers
+            Scripts Edit. After HTTPS activates, enter the new address in the
+            note’s Publish dialog.
           </p>
-          <For each={["account", "zone", "hostname", "token"] as const}>
+          <Show when={!connectedAccount()?.id}>
+            <label>
+              Account ID
+              <input
+                onInput={(e) => (domain.account = e.currentTarget.value.trim())}
+              />
+            </label>
+          </Show>
+          <For each={["zone", "hostname", "token"] as const}>
             {(field) => (
               <label>
                 {
                   {
-                    account: "Account ID",
                     zone: "Zone ID",
                     hostname: "Hostname",
                     token: "One-time Cloudflare API token",
@@ -254,6 +265,7 @@ function Settings() {
                   action: "domain",
                   endpoint: endpoint(),
                   ...domain,
+                  account: connectedAccount()?.id || domain.account,
                 })
                   .then(setStatus)
                   .catch((e) => setStatus(String(e)));
@@ -399,7 +411,7 @@ export function Publish(props: { id: string }) {
     try {
       if (action === "open") {
         key = await keyFor(props.id);
-        const endpoint = await invoke({ action: "endpoint" }).catch(() => "");
+        const endpoint = await loadConnection().catch(() => "");
         const s = read(key) || initial(endpoint);
         if (!s.expected && !read(key))
           s.url = endpoint + "/" + "note-" + s.id.slice(0, 12) + "/";
@@ -617,6 +629,7 @@ export function Publish(props: { id: string }) {
                 />
               }
             >
+              <ConnectedAccount />
               <label>
                 Note URL · Worker or connected custom domain
                 <input

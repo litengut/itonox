@@ -114,13 +114,13 @@ export async function publishingAccount(token: string) {
     throw Error(
       "No Cloudflare account is available for this login. Try another account.",
     );
-  if (accounts.length === 1) return accounts[0].id;
+  if (accounts.length === 1) return accounts[0];
 
-  return new Promise<string>((resolve, reject) => {
+  return new Promise<{ id: string; name: string }>((resolve, reject) => {
     const menu = Menu.buildFromTemplate(
       accounts.map(({ id, name }) => ({
         label: name + " · " + id.slice(-6),
-        click: () => resolve(id),
+        click: () => resolve({ id, name }),
       })),
     );
     menu.popup({
