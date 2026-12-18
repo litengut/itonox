@@ -79,13 +79,18 @@ export const isStatePropertyId = (id: string) => id.startsWith(statePropertyPref
 export const interactiveStarter = `export default function Component() {
   const [count, setCount] = createSignal(0);
   return (
-    <div class="flex flex-col items-start gap-3 p-6">
-      <p class="text-sm text-fg-muted">
-        Ask the assistant to turn this note into a view, a tool, or a simulation.
-      </p>
-      <Kit.Button variant="secondary" onClick={() => setCount(count() + 1)}>
-        Clicked {count()} times
-      </Kit.Button>
+    <div class="bg-dots flex min-h-full items-start justify-center p-6">
+      <section class={cn(Kit.styles.cardSection, "w-full max-w-md")}>
+        <h2 class={Kit.styles.sectionLabel}>Get started</h2>
+        <p class="m-0 text-sm text-fg-muted">
+          Ask the assistant to turn this note into a view, a tool, or a simulation.
+        </p>
+        <div>
+          <Kit.Button variant="secondary" onClick={() => setCount(count() + 1)}>
+            Clicked {count()} times
+          </Kit.Button>
+        </div>
+      </section>
     </div>
   );
 }

@@ -21,6 +21,8 @@ For the JSX implementation, see the [SDK note finder](interactive-sdk.md). Follo
 | Status, priority or due date shared with the notebook | [Note properties](properties.md) |
 | Image or data file bundled with this view | `itonox.assets()` and `itonox.asset(name)` |
 
+Interactive notes follow the Nox look by default: a dot-grid stage (`bg-dots`) with content floating on it, quiet card sections with small uppercase labels, Zen switches and segmented controls, option tiles and styled dropdowns from `Kit`. The [interactive SDK](interactive-sdk.md#design-language) lists the pieces.
+
 Keep state keys stable across code edits. For a live list, call `itonox.useNotes` or `itonox.useNote` and read the returned accessor in JSX. Handle empty lists and deleted notes. Use [shared components](component-library.md) for UI that appears in several views.
 
 ## Review and troubleshoot

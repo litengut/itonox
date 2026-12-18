@@ -13,6 +13,7 @@ import * as dateFns from "date-fns";
 import { icons } from "lucide";
 import { Button, buttonClass } from "@itonox/ui/Button";
 import { cn } from "@itonox/ui/cn";
+import { Segmented, Switch, ToggleRow } from "@itonox/ui/Controls";
 import { createDragDrop, Draggable, DropZone } from "@itonox/ui/DragDrop";
 import {
   Dialog,
@@ -48,6 +49,8 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@itonox/ui/Popover";
+import { OptionCards } from "@itonox/ui/OptionCards";
+import { Select } from "@itonox/ui/Select";
 import * as styles from "@itonox/ui/styles";
 
 /** Solid's public API, without its internal `$`-prefixed and DEV exports. */
@@ -122,6 +125,11 @@ const Kit = Object.freeze({
   Draggable,
   DropZone,
   Kbd,
+  Select,
+  OptionCards,
+  Switch,
+  ToggleRow,
+  Segmented,
   styles,
 });
 
