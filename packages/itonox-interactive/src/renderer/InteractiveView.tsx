@@ -1,5 +1,5 @@
 /** @jsxImportSource @solidjs/web */
-import { Publish } from "../publishing/Publish";
+import { interactiveToolbar } from "../toolbar";
 import {
   SegmentedControl,
   SegmentedControlIndicator,
@@ -134,7 +134,9 @@ function InteractivePane(props: { id: string }) {
             <Icon icon={PencilLine} size={12} /> Can edit notes
           </span>
         </Show>
-        <Publish id={id} />
+        <For each={interactiveToolbar.items()}>
+          {(Action) => <Action id={id} />}
+        </For>
         <SegmentedControl
           class="markdown-mode"
           aria-label="Interactive note mode"

@@ -1,6 +1,6 @@
 /** @jsxImportSource @solidjs/web */
 import { createSignal, Show } from "solid-js";
-import { itonox } from "@itonox/core/bridge";
+import { invoke } from "../client";
 import { Button } from "@itonox/ui/Button";
 
 type Hosting = { endpoint: string; account?: { id: string; name: string } };
@@ -19,7 +19,7 @@ export async function loadConnection(
   const value:
     | Hosting
     | { needsR2: true; account: NonNullable<Hosting["account"]> } = JSON.parse(
-    await itonox.interactive.website({ action }),
+    await invoke({ action }),
   );
   if ("needsR2" in value) {
     setActivation(value.account);
@@ -87,15 +87,13 @@ export function Connection(props: { connected: (origin: string) => void }) {
             <Button
               disabled={busy()}
               onClick={() =>
-                void itonox.interactive
-                  .website({
-                    action: "visit",
-                    url:
-                      "https://dash.cloudflare.com/" +
-                      account().id +
-                      "/r2/overview",
-                  })
-                  .catch((e) => setStatus(String(e)))
+                void invoke({
+                  action: "visit",
+                  url:
+                    "https://dash.cloudflare.com/" +
+                    account().id +
+                    "/r2/overview",
+                }).catch((e) => setStatus(String(e)))
               }
             >
               Open Cloudflare R2 ↗

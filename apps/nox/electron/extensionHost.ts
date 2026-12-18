@@ -51,6 +51,7 @@ export function activateMainExtensions(extensions: readonly MainExtension[], hos
       handle(method, fn, options) {
         const call = fn as (...args: unknown[]) => unknown;
         ipcMain.handle(extensionChannel(extension.id, method), (event, ...args: unknown[]) => {
+          if (event.senderFrame !== event.sender.mainFrame) throw Error("Invalid extension caller");
           if (options?.sender) args.unshift(event.sender);
           return options?.queued ? host.queue(async () => call(...args)) : call(...args);
         });

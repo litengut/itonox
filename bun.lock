@@ -25,7 +25,6 @@
         "eslint-plugin-import": "2.31.0",
         "eslint-plugin-prettier": "3.3.1",
         "http-server": "14.1.1",
-        "jose": "6.2.19",
         "jsdom": "22.1.0",
         "lint-staged": "12.3.7",
         "pepjs": "0.5.3",
@@ -57,6 +56,7 @@
         "@itonox/ext-map": "0.1.0",
         "@itonox/ext-onenote": "0.1.0",
         "@itonox/ext-pdf": "0.1.0",
+        "@itonox/ext-publishing": "0.1.0",
         "@itonox/interactive": "0.1.0",
         "@itonox/library": "0.1.0",
         "@itonox/properties": "0.1.0",
@@ -189,6 +189,23 @@
         "pdfjs-dist": "4.10.38",
         "solid-js": "2.0.5",
         "zod": "^4.1.13",
+      },
+    },
+    "extensions/publishing": {
+      "name": "@itonox/ext-publishing",
+      "version": "0.1.0",
+      "dependencies": {
+        "@itonox/core": "0.1.0",
+        "@itonox/interactive": "0.1.0",
+        "@itonox/library": "0.1.0",
+        "@itonox/query": "0.1.0",
+        "@itonox/ui": "0.1.0",
+        "@itonox/workspace": "0.1.0",
+        "@solidjs/web": "2.0.5",
+        "fflate": "0.8.3",
+        "jose": "6.2.19",
+        "lucide": "0.554.0",
+        "solid-js": "2.0.5",
       },
     },
     "packages/common": {
@@ -990,6 +1007,8 @@
     "@itonox/ext-onenote": ["@itonox/ext-onenote@workspace:extensions/onenote"],
 
     "@itonox/ext-pdf": ["@itonox/ext-pdf@workspace:extensions/pdf"],
+
+    "@itonox/ext-publishing": ["@itonox/ext-publishing@workspace:extensions/publishing"],
 
     "@itonox/interactive": ["@itonox/interactive@workspace:packages/itonox-interactive"],
 

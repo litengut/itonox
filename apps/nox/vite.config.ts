@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
-import { build, defineConfig } from "vite";
+import { portableNote } from "../../extensions/publishing/scripts/portable";
+import { defineConfig } from "vite";
 import tailwindcss from "@tailwindcss/postcss";
 import solid from "@solidjs/vite-plugin";
 import { devServer } from "./vite/dev";
@@ -46,34 +47,7 @@ export default defineConfig(({ mode }) => ({
       exclude: /\.react\.tsx$/,
     }),
     excalidraw(),
-    {
-      name: "portable-note",
-      resolveId(id) {
-        if (id === "virtual:portable-note") return "\0" + id;
-      },
-      async load(id) {
-        if (id !== "\0virtual:portable-note") return;
-        const result = await build({
-          mode: "portable",
-          build: { write: false },
-          logLevel: "error",
-        });
-        const output = (Array.isArray(result) ? result[0] : result) as {
-          output: Array<{
-            type: string;
-            code?: string;
-            source?: string;
-            fileName: string;
-          }>;
-        };
-        const js = output.output.find((x) => x.type === "chunk")!.code;
-        const css = output.output
-          .filter((x) => x.fileName.endsWith(".css"))
-          .map((x) => x.source)
-          .join("");
-        return "export default " + JSON.stringify({ js, css });
-      },
-    },
+    portableNote(),
     ...devServer(),
   ],
   resolve: {
@@ -216,7 +190,7 @@ export default defineConfig(({ mode }) => ({
     mode === "portable"
       ? {
           lib: {
-            entry: resolve(import.meta.dirname, "src/portable.ts"),
+            entry: resolve(import.meta.dirname, "../../extensions/publishing/src/portable.ts"),
             formats: ["iife"],
             name: "NoxWebsite",
           },

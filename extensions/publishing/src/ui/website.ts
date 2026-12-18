@@ -1,7 +1,7 @@
 import host from "./host.js?raw";
-import type { Built } from "../renderer/build";
+import type { Built } from "@itonox/interactive/renderer/build";
 import { isKind, noteTitle, type Note } from "@itonox/core/notes";
-import { itonox } from "@itonox/core/bridge";
+import { publishing } from "../client";
 
 export async function website(
   note: Note,
@@ -15,7 +15,7 @@ export async function website(
   const {
     default: { js, css },
   } = await import("virtual:portable-note");
-  const files = await itonox.interactive.websiteAssets(note.id, assets);
+  const files = await publishing.invoke("assets", note.id, assets);
   const self = {
     id: note.id,
     properties: { kind: "interactive", title: noteTitle(note) },

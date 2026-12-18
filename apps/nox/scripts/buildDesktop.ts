@@ -1,3 +1,4 @@
+import { publishingDefines, workerEntry } from "../../../extensions/publishing/scripts/desktop";
 import { resolve } from "node:path";
 import { buildAppleMapsAddon } from "../../../extensions/map/scripts/buildNative";
 
@@ -49,7 +50,7 @@ const entries = [
 export async function buildDesktop(outdir: string) {
   // Ship the Worker with its dependencies so setup needs no local CLI.
   const worker = await Bun.build({
-    entrypoints: [resolve(root, "../../extensions/publishing-worker/worker.js")],
+    entrypoints: [workerEntry],
     target: "browser",
     format: "esm",
     naming: "publishing-worker.mjs",
@@ -65,15 +66,7 @@ export async function buildDesktop(outdir: string) {
       naming: output,
       outdir: resolve(root, outdir),
       plugins: [externalNpmPackages],
-      define: {
-        // Public PKCE registration. No client secret belongs in the desktop app.
-        NOX_CF_CLIENT: JSON.stringify(
-          process.env.NOX_CF_CLIENT ?? "076cedad23f1ec80f582e9afb7696e0b",
-        ),
-        NOX_CF_SCOPES: JSON.stringify(
-          process.env.NOX_CF_SCOPES ?? "workers-scripts.edit workers-r2.write",
-        ),
-      },
+      define: publishingDefines,
     });
     if (!result.success) {
       for (const log of result.logs) console.error(log);

@@ -1,4 +1,4 @@
-import { publishingExtension } from "@itonox/interactive/publishing/Publish";
+import { publishingExtension } from "@itonox/ext-publishing/extension";
 import { checkExtensions } from "@itonox/core/extensions";
 import { workbenchExtension } from "@itonox/store/workbench";
 import { propertyTypesExtension } from "@itonox/property-types";

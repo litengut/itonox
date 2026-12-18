@@ -27,8 +27,6 @@ const bridge: ItonoxBridge = {
   chooseLibraryFolder: () => ipcRenderer.invoke("library:choose"),
   revealLibraryFolder: () => ipcRenderer.invoke("library:reveal"),
   interactive: {
-    websiteAssets: (id, names) => ipcRenderer.invoke("website:assets", id, names),
-    website: (request) => ipcRenderer.invoke("website:action", request),
     compile: (request) => ipcRenderer.invoke("interactive:compile", request),
     writeAsset: (noteId, name, data) =>
       ipcRenderer.invoke("interactive:write-asset", noteId, name, data),

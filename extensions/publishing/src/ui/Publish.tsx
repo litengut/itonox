@@ -1,5 +1,7 @@
 /** @jsxImportSource @solidjs/web */
 import { createSignal, For, Show } from "solid-js";
+import { interactiveToolbar } from "@itonox/interactive/toolbar";
+import { invoke } from "../client";
 import { Globe } from "lucide";
 import { defineExtension, points } from "@itonox/core/extensions";
 import { itonox } from "@itonox/core/bridge";
@@ -13,10 +15,10 @@ import {
   DialogTitle,
   DialogClose,
 } from "@itonox/ui/Dialog";
-import { componentsByName } from "../components/library";
-import { compileBundle } from "../renderer/runtime";
-import { untrustedComponents } from "../renderer/build";
-import { isTrusted } from "../renderer/trust";
+import { componentsByName } from "@itonox/interactive/components/library";
+import { compileBundle } from "@itonox/interactive/renderer/runtime";
+import { untrustedComponents } from "@itonox/interactive/renderer/build";
+import { isTrusted } from "@itonox/interactive/renderer/trust";
 import { website } from "./website";
 import "./publish.css";
 import {
@@ -28,8 +30,7 @@ import {
 
 const [enabled, setEnabled] = createSignal(false, { ownedWrite: true });
 const [changed, refresh] = createSignal(0, { ownedWrite: true });
-const invoke = (request: Record<string, string>) =>
-  itonox.interactive.website(request);
+
 type Site = {
   id: string;
   endpoint: string;
@@ -315,6 +316,7 @@ export const publishingExtension = defineExtension({
   description:
     "Export interactive notes and publish to a shared Cloudflare Worker.",
   activate(ext) {
+    ext.contribute(interactiveToolbar, Publish);
     setEnabled(true);
     const timers = new Map<string, ReturnType<typeof setTimeout>>();
     ext.track(() => {

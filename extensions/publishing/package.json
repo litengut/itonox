@@ -1,0 +1,23 @@
+{
+  "name": "@itonox/ext-publishing",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./extension": "./src/ui/Publish.tsx",
+    "./main": "./src/main/websites.ts"
+  },
+  "dependencies": {
+    "@itonox/core": "0.1.0",
+    "@itonox/interactive": "0.1.0",
+    "@itonox/library": "0.1.0",
+    "@itonox/query": "0.1.0",
+    "@itonox/ui": "0.1.0",
+    "@itonox/workspace": "0.1.0",
+    "@solidjs/web": "2.0.5",
+    "fflate": "0.8.3",
+    "jose": "6.2.19",
+    "lucide": "0.554.0",
+    "solid-js": "2.0.5"
+  }
+}

@@ -30,6 +30,7 @@
     "@itonox/ext-map": "0.1.0",
     "@itonox/ext-onenote": "0.1.0",
     "@itonox/ext-pdf": "0.1.0",
+    "@itonox/ext-publishing": "0.1.0",
     "@itonox/interactive": "0.1.0",
     "@itonox/library": "0.1.0",
     "@itonox/query": "0.1.0",

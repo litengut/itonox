@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./toolbar": "./src/toolbar.ts",
     "./dataKind": "./src/dataKind.ts",
     "./compile": "./src/compile.ts",
     "./docs": "./src/docs.ts",
