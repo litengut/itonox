@@ -1,3 +1,4 @@
+import "./websites";
 import {
   app,
   BrowserWindow,
@@ -502,4 +503,18 @@ app.on("before-quit", (event) => {
 });
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
+});
+
+ipcMain.handle("website:assets", async (event, id: string, names: string[]) => {
+  if (event.senderFrame !== event.sender.mainFrame) throw Error("Invalid caller");
+  assertNoteId(id);
+  const files = await Promise.all(names.map(async (name) => {
+    const file = library.assetPath(id, assertAssetName(name));
+    const response = await net.fetch(pathToFileURL(file).href);
+    if (!response.ok) throw Error("Cannot read " + name);
+    const mime = response.headers.get("content-type") || "application/octet-stream";
+    const data = Buffer.from(await response.arrayBuffer()).toString("base64");
+    return [name, `data:${mime};base64,${data}`];
+  }));
+  return Object.fromEntries(files);
 });

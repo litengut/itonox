@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
-import { defineConfig } from "vite";
+import { build, defineConfig } from "vite";
 import tailwindcss from "@tailwindcss/postcss";
 import solid from "@solidjs/vite-plugin";
 import { devServer } from "./vite/dev";
@@ -24,9 +24,12 @@ function gitBranch() {
   }
 }
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   base: "./",
   define: {
+    ...(mode === "portable"
+      ? { "process.env.NODE_ENV": JSON.stringify("production") }
+      : {}),
     "import.meta.env.VITE_ITONOX_BRANCH": JSON.stringify(gitBranch()),
   },
   plugins: [
@@ -43,6 +46,34 @@ export default defineConfig({
       exclude: /\.react\.tsx$/,
     }),
     excalidraw(),
+    {
+      name: "portable-note",
+      resolveId(id) {
+        if (id === "virtual:portable-note") return "\0" + id;
+      },
+      async load(id) {
+        if (id !== "\0virtual:portable-note") return;
+        const result = await build({
+          mode: "portable",
+          build: { write: false },
+          logLevel: "error",
+        });
+        const output = (Array.isArray(result) ? result[0] : result) as {
+          output: Array<{
+            type: string;
+            code?: string;
+            source?: string;
+            fileName: string;
+          }>;
+        };
+        const js = output.output.find((x) => x.type === "chunk")!.code;
+        const css = output.output
+          .filter((x) => x.fileName.endsWith(".css"))
+          .map((x) => x.source)
+          .join("");
+        return "export default " + JSON.stringify({ js, css });
+      },
+    },
     ...devServer(),
   ],
   resolve: {
@@ -181,14 +212,26 @@ export default defineConfig({
   },
   optimizeDeps: { exclude: ["@ui-sdk/core", "@ui-sdk/solid"] },
   css: { postcss: { plugins: [tailwindcss()] } },
-  build: {
-    target: "chrome130",
-    outDir: "dist/renderer",
-    rolldownOptions: {
-      input: {
-        main: resolve(import.meta.dirname, "index.html"),
-        sandbox: resolve(import.meta.dirname, "sandbox.html"),
-      },
-    },
-  },
-});
+  build:
+    mode === "portable"
+      ? {
+          lib: {
+            entry: resolve(import.meta.dirname, "src/portable.ts"),
+            formats: ["iife"],
+            name: "NoxWebsite",
+          },
+          target: "es2022",
+          copyPublicDir: false,
+          outDir: "dist/portable",
+        }
+      : {
+          target: "chrome130",
+          outDir: "dist/renderer",
+          rolldownOptions: {
+            input: {
+              main: resolve(import.meta.dirname, "index.html"),
+              sandbox: resolve(import.meta.dirname, "sandbox.html"),
+            },
+          },
+        },
+}));

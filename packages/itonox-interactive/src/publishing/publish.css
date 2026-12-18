@@ -1,0 +1,36 @@
+.publish-fields {
+  display: grid;
+  gap: 12px;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.publish-fields label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.publish-fields :is(input:not([type="checkbox"]), select) {
+  flex: 1;
+  min-width: 160px;
+  background: var(--surface-bg);
+  color: inherit;
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: 6px;
+  padding: 7px;
+}
+.publish-fields details {
+  max-height: 180px;
+  overflow: auto;
+}
+.publish-fields summary {
+  cursor: pointer;
+}
+.publish-fields p {
+  margin: 0;
+  opacity: 0.8;
+}

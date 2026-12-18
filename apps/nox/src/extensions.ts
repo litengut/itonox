@@ -1,3 +1,4 @@
+import { publishingExtension } from "@itonox/interactive/publishing/Publish";
 import { checkExtensions } from "@itonox/core/extensions";
 import { workbenchExtension } from "@itonox/store/workbench";
 import { propertyTypesExtension } from "@itonox/property-types";
@@ -28,6 +29,7 @@ export const extensions = checkExtensions([
   workspaceExtension,
   canvasExtension,
   interactiveExtension,
+  publishingExtension,
   sidebarExtension,
   agentExtension,
   gitExtension,

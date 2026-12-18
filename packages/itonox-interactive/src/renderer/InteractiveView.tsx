@@ -1,4 +1,5 @@
 /** @jsxImportSource @solidjs/web */
+import { Publish } from "../publishing/Publish";
 import {
   SegmentedControl,
   SegmentedControlIndicator,
@@ -133,6 +134,7 @@ function InteractivePane(props: { id: string }) {
             <Icon icon={PencilLine} size={12} /> Can edit notes
           </span>
         </Show>
+        <Publish id={id} />
         <SegmentedControl
           class="markdown-mode"
           aria-label="Interactive note mode"

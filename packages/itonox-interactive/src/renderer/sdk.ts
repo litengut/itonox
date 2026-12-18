@@ -350,6 +350,8 @@ export function createNodeSdk(host: SandboxSdkHost, noteId: string) {
       return [value, set];
     },
     asset(name: string) {
+      const files = (self() as { websiteAssets?: Record<string, string> } | undefined)?.websiteAssets;
+      if (files) return Object.hasOwn(files, name) ? files[name] : "";
       return `itonox://node/${encodeURIComponent(
         noteId,
       )}/assets/${encodeURIComponent(name)}`;

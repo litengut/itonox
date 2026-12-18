@@ -30,3 +30,19 @@ Reading, filtering and opening notes need no write permission. Creating notes or
 Each view runs inside a sandbox. Approvals for source, dependencies and permissions are device-local. Review unfamiliar code and requested permissions before choosing **Trust and run**. Approved code can read notes. Synced changes can require a new review. The starter and interactive note edits made by the built-in agent can run automatically.
 
 If rendering fails, inspect the error and **Source**. **Fix with AI** can help diagnose a failure. For missing assets, check the exact name against `itonox.assets()`. For a failing embed, open the original note and test it there. See the [interactive SDK](interactive-sdk.md) for globals, timers, cleanup, drag and drop and API signatures.
+
+## Export or publish a website
+
+Open an approved interactive note and choose **Publish**. Under **Include data**, select assets and any Markdown notes the site needs. Selected notes include their ID and title. Full text and additional fields are optional. Review the selection carefully. Anyone who can view the page can inspect the shipped code and data.
+
+Choose **Preview**, then **Export HTML ZIP**. Extract the archive and serve its self-contained `index.html` at any static site root or subfolder. ZIP copies have no access controls. Changes to the hosted site's permissions cannot revoke copies someone already downloaded. The website stores visitor changes in that browser. It cannot open the desktop editor or write to your notebook.
+
+### Connect one Cloudflare Worker
+
+Set up the [shared Worker](../publishing-worker/README.md) once. Under **Settings → Publishing**, enter the Worker origin and publishing key. Choose **Connect Worker** to verify the connection and store the key with OS encryption. This panel lists the current notebook's published sites.
+
+In the note's **Publish** dialog, enter the complete HTTPS URL. Use a lowercase path with a trailing slash, such as `https://notes.example.com/dashboard/`, or use the root of a dedicated hostname. Under **Add custom domain** in settings, you can attach an unused hostname to the Worker. Wait for Cloudflare to activate HTTPS before switching the note URL.
+
+Choose **Private** for the owner or **Restricted** for an email allowlist. Both need Cloudflare Access configured on that path. **Password** requires a shared password of at least 12 characters. **Unlisted** gives anyone with the generated link access. **Save sharing settings** rotates an unlisted link. **Public** allows any visitor.
+
+Choose **Publish to Cloudflare** after previewing. Use **Update website** for manual updates or enable **On save** to upload subsequent saved edits to this interactive note without another preview. Selected snapshot data refreshes with those uploads. **Save sharing settings** changes the address or audience independently of draft edits. **History** restores an earlier build and pauses automatic updates. **Unpublish** takes the site offline and retains its stored versions.

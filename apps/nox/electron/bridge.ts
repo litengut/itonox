@@ -55,6 +55,8 @@ export type CaptureRect = {
 
 /** Main-process services for interactive notes. */
 export interface InteractiveBridge {
+  websiteAssets: (id: string, names: string[]) => Promise<Record<string, string>>;
+  website: (request: Record<string, string>) => Promise<string>;
   /** Compiles `index.jsx` into a factory module and its Tailwind CSS. */
   compile: (request: CompileRequest) => Promise<CompileResult>;
   /** Writes `assets/<name>` and returns the folder's asset names. */
