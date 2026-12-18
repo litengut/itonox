@@ -118,7 +118,7 @@ export function SearchBox() {
                   return;
                 }
                 if (event.key === "Escape" && state.query()) {
-                  event.stopPropagation();
+                  event.preventDefault();
                   state.setQuery("");
                 }
                 if (event.key === "Enter") {

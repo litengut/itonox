@@ -14,7 +14,7 @@ export type OptionCard = {
 
 /** One selectable tile; the checked one takes an accent ring and tint. */
 export const optionCard =
-  "group/card grid cursor-default grid-cols-[auto_1fr] items-center gap-x-2 gap-y-0.5 rounded-md bg-surface p-2.5 text-left inset-ring inset-ring-border transition-[background-color,box-shadow] duration-120 hover:bg-field has-data-checked:bg-accent-soft has-data-checked:inset-ring-2 has-data-checked:inset-ring-accent has-data-disabled:opacity-50";
+  "group/card grid cursor-default grid-cols-[auto_1fr] items-center gap-x-2 gap-y-0.5 rounded-md bg-surface p-2.5 text-left inset-ring inset-ring-border transition-[background-color,box-shadow] duration-120 hover:bg-field has-data-checked:bg-accent-soft has-data-checked:inset-ring-2 has-data-checked:inset-ring-accent has-data-disabled:opacity-50 has-focus-visible:ring-3 has-focus-visible:ring-accent-soft has-focus-visible:inset-ring-accent";
 
 /**
  * Choose one of a few options shown as tiles with an icon, a title and a

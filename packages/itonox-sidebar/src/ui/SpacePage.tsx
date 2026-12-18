@@ -42,7 +42,10 @@ function SpaceNameInput(props: {
       onKeyDown={(event) => {
         event.stopPropagation();
         if (event.key === "Enter") finish(true);
-        if (event.key === "Escape") finish(false);
+        if (event.key === "Escape") {
+          event.preventDefault();
+          finish(false);
+        }
       }}
     />
   );

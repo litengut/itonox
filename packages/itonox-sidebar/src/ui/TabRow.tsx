@@ -57,7 +57,10 @@ export function TitleInput(props: {
           event.preventDefault();
           finish(value());
         }
-        if (event.key === "Escape") finish(null);
+        if (event.key === "Escape") {
+          event.preventDefault();
+          finish(null);
+        }
       }}
     />
   );

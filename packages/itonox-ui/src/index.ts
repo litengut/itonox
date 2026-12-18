@@ -4,6 +4,7 @@ export * from "./Dialog";
 export * from "./DragDrop";
 export * from "./Icon";
 export * from "./Kbd";
+export * from "./keys";
 export * from "./Markdown";
 export * from "./Menu";
 export * from "./MenuIcon";

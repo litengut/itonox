@@ -95,7 +95,10 @@ export function RenameInput(props: {
         if (!name || name === props.value || !props.onCommit(name)) input.value = props.value;
       }}
       onKeyDown={(event) => {
-        if (event.key === "Escape") event.currentTarget.value = props.value;
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.currentTarget.value = props.value;
+        }
         if (event.key === "Enter" || event.key === "Escape") event.currentTarget.blur();
       }}
     />

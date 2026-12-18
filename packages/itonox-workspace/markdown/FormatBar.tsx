@@ -121,6 +121,7 @@ export function FormatBar(props: {
   });
   const disabled = (name: Action) =>
     (name === "undo" || name === "redo") && !props.state?.[name];
+  let pickedHeading = false;
   const level = () =>
     Array.from(props.state?.active ?? []).find((value) =>
       /^h\d$/.test(value),
@@ -138,6 +139,12 @@ export function FormatBar(props: {
       <div class="md-heading" style={{ width: `${layout().heading}px` }}>
         <Select
           label="Heading level"
+          // After a pick, hand focus back to the text; Escape leaves it on the trigger.
+          onClosed={() => {
+            if (!pickedHeading) return;
+            pickedHeading = false;
+            props.run(() => true);
+          }}
           class="h-[29px] w-full bg-transparent px-2 text-xs font-medium hover:bg-hover"
           value={level()}
           options={[
@@ -147,7 +154,10 @@ export function FormatBar(props: {
               label: layout().heading === 56 ? `H${n}` : `Heading ${n}`,
             })),
           ]}
-          onChange={(value) => props.run(block(value))}
+          onChange={(value) => {
+            pickedHeading = true;
+            props.run(block(value));
+          }}
         />
       </div>
       <For each={actions.slice(0, layout().count)}>

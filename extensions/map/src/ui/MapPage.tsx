@@ -425,7 +425,7 @@ export function MapPage(props: { active: boolean }) {
                     return;
                   }
                   if (event.key === "Escape" && query()) {
-                    event.stopPropagation();
+                    event.preventDefault();
                     setQuery("");
                   }
                 }}

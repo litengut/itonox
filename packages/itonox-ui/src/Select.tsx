@@ -41,6 +41,11 @@ export function Select(props: {
   placeholder?: string;
   disabled?: boolean;
   class?: string;
+  /**
+   * Runs once the list has finished closing and focus is back on the
+   * trigger. Use it to hand focus elsewhere, such as back to an editor.
+   */
+  onClosed?: () => void;
 }) {
   const selected = () => props.options.find((o) => o.value === props.value);
   return (
@@ -52,6 +57,9 @@ export function Select(props: {
       }}
       placeholder={props.placeholder}
       disabled={props.disabled}
+      onOpenChangeComplete={(open: boolean) => {
+        if (!open) props.onClosed?.();
+      }}
     >
       <SelectTrigger aria-label={props.label} class={cn(selectTrigger, props.class)}>
         <span class="flex min-w-0 items-center gap-2">

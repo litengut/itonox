@@ -14,6 +14,7 @@
     "./errors": "./src/errors.ts",
     "./Icon": "./src/Icon.tsx",
     "./Kbd": "./src/Kbd.tsx",
+    "./keys": "./src/keys.ts",
     "./Markdown": "./src/Markdown.tsx",
     "./Menu": "./src/Menu.tsx",
     "./MenuIcon": "./src/MenuIcon.tsx",

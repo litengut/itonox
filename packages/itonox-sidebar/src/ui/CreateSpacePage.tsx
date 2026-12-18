@@ -106,7 +106,7 @@ export function CreateSpacePage(props: {
               onInput={(event) => setName(event.currentTarget.value)}
               onKeyDown={(event) => {
                 if (event.key === "Escape") {
-                  event.stopPropagation();
+                  event.preventDefault();
                   props.onCancel();
                 }
               }}

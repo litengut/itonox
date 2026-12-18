@@ -5,6 +5,7 @@ import { Dynamic } from "@solidjs/web";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
 import { Kbd } from "@itonox/ui/Kbd";
+import { isUnclaimedEscape } from "@itonox/ui/keys";
 import { sectionLabel } from "@itonox/ui/styles";
 import { ArrowLeft } from "lucide";
 import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
@@ -18,9 +19,7 @@ export function SettingsPage() {
 
   onSettled(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !busy() && !event.defaultPrevented) {
-        if (document.querySelector('[data-slot="dialog-content"], [data-slot="popover-content"]'))
-          return;
+      if (isUnclaimedEscape(event) && !busy()) {
         event.preventDefault();
         app.closeSettings();
       }

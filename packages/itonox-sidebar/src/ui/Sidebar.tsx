@@ -26,6 +26,7 @@ import {
 } from "../themes";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
+import { isUnclaimedEscape } from "@itonox/ui/keys";
 import { titleWithKey } from "@itonox/core/commands";
 import { isMac } from "@itonox/ui/Kbd";
 import { CreateSpacePage } from "./CreateSpacePage";
@@ -942,15 +943,7 @@ export function Sidebar(props: { state: SidebarState }) {
     // Escape always closes the Library, wherever focus is, unless something
     // above it (a dialog, menu, the palette, an input) handled it first.
     const onEscape = (event: KeyboardEvent) => {
-      if (
-        event.key !== "Escape" ||
-        event.defaultPrevented ||
-        event.isComposing ||
-        currentSlot() !== 0 ||
-        app.paletteOpen() ||
-        document.querySelector('[role="dialog"][aria-modal="true"], [role="menu"]')
-      )
-        return;
+      if (!isUnclaimedEscape(event) || currentSlot() !== 0 || app.paletteOpen()) return;
       event.preventDefault();
       scrollToActiveSpace();
     };
