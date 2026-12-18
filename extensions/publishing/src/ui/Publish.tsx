@@ -413,7 +413,10 @@ export function Publish(props: { id: string }) {
   createEffect(
     () => version()?.html ?? preview()?.html ?? "",
     (html) => {
-      if (!html) return setFrameUrl("");
+      if (!html) {
+        setFrameUrl("");
+        return;
+      }
       void invoke({ action: "preview", html })
         .then(setFrameUrl)
         .catch((e) => setStatus(String(e)));
