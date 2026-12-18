@@ -7,13 +7,19 @@ import {
   shell,
 } from "electron";
 import { cloudflareSignIn, publishingAccount } from "./cloudflareSignIn";
-import { provision } from "./setupPublishing";
+import { provision, R2ActivationRequired } from "./setupPublishing";
 import { zipSync, strToU8 } from "fflate";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { connectDomain } from "./publishingDomain";
 import { createHash, randomUUID } from "node:crypto";
 
+// Keep sign-in available briefly while the user completes Cloudflare checkout.
+let pending:
+  | { account: { id: string; name: string }; token: string }
+  | undefined;
+let expiry: ReturnType<typeof setTimeout> | undefined;
+let provisioning = false;
 ipcMain.handle(
   "website:action",
   async (event, input: Record<string, string>) => {
@@ -74,28 +80,48 @@ ipcMain.handle(
         safeStorage.getSelectedStorageBackend() === "basic_text")
     )
       throw Error("OS secure storage unavailable");
-    if (action === "sign-in") {
-      if (await fs.stat(config).catch(() => null))
-        throw Error(
-          "A Worker is already connected. Reopen Publishing to view it.",
-        );
-      const token = await cloudflareSignIn();
-      BrowserWindow.fromWebContents(event.sender)?.focus();
-      const account = await publishingAccount(token);
-      const endpoint = await provision(
-        account.id,
-        token,
-        async (endpoint, secret) => {
-          await fs.writeFile(
-            config,
-            safeStorage.encryptString(
-              JSON.stringify({ endpoint, secret, account }),
-            ),
-            { mode: 0o600 },
+    if (action === "connection" && pending)
+      return JSON.stringify({ needsR2: true, account: pending.account });
+    if (action === "sign-in" || action === "retry-r2") {
+      if (provisioning) throw Error("Cloudflare setup is already in progress.");
+      provisioning = true;
+      try {
+        if (await fs.stat(config).catch(() => null))
+          throw Error(
+            "A Worker is already connected. Reopen Publishing to view it.",
           );
-        },
-      );
-      return JSON.stringify({ endpoint, account });
+        const session = action === "retry-r2" ? pending : undefined;
+        clearTimeout(expiry);
+        pending = undefined;
+        const token = session?.token ?? (await cloudflareSignIn());
+        BrowserWindow.fromWebContents(event.sender)?.focus();
+        const account = session?.account ?? (await publishingAccount(token));
+        try {
+          const endpoint = await provision(
+            account.id,
+            token,
+            async (endpoint, secret) => {
+              await fs.writeFile(
+                config,
+                safeStorage.encryptString(
+                  JSON.stringify({ endpoint, secret, account }),
+                ),
+                { mode: 0o600 },
+              );
+            },
+          );
+          return JSON.stringify({ endpoint, account });
+        } catch (error) {
+          if (!(error instanceof R2ActivationRequired)) throw error;
+          pending = { account, token };
+          expiry = setTimeout(() => {
+            pending = undefined;
+          }, 10 * 60_000);
+          return JSON.stringify({ needsR2: true, account });
+        }
+      } finally {
+        provisioning = false;
+      }
     }
     const raw = await fs.readFile(config).catch(() => null);
     if (!raw) throw Error("Connect a Worker in Settings → Publishing first.");

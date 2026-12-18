@@ -2,6 +2,8 @@ import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
+export class R2ActivationRequired extends Error {}
+
 export async function provision(
   account: string,
   token: string,
@@ -40,6 +42,14 @@ export async function provision(
       result: { subdomain?: string };
       errors?: { message: string }[];
     };
+    if (
+      route === "/r2/buckets" &&
+      data.errors?.some(({ message }) =>
+        /enable R2 through the Cloudflare dashboard/i.test(message),
+      )
+    ) {
+      throw new R2ActivationRequired();
+    }
     if (!res.ok || !data.success)
       throw Error(
         step +
@@ -85,7 +95,7 @@ export async function provision(
   );
   await api(
     "/r2/buckets",
-    "Check R2 is enabled and the token has R2 edit permission",
+    "Cloudflare could not create the private storage bucket",
     "POST",
     { name },
   );
