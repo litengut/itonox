@@ -9,6 +9,7 @@ import { writeAtomic } from "@itonox/library/library";
 import { formatError } from "@itonox/core/logFormat";
 import {
   describeFetchError,
+  isAccessDeniedError,
   normalizeSharePointOrigin,
   SharePointAuth,
   SharePointClient,
@@ -335,6 +336,7 @@ function createOneNoteService(userData: string) {
     const client = await getClient();
     const sections: SyncSectionMeta[] = [];
     const errors: string[] = [];
+    const inaccessibleNotebookIds: string[] = [];
 
     for (const nb of selected) {
       try {
@@ -350,12 +352,19 @@ function createOneNoteService(userData: string) {
           });
         }
       } catch (error) {
+        if (isAccessDeniedError(error)) {
+          inaccessibleNotebookIds.push(nb.id);
+        }
         errors.push(
           `List notebook "${nb.name}": ${error instanceof Error ? error.message : String(error)}`,
         );
       }
     }
-    return { sections, errors };
+    return {
+      sections,
+      errors,
+      ...(inaccessibleNotebookIds.length ? { inaccessibleNotebookIds } : {}),
+    };
   }
 
   async function downloadSection(
@@ -364,17 +373,42 @@ function createOneNoteService(userData: string) {
   ): Promise<SectionDownloadResult> {
     const current = await loadCache();
     const client = await getClient();
-    const res = await client.downloadSection(
+    const readOnlyPromise = client.isSectionReadOnly(
       meta.siteUrl,
       meta.sectionPath,
-      options?.force ? undefined : current.sectionETags[meta.sectionPath],
     );
+    let res;
+    try {
+      res = await client.downloadSection(
+        meta.siteUrl,
+        meta.sectionPath,
+        options?.force ? undefined : current.sectionETags[meta.sectionPath],
+      );
+    } catch (error) {
+      void readOnlyPromise.catch(() => {});
+      if (isAccessDeniedError(error)) {
+        return {
+          status: "no-access",
+          error: error instanceof Error ? error.message : String(error),
+        };
+      }
+      throw error;
+    }
+    const readOnly = await readOnlyPromise;
     if (res.status === "unchanged") {
-      return { status: "unchanged" };
+      return {
+        status: "unchanged",
+        ...(readOnly !== undefined ? { readOnly } : {}),
+      };
     }
     return {
       status: "downloaded",
-      section: { ...meta, eTag: res.eTag, bytes: res.bytes },
+      section: {
+        ...meta,
+        eTag: res.eTag,
+        bytes: res.bytes,
+        ...(readOnly !== undefined ? { readOnly } : {}),
+      },
     };
   }
 

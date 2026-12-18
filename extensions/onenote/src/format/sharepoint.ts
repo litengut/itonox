@@ -1,6 +1,24 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 
+/** HTTP error returned by SharePoint REST, preserving the numeric status code. */
+export class SharePointHttpError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = "SharePointHttpError";
+  }
+}
+
+export function isAccessDeniedError(error: unknown): boolean {
+  return (
+    error instanceof SharePointHttpError &&
+    (error.status === 401 || error.status === 403)
+  );
+}
+
 /** The part of `fetch` the client uses, so a test double needs no `preconnect` etc. */
 export type Fetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
@@ -384,7 +402,8 @@ export class SharePointClient {
       console.error(
         `[onenote] SharePoint request returned HTTP ${response.status} (GET ${describeTarget(url.href)})`,
       );
-      throw new Error(
+      throw new SharePointHttpError(
+        response.status,
         `SharePoint request failed (HTTP ${response.status}, GET ${describeTarget(url.href)}).`,
       );
     }
@@ -595,6 +614,48 @@ export class SharePointClient {
     };
   }
 
+  /** Whether the signed-in user has SharePoint EditListItems permission on a .one section file. */
+  async canEditSection(siteUrl: string, sectionPath: string): Promise<boolean> {
+    const url = this.apiUrl(siteUrl, "File", sectionPath, "ListItemAllFields");
+    url.searchParams.set("$select", "EffectiveBasePermissions");
+    const response = await this.get(url, "application/json;odata=nometadata");
+    const data = JSON.parse(
+      new TextDecoder().decode(await readBytes(response, 1024 * 1024)),
+    );
+    const item = data.d ?? data;
+    const mask = item?.EffectiveBasePermissions?.Low;
+    if (
+      !["string", "number"].includes(typeof mask) ||
+      !/^\d+$/.test(String(mask)) ||
+      Number(mask) > 0xffffffff
+    ) {
+      throw new Error(
+        "SharePoint did not return this file's effective permissions.",
+      );
+    }
+    // SharePoint numbers the EditListItems bit from 1 (bit 3 => 1 << 2).
+    return Boolean(Number(mask) & (1 << (3 - 1)));
+  }
+
+  /**
+   * Returns true when the user lacks edit access (or any access) to the `.one` file,
+   * false when they can edit it, and undefined if the check failed transiently.
+   */
+  async isSectionReadOnly(
+    siteUrl: string,
+    sectionPath: string,
+  ): Promise<boolean | undefined> {
+    try {
+      return !(await this.canEditSection(siteUrl, sectionPath));
+    } catch (error) {
+      if (isAccessDeniedError(error)) return true;
+      console.warn(
+        `[onenote] Could not check permissions for ${sectionPath}: ${describeFetchError(error)}`,
+      );
+      return undefined;
+    }
+  }
+
   private sectionEndpoints(target: SectionTarget) {
     const site = this.assertSite(target.siteUrl);
     const sitePath = decodeURIComponent(site.pathname).replace(/\/$/, "");
@@ -656,7 +717,8 @@ export class SharePointClient {
     });
     discard(response);
     if (!response.ok || response.status === 202 || response.status === 206) {
-      throw new Error(
+      throw new SharePointHttpError(
+        response.status,
         `SharePoint did not confirm upload (HTTP ${response.status}).`,
       );
     }

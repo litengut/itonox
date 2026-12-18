@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { isKind, type Note } from "@itonox/core/notes";
 import { prop, withProp } from "@itonox/core/properties";
 import { fixtureElement, testNote } from "@itonox/core/testing";
+import { SharePointClient } from "../src/format/sharepoint";
 import { pushSavedNotes, runFullOneNoteSync, type OneNoteSyncContext } from "../src/syncActions";
 
 /** A handler with any parameters; declared as a method so typed mocks fit (bivariant). */
@@ -157,4 +158,117 @@ it("pull-only never uploads even with write access", async () => {
   }, () => {}, { pullOnly: true });
   expect(result.firstError).toBeUndefined();
   expect(push).not.toHaveBeenCalled();
+});
+
+it("marks all Excalidraw notes in a section read-only when the .one file is read-only or inaccessible", async () => {
+  const locked1 = linkedNote("locked-1", "before");
+  const locked2 = linkedNote("locked-2", "before");
+  const denied = withProp(linkedNote("denied", "before"), "onenote:link", {
+    ...prop(linkedNote("denied", "before"), "onenote:link")!,
+    sectionPath: "/sites/Team/Work/Secret.one",
+    sectionName: "Secret",
+  });
+  const editable = withProp(linkedNote("editable", "before"), "onenote:link", {
+    ...prop(linkedNote("editable", "before"), "onenote:link")!,
+    sectionPath: "/sites/Team/Work/Open.one",
+    sectionName: "Open",
+  });
+  const blockedNb = withProp(linkedNote("blocked-nb", "before"), "onenote:link", {
+    ...prop(linkedNote("blocked-nb", "before"), "onenote:link")!,
+    notebookId: "nb-blocked",
+    sectionPath: "/sites/Team/Blocked/Notes.one",
+  });
+  let notes: Note[] = [locked1, locked2, denied, editable, blockedNb];
+  const reloaded: string[] = [];
+
+  bridge.oneNote = {
+    state: async () => ({ signedInWrite: true, selectedNotebookIds: ["nb", "nb-blocked"] }),
+    "list-sections": async () => ({
+      sections: [
+        {
+          notebookId: "nb",
+          notebookName: "Work",
+          siteUrl: "https://school.sharepoint.com/sites/Team",
+          sectionPath: "/sites/Team/Work/Roadmap.one",
+          sectionName: "Roadmap",
+          groupPath: [],
+        },
+        {
+          notebookId: "nb",
+          notebookName: "Work",
+          siteUrl: "https://school.sharepoint.com/sites/Team",
+          sectionPath: "/sites/Team/Work/Secret.one",
+          sectionName: "Secret",
+          groupPath: [],
+        },
+        {
+          notebookId: "nb",
+          notebookName: "Work",
+          siteUrl: "https://school.sharepoint.com/sites/Team",
+          sectionPath: "/sites/Team/Work/Open.one",
+          sectionName: "Open",
+          groupPath: [],
+        },
+      ],
+      errors: ['List notebook "Blocked": SharePoint request failed (HTTP 403).'],
+      inaccessibleNotebookIds: ["nb-blocked"],
+    }),
+    "download-section": async (meta: { sectionPath: string }) => {
+      if (meta.sectionPath.endsWith("Roadmap.one")) {
+        return { status: "unchanged", readOnly: true };
+      }
+      if (meta.sectionPath.endsWith("Secret.one")) {
+        return { status: "no-access", error: "SharePoint request failed (HTTP 403)." };
+      }
+      return { status: "unchanged", readOnly: false };
+    },
+    ack: async () => ({}),
+  };
+
+  await runFullOneNoteSync(
+    {
+      getLatestNotes: () => notes,
+      activeNote: locked1,
+      getActiveScene: () => ({ elements: [], files: {}, background: "#ffffff" }),
+      onCommitNotes: (next) => {
+        notes = next;
+      },
+      onReloadCanvas: (id) => {
+        reloaded.push(id);
+      },
+      onStatusMessage: () => {},
+    },
+    () => {},
+  );
+
+  expect(notes.find((n) => n.id === "locked-1")?.properties?.["read-only"]).toBe(true);
+  expect(notes.find((n) => n.id === "locked-2")?.properties?.["read-only"]).toBe(true);
+  expect(notes.find((n) => n.id === "denied")?.properties?.["read-only"]).toBe(true);
+  expect(notes.find((n) => n.id === "blocked-nb")?.properties?.["read-only"]).toBe(true);
+  expect(notes.find((n) => n.id === "editable")?.properties?.["read-only"]).toBeUndefined();
+  expect(reloaded).toEqual(["locked-1"]);
+});
+
+it("checks SharePoint EffectiveBasePermissions for section edit access", async () => {
+  const site = "https://school.sharepoint.com/sites/Team";
+  const path = "/sites/Team/Work/Roadmap.one";
+
+  const withMask = (low: number, status = 200) =>
+    new SharePointClient(
+      "https://school.sharepoint.com",
+      async () => "token",
+      async (input) => {
+        const url = new URL(String(input));
+        expect(url.pathname).toContain("ListItemAllFields");
+        expect(url.searchParams.get("$select")).toBe("EffectiveBasePermissions");
+        if (status !== 200) return new Response("denied", { status });
+        return Response.json({ EffectiveBasePermissions: { Low: low } });
+      },
+    );
+
+  // Bit 3 (1 << 2 = 4) is EditListItems.
+  expect(await withMask(1 << 2).isSectionReadOnly(site, path)).toBe(false);
+  expect(await withMask(1).isSectionReadOnly(site, path)).toBe(true);
+  expect(await withMask(0, 403).isSectionReadOnly(site, path)).toBe(true);
+  expect(await withMask(0, 500).isSectionReadOnly(site, path)).toBeUndefined();
 });

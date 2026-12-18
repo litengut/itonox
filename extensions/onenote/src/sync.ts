@@ -31,6 +31,23 @@ function applyViewMode(note: Note, readOnly: boolean | undefined): Note {
   return withProp(note, "read-only", true);
 }
 
+/** Add `read-only: true` to every linked Excalidraw (canvas) note matching `match`. */
+export function markOneNoteNotesReadOnly(
+  notes: Note[],
+  match: (link: OneNoteLink) => boolean,
+): { notes: Note[]; changed: number } {
+  let changed = 0;
+  const next = notes.map((note) => {
+    if (!isKind(note, "canvas")) return note;
+    const link = prop(note, "onenote:link");
+    if (!link || !match(link)) return note;
+    const updated = applyViewMode(note, true);
+    if (updated !== note) changed++;
+    return updated;
+  });
+  return { notes: changed ? next : notes, changed };
+}
+
 const unsyncedCache = new WeakMap<
   readonly unknown[],
   { baseline: unknown; pageId: string; count: number }
@@ -347,6 +364,7 @@ export async function mergeDownloadedSection(
   for (const item of outline) {
     const existing = findExisting(item.id);
     const canvas = canvasByPage.get(item.id);
+    const readOnly = Boolean(section.readOnly || item.readOnly);
     const baseLink = {
       siteUrl: section.siteUrl,
       notebookId: section.notebookId,
@@ -361,7 +379,7 @@ export async function mergeDownloadedSection(
       const existingLink = existing ? prop(existing, "onenote:link") : undefined;
       if (existing && existingLink) {
         unchanged++;
-        const next = applyViewMode(existing, item.readOnly);
+        const next = applyViewMode(existing, readOnly);
         const renamed =
           existingLink.sectionPath !== section.sectionPath ||
           existingLink.sectionName !== section.sectionName ||
@@ -424,7 +442,7 @@ export async function mergeDownloadedSection(
         "onenote:link",
         mergedLink,
       ),
-      item.readOnly,
+      readOnly,
     );
 
     const existingLink = existing ? prop(existing, "onenote:link") : undefined;
@@ -460,7 +478,7 @@ export async function mergeDownloadedSection(
       replacements.set(
         existing.id,
         withProp(
-          applyViewMode(existing, item.readOnly),
+          applyViewMode(existing, readOnly),
           "onenote:link",
           existingLink ? { ...existingLink, ...baseLink } : undefined,
         ),
@@ -493,7 +511,7 @@ export async function mergeDownloadedSection(
           "conflict",
           { of: existing.id, source: "onenote", at: now, summary },
         ),
-        item.readOnly,
+        readOnly,
       );
       if (existingConflict) {
         replacements.set(existingConflict.id, conflictNote);

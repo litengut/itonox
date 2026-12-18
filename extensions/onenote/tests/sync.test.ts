@@ -179,6 +179,30 @@ describe("apps/nox/onenote/sync", () => {
     ).toBeUndefined();
   });
 
+  it("marks all pages in a section read-only when the .one file has no edit access", async () => {
+    const first = await mergeDownloadedSection([], makeSection({ readOnly: true }));
+    expect(first.notes).toHaveLength(2);
+    for (const note of first.notes) {
+      expect(note.properties?.["read-only"]).toBe(true);
+    }
+
+    // Backfills unchanged notes when an already-synced section loses edit access.
+    const editableFirst = await mergeDownloadedSection([], makeSection());
+    const editable = editableFirst.notes.find(
+      (note) => noteTitle(note) === "Synthetic section",
+    )!;
+    expect(editable.properties?.["read-only"]).toBeUndefined();
+
+    const lostAccess = await mergeDownloadedSection(
+      editableFirst.notes,
+      makeSection({ readOnly: true }),
+    );
+    expect(lostAccess.unchanged).toBe(2);
+    expect(
+      lostAccess.notes.find((note) => note.id === editable.id)!.properties?.["read-only"],
+    ).toBe(true);
+  });
+
   it("maps pushed Excalidraw drawings to OneNote PNGs and preserves real elements (applying moves) on pull", () => {
     const pageId = "page-1";
     const oneNoteImgId = "{{aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa},1}";

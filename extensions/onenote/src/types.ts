@@ -43,16 +43,21 @@ export type SyncSectionMeta = {
 export type DownloadedSection = SyncSectionMeta & {
   eTag: string;
   bytes: Uint8Array;
+  /** True when the user does not have SharePoint write access to this `.one` file. */
+  readOnly?: boolean;
 };
 
 export type SectionListResult = {
   sections: SyncSectionMeta[];
   errors: string[];
+  /** Notebook IDs that returned HTTP 401/403 when listing sections. */
+  inaccessibleNotebookIds?: string[];
 };
 
 export type SectionDownloadResult =
-  | { status: "unchanged" }
-  | { status: "downloaded"; section: DownloadedSection };
+  | { status: "unchanged"; readOnly?: boolean }
+  | { status: "downloaded"; section: DownloadedSection }
+  | { status: "no-access"; error: string };
 
 export type OneNotePushImage = {
   elementId: string;

@@ -22,6 +22,7 @@ import { prop, withProp } from "@itonox/core/properties";
 import {
   bytesToBase64,
   groupFallbackElements,
+  markOneNoteNotesReadOnly,
   mergeDownloadedSection,
   oneNotePageOffset,
   pushNoteToOneNote,
@@ -29,6 +30,7 @@ import {
   svgToHighDpiPng,
 } from "@itonox/ext-onenote/sync";
 import type {
+  OneNoteLink,
   OneNotePushImage,
   OneNotePushRequest,
   OneNoteSectionTarget,
@@ -111,6 +113,28 @@ export function errorMessage(error: unknown): string {
     /^Error invoking remote method '[^']+': Error: /,
     "",
   );
+}
+
+function isAccessDeniedError(error: unknown): boolean {
+  return /\bHTTP (?:401|403)\b/.test(errorMessage(error));
+}
+
+function applyReadOnlyToNotes(
+  ctx: OneNoteSyncContext,
+  match: (link: OneNoteLink) => boolean,
+): number {
+  const before = ctx.getLatestNotes();
+  const { notes: next, changed } = markOneNoteNotesReadOnly(before, match);
+  if (!changed) return 0;
+  ctx.onCommitNotes(next);
+  const activeId = ctx.activeNote?.id;
+  if (
+    activeId &&
+    next.find((n) => n.id === activeId) !== before.find((n) => n.id === activeId)
+  ) {
+    ctx.onReloadCanvas?.(activeId);
+  }
+  return changed;
 }
 
 export { formatLastSync } from "@itonox/ui/time";
@@ -351,7 +375,15 @@ export async function syncSingleNote(
   }
 
   onProgress(`Syncing "${title}"…`);
-  const pushedRes = await pushOneNoteScene(note, scene);
+  let pushedRes;
+  try {
+    pushedRes = await pushOneNoteScene(note, scene);
+  } catch (err) {
+    if (isAccessDeniedError(err)) {
+      applyReadOnlyToNotes(ctx, (l) => l.sectionPath === link.sectionPath);
+    }
+    throw err;
+  }
   const now = Date.now();
   ctx.onCommitNotes(
     ctx.getLatestNotes().map((n) =>
@@ -415,6 +447,7 @@ function uploadCandidates(ctx: OneNoteSyncContext, state: OneNoteState) {
   return notes.filter(n => {
     const link = prop(n, "onenote:link");
     return isKind(n, "canvas") && link && state.selectedNotebookIds.includes(link.notebookId)
+      && n.properties?.["read-only"] !== true
       && !isConflictCopy(n) && !conflicts.has(n.id);
   });
 }
@@ -488,6 +521,9 @@ export async function runFullOneNoteSync(
         if (await pushLocalEdits(ctx, latest, onProgress)) pushedCount++;
       } catch (err) {
         const link = prop(candidate, "onenote:link")!;
+        if (isAccessDeniedError(err)) {
+          applyReadOnlyToNotes(ctx, (l) => l.sectionPath === link.sectionPath);
+        }
         const msg = `Upload note "${noteTitle(candidate) || "Untitled"}" (${link.notebookName} › ${link.sectionName}): ${errorMessage(err)}`;
         errors.push(msg);
         appendSyncLog("error", msg);
@@ -498,6 +534,10 @@ export async function runFullOneNoteSync(
   onProgress("Listing OneNote sections…");
   const listed = await oneNoteApi.invoke("list-sections");
   setListedSections(listed.sections);
+  if (listed.inaccessibleNotebookIds?.length) {
+    const inaccessible = new Set(listed.inaccessibleNotebookIds);
+    applyReadOnlyToNotes(ctx, (link) => inaccessible.has(link.notebookId));
+  }
   for (const err of listed.errors) {
     appendSyncLog("error", err);
   }
@@ -513,7 +553,17 @@ export async function runFullOneNoteSync(
     onProgress(`Syncing ${i + 1}/${listed.sections.length}: ${meta.sectionName}…`);
     try {
       const downloaded = await oneNoteApi.invoke("download-section", meta, { force });
+      if (downloaded.status === "no-access") {
+        applyReadOnlyToNotes(ctx, (link) => link.sectionPath === meta.sectionPath);
+        const msg = `Download section "${meta.notebookName} › ${meta.sectionName}": ${downloaded.error}`;
+        errors.push(msg);
+        appendSyncLog("error", msg);
+        continue;
+      }
       if (downloaded.status === "unchanged") {
+        if (downloaded.readOnly) {
+          applyReadOnlyToNotes(ctx, (link) => link.sectionPath === meta.sectionPath);
+        }
         skipped++;
         continue;
       }
