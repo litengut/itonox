@@ -45,8 +45,8 @@ html[data-resizing] .sidebar {
   inset: var(--panel-inset);
   z-index: -1;
   border-radius: var(--radius);
-  background: var(--sidebar-panel);
-  box-shadow: inset 0 0 0 1px var(--sidebar-panel-edge);
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--panel-edge);
   pointer-events: none;
 }
 .sidebar-inner {
@@ -930,8 +930,8 @@ html[data-resizing] * {
   gap: 12px;
   padding: 16px 18px;
   border-radius: 16px;
-  background: color-mix(in oklch, var(--active) 65%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--fg) 9%, transparent);
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--panel-edge);
 }
 .zen-activity-hero-title {
   display: flex;
@@ -995,8 +995,8 @@ html[data-resizing] * {
   gap: 2px;
   padding: 12px 14px;
   border-radius: 13px;
-  background: var(--field);
-  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--fg) 7%, transparent);
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--panel-edge);
 }
 .zen-stat-value {
   font-size: 18px;
@@ -1049,8 +1049,8 @@ html[data-resizing] * {
   gap: 8px;
   padding: 12px 14px;
   border-radius: 13px;
-  background: var(--field);
-  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--fg) 7%, transparent);
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--panel-edge);
 }
 .zen-activity-card[data-error] {
   box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--danger) 40%, transparent);
