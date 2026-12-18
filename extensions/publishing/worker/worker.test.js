@@ -22,9 +22,24 @@ function fixture() {
         if (check?.etagDoesNotMatch === "*" && files.has(key)) return null;
         if (check?.etagMatches && files.get(key)?.etag !== check.etagMatches)
           return null;
-        const file = { body, etag: webcrypto.randomUUID() };
+        const file = {
+          body,
+          etag: webcrypto.randomUUID(),
+          customMetadata: options?.customMetadata,
+        };
         files.set(key, file);
         return file;
+      },
+      async delete(key) {
+        files.delete(key);
+      },
+      async list({ prefix }) {
+        return {
+          truncated: false,
+          objects: [...files]
+            .filter(([key]) => key.startsWith(prefix))
+            .map(([key, file]) => ({ key, customMetadata: file.customMetadata })),
+        };
       },
     },
     LOGIN: { limit: async () => ({ success: true }) },
@@ -43,7 +58,7 @@ function fixture() {
         access: "Public",
         url: origin + "/demo/",
         html: "first",
-        emails: "",
+        title: "Demo",
         expected: "",
         ...extra,
       }),
@@ -75,18 +90,36 @@ it("denies alternate hosts, predictable links and unauthorized writes", async ()
   const { send, read } = fixture();
   expect((await read("/_publish", { method: "POST" })).status).toBe(401);
   expect((await send({ access: "Private" })).status).toBe(400);
-  const site = await (await send({ access: "Unlisted" })).json();
+  expect((await send({ access: "Unlisted" })).status).toBe(400);
+  const site = await (
+    await send({ access: "Unlisted", url: "https://notes.example.com/" })
+  ).json();
+  expect(site.url).toMatch(/^https:\/\/notes\.example\.com\/[a-f0-9-]{36}\/$/);
   expect((await read("/demo/")).status).toBe(404);
   expect((await read(site.url.replace("notes.", "other."))).status).toBe(404);
   expect(await (await read(site.url)).text()).toBe("first");
 });
+it("lists Public notes on the index page but not Link notes", async () => {
+  const { send, read } = fixture();
+  const first = await (await send()).json();
+  expect(await (await read("/")).text()).toContain("/demo/");
+  await send({ action: "settings", access: "Link", expected: first.revision });
+  expect(await (await read("/")).text()).not.toContain("/demo/");
+  expect(await (await read("/demo/")).text()).toBe("first");
+});
 it("requires a password before returning the bundle", async () => {
   const { send, read } = fixture();
   const password = "long enough password";
-  await send({ access: "Password", password });
-  expect(await (await read("/demo/")).text()).not.toContain("first");
+  const { url } = await (
+    await send({
+      access: "Password",
+      password,
+      url: "https://notes.example.com/",
+    })
+  ).json();
+  expect(await (await read(url)).text()).not.toContain("first");
   const login = (value) =>
-    read("/demo/", {
+    read(url, {
       method: "POST",
       body: new URLSearchParams({ password: value }),
     });

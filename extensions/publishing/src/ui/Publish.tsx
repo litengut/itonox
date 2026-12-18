@@ -37,9 +37,10 @@ type Site = {
   id: string;
   endpoint: string;
   url: string;
+  /** Origin chosen in the dialog; the path comes from the access level. */
+  domain: string;
   link: string;
   access: string;
-  emails: string;
   expected: string;
   assets: string[];
   records: string[];
@@ -64,13 +65,33 @@ const keyFor = async (id: string) =>
 /** Origin new sites are published under; falls back to the Worker address. */
 const defaultOrigin = (endpoint: string) =>
   localStorage.getItem("website-default-domain") || endpoint;
+const ACCESS = ["Public", "Link", "Unlisted", "Password"];
+/** Older sites used Private/Restricted, which no longer exist. */
+const accessOf = (value: string | null | undefined) =>
+  value && ACCESS.includes(value) ? value : "Unlisted";
+/** URL path segment from a note title, e.g. "My Trip 2026" → "my-trip-2026". */
+const slug = (title: string, id: string) =>
+  title
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60)
+    .replace(/-+$/, "")
+    .replace(/^[a-f0-9-]{36}$/, "") || "note-" + id.slice(0, 12);
+/** Address sent to the Worker; it picks the random path for Unlisted/Password. */
+const requested = (s: Site, title: string) =>
+  ["Unlisted", "Password"].includes(s.access)
+    ? s.domain + "/"
+    : s.domain + "/" + slug(title, s.id) + "/";
 const initial = (endpoint: string): Site => ({
   id: crypto.randomUUID(),
   endpoint,
-  url: defaultOrigin(endpoint) + "/",
+  domain: defaultOrigin(endpoint),
+  url: "",
   link: "",
-  access: localStorage.getItem("website-default-access") || "Private",
-  emails: "",
+  access: accessOf(localStorage.getItem("website-default-access")),
   expected: "",
   assets: [],
   records: [],
@@ -127,7 +148,8 @@ async function deploy(
   action: string,
   extra: Record<string, string> = {},
 ) {
-  const { id, endpoint, url, access, emails, expected } = s;
+  const { id, endpoint, access, expected, title = "" } = s;
+  const url = action === "auto" ? s.url : requested(s, title);
   const result = JSON.parse(
     await invoke({
       action,
@@ -135,7 +157,7 @@ async function deploy(
       endpoint,
       url,
       access,
-      emails,
+      title,
       expected,
       ...extra,
     }),
@@ -144,6 +166,7 @@ async function deploy(
     ...s,
     expected: result.revision,
     state: action === "settings" ? s.state : "Published",
+    url: result.url,
     link: result.url,
     active: action !== "remove",
     auto: s.auto && !["remove", "restore"].includes(action),
@@ -156,7 +179,7 @@ function Settings() {
 
   const [status, setStatus] = createSignal("");
   const [defaults, setDefaults] = createSignal(
-    localStorage.getItem("website-default-access") || "Private",
+    accessOf(localStorage.getItem("website-default-access")),
   );
   const [domain, setDomain] = createSignal(
     localStorage.getItem("website-default-domain") || "",
@@ -216,31 +239,6 @@ function Settings() {
         </Button>
         <Show when={status()}><div role="status">{status()}</div></Show>
         <details>
-          <summary>Set up private and invited access</summary>
-          <p>
-            In Cloudflare Zero Trust, open Access → Applications and add a
-            self-hosted application for the protected note paths. Allow your
-            email and invited viewers. Keep /_publish and /_verify outside those
-            paths.
-          </p>
-          <p>
-            In the Worker's Settings → Variables and Secrets, set OWNER_EMAIL to
-            your sign-in email, ACCESS_ISSUER to your team URL
-            (https://your-team.cloudflareaccess.com) and ACCESS_AUD to the
-            application audience tag. Deploy the changes.
-          </p>
-          <Button
-            onClick={() =>
-              void invoke({
-                action: "visit",
-                url: "https://one.dash.cloudflare.com/",
-              })
-            }
-          >
-            Open Zero Trust ↗
-          </Button>
-        </details>
-        <details>
           <summary>Use a custom domain</summary>
           <p>
             In Cloudflare, open your Worker → Settings → Domains &amp; Routes and
@@ -299,9 +297,7 @@ function Settings() {
             );
           }}
         >
-          <For
-            each={["Private", "Restricted", "Password", "Unlisted", "Public"]}
-          >
+          <For each={ACCESS}>
             {(v) => <option value={v}>{v}</option>}
           </For>
         </select>
@@ -431,8 +427,9 @@ export function Publish(props: { id: string }) {
         key = await keyFor(props.id);
         const endpoint = await loadConnection().catch(() => "");
         const s = read(key) || initial(endpoint);
-        if (!s.expected && !read(key))
-          s.url = defaultOrigin(endpoint) + "/" + "note-" + s.id.slice(0, 12) + "/";
+        s.access = accessOf(s.access);
+        if (!s.domain)
+          s.domain = s.url ? new URL(s.url).origin : defaultOrigin(endpoint);
         setSite(s);
         setPassword("");
         setHistory([]);
@@ -494,7 +491,7 @@ export function Publish(props: { id: string }) {
           return;
       } else if (
         !confirm(
-          s.access + " · " + s.url + "\nApply these publishing settings?",
+          s.access + " · " + address() + "\nApply these publishing settings?",
         )
       )
         return;
@@ -541,13 +538,23 @@ export function Publish(props: { id: string }) {
     ).filter((field) => !["kind", "title"].includes(field) && !field.includes(":"));
   const fresh = () => preview()?.signature === signature();
   /** Catches address mistakes before the server's domain check does. */
+  const hidden = () => ["Unlisted", "Password"].includes(site().access);
+  /** What the address will look like; the random part is chosen on publish. */
+  const address = () =>
+    hidden()
+      ? site().active && site().access === published()?.access && site().url.startsWith(site().domain + "/")
+        ? site().url
+        : site().domain + "/<random id>/"
+      : requested(site(), noteTitle(note()));
   const urlProblem = () => {
     let u: URL;
     try {
-      u = new URL(site().url);
+      u = new URL(site().domain);
     } catch {
       return "Enter a full address starting with https://";
     }
+    if (u.pathname !== "/" || u.origin !== site().domain)
+      return "Enter only the domain, e.g. https://notes.example.com";
     const worker = site().endpoint ? new URL(site().endpoint).host : "";
     if (u.host === worker) return "";
     if (u.protocol !== "https:") return "The address must start with https://";
@@ -556,11 +563,10 @@ export function Publish(props: { id: string }) {
     return "";
   };
   const accessHelp: Record<string, string> = {
-    Private: "Only your verified owner email can open it. Needs Cloudflare Access (Settings → Publishing).",
-    Restricted: "Only you and invited emails can open it. Needs Cloudflare Access (Settings → Publishing).",
-    Password: "Visitors need a shared password.",
-    Unlisted: "Anyone with the link can view. Saving sharing settings rotates the link.",
-    Public: "Anyone can open it without signing in.",
+    Public: "Address from the note title. Listed on the domain's index page.",
+    Link: "Address from the note title. Not listed on the index page.",
+    Unlisted: "Random address. Anyone with the link can view.",
+    Password: "Random address, and visitors need a password.",
   };
   return (
     <Show when={enabled()}>
@@ -687,7 +693,7 @@ export function Publish(props: { id: string }) {
                     connected={(origin) => {
                       patch({
                         endpoint: origin,
-                        url: origin + "/note-" + site().id.slice(0, 12) + "/",
+                        domain: defaultOrigin(origin),
                       });
                       setStatus("Hosting configured. Choose an address and access level below.");
                     }}
@@ -699,21 +705,18 @@ export function Publish(props: { id: string }) {
                 <h3>Hosting</h3>
                 <HostingDetails />
                 <label class="publish-stack">
-                  <span>Address</span>
+                  <span>Domain</span>
                   <input
-                    value={site().url}
+                    value={site().domain}
                     spellcheck="false"
                     aria-invalid={urlProblem() ? "true" : "false"}
-                    onInput={(e) => patch({ url: e.currentTarget.value.trim() })}
+                    onInput={(e) =>
+                      patch({ domain: e.currentTarget.value.trim().replace(/\/+$/, "") })
+                    }
                   />
                   <Show
                     when={urlProblem()}
-                    fallback={
-                      <small>
-                        Change the path, e.g. /portfolio/, or replace the host
-                        with a custom domain you added in Cloudflare.
-                      </small>
-                    }
+                    fallback={<small>Address: {address()}</small>}
                   >
                     <small class="publish-error">{urlProblem()}</small>
                   </Show>
@@ -724,22 +727,12 @@ export function Publish(props: { id: string }) {
                     value={site().access}
                     onChange={(e) => patch({ access: e.currentTarget.value })}
                   >
-                    <For each={["Private", "Restricted", "Password", "Unlisted", "Public"]}>
+                    <For each={ACCESS}>
                       {(v) => <option value={v}>{v}</option>}
                     </For>
                   </select>
                   <small>{accessHelp[site().access]}</small>
                 </label>
-                <Show when={site().access === "Restricted"}>
-                  <label class="publish-stack">
-                    <span>Invited emails</span>
-                    <input
-                      placeholder="ana@example.com, ben@example.com"
-                      value={site().emails}
-                      onInput={(e) => patch({ emails: e.currentTarget.value })}
-                    />
-                  </label>
-                </Show>
                 <Show when={site().access === "Password"}>
                   <label class="publish-stack">
                     <span>Password</span>

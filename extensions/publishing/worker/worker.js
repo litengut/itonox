@@ -1,4 +1,3 @@
-import { createRemoteJWKSet, jwtVerify } from "jose";
 const encoder = new TextEncoder();
 const bytes = (s) => encoder.encode(s);
 const hex = (b) =>
@@ -38,22 +37,38 @@ async function passwordHash(password, salt) {
     ),
   );
 }
-async function identity(req, env) {
-  if (!env.ACCESS_ISSUER || !env.ACCESS_AUD) return "";
-  try {
-    const { payload } = await jwtVerify(
-      req.headers.get("Cf-Access-Jwt-Assertion"),
-      createRemoteJWKSet(new URL("/cdn-cgi/access/certs", env.ACCESS_ISSUER)),
-      {
-        issuer: env.ACCESS_ISSUER,
-        audience: env.ACCESS_AUD,
-        algorithms: ["RS256"],
-      },
-    );
-    return String(payload.email || "").toLowerCase();
-  } catch {
-    return "";
-  }
+const ACCESS = ["Public", "Link", "Unlisted", "Password"];
+const UUID = /^[a-f0-9-]{36}$/;
+const escape = (t) =>
+  String(t).replace(
+    /[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
+  );
+/** Lists this host's Public notes. Link, Unlisted and Password stay out. */
+async function index(origin, env) {
+  const sites = [];
+  let cursor;
+  do {
+    const page = await env.SITES.list({
+      prefix: "public/",
+      cursor,
+      include: ["customMetadata"],
+    });
+    for (const o of page.objects) {
+      const m = o.customMetadata || {};
+      if (m.url?.startsWith(origin + "/")) sites.push(m);
+    }
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+  sites.sort((x, y) => (x.title || "").localeCompare(y.title || ""));
+  const items = sites
+    .map((m) => `<li><a href="${escape(m.url)}">${escape(m.title || m.url)}</a></li>`)
+    .join("");
+  return response(
+    `<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Notes</title><style>body{font:16px/1.6 system-ui,sans-serif;max-width:640px;margin:48px auto;padding:0 16px;color:#222;background:#fff}@media(prefers-color-scheme:dark){body{color:#eee;background:#111}a{color:#8ab4ff}}ul{padding-left:1.2em}</style><h1>Notes</h1>${items ? `<ul>${items}</ul>` : "<p>Nothing published yet.</p>"}`,
+    200,
+    { "Content-Type": "text/html; charset=utf-8" },
+  );
 }
 async function manage(req, env) {
   if (
@@ -63,7 +78,7 @@ async function manage(req, env) {
       (await digest("Bearer " + env.PUBLISH_KEY))
   )
     return response("Unauthorized", 401);
-  const { action, id, url, access, password, emails, html, version, expected } =
+  const { action, id, url, access, password, title, html, version, expected } =
     await req.json();
   if (
     ![
@@ -100,53 +115,55 @@ async function manage(req, env) {
   } else {
     if (action !== "auto") {
       const u = new URL(url);
+      const hidden = access === "Unlisted" || access === "Password";
       if (
         u.protocol !== "https:" ||
         u.href !== url ||
         url !== u.origin + u.pathname ||
-        /^\/[a-f0-9-]{36}\/$/.test(u.pathname) ||
-        !/^\/(?:[a-z0-9-]+\/)?$/.test(u.pathname) ||
-        !["Private", "Restricted", "Password", "Unlisted", "Public"].includes(
-          access,
-        )
+        !ACCESS.includes(access) ||
+        (hidden
+          ? u.pathname !== "/"
+          : !/^\/[a-z0-9-]+\/$/.test(u.pathname) ||
+            UUID.test(u.pathname.slice(1, -1)))
       )
         return response("Invalid address or access", 400);
-      if (
-        ["Private", "Restricted"].includes(access) &&
-        (!env.ACCESS_ISSUER || !env.ACCESS_AUD || !env.OWNER_EMAIL)
-      )
-        return response("Configure Cloudflare Access first", 400);
       if (access === "Password" && (!password || password.length < 12))
         return response("Use at least 12 characters", 400);
-      if (
-        access === "Restricted" &&
-        !emails
-          .split(",")
-          .every((email) => /^[^@\s]+@[^@\s]+$/.test(email.trim()))
-      )
-        return response("Enter valid invited emails", 400);
-      const route = "routes/" + url;
+      // Unlisted and Password get a random address, kept while they stay hidden on the same host.
+      const keep =
+        hidden &&
+        ["Unlisted", "Password"].includes(old?.access) &&
+        old.url?.startsWith(u.origin + "/") &&
+        UUID.test(new URL(old.url).pathname.slice(1, -1));
+      const target = hidden
+        ? keep
+          ? old.url
+          : u.origin + "/" + crypto.randomUUID() + "/"
+        : url;
+      const route = "routes/" + target;
       const reserved = await env.SITES.put(route, id, {
         onlyIf: { etagDoesNotMatch: "*" },
       });
       if (!reserved && (await (await env.SITES.get(route))?.text()) !== id)
         return response("Address already reserved", 409);
+      if (old?.url && old.url !== target) {
+        const previous = "routes/" + old.url;
+        if ((await (await env.SITES.get(previous))?.text()) === id)
+          await env.SITES.delete(previous);
+      }
       site = {
         ...site,
         active: true,
-        url,
+        url: target,
         access,
-        emails: emails.split(",").map((x) => x.trim().toLowerCase()),
+        title: String(title || "").slice(0, 200),
         grant: revision,
       };
+      delete site.link;
+      delete site.emails;
       if (access === "Password") {
         site.hash = await passwordHash(password, revision);
-      }
-      if (
-        access === "Unlisted" &&
-        (action === "settings" || old?.access !== "Unlisted")
-      )
-        site.link = crypto.randomUUID();
+      } else delete site.hash;
     } else if (!old?.active) return response("Publication unavailable", 409);
     if (html) {
       const hash = await digest(html);
@@ -169,12 +186,12 @@ async function manage(req, env) {
     }))
   )
     return response("Concurrent update", 409);
-  return response(
-    JSON.stringify({
-      revision,
-      url: site.url + (site.access === "Unlisted" ? site.link + "/" : ""),
-    }),
-  );
+  if (site.active && site.access === "Public")
+    await env.SITES.put("public/" + id, "", {
+      customMetadata: { url: site.url, title: site.title || "" },
+    });
+  else await env.SITES.delete("public/" + id);
+  return response(JSON.stringify({ revision, url: site.url }));
 }
 export default {
   async fetch(req, env) {
@@ -188,17 +205,11 @@ export default {
     if (!["GET", "POST", "HEAD"].includes(req.method))
       return response("Method not allowed", 405);
     const path = url.pathname;
-    if (!/^\/(?:[a-z0-9-]+\/){0,2}$/.test(path))
-      return response("Not found", 404);
-    const base = url.origin + path.replace(/\/[a-f0-9-]{36}\/$/, "/");
-    const id = await (await env.SITES.get("routes/" + base))?.text();
+    if (path === "/") return index(url.origin, env);
+    if (!/^\/[a-z0-9-]+\/$/.test(path)) return response("Not found", 404);
+    const id = await (await env.SITES.get("routes/" + url.origin + path))?.text();
     const site = id && (await (await env.SITES.get("sites/" + id))?.json());
-    if (
-      !site?.active ||
-      site.url !== base ||
-      url.origin + path !==
-        base + (site.access === "Unlisted" ? site.link + "/" : "")
-    )
+    if (!site?.active || site.url !== url.origin + path)
       return response("Not found", 404);
     let cookie;
     if (site.access === "Password") {
@@ -234,17 +245,7 @@ export default {
         cookie =
           name + "=" + token + "; Secure; HttpOnly; SameSite=Strict; Path=/";
       }
-    } else if (["Restricted", "Private"].includes(site.access)) {
-      const email = await identity(req, env);
-      if (
-        !email ||
-        !(
-          email === env.OWNER_EMAIL?.toLowerCase() ||
-          (site.access === "Restricted" && site.emails.includes(email))
-        )
-      )
-        return response("Access denied", 403);
-    } else if (!["Public", "Unlisted"].includes(site.access))
+    } else if (!["Public", "Link", "Unlisted"].includes(site.access))
       return response("Access denied", 403);
     const file = await env.SITES.get("versions/" + id + "/" + site.version);
     if (!file) return response("Not found", 404);

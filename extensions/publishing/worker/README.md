@@ -6,19 +6,18 @@ One Worker serves all note URLs from one private R2 bucket. Each deployment stor
 
 Choose **Sign in with Cloudflare** in Nox. The desktop app creates the shared Worker and private R2 bucket, then saves the generated publishing key and selected account in encrypted storage. The OAuth token is used only during setup.
 
-## Private and restricted notes
+## Access levels
 
-Configure a Cloudflare Access self-hosted application for the protected note paths and enable an identity provider. Allow the owner and invited identities in Access. The Worker also checks the verified email against each note's policy. Configure the following Worker variables using Wrangler or the Cloudflare dashboard.
+- **Public**: the address comes from the note title (`/my-note/`), and the note is listed on the index page at the domain root.
+- **Link**: the address comes from the note title, but the note is not listed on the index page.
+- **Unlisted**: the Worker picks a random address (`/<uuid>/`). Anyone with the link can view.
+- **Password**: random address as for Unlisted, and visitors must enter a password.
 
-- `ACCESS_ISSUER` is the Access team origin, for example `https://team.cloudflareaccess.com`.
-- `ACCESS_AUD` is the application audience tag. Group the protected paths under this application.
-- `OWNER_EMAIL` is the signed-in owner's email address.
-
-Leave `/_publish` and `/_verify/*` reachable by the desktop client. The publishing API checks the bearer key. Avoid putting a blanket Access policy over public paths. If a protected path becomes public, update the corresponding Access policy too. The Worker denies identity-based access when it cannot verify the Access assertion.
+Leave `/_publish` and `/_verify/*` reachable by the desktop client. The publishing API checks the bearer key.
 
 ## Domains and lifecycle
 
-Use an unused hostname in a Cloudflare zone in the same account. **Settings → Publishing → Add custom domain** takes the account ID, zone ID, hostname and a temporary token with permission to read DNS records and attach Worker domains. The token is used for that operation only. Cloudflare routes the entire hostname to this Worker. Nox checks an HTTPS challenge before changing the published address.
+Add a custom domain to the Worker in the Cloudflare dashboard (Worker → Settings → Domains & Routes), then enter it as the default domain in **Settings → Publishing**. Nox checks an HTTPS challenge before publishing to a domain other than the workers.dev address.
 
 An update writes the new version before changing the active pointer. Earlier versions and reserved URLs remain in R2 after unpublishing. There is no automatic garbage collection. Keep the desktop profile that created the publications. It contains the publication identifiers and revision information required to manage them. Check the Cloudflare request size limits before including large binary assets, which expand when embedded in HTML.
 
