@@ -23,6 +23,7 @@ const DESKTOP_RUNTIME_DEPENDENCIES = [
   "@solidjs/babel-plugin",
   "date-fns",
   "electron-log",
+  "@napi-rs/keyring",
   "fflate",
   "solid-js",
   "tailwindcss",
@@ -171,6 +172,7 @@ function buildElectronBuilderConfig(options: CliOptions, electronVersion: string
     // dotnet needs the writer and its dependencies on the real filesystem.
     extraResources: [{ from: "officeimo-writer", to: "officeimo-writer" }],
     asarUnpack: [
+      "**/node_modules/@napi-rs/keyring*/**",
       "**/node_modules/@anthropic-ai/claude-agent-sdk/**",
       "**/node_modules/@tailwindcss/oxide*/**",
       "dist/desktop/*.node",

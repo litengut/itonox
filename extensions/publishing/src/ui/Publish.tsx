@@ -23,7 +23,7 @@ import { website } from "./website";
 import "./publish.css";
 import {
   Connection,
-  ConnectedAccount,
+  HostingDetails,
   loadConnection,
   connectedAccount,
 } from "./Connection";
@@ -181,7 +181,7 @@ function Settings() {
           />
         }
       >
-        <ConnectedAccount />
+        <HostingDetails />
         <Button
           onClick={() =>
             void invoke({ action: "check" })
@@ -195,7 +195,7 @@ function Settings() {
         >
           Check connection
         </Button>
-        <div role="status">{status()}</div>
+        <Show when={status()}><div role="status">{status()}</div></Show>
         <details>
           <summary>Set up private and invited access</summary>
           <p>
@@ -295,10 +295,10 @@ function Settings() {
           </For>
         </select>
       </label>
-      <strong>Published websites</strong>
+      <strong class="publish-list-heading">Published websites</strong>
       <For
         each={sites()}
-        fallback={<span>No published websites in this notebook.</span>}
+        fallback={<p>Open an interactive note and choose Publish to share your first website.</p>}
       >
         {(s) => (
           <div>
@@ -327,7 +327,7 @@ export const publishingExtension = defineExtension({
       id: "publishing",
       label: "Publishing",
       hint: "Interactive websites",
-      description: "Connect a shared Cloudflare Worker.",
+      description: "Manage your Cloudflare account and published websites.",
       icon: Globe,
       order: 510,
       component: Settings,
@@ -631,7 +631,7 @@ export function Publish(props: { id: string }) {
                 />
               }
             >
-              <ConnectedAccount />
+              <HostingDetails />
               <label>
                 Note URL · Worker or connected custom domain
                 <input

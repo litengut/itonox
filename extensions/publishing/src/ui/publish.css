@@ -35,13 +35,88 @@
   opacity: 0.8;
 }
 .publish-account {
-  display: grid;
-  gap: 4px;
-  padding: 12px;
-  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
-  border-radius: 8px;
+  --publish-line: color-mix(in srgb, currentColor 12%, transparent);
+  background: color-mix(in srgb, currentColor 3%, transparent);
+  border: 1px solid var(--publish-line);
+  border-radius: 12px;
+  overflow: hidden;
+  line-height: 1.5;
 }
-.publish-account span, .publish-account p {
-  font-size: 12px;
+.publish-identity,
+.publish-welcome,
+.publish-actions,
+.publish-state {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.publish-identity,
+.publish-welcome {
+  padding: 16px;
+}
+.publish-cloud {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: color-mix(in srgb, #f6821f 15%, transparent);
+  color: light-dark(#bc5200, #ffa64e);
+}
+.publish-account-name {
+  display: grid;
+  gap: 2px;
+  flex: 1 1 190px;
+  min-width: 0;
+}
+.publish-account-name strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+.publish-account-name span,
+.publish-address,
+.publish-feedback {
   color: var(--fg-muted);
+  font-size: 12px;
+}
+.publish-address,
+.publish-feedback {
+  border-top: 1px solid var(--publish-line);
+  padding: 10px 16px;
+}
+.publish-state {
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--warning);
+}
+.publish-state[data-ready="true"] {
+  color: var(--success);
+}
+.publish-warning {
+  display: grid;
+  grid-template-columns: 17px minmax(0, 1fr);
+  gap: 10px;
+  padding: 14px 16px;
+  background: color-mix(in srgb, var(--warning) 8%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--warning) 22%, transparent);
+}
+.publish-warning > svg {
+  margin-top: 1px;
+}
+.publish-warning > svg,
+.publish-warning strong {
+  color: var(--warning);
+}
+.publish-warning p {
+  margin: 4px 0 12px;
+}
+.publish-actions {
+  gap: 6px;
+}
+.publish-list-heading {
+  margin-top: 6px;
+  padding-top: 16px;
+  border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent);
 }

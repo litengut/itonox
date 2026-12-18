@@ -1,3 +1,4 @@
+import { publishingCredentials } from "./credentials";
 import { defineMainExtension } from "@itonox/core/mainExtensions";
 import { assertAssetName, assertNoteId } from "@itonox/library";
 import { pathToFileURL } from "node:url";
@@ -7,7 +8,6 @@ import {
   dialog,
   net,
   type WebContents,
-  safeStorage,
   shell,
 } from "electron";
 import { cloudflareSignIn, publishingAccount } from "./cloudflareSignIn";
@@ -27,6 +27,7 @@ let provisioning = false;
 export const publishingMainExtension = defineMainExtension({
   id: "publishing",
   activateMain(ext) {
+    const credentials = publishingCredentials(ext.userData);
     ext.handle(
       "assets",
       async (id: string, names: string[]) => {
@@ -53,7 +54,6 @@ export const publishingMainExtension = defineMainExtension({
     ext.handle(
       "action",
       async (sender: WebContents, input: Record<string, string>) => {
-        const config = path.join(ext.userData, "publishing.bin");
         const { action, html } = input;
         if (action === "visit") {
           const url = new URL(input.url);
@@ -108,20 +108,19 @@ export const publishingMainExtension = defineMainExtension({
           }
           return "Preview opened";
         }
-        if (
-          !safeStorage.isEncryptionAvailable() ||
-          (process.platform === "linux" &&
-            safeStorage.getSelectedStorageBackend() === "basic_text")
-        )
-          throw Error("OS secure storage unavailable");
-        if (action === "connection" && pending)
-          return JSON.stringify({ needsR2: true, account: pending.account });
+        const saved = await credentials.read();
+        if (action === "connection" && !saved) return "null";
+        if (action === "connection" && saved && "needsR2" in saved)
+          return JSON.stringify({
+            ...saved,
+            canRetry: pending?.account.id === saved.account.id,
+          });
         if (action === "sign-in" || action === "retry-r2") {
           if (provisioning)
             throw Error("Cloudflare setup is already in progress.");
           provisioning = true;
           try {
-            if (await fs.stat(config).catch(() => null))
+            if (saved && "endpoint" in saved)
               throw Error(
                 "A Worker is already connected. Reopen Publishing to view it.",
               );
@@ -136,35 +135,28 @@ export const publishingMainExtension = defineMainExtension({
               const endpoint = await provision(
                 account.id,
                 token,
-                async (endpoint, secret) => {
-                  await fs.writeFile(
-                    config,
-                    safeStorage.encryptString(
-                      JSON.stringify({ endpoint, secret, account }),
-                    ),
-                    { mode: 0o600 },
-                  );
-                },
+                (endpoint, secret) =>
+                  credentials.save({ endpoint, secret, account }),
               );
               return JSON.stringify({ endpoint, account });
             } catch (error) {
               if (!(error instanceof R2ActivationRequired)) throw error;
+              await credentials.save({ account, needsR2: true });
               pending = { account, token };
               expiry = setTimeout(() => {
                 pending = undefined;
               }, 10 * 60_000);
-              return JSON.stringify({ needsR2: true, account });
+              return JSON.stringify({ needsR2: true, account, canRetry: true });
             }
           } finally {
             provisioning = false;
           }
         }
-        const raw = await fs.readFile(config).catch(() => null);
-        if (!raw)
-          throw Error("Connect a Worker in Settings → Publishing first.");
-        const { endpoint, secret, account } = JSON.parse(
-          safeStorage.decryptString(raw),
-        );
+        if (!saved || !("endpoint" in saved))
+          throw Error(
+            "Finish Cloudflare setup in Settings → Publishing first.",
+          );
+        const { endpoint, secret, account } = saved;
         if (action === "connection")
           return JSON.stringify({ endpoint, account });
         if (action === "check") {
