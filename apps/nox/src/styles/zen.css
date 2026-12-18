@@ -284,6 +284,13 @@ textarea:focus-visible,
   background-size: var(--grain-tile) var(--grain-tile);
 }
 
+/* A see-through darker piece on the wallpaper (Panel in @itonox/ui). */
+.zen-panel {
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--panel-edge);
+}
+
 /* The floating content card. */
 .zen-card {
   background: var(--surface);

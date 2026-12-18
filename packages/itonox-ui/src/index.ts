@@ -10,6 +10,7 @@ export * from "./Menu";
 export * from "./MenuIcon";
 export * from "./NoxLogo";
 export * from "./OptionCards";
+export * from "./Panel";
 export * from "./Popover";
 export * from "./Select";
 export * from "./cn";

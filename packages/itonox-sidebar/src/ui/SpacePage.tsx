@@ -8,6 +8,7 @@ import { parseTabKey, spaceTabKeys, type Space } from "@itonox/core/spaces";
 import { customFolder } from "@itonox/query/customQueries";
 import { customQuery, foldersOf } from "@itonox/query/savedQueries";
 import { Icon } from "@itonox/ui/Icon";
+import { Panel } from "@itonox/ui/Panel";
 import { titleWithKey } from "@itonox/core/commands";
 import { spaceIconNode } from "../model";
 import { QueryFolder } from "./QueryFolders";
@@ -111,180 +112,182 @@ export function SpacePage(props: { space: Space; current: boolean }) {
       inert={!props.current}
       data-current={props.current ? "" : undefined}
     >
-      <header
-        class="page-header"
-        data-sidebar-space={props.space.id}
-        title={state.railShown() ? props.space.name : undefined}
-        onDblClick={() => state.setRenamingSpace(props.space.id)}
-      >
-        <Icon icon={spaceIconNode(props.space.icon)} size={15} class="row-icon" />
-        <Show
-          when={state.renamingSpace() !== props.space.id}
-          fallback={
-            <SpaceNameInput
-              name={props.space.name}
-              onDone={(name) => {
-                state.setRenamingSpace(null);
-                if (name) app.editSpace(props.space.id, { name });
-              }}
-            />
-          }
+      <Panel class="page-card">
+        <header
+          class="page-header"
+          data-sidebar-space={props.space.id}
+          title={state.railShown() ? props.space.name : undefined}
+          onDblClick={() => state.setRenamingSpace(props.space.id)}
         >
-          <h2 class="page-title" title="Double-click to rename">
-            {props.space.name}
-          </h2>
-        </Show>
-      </header>
-
-      <div class="page-scroll scroll-on-move" ref={scroller}>
-        <button
-          type="button"
-          class="row all-notes-row"
-          data-active={activeId() === null ? "" : undefined}
-          aria-current={activeId() === null ? "page" : undefined}
-          aria-keyshortcuts="Meta+O Control+O"
-          title={titleWithKey("All notes", app.commands.keyLabel("workbench.allNotes"))}
-          aria-label="All notes"
-          onClick={() => app.open(null)}
-          data-drop-target={state.dropTarget() === "library" ? "" : undefined}
-          onDragOver={(event) => {
-            if (!copyToLibrary()) return;
-            event.preventDefault();
-            if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
-            state.setDropTarget("library");
-          }}
-          onDragLeave={state.leaveDropTarget}
-          onDrop={(event) => {
-            const copy = copyToLibrary();
-            const ref = parseTabKey(state.draggedTab());
-            if (!copy || ref?.type !== "note") return;
-            event.preventDefault();
-            state.endDrag();
-            copy(ref.id);
-          }}
-        >
-          <Icon icon={LayoutGrid} size={14} class="row-icon" />
-          <span class="row-label">All notes</span>
-        </button>
-
-        <section
-          class="pinned-area"
-          aria-label="Pinned notes"
-          data-drop-target={
-            state.dropTarget() === "pin" && canDropPin() ? "" : undefined
-          }
-          onDragOver={(event) => {
-            if (!canDropPin()) return;
-            event.preventDefault();
-            if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
-            state.setDropTarget("pin");
-          }}
-          onDragLeave={(event) => state.leaveDropTarget(event)}
-          onDrop={(event) => {
-            const dragged = state.draggedTab();
-            if (!dragged || !canDropPin()) return;
-            event.preventDefault();
-            app.togglePin(dragged);
-            state.endDrag();
-          }}
-        >
-          <For each={pinnedIds()}>
-            {(id, index) => (
-              <TabRow
-                id={id}
-                siblings={pinnedIds()}
-                index={index()}
-                pinned
-                selected={activeId() === id}
+          <Icon icon={spaceIconNode(props.space.icon)} size={15} class="row-icon" />
+          <Show
+            when={state.renamingSpace() !== props.space.id}
+            fallback={
+              <SpaceNameInput
+                name={props.space.name}
+                onDone={(name) => {
+                  state.setRenamingSpace(null);
+                  if (name) app.editSpace(props.space.id, { name });
+                }}
               />
-            )}
-          </For>
-          <Show when={!pinnedIds().length && canDropPin()}>
-            <div class="drop-hint">
-              <Icon icon={Pin} size={13} />
-              Drop to pin
-            </div>
+            }
+          >
+            <h2 class="page-title" title="Double-click to rename">
+              {props.space.name}
+            </h2>
           </Show>
-        </section>
+        </header>
 
-        <div class="separator" role="separator" />
-
-        <section
-          ref={tabsSection}
-          class="tabs-area"
-          aria-label="Open notes"
-          onDragOver={(event) => {
-            if (!canDropUnpin()) return;
-            event.preventDefault();
-            if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
-          }}
-          onDrop={(event) => {
-            const dragged = state.draggedTab();
-            if (!dragged || !canDropUnpin()) return;
-            event.preventDefault();
-            app.togglePin(dragged);
-            state.endDrag();
-          }}
-        >
+        <div class="page-scroll scroll-on-move" ref={scroller}>
           <button
             type="button"
-            class="row new-row"
-            title={titleWithKey("New Excalidraw canvas", app.commands.keyLabel("notes.newCanvas"))}
-            aria-label="New note"
-            disabled={!app.ready()}
-            onClick={() => app.create("canvas")}
+            class="row all-notes-row"
+            data-active={activeId() === null ? "" : undefined}
+            aria-current={activeId() === null ? "page" : undefined}
+            aria-keyshortcuts="Meta+O Control+O"
+            title={titleWithKey("All notes", app.commands.keyLabel("workbench.allNotes"))}
+            aria-label="All notes"
+            onClick={() => app.open(null)}
+            data-drop-target={state.dropTarget() === "library" ? "" : undefined}
+            onDragOver={(event) => {
+              if (!copyToLibrary()) return;
+              event.preventDefault();
+              if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+              state.setDropTarget("library");
+            }}
+            onDragLeave={state.leaveDropTarget}
+            onDrop={(event) => {
+              const copy = copyToLibrary();
+              const ref = parseTabKey(state.draggedTab());
+              if (!copy || ref?.type !== "note") return;
+              event.preventDefault();
+              state.endDrag();
+              copy(ref.id);
+            }}
           >
-            <Icon icon={Plus} size={14} class="row-icon" />
-            <span class="row-label">New note</span>
+            <Icon icon={LayoutGrid} size={14} class="row-icon" />
+            <span class="row-label">All notes</span>
           </button>
-          <nav class="tabs" aria-label="Open notes">
-            <For each={tabIds()}>
+
+          <section
+            class="pinned-area"
+            aria-label="Pinned notes"
+            data-drop-target={
+              state.dropTarget() === "pin" && canDropPin() ? "" : undefined
+            }
+            onDragOver={(event) => {
+              if (!canDropPin()) return;
+              event.preventDefault();
+              if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+              state.setDropTarget("pin");
+            }}
+            onDragLeave={(event) => state.leaveDropTarget(event)}
+            onDrop={(event) => {
+              const dragged = state.draggedTab();
+              if (!dragged || !canDropPin()) return;
+              event.preventDefault();
+              app.togglePin(dragged);
+              state.endDrag();
+            }}
+          >
+            <For each={pinnedIds()}>
               {(id, index) => (
                 <TabRow
                   id={id}
-                  siblings={tabIds()}
+                  siblings={pinnedIds()}
                   index={index()}
-                  preview={props.space.preview === id}
+                  pinned
                   selected={activeId() === id}
                 />
               )}
             </For>
-          </nav>
-        </section>
-
-        <Show when={!state.railShown() && foldersOf(props.space).length > 0}>
-          <div class="separator" role="separator" />
-          <section class="tags-area" aria-label="Saved tag queries">
-            <For each={foldersOf(props.space)} keyed={(query) => query.expression}>
-              {(query) => (
-                <Show
-                  when={customQuery(query().expression)}
-                  fallback={
-                    <QueryFolder
-                      name={query().name}
-                      expression={query().expression}
-                      saved
-                      activeId={activeId()}
-                    />
-                  }
-                >
-                  {(owner) => (
-                    <Dynamic
-                      component={owner().component}
-                      folder={customFolder(owner().folder, query())}
-                      activeId={activeId()}
-                      notes={app.notes()}
-                      catalog={app.properties}
-                      open={state.queryOpen(query().expression)}
-                      onOpenChange={(open: boolean) => state.expandQuery(query().expression, open)}
-                    />
-                  )}
-                </Show>
-              )}
-            </For>
+            <Show when={!pinnedIds().length && canDropPin()}>
+              <div class="drop-hint">
+                <Icon icon={Pin} size={13} />
+                Drop to pin
+              </div>
+            </Show>
           </section>
-        </Show>
-      </div>
+
+          <div class="separator" role="separator" />
+
+          <section
+            ref={tabsSection}
+            class="tabs-area"
+            aria-label="Open notes"
+            onDragOver={(event) => {
+              if (!canDropUnpin()) return;
+              event.preventDefault();
+              if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+            }}
+            onDrop={(event) => {
+              const dragged = state.draggedTab();
+              if (!dragged || !canDropUnpin()) return;
+              event.preventDefault();
+              app.togglePin(dragged);
+              state.endDrag();
+            }}
+          >
+            <button
+              type="button"
+              class="row new-row"
+              title={titleWithKey("New Excalidraw canvas", app.commands.keyLabel("notes.newCanvas"))}
+              aria-label="New note"
+              disabled={!app.ready()}
+              onClick={() => app.create("canvas")}
+            >
+              <Icon icon={Plus} size={14} class="row-icon" />
+              <span class="row-label">New note</span>
+            </button>
+            <nav class="tabs" aria-label="Open notes">
+              <For each={tabIds()}>
+                {(id, index) => (
+                  <TabRow
+                    id={id}
+                    siblings={tabIds()}
+                    index={index()}
+                    preview={props.space.preview === id}
+                    selected={activeId() === id}
+                  />
+                )}
+              </For>
+            </nav>
+          </section>
+
+          <Show when={!state.railShown() && foldersOf(props.space).length > 0}>
+            <div class="separator" role="separator" />
+            <section class="tags-area" aria-label="Saved tag queries">
+              <For each={foldersOf(props.space)} keyed={(query) => query.expression}>
+                {(query) => (
+                  <Show
+                    when={customQuery(query().expression)}
+                    fallback={
+                      <QueryFolder
+                        name={query().name}
+                        expression={query().expression}
+                        saved
+                        activeId={activeId()}
+                      />
+                    }
+                  >
+                    {(owner) => (
+                      <Dynamic
+                        component={owner().component}
+                        folder={customFolder(owner().folder, query())}
+                        activeId={activeId()}
+                        notes={app.notes()}
+                        catalog={app.properties}
+                        open={state.queryOpen(query().expression)}
+                        onOpenChange={(open: boolean) => state.expandQuery(query().expression, open)}
+                      />
+                    )}
+                  </Show>
+                )}
+              </For>
+            </section>
+          </Show>
+        </div>
+      </Panel>
     </section>
   );
 }

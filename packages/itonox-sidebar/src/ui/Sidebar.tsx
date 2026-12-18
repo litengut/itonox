@@ -26,6 +26,7 @@ import {
 } from "../themes";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
+import { Panel } from "@itonox/ui/Panel";
 import { isUnclaimedEscape } from "@itonox/ui/keys";
 import { titleWithKey } from "@itonox/core/commands";
 import { isMac } from "@itonox/ui/Kbd";
@@ -1064,10 +1065,12 @@ export function Sidebar(props: { state: SidebarState }) {
               </div>
             </Show>
 
-            <Show when={!railShown()}>
-              <SearchBox />
-            </Show>
-            <Essentials />
+            <Panel as="header" class="sidebar-top">
+              <Show when={!railShown()}>
+                <SearchBox />
+              </Show>
+              <Essentials />
+            </Panel>
 
             <div class="viewport" ref={viewport}>
               <div class="page library-trigger-page" aria-hidden="true" />
@@ -1087,45 +1090,47 @@ export function Sidebar(props: { state: SidebarState }) {
               />
             </div>
 
-            <Show when={!railShown()}>
-              <SyncFooter />
-            </Show>
-
-            <footer class="bottom-bar">
+            <Panel as="footer" class="sidebar-bottom">
               <Show when={!railShown()}>
+                <SyncFooter />
+              </Show>
+
+              <div class="bottom-bar">
+                <Show when={!railShown()}>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Edit theme"
+                    title="Edit space theme"
+                    onClick={() =>
+                      app.editingThemeSpaceId()
+                        ? app.closeThemeEditor()
+                        : app.openThemeEditor()
+                    }
+                  >
+                    <Icon icon={Palette} size={16} />
+                  </Button>
+                </Show>
+                <SpaceSwitcher
+                  onPickSpace={(id) => {
+                    if (id === app.activeSpace().id) scrollToActiveSpace();
+                    else app.switchSpace(id);
+                  }}
+                />
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  aria-label="Edit theme"
-                  title="Edit space theme"
-                  onClick={() =>
-                    app.editingThemeSpaceId()
-                      ? app.closeThemeEditor()
-                      : app.openThemeEditor()
-                  }
+                  aria-label="New space"
+                  title="New space"
+                  onClick={() => {
+                    if (railShown()) app.addSpace();
+                    else scrollToSlot(createSlot());
+                  }}
                 >
-                  <Icon icon={Palette} size={16} />
+                  <Icon icon={Plus} size={16} />
                 </Button>
-              </Show>
-              <SpaceSwitcher
-                onPickSpace={(id) => {
-                  if (id === app.activeSpace().id) scrollToActiveSpace();
-                  else app.switchSpace(id);
-                }}
-              />
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="New space"
-                title="New space"
-                onClick={() => {
-                  if (railShown()) app.addSpace();
-                  else scrollToSlot(createSlot());
-                }}
-              >
-                <Icon icon={Plus} size={16} />
-              </Button>
-            </footer>
+              </div>
+            </Panel>
           </MenuContextTrigger>
           <SidebarMenu controller={menu} />
         </Menu>

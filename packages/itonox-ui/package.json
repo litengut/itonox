@@ -20,6 +20,7 @@
     "./MenuIcon": "./src/MenuIcon.tsx",
     "./NoxLogo": "./src/NoxLogo.tsx",
     "./OptionCards": "./src/OptionCards.tsx",
+    "./Panel": "./src/Panel.tsx",
     "./Popover": "./src/Popover.tsx",
     "./Select": "./src/Select.tsx",
     "./styles": "./src/styles.ts",
