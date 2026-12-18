@@ -14,7 +14,11 @@ export type GitStatus = GitSettings & {
   pending: number;
   /** Ids of those notes. */
   pendingIds: string[];
+  /** Signed-in GitHub account, or null. */
+  account: string | null;
 };
+/** The code to enter at GitHub's device sign-in page. */
+export type GitHubSignIn = { userCode: string; url: string };
 export type GitLogEntry = {
   hash: string;
   /** Commit time, ms since epoch. */
@@ -24,17 +28,20 @@ export type GitLogEntry = {
   /** Whether the remote already has this commit. */
   synced: boolean;
 };
-export type GitTestResult = { branchExists: boolean; message: string };
 /** What a sync did, for the status message. The renderer reloads the files afterwards. */
 export type GitSyncResult = { message: string };
 
 /** The methods the main process handles on `ext:git:<method>`. */
 export type GitApi = {
-  settings: () => Promise<GitSettings>;
-  configure: (settings: GitSettings) => Promise<GitSettings>;
+  "sign-in": () => Promise<GitHubSignIn>;
+  /** Waits for browser approval; resolves to the GitHub login. */
+  "finish-sign-in": () => Promise<string>;
+  /** Finds or creates the private notes repository and syncs to it. */
+  connect: () => Promise<void>;
+  "cancel-sign-in": () => Promise<void>;
+  "sign-out": () => Promise<void>;
   sync: () => Promise<GitSyncResult>;
   status: () => Promise<GitStatus>;
   log: (options?: { noteId?: string; limit?: number }) => Promise<GitLogEntry[]>;
-  test: (settings: GitRemote) => Promise<GitTestResult>;
   "auto-commit": () => Promise<number>;
 };

@@ -25,23 +25,18 @@ function SectionHead(props: {
   );
 }
 
-/** The Git sync card in Settings: remote, last sync, and Sync now. */
+/** The Git sync card in Settings: one GitHub sign-in button, then Sync now. */
 export function GitSettingsSection(props: { state: GitState }) {
   const git = props.state;
   void git.refreshStatus();
-  const gitDetail = () => {
-    const status = git.status();
-    if (!status?.remote)
-      return status?.autoCommit
-        ? "Committing changes locally. Add a remote to back them up."
-        : "Back up note files and conversations to a Git remote.";
-    return `${status.remote} · ${status.branch}${
-      status.autoCommit ? " · commits automatically" : ""
-    }`;
-  };
+  const signedIn = () => !!git.status()?.account && !!git.status()?.remote;
+  const gitDetail = () =>
+    signedIn()
+      ? `Signed in as ${git.status()!.account} · private repository nox-notes`
+      : "Back up notes and conversations to a private GitHub repository.";
   const gitSummary = () => {
     const status = git.status();
-    if (!status?.remote) return "";
+    if (!signedIn() || !status) return "";
     const parts = [
       status.lastSyncedAt
         ? `Last synced ${relativeTime(status.lastSyncedAt, Date.now())}`
@@ -56,28 +51,45 @@ export function GitSettingsSection(props: { state: GitState }) {
     <section class="overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border">
       <div class="flex flex-wrap items-center justify-between gap-3 px-[18px] py-3.5">
         <div class="min-w-0 flex-1">
-          <SectionHead icon={GitBranch} title="Git sync" detail={gitDetail()} />
+          <SectionHead icon={GitBranch} title="GitHub sync" detail={gitDetail()} />
         </div>
         <div class="inline-flex items-center gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={git.syncing()}
-            onClick={() => void git.showSettings()}
+          <Show
+            when={signedIn()}
+            fallback={
+              <Show
+                when={git.signIn()}
+                fallback={
+                  <Button size="sm" variant="primary" onClick={() => void git.signInWithGitHub()}>
+                    Sign in with GitHub
+                  </Button>
+                }
+              >
+                <Button size="sm" variant="ghost" onClick={() => git.cancelSignIn()}>
+                  Cancel
+                </Button>
+              </Show>
+            }
           >
-            {git.status()?.remote ? "Configure" : "Set up…"}
-          </Button>
-          <Show when={git.status()?.remote}>
-            <Button
-              size="sm"
-              disabled={git.syncing()}
-              onClick={() => void git.sync()}
-            >
+            <Button size="sm" variant="ghost" disabled={git.syncing()} onClick={() => void git.signOut()}>
+              Sign out
+            </Button>
+            <Button size="sm" disabled={git.syncing()} onClick={() => void git.sync()}>
               {git.syncing() ? "Syncing…" : "Sync now"}
             </Button>
           </Show>
         </div>
       </div>
+      <Show when={git.signIn()}>
+        <div class="flex flex-col gap-1 border-t border-separator px-[18px] py-3 text-xs">
+          <p class="m-0 text-surface-muted">
+            Enter this code on the GitHub page that opened ({git.signIn()!.url}):
+          </p>
+          <p class="m-0 font-mono text-lg font-semibold tracking-widest select-all">
+            {git.signIn()!.userCode}
+          </p>
+        </div>
+      </Show>
       <Show when={gitSummary() || git.status()?.lastError}>
         <div class="flex flex-col gap-2 border-t border-separator px-[18px] py-3">
           <Show when={gitSummary()}>

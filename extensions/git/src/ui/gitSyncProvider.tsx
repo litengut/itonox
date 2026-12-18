@@ -36,7 +36,7 @@ export function createGitSyncProvider(services: CoreServices, state: GitState): 
   };
   const title = () => {
     const status = git();
-    if (!status?.remote) return "Git sync isn’t set up. Click for options.";
+    if (!status?.remote) return "Sign in with GitHub to sync.";
     if (status.lastError) return `Git sync failed: ${status.lastError}`;
     const note = activeNoteOf(services);
     const subject = note ? `"${noteTitle(note) || "Untitled"}"` : "Notes";
@@ -74,7 +74,7 @@ export function createGitSyncProvider(services: CoreServices, state: GitState): 
               <Show
                 when={git()?.remote}
                 fallback={
-                  git()?.autoCommit ? "Committed locally · no remote" : "Git sync isn’t set up"
+                  git()?.autoCommit ? "Committed locally · not signed in" : "Not signed in to GitHub"
                 }
               >
                 <Show when={git()?.lastError}>
@@ -97,10 +97,10 @@ export function createGitSyncProvider(services: CoreServices, state: GitState): 
                 variant="outline"
                 onClick={() => {
                   props.close();
-                  void state.showSettings();
+                  void state.signInWithGitHub();
                 }}
               >
-                Set up
+                Sign in
               </Button>
             }
           >
@@ -166,7 +166,7 @@ export function createGitSyncProvider(services: CoreServices, state: GitState): 
                 ? "Loading history…"
                 : git()?.autoCommit || git()?.remote
                   ? "No commits yet. Edits are committed shortly after you stop typing."
-                  : "No Git history. Turn on automatic commits in Git sync settings."}
+                  : "No Git history yet."}
             </p>
           }
         >

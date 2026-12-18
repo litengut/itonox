@@ -3,7 +3,6 @@ import { defineExtension, points } from "@itonox/core/extensions";
 import { defineCommand } from "@itonox/core/commands";
 import { GitBranch, RefreshCw } from "lucide";
 import { createGitState, type GitState } from "./state";
-import { GitDialog } from "./ui/GitDialog";
 import { GitSettingsSection } from "./ui/GitSettingsSection";
 import { createGitSyncProvider } from "./ui/gitSyncProvider";
 
@@ -11,7 +10,7 @@ export const gitExtension = defineExtension({
   id: "git",
   name: "Git sync",
   description:
-    "Commit edits to local Git history and sync note files with a Git remote.",
+    "Commit edits to local Git history and sync notes to a private GitHub repository.",
   activate(ext) {
     const { services } = ext;
     const git = createGitState(services);
@@ -25,7 +24,7 @@ export const gitExtension = defineExtension({
         agent: {
           name: "sync_git",
           description:
-            "Sync notes with the configured Git remote. Runs after your reply finishes, because syncing pauses editing.",
+            "Sync notes with GitHub. Runs after your reply finishes, because syncing pauses editing.",
           label: "Queued Git sync",
         },
         run: (_args, ctx) => {
@@ -36,24 +35,23 @@ export const gitExtension = defineExtension({
       }),
     );
     ext.contribute(points.commands, {
-      id: "git.settings",
+      id: "git.sign-in",
       category: "Settings and sync",
-      title: "Git sync settings",
+      title: "Sign in with GitHub",
       icon: GitBranch,
-      run: () => void git.showSettings(),
+      run: () => void git.signInWithGitHub(),
     });
     ext.contribute(points.keybindings, { key: "Mod+Shift+G", command: "git.sync", weight: "extension" });
     ext.contribute(points.settingsSections, {
       id: "git",
       label: "Git sync",
       hint: "Remote backup",
-      description: "Back up note files and conversations to a Git remote.",
+      description: "Back up notes and conversations to GitHub.",
       icon: GitBranch,
       order: 500,
       component: () => <GitSettingsSection state={git} />,
     });
     ext.contribute(points.syncProviders, createGitSyncProvider(services, git));
-    ext.contribute(points.dialogs, { component: () => <GitDialog state={git} />, open: () => !!git.form() });
     ext.on("notes.saved", () => git.onSaved());
   },
 });

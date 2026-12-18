@@ -39,7 +39,6 @@ import type {
   GitSettings,
   GitStatus,
   GitSyncResult,
-  GitTestResult,
 } from "../types";
 
 const exec = promisify(execFile);
@@ -108,7 +107,12 @@ export function commitMessage(
  * Git sync of a notes library: automatic local commits, history, and sync
  * with a remote branch. Settings and sync state live in `userData`.
  */
-export function createGitSync(userData: string, library: Library) {
+export function createGitSync(
+  userData: string,
+  library: Library,
+  /** Extra environment for Git, such as GitHub credentials. */
+  gitEnv: () => Promise<Record<string, string>> = async () => ({}),
+) {
   const {
     repository,
     directory,
@@ -130,7 +134,7 @@ export function createGitSync(userData: string, library: Library) {
         ["-c", "core.hooksPath=/dev/null", ...args],
         {
           cwd,
-          env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+          env: { ...process.env, ...(await gitEnv()), GIT_TERMINAL_PROMPT: "0" },
           timeout: 90000,
           maxBuffer: 8 * 1024 * 1024,
         },
@@ -397,7 +401,7 @@ export function createGitSync(userData: string, library: Library) {
       });
   }
 
-  async function syncStatus(): Promise<GitStatus> {
+  async function syncStatus(): Promise<Omit<GitStatus, "account">> {
     const [settings, state] = await Promise.all([
       getSyncSettings(),
       readSyncState(),
@@ -409,32 +413,6 @@ export function createGitSync(userData: string, library: Library) {
       // Status is informational; a missing Git install shows up on sync.
     }
     return { ...settings, ...state, pending: pendingIds.length, pendingIds };
-  }
-
-  /** Reaches the remote without changing the library. */
-  async function testRemote(settings: GitRemote): Promise<GitTestResult> {
-    const { remote, branch } = validateSettings(settings);
-    if (!remote) throw new Error("Enter a remote repository to test.");
-    await fs.mkdir(userData, { recursive: true, mode: 0o700 });
-    await gitIn(userData, "check-ref-format", "--branch", branch);
-    const ref = `refs/heads/${branch}`;
-    const heads = await gitIn(
-      userData,
-      "ls-remote",
-      "--heads",
-      "--",
-      remote,
-      ref,
-    );
-    const branchExists = heads
-      .split("\n")
-      .some((line) => line.split("\t")[1] === ref);
-    return {
-      branchExists,
-      message: branchExists
-        ? `Connected. Branch ${branch} is ready to sync.`
-        : `Connected. The first sync creates branch ${branch}.`,
-    };
   }
 
   /** Title of a note file in the working tree, or at `revision` when given. */
@@ -622,7 +600,7 @@ export function createGitSync(userData: string, library: Library) {
   async function syncOnce() {
     const { remote, branch } = await getSyncSettings();
     if (!remote)
-      throw new Error("Set a Git remote in Git sync settings first.");
+      throw new Error("Sign in with GitHub to sync.");
     await initialize();
     await git("init", "--initial-branch=main");
     const ref = `refs/heads/${branch}`;
@@ -774,7 +752,6 @@ export function createGitSync(userData: string, library: Library) {
     autoCommit,
     history,
     syncStatus,
-    testRemote,
   };
 }
 

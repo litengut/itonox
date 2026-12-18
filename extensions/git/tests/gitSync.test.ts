@@ -127,23 +127,15 @@ describe("Git sync", () => {
     ).toEqual(["from a", "from b"]);
   });
 
-  it("records the last error and tests remotes", async () => {
+  it("records the last error", async () => {
     const { a } = await remoteAndTwoLibraries();
     const missing = { remote: "/nonexistent/notes.git", branch: "main", autoCommit: false };
-    await expect(a.testRemote(missing)).rejects.toThrow();
     await a.configure(missing);
     await a.save([makeNote("one")]);
     await expect(a.sync()).rejects.toThrow();
     expect((await a.syncStatus()).lastError).toBeTruthy();
   });
 
-  it("tests a reachable remote without a branch", async () => {
-    const remote = path.join(await makeTempDir(), "notes.git");
-    execFileSync("git", ["init", "--bare", "-q", remote]);
-    const library = createLibrary(await makeTempDir());
-    const result = await library.testRemote({ remote, branch: "notes" });
-    expect(result.branchExists).toBe(false);
-  });
 });
 
 describe("automatic commits", () => {

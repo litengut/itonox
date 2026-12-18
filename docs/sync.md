@@ -10,15 +10,15 @@ Keep a backup of the full library before a migration. Markdown and canvas notes 
 
 Older property migrations can convert legacy key-value tags to choices. The app backs up affected metadata and settings under `property-backups` in its app data folder. Update each device before sharing a migrated library.
 
-## Connect a Git remote
+## Sync with GitHub
 
-1. Enable the Git extension and choose **Git sync settings**. Use an empty repository or a dedicated branch for the notebook. The remote receives note content, history and saved conversations. Check who can access it.
-2. Enter the remote and branch. Use your existing SSH key or credential helper. Select **Test connection** before syncing.
-3. Choose **Sync notes with Git** or use the sync control in All notes. Check **Settings → Git sync** for the last sync, unsynced changes and errors.
+1. Enable the Git extension and select **Sign in with GitHub** in **Settings → GitHub sync**. Enter the code shown in the GitHub page that opens.
+2. Nox creates a private `nox-notes` repository in your account (or reuses it) and syncs to its `main` branch. It holds note content, history and saved conversations.
+3. Choose **Sync notes with Git** or use the sync control in All notes. **Settings → GitHub sync** shows the last sync, unsynced changes and errors.
 
-With **Commit changes automatically** enabled, Nox makes local commits after edits settle and when quitting. A local commit alone does not publish changes. Sync commits outstanding edits, merges remote changes and pushes the result.
+Nox makes local commits after edits settle and when quitting. A local commit alone does not publish changes. Sync commits outstanding edits, merges remote changes and pushes the result.
 
-If the same note changed on both sides, look for a separate “(conflict copy)” alongside the newer version. A banner above either note offers **Keep this**, **Keep other**, **Keep both** and **Open other**; OneNote adds **Keep local & overwrite OneNote**. The same banner handles OneNote conflict copies. If a connection fails, verify the remote, branch and credentials and retry **Test connection**.
+If the same note changed on both sides, look for a separate “(conflict copy)” alongside the newer version. A banner above either note offers **Keep this**, **Keep other**, **Keep both** and **Open other**; OneNote adds **Keep local & overwrite OneNote**. The same banner handles OneNote conflict copies. If a sync fails, sign out and sign in with GitHub again.
 
 ## Connect OneNote
 

@@ -2,7 +2,7 @@ import type { CoreServices } from "@itonox/core/extensions";
 import { readableError } from "@itonox/ui/errors";
 import { createEffect, createSignal, onCleanup } from "solid-js";
 import { gitApi } from "./client";
-import type { GitRemote, GitSettings, GitStatus } from "./types";
+import type { GitHubSignIn, GitStatus } from "./types";
 
 /** Commits run once edits pause, so a burst of typing becomes one commit. */
 const autoCommitDelay = 30_000;
@@ -16,8 +16,6 @@ const statusDelay = 3_000;
  */
 export function createGitState(services: CoreServices) {
   const [status, setStatus] = createSignal<GitStatus | null>(null);
-  /** The settings being edited in the Git dialog; null when it is closed. */
-  const [form, setForm] = createSignal<GitSettings | null>(null);
 
   let statusTimer: ReturnType<typeof setTimeout> | undefined;
   let commitTimer: ReturnType<typeof setTimeout> | undefined;
@@ -72,40 +70,46 @@ export function createGitState(services: CoreServices) {
     },
   );
 
-  async function showSettings() {
+  /** The code to enter on GitHub while signing in; null otherwise. */
+  const [signIn, setSignIn] = createSignal<GitHubSignIn | null>(null);
+
+  /** Device sign-in: show a code, wait for approval, connect the notes repo, sync. */
+  async function signInWithGitHub() {
+    if (signIn()) return;
     try {
-      setForm(await gitApi.invoke("settings"));
+      setSignIn(await gitApi.invoke("sign-in"));
+      const login = await gitApi.invoke("finish-sign-in");
+      setSignIn(null);
+      await gitApi.invoke("connect");
+      await refreshStatus();
+      services.ui.message(`Signed in to GitHub as ${login}.`);
+      await sync();
+    } catch (error) {
+      setSignIn(null);
+      services.ui.message(readableError(error));
+      void refreshStatus();
+    }
+  }
+
+  function cancelSignIn() {
+    setSignIn(null);
+    void gitApi.invoke("cancel-sign-in");
+  }
+
+  async function signOut() {
+    try {
+      await gitApi.invoke("sign-out");
     } catch (error) {
       services.ui.message(readableError(error));
     }
-  }
-
-  async function saveSettings(settings: GitSettings) {
-    try {
-      await gitApi.invoke("configure", settings);
-    } catch (error) {
-      throw new Error(readableError(error));
-    }
-    setForm(null);
     void refreshStatus();
-    services.ui.message(
-      settings.remote.trim()
-        ? "Git settings saved. Use Sync notes with Git to sync."
-        : settings.autoCommit
-          ? "Git settings saved. Changes are committed locally."
-          : "Git sync is disabled.",
-    );
   }
 
-  /** Pulls and pushes the library; asks for a remote first when none is set. */
+  /** Pulls and pushes the library; signs in first when needed. */
   async function sync() {
     if (!services.library.ready() || services.library.busy()) return;
     try {
-      const settings = await gitApi.invoke("settings");
-      if (!settings.remote) {
-        setForm(settings);
-        return;
-      }
+      if (!(await gitApi.invoke("status")).remote) return void signInWithGitHub();
       await services.library.withLock(async () => {
         let message: string;
         try {
@@ -129,11 +133,10 @@ export function createGitState(services: CoreServices) {
     status,
     refreshStatus,
     onSaved,
-    form,
-    showSettings,
-    closeSettings: () => setForm(null),
-    saveSettings,
-    test: (settings: GitRemote) => gitApi.invoke("test", settings),
+    signIn,
+    signInWithGitHub,
+    cancelSignIn,
+    signOut,
     log: (options?: { noteId?: string; limit?: number }) => gitApi.invoke("log", options),
     sync,
     syncing: services.library.busy,
