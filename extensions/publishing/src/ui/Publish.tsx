@@ -39,6 +39,8 @@ type Site = {
   url: string;
   /** Origin chosen in the dialog; the path comes from the access level. */
   domain: string;
+  /** Path chosen in the dialog for Public and Link; empty uses the note title. */
+  path?: string;
   link: string;
   access: string;
   expected: string;
@@ -65,6 +67,45 @@ const keyFor = async (id: string) =>
 /** Origin new sites are published under; falls back to the Worker address. */
 const defaultOrigin = (endpoint: string) =>
   localStorage.getItem("website-default-domain") || endpoint;
+/** Custom domains added in Settings → Publishing. */
+function savedDomains(): string[] {
+  changed();
+  let list: unknown;
+  try {
+    list = JSON.parse(localStorage.getItem("website-domains") || "[]");
+  } catch {}
+  const domains = Array.isArray(list) ? list.filter((d) => typeof d === "string") : [];
+  // The single default domain from before the list existed.
+  const legacy = localStorage.getItem("website-default-domain");
+  return legacy && !domains.includes(legacy) ? [...domains, legacy] : domains;
+}
+function saveDomains(domains: string[]) {
+  localStorage.setItem("website-domains", JSON.stringify(domains));
+  refresh((n) => n + 1);
+}
+/** Checks a custom domain entered in Settings; returns its origin or a problem. */
+function parseDomain(value: string): { origin: string } | { problem: string } {
+  try {
+    const u = new URL(value.includes("://") ? value : "https://" + value);
+    if (u.protocol !== "https:") return { problem: "Use an https:// address" };
+    if (u.pathname !== "/" || u.search || u.hash)
+      return { problem: "Enter only the domain, e.g. notes.example.com" };
+    if (u.host.endsWith(".workers.dev"))
+      return { problem: "The Worker address is always available; add custom domains here." };
+    return { origin: u.origin };
+  } catch {
+    return { problem: "Enter a domain, e.g. notes.example.com" };
+  }
+}
+/** Problem with a path typed in the publish dialog, or "". */
+const pathProblem = (path: string) =>
+  !path
+    ? ""
+    : !/^[a-z0-9-]+$/.test(path)
+    ? "Use lowercase letters, numbers and dashes"
+    : /^[a-f0-9-]{36}$/.test(path)
+    ? "This path is reserved"
+    : "";
 const ACCESS = ["Public", "Link", "Unlisted", "Password"];
 /** Older sites used Private/Restricted, which no longer exist. */
 const accessOf = (value: string | null | undefined) =>
@@ -84,7 +125,7 @@ const slug = (title: string, id: string) =>
 const requested = (s: Site, title: string) =>
   ["Unlisted", "Password"].includes(s.access)
     ? s.domain + "/"
-    : s.domain + "/" + slug(title, s.id) + "/";
+    : s.domain + "/" + (s.path || slug(title, s.id)) + "/";
 const initial = (endpoint: string): Site => ({
   id: crypto.randomUUID(),
   endpoint,
@@ -181,21 +222,28 @@ function Settings() {
   const [defaults, setDefaults] = createSignal(
     accessOf(localStorage.getItem("website-default-access")),
   );
-  const [domain, setDomain] = createSignal(
+  const [newDomain, setNewDomain] = createSignal("");
+  const [domainError, setDomainError] = createSignal("");
+  const [defaultDomain, setDefaultDomain] = createSignal(
     localStorage.getItem("website-default-domain") || "",
   );
-  const domainProblem = () => {
-    if (!domain()) return "";
-    try {
-      const u = new URL(domain());
-      if (u.protocol !== "https:") return "Use an https:// address";
-      if (u.pathname !== "/" || u.search || u.hash)
-        return "Enter only the domain, e.g. https://notes.example.com";
-    } catch {
-      return "Enter a full address, e.g. https://notes.example.com";
-    }
-    return "";
-  };
+  function addDomain() {
+    const parsed = parseDomain(newDomain().trim());
+    if ("problem" in parsed) return setDomainError(parsed.problem);
+    setDomainError("");
+    setNewDomain("");
+    const list = savedDomains();
+    if (!list.includes(parsed.origin)) saveDomains([...list, parsed.origin]);
+  }
+  function removeDomain(origin: string) {
+    saveDomains(savedDomains().filter((d) => d !== origin));
+    if (defaultDomain() === origin) chooseDefault("");
+  }
+  function chooseDefault(origin: string) {
+    setDefaultDomain(origin);
+    if (origin) localStorage.setItem("website-default-domain", origin);
+    else localStorage.removeItem("website-default-domain");
+  }
   const [folder, setFolder] = createSignal("");
   void itonox.libraryFolder().then(setFolder);
   void loadConnection()
@@ -254,7 +302,7 @@ function Settings() {
           <p>
             In Cloudflare, open your Worker → Settings → Domains &amp; Routes and
             add a custom domain such as notes.example.com. Once HTTPS is active,
-            enter it as the default domain below.
+            add it to the domains below.
           </p>
           <Button
             onClick={() =>
@@ -267,33 +315,59 @@ function Settings() {
             Open Cloudflare ↗
           </Button>
         </details>
+        <div class="publish-stack">
+          <span>Domains</span>
+          <div class="publish-domain">
+            <span>{endpoint()}</span>
+            <small>Worker address</small>
+          </div>
+          <For each={savedDomains()}>
+            {(origin) => (
+              <div class="publish-domain">
+                <span>{origin}</span>
+                <Button size="xs" variant="ghost" onClick={() => removeDomain(origin)}>
+                  Remove
+                </Button>
+              </div>
+            )}
+          </For>
+          <form
+            class="publish-domain-add"
+            onSubmit={(e) => {
+              e.preventDefault();
+              addDomain();
+            }}
+          >
+            <input
+              placeholder="notes.example.com"
+              value={newDomain()}
+              spellcheck={false}
+              aria-invalid={!!domainError()}
+              onInput={(e) => setNewDomain(e.currentTarget.value)}
+            />
+            <Button size="sm" variant="secondary" type="submit">
+              Add domain
+            </Button>
+          </form>
+          <Show
+            when={domainError()}
+            fallback={<small>Add a domain here after connecting it to the Worker in Cloudflare.</small>}
+          >
+            <small class="publish-error">{domainError()}</small>
+          </Show>
+        </div>
         <label class="publish-stack">
           <span>Default domain</span>
-          <input
-            placeholder={endpoint()}
-            value={domain()}
-            spellcheck={false}
-            aria-invalid={!!domainProblem()}
-            onInput={(e) => setDomain(e.currentTarget.value.trim())}
-            onChange={() => {
-              if (domainProblem()) return;
-              const origin = domain() && new URL(domain()).origin;
-              setDomain(origin);
-              if (origin) localStorage.setItem("website-default-domain", origin);
-              else localStorage.removeItem("website-default-domain");
-            }}
-          />
-          <Show
-            when={domainProblem()}
-            fallback={
-              <small>
-                Used for newly published notes. Leave empty to use the Worker
-                address.
-              </small>
-            }
+          <select
+            value={defaultDomain()}
+            onChange={(e) => chooseDefault(e.currentTarget.value)}
           >
-            <small class="publish-error">{domainProblem()}</small>
-          </Show>
+            <option value="">{endpoint()}</option>
+            <For each={savedDomains()}>
+              {(origin) => <option value={origin}>{origin}</option>}
+            </For>
+          </select>
+          <small>Used for newly published notes.</small>
         </label>
       </Show>
       <label>
@@ -580,7 +654,16 @@ export function Publish(props: { id: string }) {
         ? site().url
         : site().domain + "/<random id>/"
       : requested(site(), noteTitle(note()));
+  /** The Worker address, the domains from Settings, and the site's current domain. */
+  const domainOptions = () =>
+    Array.from(
+      new Set(
+        [site().endpoint, ...savedDomains(), site().domain].filter(Boolean),
+      ),
+    );
   const urlProblem = () => {
+    if (!hidden() && pathProblem(site().path || ""))
+      return pathProblem(site().path || "");
     let u: URL;
     try {
       u = new URL(site().domain);
@@ -765,23 +848,41 @@ export function Publish(props: { id: string }) {
               <section class="publish-section">
                 <h3>Hosting</h3>
                 <HostingDetails />
-                <label class="publish-stack">
-                  <span>Domain</span>
-                  <input
-                    value={site().domain}
-                    spellcheck="false"
-                    aria-invalid={urlProblem() ? "true" : "false"}
-                    onInput={(e) =>
-                      patch({ domain: e.currentTarget.value.trim().replace(/\/+$/, "") })
-                    }
-                  />
+                <div class="publish-stack">
+                  <span>Address</span>
+                  <div class="publish-address-input">
+                    <select
+                      aria-label="Domain"
+                      value={site().domain}
+                      onChange={(e) => patch({ domain: e.currentTarget.value })}
+                    >
+                      <For each={domainOptions()}>
+                        {(origin) => (
+                          <option value={origin}>{new URL(origin).host}</option>
+                        )}
+                      </For>
+                    </select>
+                    <span>/</span>
+                    <input
+                      aria-label="Path"
+                      spellcheck={false}
+                      disabled={hidden()}
+                      placeholder={hidden() ? "random id" : slug(noteTitle(note()), site().id)}
+                      value={hidden() ? "" : site().path || ""}
+                      aria-invalid={!hidden() && !!pathProblem(site().path || "")}
+                      onInput={(e) =>
+                        patch({ path: e.currentTarget.value.trim().toLowerCase() })
+                      }
+                    />
+                    <span>/</span>
+                  </div>
                   <Show
                     when={urlProblem()}
-                    fallback={<small>Address: {address()}</small>}
+                    fallback={<small>{address()}</small>}
                   >
                     <small class="publish-error">{urlProblem()}</small>
                   </Show>
-                </label>
+                </div>
                 <label class="publish-stack">
                   <span>Access</span>
                   <select

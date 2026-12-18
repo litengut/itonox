@@ -292,3 +292,38 @@
     max-height: none;
   }
 }
+
+.publish-address-input {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.publish-fields .publish-address-input select {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 55%;
+}
+.publish-fields .publish-address-input input {
+  flex: 1 1 80px;
+  min-width: 80px;
+}
+.publish-address-input > span {
+  color: var(--fg-muted);
+}
+.publish-domain {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.publish-domain > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.publish-domain-add {
+  display: flex;
+  gap: 8px;
+}
