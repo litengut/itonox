@@ -2,9 +2,9 @@
 
 ## User flow
 
-Open an interactive note and choose **Publish website** beside Run and Source. Review the included files and data, then preview the site as a visitor. Choose **Export HTML bundle** to save a ZIP or **Publish to Cloudflare** to deploy the same files directly. Export works without a Cloudflare account. Editing the original leaves the website unchanged until the author publishes again.
+Open an interactive note and choose **Publish website** beside Run and Source. Review the included files and data, then preview the site as a visitor. Choose **Export HTML bundle** to save a ZIP or **Publish to Cloudflare** to choose an access level and URL, then deploy the same files directly. Export works without a Cloudflare account. Editing the original leaves the website unchanged until the author publishes again.
 
-Use one shared Cloudflare Worker for all published notes. Each note gets a stable path such as `/dashboard/` or `/portfolio/` on the same host. ZIP exports remain standalone per note. Visitors can use its controls without installing Nox. Shared live data, collaboration, custom domains and publishing whole notebooks are outside the first release.
+Use one shared Cloudflare Worker for all published notes. Each note gets a stable path such as `/dashboard/` or `/portfolio/` on the same host. ZIP exports remain standalone per note. Visitors can use the note’s controls without installing Nox. Shared live data, collaboration and publishing whole notebooks are outside the first release.
 
 ## 1. Build a portable site
 
@@ -27,11 +27,38 @@ Use one shared Cloudflare Worker for all published notes. Each note gets a stabl
 ## 4. Publish through one shared Cloudflare Worker
 
 - Set up one Worker and one private [R2 bucket](https://developers.cloudflare.com/r2/api/workers/workers-api-reference/) for all notes. Deploy the routing code once and reuse it for every publication. Verify ownership before reusing a Worker. Keep setup credentials and authenticated upload requests in the Electron main process. Store secrets only with opt-in OS-backed secure storage.
-- Show the full public URL before confirmation. Reserve a unique slug on first publish and persist its association with the publication ID. Keep the path stable across title changes. Reject reserved paths, traversal and conflicts with another note.
+- Show the full URL and access level before confirmation. Reserve a unique slug on first publish and persist its association with the publication ID. Keep the path stable across title changes. Reject reserved paths, traversal and conflicts with another note.
 - Upload the reviewed files to an immutable version under the publication ID. Once complete, conditionally switch only that slug’s active version using the previous manifest ETag. Reject stale updates and leave the previous version live on upload failure. No other note needs rebuilding or redeploying.
 - Serve a trusted host at `/<slug>/` and pin its assets to the selected version. Keep publishing endpoints authenticated and separate from public reads. Return 404 for unknown paths. Verify the published URL and offer **Open site** and **Copy URL**.
 
-## 5. Release checks
+## 5. Choose access and URL per note
+
+Place **Access** and **Note URL** together in the publish dialog. Show the resulting HTTPS link and audience before confirmation. Reopen with the saved settings. **Save sharing settings** changes the live policy or address without publishing draft edits. A ZIP is an unrestricted copy and carries no hosted access controls.
+
+Use a single **Access** dropdown. Start new notes on **Private**. Show only the fields required by the selected option and block publishing until they are valid.
+
+| Option | Who can view | Additional controls |
+| --- | --- | --- |
+| Private | Verified owner only | Show the owner account |
+| Restricted | Owner and invited people | Add or remove verified email addresses |
+| Password | Anyone who enters the password | Set or replace password |
+| Unlisted | Anyone with the full link, including people it is forwarded to | Generate or rotate a random link and omit it from listings |
+| Public | Anyone | No extra fields |
+
+Keep the policy separate from the bundle. Resolve each request to a publication and enforce its current policy before serving HTML, assets or prior versions. Verify identity server-side for Private and Restricted. Rate-limit password attempts and store only salted password hashes. Scope sessions to the publication and policy revision. Deny missing policies, prevent shared caching of protected responses and invalidate old grants on changes. Explain that revocation cannot recall downloaded copies.
+
+Under **Note URL**, choose a connected domain or **Add custom domain** and edit the path. Support three arrangements on the same Worker.
+
+- Default address, such as `nox.account.workers.dev/dashboard/`.
+- Shared custom domain, such as `notes.example.com/dashboard/` and `notes.example.com/portfolio/`.
+- Dedicated domain or subdomain for one note, such as `portfolio.example.com/`. Reserve that hostname for this note.
+
+Validate the hostname against the author’s Cloudflare zones. Explain that [Workers Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) route the entire hostname to the Worker. Refuse conflicting DNS records or existing sites. Confirm the hostname before connecting it and show DNS and certificate status. Keep the current URL active until HTTPS verification succeeds. Then switch the canonical address and reject obsolete routes, including alternate workers.dev and preview URLs. Never expose an unlisted note through a predictable root or slug. Disconnecting a shared domain requires moving its remaining notes first.
+
+## 6. Release checks
+
+- Exercise every dropdown option on default and custom hosts. Check direct asset requests, expired sessions, rotated links, policy changes, cached responses and attempts through alternate hosts. Verify ZIP export stays independent.
+- Connect two notes to one domain and a third to its own subdomain. Check path collisions, DNS conflicts, failed certificate setup and changing one URL without affecting the others.
 
 - Compare extracted ZIP paths and file hashes with the upload manifest. Check appearance, interactions, reload persistence, mobile layout and offline asset availability after loading.
 - Use a fixture containing unrelated private notes, hidden properties and mock credentials. Verify their absence from files, preview and outgoing requests. Exercise missing assets, untrusted components and unsupported SDK calls.
