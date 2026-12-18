@@ -307,6 +307,29 @@ button.status-pill:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+button.status-pill-text {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.status-pill[data-expanded="true"] {
+  align-items: flex-start;
+  height: auto;
+  max-width: min(640px, calc(100% - 24px));
+  padding-block: 8px;
+  border-radius: 12px;
+}
+.status-pill-details {
+  max-height: 50vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  line-height: 1.5;
+}
 .status-pill[data-tone="error"] {
   color: var(--danger);
 }

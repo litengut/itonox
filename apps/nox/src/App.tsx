@@ -87,9 +87,15 @@ function StatusPill() {
     return status === "Saving…" || status === "Save failed" ? status : "";
   };
 
-  // Messages are transient: clear one after a while.
+  const [expanded, setExpanded] = createSignal(false);
   createEffect(
     () => app.message(),
+    () => { setExpanded(false); },
+  );
+
+  // Keep the full message available for reading and copying.
+  createEffect(
+    () => expanded() ? "" : app.message(),
     (message) => {
       if (!message) return;
       const timer = window.setTimeout(() => {
@@ -102,10 +108,22 @@ function StatusPill() {
   return (
     <Switch>
       <Match when={app.message()}>
-        <div class="status-pill" role="status" aria-live="polite">
-          <span class="status-pill-text" title={app.message()}>
-            {app.message()}
-          </span>
+        <div class="status-pill" role="status" aria-live="polite" data-expanded={expanded()}>
+          <Show
+            when={expanded()}
+            fallback={
+              <button
+                type="button"
+                class="status-pill-text"
+                title="Show full message"
+                onClick={() => setExpanded(true)}
+              >
+                {app.message()}
+              </button>
+            }
+          >
+            <div class="status-pill-details" tabindex="0">{app.message()}</div>
+          </Show>
           <Button
             variant="ghost"
             size="icon-xs"
