@@ -61,10 +61,13 @@ function save(key: string, s: Site) {
 }
 const keyFor = async (id: string) =>
   "publishing:" + (await itonox.libraryFolder()) + ":" + id;
+/** Origin new sites are published under; falls back to the Worker address. */
+const defaultOrigin = (endpoint: string) =>
+  localStorage.getItem("website-default-domain") || endpoint;
 const initial = (endpoint: string): Site => ({
   id: crypto.randomUUID(),
   endpoint,
-  url: endpoint + "/",
+  url: defaultOrigin(endpoint) + "/",
   link: "",
   access: localStorage.getItem("website-default-access") || "Private",
   emails: "",
@@ -155,6 +158,21 @@ function Settings() {
   const [defaults, setDefaults] = createSignal(
     localStorage.getItem("website-default-access") || "Private",
   );
+  const [domain, setDomain] = createSignal(
+    localStorage.getItem("website-default-domain") || "",
+  );
+  const domainProblem = () => {
+    if (!domain()) return "";
+    try {
+      const u = new URL(domain());
+      if (u.protocol !== "https:") return "Use an https:// address";
+      if (u.pathname !== "/" || u.search || u.hash)
+        return "Enter only the domain, e.g. https://notes.example.com";
+    } catch {
+      return "Enter a full address, e.g. https://notes.example.com";
+    }
+    return "";
+  };
   const [folder, setFolder] = createSignal("");
   void itonox.libraryFolder().then(setFolder);
   void loadConnection()
@@ -227,8 +245,7 @@ function Settings() {
           <p>
             In Cloudflare, open your Worker → Settings → Domains &amp; Routes and
             add a custom domain such as notes.example.com. Once HTTPS is active,
-            replace the default address in a note’s Publish dialog with your
-            domain.
+            enter it as the default domain below.
           </p>
           <Button
             onClick={() =>
@@ -241,6 +258,34 @@ function Settings() {
             Open Cloudflare ↗
           </Button>
         </details>
+        <label class="publish-stack">
+          <span>Default domain</span>
+          <input
+            placeholder={endpoint()}
+            value={domain()}
+            spellcheck={false}
+            aria-invalid={!!domainProblem()}
+            onInput={(e) => setDomain(e.currentTarget.value.trim())}
+            onChange={() => {
+              if (domainProblem()) return;
+              const origin = domain() && new URL(domain()).origin;
+              setDomain(origin);
+              if (origin) localStorage.setItem("website-default-domain", origin);
+              else localStorage.removeItem("website-default-domain");
+            }}
+          />
+          <Show
+            when={domainProblem()}
+            fallback={
+              <small>
+                Used for newly published notes. Leave empty to use the Worker
+                address.
+              </small>
+            }
+          >
+            <small class="publish-error">{domainProblem()}</small>
+          </Show>
+        </label>
       </Show>
       <label>
         Default access
@@ -382,7 +427,7 @@ export function Publish(props: { id: string }) {
         const endpoint = await loadConnection().catch(() => "");
         const s = read(key) || initial(endpoint);
         if (!s.expected && !read(key))
-          s.url = endpoint + "/" + "note-" + s.id.slice(0, 12) + "/";
+          s.url = defaultOrigin(endpoint) + "/" + "note-" + s.id.slice(0, 12) + "/";
         setSite(s);
         setPassword("");
         setHistory([]);
