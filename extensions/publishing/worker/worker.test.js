@@ -6,39 +6,23 @@ function fixture() {
   const files = new Map();
   const env = {
     PUBLISH_KEY: "a".repeat(48),
+    // Workers KV binding
     SITES: {
       async get(key) {
-        const file = files.get(key);
-        return (
-          file && {
-            ...file,
-            text: async () => file.body,
-            json: async () => JSON.parse(file.body),
-          }
-        );
+        return files.has(key) ? files.get(key).body : null;
       },
       async put(key, body, options) {
-        const check = options?.onlyIf;
-        if (check?.etagDoesNotMatch === "*" && files.has(key)) return null;
-        if (check?.etagMatches && files.get(key)?.etag !== check.etagMatches)
-          return null;
-        const file = {
-          body,
-          etag: webcrypto.randomUUID(),
-          customMetadata: options?.customMetadata,
-        };
-        files.set(key, file);
-        return file;
+        files.set(key, { body, metadata: options?.metadata });
       },
       async delete(key) {
         files.delete(key);
       },
       async list({ prefix }) {
         return {
-          truncated: false,
-          objects: [...files]
+          list_complete: true,
+          keys: [...files]
             .filter(([key]) => key.startsWith(prefix))
-            .map(([key, file]) => ({ key, customMetadata: file.customMetadata })),
+            .map(([name, file]) => ({ name, metadata: file.metadata })),
         };
       },
     },

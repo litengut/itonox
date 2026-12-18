@@ -11,21 +11,12 @@ import {
   shell,
 } from "electron";
 import { cloudflareSignIn, publishingAccount } from "./cloudflareSignIn";
-import {
-  provision,
-  R2ActivationRequired,
-  updateWorker,
-} from "./setupPublishing";
+import { provision, updateWorker } from "./setupPublishing";
 import { zipSync, strToU8 } from "fflate";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 
-// Keep sign-in available briefly while the user completes Cloudflare checkout.
-let pending:
-  | { account: { id: string; name: string }; token: string }
-  | undefined;
-let expiry: ReturnType<typeof setTimeout> | undefined;
 let provisioning = false;
 export const publishingMainExtension = defineMainExtension({
   id: "publishing",
@@ -112,13 +103,9 @@ export const publishingMainExtension = defineMainExtension({
           return "Preview opened";
         }
         const saved = await credentials.read();
-        if (action === "connection" && !saved) return "null";
-        if (action === "connection" && saved && "needsR2" in saved)
-          return JSON.stringify({
-            ...saved,
-            canRetry: pending?.account.id === saved.account.id,
-          });
-        if (action === "sign-in" || action === "retry-r2") {
+        if (action === "connection" && !(saved && "endpoint" in saved))
+          return "null";
+        if (action === "sign-in") {
           if (provisioning)
             throw Error("Cloudflare setup is already in progress.");
           provisioning = true;
@@ -127,30 +114,16 @@ export const publishingMainExtension = defineMainExtension({
               throw Error(
                 "A Worker is already connected. Reopen Publishing to view it.",
               );
-            const session = action === "retry-r2" ? pending : undefined;
-            clearTimeout(expiry);
-            pending = undefined;
-            const token = session?.token ?? (await cloudflareSignIn());
+            const token = await cloudflareSignIn();
             BrowserWindow.fromWebContents(sender)?.focus();
-            const account =
-              session?.account ?? (await publishingAccount(token));
-            try {
-              const endpoint = await provision(
-                account.id,
-                token,
-                (endpoint, secret) =>
-                  credentials.save({ endpoint, secret, account }),
-              );
-              return JSON.stringify({ endpoint, account });
-            } catch (error) {
-              if (!(error instanceof R2ActivationRequired)) throw error;
-              await credentials.save({ account, needsR2: true });
-              pending = { account, token };
-              expiry = setTimeout(() => {
-                pending = undefined;
-              }, 10 * 60_000);
-              return JSON.stringify({ needsR2: true, account, canRetry: true });
-            }
+            const account = await publishingAccount(token);
+            const endpoint = await provision(
+              account.id,
+              token,
+              (endpoint, secret) =>
+                credentials.save({ endpoint, secret, account }),
+            );
+            return JSON.stringify({ endpoint, account });
           } finally {
             provisioning = false;
           }

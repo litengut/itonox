@@ -5,8 +5,9 @@ import path from "node:path";
 
 type Account = { name: string; id: string };
 type Credential =
-  | { needsR2: true; account: Account }
-  | { endpoint: string; secret: string; account?: Account };
+  | { endpoint: string; secret: string; account?: Account }
+  // Left by the old R2 setup flow; treated as not connected.
+  | { needsR2: true; account: Account };
 
 export function publishingCredentials(profile: string) {
   const file = path.join(profile, "publishing.bin");

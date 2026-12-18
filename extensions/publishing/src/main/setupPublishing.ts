@@ -2,8 +2,6 @@ import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
-export class R2ActivationRequired extends Error {}
-
 function cloudflare(account: string, token: string) {
   async function api(
     route: string,
@@ -26,17 +24,13 @@ function cloudflare(account: string, token: string) {
     );
     const data = (await res.json()) as {
       success: boolean;
-      result: { subdomain?: string };
+      result: {
+        subdomain?: string;
+        id?: string;
+        bindings?: { name: string; type: string }[];
+      };
       errors?: { message: string }[];
     };
-    if (
-      route === "/r2/buckets" &&
-      data.errors?.some(({ message }) =>
-        /enable R2 through the Cloudflare dashboard/i.test(message),
-      )
-    ) {
-      throw new R2ActivationRequired();
-    }
     if (!res.ok || !data.success)
       throw Error(
         step +
@@ -49,11 +43,15 @@ function cloudflare(account: string, token: string) {
   return api;
 }
 
+/** The SITES storage binding: Workers KV for new setups, R2 for older ones. */
+type Storage = { type: string; name: "SITES" } & Record<string, unknown>;
+
 /** Uploads the bundled Worker with its bindings, keeping the publishing key. */
 async function uploadWorker(
   api: ReturnType<typeof cloudflare>,
   name: string,
   secret: string,
+  storage: Storage,
   step: string,
 ) {
   const source = await readFile(
@@ -66,7 +64,7 @@ async function uploadWorker(
       main_module: "worker.mjs",
       compatibility_date: "2026-01-01",
       bindings: [
-        { type: "r2_bucket", name: "SITES", bucket_name: name },
+        storage,
         { type: "secret_text", name: "PUBLISH_KEY", text: secret },
         {
           type: "ratelimit",
@@ -97,10 +95,22 @@ export async function updateWorker(
   const name = new URL(endpoint).hostname.split(".")[0];
   if (!/^nox-notes-[a-f0-9]+$/.test(name))
     throw Error("This connection was not created by Nox.");
+  const api = cloudflare(account, token);
+  // Keep whatever storage the Worker already uses, so older R2 setups keep their data.
+  const { bindings } = await api(
+    "/workers/scripts/" + name + "/settings",
+    "Cannot read the Worker settings. Check Workers Scripts edit permission",
+  );
+  const storage = bindings?.find(
+    (b) =>
+      b.name === "SITES" && (b.type === "kv_namespace" || b.type === "r2_bucket"),
+  );
+  if (!storage) throw Error("The Worker has no SITES storage binding.");
   await uploadWorker(
-    cloudflare(account, token),
+    api,
     name,
     secret,
+    storage as Storage,
     "Worker update failed. Check Workers Scripts edit permission",
   );
   return "Worker updated.";
@@ -127,16 +137,18 @@ export async function provision(
       "Activate your workers.dev subdomain in Workers & Pages first.",
     );
   const endpoint = "https://" + name + "." + subdomain + ".workers.dev";
-  await api(
-    "/r2/buckets",
-    "Cloudflare could not create the private storage bucket",
+  const { id } = await api(
+    "/storage/kv/namespaces",
+    "Cloudflare could not create the KV storage. Check Workers KV Storage edit permission",
     "POST",
-    { name },
+    { title: name },
   );
+  if (!id) throw Error("Cloudflare did not return the KV storage ID.");
   await uploadWorker(
     api,
     name,
     secret,
+    { type: "kv_namespace", name: "SITES", namespace_id: id },
     "Storage " +
       name +
       " was created. Worker upload failed. Check Workers Scripts edit permission",

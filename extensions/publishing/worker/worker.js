@@ -44,22 +44,47 @@ const escape = (t) =>
     /[&<>"']/g,
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
   );
+/** One small storage interface over Workers KV (new setups) or R2 (older setups). */
+function storage(env) {
+  const s = env.SITES;
+  const r2 = typeof s.head === "function";
+  return {
+    async get(key) {
+      if (!r2) return s.get(key);
+      const file = await s.get(key);
+      return file ? file.text() : null;
+    },
+    put: (key, value, meta) =>
+      s.put(key, value, meta && (r2 ? { customMetadata: meta } : { metadata: meta })),
+    delete: (key) => s.delete(key),
+    async list(prefix) {
+      const items = [];
+      let cursor;
+      do {
+        const page = await s.list(
+          r2 ? { prefix, cursor, include: ["customMetadata"] } : { prefix, cursor },
+        );
+        if (r2) {
+          for (const o of page.objects) items.push(o.customMetadata || {});
+          cursor = page.truncated ? page.cursor : undefined;
+        } else {
+          for (const k of page.keys) items.push(k.metadata || {});
+          cursor = page.list_complete ? undefined : page.cursor;
+        }
+      } while (cursor);
+      return items;
+    },
+  };
+}
+const json = async (store, key) => {
+  const text = await store.get(key);
+  return text ? JSON.parse(text) : undefined;
+};
 /** Lists this host's Public notes. Link, Unlisted and Password stay out. */
 async function index(origin, env) {
-  const sites = [];
-  let cursor;
-  do {
-    const page = await env.SITES.list({
-      prefix: "public/",
-      cursor,
-      include: ["customMetadata"],
-    });
-    for (const o of page.objects) {
-      const m = o.customMetadata || {};
-      if (m.url?.startsWith(origin + "/")) sites.push(m);
-    }
-    cursor = page.truncated ? page.cursor : undefined;
-  } while (cursor);
+  const sites = (await storage(env).list("public/")).filter((m) =>
+    m.url?.startsWith(origin + "/"),
+  );
   sites.sort((x, y) => (x.title || "").localeCompare(y.title || ""));
   const items = sites
     .map((m) => `<li><a href="${escape(m.url)}">${escape(m.title || m.url)}</a></li>`)
@@ -93,15 +118,15 @@ async function manage(req, env) {
     !/^[a-f0-9-]{36}$/.test(id)
   )
     return response("Invalid publication", 400);
+  const store = storage(env);
   const key = "sites/" + id;
-  const current = await env.SITES.get(key);
-  const old = await current?.json();
+  const old = await json(store, key);
   if (action === "history") return response(JSON.stringify(old?.history || []));
   if (action === "preview") {
     if (!old?.history.some((v) => v.version === version))
       return response("Unknown version", 404);
-    const file = await env.SITES.get("versions/" + id + "/" + version);
-    return file ? response(file.body) : response("Missing version", 404);
+    const file = await store.get("versions/" + id + "/" + version);
+    return file !== null ? response(file) : response("Missing version", 404);
   }
   if ((old?.revision || "") !== expected)
     return response("Publication changed. Refresh before updating.", 409);
@@ -141,15 +166,13 @@ async function manage(req, env) {
           : u.origin + "/" + crypto.randomUUID() + "/"
         : url;
       const route = "routes/" + target;
-      const reserved = await env.SITES.put(route, id, {
-        onlyIf: { etagDoesNotMatch: "*" },
-      });
-      if (!reserved && (await (await env.SITES.get(route))?.text()) !== id)
+      const owner = await store.get(route);
+      if (owner && owner !== id)
         return response("Address already reserved", 409);
+      if (!owner) await store.put(route, id);
       if (old?.url && old.url !== target) {
         const previous = "routes/" + old.url;
-        if ((await (await env.SITES.get(previous))?.text()) === id)
-          await env.SITES.delete(previous);
+        if ((await store.get(previous)) === id) await store.delete(previous);
       }
       site = {
         ...site,
@@ -168,7 +191,7 @@ async function manage(req, env) {
     if (html) {
       const hash = await digest(html);
       if (old?.history.find((v) => v.version === old.version)?.hash !== hash) {
-        await env.SITES.put("versions/" + id + "/" + revision, html);
+        await store.put("versions/" + id + "/" + revision, html);
         site.version = revision;
         site.history = [
           { version: revision, hash, at: Date.now(), action },
@@ -178,19 +201,14 @@ async function manage(req, env) {
     }
   }
   if (!site.version) return response("Publish a website first", 400);
-  if (
-    !(await env.SITES.put(key, JSON.stringify(site), {
-      onlyIf: current
-        ? { etagMatches: current.etag }
-        : { etagDoesNotMatch: "*" },
-    }))
-  )
-    return response("Concurrent update", 409);
+  // KV has no compare-and-swap; the `expected` revision check above guards updates.
+  await store.put(key, JSON.stringify(site));
   if (site.active && site.access === "Public")
-    await env.SITES.put("public/" + id, "", {
-      customMetadata: { url: site.url, title: site.title || "" },
+    await store.put("public/" + id, "", {
+      url: site.url,
+      title: site.title || "",
     });
-  else await env.SITES.delete("public/" + id);
+  else await store.delete("public/" + id);
   return response(JSON.stringify({ revision, url: site.url }));
 }
 export default {
@@ -207,8 +225,9 @@ export default {
     const path = url.pathname;
     if (path === "/") return index(url.origin, env);
     if (!/^\/[a-z0-9-]+\/$/.test(path)) return response("Not found", 404);
-    const id = await (await env.SITES.get("routes/" + url.origin + path))?.text();
-    const site = id && (await (await env.SITES.get("sites/" + id))?.json());
+    const store = storage(env);
+    const id = await store.get("routes/" + url.origin + path);
+    const site = id && (await json(store, "sites/" + id));
     if (!site?.active || site.url !== url.origin + path)
       return response("Not found", 404);
     let cookie;
@@ -247,9 +266,9 @@ export default {
       }
     } else if (!["Public", "Link", "Unlisted"].includes(site.access))
       return response("Access denied", 403);
-    const file = await env.SITES.get("versions/" + id + "/" + site.version);
-    if (!file) return response("Not found", 404);
-    return response(req.method === "HEAD" ? null : file.body, 200, {
+    const file = await store.get("versions/" + id + "/" + site.version);
+    if (file === null) return response("Not found", 404);
+    return response(req.method === "HEAD" ? null : file, 200, {
       "Content-Type": "text/html; charset=utf-8",
       "X-Frame-Options": "DENY",
       "X-Robots-Tag": "noindex",

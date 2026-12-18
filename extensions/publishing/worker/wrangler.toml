@@ -3,9 +3,9 @@ main = "worker.js"
 compatibility_date = "2026-01-01"
 preview_urls = false
 
-[[r2_buckets]]
+[[kv_namespaces]]
 binding = "SITES"
-bucket_name = "nox-notes"
+id = "<your KV namespace id>"
 
 [[ratelimits]]
 name = "LOGIN"
