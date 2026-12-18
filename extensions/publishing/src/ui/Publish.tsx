@@ -36,7 +36,11 @@ import { untrustedComponents } from "@itonox/interactive/renderer/build";
 import { isTrusted } from "@itonox/interactive/renderer/trust";
 import { website } from "./website";
 import "./publish.css";
-import { Dropdown } from "./Dropdown";
+import { Select } from "@itonox/ui/Select";
+import { OptionCards } from "@itonox/ui/OptionCards";
+import { Segmented, ToggleRow } from "@itonox/ui/Controls";
+import { cardSection, sectionLabel, stageSheet } from "@itonox/ui/styles";
+import { cn } from "@itonox/ui/cn";
 import {
   Connection,
   HostingDetails,
@@ -123,6 +127,25 @@ const ACCESS = ["Public", "Link", "Unlisted", "Password"];
 /** Older sites used Private/Restricted, which no longer exist. */
 const accessOf = (value: string | null | undefined) =>
   value && ACCESS.includes(value) ? value : "Unlisted";
+const accessHelp: Record<string, string> = {
+  Public: "Listed on the domain's index page.",
+  Link: "Your address, not listed anywhere.",
+  Unlisted: "Random address; anyone with the link.",
+  Password: "Random address and a password.",
+};
+const accessIcon: Record<string, typeof Globe> = {
+  Public: Globe,
+  Link,
+  Unlisted: EyeOff,
+  Password: Lock,
+};
+/** The access levels as option tiles. */
+const accessOptions = ACCESS.map((value) => ({
+  value,
+  label: value,
+  detail: accessHelp[value],
+  icon: accessIcon[value],
+}));
 /** URL path segment from a note title, e.g. "My Trip 2026" → "my-trip-2026". */
 const slug = (title: string, id: string) =>
   title
@@ -271,142 +294,170 @@ function Settings() {
   };
   return (
     <div class="publish-fields">
-      <Show
-        when={endpoint()}
-        fallback={
-          <Connection
-            connected={(origin) => {
-              setEndpoint(origin);
-              setStatus(
-                "Hosting configured. Allow a moment for the address to activate, then check the connection.",
-              );
-            }}
-          />
-        }
-      >
-        <HostingDetails />
-        <Button
-          onClick={() =>
-            void invoke({ action: "check" })
-              .then(setStatus)
-              .catch(() =>
+      <section class={cardSection}>
+        <h3 class={sectionLabel}>Hosting</h3>
+        <Show
+          when={endpoint()}
+          fallback={
+            <Connection
+              connected={(origin) => {
+                setEndpoint(origin);
                 setStatus(
-                  "Could not reach the Worker. Wait a minute, then check that its workers.dev address is enabled in Cloudflare.",
-                ),
-              )
+                  "Hosting configured. Allow a moment for the address to activate, then check the connection.",
+                );
+              }}
+            />
           }
         >
-          Check connection
-        </Button>
-        <Button
-          variant="secondary"
-          onClick={() => {
-            setStatus("Sign in to Cloudflare in your browser to update the Worker…");
-            void invoke({ action: "update-worker" })
-              .then(setStatus)
-              .catch((e) => setStatus(String(e)));
-          }}
-        >
-          Update Worker
-        </Button>
-        <Show when={status()}><div role="status">{status()}</div></Show>
-        <details>
-          <summary>Use a custom domain</summary>
-          <p>
-            In Cloudflare, open your Worker → Settings → Domains &amp; Routes and
-            add a custom domain such as notes.example.com. Once HTTPS is active,
-            add it to the domains below.
-          </p>
-          <Button
-            onClick={() =>
-              void invoke({
-                action: "visit",
-                url: "https://dash.cloudflare.com/?to=/:account/workers-and-pages",
-              })
-            }
-          >
-            Open Cloudflare ↗
-          </Button>
-        </details>
-        <div class="publish-stack">
-          <span>Domains</span>
-          <div class="publish-domain">
-            <span>{endpoint()}</span>
-            <small>Worker address</small>
-          </div>
-          <For each={savedDomains()}>
-            {(origin) => (
-              <div class="publish-domain">
-                <span>{origin}</span>
-                <Button size="xs" variant="ghost" onClick={() => removeDomain(origin)}>
-                  Remove
-                </Button>
-              </div>
-            )}
-          </For>
-          <form
-            class="publish-domain-add"
-            onSubmit={(e) => {
-              e.preventDefault();
-              addDomain();
-            }}
-          >
-            <input
-              placeholder="notes.example.com"
-              value={newDomain()}
-              spellcheck={false}
-              aria-invalid={!!domainError()}
-              onInput={(e) => setNewDomain(e.currentTarget.value)}
-            />
-            <Button size="sm" variant="secondary" type="submit">
-              Add domain
+          <HostingDetails />
+          <div class="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                void invoke({ action: "check" })
+                  .then(setStatus)
+                  .catch(() =>
+                    setStatus(
+                      "Could not reach the Worker. Wait a minute, then check that its workers.dev address is enabled in Cloudflare.",
+                    ),
+                  )
+              }
+            >
+              Check connection
             </Button>
-          </form>
-          <Show
-            when={domainError()}
-            fallback={<small>Add a domain here after connecting it to the Worker in Cloudflare.</small>}
-          >
-            <small class="publish-error">{domainError()}</small>
-          </Show>
-        </div>
-        <div class="publish-stack">
-          <span>Default domain</span>
-          <Dropdown
-            label="Default domain"
-            value={defaultDomain()}
-            onChange={chooseDefault}
-            options={[
-              { value: "", label: endpoint() },
-              ...savedDomains().map((origin) => ({ value: origin, label: origin })),
-            ]}
-          />
-          <small>Used for newly published notes.</small>
-        </div>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setStatus("Sign in to Cloudflare in your browser to update the Worker…");
+                void invoke({ action: "update-worker" })
+                  .then(setStatus)
+                  .catch((e) => setStatus(String(e)));
+              }}
+            >
+              Update Worker
+            </Button>
+          </div>
+        </Show>
+        <Show when={status()}>
+          <div role="status" class="publish-status">{status()}</div>
+        </Show>
+      </section>
+      <Show when={endpoint()}>
+        <section class={cardSection}>
+          <h3 class={sectionLabel}>Domains</h3>
+          <div class="publish-stack">
+            <div class="publish-domain">
+              <span>{endpoint()}</span>
+              <small>Worker address</small>
+            </div>
+            <For each={savedDomains()}>
+              {(origin) => (
+                <div class="publish-domain">
+                  <span>{origin}</span>
+                  <Button size="xs" variant="ghost" onClick={() => removeDomain(origin)}>
+                    Remove
+                  </Button>
+                </div>
+              )}
+            </For>
+            <form
+              class="publish-domain-add"
+              onSubmit={(e) => {
+                e.preventDefault();
+                addDomain();
+              }}
+            >
+              <input
+                placeholder="notes.example.com"
+                value={newDomain()}
+                spellcheck={false}
+                aria-invalid={domainError() ? "true" : undefined}
+                onInput={(e) => setNewDomain(e.currentTarget.value)}
+              />
+              <Button size="sm" variant="secondary" type="submit">
+                Add domain
+              </Button>
+            </form>
+            <Show
+              when={domainError()}
+              fallback={<small>Add a domain here after connecting it to the Worker in Cloudflare.</small>}
+            >
+              <small class="publish-error">{domainError()}</small>
+            </Show>
+          </div>
+          <details>
+            <summary>Use a custom domain</summary>
+            <p>
+              In Cloudflare, open your Worker → Settings → Domains &amp; Routes and
+              add a custom domain such as notes.example.com. Once HTTPS is active,
+              add it to the domains above.
+            </p>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                void invoke({
+                  action: "visit",
+                  url: "https://dash.cloudflare.com/?to=/:account/workers-and-pages",
+                })
+              }
+            >
+              Open Cloudflare ↗
+            </Button>
+          </details>
+          <div class="publish-stack">
+            <span>Default domain</span>
+            <Select
+              label="Default domain"
+              value={defaultDomain()}
+              onChange={chooseDefault}
+              options={[
+                { value: "", label: endpoint() },
+                ...savedDomains().map((origin) => ({ value: origin, label: origin })),
+              ]}
+            />
+            <small>Used for newly published notes.</small>
+          </div>
+        </section>
       </Show>
-      <div class="publish-stack">
-        <span>Default access</span>
-        <Dropdown
+      <section class={cardSection}>
+        <h3 class={sectionLabel}>Default access</h3>
+        <OptionCards
           label="Default access"
           value={defaults()}
           onChange={(value) => {
             setDefaults(value);
             localStorage.setItem("website-default-access", value);
           }}
-          options={ACCESS.map((v) => ({ value: v, label: v }))}
+          options={accessOptions}
         />
-      </div>
-      <strong class="publish-list-heading">Published websites</strong>
-      <For
-        each={sites()}
-        fallback={<p>Open an interactive note and choose Publish to share your first website.</p>}
-      >
-        {(s) => (
-          <div>
-            {s?.title} · {s?.url} · {s?.state} · {s?.access} ·{" "}
-            {s?.auto ? "On save" : "Manual"}
-          </div>
-        )}
-      </For>
+      </section>
+      <section class={cardSection}>
+        <h3 class={sectionLabel}>Published websites</h3>
+        <For
+          each={sites()}
+          fallback={
+            <p class="bg-dots rounded-md px-4 py-6 text-center text-xs text-surface-muted">
+              Open an interactive note and choose Publish to share your first website.
+            </p>
+          }
+        >
+          {(s) => (
+            <div class="publish-site">
+              <span class="publish-dot" data-state={s?.state || "Published"} />
+              <span class="min-w-0 flex-1">
+                <strong class="block truncate">{s?.title}</strong>
+                <small class="block truncate">{s?.url}</small>
+              </span>
+              <small>
+                {s?.access} · {s?.auto ? "On save" : "Manual"}
+              </small>
+            </div>
+          )}
+        </For>
+      </section>
     </div>
   );
 }
@@ -688,18 +739,6 @@ export function Publish(props: { id: string }) {
       return "This isn't your Worker. Use " + worker + " or a custom domain you added to it in Cloudflare.";
     return "";
   };
-  const accessHelp: Record<string, string> = {
-    Public: "Listed on the domain's index page.",
-    Link: "Your address, not listed anywhere.",
-    Unlisted: "Random address; anyone with the link.",
-    Password: "Random address and a password.",
-  };
-  const accessIcon: Record<string, typeof Globe> = {
-    Public: Globe,
-    Link,
-    Unlisted: EyeOff,
-    Password: Lock,
-  };
   return (
     <Show when={enabled()}>
       <Button
@@ -731,7 +770,7 @@ export function Publish(props: { id: string }) {
       >
         <DialogContent class="publish-dialog h-[min(920px,calc(100vh-32px))] max-h-none w-[min(1500px,calc(100vw-32px))] max-w-none gap-0 overflow-hidden p-0">
           <div class="publish-layout">
-          <section class="publish-preview" aria-label="Website preview">
+          <section class="publish-preview bg-dots" aria-label="Website preview">
             <div class="publish-chrome">
               <div class="publish-chrome-dots" aria-hidden="true">
                 <i />
@@ -760,17 +799,18 @@ export function Publish(props: { id: string }) {
                   Back to current
                 </Button>
               </Show>
-              <div class="publish-segmented" role="group" aria-label="Preview size">
-                <button type="button" aria-pressed={device() === "desktop"} title="Desktop" onClick={() => setDevice("desktop")}>
-                  <Icon icon={Monitor} size={14} />
-                </button>
-                <button type="button" aria-pressed={device() === "mobile"} title="Phone" onClick={() => setDevice("mobile")}>
-                  <Icon icon={Smartphone} size={14} />
-                </button>
-              </div>
+              <Segmented
+                label="Preview size"
+                value={device()}
+                onChange={(value) => setDevice(value === "mobile" ? "mobile" : "desktop")}
+                options={[
+                  { value: "desktop", icon: Monitor, title: "Desktop" },
+                  { value: "mobile", icon: Smartphone, title: "Phone" },
+                ]}
+              />
             </div>
             <div class="publish-stage">
-              <div class="publish-screen" data-device={device()}>
+              <div class={cn(stageSheet, "publish-screen")} data-device={device()}>
                 <Show
                   when={frameUrl()}
                   fallback={
@@ -798,18 +838,19 @@ export function Publish(props: { id: string }) {
             </DialogDescription>
           </DialogHeader>
           <fieldset disabled={busy()} class="publish-fields">
-            <section class="publish-section">
-              <h3>Content</h3>
+            <section class={cardSection}>
+              <h3 class={sectionLabel}>Content</h3>
               <div class="publish-row">
                 <span>Theme</span>
-                <div class="publish-segmented publish-segmented-text" role="group" aria-label="Theme">
-                  <button type="button" aria-pressed={site().appearance === "light"} onClick={() => patch({ appearance: "light" })}>
-                    <Icon icon={Sun} size={14} /> Light
-                  </button>
-                  <button type="button" aria-pressed={site().appearance === "dark"} onClick={() => patch({ appearance: "dark" })}>
-                    <Icon icon={Moon} size={14} /> Dark
-                  </button>
-                </div>
+                <Segmented
+                  label="Theme"
+                  value={site().appearance}
+                  onChange={(appearance) => patch({ appearance })}
+                  options={[
+                    { value: "light", label: "Light", icon: Sun },
+                    { value: "dark", label: "Dark", icon: Moon },
+                  ]}
+                />
               </div>
               <details class="publish-data">
                 <summary>
@@ -852,16 +893,11 @@ export function Publish(props: { id: string }) {
                     )}
                   </For>
                   <Show when={site().records.length}>
-                    <label class="publish-check">
-                      <input
-                        type="checkbox"
-                        checked={site().includeText}
-                        onChange={(e) =>
-                          patch({ includeText: e.currentTarget.checked })
-                        }
-                      />
-                      Include full Markdown text
-                    </label>
+                    <ToggleRow
+                      title="Include full Markdown text"
+                      checked={site().includeText}
+                      onChange={(includeText) => patch({ includeText })}
+                    />
                     <For each={fieldOptions()}>
                       {(field) => (
                         <label class="publish-check">
@@ -882,8 +918,8 @@ export function Publish(props: { id: string }) {
             <Show
               when={site().endpoint}
               fallback={
-                <section class="publish-section">
-                  <h3>Hosting</h3>
+                <section class={cardSection}>
+                  <h3 class={sectionLabel}>Hosting</h3>
                   <Connection
                     connected={(origin) => {
                       patch({
@@ -896,14 +932,15 @@ export function Publish(props: { id: string }) {
                 </section>
               }
             >
-              <section class="publish-section">
-                <h3>Hosting</h3>
+              <section class={cardSection}>
+                <h3 class={sectionLabel}>Hosting</h3>
                 <HostingDetails />
                 <div class="publish-stack">
                   <span>Address</span>
                   <div class="publish-address-input">
-                    <Dropdown
+                    <Select
                       label="Domain"
+                      class="publish-domain-select max-w-[60%] flex-none rounded-none inset-ring-0 focus-visible:ring-0 data-open:ring-0"
                       value={site().domain}
                       onChange={(domain) => patch({ domain })}
                       options={domainOptions().map((origin) => ({
@@ -918,7 +955,7 @@ export function Publish(props: { id: string }) {
                       disabled={hidden()}
                       placeholder={hidden() ? "random id" : slug(noteTitle(note()), site().id)}
                       value={hidden() ? "" : site().path || ""}
-                      aria-invalid={!hidden() && !!pathProblem(site().path || "")}
+                      aria-invalid={!hidden() && pathProblem(site().path || "") ? "true" : undefined}
                       onInput={(e) =>
                         patch({ path: e.currentTarget.value.trim().toLowerCase() })
                       }
@@ -934,22 +971,12 @@ export function Publish(props: { id: string }) {
                 </div>
                 <div class="publish-stack">
                   <span>Who can see it</span>
-                  <div class="publish-access" role="radiogroup" aria-label="Access">
-                    <For each={ACCESS}>
-                      {(v) => (
-                        <button
-                          type="button"
-                          role="radio"
-                          aria-checked={site().access === v}
-                          onClick={() => patch({ access: v })}
-                        >
-                          <Icon icon={accessIcon[v]} size={16} />
-                          <strong>{v}</strong>
-                          <small>{accessHelp[v]}</small>
-                        </button>
-                      )}
-                    </For>
-                  </div>
+                  <OptionCards
+                    label="Access"
+                    value={site().access}
+                    onChange={(access) => patch({ access })}
+                    options={accessOptions}
+                  />
                 </div>
                 <Show when={site().access === "Password"}>
                   <label class="publish-stack">
@@ -962,23 +989,17 @@ export function Publish(props: { id: string }) {
                     />
                   </label>
                 </Show>
-                <label class="publish-switch">
-                  <span>
-                    <strong>Update automatically</strong>
-                    <small>Republish every time you save the note.</small>
-                  </span>
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    checked={site().auto}
-                    onChange={(e) => patch({ auto: e.currentTarget.checked })}
-                  />
-                </label>
+                <ToggleRow
+                  title="Update automatically"
+                  detail="Republish every time you save the note."
+                  checked={site().auto}
+                  onChange={(auto) => patch({ auto })}
+                />
               </section>
 
               <Show when={site().active}>
-                <section class="publish-section">
-                  <h3>
+                <section class={cardSection}>
+                  <h3 class={sectionLabel}>
                     Live site
                     <Show when={site().state}>
                       <span class="publish-muted">{site().state}</span>

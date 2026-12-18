@@ -8,16 +8,16 @@
   font-size: 13px;
   overflow-wrap: anywhere;
 }
-.publish-fields label {
+.publish-fields label.publish-check {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
 }
-.publish-fields :is(input:not([type="checkbox"]), select) {
+.publish-fields input:is(:not([type]), [type="text"], [type="password"]) {
   flex: 1;
   min-width: 160px;
-  background: var(--surface-bg);
+  background: var(--surface);
   color: inherit;
   border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
   border-radius: 6px;
@@ -115,33 +115,6 @@
 .publish-actions {
   gap: 6px;
 }
-.publish-list-heading {
-  margin-top: 6px;
-  padding-top: 16px;
-  border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent);
-}
-
-/* Publish dialog */
-.publish-section {
-  display: grid;
-  gap: 10px;
-  min-width: 0;
-}
-.publish-section + .publish-section {
-  padding-top: 14px;
-  border-top: 1px solid color-mix(in srgb, currentColor 10%, transparent);
-}
-.publish-section h3 {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  margin: 0;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--fg-muted);
-}
 .publish-fields .publish-stack {
   display: grid;
   gap: 4px;
@@ -153,7 +126,7 @@
 .publish-fields .publish-row > span {
   width: 64px;
 }
-.publish-fields .publish-stack :is(input, select) {
+.publish-fields .publish-stack input {
   min-width: 0;
   width: 100%;
   box-sizing: border-box;
@@ -214,6 +187,12 @@
   overflow-wrap: normal;
   font-family: ui-monospace, monospace;
   font-size: 12px;
+}
+.publish-site {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
 }
 .publish-version {
   display: flex;
@@ -281,7 +260,6 @@
 .publish-dialog {
   --publish-line: color-mix(in srgb, currentColor 11%, transparent);
   --publish-soft: color-mix(in srgb, currentColor 4%, transparent);
-  --publish-accent: var(--accent, #6366f1);
 }
 .publish-layout {
   display: grid;
@@ -314,19 +292,6 @@
   border-top: 1px solid var(--publish-line);
   background: var(--publish-soft);
 }
-
-/* Sections become quiet cards */
-.publish-panel .publish-section {
-  gap: 12px;
-  padding: 14px;
-  border: 1px solid var(--publish-line);
-  border-radius: 12px;
-  background: color-mix(in srgb, currentColor 2%, transparent);
-}
-.publish-panel .publish-section + .publish-section {
-  padding-top: 14px;
-  border-top: 1px solid var(--publish-line);
-}
 .publish-panel .publish-row {
   display: flex;
   align-items: center;
@@ -336,26 +301,23 @@
 .publish-panel .publish-row > span {
   width: auto;
 }
-.publish-fields :is(input:not([type="checkbox"]), select) {
+.publish-fields input:is(:not([type]), [type="text"], [type="password"]) {
   border-radius: 8px;
   padding: 7px 9px;
   transition: border-color 120ms, box-shadow 120ms;
 }
-.publish-fields :is(input:not([type="checkbox"]), select):focus-visible {
+.publish-fields input:is(:not([type]), [type="text"], [type="password"]):focus-visible {
   outline: none;
-  border-color: var(--publish-accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--publish-accent) 22%, transparent);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
-/* ── Preview: a small browser window on a stage ──────── */
+/* ── Preview: a small browser window on the dot grid (bg-dots) ── */
 .publish-preview {
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  background:
-    radial-gradient(circle at 1px 1px, color-mix(in srgb, currentColor 10%, transparent) 1px, transparent 0) 0 0 / 18px 18px,
-    color-mix(in srgb, currentColor 4%, var(--surface-bg, transparent));
 }
 .publish-chrome {
   display: flex;
@@ -363,7 +325,7 @@
   gap: 10px;
   padding: 10px 14px;
   border-bottom: 1px solid var(--publish-line);
-  background: var(--surface-bg);
+  background: var(--surface);
 }
 .publish-chrome-dots {
   display: flex;
@@ -406,15 +368,10 @@
   min-height: 0;
   padding: 20px;
 }
+/* The sheet itself (radius, shadow, surface) comes from stageSheet. */
 .publish-screen {
   display: flex;
   width: 100%;
-  border-radius: 10px;
-  overflow: hidden;
-  background: #fff;
-  box-shadow:
-    0 0 0 1px var(--publish-line),
-    0 12px 32px -12px rgb(0 0 0 / 0.25);
   transition: width 220ms var(--ease-out, ease);
 }
 .publish-screen[data-device="mobile"] {
@@ -433,7 +390,7 @@
   place-content: center;
   justify-items: center;
   gap: 10px;
-  color: #777;
+  color: var(--surface-muted);
   font-size: 13px;
 }
 .publish-spin {
@@ -445,140 +402,25 @@
   }
 }
 
-/* ── Controls ─────────────────────────────────────────── */
-.publish-segmented {
-  display: inline-flex;
-  padding: 2px;
-  gap: 2px;
-  border-radius: 8px;
-  background: var(--publish-soft);
-  border: 1px solid var(--publish-line);
-}
-.publish-segmented button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 8px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--fg-muted);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-.publish-segmented button[aria-pressed="true"] {
-  background: var(--surface-bg);
-  color: inherit;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.12), 0 0 0 1px var(--publish-line);
-}
-.publish-access {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-.publish-access button {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  column-gap: 8px;
-  row-gap: 2px;
-  align-items: center;
-  padding: 10px;
-  text-align: left;
-  font: inherit;
-  color: inherit;
-  border: 1px solid var(--publish-line);
-  border-radius: 10px;
-  background: var(--surface-bg);
-  cursor: pointer;
-  transition: border-color 120ms, background 120ms;
-}
-.publish-access button:hover {
-  border-color: color-mix(in srgb, currentColor 25%, transparent);
-}
-.publish-access button[aria-checked="true"] {
-  border-color: var(--publish-accent);
-  background: color-mix(in srgb, var(--publish-accent) 8%, var(--surface-bg));
-  box-shadow: 0 0 0 1px var(--publish-accent);
-}
-.publish-access button[aria-checked="true"] svg {
-  color: var(--publish-accent);
-}
-.publish-access strong {
-  font-size: 13px;
-  font-weight: 600;
-}
-.publish-access small {
-  grid-column: 1 / -1;
-}
-.publish-fields label.publish-switch {
-  display: flex;
-  flex-wrap: nowrap;
-  justify-content: space-between;
-  gap: 12px;
-  cursor: pointer;
-}
-.publish-switch > span {
-  display: grid;
-  gap: 2px;
-}
-.publish-switch strong {
-  font-weight: 500;
-}
-.publish-switch input {
-  appearance: none;
-  flex: none;
-  position: relative;
-  width: 34px;
-  height: 20px;
-  margin: 0;
-  border-radius: 999px;
-  background: color-mix(in srgb, currentColor 20%, transparent);
-  cursor: pointer;
-  transition: background 150ms;
-}
-.publish-switch input::after {
-  content: "";
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
-  transition: translate 150ms var(--ease-out, ease);
-}
-.publish-switch input:checked {
-  background: var(--publish-accent);
-}
-.publish-switch input:checked::after {
-  translate: 14px 0;
-}
-
-/* Address: one joined field */
+/* Address: one joined field, the domain Select on the left */
 .publish-panel .publish-address-input {
   gap: 0;
   border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
   border-radius: 8px;
-  background: var(--surface-bg);
+  background: var(--surface);
   overflow: hidden;
 }
 .publish-panel .publish-address-input:focus-within {
-  border-color: var(--publish-accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--publish-accent) 22%, transparent);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
-.publish-panel .publish-address-input :is(select, input) {
+.publish-panel .publish-address-input input {
   border: 0;
   border-radius: 0;
   box-shadow: none !important;
   background: transparent;
 }
-.publish-panel .publish-address-input .publish-dropdown {
-  max-width: 60%;
-  border: 0;
-  border-radius: 0;
-  background: var(--publish-soft);
+.publish-panel .publish-address-input .publish-domain-select {
   border-right: 1px solid var(--publish-line);
 }
 .publish-panel .publish-address-input > span {
@@ -600,41 +442,4 @@
   .publish-stage {
     padding: 12px;
   }
-}
-
-/* Custom dropdown trigger (see Dropdown.tsx) */
-.publish-dropdown {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
-  height: 32px;
-  padding: 0 9px;
-  font: inherit;
-  color: inherit;
-  text-align: left;
-  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
-  border-radius: 8px;
-  background: var(--surface-bg);
-  cursor: pointer;
-  transition: border-color 120ms, background 120ms;
-}
-.publish-dropdown:hover {
-  background: color-mix(in srgb, currentColor 4%, var(--surface-bg));
-}
-.publish-dropdown:focus-visible,
-.publish-dropdown[data-open] {
-  outline: none;
-  border-color: var(--accent, #6366f1);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #6366f1) 22%, transparent);
-}
-.publish-dropdown > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.publish-dropdown > svg {
-  opacity: 0.55;
 }
