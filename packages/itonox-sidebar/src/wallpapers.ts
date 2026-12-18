@@ -339,6 +339,58 @@ function whenIdle() {
   });
 }
 
+/*
+ * The wallpaper is drawn in screen points, not CSS pixels, so page zoom
+ * (Cmd -/+) never scales its lines: a zoomed page shows the same image with
+ * its size and position divided by the zoom factor. While the window is
+ * maximized it also starts at the display's corner instead of the window's,
+ * so its lines continue the same wallpaper set as the desktop picture.
+ */
+type Origin = { x: number; y: number; scale: number };
+let origin: Origin | undefined;
+let originReady: Promise<void> | undefined;
+let size: { width: number; height: number } | undefined;
+const placed = { size: "", position: "" };
+
+/** CSS pixels per screen point. */
+const zoom = () =>
+  origin ? (window.devicePixelRatio || 1) / origin.scale : 1;
+
+function place() {
+  const z = zoom();
+  const position = origin && (origin.x || origin.y)
+    ? `${-origin.x / z}px ${-origin.y / z}px`
+    : "0px 0px";
+  if (position !== placed.position) {
+    // Only the tint layers get the position, so a move restyles nothing else.
+    for (const layer of document.querySelectorAll<HTMLElement>(".window-tint"))
+      layer.style.setProperty("--wallpaper-position", position);
+    placed.position = position;
+  }
+  if (!size) return;
+  const css = `${size.width / z}px ${size.height / z}px`;
+  if (css !== placed.size) {
+    document.documentElement.style.setProperty("--wallpaper-size", css);
+    placed.size = css;
+  }
+}
+
+/** Follow the window's place on its display and the page zoom. */
+export function anchorWallpaper() {
+  // A layer that was just mounted has no position yet.
+  placed.position = "";
+  place();
+  if (originReady || !itonox?.windowOrigin) return;
+  const update = (next: Origin) => {
+    origin = next;
+    place();
+  };
+  itonox.onWindowOrigin(update);
+  // Page zoom changes devicePixelRatio and fires a resize.
+  window.addEventListener("resize", place);
+  originReady = itonox.windowOrigin().then(update, () => {});
+}
+
 const drawn = new Set<Wallpaper>();
 let queue = Promise.resolve();
 
@@ -350,47 +402,24 @@ export function ensureWallpaper(wallpaper: Wallpaper) {
   if (wallpaper === "plain" || drawn.has(wallpaper)) return;
   drawn.add(wallpaper);
   queue = queue.then(async () => {
-    await whenIdle();
-    const width = Math.max(window.screen.width, window.innerWidth);
-    const height = Math.max(window.screen.height, window.innerHeight);
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    anchorWallpaper();
+    await Promise.all([whenIdle(), originReady]);
+    // The screen in points (CSS sizes times the zoom), at least the window.
+    const z = zoom();
+    const width = Math.ceil(Math.max(window.screen.width, window.innerWidth) * z);
+    const height = Math.ceil(Math.max(window.screen.height, window.innerHeight) * z);
+    const scale = Math.min(origin?.scale ?? (window.devicePixelRatio || 1), 2);
     const lines = trace(wallpaper, width, height, 5);
-    const fine = await toObjectUrl(strokeCanvas(lines.fine, width, height, dpr, 1));
-    const index = await toObjectUrl(strokeCanvas(lines.index, width, height, dpr, 1.4));
+    const fine = await toObjectUrl(strokeCanvas(lines.fine, width, height, scale, 1));
+    const index = await toObjectUrl(strokeCanvas(lines.index, width, height, scale, 1.4));
     if (!fine || !index) return;
+    size ??= { width, height };
+    place();
     const root = document.documentElement.style;
-    root.setProperty("--wallpaper-size", `${width}px ${height}px`);
     root.setProperty(`--wp-${wallpaper}-fine`, `url(${fine})`);
     root.setProperty(`--wp-${wallpaper}-index`, `url(${index})`);
     root.setProperty(`--wp-${wallpaper}-ready`, "1");
   });
-}
-
-let position = "0px 0px";
-let anchored = false;
-
-function placeLayers() {
-  for (const layer of document.querySelectorAll<HTMLElement>(".window-tint"))
-    layer.style.setProperty("--wallpaper-position", position);
-}
-
-/**
- * Pin the wallpaper to the screen instead of the window. The images are drawn
- * screen-sized from the display's top-left corner, so shifting them by where
- * the window sits keeps the lines still while the window moves, and lines
- * them up with the same wallpaper set as the desktop picture. Only the tint
- * layers get the position, so a window drag restyles nothing else.
- */
-export function anchorWallpaper() {
-  placeLayers();
-  if (anchored || !itonox?.onWindowOrigin) return;
-  anchored = true;
-  const place = ({ x, y }: { x: number; y: number }) => {
-    position = `${-x}px ${-y}px`;
-    placeLayers();
-  };
-  itonox.onWindowOrigin(place);
-  void itonox.windowOrigin().then(place);
 }
 
 /** Point a tint layer (or `:root`) at a wallpaper's images. */

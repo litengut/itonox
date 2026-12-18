@@ -305,17 +305,22 @@ ipcMain.on("window:buttons", (event, visible) => {
   if (visible) window.setWindowButtonPosition(trafficLightPosition);
 });
 /**
- * Where the window's content sits on its display, so the renderer can pin the
- * line-art wallpaper to the screen and line it up with the desktop wallpaper.
+ * Where the wallpaper's top-left corner sits relative to the window, in
+ * screen points, and the display's pixels per point. While the window is
+ * maximized that is its display's corner, so the line-art wallpaper lines up
+ * with the same wallpaper set as the desktop picture; otherwise it simply
+ * starts at the window's corner.
  */
 function windowOrigin(window: BrowserWindow) {
+  const display = screen.getDisplayMatching(window.getBounds());
+  const scale = display.scaleFactor;
+  if (!window.isMaximized()) return { x: 0, y: 0, scale };
   const content = window.getContentBounds();
-  const display = screen.getDisplayMatching(window.getBounds()).bounds;
-  return { x: content.x - display.x, y: content.y - display.y };
+  return { x: content.x - display.bounds.x, y: content.y - display.bounds.y, scale };
 }
 ipcMain.handle("window:origin", ({ sender }) => {
   const window = BrowserWindow.fromWebContents(sender);
-  return window ? windowOrigin(window) : { x: 0, y: 0 };
+  return window ? windowOrigin(window) : { x: 0, y: 0, scale: 1 };
 });
 ipcMain.on("agent:stop", ({ sender }) => agentRuns.get(sender.id)?.abort());
 ipcMain.handle(
@@ -386,11 +391,10 @@ function open() {
     if (!window.isDestroyed())
       window.webContents.send("window:origin", windowOrigin(window));
   };
-  window.on("move", sendOrigin);
-  window.on("moved", sendOrigin);
+  window.on("maximize", sendOrigin);
+  window.on("unmaximize", sendOrigin);
   window.on("resize", sendOrigin);
-  window.on("enter-full-screen", sendOrigin);
-  window.on("leave-full-screen", sendOrigin);
+  window.on("moved", sendOrigin);
   screen.on("display-metrics-changed", sendOrigin);
   window.once("closed", () => screen.removeListener("display-metrics-changed", sendOrigin));
   window.webContents.on("before-input-event", (_, input) => {

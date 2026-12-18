@@ -249,7 +249,7 @@ textarea:focus-visible,
   inset: 0;
   -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;
-  /* Pinned to the screen, not the window (see anchorWallpaper). */
+  /* Lined up with the desktop while maximized (see anchorWallpaper). */
   -webkit-mask-position: var(--wallpaper-position, 0 0);
   mask-position: var(--wallpaper-position, 0 0);
   -webkit-mask-size: var(--wallpaper-size, cover);
