@@ -20,7 +20,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { loadWindowState, trackWindowState } from "./windowState";
-import { activateMainExtensions, runBeforeQuit } from "./extensionHost";
+import { activateMainExtensions, previews, runBeforeQuit } from "./extensionHost";
 import { builtinMainExtensions } from "./extensions";
 import { initLogging, logger, registerLogIpc } from "./logger";
 import { createSemanticIndex } from "./semantic";
@@ -424,6 +424,20 @@ app.whenReady().then(() => {
   };
   protocol.handle("itonox", async (request) => {
     const url = new URL(request.url);
+    // itonox://preview/<token>/: an extension's preview page (see servePreview).
+    if (url.hostname === "preview") {
+      const html = previews.get(url.pathname.split("/")[1] ?? "");
+      if (html === undefined || !/^\/[^/]+\/$/.test(url.pathname))
+        return new Response(null, { status: 404 });
+      return new Response(html, {
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "no-store",
+          "Content-Security-Policy":
+            "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob: data:; style-src 'unsafe-inline' data:; img-src data: blob: https:; media-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'",
+        },
+      });
+    }
     // itonox://assets/<sha256>.<ext>: a shared asset in `notes/assets/`.
     if (url.hostname === "assets") {
       const [name, ...rest] = url.pathname

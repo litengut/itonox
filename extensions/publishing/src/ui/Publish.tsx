@@ -408,6 +408,17 @@ export function Publish(props: { id: string }) {
   }>();
   /** An older published version picked from history; shown instead of the live build. */
   const [version, setVersion] = createSignal<{ html: string; at: number }>();
+  /** The address the main process serves the shown HTML at. */
+  const [frameUrl, setFrameUrl] = createSignal("");
+  createEffect(
+    () => version()?.html ?? preview()?.html ?? "",
+    (html) => {
+      if (!html) return setFrameUrl("");
+      void invoke({ action: "preview", html })
+        .then(setFrameUrl)
+        .catch((e) => setStatus(String(e)));
+    },
+  );
   let key = "";
   const [folder, setFolder] = createSignal("");
   void itonox.libraryFolder().then(setFolder);
@@ -641,12 +652,12 @@ export function Publish(props: { id: string }) {
                 </Button>
               </Show>
             </div>
-            <Show when={version()?.html ?? preview()?.html}>
+            <Show when={frameUrl()}>
               <iframe
                 title="Website preview"
                 sandbox="allow-scripts"
                 referrerpolicy="no-referrer"
-                srcdoc={version()?.html ?? preview()!.html}
+                src={frameUrl()}
               />
             </Show>
           </aside>

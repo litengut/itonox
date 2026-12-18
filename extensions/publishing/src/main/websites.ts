@@ -72,6 +72,7 @@ export const publishingMainExtension = defineMainExtension({
           shell.showItemInFolder(filePath);
           return "Exported website";
         }
+        if (action === "preview") return ext.servePreview(html);
         const saved = await credentials.read();
         if (action === "connection" && !(saved && "endpoint" in saved))
           return "null";

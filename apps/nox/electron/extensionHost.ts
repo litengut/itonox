@@ -1,4 +1,5 @@
 import { BrowserWindow, ipcMain } from "electron";
+import { randomUUID } from "node:crypto";
 import {
   extensionChannel,
   type MainExtension,
@@ -25,6 +26,10 @@ function enabledIn(library: MainLibrary, extension: MainExtension) {
     saved && typeof saved === "object" ? (saved as Record<string, unknown>)[extension.id] : undefined;
   return typeof value === "boolean" ? value : true;
 }
+
+/** HTML served at itonox://preview/<token>/, newest last. */
+export const previews = new Map<string, string>();
+const previewLimit = 8;
 
 const quitLimitMs = 5000;
 const quitTasks: (() => Promise<unknown>)[] = [];
@@ -65,6 +70,15 @@ export function activateMainExtensions(extensions: readonly MainExtension[], hos
       enabled: () => enabledIn(host.library(), extension),
       beforeQuit(task) {
         quitTasks.push(task);
+      },
+      servePreview(html) {
+        const token = randomUUID();
+        previews.set(token, html);
+        for (const old of previews.keys()) {
+          if (previews.size <= previewLimit) break;
+          previews.delete(old);
+        }
+        return "itonox://preview/" + token + "/";
       },
     };
     try {

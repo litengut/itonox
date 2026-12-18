@@ -43,6 +43,12 @@ export type MainExtensionContext = {
    * waits a few seconds at most, so it must not be essential.
    */
   beforeQuit: (task: () => Promise<unknown>) => void;
+  /**
+   * Serve a self-contained HTML page at a private `itonox://preview/...` URL
+   * for an iframe in the app (the app's own CSP would block its inline
+   * scripts in `srcdoc`). Only the latest few pages stay available.
+   */
+  servePreview: (html: string) => string;
   log: MainLogger;
 };
 
