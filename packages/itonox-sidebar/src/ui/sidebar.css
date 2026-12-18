@@ -1,6 +1,6 @@
 /*
- * The Zen sidebar. Docked, it sits on a darker rounded panel inset from the
- * window edges, so the wallpaper lines never run under its text. Rows are --row tall with 10px radius, hover is
+ * The Zen sidebar. Docked, it sits on a see-through darker panel inset from
+ * the window edges, which dims the wallpaper lines under its text. Rows are --row tall with 10px radius, hover is
  * --hover and the active tab is a raised pill (--active + --active-shadow).
  */
 
