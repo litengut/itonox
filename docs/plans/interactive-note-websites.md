@@ -4,13 +4,13 @@
 
 Open an interactive note and choose **Publish website** beside Run and Source. Review the included files and data, then preview the site as a visitor. Choose **Export HTML bundle** to save a ZIP or **Publish to Cloudflare** to deploy the same files directly. Export works without a Cloudflare account. Editing the original leaves the website unchanged until the author publishes again.
 
-Start with one standalone interactive note per site in Nox desktop. Visitors can use its controls without installing Nox. Shared live data, collaboration, custom domains and publishing whole notebooks are outside the first release.
+Use one shared Cloudflare Worker for all published notes. Each note gets a stable path such as `/dashboard/` or `/portfolio/` on the same host. ZIP exports remain standalone per note. Visitors can use its controls without installing Nox. Shared live data, collaboration, custom domains and publishing whole notebooks are outside the first release.
 
 ## 1. Build a portable site
 
 - Add a website builder in `packages/itonox-interactive`. Reuse the trust checks in `renderer/build.ts` and compilation in `renderer/runtime.ts`, including referenced library components. Refuse unapproved code and surface build diagnostics before writing or uploading anything.
 - Produce one immutable collection of relative paths, content types and bytes. Include a root `index.html`, browser runtime, compiled view, theme, fonts and selected note assets. Bundle dependencies locally. Reject unsafe paths and collisions. Exclude source maps, app settings and workspace paths.
-- Adapt the existing sandbox protocol to a small browser host. Keep note code isolated from the desktop bridge. Support asset lookup and visitor-local state scoped to the site. Start synced state from approved snapshot values or note defaults. Visitor changes stay in that browser and never write back to Nox.
+- Adapt the existing sandbox protocol to a small browser host. Keep note code isolated from the desktop bridge. Keep note code in an opaque-origin sandbox because all paths share an origin. Let the host scope storage by publication ID and resolve assets only from that note’s manifest. Never serve user scripts or HTML as unsandboxed documents on the shared origin. Start synced state from approved snapshot values or note defaults. Visitor changes stay in that browser and never write back to Nox.
 - Prove portability first with a counter using a shared component, a bundled image and persistent state. Serve the extracted bundle over static HTTP at both root and nested paths. Require no Nox process or external runtime downloads.
 
 ## 2. Review public data and preview
@@ -24,17 +24,17 @@ Start with one standalone interactive note per site in Nox desktop. Visitors can
 - Use the desktop save dialog and write the reviewed files with `index.html` at the archive root. Handle cancellation, disk errors and incomplete writes. Offer **Show in folder** on success.
 - Document extraction and static hosting in [Interactive notes](../interactive-notes.md). Treat double-clicking a local HTML file as a separate compatibility goal.
 
-## 4. Publish directly to Cloudflare
+## 4. Publish through one shared Cloudflare Worker
 
-- Use [Workers Static Assets direct uploads](https://developers.cloudflare.com/workers/static-assets/direct-upload/), Cloudflare's [recommended path for new static sites](https://developers.cloudflare.com/pages/get-started/direct-upload/). Keep the provider adapter in the Electron main process behind narrowly scoped bridge calls.
-- Let the author select an account and site name and supply a scoped API token. Keep credentials out of note code, logs, sync and exports. Offer storage only when OS-backed secure storage is available and the author opts in.
-- Show the destination and public visibility before confirmation. Create a dedicated site on first publish. Reject name collisions with unrelated Workers. Save the account and site identity locally per note after success. Confirm the target again on republish.
-- Submit a file manifest, upload requested assets, finalize the static deployment and verify the public workers.dev URL. Show progress, **Open site** and **Copy URL**. Distinguish upload failures from a deployed site awaiting URL verification. Preserve the local export option throughout.
+- Set up one Worker and one private [R2 bucket](https://developers.cloudflare.com/r2/api/workers/workers-api-reference/) for all notes. Deploy the routing code once and reuse it for every publication. Verify ownership before reusing a Worker. Keep setup credentials and authenticated upload requests in the Electron main process. Store secrets only with opt-in OS-backed secure storage.
+- Show the full public URL before confirmation. Reserve a unique slug on first publish and persist its association with the publication ID. Keep the path stable across title changes. Reject reserved paths, traversal and conflicts with another note.
+- Upload the reviewed files to an immutable version under the publication ID. Once complete, conditionally switch only that slug’s active version using the previous manifest ETag. Reject stale updates and leave the previous version live on upload failure. No other note needs rebuilding or redeploying.
+- Serve a trusted host at `/<slug>/` and pin its assets to the selected version. Keep publishing endpoints authenticated and separate from public reads. Return 404 for unknown paths. Verify the published URL and offer **Open site** and **Copy URL**.
 
 ## 5. Release checks
 
 - Compare extracted ZIP paths and file hashes with the upload manifest. Check appearance, interactions, reload persistence, mobile layout and offline asset availability after loading.
 - Use a fixture containing unrelated private notes, hidden properties and mock credentials. Verify their absence from files, preview and outgoing requests. Exercise missing assets, untrusted components and unsupported SDK calls.
-- Mock authentication failures, naming conflicts, interrupted uploads and retries. With an authorized disposable Cloudflare target, publish twice and confirm the same URL serves the updated site and removed files disappear.
+- Mock authentication failures, naming conflicts, interrupted uploads and retries. With an authorized disposable Cloudflare target, publish two notes through the same Worker. Update one and verify its URL stays stable, removed files disappear from the active version and the other note’s files and visitor state remain unchanged. Check concurrent updates and cross-note storage isolation.
 
 Ship the portable preview and ZIP first, then connect Cloudflare to the verified builder. Both paths are complete when a visitor can use the same reviewed interactive note from either host.
