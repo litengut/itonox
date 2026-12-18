@@ -230,3 +230,19 @@
   background: color-mix(in srgb, currentColor 5%, transparent);
   overflow-wrap: anywhere;
 }
+
+.publish-toolbar-button {
+  gap: 6px;
+}
+.publish-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-success, #22c55e);
+}
+.publish-dot[data-state="Changes pending"] {
+  background: var(--color-warning, #f59e0b);
+}
+.publish-dot[data-state="Review required"] {
+  background: var(--color-danger, #ef4444);
+}

@@ -399,6 +399,11 @@ export function Publish(props: { id: string }) {
     signature: string;
   }>();
   let key = "";
+  const [folder, setFolder] = createSignal("");
+  void itonox.libraryFolder().then(setFolder);
+  /** Stored state of this note's website, for the toolbar button. */
+  const published = () =>
+    folder() ? read("publishing:" + folder() + ":" + props.id) : undefined;
   const note = () => app.notesById().get(props.id)!;
   const all = () => Array.from(app.notesById().values());
   const assets = () => {
@@ -563,9 +568,17 @@ export function Publish(props: { id: string }) {
         size="sm"
         variant="ghost"
         disabled={busy()}
+        class="publish-toolbar-button"
+        title={published()?.active ? published()!.url : undefined}
         onClick={() => void run("open")}
       >
-        Publish
+        <Show when={published()?.active} fallback="Publish">
+          <span
+            class="publish-dot"
+            data-state={published()?.state || "Published"}
+          />
+          {published()?.state || "Published"}
+        </Show>
       </Button>
       <Dialog
         open={open()}
