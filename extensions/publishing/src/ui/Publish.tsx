@@ -617,7 +617,7 @@ export function Publish(props: { id: string }) {
           }
         }}
       >
-        <DialogContent class="publish-dialog w-[min(1100px,calc(100vw-32px))] max-w-none overflow-x-hidden">
+        <DialogContent class="publish-dialog w-[min(1500px,calc(100vw-32px))] max-w-none overflow-x-hidden">
           <DialogHeader>
             <DialogTitle>Publish website</DialogTitle>
             <DialogDescription>
@@ -625,6 +625,31 @@ export function Publish(props: { id: string }) {
             </DialogDescription>
           </DialogHeader>
           <div class="publish-layout">
+          <aside class="publish-preview" aria-label="Website preview">
+            <div class="publish-preview-bar">
+              <Show
+                when={version()}
+                fallback={
+                  <span>
+                    {preview()?.signature === signature() ? "Preview" : "Updating preview…"}
+                  </span>
+                }
+              >
+                <span>Version from {new Date(version()!.at).toLocaleString()}</span>
+                <Button size="xs" variant="ghost" onClick={() => setVersion(undefined)}>
+                  Back to current
+                </Button>
+              </Show>
+            </div>
+            <Show when={version()?.html ?? preview()?.html}>
+              <iframe
+                title="Website preview"
+                sandbox="allow-scripts"
+                referrerpolicy="no-referrer"
+                srcdoc={version()?.html ?? preview()!.html}
+              />
+            </Show>
+          </aside>
           <fieldset disabled={busy()} class="publish-fields">
             <section class="publish-section">
               <h3>Content</h3>
@@ -838,31 +863,6 @@ export function Publish(props: { id: string }) {
               </Show>
             </Show>
           </fieldset>
-          <aside class="publish-preview" aria-label="Website preview">
-            <div class="publish-preview-bar">
-              <Show
-                when={version()}
-                fallback={
-                  <span>
-                    {preview()?.signature === signature() ? "Preview" : "Updating preview…"}
-                  </span>
-                }
-              >
-                <span>Version from {new Date(version()!.at).toLocaleString()}</span>
-                <Button size="xs" variant="ghost" onClick={() => setVersion(undefined)}>
-                  Back to current
-                </Button>
-              </Show>
-            </div>
-            <Show when={version()?.html ?? preview()?.html}>
-              <iframe
-                title="Website preview"
-                sandbox="allow-scripts"
-                referrerpolicy="no-referrer"
-                srcdoc={version()?.html ?? preview()!.html}
-              />
-            </Show>
-          </aside>
           </div>
 
           <Show when={busy() || status()}>
