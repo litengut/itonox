@@ -385,13 +385,26 @@ const loadMathJax = (): Promise<void> => {
 
     // Configure AsciiMath to use the "display" option.  See
     // https://github.com/mathjax/MathJax/issues/2520#issuecomment-1128831182.
-    const MathJax = (
+    const legacyMathJax = (
       await import(
         // @ts-ignore — no type declarations for mathjax-full legacy AsciiMath module
-        /* @vite-ignore */ "mathjax-full/js/input/asciimath/mathjax2/legacy/MathJax"
+        "mathjax-full/js/input/asciimath/mathjax2/legacy/MathJax"
       )
     ).MathJax;
-    mathJax.amFixes = MathJax.InputJax.AsciiMath.AM.Augment;
+    // The patched AsciiMath loader populates InputJax.AsciiMath.AM via an
+    // async IIFE, so wait briefly for it to finish before reading Augment.
+    const getAmAugment = () =>
+      legacyMathJax?.InputJax?.AsciiMath?.AM?.Augment ??
+      (globalThis as any).MathJax?.InputJax?.AsciiMath?.AM?.Augment;
+    let amAugment = getAmAugment();
+    if (!amAugment) {
+      const deadline = Date.now() + 5000;
+      while (!amAugment && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        amAugment = getAmAugment();
+      }
+    }
+    mathJax.amFixes = amAugment;
 
     // Load the document creator last
     const mathjax = (await import("mathjax-full/js/mathjax")).mathjax;
@@ -747,7 +760,7 @@ const math2Svg = (
     // For some reason this needs to be set before each call to the AsciiMath
     // input jax to render display/inline correctly.
     if (isMathJaxLoaded && !useTex) {
-      mathJax.amFixes({ displaystyle: useDisplayStyle });
+      mathJax.amFixes?.({ displaystyle: useDisplayStyle });
     }
     const mathText =
       useTex && useDisplayStyle && mathProps.mathMode !== "math"
