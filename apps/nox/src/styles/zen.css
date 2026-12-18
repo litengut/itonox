@@ -62,6 +62,9 @@
   --win-1: var(--win-base);
   --win-2: var(--win-base);
   --win-3: var(--win-base);
+  /* The docked sidebar's panel: the ground, a shade darker, over the lines. */
+  --sidebar-panel: color-mix(in oklch, var(--win-base) 90%, oklch(0.3 0.04 var(--space-h)));
+  --sidebar-panel-edge: oklch(0 0 0 / 7%);
   --grain-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n' color-interpolation-filters='sRGB'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='1.8 0 0 0 -0.4  1.8 0 0 0 -0.4  1.8 0 0 0 -0.4  0 0 0 0 1'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
   --grain-tile: 220px;
   --grain-amount: 0.625;
@@ -113,6 +116,8 @@
   --win-line-2: oklch(0.84 calc(var(--space-c3) * 1.3) var(--space-h3));
   --wallpaper-opacity: 0.13;
   --wallpaper-index-opacity: 0.24;
+  --sidebar-panel: color-mix(in oklch, var(--win-base) 62%, oklch(0.1 0.01 var(--space-h)));
+  --sidebar-panel-edge: oklch(1 0 0 / 6%);
   --win-1: var(--win-base);
   --win-2: var(--win-base);
   --win-3: var(--win-base);
@@ -223,17 +228,10 @@ textarea:focus-visible,
 /*
  * The window's tinted ground and wallpaper lines, on a layer of its own so a
  * swipe can crossfade on the GPU. The line images come from the sidebar's
- * wallpapers.ts and only mask the line colors, so spaces share them.
- *
- * A second mask layer calms the lines behind the docked sidebar so its text
- * stays readable; they come back in full past its edge.
+ * wallpapers.ts and only mask the line colors, so spaces share them. The
+ * docked sidebar sits on a darker panel of its own (sidebar.css), so the
+ * lines never run under its text.
  */
-.zen-window {
-  --wallpaper-calm: var(--sidebar-w, 0px);
-}
-.zen-window[data-mode="compact"] {
-  --wallpaper-calm: 0px;
-}
 .window-tint {
   position: absolute;
   inset: 0;
@@ -248,31 +246,24 @@ textarea:focus-visible,
   content: "";
   position: absolute;
   inset: 0;
-  --calm-mask: linear-gradient(
-    to right,
-    oklch(0 0 0 / 22%) calc(var(--wallpaper-calm) - 16px),
-    #000 calc(var(--wallpaper-calm) + 72px)
-  );
   -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;
   -webkit-mask-position: 0 0;
   mask-position: 0 0;
-  -webkit-mask-size: var(--wallpaper-size, cover), 100% 100%;
-  mask-size: var(--wallpaper-size, cover), 100% 100%;
-  -webkit-mask-composite: source-in;
-  mask-composite: intersect;
+  -webkit-mask-size: var(--wallpaper-size, cover);
+  mask-size: var(--wallpaper-size, cover);
   transition: opacity 600ms var(--ease-out);
 }
 .window-tint::before {
   background: var(--win-line);
-  -webkit-mask-image: var(--wallpaper-fine, none), var(--calm-mask);
-  mask-image: var(--wallpaper-fine, none), var(--calm-mask);
+  -webkit-mask-image: var(--wallpaper-fine, none);
+  mask-image: var(--wallpaper-fine, none);
   opacity: calc(var(--wallpaper-opacity) * var(--wallpaper-ready, 0));
 }
 .window-tint::after {
   background: var(--win-line-2);
-  -webkit-mask-image: var(--wallpaper-index, none), var(--calm-mask);
-  mask-image: var(--wallpaper-index, none), var(--calm-mask);
+  -webkit-mask-image: var(--wallpaper-index, none);
+  mask-image: var(--wallpaper-index, none);
   opacity: calc(var(--wallpaper-index-opacity) * var(--wallpaper-ready, 0));
 }
 .window-tint-next {

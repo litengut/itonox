@@ -1,6 +1,6 @@
 /*
- * The Zen sidebar. It floats directly on the window gradient: no panel
- * background or border. Rows are --row tall with 10px radius, hover is
+ * The Zen sidebar. Docked, it sits on a darker rounded panel inset from the
+ * window edges, so the wallpaper lines never run under its text. Rows are --row tall with 10px radius, hover is
  * --hover and the active tab is a raised pill (--active + --active-shadow).
  */
 
@@ -31,6 +31,23 @@
 }
 html[data-resizing] .sidebar {
   transition: none;
+}
+/* The panel takes the window's 8px inset on every side (matching the gap to
+   the content card); rows inside get a wider --gap so they sit within it. */
+.sidebar[data-mode="expanded"]:not([data-railed]) {
+  --panel-inset: 8px;
+  --gap: 14px;
+  isolation: isolate;
+}
+.sidebar[data-mode="expanded"]:not([data-railed])::before {
+  content: "";
+  position: absolute;
+  inset: var(--panel-inset);
+  z-index: -1;
+  border-radius: var(--radius);
+  background: var(--sidebar-panel);
+  box-shadow: inset 0 0 0 1px var(--sidebar-panel-edge);
+  pointer-events: none;
 }
 .sidebar-inner {
   display: flex;
