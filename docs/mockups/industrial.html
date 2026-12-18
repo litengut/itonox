@@ -488,6 +488,62 @@
         width: 26px;
       }
     }
+    .soft.dark {
+      --ink: #e6e5fa;
+      --signal: #b6a4ff;
+      --paper: #282a3a;
+      --clay: #303246;
+      --rise: -3px -3px 7px #ffffff10, 4px 5px 9px #0e0e1e99,
+        inset 1px 1px 1px #ffffff0f;
+      --well: inset 3px 3px 6px #10101f99, inset -2px -2px 5px #ffffff12;
+      background: linear-gradient(155deg, #34374d, #292b40 60%, #373249);
+    }
+    .soft.dark main {
+      box-shadow: var(--rise);
+    }
+    .soft.dark
+      :is(.selected, .key, button:hover, .rack button[aria-pressed="true"]) {
+      color: var(--signal);
+    }
+    .soft.dark :is(button:hover, .rack button[aria-pressed="true"], .rule) {
+      background: #222235;
+    }
+    .soft.dark :is(.dot, .selected:after) {
+      box-shadow: 0 0 5px #b6a4ff88;
+    }
+    @media (max-width: 380px) {
+      main header .row,
+      .soft main header .row {
+        gap: 5px;
+      }
+      strong {
+        font-size: 12px;
+      }
+    }
+    .soft.dark {
+      --ink: #e6e6fa;
+      --signal: #b6a4ff;
+      --paper: #292b3e;
+      --clay: #303348;
+      --rise: -3px -3px 7px #ffffff12, 4px 5px 9px #0e0e1ecc,
+        inset 1px 1px 1px #ffffff15;
+      --well: inset 3px 3px 6px #101122cc, inset -3px -3px 6px #ffffff13;
+      background: linear-gradient(155deg, #34374d, #292b40);
+    }
+    .soft.dark main {
+      box-shadow: var(--rise);
+    }
+    .soft.dark
+      :is(.selected, .key, button:hover, .rack button[aria-pressed="true"]) {
+      color: #c2b5ff;
+    }
+    .soft.dark :is(button:hover, .rack button[aria-pressed="true"]) {
+      background: #23253b;
+    }
+    .soft.dark .rule {
+      background: #191b2e;
+      box-shadow: 1px 0 #ffffff17;
+    }
   </style>
   <div>
     <div class="workspace dark">
