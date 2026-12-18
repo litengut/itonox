@@ -520,9 +520,142 @@
         font-size: 12px;
       }
     }
+    /* Soft Minimalism keeps elevation on floating surfaces and active tools. */
+    .minimal {
+      --ink: #38394b;
+      --signal: #666698;
+      --paper: #fafafd;
+      --float: #ffffffcf;
+      --lift: 0 2px 4px #3939570a, 0 7px 20px #39395712,
+        inset 0 0 0 1px #ffffff90;
+      --muted: #65667b;
+      --dots: #8384a02e;
+      --press: inset 1px 2px 4px #2b274d29, 0 1px 1px #ffffff99;
+      background: linear-gradient(150deg, #ececf5, #e3e4ee 55%, #edebf6);
+      padding: 11px;
+    }
+    .minimal.dark {
+      --ink: #e6e5f2;
+      --signal: #aaa9e7;
+      --paper: #22232c;
+      --float: #383944d9;
+      --lift: 0 3px 14px #0002, inset 0 0 0 1px #ffffff0f;
+      --muted: #b7b7cb;
+      --dots: #c2c3dd20;
+      --press: inset 1px 2px 4px #17182955;
+      background: linear-gradient(145deg, #373847, #2e2f3c);
+    }
+    .minimal #map {
+      opacity: 0.09;
+    }
+    .minimal aside {
+      width: clamp(182px, 24%, 252px);
+      padding: 0 16px 0 3px;
+    }
+    .minimal main {
+      box-shadow: var(--lift);
+      border-radius: 18px;
+    }
+    .minimal main header {
+      background: none;
+      border: none;
+      padding: 12px 14px 4px;
+    }
+    .minimal .stage {
+      background: radial-gradient(var(--dots) 0.7px, transparent 1px) center /
+        18px 18px;
+    }
+    .minimal :is(.key, .selected, .essentials button, .rack, .dock) {
+      background: var(--float);
+      box-shadow: var(--lift);
+      border-radius: 11px;
+    }
+    .minimal :is(.rack, .dock) {
+      backdrop-filter: blur(16px);
+      border-radius: 15px;
+    }
+    .minimal .rack {
+      padding: 6px;
+      gap: 4px;
+    }
+    .minimal .dock {
+      padding: 4px;
+    }
+    .minimal :is(.label, kbd, #caption),
+    .minimal input::placeholder {
+      color: var(--muted);
+    }
+    .minimal .label {
+      font-weight: 500;
+    }
+    .minimal .note {
+      height: 33px;
+      font-size: 12.5px;
+    }
+    .minimal aside .search {
+      background: color-mix(in srgb, var(--ink) 5%, transparent);
+      box-shadow: inset 0 1px 2px #1618310c;
+    }
+    .minimal .search:focus-within {
+      outline: 2px solid var(--signal);
+    }
+    .minimal input:focus-visible {
+      outline: none;
+    }
+    .minimal .icon {
+      stroke-width: 1.6;
+    }
+    .minimal .rule {
+      background: var(--dots);
+      box-shadow: none;
+      height: 17px;
+    }
+    .minimal .selected:after,
+    .minimal .dot {
+      box-shadow: none;
+    }
+    .minimal button:hover {
+      background: color-mix(in srgb, var(--signal) 12%, transparent);
+    }
+    .minimal button:active {
+      box-shadow: var(--press);
+    }
+    .minimal :is(aside .key, .rack button[aria-pressed="true"]) {
+      color: var(--paper);
+      background: var(--signal);
+      box-shadow: var(--press);
+      border-radius: 10px;
+    }
+    .minimal main header .key {
+      background: none;
+      box-shadow: none;
+    }
+    .minimal #art {
+      filter: saturate(0.72);
+    }
+    @media (max-width: 680px) {
+      .minimal {
+        padding: 6px;
+      }
+      .minimal .rack {
+        gap: 1px;
+        padding: 4px;
+      }
+      .minimal .rack button {
+        width: 28px;
+      }
+      .minimal main header {
+        padding: 9px 8px 3px;
+      }
+    }
+    @media (max-width: 380px) {
+      .minimal .rack .compact {
+        display: none;
+      }
+    }
   </style>
   <div>
-    <div class="workspace dark">
+    <div class="workspace">
       <svg id="map" aria-hidden="true">
         <g fill="none" stroke="#626c90" stroke-width=".8"></g>
       </svg>
@@ -1033,7 +1166,7 @@ SOFTWARE.
             ><strong>Pocket sampler</strong>
           </div>
           <div class="row">
-            <button id="theme" class="key" title="Switch to light mode">
+            <button id="theme" class="key" title="Switch to dark mode">
               <svg
                 class="icon"
                 aria-hidden="true"
@@ -1058,11 +1191,7 @@ SOFTWARE.
               <svg class="icon" aria-hidden="true">
                 <use href="#Star" />
               </svg></button
-            ><button
-              id="relief"
-              title="Toggle neumorphism"
-              aria-pressed="false"
-            >
+            ><button id="relief" title="Switch to neumorphism">
               <svg
                 class="icon"
                 aria-hidden="true"
@@ -1291,18 +1420,33 @@ SOFTWARE.
   </div>
   <script>
     const find = (selector) => document.querySelector(selector);
-    function setRelief(enabled) {
-      find(".workspace").classList.toggle("soft", enabled);
-      find("#relief").setAttribute("aria-pressed", String(enabled));
+    const styles = [
+      ["minimal", "Soft Minimalism"],
+      ["soft", "Neumorphism"],
+      ["industrial", "Industrial"],
+    ];
+    const workspace = find(".workspace");
+    function showStyle(index) {
+      styles.forEach(([name], i) =>
+        workspace.classList.toggle(name, i === index),
+      );
+      const next = (index + 1) % styles.length;
+      find("#relief").title =
+        styles[index][1] + " · Switch to " + styles[next][1];
+      find("#relief").onclick = () => showStyle(next);
     }
-    setRelief(location.hash !== "#industrial");
-    find("#relief").onclick = () =>
-      setRelief(!find(".workspace").classList.contains("soft"));
-    find("#theme").onclick = () => {
-      const dark = find(".workspace").classList.toggle("dark");
-      find("#theme").title = dark
+    const initial = styles.findIndex(([name]) => location.hash === "#" + name);
+    showStyle(Math.max(0, initial));
+    workspace.classList.toggle("dark", initial > 0);
+    function updateThemeTitle() {
+      find("#theme").title = workspace.classList.contains("dark")
         ? "Switch to light mode"
         : "Switch to dark mode";
+    }
+    updateThemeTitle();
+    find("#theme").onclick = () => {
+      workspace.classList.toggle("dark");
+      updateThemeTitle();
     };
     const repeat = (count, draw) =>
       Array.from({ length: count }, (_, i) => draw(i)).join("");
