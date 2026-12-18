@@ -1,6 +1,8 @@
 import { clamp, roundToStep } from "@excalidraw/math";
 import {
   DEFAULT_CANVAS_BACKGROUND_PICKS,
+  getColorAlpha,
+  withColorAlpha,
   DEFAULT_ELEMENT_BACKGROUND_COLOR_PALETTE,
   CURSOR_TYPE,
   THEME,
@@ -72,27 +74,59 @@ export const actionChangeViewBackgroundColor = register<Partial<AppState>>({
   },
   PanelComponent: ({ elements, appState, updateData, appProps, data }) => {
     // FIXME move me to src/components/mainMenu/DefaultItems.tsx
+    const alpha = getColorAlpha(appState.viewBackgroundColor);
+    const opacity = Math.round(alpha * 100);
     return (
-      <ColorPicker
-        topPicks={
-          //zsviczian
-          appState.colorPalette?.topPicks?.canvasBackground ??
-          DEFAULT_CANVAS_BACKGROUND_PICKS
-        }
-        palette={
-          //zsviczian
-          appState.colorPalette?.canvasBackground ??
-          DEFAULT_ELEMENT_BACKGROUND_COLOR_PALETTE
-        }
-        label={t("labels.canvasBackground")}
-        type="canvasBackground"
-        color={appState.viewBackgroundColor}
-        onChange={(color) => updateData({ viewBackgroundColor: color })}
-        data-testid="canvas-background-picker"
-        elements={elements}
-        appState={appState}
-        updateData={updateData}
-      />
+      <>
+        <ColorPicker
+          topPicks={
+            //zsviczian
+            appState.colorPalette?.topPicks?.canvasBackground ??
+            DEFAULT_CANVAS_BACKGROUND_PICKS
+          }
+          palette={
+            //zsviczian
+            appState.colorPalette?.canvasBackground ??
+            DEFAULT_ELEMENT_BACKGROUND_COLOR_PALETTE
+          }
+          label={t("labels.canvasBackground")}
+          type="canvasBackground"
+          color={appState.viewBackgroundColor}
+          onChange={(color) =>
+            updateData({
+              viewBackgroundColor:
+                getColorAlpha(color) === 1 && alpha > 0
+                  ? withColorAlpha(color, alpha)
+                  : color,
+            })
+          }
+          data-testid="canvas-background-picker"
+          elements={elements}
+          appState={appState}
+          updateData={updateData}
+        />
+        <label
+          style={{ display: "flex", gap: "0.5rem", alignItems: "center", marginTop: "0.5rem" }}
+        >
+          {t("labels.opacity")}
+          <input
+            type="range"
+            min={0}
+            max={100}
+            value={opacity}
+            style={{ flex: 1, minWidth: 0 }}
+            onChange={(event) =>
+              updateData({
+                viewBackgroundColor: withColorAlpha(
+                  appState.viewBackgroundColor,
+                  event.currentTarget.valueAsNumber / 100,
+                ),
+              })
+            }
+          />
+          <span style={{ minWidth: "3rem", textAlign: "right" }}>{opacity}%</span>
+        </label>
+      </>
     );
   },
 });

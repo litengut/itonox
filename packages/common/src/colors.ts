@@ -292,6 +292,13 @@ export const colorToHex = (color: string): string | null => {
   return rgbToHex(r, g, b, a);
 };
 
+export const getColorAlpha = (color: string) => tinycolor(color).getAlpha();
+
+export const withColorAlpha = (color: string, alpha: number) => {
+  const value = tinycolor(color).setAlpha(alpha);
+  return alpha === 1 ? value.toHexString() : value.toHex8String();
+};
+
 export const isTransparent = (color: string) => {
   return tinycolor(color).getAlpha() === 0;
 };

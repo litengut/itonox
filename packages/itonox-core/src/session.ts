@@ -57,7 +57,12 @@ export function persistInSession(name: string, get: () => unknown) {
 
 // ------------------------------------------------------- canvas viewports
 
-export type CanvasViewport = { scrollX: number; scrollY: number; zoom: number };
+export type CanvasViewport = {
+  scrollX: number;
+  scrollY: number;
+  zoom: number;
+  viewBackgroundColor?: string;
+};
 
 const viewports = new Map<string, CanvasViewport>(
   Object.entries(restoredFromSession<Record<string, CanvasViewport>>("viewports") ?? {}),

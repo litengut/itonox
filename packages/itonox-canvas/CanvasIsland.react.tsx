@@ -115,13 +115,14 @@ export function CanvasIsland({
       elements: structuredClone(note.elements) as ExcalidrawElement[],
       files: { ...note.files },
       scrollToContent: !viewport,
-      ...(viewport && {
-        appState: {
+      appState: {
+        viewBackgroundColor: viewport?.viewBackgroundColor ?? "#ffffffe6",
+        ...(viewport && {
           scrollX: viewport.scrollX,
           scrollY: viewport.scrollY,
           zoom: { value: viewport.zoom as AppState["zoom"]["value"] },
-        },
-      }),
+        }),
+      },
     };
   });
 
@@ -146,6 +147,7 @@ export function CanvasIsland({
         scrollX: appState.scrollX,
         scrollY: appState.scrollY,
         zoom: appState.zoom.value,
+        viewBackgroundColor: appState.viewBackgroundColor,
       });
       onChangeRef.current(elements, files);
     },
