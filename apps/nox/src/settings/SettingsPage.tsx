@@ -13,7 +13,7 @@ import { points } from "@itonox/core/extensions";
 export function SettingsPage() {
   const app = useApp();
   // An extension's section reports long-running work here; Escape and Back wait for it.
-  const [busy, setBusy] = createSignal(false);
+  const [busy, setBusy] = createSignal(false, { ownedWrite: true });
 
   onSettled(() => {
     const onKeyDown = (event: KeyboardEvent) => {
