@@ -31,3 +31,9 @@ Leave `/_publish` and `/_verify/*` reachable by the desktop client. The publishi
 Use an unused hostname in a Cloudflare zone in the same account. **Settings → Publishing → Add custom domain** takes the account ID, zone ID, hostname and a temporary token with permission to read DNS records and attach Worker domains. The token is used for that operation only. Cloudflare routes the entire hostname to this Worker. Nox checks an HTTPS challenge before changing the published address.
 
 An update writes the new version before changing the active pointer. Earlier versions and reserved URLs remain in R2 after unpublishing. There is no automatic garbage collection. Keep the desktop profile that created the publications. It contains the publication identifiers and revision information required to manage them. Check the Cloudflare request size limits before including large binary assets, which expand when embedded in HTML.
+
+## Desktop distribution
+
+The desktop setup flow bundles this Worker and can create it directly. The Wrangler instructions above are an alternative for manual deployments.
+
+To enable browser sign-in across a distribution, register Nox once in Cloudflare under Manage Account → OAuth clients. Choose a public client with authorization code, PKCE, token endpoint authentication method `none` and redirect URI `http://127.0.0.1:49173/cloudflare/callback`. Grant Workers Scripts and Workers R2 Storage edit permissions. Set `NOX_CF_CLIENT` to the public client ID and `NOX_CF_SCOPES` to the space-separated scope names from the registration when building the desktop app. Never bundle a client secret. Builds without registration offer one-time token setup.

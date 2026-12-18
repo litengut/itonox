@@ -23,6 +23,7 @@ const DESKTOP_RUNTIME_DEPENDENCIES = [
   "@solidjs/babel-plugin",
   "date-fns",
   "electron-log",
+  "fflate",
   "solid-js",
   "tailwindcss",
   "zod",

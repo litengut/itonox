@@ -14,11 +14,12 @@ type BunPlugin = {
 declare const Bun: {
   build(options: {
     entrypoints: string[];
-    target: "node";
+    target: "node" | "browser";
     format: "esm" | "cjs";
     naming: string;
     outdir: string;
     plugins: BunPlugin[];
+    define?: Record<string, string>;
   }): Promise<{ success: boolean; logs: unknown[] }>;
 };
 
@@ -46,6 +47,16 @@ const entries = [
 
 /** Builds the Electron main and preload scripts into `outdir`. */
 export async function buildDesktop(outdir: string) {
+  // Ship the Worker with its dependencies so setup needs no local CLI.
+  const worker = await Bun.build({
+    entrypoints: [resolve(root, "../../publishing-worker/worker.js")],
+    target: "browser",
+    format: "esm",
+    naming: "publishing-worker.mjs",
+    outdir: resolve(root, outdir),
+    plugins: [],
+  });
+  if (!worker.success) throw Error(worker.logs.join("\n"));
   for (const { entry, format, output } of entries) {
     const result = await Bun.build({
       entrypoints: [resolve(root, entry)],
@@ -54,6 +65,10 @@ export async function buildDesktop(outdir: string) {
       naming: output,
       outdir: resolve(root, outdir),
       plugins: [externalNpmPackages],
+      define: {
+        NOX_CF_CLIENT: JSON.stringify(process.env.NOX_CF_CLIENT ?? ""),
+        NOX_CF_SCOPES: JSON.stringify(process.env.NOX_CF_SCOPES ?? ""),
+      },
     });
     if (!result.success) {
       for (const log of result.logs) console.error(log);

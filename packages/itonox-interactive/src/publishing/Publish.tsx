@@ -19,6 +19,7 @@ import { untrustedComponents } from "../renderer/build";
 import { isTrusted } from "../renderer/trust";
 import { website } from "./website";
 import "./publish.css";
+import { Connection } from "./Connection";
 
 const [enabled, setEnabled] = createSignal(false, { ownedWrite: true });
 const [changed, refresh] = createSignal(0, { ownedWrite: true });
@@ -141,7 +142,7 @@ async function deploy(
 }
 function Settings() {
   const [endpoint, setEndpoint] = createSignal("");
-  const [secret, setSecret] = createSignal("");
+
   const [status, setStatus] = createSignal("");
   const domain = { account: "", zone: "", hostname: "", token: "" };
   const [defaults, setDefaults] = createSignal(
@@ -161,81 +162,107 @@ function Settings() {
   };
   return (
     <div class="publish-fields">
-      <label>
-        Shared Worker address
-        <input
-          placeholder="https://nox-notes.account.workers.dev"
-          value={endpoint()}
-          onInput={(e) => setEndpoint(e.currentTarget.value)}
-        />
-      </label>
-      <label>
-        Publishing key
-        <input
-          type="password"
-          value={secret()}
-          onInput={(e) => setSecret(e.currentTarget.value)}
-        />
-      </label>
-      <p>
-        Connect once. The key is stored using your operating system’s
-        encryption.
-      </p>
-      <Button
-        onClick={() =>
-          void invoke({
-            action: "connect",
-            endpoint: endpoint().trim().replace(/\/$/, ""),
-            secret: secret(),
-          })
-            .then(() => {
-              setEndpoint(endpoint().trim().replace(/\/$/, ""));
-              setSecret("");
-              setStatus("Connected");
-            })
-            .catch((e) => setStatus(String(e)))
+      <Show
+        when={endpoint()}
+        fallback={
+          <Connection
+            connected={(origin) => {
+              setEndpoint(origin);
+              setStatus(
+                "Hosting configured. Allow a moment for the address to activate, then check the connection.",
+              );
+            }}
+          />
         }
       >
-        Connect Worker
-      </Button>
-      {status()}
-      <details>
-        <summary>Add custom domain</summary>
-        <p>
-          Use an unused hostname in your Cloudflare account. The entire hostname
-          will route to this Worker.
-        </p>
-        <For each={["account", "zone", "hostname", "token"] as const}>
-          {(field) => (
-            <label>
-              {
-                {
-                  account: "Account ID",
-                  zone: "Zone ID",
-                  hostname: "Hostname",
-                  token: "One-time Cloudflare API token",
-                }[field]
-              }
-              <input
-                type={field === "token" ? "password" : "text"}
-                onInput={(e) => (domain[field] = e.currentTarget.value.trim())}
-              />
-            </label>
-          )}
-        </For>
+        <strong>Shared hosting</strong>
+        <p>{endpoint()}</p>
         <Button
-          onClick={() => {
-            if (
-              confirm("Attach " + domain.hostname + " to " + endpoint() + "?")
-            )
-              void invoke({ action: "domain", endpoint: endpoint(), ...domain })
-                .then(setStatus)
-                .catch((e) => setStatus(String(e)));
-          }}
+          onClick={() =>
+            void invoke({ action: "check" })
+              .then(setStatus)
+              .catch(() =>
+                setStatus(
+                  "Could not reach the Worker. Wait a minute, then check that its workers.dev address is enabled in Cloudflare.",
+                ),
+              )
+          }
         >
-          Attach domain
+          Check connection
         </Button>
-      </details>
+        <div role="status">{status()}</div>
+        <details>
+          <summary>Set up private and invited access</summary>
+          <p>
+            In Cloudflare Zero Trust, open Access → Applications and add a
+            self-hosted application for the protected note paths. Allow your
+            email and invited viewers. Keep /_publish and /_verify outside those
+            paths.
+          </p>
+          <p>
+            In the Worker's Settings → Variables and Secrets, set OWNER_EMAIL to
+            your sign-in email, ACCESS_ISSUER to your team URL
+            (https://your-team.cloudflareaccess.com) and ACCESS_AUD to the
+            application audience tag. Deploy the changes.
+          </p>
+          <Button
+            onClick={() =>
+              void invoke({
+                action: "visit",
+                url: "https://one.dash.cloudflare.com/",
+              })
+            }
+          >
+            Open Zero Trust ↗
+          </Button>
+        </details>
+        <details>
+          <summary>Add custom domain</summary>
+          <p>
+            Use an unused hostname like notes.example.com. The whole hostname
+            will point to this Worker. Copy the account and zone IDs from your
+            domain overview. Create a token with Zone DNS Read and Account
+            Workers Scripts Edit. After HTTPS activates, enter the new address
+            in the note’s Publish dialog.
+          </p>
+          <For each={["account", "zone", "hostname", "token"] as const}>
+            {(field) => (
+              <label>
+                {
+                  {
+                    account: "Account ID",
+                    zone: "Zone ID",
+                    hostname: "Hostname",
+                    token: "One-time Cloudflare API token",
+                  }[field]
+                }
+                <input
+                  type={field === "token" ? "password" : "text"}
+                  onInput={(e) =>
+                    (domain[field] = e.currentTarget.value.trim())
+                  }
+                />
+              </label>
+            )}
+          </For>
+          <Button
+            onClick={() => {
+              if (
+                confirm("Attach " + domain.hostname + " to " + endpoint() + "?")
+              )
+                void invoke({
+                  action: "domain",
+                  endpoint: endpoint(),
+                  ...domain,
+                })
+                  .then(setStatus)
+                  .catch((e) => setStatus(String(e)));
+            }}
+          >
+            Attach domain
+          </Button>
+        </details>
+      </Show>
       <label>
         Default access
         <select
@@ -566,6 +593,7 @@ export function Publish(props: { id: string }) {
                 <option value="dark">Dark</option>
               </select>
             </label>
+            <p>Preview the website first to enable export and publishing.</p>
             <div class="flex gap-2">
               <Button onClick={() => void run("preview")}>Preview</Button>
               <Button disabled={!preview()} onClick={() => void run("export")}>
@@ -576,7 +604,17 @@ export function Publish(props: { id: string }) {
             <Show
               when={site().endpoint}
               fallback={
-                <p>Connect Cloudflare in Settings → Publishing to upload.</p>
+                <Connection
+                  connected={(origin) => {
+                    patch({
+                      endpoint: origin,
+                      url: origin + "/note-" + site().id.slice(0, 12) + "/",
+                    });
+                    setStatus(
+                      "Hosting configured. Choose an address and access level below.",
+                    );
+                  }}
+                />
               }
             >
               <label>
@@ -586,6 +624,11 @@ export function Publish(props: { id: string }) {
                   onInput={(e) => patch({ url: e.currentTarget.value })}
                 />
               </label>
+              <p>
+                Use a short path such as /portfolio/ with lowercase letters,
+                numbers or hyphens. To use your own domain, attach it in
+                Settings → Publishing first.
+              </p>
               <label>
                 Access
                 <select
@@ -605,6 +648,19 @@ export function Publish(props: { id: string }) {
                   </For>
                 </select>
               </label>
+              <Show when={["Private", "Restricted"].includes(site().access)}>
+                <p>
+                  {site().access === "Private"
+                    ? "Only your verified owner email can open this note."
+                    : "Only you and the invited emails can open this note."}{" "}
+                  Set up Cloudflare Access under Settings → Publishing → Set up
+                  private and invited access. For a shared password, choose
+                  Password instead.
+                </p>
+              </Show>
+              <Show when={site().access === "Public"}>
+                <p>Anyone can open this website without signing in.</p>
+              </Show>
               <Show when={site().access === "Restricted"}>
                 <label>
                   Invited emails, separated by commas

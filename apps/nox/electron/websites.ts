@@ -6,6 +6,8 @@ import {
   safeStorage,
   shell,
 } from "electron";
+import { cloudflareSignIn, oauthReady } from "./cloudflareSignIn";
+import { provision } from "./setupPublishing";
 import { zipSync, strToU8 } from "fflate";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -72,6 +74,25 @@ ipcMain.handle(
         safeStorage.getSelectedStorageBackend() === "basic_text")
     )
       throw Error("OS secure storage unavailable");
+    const remember = async (endpoint: string, secret: string) => {
+      await fs.writeFile(
+        config,
+        safeStorage.encryptString(JSON.stringify({ endpoint, secret })),
+        { mode: 0o600 },
+      );
+    };
+    if (action === "oauth-ready") return oauthReady ? "yes" : "no";
+    if (action === "setup" || action === "sign-in") {
+      if (await fs.stat(config).catch(() => null))
+        throw Error(
+          "A Worker is already connected. Reopen Publishing to view it.",
+        );
+      return provision(
+        input.account,
+        action === "sign-in" ? await cloudflareSignIn() : input.token,
+        remember,
+      );
+    }
     if (action === "connect") {
       const url = new URL(input.endpoint);
       if (
@@ -90,19 +111,26 @@ ipcMain.handle(
       });
       if (!res.ok || (await res.text()) !== "[]")
         throw Error("Check Worker address and publishing key");
-      await fs.writeFile(
-        config,
-        safeStorage.encryptString(
-          JSON.stringify({ endpoint: url.origin, secret: input.secret }),
-        ),
-        { mode: 0o600 },
-      );
+      await remember(url.origin, input.secret);
       return url.origin;
     }
     const raw = await fs.readFile(config).catch(() => null);
     if (!raw) throw Error("Connect a Worker in Settings → Publishing first.");
     const { endpoint, secret } = JSON.parse(safeStorage.decryptString(raw));
     if (action === "endpoint") return endpoint;
+    if (action === "check") {
+      const res = await fetch(endpoint + "/_publish", {
+        method: "POST",
+        redirect: "error",
+        headers: { Authorization: "Bearer " + secret },
+        body: JSON.stringify({ action: "history", id: randomUUID() }),
+      });
+      if (!res.ok || (await res.text()) !== "[]")
+        throw Error(
+          "Worker is not ready yet. Check Domains & Routes in Cloudflare and try again.",
+        );
+      return "Connected. Open an interactive note and choose Publish.";
+    }
     if (input.endpoint !== endpoint)
       throw Error("Worker connection changed. Review the destination.");
     if (action === "domain") return connectDomain(input, endpoint);
