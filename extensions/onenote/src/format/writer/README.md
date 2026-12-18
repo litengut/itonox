@@ -32,8 +32,12 @@ NuGet package) for constructing uploaded OneNote sections.
 
 ## Requirements
 
-- `.NET SDK / Runtime` (`dotnet`) installed on PATH or in a standard Homebrew /
-  system location (or configured via `DOTNET_EXECUTABLE` / `DOTNET_ROOT`).
+- Building Nox requires the .NET 11 SDK. Desktop packaging publishes the
+  writer and its dependencies to `officeimo-writer` in Electron's resources
+  directory, outside `app.asar`.
+- Running the packaged writer requires the .NET 11 runtime. Nox looks for
+  `dotnet` on PATH and in standard Homebrew and system locations. You can
+  also configure `DOTNET_EXECUTABLE` or `DOTNET_ROOT`.
 
 ## API
 

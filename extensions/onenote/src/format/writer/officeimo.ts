@@ -115,7 +115,9 @@ function findDotnetExecutable(): string {
 
 function findProjectDir(): string {
   const here = import.meta.dirname;
+  const { resourcesPath } = process as NodeJS.Process & { resourcesPath?: string };
   const candidates = [
+    resourcesPath && path.join(resourcesPath, "officeimo-writer"),
     path.resolve(here, "../../../officeimo-writer"),
     // From the bundled Electron main (apps/nox/dist/desktop) or apps/nox.
     path.resolve(here, "../../../../extensions/onenote/officeimo-writer"),

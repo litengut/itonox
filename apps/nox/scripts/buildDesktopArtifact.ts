@@ -167,6 +167,8 @@ function buildElectronBuilderConfig(options: CliOptions, electronVersion: string
       "node_modules/**",
       "package.json",
     ],
+    // dotnet needs the writer and its dependencies on the real filesystem.
+    extraResources: [{ from: "officeimo-writer", to: "officeimo-writer" }],
     asarUnpack: [
       "**/node_modules/@anthropic-ai/claude-agent-sdk/**",
       "**/node_modules/@tailwindcss/oxide*/**",
@@ -242,6 +244,13 @@ function main() {
     cpSync(join(appRoot, "dist/desktop"), join(stageDir, "dist/desktop"), { recursive: true });
     cpSync(join(appRoot, "dist/renderer"), join(stageDir, "dist/renderer"), { recursive: true });
     cpSync(join(appRoot, "assets"), join(stageDir, "assets"), { recursive: true });
+
+    console.log("[desktop-artifact] Publishing the OneNote writer...");
+    run(process.env.DOTNET_EXECUTABLE || "dotnet", [
+      "publish", "ItonoxOneNoteWriter.csproj", "-c", "Release",
+      "--self-contained", "false", "-p:UseAppHost=false", "-p:DebugType=None",
+      "-o", join(stageDir, "officeimo-writer"),
+    ], { cwd: resolve(appRoot, "../../extensions/onenote/officeimo-writer") });
 
     const stagePkg = {
       name: appPkg.name,
