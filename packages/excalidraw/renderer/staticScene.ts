@@ -42,6 +42,42 @@ import type {
 } from "../scene/types";
 import type { StaticCanvasAppState, Zoom } from "../types";
 
+const dotTiles = new Map<string, HTMLCanvasElement>();
+
+const drawBackgroundDots = (
+  context: CanvasRenderingContext2D,
+  appState: StaticCanvasAppState,
+  width: number,
+  height: number,
+) => {
+  const { theme, scrollX, scrollY, zoom, gridSize } = appState;
+  let tile = dotTiles.get(theme);
+  if (!tile) {
+    tile = document.createElement("canvas");
+    tile.width = tile.height = 48;
+    const ctx = tile.getContext("2d")!;
+    ctx.fillStyle = theme === THEME.DARK ? "#ffffff55" : "#00000040";
+    ctx.beginPath();
+    ctx.arc(24, 24, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+    dotTiles.set(theme, tile);
+  }
+
+  // Subdivide or skip grid intervals to keep the dots legible at any zoom.
+  const interval = gridSize * zoom.value;
+  const spacing = interval * 2 ** Math.ceil(Math.log2(12 / interval));
+  const x = (scrollX * zoom.value) % spacing - spacing / 2;
+  const y = (scrollY * zoom.value) % spacing - spacing / 2;
+  const pattern = context.createPattern(tile, "repeat");
+  if (pattern) {
+    pattern.setTransform(new DOMMatrix().translate(x, y).scale(spacing / tile.width));
+    context.save();
+    context.fillStyle = pattern;
+    context.fillRect(0, 0, width, height);
+    context.restore();
+  }
+};
+
 /*const GridLineColor = {
   [THEME.LIGHT]: {
     bold: "#dddddd",
@@ -278,6 +314,10 @@ const _renderStaticScene = ({
       ? "transparent"
       : appState.viewBackgroundColor, //zsviczian
   });
+
+  if (appState.showBackgroundDots && !isExporting) {
+    drawBackgroundDots(context, appState, normalizedWidth, normalizedHeight);
+  }
 
   // Apply zoom
   context.scale(appState.zoom.value, appState.zoom.value);

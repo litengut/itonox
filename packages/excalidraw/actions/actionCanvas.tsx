@@ -126,6 +126,16 @@ export const actionChangeViewBackgroundColor = register<Partial<AppState>>({
           />
           <span style={{ minWidth: "3rem", textAlign: "right" }}>{opacity}%</span>
         </label>
+        <label style={{ display: "flex", gap: "0.5rem", marginTop: "0.5rem" }}>
+          <input
+            type="checkbox"
+            checked={appState.showBackgroundDots}
+            onChange={(event) =>
+              updateData({ showBackgroundDots: event.currentTarget.checked })
+            }
+          />
+          {t("labels.backgroundDots")}
+        </label>
       </>
     );
   },

@@ -117,6 +117,7 @@ export function CanvasIsland({
       scrollToContent: !viewport,
       appState: {
         viewBackgroundColor: viewport?.viewBackgroundColor ?? "#ffffffe6",
+        showBackgroundDots: viewport?.showBackgroundDots ?? false,
         ...(viewport && {
           scrollX: viewport.scrollX,
           scrollY: viewport.scrollY,
@@ -148,6 +149,7 @@ export function CanvasIsland({
         scrollY: appState.scrollY,
         zoom: appState.zoom.value,
         viewBackgroundColor: appState.viewBackgroundColor,
+        showBackgroundDots: appState.showBackgroundDots,
       });
       onChangeRef.current(elements, files);
     },

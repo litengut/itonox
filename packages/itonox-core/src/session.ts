@@ -62,6 +62,7 @@ export type CanvasViewport = {
   scrollY: number;
   zoom: number;
   viewBackgroundColor?: string;
+  showBackgroundDots?: boolean;
 };
 
 const viewports = new Map<string, CanvasViewport>(

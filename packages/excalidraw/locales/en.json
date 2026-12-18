@@ -87,6 +87,7 @@
     "colorPicker": "Color picker",
     "canvasColors": "Used on canvas",
     "canvasBackground": "Canvas background",
+    "backgroundDots": "Show dots",
     "drawingCanvas": "Drawing canvas",
     "clearCanvas": "Clear canvas",
     "layers": "Layers",

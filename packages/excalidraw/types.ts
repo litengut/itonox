@@ -203,6 +203,7 @@ export type StaticCanvasAppState = Readonly<
     shouldCacheIgnoreZoom: AppState["shouldCacheIgnoreZoom"];
     /** null indicates transparent bg */
     viewBackgroundColor: AppState["viewBackgroundColor"] | null;
+    showBackgroundDots: AppState["showBackgroundDots"];
     exportScale: AppState["exportScale"];
     selectedElementsAreBeingDragged: AppState["selectedElementsAreBeingDragged"];
     gridSize: AppState["gridSize"];
@@ -420,6 +421,7 @@ export interface AppState {
   gridSize: number;
   gridStep: number;
   gridModeEnabled: boolean;
+  showBackgroundDots: boolean;
   viewModeEnabled: boolean;
   vimModeEnabled: boolean;
   vimMode: "normal" | "insert" | "visual";
