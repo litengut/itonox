@@ -2,7 +2,19 @@
 import { createEffect, createSignal, For, Show } from "solid-js";
 import { interactiveToolbar } from "@itonox/interactive/toolbar";
 import { invoke } from "../client";
-import { Globe } from "lucide";
+import {
+  Globe,
+  Link,
+  EyeOff,
+  Lock,
+  Monitor,
+  Smartphone,
+  Sun,
+  Moon,
+  LoaderCircle,
+  History,
+} from "lucide";
+import { Icon } from "@itonox/ui/Icon";
 import { defineExtension, points } from "@itonox/core/extensions";
 import { itonox } from "@itonox/core/bridge";
 import { isKind, noteTitle, type Note } from "@itonox/core/notes";
@@ -484,6 +496,7 @@ export function Publish(props: { id: string }) {
   const [version, setVersion] = createSignal<{ html: string; at: number }>();
   /** The address the main process serves the shown HTML at. */
   const [frameUrl, setFrameUrl] = createSignal("");
+  const [device, setDevice] = createSignal<"desktop" | "mobile">("desktop");
   createEffect(
     () => version()?.html ?? preview()?.html ?? "",
     (html) => {
@@ -680,10 +693,16 @@ export function Publish(props: { id: string }) {
     return "";
   };
   const accessHelp: Record<string, string> = {
-    Public: "Address from the note title. Listed on the domain's index page.",
-    Link: "Address from the note title. Not listed on the index page.",
-    Unlisted: "Random address. Anyone with the link can view.",
-    Password: "Random address, and visitors need a password.",
+    Public: "Listed on the domain's index page.",
+    Link: "Your address, not listed anywhere.",
+    Unlisted: "Random address; anyone with the link.",
+    Password: "Random address and a password.",
+  };
+  const accessIcon: Record<string, typeof Globe> = {
+    Public: Globe,
+    Link,
+    Unlisted: EyeOff,
+    Password: Lock,
   };
   return (
     <Show when={enabled()}>
@@ -714,52 +733,88 @@ export function Publish(props: { id: string }) {
           }
         }}
       >
-        <DialogContent class="publish-dialog w-[min(1500px,calc(100vw-32px))] max-w-none overflow-x-hidden">
-          <DialogHeader>
+        <DialogContent class="publish-dialog h-[min(920px,calc(100vh-32px))] max-h-none w-[min(1500px,calc(100vw-32px))] max-w-none gap-0 overflow-hidden p-0">
+          <div class="publish-layout">
+          <section class="publish-preview" aria-label="Website preview">
+            <div class="publish-chrome">
+              <div class="publish-chrome-dots" aria-hidden="true">
+                <i />
+                <i />
+                <i />
+              </div>
+              <div class="publish-url" title={address()}>
+                <Show
+                  when={version()}
+                  fallback={
+                    <>
+                      <Icon icon={site().access === "Password" ? Lock : Globe} size={12} />
+                      <span>{address().replace(/^https:\/\//, "")}</span>
+                    </>
+                  }
+                >
+                  <Icon icon={History} size={12} />
+                  <span>Version from {new Date(version()!.at).toLocaleString()}</span>
+                </Show>
+                <Show when={!version() && preview()?.signature !== signature()}>
+                  <Icon icon={LoaderCircle} size={12} class="publish-spin" label="Updating preview" />
+                </Show>
+              </div>
+              <Show when={version()}>
+                <Button size="xs" variant="ghost" onClick={() => setVersion(undefined)}>
+                  Back to current
+                </Button>
+              </Show>
+              <div class="publish-segmented" role="group" aria-label="Preview size">
+                <button type="button" aria-pressed={device() === "desktop"} title="Desktop" onClick={() => setDevice("desktop")}>
+                  <Icon icon={Monitor} size={14} />
+                </button>
+                <button type="button" aria-pressed={device() === "mobile"} title="Phone" onClick={() => setDevice("mobile")}>
+                  <Icon icon={Smartphone} size={14} />
+                </button>
+              </div>
+            </div>
+            <div class="publish-stage">
+              <div class="publish-screen" data-device={device()}>
+                <Show
+                  when={frameUrl()}
+                  fallback={
+                    <div class="publish-placeholder">
+                      <Icon icon={LoaderCircle} size={20} class="publish-spin" />
+                      Building preview…
+                    </div>
+                  }
+                >
+                  <iframe
+                    title="Website preview"
+                    sandbox="allow-scripts"
+                    referrerpolicy="no-referrer"
+                    src={frameUrl()}
+                  />
+                </Show>
+              </div>
+            </div>
+          </section>
+          <div class="publish-panel">
+          <DialogHeader class="publish-header">
             <DialogTitle>Publish website</DialogTitle>
             <DialogDescription>
               Visitors can see the note's code, title and any data you include.
             </DialogDescription>
           </DialogHeader>
-          <div class="publish-layout">
-          <aside class="publish-preview" aria-label="Website preview">
-            <div class="publish-preview-bar">
-              <Show
-                when={version()}
-                fallback={
-                  <span>
-                    {preview()?.signature === signature() ? "Preview" : "Updating preview…"}
-                  </span>
-                }
-              >
-                <span>Version from {new Date(version()!.at).toLocaleString()}</span>
-                <Button size="xs" variant="ghost" onClick={() => setVersion(undefined)}>
-                  Back to current
-                </Button>
-              </Show>
-            </div>
-            <Show when={frameUrl()}>
-              <iframe
-                title="Website preview"
-                sandbox="allow-scripts"
-                referrerpolicy="no-referrer"
-                src={frameUrl()}
-              />
-            </Show>
-          </aside>
           <fieldset disabled={busy()} class="publish-fields">
             <section class="publish-section">
               <h3>Content</h3>
-              <label class="publish-row">
+              <div class="publish-row">
                 <span>Theme</span>
-                <select
-                  value={site().appearance}
-                  onChange={(e) => patch({ appearance: e.currentTarget.value })}
-                >
-                  <option value="light">Light</option>
-                  <option value="dark">Dark</option>
-                </select>
-              </label>
+                <div class="publish-segmented publish-segmented-text" role="group" aria-label="Theme">
+                  <button type="button" aria-pressed={site().appearance === "light"} onClick={() => patch({ appearance: "light" })}>
+                    <Icon icon={Sun} size={14} /> Light
+                  </button>
+                  <button type="button" aria-pressed={site().appearance === "dark"} onClick={() => patch({ appearance: "dark" })}>
+                    <Icon icon={Moon} size={14} /> Dark
+                  </button>
+                </div>
+              </div>
               <details class="publish-data">
                 <summary>
                   Include data
@@ -883,18 +938,25 @@ export function Publish(props: { id: string }) {
                     <small class="publish-error">{urlProblem()}</small>
                   </Show>
                 </div>
-                <label class="publish-stack">
-                  <span>Access</span>
-                  <select
-                    value={site().access}
-                    onChange={(e) => patch({ access: e.currentTarget.value })}
-                  >
+                <div class="publish-stack">
+                  <span>Who can see it</span>
+                  <div class="publish-access" role="radiogroup" aria-label="Access">
                     <For each={ACCESS}>
-                      {(v) => <option value={v}>{v}</option>}
+                      {(v) => (
+                        <button
+                          type="button"
+                          role="radio"
+                          aria-checked={site().access === v}
+                          onClick={() => patch({ access: v })}
+                        >
+                          <Icon icon={accessIcon[v]} size={16} />
+                          <strong>{v}</strong>
+                          <small>{accessHelp[v]}</small>
+                        </button>
+                      )}
                     </For>
-                  </select>
-                  <small>{accessHelp[site().access]}</small>
-                </label>
+                  </div>
+                </div>
                 <Show when={site().access === "Password"}>
                   <label class="publish-stack">
                     <span>Password</span>
@@ -906,15 +968,17 @@ export function Publish(props: { id: string }) {
                     />
                   </label>
                 </Show>
-                <label class="publish-stack">
-                  <span>Updates</span>
-                  <select
-                    value={site().auto ? "auto" : "manual"}
-                    onChange={(e) => patch({ auto: e.currentTarget.value === "auto" })}
-                  >
-                    <option value="manual">Manual — publish when I choose</option>
-                    <option value="auto">Automatic — republish on every save</option>
-                  </select>
+                <label class="publish-switch">
+                  <span>
+                    <strong>Update automatically</strong>
+                    <small>Republish every time you save the note.</small>
+                  </span>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={site().auto}
+                    onChange={(e) => patch({ auto: e.currentTarget.checked })}
+                  />
                 </label>
               </section>
 
@@ -978,14 +1042,13 @@ export function Publish(props: { id: string }) {
               </Show>
             </Show>
           </fieldset>
-          </div>
 
           <Show when={busy() || status()}>
             <div role="status" class="publish-status">
               {busy() ? "Working…" : status()}
             </div>
           </Show>
-          <DialogFooter class="flex-wrap items-center">
+          <DialogFooter class="publish-footer flex-wrap items-center">
             <Button variant="ghost" class="mr-auto" disabled={busy()} onClick={() => void run("export")}>
               Export ZIP
             </Button>
@@ -1000,6 +1063,8 @@ export function Publish(props: { id: string }) {
               </Button>
             </Show>
           </DialogFooter>
+          </div>
+          </div>
         </DialogContent>
       </Dialog>
     </Show>
