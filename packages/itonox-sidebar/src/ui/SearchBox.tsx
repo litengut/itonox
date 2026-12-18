@@ -5,6 +5,7 @@ import { useApp } from "@itonox/core/context";
 import { titleWithKey } from "@itonox/core/commands";
 import { Icon } from "@itonox/ui/Icon";
 import { Kbd } from "@itonox/ui/Kbd";
+import { Select } from "@itonox/ui/Select";
 import { useSidebar } from "../state";
 import { QueryFolder } from "./QueryFolders";
 import {
@@ -173,43 +174,35 @@ export function SearchBox() {
         <div class="flex flex-wrap items-center gap-1.5 px-1 pt-1 text-[11px] text-surface-muted">
           <label class="inline-flex items-center gap-1">
             <span>Group:</span>
-            <select
-              aria-label="Group by"
-              class="rounded bg-surface-fg/8 px-1.5 py-0.5 text-[11px] text-popover-fg outline-none"
+            <Select
+              label="Group by"
+              class="h-6 text-[11px]"
               value={currentGroup()}
-              onChange={(event) => {
-                const field = event.currentTarget.value;
-                state.setDraftGroup(field ? { field } : null);
-              }}
-            >
-              <option value="">None</option>
-              <option value="tag">Tag</option>
-              <option value="kind">Kind</option>
-              <For each={groupableProperties()}>
-                {(prop) => <option value={prop.key}>{prop.name}</option>}
-              </For>
-            </select>
+              options={[
+                { value: "", label: "None" },
+                { value: "tag", label: "Tag" },
+                { value: "kind", label: "Kind" },
+                ...groupableProperties().map((prop) => ({ value: prop.key, label: prop.name })),
+              ]}
+              onChange={(field) => state.setDraftGroup(field ? { field } : null)}
+            />
           </label>
           <label class="inline-flex items-center gap-1">
             <span>Sort:</span>
-            <select
-              aria-label="Sort by"
-              class="rounded bg-surface-fg/8 px-1.5 py-0.5 text-[11px] text-popover-fg outline-none"
+            <Select
+              label="Sort by"
+              class="h-6 text-[11px]"
               value={currentSort()}
-              onChange={(event) => {
-                const field = event.currentTarget.value;
-                state.setDraftSort(field ? { field } : null);
-              }}
-            >
-              <option value="">Default</option>
-              <option value="modified">Modified</option>
-              <option value="created">Created</option>
-              <option value="opened">Opened</option>
-              <option value="title">Title</option>
-              <For each={groupableProperties()}>
-                {(prop) => <option value={prop.key}>{prop.name}</option>}
-              </For>
-            </select>
+              options={[
+                { value: "", label: "Default" },
+                { value: "modified", label: "Modified" },
+                { value: "created", label: "Created" },
+                { value: "opened", label: "Opened" },
+                { value: "title", label: "Title" },
+                ...groupableProperties().map((prop) => ({ value: prop.key, label: prop.name })),
+              ]}
+              onChange={(field) => state.setDraftSort(field ? { field } : null)}
+            />
           </label>
           <Show when={state.semanticPending()}>
             <span class="ml-auto text-[10.5px] text-purple-400">Semantic…</span>

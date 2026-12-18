@@ -2,6 +2,7 @@
 import { redo, undo } from "@codemirror/commands";
 import { openSearchPanel } from "@codemirror/search";
 import type { Command } from "@codemirror/view";
+import { Select } from "@itonox/ui/Select";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@itonox/ui/Menu";
 import { MenuIcon } from "@itonox/ui/MenuIcon";
 import { useApp } from "@itonox/core/context";
@@ -10,7 +11,6 @@ import { shortcutLabel } from "@itonox/ui/Kbd";
 import {
   Bold,
   Braces,
-  ChevronDown,
   Code,
   Component,
   Ellipsis,
@@ -135,24 +135,21 @@ export function FormatBar(props: {
       inert={app.syncing()}
       style={{ "--tool-size": `${layout().size}px` }}
     >
-      <label class="md-heading">
-        <select
-          aria-label="Heading level"
-          style={{ width: `${layout().heading}px` }}
+      <div class="md-heading" style={{ width: `${layout().heading}px` }}>
+        <Select
+          label="Heading level"
+          class="h-[29px] w-full bg-transparent px-2 text-xs font-medium hover:bg-hover"
           value={level()}
-          onChange={(event) => props.run(block(event.currentTarget.value))}
-        >
-          <option value="paragraph">Text</option>
-          <For each={[1, 2, 3, 4, 5, 6]}>
-            {(n) => (
-              <option value={`h${n}`}>
-                {layout().heading === 56 ? `H${n}` : `Heading ${n}`}
-              </option>
-            )}
-          </For>
-        </select>
-        <Icon icon={ChevronDown} size={13} />
-      </label>
+          options={[
+            { value: "paragraph", label: "Text" },
+            ...[1, 2, 3, 4, 5, 6].map((n) => ({
+              value: `h${n}`,
+              label: layout().heading === 56 ? `H${n}` : `Heading ${n}`,
+            })),
+          ]}
+          onChange={(value) => props.run(block(value))}
+        />
+      </div>
       <For each={actions.slice(0, layout().count)}>
         {({ name, icon, label, title, start }) => (
           <>

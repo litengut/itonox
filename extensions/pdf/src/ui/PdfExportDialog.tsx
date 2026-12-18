@@ -49,6 +49,7 @@ import {
   DialogTitle,
 } from "@itonox/ui/Dialog";
 import { Icon } from "@itonox/ui/Icon";
+import { Select } from "@itonox/ui/Select";
 import {
   alert,
   checkbox,
@@ -65,8 +66,6 @@ import {
 import { readableError } from "@itonox/ui/errors";
 
 const PDF_PREF_KEY = "pdfExportSettings";
-
-const selectClass = `${fieldInput} pr-7 cursor-default`;
 
 function loadSavedPdfSettings(): PDFExportSettings {
   const saved = savedPdfSettingsSchema.safeParse(readPreference(PDF_PREF_KEY));
@@ -398,34 +397,26 @@ export function PdfExportDialog(props: { services: PdfServices; state: PdfState 
           <div class="grid grid-cols-2 gap-3">
             <Field class={fieldClass}>
               <FieldLabel class={fieldLabel}>Page size</FieldLabel>
-              <select
-                class={selectClass}
+              <Select
+                class="w-full"
+                label="Page size"
                 value={pageSize()}
                 disabled={exporting()}
-                onChange={(e) => setPageSize(e.currentTarget.value as PageSize)}
-              >
-                <For each={PAGE_SIZE_OPTIONS}>
-                  {(size) => <option value={size}>{size}</option>}
-                </For>
-              </select>
+                options={PAGE_SIZE_OPTIONS.map((size) => ({ value: size, label: size }))}
+                onChange={(value) => setPageSize(value as PageSize)}
+              />
             </Field>
 
             <Field class={fieldClass}>
               <FieldLabel class={fieldLabel}>Alignment</FieldLabel>
-              <select
-                class={selectClass}
+              <Select
+                class="w-full"
+                label="Alignment"
                 value={alignment()}
                 disabled={exporting()}
-                onChange={(e) =>
-                  setAlignment(e.currentTarget.value as PDFPageAlignment)
-                }
-              >
-                <For each={ALIGNMENT_OPTIONS}>
-                  {(option) => (
-                    <option value={option.value}>{option.label}</option>
-                  )}
-                </For>
-              </select>
+                options={ALIGNMENT_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
+                onChange={(value) => setAlignment(value as PDFPageAlignment)}
+              />
             </Field>
           </div>
 
@@ -460,20 +451,14 @@ export function PdfExportDialog(props: { services: PdfServices; state: PdfState 
 
               <Field class={fieldClass}>
                 <FieldLabel class={fieldLabel}>Fit to page</FieldLabel>
-                <select
-                  class={selectClass}
+                <Select
+                  class="w-full"
+                  label="Fit to page"
                   value={String(fitToPage())}
                   disabled={exporting()}
-                  onChange={(e) => setFitToPage(Number(e.currentTarget.value))}
-                >
-                  <For each={FIT_TO_PAGE_OPTIONS}>
-                    {(option) => (
-                      <option value={String(option.value)}>
-                        {option.label}
-                      </option>
-                    )}
-                  </For>
-                </select>
+                  options={FIT_TO_PAGE_OPTIONS.map((o) => ({ value: String(o.value), label: o.label }))}
+                  onChange={(value) => setFitToPage(Number(value))}
+                />
               </Field>
             </div>
           </Show>

@@ -17,6 +17,8 @@ import { prop } from "@itonox/core/properties";
 import type { OneNoteServices } from "../actions";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
+import { Select } from "@itonox/ui/Select";
+import { ToggleRow } from "@itonox/ui/Controls";
 import { cn } from "@itonox/ui/cn";
 import {
   alert,
@@ -540,44 +542,37 @@ export function OneNoteSettingsSection(props: {
         <h3 class="font-medium">Automatic sync</h3>
         <label class="flex items-center justify-between gap-3">
           Sync interval
-          <select class="rounded-sm bg-field px-2 py-1.5" value={String(preferences().minutes)}
-            onChange={event => {
-              const minutes = intervals.find(value => value === Number(event.currentTarget.value));
+          <Select label="Sync interval" value={String(preferences().minutes)}
+            options={[
+              { value: "0", label: "Off" },
+              { value: "5", label: "Every 5 minutes" },
+              { value: "15", label: "Every 15 minutes" },
+              { value: "30", label: "Every 30 minutes" },
+              { value: "60", label: "Every hour" },
+            ]}
+            onChange={value => {
+              const minutes = intervals.find(interval => interval === Number(value));
               if (minutes !== undefined) configure({ minutes });
-            }}>
-            <option value="0">Off</option>
-            <option value="5">Every 5 minutes</option>
-            <option value="15">Every 15 minutes</option>
-            <option value="30">Every 30 minutes</option>
-            <option value="60">Every hour</option>
-          </select>
+            }} />
         </label>
         <label class="flex items-center justify-between gap-3">
           Automatic sync mode
-          <select class="rounded-sm bg-field px-2 py-1.5" value={preferences().pullOnly ? "pull" : "both"}
-            onChange={event => configure({ pullOnly: event.currentTarget.value === "pull" })}>
-            <option value="pull">Pull only</option>
-            <option value="both">Two-way</option>
-          </select>
+          <Select label="Automatic sync mode" value={preferences().pullOnly ? "pull" : "both"}
+            options={[
+              { value: "pull", label: "Pull only" },
+              { value: "both", label: "Two-way" },
+            ]}
+            onChange={value => configure({ pullOnly: value === "pull" })} />
         </label>
-        <label class="flex items-center justify-between gap-3">
-          Sync on startup
-          <input type="checkbox" checked={preferences().startup}
-            onChange={event => configure({ startup: event.currentTarget.checked })} />
-        </label>
-        <label class="flex items-center justify-between gap-3">
-          <span>Upload edits on save
-            <span class="block text-surface-muted">Requires two-way mode and write access. Runs independently of the interval.</span>
-          </span>
-          <input type="checkbox" disabled={preferences().pullOnly || !state()?.signedInWrite}
-            checked={preferences().pushOnSave}
-            onChange={event => configure({ pushOnSave: event.currentTarget.checked })} />
-        </label>
-        <label class="flex items-center justify-between gap-3">
-          Show background sync notifications
-          <input type="checkbox" checked={preferences().notify}
-            onChange={event => configure({ notify: event.currentTarget.checked })} />
-        </label>
+        <ToggleRow title="Sync on startup" checked={preferences().startup}
+          onChange={on => configure({ startup: on })} />
+        <ToggleRow title="Upload edits on save"
+          detail="Requires two-way mode and write access. Runs independently of the interval."
+          disabled={preferences().pullOnly || !state()?.signedInWrite}
+          checked={preferences().pushOnSave}
+          onChange={on => configure({ pushOnSave: on })} />
+        <ToggleRow title="Show background sync notifications" checked={preferences().notify}
+          onChange={on => configure({ notify: on })} />
         <p class="m-0 text-surface-muted">Applies to selected notebooks while the app is running. Manual sync uses your account permissions.</p>
       </div>
       <details class="border-t border-separator px-[18px] py-3 text-xs">

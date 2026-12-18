@@ -162,16 +162,6 @@
   font-weight: 500;
 }
 
-.map-ring-select {
-  border: none;
-  background: transparent;
-  color: var(--text-primary, inherit);
-  font-size: 11.5px;
-  font-weight: 500;
-  outline: none;
-  cursor: pointer;
-  max-width: 120px;
-}
 
 .map-ring-filter-btn {
   display: inline-flex;

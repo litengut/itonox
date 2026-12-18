@@ -2,10 +2,11 @@
 import { Button } from "@itonox/ui/Button";
 import { readableError } from "@itonox/ui/errors";
 import { Icon } from "@itonox/ui/Icon";
+import { Select } from "@itonox/ui/Select";
 import { alert, fieldInput } from "@itonox/ui/styles";
 import { fullTime, relativeTime } from "@itonox/ui/time";
 import { GitBranch } from "lucide";
-import { createEffect, createSignal, For, Show } from "solid-js";
+import { createEffect, createSignal, Show } from "solid-js";
 import type { GitState } from "../state";
 import type { GitHubRepo } from "../types";
 
@@ -61,22 +62,20 @@ function RepoPicker(props: { state: GitState }) {
   return (
     <form class="flex flex-col gap-2" onSubmit={submit}>
       <label class="text-xs font-medium">Repository</label>
-      <select
-        class={fieldInput}
+      <Select
+        label="Repository"
+        class="w-full"
         value={choice()}
         disabled={busy() || !repos()}
-        onChange={(event) => setChoice(event.currentTarget.value)}
-      >
-        <option value={newRepo}>Create a new private repository…</option>
-        <For each={repos() ?? []}>
-          {(repo) => (
-            <option value={repo.fullName}>
-              {repo.fullName}
-              {repo.private ? "" : " (public)"}
-            </option>
-          )}
-        </For>
-      </select>
+        options={[
+          { value: newRepo, label: "Create a new private repository…" },
+          ...(repos() ?? []).map((repo) => ({
+            value: repo.fullName,
+            label: `${repo.fullName}${repo.private ? "" : " (public)"}`,
+          })),
+        ]}
+        onChange={setChoice}
+      />
       <Show when={choice() === newRepo}>
         <input
           class={fieldInput}

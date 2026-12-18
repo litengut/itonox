@@ -30,6 +30,7 @@ import {
 } from "@itonox/sidebar/ui/QueryHighlights";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
+import { Select } from "@itonox/ui/Select";
 import { mapApi, onMapEvent } from "../client";
 import {
   extractMapNotes,
@@ -454,21 +455,19 @@ export function MapPage(props: { active: boolean }) {
             <label class="map-ring-picker" title="Property controlling the rings around map previews">
               <Icon icon={CircleDot} size={13} class="map-ring-picker-icon" />
               <span class="map-ring-picker-label">Ring</span>
-              <select
-                class="map-ring-select"
-                aria-label="Ring color property"
+              <Select
+                class="h-6 max-w-40 text-[11.5px]"
+                label="Ring color property"
                 value={ringPropertyId()}
-                onChange={(e) => {
-                  const next = e.currentTarget.value;
+                options={[
+                  { value: "", label: "None" },
+                  ...ringProperties().map((prop) => ({ value: prop.id, label: prop.name })),
+                ]}
+                onChange={(next) => {
                   setRingPropertyId(next);
                   if (!next) setRingPickerOpen(false);
                 }}
-              >
-                <option value="">None</option>
-                <For each={ringProperties()}>
-                  {(prop) => <option value={prop.id}>{prop.name}</option>}
-                </For>
-              </select>
+              />
             </label>
 
             <Show when={ringPropertyId()}>

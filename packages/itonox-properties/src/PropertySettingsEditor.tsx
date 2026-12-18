@@ -1,5 +1,4 @@
 /** @jsxImportSource @solidjs/web */
-import { Switch, SwitchThumb } from "@ui-sdk/solid/switch";
 import { ArrowDown, ArrowUp, Lock, Plus, Search, Trash2, X } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { useApp } from "@itonox/core/context";
@@ -19,8 +18,10 @@ import {
 } from "@itonox/property-types/look";
 import { Button } from "@itonox/ui/Button";
 import { cn } from "@itonox/ui/cn";
+import { ToggleRow } from "@itonox/ui/Controls";
 import { Icon } from "@itonox/ui/Icon";
-import { alert, fieldInput, switchRoot, switchThumb } from "@itonox/ui/styles";
+import { Select } from "@itonox/ui/Select";
+import { alert, fieldInput } from "@itonox/ui/styles";
 import {
   OptionAppearance,
   OptionSwatch,
@@ -111,17 +112,17 @@ export function PropertyEditor(props: {
       </Show>
 
       <Show when={!derived()}>
-        <SwitchRow
-          label="Show on note cards"
-          hint={`Show ${def().name} on cards in the All notes view.`}
+        <ToggleRow
+          title="Show on note cards"
+          detail={`Show ${def().name} on cards in the All notes view.`}
           checked={!!def().showOnCard}
           onChange={(showOnCard) => save({ showOnCard }, "Couldn't change this setting.")}
         />
       </Show>
       <Show when={!locked() || derived() || readonly()}>
-        <SwitchRow
-          label="Hide when empty"
-          hint="Leave the property out of a note's details when it has no value."
+        <ToggleRow
+          title="Hide when empty"
+          detail="Leave the property out of a note's details when it has no value."
           checked={!!def().hideWhenEmpty}
           onChange={(hideWhenEmpty) =>
             save({ hideWhenEmpty }, "Couldn't change this setting.")
@@ -189,9 +190,8 @@ function TypeRow(props: { def: Property; onError: (message: string) => void }) {
   const current = () => choiceOf(app.properties, props.def.type);
   const choices = () => compatibleChoices(app.properties, props.def);
 
-  function convert(select: HTMLSelectElement) {
-    const target = choices().find((choice) => choice.key === select.value);
-    select.value = current().key; // Stays until the store accepts.
+  function convert(key: string) {
+    const target = choices().find((choice) => choice.key === key);
     if (!target) return;
     const type = hasOptions(target.type)
       ? app.properties.parseType({
@@ -215,17 +215,14 @@ function TypeRow(props: { def: Property; onError: (message: string) => void }) {
           Values convert through their text; existing values become options of a select.
         </span>
       </span>
-      <select
-        class={cn(fieldInput, "w-auto max-w-56 flex-none")}
+      <Select
+        label="Property type"
+        class="h-7 w-auto max-w-56 flex-none"
         value={current().key}
         disabled={choices().length < 2}
-        aria-label="Property type"
-        onChange={(event) => convert(event.currentTarget)}
-      >
-        <For each={choices()}>
-          {(choice) => <option value={choice.key}>{choice.label}</option>}
-        </For>
-      </select>
+        options={choices().map((choice) => ({ value: choice.key, label: choice.label }))}
+        onChange={convert}
+      />
     </label>
   );
 }
@@ -268,25 +265,6 @@ function IconRow(props: {
         </For>
       </div>
     </div>
-  );
-}
-
-function SwitchRow(props: {
-  label: string;
-  hint: string;
-  checked: boolean;
-  onChange: (on: boolean) => void;
-}) {
-  return (
-    <label class={optionRow}>
-      <span>
-        <span class={rowTitle}>{props.label}</span>
-        <span class={rowHint}>{props.hint}</span>
-      </span>
-      <Switch class={switchRoot} checked={props.checked} onCheckedChange={props.onChange}>
-        <SwitchThumb class={switchThumb} />
-      </Switch>
-    </label>
   );
 }
 

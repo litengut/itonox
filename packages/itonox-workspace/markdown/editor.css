@@ -64,34 +64,12 @@
   background: var(--border);
 }
 .md-format button,
-.md-heading select {
-  box-sizing: border-box;
-  height: 29px;
-  color: inherit;
-  background: none;
-  border: none;
-  border-radius: var(--radius-sm);
-}
 .md-format button {
   width: var(--tool-size);
   padding: 0;
   justify-content: center;
 }
-.md-heading {
-  position: relative;
-}
-.md-heading select {
-  font: 500 12px var(--font-ui);
-  appearance: none;
-  padding: 0 21px 0 7px;
-}
-.md-heading svg {
-  position: absolute;
-  right: 4px;
-  pointer-events: none;
-}
-.md-format button:enabled:hover,
-.md-heading select:hover {
+.md-format button:enabled:hover {
   background: var(--hover);
   color: var(--surface-fg);
 }

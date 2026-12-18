@@ -2,6 +2,7 @@
 import { promptModels, providerMeta } from "@itonox/agent/models";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
+import { Select, type SelectOption } from "@itonox/ui/Select";
 import { alert } from "@itonox/ui/styles";
 import { fullTime, relativeTime } from "@itonox/ui/time";
 import { Bookmark, RefreshCw } from "lucide";
@@ -34,6 +35,28 @@ function ModelSelect(props: {
     return set;
   };
 
+  const options = (): SelectOption[] => {
+    const list: SelectOption[] = [];
+    if (props.allowOff) list.push({ value: "off", label: "Off (skip this step)" });
+    if (!knownValues().has(props.value) && props.value) {
+      list.push({ value: props.value, label: `${props.value} (custom)` });
+    }
+    if (props.allowLocal !== false) {
+      for (const model of props.localModels) {
+        list.push({ value: `local:${model}`, label: `Local · ${model}`, detail: "Local (Ollama — Free)" });
+      }
+    }
+    for (const provider of providers) {
+      for (const model of promptModels.filter((m) => m.provider === provider)) {
+        list.push({
+          value: `cloud:${model.value}`,
+          label: `${providerMeta[provider].label} · ${model.label}`,
+        });
+      }
+    }
+    return list;
+  };
+
   return (
     <div class="flex flex-col gap-1">
       <div class="flex items-baseline justify-between gap-2">
@@ -42,40 +65,14 @@ function ModelSelect(props: {
         </label>
         <span class="text-[11px] text-surface-muted">{props.hint}</span>
       </div>
-      <select
-        id={props.id}
-        class={selectClass}
+      <Select
+        label={props.label}
+        class="w-full"
         value={props.value}
         disabled={props.disabled}
-        onChange={(event) => props.onChange(event.currentTarget.value)}
-      >
-        <Show when={props.allowOff}>
-          <option value="off">Off (skip this step)</option>
-        </Show>
-        <Show when={!knownValues().has(props.value) && props.value}>
-          <option value={props.value}>{props.value} (custom)</option>
-        </Show>
-        <Show when={props.allowLocal !== false && props.localModels.length > 0}>
-          <optgroup label="Local (Ollama — Free)">
-            <For each={props.localModels}>
-              {(model) => <option value={`local:${model}`}>Local · {model}</option>}
-            </For>
-          </optgroup>
-        </Show>
-        <For each={providers}>
-          {(provider) => (
-            <optgroup label={`Cloud · ${providerMeta[provider].label}`}>
-              <For each={promptModels.filter((m) => m.provider === provider)}>
-                {(model) => (
-                  <option value={`cloud:${model.value}`}>
-                    {providerMeta[provider].label} · {model.label}
-                  </option>
-                )}
-              </For>
-            </optgroup>
-          )}
-        </For>
-      </select>
+        options={options()}
+        onChange={props.onChange}
+      />
     </div>
   );
 }
@@ -616,21 +613,20 @@ export function InstagramSettingsSection(props: { state: InstagramState }) {
                     </label>
                     <span class="text-[11px] text-surface-muted">Saves cloud quota</span>
                   </div>
-                  <select
-                    id="ig-search-mode"
-                    class={selectClass}
+                  <Select
+                    label="When to run web search"
+                    class="w-full"
                     value={s().searchMode}
                     disabled={ig.busy()}
-                    onChange={(event) =>
-                      void ig.saveSettings({
-                        searchMode: event.currentTarget.value as WebSearchMode,
-                      })
+                    options={[
+                      { value: "auto", label: "Auto (only when products or places need lookup)" },
+                      { value: "always", label: "Always search every save" },
+                      { value: "off", label: "Off (no cloud web search)" },
+                    ]}
+                    onChange={(searchMode) =>
+                      void ig.saveSettings({ searchMode: searchMode as WebSearchMode })
                     }
-                  >
-                    <option value="auto">Auto (only when products or places need lookup)</option>
-                    <option value="always">Always search every save</option>
-                    <option value="off">Off (no cloud web search)</option>
-                  </select>
+                  />
                 </div>
               </div>
 
@@ -639,23 +635,22 @@ export function InstagramSettingsSection(props: { state: InstagramState }) {
                   <label for="ig-transcription" class="text-xs font-medium text-ink">
                     Local audio transcription
                   </label>
-                  <select
-                    id="ig-transcription"
-                    class={selectClass}
+                  <Select
+                    label="Local audio transcription"
+                    class="w-full"
                     value={s().transcription}
                     disabled={ig.busy()}
-                    onChange={(event) =>
-                      void ig.saveSettings({
-                        transcription: event.currentTarget.value as TranscriptionBackend,
-                      })
+                    options={[
+                      { value: "auto", label: "Auto (Whisper CLI → uvx mlx-whisper → macOS Speech)" },
+                      { value: "mlx-whisper", label: "mlx-whisper via uvx (Apple Silicon)" },
+                      { value: "whisper-cli", label: "Local whisper / mlx_whisper CLI" },
+                      { value: "macos-speech", label: "macOS Speech Recognition" },
+                      { value: "off", label: "Off" },
+                    ]}
+                    onChange={(transcription) =>
+                      void ig.saveSettings({ transcription: transcription as TranscriptionBackend })
                     }
-                  >
-                    <option value="auto">Auto (Whisper CLI → uvx mlx-whisper → macOS Speech)</option>
-                    <option value="mlx-whisper">mlx-whisper via uvx (Apple Silicon)</option>
-                    <option value="whisper-cli">Local whisper / mlx_whisper CLI</option>
-                    <option value="macos-speech">macOS Speech Recognition</option>
-                    <option value="off">Off</option>
-                  </select>
+                  />
                 </div>
 
                 <div class="flex flex-col gap-1">
@@ -665,24 +660,25 @@ export function InstagramSettingsSection(props: { state: InstagramState }) {
                     </label>
                     <span class="text-[11px] text-surface-muted">1–6 at once</span>
                   </div>
-                  <select
-                    id="ig-concurrency"
-                    class={selectClass}
+                  <Select
+                    label="Parallel workers"
+                    class="w-full"
                     value={String(s().concurrency ?? 3)}
-                    onChange={(event) => {
-                      const val = Number(event.currentTarget.value);
+                    options={[
+                      { value: "1", label: "1 (one by one)" },
+                      { value: "2", label: "2 in parallel" },
+                      { value: "3", label: "3 in parallel (recommended)" },
+                      { value: "4", label: "4 in parallel" },
+                      { value: "5", label: "5 in parallel" },
+                      { value: "6", label: "6 in parallel" },
+                    ]}
+                    onChange={(value) => {
+                      const val = Number(value);
                       if (Number.isFinite(val) && val >= 1 && val <= 6) {
                         void ig.saveSettings({ concurrency: val });
                       }
                     }}
-                  >
-                    <option value="1">1 (one by one)</option>
-                    <option value="2">2 in parallel</option>
-                    <option value="3">3 in parallel (recommended)</option>
-                    <option value="4">4 in parallel</option>
-                    <option value="5">5 in parallel</option>
-                    <option value="6">6 in parallel</option>
-                  </select>
+                  />
                 </div>
 
                 <div class="flex flex-col gap-1">
@@ -724,27 +720,22 @@ export function InstagramSettingsSection(props: { state: InstagramState }) {
                       Refresh collections
                     </button>
                   </div>
-                  <select
-                    id="ig-collection"
-                    class={selectClass}
+                  <Select
+                    label="Instagram collection"
+                    class="w-full"
                     value={s().selectedCollectionId}
                     disabled={ig.busy()}
-                    onChange={(event) =>
-                      void ig.saveSettings({
-                        selectedCollectionId: event.currentTarget.value,
-                      })
+                    options={[
+                      { value: "", label: "All saved posts" },
+                      ...(current()?.collections ?? []).map((col) => ({
+                        value: col.id,
+                        label: `${col.name}${col.count !== undefined ? ` (${col.count})` : ""}`,
+                      })),
+                    ]}
+                    onChange={(selectedCollectionId) =>
+                      void ig.saveSettings({ selectedCollectionId })
                     }
-                  >
-                    <option value="">All saved posts</option>
-                    <For each={current()?.collections ?? []}>
-                      {(col) => (
-                        <option value={col.id}>
-                          {col.name}
-                          {col.count !== undefined ? ` (${col.count})` : ""}
-                        </option>
-                      )}
-                    </For>
-                  </select>
+                  />
                 </div>
               </Show>
 

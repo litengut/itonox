@@ -7,6 +7,7 @@ import { TagSettings } from "@itonox/properties/ui/TagSettings";
 import { Button } from "@itonox/ui/Button";
 import { cn } from "@itonox/ui/cn";
 import { Icon } from "@itonox/ui/Icon";
+import { Select } from "@itonox/ui/Select";
 import { alert, fieldInput, fieldLabel, tagIcon } from "@itonox/ui/styles";
 import { hasOptions, optionsOf, type Property } from "@itonox/core/properties";
 import { isEmptyValue } from "@itonox/property-types/scalars";
@@ -261,15 +262,13 @@ function NewPropertyForm(props: {
         </label>
         <label class="flex min-w-32 flex-1 flex-col gap-1.5">
           <span class={fieldLabel}>Type</span>
-          <select
-            class={cn(fieldInput, "bg-surface-2")}
-            value={choice()?.key}
-            onChange={(event) => setChoiceKey(event.currentTarget.value)}
-          >
-            <For each={choices()}>
-              {(item) => <option value={item.key}>{item.label}</option>}
-            </For>
-          </select>
+          <Select
+            label="Type"
+            class="h-7 w-full"
+            value={choice()?.key ?? ""}
+            options={choices().map((item) => ({ value: item.key, label: item.label }))}
+            onChange={setChoiceKey}
+          />
         </label>
       </div>
       <p class="m-0 flex items-center gap-1.5 text-xs text-surface-muted">
