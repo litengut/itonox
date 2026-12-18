@@ -73,3 +73,19 @@ export const tagDot =
  */
 export const fadeLayer =
   "pointer-events-none invisible absolute inset-0 z-0 flex min-h-0 min-w-0 flex-col opacity-0 [transition:opacity_260ms_ease-out,visibility_0s_linear_260ms] [contain:strict] data-active:pointer-events-auto data-active:visible data-active:opacity-100 data-active:[transition:opacity_260ms_ease-out,visibility_0s]";
+
+/** A raised card on the content surface (settings sections, dialog groups). */
+export const card = "overflow-hidden rounded-lg bg-surface-2 inset-ring inset-ring-border";
+/** A card holding a column of fields. */
+export const cardSection = "flex flex-col gap-3 rounded-lg bg-surface-2 p-3.5 inset-ring inset-ring-border";
+/** A small uppercase heading above a group of fields. */
+export const sectionLabel =
+  "m-0 flex items-baseline gap-2 text-[11px] font-semibold tracking-[0.04em] text-surface-muted uppercase";
+/**
+ * The dot-grid backdrop (`bg-dots`, see theme.css) for stages, canvases and
+ * empty states: content sits on it like a sheet on a desk.
+ */
+export const dotStage = "bg-dots";
+/** A sheet floating on a dot stage: a preview, a canvas, a placeholder. */
+export const stageSheet =
+  "overflow-hidden rounded-md bg-surface shadow-[0_0_0_1px_var(--border),0_12px_32px_-12px_oklch(0_0_0/25%)]";

@@ -106,3 +106,19 @@
     }
   }
 }
+
+/*
+ * Dot grid: a faint 1px dot every 18px on a slightly darker field, in the
+ * text color so it works in light and dark. Used behind previews, canvases
+ * and empty states.
+ */
+@utility bg-dots {
+  background:
+    radial-gradient(
+        circle at 1px 1px,
+        color-mix(in oklch, currentColor 10%, transparent) 1px,
+        transparent 0
+      )
+      0 0 / 18px 18px,
+    color-mix(in oklch, currentColor 4%, var(--surface, transparent));
+}

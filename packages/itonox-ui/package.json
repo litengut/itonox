@@ -6,21 +6,24 @@
   "exports": {
     ".": "./src/index.ts",
     "./Button": "./src/Button.tsx",
+    "./cn": "./src/cn.ts",
+    "./Controls": "./src/Controls.tsx",
     "./Dialog": "./src/Dialog.tsx",
     "./DragDrop": "./src/DragDrop.tsx",
+    "./dragMime": "./src/dragMime.ts",
+    "./errors": "./src/errors.ts",
     "./Icon": "./src/Icon.tsx",
     "./Kbd": "./src/Kbd.tsx",
     "./Markdown": "./src/Markdown.tsx",
     "./Menu": "./src/Menu.tsx",
     "./MenuIcon": "./src/MenuIcon.tsx",
     "./NoxLogo": "./src/NoxLogo.tsx",
+    "./OptionCards": "./src/OptionCards.tsx",
     "./Popover": "./src/Popover.tsx",
-    "./cn": "./src/cn.ts",
-    "./dragMime": "./src/dragMime.ts",
+    "./Select": "./src/Select.tsx",
     "./styles": "./src/styles.ts",
     "./theme.css": "./src/theme.css",
-    "./time": "./src/time.ts",
-    "./errors": "./src/errors.ts"
+    "./time": "./src/time.ts"
   },
   "dependencies": {
     "@solidjs/web": "2.0.5",
