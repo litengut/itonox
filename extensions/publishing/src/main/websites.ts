@@ -3,7 +3,6 @@ import { defineMainExtension } from "@itonox/core/mainExtensions";
 import { assertAssetName, assertNoteId } from "@itonox/library";
 import { pathToFileURL } from "node:url";
 import {
-  app,
   BrowserWindow,
   dialog,
   net,
@@ -14,7 +13,6 @@ import { cloudflareSignIn, publishingAccount } from "./cloudflareSignIn";
 import { provision, updateWorker } from "./setupPublishing";
 import { zipSync, strToU8 } from "fflate";
 import fs from "node:fs/promises";
-import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 
 let provisioning = false;
@@ -73,34 +71,6 @@ export const publishingMainExtension = defineMainExtension({
           }
           shell.showItemInFolder(filePath);
           return "Exported website";
-        }
-        if (action === "preview") {
-          const dir = await fs.mkdtemp(
-            path.join(app.getPath("temp"), "nox-preview-"),
-          );
-          const file = path.join(dir, "index.html");
-          const win = new BrowserWindow({
-            width: 980,
-            height: 740,
-            webPreferences: {
-              sandbox: true,
-              partition: "preview-" + randomUUID(),
-            },
-          });
-          win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-          win.webContents.on("will-navigate", (e) => e.preventDefault());
-          win.on(
-            "closed",
-            () => void fs.rm(dir, { recursive: true, force: true }),
-          );
-          try {
-            await fs.writeFile(file, html);
-            await win.loadFile(file);
-          } catch (e) {
-            win.destroy();
-            throw e;
-          }
-          return "Preview opened";
         }
         const saved = await credentials.read();
         if (action === "connection" && !(saved && "endpoint" in saved))

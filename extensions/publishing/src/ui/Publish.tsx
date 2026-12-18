@@ -1,5 +1,5 @@
 /** @jsxImportSource @solidjs/web */
-import { createSignal, For, Show } from "solid-js";
+import { createEffect, createSignal, For, Show } from "solid-js";
 import { interactiveToolbar } from "@itonox/interactive/toolbar";
 import { invoke } from "../client";
 import { Globe } from "lucide";
@@ -401,10 +401,13 @@ export function Publish(props: { id: string }) {
   const [history, setHistory] = createSignal<{ version: string; at: number }[]>(
     [],
   );
+  /** The built site shown in the side pane, and the note state it was built from. */
   const [preview, setPreview] = createSignal<{
     html: string;
     signature: string;
   }>();
+  /** An older published version picked from history; shown instead of the live build. */
+  const [version, setVersion] = createSignal<{ html: string; at: number }>();
   let key = "";
   const [folder, setFolder] = createSignal("");
   void itonox.libraryFolder().then(setFolder);
@@ -445,6 +448,7 @@ export function Publish(props: { id: string }) {
         setPassword("");
         setHistory([]);
         setPreview(undefined);
+        setVersion(undefined);
         setOpen(true);
         return;
       }
@@ -456,7 +460,7 @@ export function Publish(props: { id: string }) {
           endpoint: s.endpoint,
           version,
         });
-        setStatus(await invoke({ action: "preview", html }));
+        setVersion({ html, at: history().find((v) => v.version === version)?.at ?? 0 });
         return;
       }
       if (action === "history") {
@@ -465,27 +469,9 @@ export function Publish(props: { id: string }) {
         );
         return;
       }
-      if (action === "preview") {
-        const signatureBefore = signature();
-        const html = await build(note(), s, all());
-        if (signatureBefore !== signature())
-          throw Error("Note changed. Preview again.");
-        setPreview({ signature: signatureBefore, html });
-        setStatus(await invoke({ action, html }));
-        return;
-      }
       if (action === "export" || action === "publish") {
-        const reviewed = preview();
-        if (!reviewed || reviewed.signature !== signature()) {
-          await run("preview");
-          if (preview())
-            setStatus(
-              "Preview opened. Check it, then choose " +
-                (action === "export" ? "Export ZIP" : "Publish") +
-                " again.",
-            );
-          return;
-        }
+        // Publish exactly what the side pane shows; rebuild first if it is stale.
+        const reviewed = await current();
         if (action === "export") {
           setStatus(await invoke({ action, html: reviewed.html }));
           return;
@@ -532,6 +518,30 @@ export function Publish(props: { id: string }) {
       setBusy(false);
     }
   }
+  /** Builds the site for the note as it is now. */
+  async function current() {
+    const shown = preview();
+    if (shown?.signature === signature()) return shown;
+    const signatureBefore = signature();
+    const html = await build(note(), { ...site(), title: noteTitle(note()) }, all());
+    if (signatureBefore !== signature())
+      throw Error("Note changed while building. Try again.");
+    const built = { signature: signatureBefore, html };
+    setPreview(built);
+    return built;
+  }
+  // Keep the side pane in step with the note and the content settings.
+  createEffect(
+    () => (open() ? signature() : ""),
+    (sig) => {
+      if (!sig) return;
+      const timer = setTimeout(
+        () => void current().catch((e) => setStatus(String(e))),
+        400,
+      );
+      return () => clearTimeout(timer);
+    },
+  );
   function toggle(field: "assets" | "records" | "fields", id: string) {
     const list = site()[field];
     patch({
@@ -547,7 +557,6 @@ export function Publish(props: { id: string }) {
         ),
       ),
     ).filter((field) => !["kind", "title"].includes(field) && !field.includes(":"));
-  const fresh = () => preview()?.signature === signature();
   /** Catches address mistakes before the server's domain check does. */
   const hidden = () => ["Unlisted", "Password"].includes(site().access);
   /** What the address will look like; the random part is chosen on publish. */
@@ -604,16 +613,18 @@ export function Publish(props: { id: string }) {
           if (!v && !busy()) {
             setPassword("");
             setPreview(undefined);
+            setVersion(undefined);
           }
         }}
       >
-        <DialogContent class="w-[min(520px,calc(100vw-32px))] overflow-x-hidden">
+        <DialogContent class="publish-dialog w-[min(1100px,calc(100vw-32px))] max-w-none overflow-x-hidden">
           <DialogHeader>
             <DialogTitle>Publish website</DialogTitle>
             <DialogDescription>
               Visitors can see the note's code, title and any data you include.
             </DialogDescription>
           </DialogHeader>
+          <div class="publish-layout">
           <fieldset disabled={busy()} class="publish-fields">
             <section class="publish-section">
               <h3>Content</h3>
@@ -827,6 +838,32 @@ export function Publish(props: { id: string }) {
               </Show>
             </Show>
           </fieldset>
+          <aside class="publish-preview" aria-label="Website preview">
+            <div class="publish-preview-bar">
+              <Show
+                when={version()}
+                fallback={
+                  <span>
+                    {preview()?.signature === signature() ? "Preview" : "Updating preview…"}
+                  </span>
+                }
+              >
+                <span>Version from {new Date(version()!.at).toLocaleString()}</span>
+                <Button size="xs" variant="ghost" onClick={() => setVersion(undefined)}>
+                  Back to current
+                </Button>
+              </Show>
+            </div>
+            <Show when={version()?.html ?? preview()?.html}>
+              <iframe
+                title="Website preview"
+                sandbox="allow-scripts"
+                referrerpolicy="no-referrer"
+                srcdoc={version()?.html ?? preview()!.html}
+              />
+            </Show>
+          </aside>
+          </div>
 
           <Show when={busy() || status()}>
             <div role="status" class="publish-status">
@@ -838,14 +875,10 @@ export function Publish(props: { id: string }) {
               Export ZIP
             </Button>
             <DialogClose class={buttonClass("ghost")}>Close</DialogClose>
-            <Button variant="secondary" disabled={busy()} onClick={() => void run("preview")}>
-              Preview
-            </Button>
             <Show when={site().endpoint}>
               <Button
                 variant="primary"
                 disabled={busy() || !!urlProblem()}
-                title={fresh() ? "" : "Opens a preview first"}
                 onClick={() => void run("publish")}
               >
                 {site().active ? "Update website" : "Publish"}

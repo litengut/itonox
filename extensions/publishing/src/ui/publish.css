@@ -246,3 +246,49 @@
 .publish-dot[data-state="Review required"] {
   background: var(--color-danger, #ef4444);
 }
+
+.publish-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 460px) minmax(0, 1fr);
+  gap: 16px;
+  min-height: 0;
+}
+.publish-layout > .publish-fields {
+  max-height: min(70vh, 720px);
+  overflow-y: auto;
+  align-content: start;
+  padding-right: 4px;
+}
+.publish-preview {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 420px;
+  border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.publish-preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--fg-muted);
+  border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+}
+.publish-preview iframe {
+  flex: 1;
+  width: 100%;
+  border: 0;
+  background: #fff;
+}
+@media (max-width: 820px) {
+  .publish-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .publish-layout > .publish-fields {
+    max-height: none;
+  }
+}
