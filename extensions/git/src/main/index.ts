@@ -20,9 +20,16 @@ export const gitMainExtension = defineMainExtension({
     const handlers: { [K in keyof GitApi]: (...args: Parameters<GitApi[K]>) => ReturnType<GitApi[K]> } = {
       "sign-in": () => github.start(),
       "finish-sign-in": () => github.finish(),
-      connect: async () => {
-        const remote = await github.repository();
+      repos: () => github.repositories(),
+      connect: async (choice) => {
+        const remote = await github.repository(choice);
         await git().configure({ remote, branch: "main", autoCommit: true });
+      },
+      "use-remote": async (remote) => {
+        await git().configure({ remote, branch: "main", autoCommit: true });
+      },
+      disconnect: async () => {
+        await git().configure({ remote: "", branch: "main", autoCommit: true });
       },
       "cancel-sign-in": async () => github.cancel(),
       "sign-out": async () => {

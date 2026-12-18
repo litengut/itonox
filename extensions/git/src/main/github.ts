@@ -1,15 +1,13 @@
 import { safeStorage, shell } from "electron";
 import fs from "node:fs/promises";
 import path from "node:path";
-import type { GitHubSignIn } from "../types";
+import type { GitHubRepo, GitHubRepoChoice, GitHubSignIn } from "../types";
 
 /**
  * Public client id of the Nox GitHub OAuth App (device flow enabled). Device
  * flow needs no client secret and no redirect, so it is safe to ship.
  */
 const clientId = process.env.NOX_GITHUB_CLIENT ?? "Ov23li79ChreaQzbfLT6";
-/** The private repository notes sync to, created on first sign-in. */
-const repoName = "nox-notes";
 
 type Saved = { token: string; login: string };
 
@@ -116,26 +114,42 @@ export function createGitHub(userData: string) {
     throw Error("GitHub sign-in was cancelled.");
   }
 
-  /** Finds or creates the private notes repository and returns its URL. */
-  async function repository(): Promise<string> {
+  async function session() {
     const saved = await read();
     if (!saved) throw Error("Sign in with GitHub first.");
-    const { token, login } = saved;
-    try {
-      await api(`https://api.github.com/repos/${login}/${repoName}`, { token });
-    } catch (error) {
-      if ((error as { status?: number }).status !== 404) throw error;
-      await api("https://api.github.com/user/repos", {
-        method: "POST",
-        token,
-        body: JSON.stringify({
-          name: repoName,
-          private: true,
-          description: "Notes synced by Nox",
-        }),
-      });
+    return saved;
+  }
+
+  /** Repositories the account can push to, most recently updated first. */
+  async function repositories(): Promise<GitHubRepo[]> {
+    const { token } = await session();
+    const repos = await api<
+      { full_name: string; private: boolean; permissions?: { push?: boolean } }[]
+    >("https://api.github.com/user/repos?per_page=100&sort=updated", { token });
+    return repos
+      .filter((repo) => repo.permissions?.push !== false)
+      .map((repo) => ({ fullName: repo.full_name, private: repo.private }));
+  }
+
+  /** Clone URL of an existing repository, or of a new private one named `create`. */
+  async function repository(choice: GitHubRepoChoice): Promise<string> {
+    const { token } = await session();
+    let fullName: string;
+    if ("create" in choice) {
+      const name = choice.create.trim();
+      if (!/^[\w.-]+$/.test(name)) throw Error("Use letters, numbers, - _ or . in the name.");
+      fullName = (
+        await api<{ full_name: string }>("https://api.github.com/user/repos", {
+          method: "POST",
+          token,
+          body: JSON.stringify({ name, private: true, description: "Notes synced by Nox" }),
+        })
+      ).full_name;
+    } else {
+      fullName = (await api<{ full_name: string }>(`https://api.github.com/repos/${choice.repo}`, { token }))
+        .full_name;
     }
-    return `https://github.com/${login}/${repoName}.git`;
+    return `https://github.com/${fullName}.git`;
   }
 
   /** Git config that authenticates HTTPS requests to GitHub, kept out of argv. */
@@ -154,6 +168,7 @@ export function createGitHub(userData: string) {
     start,
     finish,
     cancel: () => void (pending = undefined),
+    repositories,
     repository,
     gitEnv,
     account: async () => (await read())?.login ?? null,

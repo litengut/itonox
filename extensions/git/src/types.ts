@@ -17,6 +17,9 @@ export type GitStatus = GitSettings & {
   /** Signed-in GitHub account, or null. */
   account: string | null;
 };
+export type GitHubRepo = { fullName: string; private: boolean };
+/** An existing repository ("owner/name") or a new private one to create. */
+export type GitHubRepoChoice = { repo: string } | { create: string };
 /** The code to enter at GitHub's device sign-in page. */
 export type GitHubSignIn = { userCode: string; url: string };
 export type GitLogEntry = {
@@ -36,8 +39,13 @@ export type GitApi = {
   "sign-in": () => Promise<GitHubSignIn>;
   /** Waits for browser approval; resolves to the GitHub login. */
   "finish-sign-in": () => Promise<string>;
-  /** Finds or creates the private notes repository and syncs to it. */
-  connect: () => Promise<void>;
+  repos: () => Promise<GitHubRepo[]>;
+  /** Syncs to a GitHub repository, creating it when asked. */
+  connect: (choice: GitHubRepoChoice) => Promise<void>;
+  /** Syncs to any Git remote, using the system's Git credentials. */
+  "use-remote": (remote: string) => Promise<void>;
+  /** Stops syncing to a remote; local commits continue. */
+  disconnect: () => Promise<void>;
   "cancel-sign-in": () => Promise<void>;
   "sign-out": () => Promise<void>;
   sync: () => Promise<GitSyncResult>;

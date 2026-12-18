@@ -2,7 +2,7 @@ import type { CoreServices } from "@itonox/core/extensions";
 import { readableError } from "@itonox/ui/errors";
 import { createEffect, createSignal, onCleanup } from "solid-js";
 import { gitApi } from "./client";
-import type { GitHubSignIn, GitStatus } from "./types";
+import type { GitHubRepoChoice, GitHubSignIn, GitStatus } from "./types";
 
 /** Commits run once edits pause, so a burst of typing becomes one commit. */
 const autoCommitDelay = 30_000;
@@ -80,10 +80,8 @@ export function createGitState(services: CoreServices) {
       setSignIn(await gitApi.invoke("sign-in"));
       const login = await gitApi.invoke("finish-sign-in");
       setSignIn(null);
-      await gitApi.invoke("connect");
       await refreshStatus();
-      services.ui.message(`Signed in to GitHub as ${login}.`);
-      await sync();
+      services.ui.message(`Signed in to GitHub as ${login}. Choose a repository.`);
     } catch (error) {
       setSignIn(null);
       services.ui.message(readableError(error));
@@ -96,6 +94,23 @@ export function createGitState(services: CoreServices) {
     void gitApi.invoke("cancel-sign-in");
   }
 
+  /** Starts syncing with a remote, then runs the first sync. Throws for the form to show. */
+  async function connect(choice: GitHubRepoChoice | { remote: string }) {
+    if ("remote" in choice) await gitApi.invoke("use-remote", choice.remote);
+    else await gitApi.invoke("connect", choice);
+    await refreshStatus();
+    await sync();
+  }
+
+  async function disconnect() {
+    try {
+      await gitApi.invoke("disconnect");
+    } catch (error) {
+      services.ui.message(readableError(error));
+    }
+    void refreshStatus();
+  }
+
   async function signOut() {
     try {
       await gitApi.invoke("sign-out");
@@ -105,11 +120,14 @@ export function createGitState(services: CoreServices) {
     void refreshStatus();
   }
 
-  /** Pulls and pushes the library; signs in first when needed. */
+  /** Pulls and pushes the library; opens Settings to connect first when needed. */
   async function sync() {
     if (!services.library.ready() || services.library.busy()) return;
     try {
-      if (!(await gitApi.invoke("status")).remote) return void signInWithGitHub();
+      if (!(await gitApi.invoke("status")).remote) {
+        services.ui.openSettings("git");
+        return;
+      }
       await services.library.withLock(async () => {
         let message: string;
         try {
@@ -137,6 +155,9 @@ export function createGitState(services: CoreServices) {
     signInWithGitHub,
     cancelSignIn,
     signOut,
+    connect,
+    disconnect,
+    repos: () => gitApi.invoke("repos"),
     log: (options?: { noteId?: string; limit?: number }) => gitApi.invoke("log", options),
     sync,
     syncing: services.library.busy,

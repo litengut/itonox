@@ -10,7 +10,7 @@ export const gitExtension = defineExtension({
   id: "git",
   name: "Git sync",
   description:
-    "Commit edits to local Git history and sync notes to a private GitHub repository.",
+    "Commit edits to local Git history and sync notes with GitHub or any Git remote.",
   activate(ext) {
     const { services } = ext;
     const git = createGitState(services);
@@ -24,7 +24,7 @@ export const gitExtension = defineExtension({
         agent: {
           name: "sync_git",
           description:
-            "Sync notes with GitHub. Runs after your reply finishes, because syncing pauses editing.",
+            "Sync notes with the connected Git remote. Runs after your reply finishes, because syncing pauses editing.",
           label: "Queued Git sync",
         },
         run: (_args, ctx) => {
@@ -35,18 +35,18 @@ export const gitExtension = defineExtension({
       }),
     );
     ext.contribute(points.commands, {
-      id: "git.sign-in",
+      id: "git.settings",
       category: "Settings and sync",
-      title: "Sign in with GitHub",
+      title: "Git sync settings",
       icon: GitBranch,
-      run: () => void git.signInWithGitHub(),
+      run: () => services.ui.openSettings("git"),
     });
     ext.contribute(points.keybindings, { key: "Mod+Shift+G", command: "git.sync", weight: "extension" });
     ext.contribute(points.settingsSections, {
       id: "git",
       label: "Git sync",
       hint: "Remote backup",
-      description: "Back up notes and conversations to GitHub.",
+      description: "Back up notes and conversations to GitHub or any Git remote.",
       icon: GitBranch,
       order: 500,
       component: () => <GitSettingsSection state={git} />,
