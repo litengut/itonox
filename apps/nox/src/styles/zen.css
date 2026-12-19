@@ -86,6 +86,7 @@
   --separator-dash: oklch(0 0 0 / 14%);
   --field: oklch(0 0 0 / 5%);
   --field-hover: oklch(0 0 0 / 8%);
+  --field-edge: oklch(0 0 0 / 6%);
   --accent: oklch(0.58 0.14 var(--space-h));
   --accent-soft: oklch(0.58 0.14 var(--space-h) / 16%);
   --accent-fg: oklch(0.99 0 0);
@@ -142,6 +143,7 @@
   --separator-dash: oklch(1 0 0 / 16%);
   --field: oklch(1 0 0 / 7%);
   --field-hover: oklch(1 0 0 / 11%);
+  --field-edge: oklch(1 0 0 / 9%);
   --accent: oklch(0.78 0.12 var(--space-h));
   --accent-soft: oklch(0.78 0.12 var(--space-h) / 18%);
   --accent-fg: oklch(0.18 0.02 var(--space-h));

@@ -1,9 +1,9 @@
 /*
  * The Zen sidebar. Its rows sit straight on the wallpaper, with no panel
  * behind them (see "container" below). Rows are --row tall with 10px radius,
- * hover is --hover and the active tab is a pill (--row-active +
- * --row-active-shadow): white on light paper, a dark inset on the night
- * wallpaper.
+ * hover is --hover and the active tab is a pill (--active +
+ * --active-shadow, which "on the wallpaper" below points at --row-active):
+ * white on light paper, a dark inset on the night wallpaper.
  */
 
 /* ------------------------------------------------------------ container */
@@ -33,6 +33,21 @@
 }
 html[data-resizing] .sidebar {
   transition: none;
+}
+/*
+ * On the wallpaper (the sidebar, the Library drawer, the tab strip) every
+ * pressed, selected or focused control is the sidebar's active pill, shared
+ * Buttons included (their aria-pressed state reads --active), and fields
+ * carry a hairline edge so they hold their shape over the lines.
+ */
+.sidebar,
+.library-drawer,
+.tab-strip {
+  --active: var(--row-active);
+  --active-shadow: var(--row-active-shadow);
+}
+:is(.search-field, .tile, .titlebar-brand, .chip, .library-search, .create-space-name-row) {
+  box-shadow: inset 0 0 0 0.5px var(--field-edge);
 }
 /*
  * The docked sidebar is laid out as three Panels: the top (search,
@@ -466,8 +481,8 @@ html[data-resizing] * {
   transform: scale(0.94);
 }
 .tile[data-active] {
-  background: var(--row-active);
-  box-shadow: var(--row-active-shadow);
+  background: var(--active);
+  box-shadow: var(--active-shadow);
   color: var(--fg);
 }
 .essentials[data-drop-target] {
@@ -1442,8 +1457,8 @@ html[data-resizing] * {
   opacity: 0.5;
 }
 .row[data-active] {
-  background: var(--row-active);
-  box-shadow: var(--row-active-shadow);
+  background: var(--active);
+  box-shadow: var(--active-shadow);
 }
 .row[data-drop-target] {
   background: var(--accent-soft);
@@ -1707,8 +1722,8 @@ html[data-resizing] * {
   transform: scale(0.92);
 }
 .switcher-item[data-active] {
-  background: var(--row-active);
-  box-shadow: var(--row-active-shadow);
+  background: var(--active);
+  box-shadow: var(--active-shadow);
   color: var(--fg);
 }
 .switcher-item[data-dragging] {
