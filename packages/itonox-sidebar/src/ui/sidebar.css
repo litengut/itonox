@@ -1536,28 +1536,87 @@ html[data-resizing] * {
   margin-left: -3px;
   margin-right: -3px;
   color: var(--fg-faint);
-  transition: rotate 160ms var(--ease-out);
+  opacity: 0.7;
+  transition: rotate 160ms var(--ease-out), opacity 120ms;
+}
+.folder-row:hover .folder-chevron {
+  opacity: 1;
 }
 .folder-row .folder-chevron.open {
   rotate: 90deg;
+}
+.folder-row[aria-expanded="true"] .row-icon {
+  color: var(--fg);
+}
+/* The result count, as a small field chip. */
+.folder-row .row-meta {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--field);
+  font-variant-numeric: tabular-nums;
+}
+/* Long names fade out instead of ending in an ellipsis, like tab rows. */
+.folder .row-label {
+  text-overflow: clip;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent);
 }
 .folder-body {
   margin-left: 14px;
   animation: folder-in 160ms var(--ease-out);
 }
-/* Indent guides inside query trees (shadcn's sub-menu look): a hairline
-   under each open branch's chevron, with its children inset beside it. */
+@property --tree-guide {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+/*
+ * Indent guides inside query trees: a faint hairline under each open
+ * branch's chevron that fades out toward its last child, so stacked levels
+ * read as soft steps over the wallpaper rather than hard rules. The guide
+ * brightens while its folder row is hovered and stays lit along the branch
+ * holding the open note.
+ */
 .folder-body .folder-body {
+  position: relative;
   margin-left: 13px;
-  padding: 1px 0 1px 6px;
-  border-left: 1px solid var(--separator);
+  padding: 1px 0 1px 5px;
+}
+.folder-body .folder-body::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  bottom: 4px;
+  left: 0;
+  width: 1px;
+  border-radius: 1px;
+  background: linear-gradient(var(--tree-guide) 60%, transparent);
+  pointer-events: none;
+  transition: --tree-guide 160ms;
+}
+.folder-body .folder-body {
+  --tree-guide: color-mix(in oklch, var(--fg) 13%, transparent);
+}
+.folder-head:hover + .folder-body,
+.folder-body:has(> .row[data-active]) {
+  --tree-guide: color-mix(in oklch, var(--fg) 40%, transparent);
 }
 .folder-body .folder-body .row {
+  padding-left: 8px;
   border-radius: 8px;
 }
+/* Notes are lighter than the folders around them. */
 .result-row {
   height: 30px;
   font-weight: 400;
+  color: var(--fg-muted);
+}
+.result-row:hover,
+.result-row[data-active] {
+  color: var(--fg);
+}
+.result-row .row-icon {
+  color: var(--fg-faint);
 }
 @keyframes folder-in {
   from {
