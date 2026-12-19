@@ -73,6 +73,25 @@ export const resolveWallpaperId = (value: unknown): WallpaperId =>
 export const wallpaperPattern = (id: WallpaperId): Wallpaper =>
   parseWallpaperId(id)?.pattern ?? defaultWallpaper;
 
+/** A stable seed made from any text (FNV-1a). */
+export function seedFrom(text: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193) >>> 0;
+  }
+  return 1 + (hash % (maxSeed - 1));
+}
+
+/**
+ * Give an unseeded wallpaper a seed of its own, made from `owner` (such as
+ * a space id), so every space draws a different picture of its pattern.
+ */
+export function seedWallpaper(id: WallpaperId, owner: string): WallpaperId {
+  const parsed = parseWallpaperId(id);
+  if (!parsed || parsed.pattern === "plain" || parsed.seed !== undefined) return id;
+  return `${parsed.pattern}:${seedFrom(`${owner}/${parsed.pattern}`)}`;
+}
+
 /** A new random variation of `pattern`. */
 export function generateWallpaper(pattern: Wallpaper): WallpaperId {
   if (pattern === "plain") return pattern;
@@ -131,99 +150,194 @@ function makeNoise(seed: number): Noise {
 
 type Lines = { fine: Path2D; index: Path2D };
 
+type Point = [number, number];
+
 /** A wallpaper drawn as the iso-lines of a height field. */
-type IsoPattern = {
+type IsoShape = {
   kind: "iso";
   /** Height between two lines. */
   interval: number;
-  field: (
-    noise: Noise,
-    width: number,
-    height: number,
-    rand: (() => number) | undefined,
-  ) => (x: number, y: number) => number;
+  field: (x: number, y: number) => number;
 };
 
 /** A wallpaper drawn as streamlines through a flow field. */
-type FlowPattern = {
+type FlowShape = {
   kind: "flow";
-  /** Direction of the flow at a point, in radians. */
-  angle: (noise: Noise) => (x: number, y: number) => number;
   /** Distance kept between neighboring lines. */
   spacing: number;
+  /** Direction of the flow at a point, in radians. */
+  angle: (x: number, y: number) => number;
 };
 
-const patterns: Record<Exclude<Wallpaper, "plain">, IsoPattern | FlowPattern> = {
+/**
+ * Everything a pattern's generator may draw on. All of it comes from one
+ * seed, so a seed always makes the same picture and a new seed a new one.
+ */
+type Gen = {
+  /** A fresh, independent noise field. */
+  noise: () => Noise;
+  /** A number between `min` and `max`. */
+  range: (min: number, max: number) => number;
+  /** True with probability `p`. */
+  chance: (p: number) => boolean;
+  /** Any direction, in radians. */
+  angle: () => number;
+};
+
+function makeGen(seed: number): Gen {
+  const rand = makeRandom(seed);
+  // Mix the seed well first: neighboring seeds should look nothing alike.
+  for (let i = 0; i < 4; i++) rand();
+  let fields = 0;
+  return {
+    noise: () => makeNoise((seed + 0x9e3779b9 * ++fields) >>> 0),
+    range: (min, max) => min + rand() * (max - min),
+    chance: (p) => rand() < p,
+    angle: () => rand() * Math.PI * 2,
+  };
+}
+
+/** Rotate a point by `theta` around the origin. */
+function rotate(x: number, y: number, theta: number): Point {
+  const c = Math.cos(theta);
+  const s = Math.sin(theta);
+  return [x * c - y * s, x * s + y * c];
+}
+
+type Generator = (g: Gen, width: number, height: number) => IsoShape | FlowShape;
+
+/**
+ * Pattern generators. Each one picks its own proportions (scale, direction,
+ * density, warp, ...) from the seed and returns the field to trace.
+ */
+const generators: Record<Exclude<Wallpaper, "plain">, Generator> = {
   // Rolling hills on a topographic map.
-  contours: {
-    kind: "iso",
-    interval: 0.045,
-    field: (noise) => (x, y) =>
-      noise(x / 540, y / 540) + 0.45 * noise(x / 243 + 31.7, y / 243 - 12.3),
+  contours: (g) => {
+    const base = g.noise();
+    const detail = g.noise();
+    const warpField = g.noise();
+    const scale = g.range(380, 720);
+    const stretch = g.range(0.7, 1.4);
+    const theta = g.angle();
+    const detailAmount = g.range(0.25, 0.6);
+    const detailScale = scale * g.range(0.35, 0.55);
+    const warp = g.chance(0.6) ? g.range(0.2, 0.8) : 0;
+    // Some maps get sharp ridges instead of round hills.
+    const ridged = g.chance(0.25);
+    return {
+      kind: "iso",
+      interval: g.range(0.038, 0.055) * (ridged ? 0.8 : 1),
+      field: (x, y) => {
+        const [rx, ry] = rotate(x, y, theta);
+        const u = rx / scale;
+        const v = ry / (scale * stretch);
+        const w = warp ? warp * warpField(u * 0.6, v * 0.6) : 0;
+        let h = base(u + w, v - w);
+        if (ridged) h = 0.7 - Math.sqrt(h * h + 0.0009);
+        return h + detailAmount * detail(rx / detailScale + 31.7, ry / detailScale - 12.3);
+      },
+    };
   },
   // Wind-stretched sand: long crests, lines crowding along each ridge.
-  dunes: {
-    kind: "iso",
-    interval: 0.028,
-    field: (noise) => (x, y) => {
-      const warp = 0.9 * noise(x / 700 + 4.1, y / 700 - 7.9);
-      // A softened |n|, so the crests are sharp but never a corner.
-      const n = noise(x / 1100 + warp, y / 260 + warp);
-      return Math.sqrt(n * n + 0.0004) +
-        0.25 * noise(x / 300 - 3.3, y / 300 + 8.8);
-    },
+  dunes: (g) => {
+    const crest = g.noise();
+    const warpField = g.noise();
+    const detail = g.noise();
+    const theta = g.angle();
+    const long = g.range(800, 1400);
+    const short = g.range(200, 320);
+    const warp = g.range(0.5, 1.2);
+    const detailAmount = g.range(0.15, 0.35);
+    return {
+      kind: "iso",
+      interval: g.range(0.024, 0.034),
+      field: (x, y) => {
+        const [rx, ry] = rotate(x, y, theta);
+        const w = warp * warpField(rx / 700, ry / 700);
+        // A softened |n|, so the crests are sharp but never a corner.
+        const n = crest(rx / long + w, ry / short + w);
+        return Math.sqrt(n * n + 0.0004) + detailAmount * detail(rx / 300, ry / 300);
+      },
+    };
   },
-  // Long horizontal swells, like water lines on sand.
-  tides: {
-    kind: "iso",
-    interval: 1,
-    field: (noise) => (x, y) =>
-      y / 26 + 3.4 * noise(x / 760 + 2.2, y / 940) + 0.7 * noise(x / 260, y / 260 + 5.5),
+  // Long swells, like water lines on sand.
+  tides: (g) => {
+    const swell = g.noise();
+    const chop = g.noise();
+    const theta = g.range(-0.6, 0.6);
+    const spacing = g.range(18, 34);
+    const swellAmount = g.range(2.2, 4.8);
+    const swellScale = g.range(600, 1000);
+    const chopAmount = g.range(0.4, 1);
+    return {
+      kind: "iso",
+      interval: 1,
+      field: (x, y) => {
+        const [rx, ry] = rotate(x, y, theta);
+        return ry / spacing + swellAmount * swell(rx / swellScale, ry / (swellScale * 1.25)) +
+          chopAmount * chop(rx / 260, ry / 260);
+      },
+    };
   },
-  // Rings spreading from a few points, meeting in seams.
-  ripples: {
-    kind: "iso",
-    interval: 1,
-    field: (noise, width, height, rand) => {
-      // Generated variations scatter their own centers.
-      const spots = rand
-        ? Array.from({ length: 2 + Math.floor(rand() * 3) }, () => [rand(), rand()])
-        : [
-            [0.18, 0.28],
-            [0.74, 0.12],
-            [0.62, 0.86],
-          ];
-      const centers = spots.map(([cx, cy]) => [cx! * width, cy! * height] as const);
-      return (x, y) => {
-        // A smooth minimum of the distances, so rings bend into each other
-        // at the seams instead of meeting in a corner.
-        const softness = 60;
+  // Rings spreading from a few points, bending into each other.
+  ripples: (g, width, height) => {
+    const wobble = g.noise();
+    const centers = Array.from({ length: 2 + Math.floor(g.range(0, 4)) }, () =>
+      [g.range(-0.1, 1.1) * width, g.range(-0.1, 1.1) * height] as const);
+    const ring = g.range(16, 30);
+    const wobbleAmount = g.range(0.8, 2.4);
+    const wobbleScale = g.range(380, 700);
+    const softness = g.range(40, 90);
+    return {
+      kind: "iso",
+      interval: 1,
+      field: (x, y) => {
+        // A smooth minimum of the distances, so rings meet without a corner.
         let sum = 0;
         for (const [cx, cy] of centers) {
           sum += Math.exp(-Math.hypot(x - cx, y - cy) / softness);
         }
         const nearest = -softness * Math.log(sum);
-        return nearest / 22 + 1.6 * noise(x / 520, y / 520);
-      };
-    },
+        return nearest / ring + wobbleAmount * wobble(x / wobbleScale, y / wobbleScale);
+      },
+    };
   },
-  // Folded diagonal layers, like cut stone or agate.
-  strata: {
-    kind: "iso",
-    interval: 1,
-    field: (noise) => (x, y) =>
-      (x * 0.42 + y * 0.91) / 20 + 14 * noise(x / 760 - 1.7, y / 760 + 3.1) +
-      2 * noise(x / 260 + 9.4, y / 260),
+  // Folded layers, like cut stone or agate.
+  strata: (g) => {
+    const fold = g.noise();
+    const grain = g.noise();
+    const theta = g.angle();
+    const spacing = g.range(14, 28);
+    const foldAmount = g.range(8, 20);
+    const foldScale = g.range(560, 960);
+    const grainAmount = g.range(1, 3);
+    return {
+      kind: "iso",
+      interval: 1,
+      field: (x, y) => {
+        const [rx, ry] = rotate(x, y, theta);
+        return ry / spacing + foldAmount * fold(rx / foldScale, ry / foldScale) +
+          grainAmount * grain(rx / 260, ry / 260);
+      },
+    };
   },
   // Streamlines of a slow current.
-  currents: {
-    kind: "flow",
-    spacing: 13,
-    angle: (noise) => (x, y) => noise(x / 620, y / 620) * Math.PI * 2.4 + 0.3,
+  currents: (g) => {
+    const flow = g.noise();
+    const eddy = g.noise();
+    const scale = g.range(420, 900);
+    const turn = g.range(1.6, 3.2);
+    const base = g.angle();
+    const eddyAmount = g.chance(0.5) ? g.range(0.3, 0.9) : 0;
+    return {
+      kind: "flow",
+      spacing: g.range(10, 16),
+      angle: (x, y) =>
+        base + flow(x / scale, y / scale) * Math.PI * turn +
+        (eddyAmount ? eddyAmount * eddy(x / (scale * 0.4), y / (scale * 0.4)) : 0),
+    };
   },
 };
-
-type Point = [number, number];
 
 /**
  * Draw `points` as one smooth curve: a light smoothing pass takes out the
@@ -268,19 +382,8 @@ function addCurve(path: Path2D, points: Point[], closed: boolean) {
  * The pieces found in each cell are then chained, through the grid edges
  * they share, into whole lines that are drawn as smooth curves.
  */
-function traceIso(
-  pattern: IsoPattern,
-  width: number,
-  height: number,
-  step: number,
-  seed: number | undefined,
-): Lines {
-  const field = pattern.field(
-    makeNoise(seed ?? 7),
-    width,
-    height,
-    seed === undefined ? undefined : makeRandom(seed ^ 0x5bd1e995),
-  );
+function traceIso(shape: IsoShape, width: number, height: number, step: number): Lines {
+  const { field } = shape;
   const cols = Math.ceil(width / step) + 1;
   const rows = Math.ceil(height / step) + 1;
   const values = new Float32Array(cols * rows);
@@ -302,7 +405,7 @@ function traceIso(
     else byKey.set(key, [piece]);
   };
 
-  const { interval } = pattern;
+  const { interval } = shape;
   for (let j = 0; j < rows - 1; j++) {
     for (let i = 0; i < cols - 1; i++) {
       const a = values[j * cols + i]!;
@@ -395,14 +498,8 @@ function traceIso(
  * Evenly spaced streamlines: seed on a jittered grid, trace both ways, and
  * stop a line where it would come closer than `spacing` to another one.
  */
-function traceFlow(
-  pattern: FlowPattern,
-  width: number,
-  height: number,
-  seed: number | undefined,
-): Lines {
-  const angle = pattern.angle(makeNoise(seed ?? 11));
-  const { spacing } = pattern;
+function traceFlow(shape: FlowShape, width: number, height: number, seed: number): Lines {
+  const { angle, spacing } = shape;
   const cell = spacing;
   const cols = Math.ceil(width / cell) + 1;
   const rows = Math.ceil(height / cell) + 1;
@@ -436,7 +533,7 @@ function traceFlow(
   const lines: Lines = { fine: new Path2D(), index: new Path2D() };
   const stepLength = 2;
   const maxSteps = 900;
-  const rand = makeRandom(seed === undefined ? 0x9e3779b9 : seed ^ 0x9e3779b9);
+  const rand = makeRandom(seed ^ 0x9e3779b9);
   const jitter = () => (rand() - 0.5) * cell;
   let count = 0;
   for (let gy = 0; gy < rows; gy++) {
@@ -475,15 +572,15 @@ function traceFlow(
 
 function trace(
   wallpaper: Exclude<Wallpaper, "plain">,
-  seed: number | undefined,
+  seed: number,
   width: number,
   height: number,
   step: number,
 ) {
-  const pattern = patterns[wallpaper];
-  return pattern.kind === "iso"
-    ? traceIso(pattern, width, height, step, seed)
-    : traceFlow(pattern, width, height, seed);
+  const shape = generators[wallpaper](makeGen(seed), width, height);
+  return shape.kind === "iso"
+    ? traceIso(shape, width, height, step)
+    : traceFlow(shape, width, height, seed);
 }
 
 /** The name a drawn wallpaper's CSS variables use. */
@@ -595,7 +692,8 @@ function forget(key: string) {
 export function ensureWallpaper(wallpaper: WallpaperId) {
   const parsed = parseWallpaperId(wallpaper);
   if (!parsed || parsed.pattern === "plain") return;
-  const { pattern, seed } = parsed;
+  const { pattern } = parsed;
+  const seed = parsed.seed ?? seedFrom(pattern);
   const key = drawKey(wallpaper);
   const known = drawn.get(key);
   // Mark it as recently used.
@@ -662,7 +760,7 @@ export function wallpaperThumb(wallpaper: WallpaperId, width: number, height: nu
   if (cached) return cached;
   const parsed = parseWallpaperId(wallpaper);
   if (!parsed || parsed.pattern === "plain") return "none";
-  const lines = trace(parsed.pattern, parsed.seed, thumbWidth, thumbHeight, 9);
+  const lines = trace(parsed.pattern, parsed.seed ?? seedFrom(parsed.pattern), thumbWidth, thumbHeight, 9);
   const scale = (Math.max(width / thumbWidth, height / thumbHeight)) * Math.min(window.devicePixelRatio || 1, 2);
   const both = new Path2D();
   both.addPath(lines.fine);
