@@ -41,16 +41,56 @@ export const defaultWallpaper: Wallpaper = "contours";
 export const isWallpaper = (value: unknown): value is Wallpaper =>
   typeof value === "string" && Object.hasOwn(wallpapers, value);
 
-export const resolveWallpaper = (value: unknown): Wallpaper =>
-  isWallpaper(value) ? value : defaultWallpaper;
+/**
+ * A wallpaper as a space stores it: a pattern, optionally followed by the
+ * seed of a generated variation ("contours" or "contours:48213"). Without a
+ * seed the pattern draws its original layout.
+ */
+export type WallpaperId = Wallpaper | `${Wallpaper}:${number}`;
+
+const maxSeed = 2 ** 31 - 1;
+
+/** Split a stored wallpaper into its pattern and seed, if it is valid. */
+export function parseWallpaperId(
+  value: unknown,
+): { pattern: Wallpaper; seed?: number } | undefined {
+  if (typeof value !== "string") return undefined;
+  const [pattern, seed, ...rest] = value.split(":");
+  if (rest.length || !isWallpaper(pattern)) return undefined;
+  if (seed === undefined) return { pattern };
+  if (pattern === "plain" || !/^[1-9]\d{0,9}$/.test(seed)) return undefined;
+  const n = Number(seed);
+  return n <= maxSeed ? { pattern, seed: n } : undefined;
+}
+
+export const isWallpaperId = (value: unknown): value is WallpaperId =>
+  parseWallpaperId(value) !== undefined;
+
+export const resolveWallpaperId = (value: unknown): WallpaperId =>
+  isWallpaperId(value) ? value : defaultWallpaper;
+
+/** The pattern a stored wallpaper draws. */
+export const wallpaperPattern = (id: WallpaperId): Wallpaper =>
+  parseWallpaperId(id)?.pattern ?? defaultWallpaper;
+
+/** A new random variation of `pattern`. */
+export function generateWallpaper(pattern: Wallpaper): WallpaperId {
+  if (pattern === "plain") return pattern;
+  return `${pattern}:${1 + Math.floor(Math.random() * (maxSeed - 1))}`;
+}
 
 const indexEvery = 5;
 
 type Noise = (x: number, y: number) => number;
 
-function makeNoise(seed: number): Noise {
+/** A seeded random number generator, 0..1 (Numerical Recipes LCG). */
+function makeRandom(seed: number) {
   let state = seed >>> 0;
-  const rand = () => (state = (state * 1664525 + 1013904223) >>> 0) / 4294967296;
+  return () => (state = (state * 1664525 + 1013904223) >>> 0) / 4294967296;
+}
+
+function makeNoise(seed: number): Noise {
+  const rand = makeRandom(seed);
   const order = Array.from({ length: 256 }, (_, i) => i);
   for (let i = 255; i > 0; i--) {
     const j = Math.floor(rand() * (i + 1));
@@ -96,7 +136,12 @@ type IsoPattern = {
   kind: "iso";
   /** Height between two lines. */
   interval: number;
-  field: (noise: Noise, width: number, height: number) => (x: number, y: number) => number;
+  field: (
+    noise: Noise,
+    width: number,
+    height: number,
+    rand: (() => number) | undefined,
+  ) => (x: number, y: number) => number;
 };
 
 /** A wallpaper drawn as streamlines through a flow field. */
@@ -122,7 +167,9 @@ const patterns: Record<Exclude<Wallpaper, "plain">, IsoPattern | FlowPattern> = 
     interval: 0.028,
     field: (noise) => (x, y) => {
       const warp = 0.9 * noise(x / 700 + 4.1, y / 700 - 7.9);
-      return Math.abs(noise(x / 1100 + warp, y / 260 + warp)) +
+      // A softened |n|, so the crests are sharp but never a corner.
+      const n = noise(x / 1100 + warp, y / 260 + warp);
+      return Math.sqrt(n * n + 0.0004) +
         0.25 * noise(x / 300 - 3.3, y / 300 + 8.8);
     },
   },
@@ -137,17 +184,25 @@ const patterns: Record<Exclude<Wallpaper, "plain">, IsoPattern | FlowPattern> = 
   ripples: {
     kind: "iso",
     interval: 1,
-    field: (noise, width, height) => {
-      const centers = [
-        [0.18, 0.28],
-        [0.74, 0.12],
-        [0.62, 0.86],
-      ].map(([cx, cy]) => [cx! * width, cy! * height] as const);
+    field: (noise, width, height, rand) => {
+      // Generated variations scatter their own centers.
+      const spots = rand
+        ? Array.from({ length: 2 + Math.floor(rand() * 3) }, () => [rand(), rand()])
+        : [
+            [0.18, 0.28],
+            [0.74, 0.12],
+            [0.62, 0.86],
+          ];
+      const centers = spots.map(([cx, cy]) => [cx! * width, cy! * height] as const);
       return (x, y) => {
-        let nearest = Infinity;
+        // A smooth minimum of the distances, so rings bend into each other
+        // at the seams instead of meeting in a corner.
+        const softness = 60;
+        let sum = 0;
         for (const [cx, cy] of centers) {
-          nearest = Math.min(nearest, Math.hypot(x - cx, y - cy));
+          sum += Math.exp(-Math.hypot(x - cx, y - cy) / softness);
         }
+        const nearest = -softness * Math.log(sum);
         return nearest / 22 + 1.6 * noise(x / 520, y / 520);
       };
     },
@@ -168,9 +223,64 @@ const patterns: Record<Exclude<Wallpaper, "plain">, IsoPattern | FlowPattern> = 
   },
 };
 
-/** Marching squares over `field`, visiting only the levels each cell spans. */
-function traceIso(pattern: IsoPattern, width: number, height: number, step: number): Lines {
-  const field = pattern.field(makeNoise(7), width, height);
+type Point = [number, number];
+
+/**
+ * Draw `points` as one smooth curve: a light smoothing pass takes out the
+ * small kinks of the grid, then quadratic curves through the midpoints give
+ * a line without corners. Closed loops are joined without a seam.
+ */
+function addCurve(path: Path2D, points: Point[], closed: boolean) {
+  const n = points.length;
+  if (n < 2) return;
+  let pts = points;
+  for (let pass = 0; pass < 2; pass++) {
+    pts = pts.map((p, i) => {
+      if (!closed && (i === 0 || i === n - 1)) return p;
+      const a = pts[(i - 1 + n) % n]!;
+      const b = pts[(i + 1) % n]!;
+      return [(a[0] + 2 * p[0] + b[0]) / 4, (a[1] + 2 * p[1] + b[1]) / 4];
+    });
+  }
+  const mid = (a: Point, b: Point): Point => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  if (closed) {
+    const start = mid(pts[n - 1]!, pts[0]!);
+    path.moveTo(start[0], start[1]);
+    for (let i = 0; i < n; i++) {
+      const p = pts[i]!;
+      const m = mid(p, pts[(i + 1) % n]!);
+      path.quadraticCurveTo(p[0], p[1], m[0], m[1]);
+    }
+    path.closePath();
+    return;
+  }
+  path.moveTo(pts[0]![0], pts[0]![1]);
+  for (let i = 1; i < n - 1; i++) {
+    const p = pts[i]!;
+    const m = mid(p, pts[i + 1]!);
+    path.quadraticCurveTo(p[0], p[1], m[0], m[1]);
+  }
+  path.lineTo(pts[n - 1]![0], pts[n - 1]![1]);
+}
+
+/**
+ * Marching squares over `field`, visiting only the levels each cell spans.
+ * The pieces found in each cell are then chained, through the grid edges
+ * they share, into whole lines that are drawn as smooth curves.
+ */
+function traceIso(
+  pattern: IsoPattern,
+  width: number,
+  height: number,
+  step: number,
+  seed: number | undefined,
+): Lines {
+  const field = pattern.field(
+    makeNoise(seed ?? 7),
+    width,
+    height,
+    seed === undefined ? undefined : makeRandom(seed ^ 0x5bd1e995),
+  );
   const cols = Math.ceil(width / step) + 1;
   const rows = Math.ceil(height / step) + 1;
   const values = new Float32Array(cols * rows);
@@ -178,7 +288,20 @@ function traceIso(pattern: IsoPattern, width: number, height: number, step: numb
     for (let i = 0; i < cols; i++) values[j * cols + i] = field(i * step, j * step);
   }
 
-  const lines: Lines = { fine: new Path2D(), index: new Path2D() };
+  // Each piece joins two edge crossings. A crossing is named by its level
+  // and grid edge, so the two cells sharing an edge name it the same way.
+  const edgeCount = 2 * cols * rows;
+  const keyOf = (level: number, edge: number) => (level + 1e6) * edgeCount + edge;
+  const ends: number[] = []; // key of each piece's two ends
+  const coords: number[] = []; // x, y of each piece's two ends
+  const levels: number[] = [];
+  const byKey = new Map<number, number[]>();
+  const link = (key: number, piece: number) => {
+    const list = byKey.get(key);
+    if (list) list.push(piece);
+    else byKey.set(key, [piece]);
+  };
+
   const { interval } = pattern;
   for (let j = 0; j < rows - 1; j++) {
     for (let i = 0; i < cols - 1; i++) {
@@ -190,33 +313,80 @@ function traceIso(pattern: IsoPattern, width: number, height: number, step: numb
       const high = Math.max(a, b, c, d);
       const x = i * step;
       const y = j * step;
+      // Edge ids: horizontal edges are even, vertical ones odd.
+      const top = 2 * (j * cols + i);
+      const bottom = 2 * ((j + 1) * cols + i);
+      const left = top + 1;
+      const right = 2 * (j * cols + i + 1) + 1;
       for (let k = Math.ceil(low / interval); k * interval <= high; k++) {
         const level = k * interval;
         const corners =
           (a > level ? 8 : 0) | (b > level ? 4 : 0) | (c > level ? 2 : 0) | (d > level ? 1 : 0);
         if (corners === 0 || corners === 15) continue;
-        const path = k % indexEvery === 0 ? lines.index : lines.fine;
-        const segment = (x1: number, y1: number, x2: number, y2: number) => {
-          path.moveTo(x1, y1);
-          path.lineTo(x2, y2);
-        };
         // Where the line crosses each edge of the cell.
-        const tx = x + (step * (level - a)) / (b - a);
-        const ry = y + (step * (level - b)) / (c - b);
-        const bx = x + (step * (level - d)) / (c - d);
-        const ly = y + (step * (level - a)) / (d - a);
+        const T = [x + (step * (level - a)) / (b - a), y, top] as const;
+        const R = [x + step, y + (step * (level - b)) / (c - b), right] as const;
+        const B = [x + (step * (level - d)) / (c - d), y + step, bottom] as const;
+        const L = [x, y + (step * (level - a)) / (d - a), left] as const;
+        const piece = (p: readonly [number, number, number], q: readonly [number, number, number]) => {
+          const id = levels.length;
+          levels.push(k);
+          const kp = keyOf(k, p[2]);
+          const kq = keyOf(k, q[2]);
+          ends.push(kp, kq);
+          coords.push(p[0], p[1], q[0], q[1]);
+          link(kp, id);
+          link(kq, id);
+        };
         switch (corners) {
-          case 1: case 14: segment(x, ly, bx, y + step); break;
-          case 2: case 13: segment(bx, y + step, x + step, ry); break;
-          case 3: case 12: segment(x, ly, x + step, ry); break;
-          case 4: case 11: segment(tx, y, x + step, ry); break;
-          case 6: case 9: segment(tx, y, bx, y + step); break;
-          case 7: case 8: segment(x, ly, tx, y); break;
-          case 5: segment(x, ly, tx, y); segment(bx, y + step, x + step, ry); break;
-          case 10: segment(tx, y, x + step, ry); segment(x, ly, bx, y + step); break;
+          case 1: case 14: piece(L, B); break;
+          case 2: case 13: piece(B, R); break;
+          case 3: case 12: piece(L, R); break;
+          case 4: case 11: piece(T, R); break;
+          case 6: case 9: piece(T, B); break;
+          case 7: case 8: piece(L, T); break;
+          case 5: piece(L, T); piece(B, R); break;
+          case 10: piece(T, R); piece(L, B); break;
         }
       }
     }
+  }
+
+  const lines: Lines = { fine: new Path2D(), index: new Path2D() };
+  const used = new Uint8Array(levels.length);
+  // Walk from `key` (an end of `piece`) through the pieces that follow it.
+  const walk = (piece: number, key: number, out: Point[]) => {
+    let current = piece;
+    let at = key;
+    for (;;) {
+      const next = byKey.get(at)?.find((p) => p !== current && !used[p]);
+      if (next === undefined) return at;
+      used[next] = 1;
+      const far = ends[2 * next] === at ? 1 : 0;
+      out.push([coords[4 * next + 2 * far]!, coords[4 * next + 2 * far + 1]!]);
+      at = ends[2 * next + far]!;
+      current = next;
+    }
+  };
+  for (let piece = 0; piece < levels.length; piece++) {
+    if (used[piece]) continue;
+    used[piece] = 1;
+    const forth: Point[] = [[coords[4 * piece + 2]!, coords[4 * piece + 3]!]];
+    const back: Point[] = [[coords[4 * piece]!, coords[4 * piece + 1]!]];
+    const endKey = walk(piece, ends[2 * piece + 1]!, forth);
+    const closed = endKey === ends[2 * piece];
+    if (!closed) walk(piece, ends[2 * piece]!, back);
+    const points = [...back.reverse(), ...forth];
+    // A loop ends where it started; drop the repeated point.
+    if (closed) points.pop();
+    // Skip specks where the field barely touches a level.
+    let length = 0;
+    for (let i = 1; i < points.length; i++) {
+      length += Math.hypot(points[i]![0] - points[i - 1]![0], points[i]![1] - points[i - 1]![1]);
+    }
+    if (length < 4 * step) continue;
+    const k = levels[piece]!;
+    addCurve(k % indexEvery === 0 ? lines.index : lines.fine, points, closed);
   }
   return lines;
 }
@@ -225,8 +395,13 @@ function traceIso(pattern: IsoPattern, width: number, height: number, step: numb
  * Evenly spaced streamlines: seed on a jittered grid, trace both ways, and
  * stop a line where it would come closer than `spacing` to another one.
  */
-function traceFlow(pattern: FlowPattern, width: number, height: number): Lines {
-  const angle = pattern.angle(makeNoise(11));
+function traceFlow(
+  pattern: FlowPattern,
+  width: number,
+  height: number,
+  seed: number | undefined,
+): Lines {
+  const angle = pattern.angle(makeNoise(seed ?? 11));
   const { spacing } = pattern;
   const cell = spacing;
   const cols = Math.ceil(width / cell) + 1;
@@ -261,8 +436,8 @@ function traceFlow(pattern: FlowPattern, width: number, height: number): Lines {
   const lines: Lines = { fine: new Path2D(), index: new Path2D() };
   const stepLength = 2;
   const maxSteps = 900;
-  let rand = 0x9e3779b9;
-  const jitter = () => ((rand = (rand * 1664525 + 1013904223) >>> 0) / 4294967296 - 0.5) * cell;
+  const rand = makeRandom(seed === undefined ? 0x9e3779b9 : seed ^ 0x9e3779b9);
+  const jitter = () => (rand() - 0.5) * cell;
   let count = 0;
   for (let gy = 0; gy < rows; gy++) {
     for (let gx = 0; gx < cols; gx++) {
@@ -271,7 +446,7 @@ function traceFlow(pattern: FlowPattern, width: number, height: number): Lines {
       const line = count + 1;
       if (!free(sx, sy, line)) continue;
       const half = (direction: 1 | -1) => {
-        const points: [number, number][] = [];
+        const points: Point[] = [];
         let x = sx;
         let y = sy;
         for (let i = 0; i < maxSteps; i++) {
@@ -289,23 +464,30 @@ function traceFlow(pattern: FlowPattern, width: number, height: number): Lines {
       owner[cellAt(sx, sy)] = line;
       const back = half(-1).reverse();
       const forth = half(1);
-      const points = [...back, [sx, sy] as [number, number], ...forth];
+      const points = [...back, [sx, sy] as Point, ...forth];
       if (points.length < 12) continue;
       count++;
-      const path = count % indexEvery === 0 ? lines.index : lines.fine;
-      path.moveTo(points[0]![0], points[0]![1]);
-      for (const [x, y] of points) path.lineTo(x, y);
+      addCurve(count % indexEvery === 0 ? lines.index : lines.fine, points, false);
     }
   }
   return lines;
 }
 
-function trace(wallpaper: Exclude<Wallpaper, "plain">, width: number, height: number, step: number) {
+function trace(
+  wallpaper: Exclude<Wallpaper, "plain">,
+  seed: number | undefined,
+  width: number,
+  height: number,
+  step: number,
+) {
   const pattern = patterns[wallpaper];
   return pattern.kind === "iso"
-    ? traceIso(pattern, width, height, step)
-    : traceFlow(pattern, width, height);
+    ? traceIso(pattern, width, height, step, seed)
+    : traceFlow(pattern, width, height, seed);
 }
+
+/** The name a drawn wallpaper's CSS variables use. */
+const drawKey = (id: WallpaperId) => id.replace(":", "-");
 
 function strokeCanvas(path: Path2D, width: number, height: number, scale: number, lineWidth: number) {
   const canvas = document.createElement("canvas");
@@ -391,70 +573,111 @@ export function anchorWallpaper() {
   originReady = itonox.windowOrigin().then(update, () => {});
 }
 
-const drawn = new Set<Wallpaper>();
+/** Drawn wallpapers, oldest first, with the image URLs they hold. */
+const drawn = new Map<string, string[]>();
+// Generated variations each hold a screen-sized image, so only the most
+// recently used ones are kept.
+const keepDrawn = 12;
 let queue = Promise.resolve();
+
+function forget(key: string) {
+  const urls = drawn.get(key);
+  drawn.delete(key);
+  for (const url of urls ?? []) URL.revokeObjectURL(url);
+  const root = document.documentElement.style;
+  for (const part of ["fine", "index", "ready"]) root.removeProperty(`--wp-${key}-${part}`);
+}
 
 /**
  * Draw `wallpaper` for the window if it has not been drawn yet. The lines
  * fade in once ready; calling it again is free.
  */
-export function ensureWallpaper(wallpaper: Wallpaper) {
-  if (wallpaper === "plain" || drawn.has(wallpaper)) return;
-  drawn.add(wallpaper);
+export function ensureWallpaper(wallpaper: WallpaperId) {
+  const parsed = parseWallpaperId(wallpaper);
+  if (!parsed || parsed.pattern === "plain") return;
+  const { pattern, seed } = parsed;
+  const key = drawKey(wallpaper);
+  const known = drawn.get(key);
+  // Mark it as recently used.
+  drawn.delete(key);
+  drawn.set(key, known ?? []);
+  if (known) return;
+  for (const old of drawn.keys()) {
+    if (drawn.size <= keepDrawn) break;
+    forget(old);
+  }
   queue = queue.then(async () => {
     anchorWallpaper();
     await Promise.all([whenIdle(), originReady]);
+    if (!drawn.has(key)) return;
     // The screen in points (CSS sizes times the zoom), at least the window.
     const z = zoom();
     const width = Math.ceil(Math.max(window.screen.width, window.innerWidth) * z);
     const height = Math.ceil(Math.max(window.screen.height, window.innerHeight) * z);
     const scale = Math.min(origin?.scale ?? (window.devicePixelRatio || 1), 2);
-    const lines = trace(wallpaper, width, height, 5);
+    const lines = trace(pattern, seed, width, height, 4);
     const fine = await toObjectUrl(strokeCanvas(lines.fine, width, height, scale, 1));
     const index = await toObjectUrl(strokeCanvas(lines.index, width, height, scale, 1.4));
     if (!fine || !index) return;
+    if (!drawn.has(key)) {
+      URL.revokeObjectURL(fine);
+      URL.revokeObjectURL(index);
+      return;
+    }
+    drawn.set(key, [fine, index]);
     size ??= { width, height };
     place();
     const root = document.documentElement.style;
-    root.setProperty(`--wp-${wallpaper}-fine`, `url(${fine})`);
-    root.setProperty(`--wp-${wallpaper}-index`, `url(${index})`);
-    root.setProperty(`--wp-${wallpaper}-ready`, "1");
+    root.setProperty(`--wp-${key}-fine`, `url(${fine})`);
+    root.setProperty(`--wp-${key}-index`, `url(${index})`);
+    root.setProperty(`--wp-${key}-ready`, "1");
   });
 }
 
 /** Point a tint layer (or `:root`) at a wallpaper's images. */
-export function applyWallpaper(style: CSSStyleDeclaration, wallpaper: Wallpaper) {
-  if (wallpaper === "plain") {
+export function applyWallpaper(style: CSSStyleDeclaration, wallpaper: WallpaperId) {
+  if (wallpaperPattern(wallpaper) === "plain") {
     style.setProperty("--wallpaper-fine", "none");
     style.setProperty("--wallpaper-index", "none");
     style.setProperty("--wallpaper-ready", "0");
     return;
   }
   ensureWallpaper(wallpaper);
-  style.setProperty("--wallpaper-fine", `var(--wp-${wallpaper}-fine, none)`);
-  style.setProperty("--wallpaper-index", `var(--wp-${wallpaper}-index, none)`);
-  style.setProperty("--wallpaper-ready", `var(--wp-${wallpaper}-ready, 0)`);
+  const key = drawKey(wallpaper);
+  style.setProperty("--wallpaper-fine", `var(--wp-${key}-fine, none)`);
+  style.setProperty("--wallpaper-index", `var(--wp-${key}-index, none)`);
+  style.setProperty("--wallpaper-ready", `var(--wp-${key}-ready, 0)`);
 }
 
 const thumbWidth = 1200;
 const thumbHeight = 780;
-const thumbs = new Map<Wallpaper, string>();
+const thumbs = new Map<WallpaperId, string>();
 
 /**
  * A small preview of `wallpaper` (a whole window, scaled down) as a data URL
  * for use as a mask, so the picker shows it in the current line color.
  */
-export function wallpaperThumb(wallpaper: Wallpaper, width: number, height: number): string {
+export function wallpaperThumb(wallpaper: WallpaperId, width: number, height: number): string {
   const cached = thumbs.get(wallpaper);
   if (cached) return cached;
-  if (wallpaper === "plain") return "none";
-  const lines = trace(wallpaper, thumbWidth, thumbHeight, 9);
+  const parsed = parseWallpaperId(wallpaper);
+  if (!parsed || parsed.pattern === "plain") return "none";
+  const lines = trace(parsed.pattern, parsed.seed, thumbWidth, thumbHeight, 9);
   const scale = (Math.max(width / thumbWidth, height / thumbHeight)) * Math.min(window.devicePixelRatio || 1, 2);
   const both = new Path2D();
   both.addPath(lines.fine);
   both.addPath(lines.index);
   const canvas = strokeCanvas(both, thumbWidth, thumbHeight, scale, 1.1 / scale);
   const url = canvas ? `url(${canvas.toDataURL()})` : "none";
+  // Keep the originals and a few recent variations.
+  if (thumbs.size > 24) {
+    for (const old of thumbs.keys()) {
+      if (old.includes(":")) {
+        thumbs.delete(old);
+        break;
+      }
+    }
+  }
   thumbs.set(wallpaper, url);
   return url;
 }
