@@ -1,8 +1,9 @@
 /*
- * The Zen sidebar. Docked, it is built from see-through darker Panels on the
- * wallpaper (see "container" below). Rows are --row tall with 10px radius,
- * hover is --hover and the active tab is a raised pill (--active +
- * --active-shadow).
+ * The Zen sidebar. Its rows sit straight on the wallpaper, with no panel
+ * behind them (see "container" below). Rows are --row tall with 10px radius,
+ * hover is --hover and the active tab is a pill (--row-active +
+ * --row-active-shadow): white on light paper, a dark inset on the night
+ * wallpaper.
  */
 
 /* ------------------------------------------------------------ container */
@@ -34,13 +35,13 @@ html[data-resizing] .sidebar {
   transition: none;
 }
 /*
- * The docked sidebar is three Panels on the wallpaper: the top (search,
+ * The docked sidebar is laid out as three Panels: the top (search,
  * Essentials), one card per space page in the middle (it is part of the page,
  * so it slides with the space swipe), and the bottom (sync status, space
  * switcher). Each sits 8px from the window edges and from its neighbors,
- * matching the gap to the content card. The floating sidebar keeps this
- * layout but paints a backdrop of its own, so there the Panels stay
- * invisible; the narrow rail drops them entirely.
+ * matching the gap to the content card. The Panels paint nothing: the
+ * wallpaper's lines run under the rows (the floating sidebar paints a
+ * backdrop of its own instead); the narrow rail drops the layout entirely.
  */
 .sidebar:not([data-railed]) {
   --panel-pad: 6px;
@@ -83,7 +84,7 @@ html[data-resizing] .sidebar {
   overflow-y: auto;
   scrollbar-width: none;
 }
-.sidebar:is([data-mode="compact"], [data-railed]) .zen-panel {
+.sidebar .zen-panel {
   border-radius: 0;
   background: none;
   box-shadow: none;
@@ -465,8 +466,8 @@ html[data-resizing] * {
   transform: scale(0.94);
 }
 .tile[data-active] {
-  background: var(--active);
-  box-shadow: var(--active-shadow);
+  background: var(--row-active);
+  box-shadow: var(--row-active-shadow);
   color: var(--fg);
 }
 .essentials[data-drop-target] {
@@ -1404,9 +1405,9 @@ html[data-resizing] * {
   min-height: 0;
 }
 .separator {
-  height: 1px;
-  margin: 6px 10px;
-  background: var(--separator);
+  height: 0;
+  margin: 8px 12px;
+  border-top: 1.5px dashed var(--separator-dash);
 }
 
 /* ----------------------------------------------------------------- rows */
@@ -1441,8 +1442,8 @@ html[data-resizing] * {
   opacity: 0.5;
 }
 .row[data-active] {
-  background: var(--active);
-  box-shadow: var(--active-shadow);
+  background: var(--row-active);
+  box-shadow: var(--row-active-shadow);
 }
 .row[data-drop-target] {
   background: var(--accent-soft);
@@ -1706,8 +1707,8 @@ html[data-resizing] * {
   transform: scale(0.92);
 }
 .switcher-item[data-active] {
-  background: var(--active);
-  box-shadow: var(--active-shadow);
+  background: var(--row-active);
+  box-shadow: var(--row-active-shadow);
   color: var(--fg);
 }
 .switcher-item[data-dragging] {

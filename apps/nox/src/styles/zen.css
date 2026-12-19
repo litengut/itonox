@@ -79,7 +79,11 @@
   --hover: oklch(0 0 0 / 6%);
   --active: oklch(1 0 0 / 62%);
   --active-shadow: 0 1px 2px oklch(0 0 0 / 10%), 0 0 0 0.5px oklch(0 0 0 / 6%);
+  /* The open tab in the sidebar, sitting straight on the wallpaper. */
+  --row-active: var(--active);
+  --row-active-shadow: var(--active-shadow);
   --separator: oklch(0 0 0 / 9%);
+  --separator-dash: oklch(0 0 0 / 14%);
   --field: oklch(0 0 0 / 5%);
   --field-hover: oklch(0 0 0 / 8%);
   --accent: oklch(0.58 0.14 var(--space-h));
@@ -132,7 +136,10 @@
   --hover: oklch(1 0 0 / 7%);
   --active: oklch(1 0 0 / 14%);
   --active-shadow: 0 1px 2px oklch(0 0 0 / 22%), 0 0 0 0.5px oklch(1 0 0 / 5%);
+  --row-active: oklch(0.12 0.02 var(--space-h) / 72%);
+  --row-active-shadow: 0 0 0 0.5px oklch(1 0 0 / 8%), 0 6px 18px -6px oklch(0 0 0 / 55%);
   --separator: oklch(1 0 0 / 11%);
+  --separator-dash: oklch(1 0 0 / 16%);
   --field: oklch(1 0 0 / 7%);
   --field-hover: oklch(1 0 0 / 11%);
   --accent: oklch(0.78 0.12 var(--space-h));
