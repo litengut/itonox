@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 680" role="img" aria-labelledby="title desc">
+  <title id="title">Nox desktop architecture</title>
+  <desc id="desc">The Solid renderer sends note changes through Electron preload and IPC to the main process. The library stores notes locally. Main extensions connect to optional services.</desc>
+  <style>
+    text { font: 14px system-ui, sans-serif; fill: #405469; text-anchor: middle }
+    .heading { font-size: 17px; font-weight: 650; fill: #152e45 }
+    .label { font: bold 12px monospace; letter-spacing: 1px; text-anchor: start }
+    .code { font: 13px monospace }
+    .box { fill: white; stroke: #c1d2dc }
+    .flow { fill: none; stroke: #45647a; stroke-width: 1.7; marker-end: url(#arrow) }
+  </style>
+  <defs>
+    <marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse">
+      <path d="M0 0 7 3.5 0 7Z" fill="#45647a"/>
+    </marker>
+  </defs>
+  <rect width="720" height="680" rx="16" fill="#f7f9fa"/>
+  <text x="20" y="31" class="heading" style="text-anchor:start;font-size:21px">Nox desktop</text>
+  <text x="700" y="30" class="code" style="text-anchor:end">apps/nox</text>
+
+  <rect x="12" y="48" width="696" height="207" rx="13" fill="#deefec"/>
+  <text x="28" y="72" class="label" style="fill:#17675d">01  RENDERER  /  SOLID 2</text>
+  <rect class="box" x="28" y="85" width="208" height="75" rx="9"/>
+  <text class="heading" x="132" y="110">Workspace</text>
+  <text x="132" y="131">Sidebar · tabs · search</text>
+  <text x="132" y="149">Properties · Markdown</text>
+  <rect class="box" x="252" y="85" width="216" height="75" rx="9"/>
+  <text class="heading" x="360" y="110">Canvas</text>
+  <text x="360" y="131">Excalidraw fork</text>
+  <text x="360" y="149">React inside Solid</text>
+  <rect class="box" x="484" y="85" width="208" height="75" rx="9"/>
+  <text class="heading" x="588" y="110">Feature extensions</text>
+  <text x="588" y="131">Interactive notes · agent</text>
+  <text x="588" y="149">PDF · map · sync UI</text>
+  <path class="flow" d="M132 160v24"/>
+  <path class="flow" d="M360 160v24"/>
+  <path class="flow" d="M588 160v24"/>
+  <rect class="box" x="28" y="185" width="664" height="55" rx="9"/>
+  <text class="heading" x="360" y="208">Workbench and shared state</text>
+  <text x="360" y="228">@itonox/core defines extension APIs · @itonox/store manages notes and commands</text>
+
+  <path class="flow" d="M160 240v38"/>
+  <path class="flow" d="M560 278v-38"/>
+  <text x="236" y="266" class="code">saveChanges()</text>
+  <text x="478" y="266">Results and events</text>
+  <rect x="28" y="279" width="664" height="53" rx="9" fill="#213e55"/>
+  <text x="360" y="301" class="heading" style="fill:white">Electron preload bridge</text>
+  <text x="360" y="320" class="code" style="fill:#d7e8f4">ItonoxBridge · contextBridge · ipcRenderer</text>
+  <path stroke="#45647a" stroke-width="1.7" d="M160 332v30"/>
+  <text x="246" y="351" class="code">notes:save-changes</text>
+  <path stroke="#45647a" stroke-width="1.7" marker-start="url(#arrow)" d="M560 332v30"/>
+  <text x="620" y="351">Extension IPC</text>
+
+  <rect x="12" y="362" width="696" height="146" rx="13" fill="#e2eafa"/>
+  <text x="350" y="385" style="text-anchor:middle;fill:#375589;font:bold 12px monospace">ELECTRON + NODE.JS</text>
+  <text x="28" y="385" class="label" style="fill:#375589">02  MAIN PROCESS</text>
+  <path class="flow" d="M160 362v34"/>
+  <path class="flow" d="M560 362v34"/>
+  <rect class="box" x="28" y="397" width="312" height="96" rx="9"/>
+  <text x="184" y="422" class="heading">App services</text>
+  <text x="184" y="444">IPC handlers · window lifecycle</text>
+  <text x="184" y="464">@itonox/library · note and asset I/O</text>
+  <text x="184" y="483">Local semantic index · llama runtime</text>
+  <rect class="box" x="380" y="397" width="312" height="96" rx="9"/>
+  <text x="536" y="422" class="heading">Extension host</text>
+  <text x="536" y="444">@itonox/ai · assistant and indexing</text>
+  <text x="536" y="464">Git · OneNote · publishing</text>
+  <text x="536" y="483">PDF · Instagram · map</text>
+  <path class="flow" marker-start="url(#arrow)" d="M340 446h39"/>
+  <path class="flow" marker-start="url(#arrow)" d="M184 493v67"/>
+  <path class="flow" marker-start="url(#arrow)" d="M536 493v67"/>
+  <text x="239" y="536">Read / write</text>
+  <text x="603" y="536">Sync / API calls</text>
+  <rect x="28" y="561" width="312" height="104" rx="10" fill="#faedd3"/>
+  <text class="heading" x="184" y="586">Local library</text>
+  <text class="code" x="184" y="608">~/Documents/Nox/notes</text>
+  <text x="184" y="630">Note JSON · interactive folders</text>
+  <text x="184" y="649">Assets · properties · spaces</text>
+  <rect x="380" y="561" width="312" height="104" rx="10" fill="#ede8f6"/>
+  <text class="heading" x="536" y="586">Optional services</text>
+  <text x="536" y="610">Git remote</text>
+  <text x="536" y="630">OneNote / SharePoint</text>
+  <text x="536" y="649">AI providers</text>
+</svg>
