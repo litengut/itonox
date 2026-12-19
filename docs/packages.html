@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nox · Packages and extensions</title>
+<style>
+  body { margin:0 auto; max-width:860px; color:var(--foreground, #23394d); font:14px/1.5 system-ui }
+  h1 { font-size:21px; margin:0 }
+  p { margin:4px 0 12px }
+  section { padding:16px; border-radius:var(--radius,12px); background:var(--secondary,#edf2f6) }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:10px }
+  .wide { grid-column:1/-1 }
+  .row { display:flex; flex-wrap:wrap; gap:5px; margin-top:6px }
+  button,code { font:12px/1.5 ui-monospace,monospace }
+  button { cursor:pointer; padding:4px 8px; border-radius:6px; border:1px solid var(--border,#becdd7); color:inherit; background:var(--card,white) }
+  button:hover { text-decoration:underline }
+  button[aria-pressed=true] { background:var(--primary,#185c61); color:var(--primary-foreground,white) }
+  small { display:block; font-size:13px; margin-top:6px }
+  .arrow { text-align:center; font-size:13px; margin:7px 0 }
+  #detail { border:1px solid var(--border,#becdd7); background:transparent }
+  strong { font-size:16px; overflow-wrap:anywhere }
+  @media(max-width:540px){ .grid { grid-template-columns:1fr } }
+</style>
+<h1>Nox · Packages and extensions</h1>
+<p>Select a package to inspect its direct workspace dependencies and registration.</p>
+<section><b>apps/nox</b> · Desktop app
+  <div class="grid">
+    <div><small>Renderer · 15 registrations</small><code>src/extensions.ts</code></div>
+    <div><small>Main process · 7 registrations</small><code>electron/extensions.ts</code></div>
+  </div>
+</section>
+<div class="arrow">↓ &nbsp; Registers features from both directories &nbsp; ↓</div>
+<div class="grid">
+  <section><b>packages/itonox-*</b>
+    <small>Renderer features · always enabled</small>
+    <div class="row" id="features"></div>
+    <small>Agent’s main-process counterpart</small>
+    <div class="row" id="service"></div>
+  </section>
+  <section><b>extensions/*</b>
+    <small>Optional integrations · @itonox/ext-*</small>
+    <div class="row" id="addons"></div>
+    <small>Each registers a renderer extension and a main service. They communicate through Electron IPC.</small>
+  </section>
+</div>
+<div class="arrow">↓ &nbsp; Shared packages and editor code &nbsp; ↓</div>
+<section class="grid">
+  <div><b>@itonox/*</b> · Shared services<div class="row" id="shared"></div></div>
+  <div><b>@excalidraw/*</b> · Editor family<div class="row" id="editor"></div></div>
+</section>
+<div class="arrow">Selected package · manifest dependencies and peers</div>
+<section id="detail" aria-live="polite"></section>
+<small>Renderer numbers follow registration order. The app supplies Settings at position 3. Activation requirements are separate from package dependencies.</small>
+<script>
+const packages = {
+  "common": ["@excalidraw/common","packages/common",[]],
+  "element": ["@excalidraw/element","packages/element",["common","math"]],
+  "excalidraw": ["@excalidraw/excalidraw","packages/excalidraw",[]],
+  "agent": ["@itonox/agent","packages/itonox-agent",["common","element","excalidraw","ai","core","interactive","properties","property-types","query","ui","math"]],
+  "ai": ["@itonox/ai","packages/itonox-ai",["core"]],
+  "canvas": ["@itonox/canvas","packages/itonox-canvas",["common","element","excalidraw","core","interactive","properties","property-types","query","ui"]],
+  "core": ["@itonox/core","packages/itonox-core",["element","excalidraw","library","ui"]],
+  "interactive": ["@itonox/interactive","packages/itonox-interactive",["element","excalidraw","core","properties","property-types","ui"]],
+  "library": ["@itonox/library","packages/itonox-library",["core"]],
+  "properties": ["@itonox/properties","packages/itonox-properties",["element","core","property-types","query","ui"]],
+  "property-types": ["@itonox/property-types","packages/itonox-property-types",["core","ui"]],
+  "query": ["@itonox/query","packages/itonox-query",["element","core","property-types","ui"]],
+  "sidebar": ["@itonox/sidebar","packages/itonox-sidebar",["core","properties","property-types","query","ui"]],
+  "store": ["@itonox/store","packages/itonox-store",["common","element","excalidraw","agent","ai","canvas","core","interactive","library","properties","property-types","query","sidebar","ui","onenote"]],
+  "ui": ["@itonox/ui","packages/itonox-ui",[]],
+  "workspace": ["@itonox/workspace","packages/itonox-workspace",["canvas","core","interactive","properties","property-types","query","ui"]],
+  "math": ["@excalidraw/math","packages/math",["common"]],
+  "utils": ["@excalidraw/utils","packages/utils",[]],
+  "git": ["@itonox/ext-git","extensions/git",["core","library","ui"]],
+  "instagram": ["@itonox/ext-instagram","extensions/instagram",["ai","core","library","ui","workspace"]],
+  "map": ["@itonox/ext-map","extensions/map",["core","property-types","query","sidebar","ui"]],
+  "onenote": ["@itonox/ext-onenote","extensions/onenote",["common","element","excalidraw","canvas","core","library","properties","property-types","query","sidebar","ui","math","pdf"]],
+  "pdf": ["@itonox/ext-pdf","extensions/pdf",["common","element","excalidraw","canvas","core","ui"]],
+  "publishing": ["@itonox/ext-publishing","extensions/publishing",["core","interactive","library","query","ui","workspace"]],
+  "nox": ["nox","apps/nox",["excalidraw","agent","ai","canvas","core","interactive","library","properties","property-types","query","sidebar","store","ui","workspace","git","instagram","map","onenote","pdf","publishing"]]
+};
+const order = ['store','property-types','app','query','workspace','canvas','interactive','publishing','sidebar','agent','git','instagram','map','onenote','pdf'];
+const requirements = {agent:'canvas', pdf:'canvas', onenote:'query + canvas'};
+const groups = {
+  features: ['store','property-types','query','workspace','canvas','interactive','sidebar','agent'],
+  service: ['ai'],
+  addons: ['publishing','git','instagram','map','onenote','pdf'],
+  shared: ['core','ui','properties','library'],
+  editor: ['excalidraw','element','math','common','utils']
+};
+function button(name) {
+  const item = document.createElement('button');
+  item.textContent = name;
+  item.onclick = () => select(name);
+  return item;
+}
+for (const [group,names] of Object.entries(groups)) {
+  document.getElementById(group).append(...names.map(button));
+}
+function select(name) {
+  const [id,path,deps] = packages[name];
+  const uses = Object.keys(packages).filter(key => packages[key][2].includes(name));
+  const position = order.indexOf(name) + 1;
+  const roles = [];
+  if (position) roles.push('Renderer #' + position + (name === 'store' ? ' (workbench)' : ''));
+  if (groups.addons.includes(name) || name === 'ai') roles.push('Main service');
+  if (requirements[name]) roles.push('Requires ' + requirements[name] + ' at activation');
+  const detail = document.getElementById('detail');
+  detail.innerHTML = '<strong>' + id + '</strong> · <code>' + path + '</code><small>' + roles.join(' · ') + '</small>';
+  for (const [label,items] of [['Depends on',deps],['Used by',uses]]) {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.append(label + ' → ', ...items.map(button));
+    if (!items.length) row.append('None declared');
+    detail.append(row);
+  }
+  document.querySelectorAll('button').forEach(el => el.setAttribute('aria-pressed',el.textContent === name));
+}
+select('onenote');
+</script>
+</html>
