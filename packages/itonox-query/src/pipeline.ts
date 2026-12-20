@@ -392,7 +392,9 @@ function bucketsForNote(
   const isChoice =
     catalog.isTypeOf(prop.type, "select") || catalog.isTypeOf(prop.type, "multi-select");
   const isMany =
-    catalog.isTypeOf(prop.type, "list") || catalog.isTypeOf(prop.type, "multi-select");
+    catalog.isTypeOf(prop.type, "list") ||
+    catalog.isTypeOf(prop.type, "set") ||
+    catalog.isTypeOf(prop.type, "multi-select");
   const settable = prop.access === "editable" && !catalog.get(prop.id)?.read;
 
   const raw = catalog.read(note, prop.id);

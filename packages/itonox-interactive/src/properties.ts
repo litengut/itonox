@@ -170,6 +170,8 @@ const typeHint = (property: Property) => {
   switch (property.type.id) {
     case "list":
       return `a list of ${"item" in property.type ? property.type.item : "values"}s`;
+    case "set":
+      return `a list of distinct ${"item" in property.type ? property.type.item : "values"}s`;
     case "select":
       return `one of: ${names}`;
     case "multi-select":

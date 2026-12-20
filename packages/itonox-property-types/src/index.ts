@@ -8,10 +8,11 @@ import { multiSelect } from "./multiSelect";
 import { number } from "./number";
 import { builtinProperties } from "./properties";
 import { select } from "./select";
+import { set } from "./set";
 import { text } from "./text";
 import { url } from "./url";
 
-export { checkbox, date, datetime, json, list, multiSelect, number, select, text, url };
+export { checkbox, date, datetime, json, list, multiSelect, number, select, set, text, url };
 export { builtinProperties };
 export * from "./choice";
 export * from "./convert";
@@ -28,6 +29,7 @@ export const builtinPropertyTypes = [
   select,
   multiSelect,
   list,
+  set,
   json,
 ] as const;
 

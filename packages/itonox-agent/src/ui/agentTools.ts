@@ -102,7 +102,8 @@ const hasTagOrChild = (note: Note, tag: string) => {
 };
 
 const isChoice = (def: Property) => def.type.id === "select" || def.type.id === "multi-select";
-const isList = (def: Property) => def.type.id === "list" || def.type.id === "multi-select";
+const isList = (def: Property) =>
+  def.type.id === "list" || def.type.id === "set" || def.type.id === "multi-select";
 
 /** The property with its choice options replaced; other types have none. */
 function withOptions(def: Property, options: readonly PropertyOption[]): Property {
@@ -261,6 +262,8 @@ export function createAgentTools(deps: ToolDeps) {
     switch (def.type.id) {
       case "list":
         return `an array of ${"item" in def.type ? def.type.item : "text"} values`;
+      case "set":
+        return `an array of distinct ${"item" in def.type ? def.type.item : "text"} values`;
       case "multi-select":
         return "an array of option IDs or names";
       case "select":
@@ -357,7 +360,7 @@ export function createAgentTools(deps: ToolDeps) {
       key: def.key,
       name: def.name,
       type: def.type.id === "list" ? "array" : def.type.id,
-      itemType: def.type.id === "list" && "item" in def.type ? def.type.item : undefined,
+      itemType: (def.type.id === "list" || def.type.id === "set") && "item" in def.type ? def.type.item : undefined,
       builtIn: def.owner !== "user",
       readOnly: def.access !== "editable",
       icon: def.icon,

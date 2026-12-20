@@ -191,15 +191,16 @@ function kindOf(catalog: PropertyCatalog, property: Property) {
   const is = (id: string) => catalog.isTypeOf(type, id);
   return {
     choice: is("select") || is("multi-select"),
-    many: is("list") || is("multi-select"),
+    many: is("list") || is("set") || is("multi-select"),
     checkbox: is("checkbox"),
     // Moments (created, modified…) are compared by their day, like dates.
     datetime: is("datetime"),
     date:
       is("date") ||
       is("datetime") ||
-      (type.id === "list" && type.item === "date"),
-    number: is("number") || (type.id === "list" && type.item === "number"),
+      ((type.id === "list" || type.id === "set") && type.item === "date"),
+    number:
+      is("number") || ((type.id === "list" || type.id === "set") && type.item === "number"),
   };
 }
 

@@ -15,7 +15,8 @@ const icon = (property: Property, fallback: IconNode): IconNode => {
   return name ? tagIcons[name] : fallback;
 };
 
-const isList = (property: Property) => property.type.id === "list" || property.type.id === "multi-select";
+const isList = (property: Property) =>
+  property.type.id === "list" || property.type.id === "set" || property.type.id === "multi-select";
 const isChoice = (property: Property) =>
   property.type.id === "select" || property.type.id === "multi-select";
 const isTags = (property: Property) => property.id === "tags";
@@ -27,7 +28,7 @@ const isScalarKind = (id: string): id is ScalarKind =>
 /** The scalar kind of a property's items, when the form can parse them directly. */
 function scalarKind(property: Property): ScalarKind | undefined {
   const { type } = property;
-  const id = type.id === "list" && "item" in type && typeof type.item === "string" ? type.item : type.id;
+  const id = (type.id === "list" || type.id === "set") && "item" in type && typeof type.item === "string" ? type.item : type.id;
   return isScalarKind(id) ? id : undefined;
 }
 
@@ -99,6 +100,8 @@ function detail(property: Property) {
         : `Separate choices with commas; new names are added to ${property.name}. ${clear}`;
     case "list":
       return `Separate items with commas. ${clear}`;
+    case "set":
+      return `Separate items with commas; each is kept once. ${clear}`;
     case "number":
       return `A number. ${clear}`;
     case "date":

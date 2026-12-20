@@ -9,6 +9,7 @@ import type { PropertyType } from "@itonox/core/properties";
 import { createTestCatalog } from "../src/testing";
 import { defaultTagColor, loadTagColor, tagColorName, tagForeground, tagPalette } from "../src/look";
 import { moveItem, parseInput } from "../src/scalars";
+import { set as setType } from "../src/set";
 
 test("parses each scalar kind from typed text", () => {
   expect(parseInput("number", "1,200.5")).toEqual({ ok: true, value: 1200.5 });
@@ -50,6 +51,18 @@ test("each built-in type validates, prints and compares its values", () => {
   expect(catalog.parse(select, "b")).toBeUndefined();
   expect(catalog.toText(select, "a")).toBe("Alpha");
   expect(catalog.compare(number, 1, 2)).toBeLessThan(0);
+});
+
+test("a set keeps each value once and changes from a list without duplicates", () => {
+  const { catalog, dispose } = createTestCatalog();
+  onTestFinished(dispose);
+  const set: PropertyType = { id: "set", item: "text" };
+  expect(catalog.parse(set, ["a", "b", "a"])).toEqual(["a", "b"]);
+  expect(catalog.parse(set, ["a", 1])).toBeUndefined();
+  expect(catalog.toText(set, ["a", "b"])).toBe("a, b");
+  expect(
+    setType.convert?.(["x", "y", "x"], { id: "list", item: "text" }, { id: "set", item: "text" }),
+  ).toEqual(["x", "y"]);
 });
 
 test("a defined property can be found and changed to another type", () => {

@@ -8,7 +8,10 @@ import { ScalarField } from "./ScalarField";
 
 /** A list of scalars; in the panel, rows that can be edited, removed and reordered. */
 export function ListRenderer(props: PropertyRenderProps) {
-  const kind = () => (props.property.type.id === "list" ? props.property.type.item : "text");
+  const kind = () => {
+    const { type } = props.property;
+    return type.id === "list" || type.id === "set" ? type.item : "text";
+  };
   const items = () => asList(props.value);
   const editable = () => props.place === "panel" && !!props.onChange;
   return (
