@@ -14,6 +14,11 @@ export interface CommandArgs {
 
 export type CommandChoice = {
   title: string;
+  /**
+   * The title when the palette lists this choice on its own, outside its
+   * command (root search suggestions). Default: "<command title>: <title>".
+   */
+  searchTitle?: string;
   args: unknown;
   icon?: IconNode;
   /** An option's look, drawn by its property's renderer. */
@@ -35,6 +40,8 @@ export type CommandSpec<Id extends string = string> = {
   /** Namespaced by owner: "git.sync". */
   id: Id;
   title: string;
+  /** Hidden words the palette also matches ("trash" for "Delete note"). */
+  keywords?: readonly string[];
   /** Free string; groups the palette. */
   category?: string;
   icon?: IconNode;

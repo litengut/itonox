@@ -121,6 +121,7 @@ function workbenchSpecs(app: AppStore) {
       id: "workbench.settings",
       category: "Settings and sync",
       title: "Settings",
+      keywords: ["preferences", "options"],
       icon: Settings,
       run: () => (app.settingsOpen() ? app.closeSettings() : app.openSettings()),
     },
@@ -137,6 +138,7 @@ function workbenchSpecs(app: AppStore) {
       get title() {
         return app.appearance() === "dark" ? "Switch to light mode" : "Switch to dark mode";
       },
+      keywords: ["theme", "appearance", "dark", "light"],
       get icon() {
         return app.appearance() === "dark" ? Sun : Moon;
       },
@@ -206,6 +208,7 @@ function workbenchSpecs(app: AppStore) {
       id: "notes.deleteEmpty",
       category: "Workspace",
       title: "Delete empty notes",
+      keywords: ["clean up", "cleanup", "remove", "blank", "untitled"],
       icon: Trash2,
       when: "libraryReady",
       run: () => app.deleteEmptyNotes(),
@@ -279,6 +282,7 @@ function workbenchSpecs(app: AppStore) {
       id: "note.delete",
       category: "Current note",
       title: "Delete note",
+      keywords: ["remove", "trash"],
       icon: X,
       when: "activeNoteKind",
       run: () => {
@@ -357,13 +361,13 @@ function workbenchSpecs(app: AppStore) {
         const note = app.activeNote();
         if (!note) return [];
         const noteTags = new Set(readTags(note).map(normalizeTag));
-        return app.tagOptions().map(({ name }) => ({
-          title: noteTags.has(normalizeTag(name))
+        return app.tagOptions().map(({ name }) => {
+          const title = noteTags.has(normalizeTag(name))
             ? `Remove tag from note: ${name}`
-            : `Add tag to note: ${name}`,
-          args: { tag: name },
-          icon: Plus,
-        }));
+            : `Add tag to note: ${name}`;
+          // Already says what it does, also outside its command.
+          return { title, searchTitle: title, args: { tag: name }, icon: Plus };
+        });
       },
       run: (args) => {
         const note = app.activeNote();

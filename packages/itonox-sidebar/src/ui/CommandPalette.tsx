@@ -28,11 +28,19 @@ import {
   type CommandSpec,
 } from "@itonox/core/commands";
 import { kindLabel, noteTitle, specOf } from "@itonox/core/notes";
+import { searchTerms } from "@itonox/query/fuzzySearch";
 import {
-  indexSearchText,
-  rankSearchItems,
-  searchTerms,
-} from "@itonox/query/fuzzySearch";
+  createPaletteMemory,
+  matchNamed,
+  matchText,
+  paletteMatch,
+  PALETTE_NOTE_LIMIT,
+  PALETTE_SECONDARY_LIMIT,
+  rankPaletteGroups,
+  TYPO,
+  type PaletteMatch,
+} from "@itonox/query/paletteRank";
+import { lastActivityAt } from "@itonox/query/sorting";
 import { resultSnippet, type ResultGroup } from "@itonox/query/pipeline";
 import { createSearchSession } from "@itonox/query/searchSession";
 import { parseUnifiedQuery } from "@itonox/query/unifiedQuery";
@@ -94,6 +102,8 @@ const categoryOrder = [
 ];
 
 type Row = {
+  /** Unique; the palette remembers picks and use by it. */
+  key: string;
   title: string;
   icon?: IconNode;
   look?: CommandChoice["look"];
@@ -101,14 +111,34 @@ type Row = {
   choice?: CommandChoice;
 };
 
-/**
- * True when every search term starts a word of the title ("ta" → "Add tag").
- * Only these commands go above the notes; looser matches ("o", typos) follow them.
- */
-function strongTitleMatch(title: string, terms: readonly string[]) {
-  const words = [...indexSearchText(title).words];
-  return terms.every((term) => words.some((word) => word.startsWith(term)));
-}
+/** Picks and use, remembered on this device across palette openings. */
+const memory = createPaletteMemory();
+
+const commandRow = (command: CommandSpec): Row => ({
+  key: `command:${command.id}`,
+  title: command.title,
+  icon: command.icon,
+  command,
+});
+
+/** `suggestion`: listed on its own in root search, outside its command. */
+const choiceRow = (command: CommandSpec, choice: CommandChoice, suggestion = false): Row => ({
+  key: `choice:${command.id}\0${choice.title}`,
+  title: suggestion ? (choice.searchTitle ?? `${command.title}: ${choice.title}`) : choice.title,
+  icon: choice.icon ?? command.icon,
+  look: choice.look,
+  command,
+  choice,
+});
+
+/** Notes matched only in their text (not the title), or only semantically. */
+const BODY_QUALITY = 0.6;
+const SEMANTIC_QUALITY = TYPO;
+
+type SearchItem = { type: "row"; row: Row } | { type: "note"; result: RankedNote };
+type SearchGroup =
+  | { kind: "commands"; key: string; label: string }
+  | { kind: "notes"; key: string; label: string; count?: number };
 
 type FlatGroupSection = {
   key: string;
@@ -134,8 +164,6 @@ type Section =
   | { kind: "commands"; key: string; label: string; commands: Row[] }
   | { kind: "notes"; key: string; label: string; count?: number; items: RankedNote[] };
 
-/** Most note rows a section renders; its count still shows the full total. */
-const NOTE_ROW_LIMIT = 30;
 /**
  * How long typing must pause before the note search reruns. Parsing and
  * command matching stay instant; searching every note on every keystroke made
@@ -198,16 +226,22 @@ export function CommandPalette() {
   const searching = () => query().trim().length > 0;
   const searchingNotes = () => noteQuery().trim().length > 0;
 
-  const listed = createMemo(() => {
+  /** Runnable commands with their choices, read once per change (not per key). */
+  const available = createMemo(() => {
     if (!app.paletteOpen()) return [];
-    return app.commands
-      .all()
-      .filter(
-        (command) =>
-          visibleInPalette(command, app.commands.holds) &&
-          (!command.choices || command.choices().length > 0),
-      );
+    return app.commands.all().flatMap((command) => {
+      if (!visibleInPalette(command, app.commands.holds)) return [];
+      const choices = command.choices?.();
+      return choices && !choices.length ? [] : [{ command, choices }];
+    });
   });
+  const listed = createMemo(() => available().map(({ command }) => command));
+  const commandRows = createMemo(() => listed().map(commandRow));
+  const suggestionRows = createMemo(() =>
+    available().flatMap(({ command, choices }) =>
+      (choices ?? []).map((choice) => choiceRow(command, choice, true)),
+    ),
+  );
 
   const scope = createMemo(() => {
     if (!app.paletteOpen() || commandMode()) return undefined;
@@ -247,67 +281,166 @@ export function CommandPalette() {
       : searchTerms(query());
   });
 
-  const matches = createMemo<Row[]>(() => {
+  const categoryOf = (row: Row) => row.command.category ?? "Workspace";
+  const categories = createMemo(() => [
+    ...categoryOrder,
+    ...new Set(listed().map((command) => command.category ?? "Workspace")),
+  ].filter((name, index, all) => all.indexOf(name) === index));
+  const categoryLabel = (name: string) => (name === "Quick actions" ? "Actions" : name);
+
+  const scoreRow = (row: Row, terms: readonly string[], typos: boolean): PaletteMatch | null => {
+    const base = matchNamed(row.title, row.choice ? undefined : row.command.keywords, terms, {
+      typos,
+    });
+    return base && paletteMatch(base, row.key, query(), memory);
+  };
+
+  const scoreNote = (
+    result: RankedNote,
+    terms: readonly string[],
+    typos: boolean,
+  ): PaletteMatch => {
+    const opened = lastOpenedSignal();
+    const base = !terms.length
+      ? { quality: 1, strong: true }
+      : (matchText(noteTitle(result.note), terms, { typos }) ??
+        (result.source === "semantic"
+          ? { quality: SEMANTIC_QUALITY, strong: false }
+          : { quality: BODY_QUALITY, strong: false }));
+    return paletteMatch(base, `note:${result.note.id}`, query(), memory, {
+      lastAt: lastActivityAt(result.note, opened),
+    });
+  };
+
+  /** The command's choices while its scope is open ("Customize tag: wo"). */
+  const scopedRows = createMemo<Row[]>(() => {
+    const current = scope();
+    if (!current) return [];
+    const rows = current.command.choices!().map((choice) => choiceRow(current.command, choice));
+    const terms = searchTerms(current.query);
+    if (!terms.length) return rows;
+    const ranked = rankPaletteGroups([{ group: null, items: rows }], (row, { typos }) =>
+      scoreRow(row, terms, typos),
+    );
+    return ranked[0]?.ranked.map(({ item }) => item) ?? [];
+  });
+
+  /** Commands grouped by category in registration order (nothing typed, or just ">"). */
+  const browseSections = (withRecent: boolean): Section[] => {
+    const result: Section[] = [];
+    for (const name of categories()) {
+      const commands = commandRows().filter((row) => categoryOf(row) === name);
+      if (commands.length)
+        result.push({ kind: "commands", key: `cmd:${name}`, label: categoryLabel(name), commands });
+      if (withRecent && name === "Quick actions") {
+        const recent = pipeline().results.slice(0, 6);
+        if (recent.length)
+          result.push({ kind: "notes", key: "notes", label: "Recently opened", items: recent });
+      }
+    }
+    return result;
+  };
+
+  /**
+   * Search results, ranked like T3 Code's palette: groups by their best match
+   * class (commands first on ties), items by match class, then picks, then
+   * quality × use.
+   */
+  const searchSections = (): Section[] => {
+    const p = parsed();
+    const cmdTerms = commandTerms();
+    const groups: { group: SearchGroup; items: SearchItem[] }[] = [];
+    if (cmdTerms.length) {
+      for (const name of categories()) {
+        const rows = commandRows().filter((row) => categoryOf(row) === name);
+        if (rows.length)
+          groups.push({
+            group: { kind: "commands", key: `cmd:${name}`, label: categoryLabel(name) },
+            items: rows.map((row) => ({ type: "row", row })),
+          });
+      }
+      if (!p.commandMode)
+        groups.push({
+          group: { kind: "commands", key: "suggestions", label: "Suggestions" },
+          items: suggestionRows().map((row) => ({ type: "row", row })),
+        });
+    }
+    // Note results follow the delayed query; until they catch up, show none.
+    const pipe = pipeline();
+    const noteTerms = pipe.parsed.textTerms;
+    const keepNoteOrder =
+      !noteTerms.length ||
+      pipe.parsed.modifiers.sorts.length > 0 ||
+      pipe.parsed.modifiers.groups.length > 0;
+    if (!p.commandMode && searchingNotes()) {
+      if (pipe.groups.length > 0) {
+        for (const g of flattenGroups(pipe.groups))
+          groups.push({
+            group: { kind: "notes", key: `group:${g.key}`, label: g.label, count: g.count },
+            items: g.items.map((result) => ({ type: "note", result })),
+          });
+      } else if (pipe.results.length) {
+        groups.push({
+          group: { kind: "notes", key: "notes", label: "Notes", count: pipe.totalUnique },
+          items: pipe.results.map((result) => ({ type: "note", result })),
+        });
+      }
+    }
+
+    const ranked = rankPaletteGroups(groups, (item, { typos }) =>
+      item.type === "row"
+        ? scoreRow(item.row, cmdTerms, typos)
+        : scoreNote(item.result, noteTerms, typos),
+    );
+    const notesMatch = ranked.some(({ group }) => group.kind === "notes");
+    return ranked.map(({ group, ranked: entries }): Section => {
+      if (group.kind === "notes") {
+        let items = entries.map(({ item }) => (item as { result: RankedNote }).result);
+        // `sort:` and `group:` (and filter-only queries) keep the query's order.
+        if (keepNoteOrder) {
+          const order = new Map(pipe.results.map((result, index) => [result.note.id, index]));
+          items = items.sort(
+            (a, b) => (order.get(a.note.id) ?? 0) - (order.get(b.note.id) ?? 0),
+          );
+        }
+        return { ...group, items: items.slice(0, PALETTE_NOTE_LIMIT) };
+      }
+      // Next to matching notes, and always for suggestions, only the best few.
+      const limit =
+        group.key === "suggestions" || notesMatch ? PALETTE_SECONDARY_LIMIT : Infinity;
+      return {
+        kind: "commands",
+        key: group.key,
+        label: group.label,
+        commands: entries.slice(0, limit).map(({ item }) => (item as { row: Row }).row),
+      };
+    });
+  };
+
+  const sections = createMemo<Section[]>(() => {
     if (!app.paletteOpen()) return [];
     const current = scope();
     if (current) {
-      const rows = current.command.choices!().map(
-        (choice): Row => ({
-          title: choice.title,
-          icon: choice.icon,
-          look: choice.look,
-          command: current.command,
-          choice,
-        }),
-      );
-      return rankSearchItems(rows, searchTerms(current.query), ({ title }) => title);
+      const commands = scopedRows();
+      return commands.length
+        ? [{ kind: "commands", key: `scope:${current.command.id}`, label: current.command.title, commands }]
+        : [];
     }
-    const p = parsed();
-    // If query is purely structured filters (no text and not command mode), don't clutter with unrelated commands
-    if (
-      !p.commandMode &&
-      searching() &&
-      p.textTerms.length === 0 &&
-      (p.hasStructuredFilter || p.modifiers.groups.length > 0 || p.modifiers.sorts.length > 0)
-    ) {
-      return [];
-    }
-    const rows = listed().map(
-      (command): Row => ({ title: command.title, icon: command.icon, command }),
-    );
-    return rankSearchItems(rows, commandTerms(), ({ title }) => title);
+    if (!searching()) return browseSections(true);
+    if (commandMode() && !commandTerms().length) return browseSections(false);
+    return searchSections();
   });
 
-  const visibleNoteResults = createMemo<RankedNote[]>(() => {
-    if (!app.paletteOpen() || scope() || commandMode()) return [];
-    const res = pipeline().results;
-    return res.slice(0, searchingNotes() ? NOTE_ROW_LIMIT : 6);
-  });
+  /** Every command row shown, to find the highlighted one. */
+  const shownRows = createMemo(() =>
+    sections().flatMap((section) => (section.kind === "commands" ? section.commands : [])),
+  );
+  const rowByValue = (value: string | null) =>
+    shownRows().find((row) => value === `command ${row.key}`);
 
-  const noteSections = createMemo<Section[]>(() => {
-    if (!app.paletteOpen() || scope() || commandMode()) return [];
-    const pipe = pipeline();
-    if (searchingNotes() && pipe.groups.length > 0) {
-      return flattenGroups(pipe.groups).map((g) => ({
-        kind: "notes" as const,
-        key: `group:${g.key}`,
-        label: g.label,
-        count: g.count,
-        items: g.items.slice(0, NOTE_ROW_LIMIT),
-      }));
-    }
-    const items = visibleNoteResults();
-    if (!items.length) return [];
-    return [
-      {
-        kind: "notes",
-        key: "notes",
-        label: searchingNotes() ? "Notes" : "Recently opened",
-        count: searchingNotes() ? pipe.totalUnique : undefined,
-        items,
-      },
-    ];
-  });
+  const visibleNoteResults = createMemo<RankedNote[]>(() =>
+    sections().flatMap((section) => (section.kind === "notes" ? section.items : [])),
+  );
 
   // Keep highlighted note stable by ID when delayed semantic matches update ranking.
   createEffect(
@@ -321,58 +454,8 @@ export function CommandPalette() {
     },
   );
 
-  const sections = createMemo<Section[]>(() => {
-    if (!app.paletteOpen()) return [];
-    const current = scope();
-    if (current)
-      return matches().length
-        ? [
-            {
-              kind: "commands",
-              key: `scope:${current.command.id}`,
-              label: current.command.title,
-              commands: matches(),
-            },
-          ]
-        : [];
-    const result: Section[] = [];
-    const notes = noteSections();
-    const categories = [
-      ...categoryOrder,
-      ...new Set(
-        matches()
-          .map((row) => row.command.category ?? "Workspace")
-          .filter((name) => !categoryOrder.includes(name)),
-      ),
-    ];
-    const pushCommands = (rows: Row[], keyPrefix: string) => {
-      for (const group of categories) {
-        const commands = rows.filter(
-          (row) => (row.command.category ?? "Workspace") === group,
-        );
-        if (commands.length)
-          result.push({
-            kind: "commands",
-            key: `${keyPrefix}:${group}`,
-            label: group === "Quick actions" ? "Actions" : group,
-            commands,
-          });
-        if (!searching() && group === "Quick actions") result.push(...notes);
-      }
-    };
-    if (!searching()) {
-      pushCommands(matches(), "cmd");
-      return result;
-    }
-    // While searching: strong command matches, then notes, then the rest.
-    const terms = commandTerms();
-    const strong = matches().filter((row) => strongTitleMatch(row.title, terms));
-    const weak = matches().filter((row) => !strong.includes(row));
-    pushCommands(strong, "cmd");
-    result.push(...notes);
-    pushCommands(weak, "cmd-more");
-    return result;
-  });
+  /** Remember what was picked for this query, and count the use. */
+  const remember = (key: string) => memory.record(query(), key);
 
   const canSaveQuery = () =>
     !!sidebar &&
@@ -400,9 +483,7 @@ export function CommandPalette() {
     return visibleNoteResults().find((r) => r.note.id === id);
   });
 
-  const canSelect = () =>
-    !!selectedNote() ||
-    matches().some(({ title }) => highlighted() === `command ${title}`);
+  const canSelect = () => !!selectedNote() || !!rowByValue(highlighted());
 
   function enterScope(command: CommandSpec) {
     app.setPaletteQuery(`${command.title}: `);
@@ -415,15 +496,17 @@ export function CommandPalette() {
   };
 
   function CommandRow(props: { row: Row }) {
-    const hasOptions = () => !!props.row.command.choices && !scope();
+    // A choice row (scoped or a suggestion) runs; a command with choices opens them.
+    const hasOptions = () => !props.row.choice && !!props.row.command.choices && !scope();
     const color = () => tint(props.row);
     const keys = () => (props.row.choice ? "" : app.commands.keyLabel(props.row.command.id));
     return (
       <CommandItem
         class={commandItem}
         aria-label={props.row.title}
-        value={`command ${props.row.title}`}
+        value={`command ${props.row.key}`}
         onSelect={() => {
+          remember(props.row.key);
           if (hasOptions()) {
             enterScope(props.row.command);
             return;
@@ -527,6 +610,7 @@ export function CommandPalette() {
                         if (hit) {
                           event.preventDefault();
                           app.setPaletteOpen(false);
+                          remember(`note:${hit.note.id}`);
                           app.open(hit.note.id, searching() ? hit.match?.id : undefined, true);
                           return;
                         }
@@ -546,7 +630,7 @@ export function CommandPalette() {
                       }
                       if (!event.shiftKey) {
                         const value = controller.getValue();
-                        const row = matches().find(({ title }) => value === `command ${title}`);
+                        const row = rowByValue(value);
                         if (row?.command.choices) {
                           event.preventDefault();
                           enterScope(row.command);
@@ -647,6 +731,7 @@ export function CommandPalette() {
                             onSelect={() => {
                               const { note, match } = result();
                               app.setPaletteOpen(false);
+                              remember(`note:${note.id}`);
                               app.open(note.id, searching() ? match?.id : undefined);
                             }}
                           >
@@ -675,7 +760,7 @@ export function CommandPalette() {
                     }
                   >
                     {(group) => (
-                      <For each={group().commands} keyed={(row) => row.title}>
+                      <For each={group().commands} keyed={(row) => row.key}>
                         {(row) => <CommandRow row={row()} />}
                       </For>
                     )}
@@ -714,6 +799,7 @@ export function CommandPalette() {
                   title="Open in new tab (⌘Enter)"
                   onClick={() => {
                     app.setPaletteOpen(false);
+                    remember(`note:${hit().note.id}`);
                     app.open(hit().note.id, searching() ? hit().match?.id : undefined, true);
                   }}
                 >
