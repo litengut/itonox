@@ -442,15 +442,28 @@ export function CommandPalette() {
     sections().flatMap((section) => (section.kind === "notes" ? section.items : [])),
   );
 
-  // Keep highlighted note stable by ID when delayed semantic matches update ranking.
+  /** Every row's value, in the order shown. */
+  const shownValues = createMemo(() =>
+    sections().flatMap((section) =>
+      section.kind === "commands"
+        ? section.commands.map((row) => `command ${row.key}`)
+        : section.items.map((result) => noteRowValue(section.key, result.note.id)),
+    ),
+  );
+
+  // Typing moves the highlight to the top row, including when the delayed note
+  // results arrive. Results that change without typing (late semantic matches)
+  // keep the highlighted row if it is still shown.
+  let highlightedFor: string | undefined;
   createEffect(
-    () => visibleNoteResults().map((r) => r.note.id),
-    (ids) => {
+    () => ({ typed: `${query()}\0${noteQuery()}`, values: shownValues() }),
+    ({ typed, values }) => {
       const current = highlighted();
-      const id = parseNoteRowId(current);
-      if (id && ids.includes(id)) {
-        queueMicrotask(() => controller.setValue?.(current!));
-      }
+      const retyped = typed !== highlightedFor;
+      highlightedFor = typed;
+      if (!retyped && current && values.includes(current)) return;
+      const first = values[0] ?? null;
+      if (first !== current) queueMicrotask(() => controller.setValue?.(first));
     },
   );
 
