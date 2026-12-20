@@ -6,7 +6,9 @@ import {
   createMemo,
   createRoot,
   createSignal,
+  getOwner,
   onCleanup,
+  runWithOwner,
   useContext,
 } from "solid-js";
 import { searchCustomQueries } from "@itonox/query/customQueries";
@@ -343,6 +345,9 @@ export function createSidebarState() {
     new Map(),
   );
 
+  // Effect callbacks run without an owner, so each folder's root is created
+  // under the sidebar's owner; it is still disposed by hand below.
+  const owner = getOwner();
   createEffect(
     () =>
       app
@@ -368,7 +373,7 @@ export function createSidebarState() {
 
       for (const [expr, entry] of wanted) {
         if (next.has(expr)) continue;
-        const managed = createRoot((dispose) => {
+        const managed = runWithOwner(owner, () => createRoot((dispose) => {
           const session = createSearchSession({
             query: () => expr,
             notes: app.notes,
@@ -383,7 +388,7 @@ export function createSidebarState() {
             debounceMs: 0,
           });
           return { session, dispose };
-        });
+        }));
         next.set(expr, managed);
         changed = true;
       }
