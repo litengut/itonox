@@ -39,23 +39,6 @@ export function withProp<N extends Carrier, Id extends string>(
   };
 }
 
-/** True when a stored `tags` value holds `tag` (case-insensitive). */
-export function hasTag(tags: unknown, tag: string): boolean {
-  const wanted = tag.toLowerCase();
-  return (
-    Array.isArray(tags) &&
-    tags.some((item) => typeof item === "string" && item.toLowerCase() === wanted)
-  );
-}
-
-/** A stored `tags` value with `tag` appended when missing. */
-export function withTag(tags: unknown, tag: string): string[] {
-  const list = Array.isArray(tags)
-    ? tags.filter((item): item is string => typeof item === "string")
-    : [];
-  return hasTag(list, tag) ? list : [...list, tag];
-}
-
 /** Validate an untrusted value; unregistered types keep the value untouched. */
 export function parseValue(
   lookup: SpecLookup,

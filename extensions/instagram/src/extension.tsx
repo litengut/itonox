@@ -1,7 +1,7 @@
 /** @jsxImportSource @solidjs/web */
 import { activeNoteOf, defineExtension, points } from "@itonox/core/extensions";
 import { defineCommand } from "@itonox/core/commands";
-import { hasTag, prop, withTag, type PropertyValues } from "@itonox/core/properties";
+import { prop, type PropertyValues } from "@itonox/core/properties";
 import { Bookmark, Link, RefreshCw, Sparkles } from "lucide";
 import { createEffect } from "solid-js";
 import "./augment";
@@ -105,7 +105,7 @@ export const instagramExtension = defineExtension({
           .filter(
             (note) =>
               (prop(note, "instagram:link") || prop(note, "instagram:location-meta")) &&
-              !hasTag(note.properties.tags, "instagram"),
+              !prop(note, "tags")?.includes("instagram"),
           )
           .map((note) => note.id),
       (untaggedIds) => {
@@ -116,7 +116,7 @@ export const instagramExtension = defineExtension({
               ...current,
               properties: {
                 ...current.properties,
-                tags: withTag(current.properties.tags, "instagram"),
+                tags: [...new Set([...(prop(current, "tags") ?? []), "instagram"])],
               },
             }),
             "sync",

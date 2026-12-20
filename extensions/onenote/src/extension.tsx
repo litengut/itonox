@@ -2,7 +2,7 @@
 import "@itonox/canvas/augment";
 import { activeNoteOf, defineExtension, points } from "@itonox/core/extensions";
 import { isConflictCopy, isKind } from "@itonox/core/notes";
-import { hasTag, prop, withTag } from "@itonox/core/properties";
+import { prop } from "@itonox/core/properties";
 import "./augment";
 import { startAutomaticSync } from "./automaticSync";
 import { TreeQueryFolder } from "@itonox/sidebar/ui/QueryFolders";
@@ -113,7 +113,7 @@ export const oneNoteExtension = defineExtension({
             (n) =>
               !isKind(n, "interactive") &&
               !!prop(n, "onenote:link") &&
-              !hasTag(n.properties.tags, "onenote"),
+              !prop(n, "tags")?.includes("onenote"),
           )
           .map((n) => n.id),
       (untaggedIds) => {
@@ -122,7 +122,10 @@ export const oneNoteExtension = defineExtension({
             id,
             (current) => ({
               ...current,
-              properties: { ...current.properties, tags: withTag(current.properties.tags, "onenote") },
+              properties: {
+                ...current.properties,
+                tags: [...new Set([...(prop(current, "tags") ?? []), "onenote"])],
+              },
             }),
             "sync",
           );
