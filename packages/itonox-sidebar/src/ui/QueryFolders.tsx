@@ -6,7 +6,6 @@ import {
   FileText,
   Folder,
   Plus,
-  Search,
 } from "lucide";
 import { For, Show } from "solid-js";
 import type { CustomQueryProps } from "@itonox/query/customQueries";
@@ -337,34 +336,24 @@ function ResultGroupRow(props: {
   );
 }
 
-/** Shared ordinary query renderer for both draft searches and saved queries. */
+/** Renders an ordinary saved query as a folder of its results. */
 export function QueryFolder(props: {
   name: string;
   expression: string;
-  saved?: boolean;
   activeId: string | null;
 }) {
   const state = useSidebar();
-  const open = () =>
-    props.saved ? state.queryOpen(props.expression) : state.draftOpen();
-  const result = () => {
-    if (!open()) return undefined;
-    return props.saved ? state.savedPipeline(props.expression) : state.pipeline();
-  };
+  const open = () => state.queryOpen(props.expression);
+  const result = () => (open() ? state.savedPipeline(props.expression) : undefined);
   return (
     <FolderRow
       open={open()}
-      onOpenChange={(value) =>
-        props.saved
-          ? state.expandQuery(props.expression, value)
-          : state.setDraftOpen(value)
-      }
-      icon={props.saved ? Bookmark : Search}
+      onOpenChange={(value) => state.expandQuery(props.expression, value)}
+      icon={Bookmark}
       label={props.name}
       title={props.expression}
       count={open() ? result()?.totalUnique : undefined}
-      ariaLabel={props.saved ? undefined : `Query results for ${props.expression}`}
-      attrs={{ "data-sidebar-query": props.saved ? props.expression : undefined }}
+      attrs={{ "data-sidebar-query": props.expression }}
     >
       <Show
         when={(result()?.groups.length ?? 0) > 0}
@@ -374,7 +363,7 @@ export function QueryFolder(props: {
               <QueryResult
                 item={entry().note}
                 matchId={entry().match?.id}
-                expression={props.saved ? props.expression : undefined}
+                expression={props.expression}
                 selected={noteTab(entry().note.id) === props.activeId}
               />
             )}
@@ -386,7 +375,7 @@ export function QueryFolder(props: {
             <ResultGroupRow
               group={group()}
               expression={props.expression}
-              saved={props.saved}
+              saved
               activeId={props.activeId}
             />
           )}

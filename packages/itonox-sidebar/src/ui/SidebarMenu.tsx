@@ -8,11 +8,9 @@ import {
   MenuSubTrigger,
 } from "@ui-sdk/solid/menu";
 import {
-  Ampersand,
   AppWindow,
   ArrowRightLeft,
   ArrowUpRight,
-  BookmarkPlus,
   BookmarkX,
   Check,
   ChevronRight,
@@ -29,7 +27,6 @@ import {
   PinOff,
   Plus,
   Search,
-  Split,
   SquarePen,
   SquarePlus,
   Star,
@@ -242,7 +239,7 @@ export function SidebarMenu(props: {
               onSelect={() => state.loadSavedQuery(current().expression)}
             >
               <MenuIcon icon={TextCursorInput} />
-              Load into search
+              Open in search
             </MenuItem>
             <MenuSub>
               <MenuSubTrigger>
@@ -276,22 +273,6 @@ export function SidebarMenu(props: {
                 </For>
               </MenuSubContent>
             </MenuSub>
-            <MenuItem
-              value="combine-and"
-              disabled={!state.draft() || !state.unifiedParsed().valid}
-              onSelect={() => state.combineSaved(current().expression, "&")}
-            >
-              <MenuIcon icon={Ampersand} />
-              Combine with AND
-            </MenuItem>
-            <MenuItem
-              value="combine-or"
-              disabled={!state.draft() || !state.unifiedParsed().valid}
-              onSelect={() => state.combineSaved(current().expression, "|")}
-            >
-              <MenuIcon icon={Split} />
-              Combine with OR
-            </MenuItem>
             </Show>
             <MenuItem
               value="remove-query"
@@ -521,12 +502,6 @@ export function SidebarMenu(props: {
             : "Show tabs on top"}
           <Kbd class="menu-kbd">{shortcutLabel("Shift+H")}</Kbd>
         </MenuItem>
-        <Show when={state.canSave()}>
-          <MenuItem value="save-query" onSelect={() => state.saveQuery()}>
-            <MenuIcon icon={BookmarkPlus} />
-            Save current query
-          </MenuItem>
-        </Show>
         <MenuItem value="add-tag" onSelect={() => app.promptAddTag()}>
           <MenuIcon icon={Tags} />
           Add tag…

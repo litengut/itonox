@@ -32,10 +32,7 @@ import { lastOpenedSignal } from "@itonox/query/timeTags";
 import {
   parseUnifiedQuery,
   withGroupModifier,
-  withSortModifier,
-  type DateBucket,
 } from "@itonox/query/unifiedQuery";
-import type { SortDirection } from "@itonox/query/sorting";
 import {
   noteCreationDate,
   noteModified,
@@ -99,8 +96,10 @@ export function contextTargetOf(target: EventTarget | null): ContextTarget {
 export function createSidebarState() {
   const app = useApp();
 
-  const [query, setQuery] = createSignal("");
-  const [draftOpen, setDraftOpen] = createSignal(true);
+  // The search draft is the command palette's query: the sidebar has no
+  // search field of its own, it opens the palette.
+  const query = app.paletteQuery;
+  const setQuery = app.setPaletteQuery;
   const [treeOpen, setTreeOpen] = createSignal<Set<string>>(loadTreeOpen());
   const [draggedQuery, setDraggedQuery] = createSignal<string | undefined>();
   const [draggedTab, setDraggedTab] = createSignal<string | null>(null);
@@ -111,7 +110,6 @@ export function createSidebarState() {
   const [railShown, setRailShown] = createSignal(false);
   const [context, setContext] = createSignal<ContextTarget>({});
   const [metaHeld, setMetaHeld] = createSignal(false);
-  let searchInput: HTMLInputElement | undefined;
 
   // ------------------------------------------------------------- notes
   let lastOpenedBucket = -1;
@@ -158,19 +156,6 @@ export function createSidebarState() {
     });
   });
   // ------------------------------------------------------------ search
-  const searchSession = createSearchSession({
-    query,
-    notes: app.notes,
-    catalog: app.properties,
-    semantic: hasBridge() ? itonox.semantic : undefined,
-    opened: () => {
-      app.openedBucket();
-      return lastOpenedSignal();
-    },
-    today: app.today,
-  });
-  const unifiedParsed = searchSession.parsed;
-  const pipeline = searchSession.pipeline;
   const draft = () => query().trim();
   const customMatches = createMemo(() =>
     searchCustomQueries(draft(), queryPoints.customQueries.items(), app.savedQueries()),
@@ -183,6 +168,7 @@ export function createSidebarState() {
     }
     expandQuery(folder.expression, true);
     setQuery("");
+    app.setPaletteOpen(false);
     setRevealQuery({ expression: folder.expression });
   }
   function canSaveExpression(expression: string): boolean {
@@ -192,7 +178,6 @@ export function createSidebarState() {
     if (!parsed.valid || parsed.commandMode) return false;
     return !app.savedQueries().some((item) => item.expression === trimmed);
   }
-  const canSave = () => !exactCustom() && canSaveExpression(draft());
 
   // Saved queries keep their open state with the tree branches, so a query
   // like a synced source stays open across launches. They only run while open.
@@ -202,26 +187,14 @@ export function createSidebarState() {
     if (queryOpen(expression) !== open) toggleTree(queryOpenKey(expression), open);
   }
 
+  /** Opens the command palette searching for `value`. */
   function updateQuery(value: string) {
     setQuery(value);
-    setDraftOpen(true);
-    if (app.savedQueries().some(({ expression }) => expression === value.trim()))
-      expandQuery(value.trim(), true);
-    searchInput?.focus();
+    app.setPaletteOpen(true);
   }
 
   function insertTag(tag: string) {
-    const term = `#${tagQueryTerm(tag)}`;
-    const current = draft();
-    updateQuery(current ? `${current} ${term}` : term);
-  }
-
-  function setDraftSort(sort: { field: string; direction?: SortDirection } | null) {
-    updateQuery(withSortModifier(query(), app.properties, sort));
-  }
-
-  function setDraftGroup(group: { field: string; bucket?: DateBucket } | null) {
-    updateQuery(withGroupModifier(query(), app.properties, group));
+    updateQuery(`#${tagQueryTerm(tag)} `);
   }
 
   function asUnifiedExpression(expression: string): string {
@@ -234,12 +207,6 @@ export function createSidebarState() {
 
   function loadSavedQuery(expression: string) {
     updateQuery(asUnifiedExpression(expression));
-  }
-
-  function combineSaved(saved: string, operator: "&" | "|") {
-    const op = operator === "&" ? "&&" : "||";
-    const unified = asUnifiedExpression(saved);
-    updateQuery(draft() ? `(${draft()}) ${op} (${unified})` : unified);
   }
 
   function saveQueryExpression(expression: string, name?: string): boolean {
@@ -259,13 +226,10 @@ export function createSidebarState() {
     return true;
   }
 
-  function saveQuery(name?: string) {
-    if (!exactCustom()) saveQueryExpression(draft(), name);
-  }
-
+  /** Opens the command palette with an empty search. */
   function focusSearch() {
-    searchInput?.focus();
-    searchInput?.select();
+    setQuery("");
+    app.setPaletteOpen(true);
   }
 
   // -------------------------------------------------------------- trees
@@ -566,8 +530,6 @@ export function createSidebarState() {
     query,
     setQuery,
     updateQuery,
-    draftOpen,
-    setDraftOpen,
     queryOpen,
     expandQuery,
     treeOpen,
@@ -588,27 +550,16 @@ export function createSidebarState() {
     setContext,
     metaHeld,
     setMetaHeld,
-    setSearchInput: (element: HTMLInputElement) => {
-      searchInput = element;
-    },
     focusSearch,
     indexed,
-    unifiedParsed,
-    pipeline,
-    semanticPending: searchSession.semanticPending,
     draft,
     customMatches,
     exactCustom,
     openCustom,
     revealQuery,
-    canSave,
     canSaveExpression,
     insertTag,
-    setDraftSort,
-    setDraftGroup,
     loadSavedQuery,
-    combineSaved,
-    saveQuery,
     saveQueryExpression,
     savedPipeline,
     savedView,

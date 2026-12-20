@@ -265,7 +265,6 @@ export function SpacePage(props: { space: Space; current: boolean }) {
                       <QueryFolder
                         name={query().name}
                         expression={query().expression}
-                        saved
                         activeId={activeId()}
                       />
                     }

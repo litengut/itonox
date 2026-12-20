@@ -828,7 +828,7 @@ export function Sidebar(props: { state: SidebarState }) {
     },
   );
 
-  // Both the palette and sidebar search can open an extension query.
+  // The palette can open an extension query.
   // Reveal the active space without changing the user's sidebar preferences.
   createEffect(state.revealQuery, (request) => {
     if (!request) return;

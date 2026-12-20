@@ -13,9 +13,10 @@ import {
   ArrowDown,
   ArrowUp,
   Bookmark,
+  BookmarkPlus,
   ExternalLink,
   FileText,
-  PanelLeft,
+  Plus,
   Search,
 } from "lucide";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
@@ -226,17 +227,13 @@ export function CommandPalette() {
     enabled: () => app.paletteOpen() && !commandMode() && !scope(),
   });
 
-  // Opening Cmd+K creates a temporary draft copied from the sidebar search,
-  // so cancelling (Escape) never overwrites the sidebar search.
+  // Whoever opens the palette sets its query first (empty for Cmd+K, a tag or
+  // saved query from the sidebar menu); start typing after it.
   let wasOpen = false;
   createEffect(
     () => app.paletteOpen(),
     (open) => {
-      if (open && !wasOpen) {
-        const sidebarDraft = sidebar?.query() ?? "";
-        app.setPaletteQuery(sidebarDraft);
-        editor.setCaret(sidebarDraft.length);
-      }
+      if (open && !wasOpen) editor.setCaret(query().length);
       wasOpen = open;
     },
   );
@@ -378,12 +375,15 @@ export function CommandPalette() {
   });
 
   const canSaveQuery = () =>
-    !!sidebar && !commandMode() && !scope() && sidebar.canSaveExpression(query());
+    !!sidebar &&
+    !commandMode() &&
+    !scope() &&
+    !sidebar.exactCustom() &&
+    sidebar.canSaveExpression(query());
 
-  const canShowInSidebar = () => {
-    const draft = query().trim();
-    return !!sidebar && !!draft && !commandMode() && !scope();
-  };
+  /** Extension queries (synced sources and the like) the input names. */
+  const customMatches = () =>
+    !sidebar || commandMode() || scope() ? [] : sidebar.customMatches();
 
   function saveCurrentQuery() {
     if (!canSaveQuery() || !sidebar) return;
@@ -391,16 +391,7 @@ export function CommandPalette() {
     if (sidebar.saveQueryExpression(expression)) {
       app.setMessage(`Saved query “${expression}”`);
     }
-  }
-
-  function showInSidebar() {
-    if (!canShowInSidebar() || !sidebar) return;
-    const expr = query();
-    app.setPaletteOpen(false);
-    if (app.sidebarCollapsed()) app.setSidebarCollapsed(false);
-    if (app.sidebarMode() === "compact") app.setSidebarMode("expanded");
-    sidebar.updateQuery(expr);
-    queueMicrotask(() => sidebar.focusSearch());
+    editor.focusInput();
   }
 
   const selectedNote = createMemo(() => {
@@ -572,6 +563,17 @@ export function CommandPalette() {
               <Show when={session.semanticPending()}>
                 <span class="flex-none text-[11px] text-purple-400">Semantic…</span>
               </Show>
+              <Show when={canSaveQuery()}>
+                <button
+                  type="button"
+                  class="inline-flex h-7 flex-none items-center gap-1.5 rounded-md bg-accent-soft px-2.5 text-xs font-semibold text-accent transition-[filter,scale] hover:brightness-115 active:scale-96"
+                  onClick={saveCurrentQuery}
+                  title="Save query in the current space"
+                >
+                  <Icon icon={BookmarkPlus} size={13} />
+                  Save query
+                </button>
+              </Show>
             </div>
             <QueryFeedbackBar
               activeToken={editor.activeToken()}
@@ -584,6 +586,24 @@ export function CommandPalette() {
               tagsByName={editor.tagsByName()}
               onSelect={editor.applyCompletion}
             />
+            <Show when={customMatches().length}>
+              <div class="flex flex-wrap gap-1.5" aria-label="Custom queries">
+                <For each={customMatches()} keyed={(entry) => entry.folder.expression}>
+                  {(entry) => (
+                    <button
+                      type="button"
+                      class="inline-flex h-6 max-w-full items-center gap-1.5 rounded-md bg-hover px-2 text-xs font-medium text-popover-fg hover:bg-highlight"
+                      title={entry().saved ? "Open query" : "Add query to this space"}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => sidebar?.openCustom(entry().folder)}
+                    >
+                      <Icon icon={entry().saved ? Bookmark : Plus} size={12} />
+                      <span class="truncate">{entry().folder.name}</span>
+                    </button>
+                  )}
+                </For>
+              </div>
+            </Show>
           </div>
 
           <Show when={sections().length === 0}>
@@ -706,30 +726,6 @@ export function CommandPalette() {
               <Kbd>Esc</Kbd>
               Close
             </DialogClose>
-          </div>
-          <div class="flex items-center gap-2">
-            <Show when={canShowInSidebar()}>
-              <button
-                type="button"
-                class={keyHint}
-                onClick={showInSidebar}
-                title="Transfer this query to the sidebar"
-              >
-                <Icon icon={PanelLeft} size={12} />
-                Show in sidebar
-              </button>
-            </Show>
-            <Show when={canSaveQuery()}>
-              <button
-                type="button"
-                class={keyHint}
-                onClick={saveCurrentQuery}
-                title="Save query in the current space"
-              >
-                <Icon icon={Bookmark} size={12} />
-                Save query
-              </button>
-            </Show>
           </div>
         </div>
       </DialogContent>

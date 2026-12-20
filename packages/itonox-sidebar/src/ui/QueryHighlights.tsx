@@ -248,8 +248,7 @@ type CompletionCycle = {
 };
 
 /**
- * Shared query-input editor controller for both the Sidebar `SearchBox` and
- * `CommandPalette`: tag lookup map, caret tracking, highlight scroll sync,
+ * Query-input editor controller for the `CommandPalette`: tag lookup map, caret tracking, highlight scroll sync,
  * active token lookup, Tab-cycling completions, and diagnostic fix application.
  */
 export function createQueryInputState(options: {
