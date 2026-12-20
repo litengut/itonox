@@ -1,7 +1,7 @@
 /** @jsxImportSource @solidjs/web */
 import { activeNoteOf, defineExtension, points } from "@itonox/core/extensions";
 import { defineCommand } from "@itonox/core/commands";
-import { prop, type PropertyValues } from "@itonox/core/properties";
+import { hasTag, prop, withTag, type PropertyValues } from "@itonox/core/properties";
 import { Bookmark, Link, RefreshCw, Sparkles } from "lucide";
 import { createEffect } from "solid-js";
 import "./augment";
@@ -91,6 +91,34 @@ export const instagramExtension = defineExtension({
                 },
               };
             },
+            "sync",
+          );
+        }
+      },
+    );
+
+    // Every Instagram save and every location it produced carries the `instagram` tag.
+    createEffect(
+      () =>
+        services.notes
+          .all()
+          .filter(
+            (note) =>
+              (prop(note, "instagram:link") || prop(note, "instagram:location-meta")) &&
+              !hasTag(note.properties.tags, "instagram"),
+          )
+          .map((note) => note.id),
+      (untaggedIds) => {
+        for (const id of untaggedIds) {
+          services.notes.update(
+            id,
+            (current) => ({
+              ...current,
+              properties: {
+                ...current.properties,
+                tags: withTag(current.properties.tags, "instagram"),
+              },
+            }),
             "sync",
           );
         }

@@ -788,7 +788,7 @@ export function toLocationMeta(loc: AnalyzedLocation): InstagramLocationMeta {
 }
 
 export function buildLocationNoteTags(loc: AnalyzedLocation): string[] {
-  const tags = new Set<string>(["location", "place"]);
+  const tags = new Set<string>(["instagram", "location", "place"]);
   if (loc.country) {
     const slug = loc.country
       .trim()
@@ -805,7 +805,7 @@ export function buildLocationNoteTags(loc: AnalyzedLocation): string[] {
       .replace(/^-|-$/g, "");
     if (slug) tags.add(`place/${slug}`);
   }
-  return [...tags].slice(0, 6);
+  return [...tags].slice(0, 7);
 }
 
 function buildReelMentionLine(

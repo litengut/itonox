@@ -2,7 +2,7 @@
 import "@itonox/canvas/augment";
 import { activeNoteOf, defineExtension, points } from "@itonox/core/extensions";
 import { isConflictCopy, isKind } from "@itonox/core/notes";
-import { prop } from "@itonox/core/properties";
+import { hasTag, prop, withTag } from "@itonox/core/properties";
 import "./augment";
 import { startAutomaticSync } from "./automaticSync";
 import { TreeQueryFolder } from "@itonox/sidebar/ui/QueryFolders";
@@ -102,6 +102,31 @@ export const oneNoteExtension = defineExtension({
       () => services.notes.all().some((n) => legacyConflict(n)),
       (legacy) => {
         if (legacy) services.notes.commit(migrateConflictLinks(services.notes.latest()), "sync");
+      },
+    );
+    // Every synced OneNote page carries the `onenote` tag.
+    createEffect(
+      () =>
+        services.notes
+          .all()
+          .filter(
+            (n) =>
+              !isKind(n, "interactive") &&
+              !!prop(n, "onenote:link") &&
+              !hasTag(n.properties.tags, "onenote"),
+          )
+          .map((n) => n.id),
+      (untaggedIds) => {
+        for (const id of untaggedIds) {
+          services.notes.update(
+            id,
+            (current) => ({
+              ...current,
+              properties: { ...current.properties, tags: withTag(current.properties.tags, "onenote") },
+            }),
+            "sync",
+          );
+        }
       },
     );
     ext.contribute(points.noteDeleters, askDeleteOneNote);
