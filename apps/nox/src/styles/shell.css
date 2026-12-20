@@ -140,7 +140,7 @@ html[data-resizing] .workbench {
     opacity 260ms var(--ease-out),
     visibility 0s linear 260ms;
 }
-/* Let the canvas background blend with the space wallpaper through both layers. */
+/* Let the canvas background blend with the window gradient through both layers. */
 .content-card:has(> .canvas-view-host[data-active]),
 .canvas-view-host {
   background: transparent;

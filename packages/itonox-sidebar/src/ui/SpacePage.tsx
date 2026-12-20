@@ -228,17 +228,6 @@ export function SpacePage(props: { space: Space; current: boolean }) {
               state.endDrag();
             }}
           >
-            <button
-              type="button"
-              class="row new-row"
-              title={titleWithKey("New Excalidraw canvas", app.commands.keyLabel("notes.newCanvas"))}
-              aria-label="New note"
-              disabled={!app.ready()}
-              onClick={() => app.create("canvas")}
-            >
-              <Icon icon={Plus} size={14} class="row-icon" />
-              <span class="row-label">New note</span>
-            </button>
             <nav class="tabs" aria-label="Open notes">
               <For each={tabIds()}>
                 {(id, index) => (
@@ -252,6 +241,17 @@ export function SpacePage(props: { space: Space; current: boolean }) {
                 )}
               </For>
             </nav>
+            <button
+              type="button"
+              class="row new-row"
+              title={titleWithKey("New Excalidraw canvas", app.commands.keyLabel("notes.newCanvas"))}
+              aria-label="New note"
+              disabled={!app.ready()}
+              onClick={() => app.create("canvas")}
+            >
+              <Icon icon={Plus} size={16} class="row-icon" />
+              <span class="row-label">New note</span>
+            </button>
           </section>
 
           <Show when={!state.railShown() && foldersOf(props.space).length > 0}>

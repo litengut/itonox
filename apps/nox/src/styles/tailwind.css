@@ -40,15 +40,12 @@
 
   :root,
   .live-tint {
-    /* Light: tinted paper with wallpaper lines (mirrors src/styles/zen.css) */
-    --win-base: oklch(clamp(0.8, calc(0.93 + var(--space-l)), 0.985) calc(var(--space-c) * 0.45) var(--space-h));
-    --win-line: oklch(0.5 calc(var(--space-c2) * 1.4) var(--space-h2));
-    --win-line-2: oklch(0.45 calc(var(--space-c3) * 1.5) var(--space-h3));
-    --wallpaper-opacity: 0.2;
-    --wallpaper-index-opacity: 0.32;
-    --win-1: var(--win-base);
-    --win-2: var(--win-base);
-    --win-3: var(--win-base);
+    /* Light: a soft tinted gradient (mirrors src/styles/zen.css) */
+    --win-1: oklch(clamp(0.8, calc(0.95 + var(--space-l)), 0.99) calc(var(--space-c) * 0.32) var(--space-h));
+    --win-2: oklch(clamp(0.78, calc(0.93 + var(--space-l)), 0.98) calc(var(--space-c2) * 0.22) var(--space-h2));
+    --win-3: oklch(clamp(0.76, calc(0.91 + var(--space-l)), 0.97) calc(var(--space-c3) * 0.12) var(--space-h3));
+    --win-base: var(--win-2);
+    --win-gradient: linear-gradient(var(--win-angle), var(--win-1), var(--win-2) 55%, var(--win-3));
     --grain-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n' color-interpolation-filters='sRGB'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='1.8 0 0 0 -0.4  1.8 0 0 0 -0.4  1.8 0 0 0 -0.4  0 0 0 0 1'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
     --grain-tile: 220px;
     --grain-amount: 0.625;
@@ -95,15 +92,11 @@
 
   :root.dark,
   :root.dark .live-tint {
-    /* Dark: the same map at night */
-    --win-base: oklch(clamp(0.12, calc(0.235 + var(--space-l)), 0.42) calc(var(--space-c) * 0.4) var(--space-h));
-    --win-line: oklch(0.8 calc(var(--space-c2) * 1.2) var(--space-h2));
-    --win-line-2: oklch(0.84 calc(var(--space-c3) * 1.3) var(--space-h3));
-    --wallpaper-opacity: 0.13;
-    --wallpaper-index-opacity: 0.24;
-    --win-1: var(--win-base);
-    --win-2: var(--win-base);
-    --win-3: var(--win-base);
+    /* Dark: deep slate lifting to graphite (mirrors src/styles/zen.css) */
+    --win-1: oklch(clamp(0.14, calc(0.255 + var(--space-l)), 0.42) calc(var(--space-c) * 0.32) var(--space-h));
+    --win-2: oklch(clamp(0.15, calc(0.28 + var(--space-l)), 0.44) calc(var(--space-c2) * 0.2) var(--space-h2));
+    --win-3: oklch(clamp(0.16, calc(0.315 + var(--space-l)), 0.46) calc(var(--space-c3) * 0.1) var(--space-h3));
+    --win-base: var(--win-2);
     --grain-scale: 0.34;
     --grain-opacity: calc(var(--grain-amount) * var(--grain-scale));
     --grain-blend: overlay;

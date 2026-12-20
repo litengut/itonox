@@ -2,7 +2,6 @@
 import {
   ChevronLeft,
   ChevronRight,
-  Dices,
   Minus,
   MoonStar,
   Plus,
@@ -21,21 +20,10 @@ import {
   withLookAppearance,
   withLookCustom,
   withLookTheme,
-  withLookWallpaper,
   type SpaceCustomTheme,
   type SpaceTheme,
 } from "../themes";
 import { spaceTint, themeTint } from "../tint";
-import {
-  generateWallpaper,
-  resolveWallpaperId,
-  wallpaperNames,
-  wallpaperPattern,
-  wallpapers,
-  wallpaperThumb,
-  type Wallpaper,
-  type WallpaperId,
-} from "../wallpapers";
 import { Dialog, DialogContent, DialogTitle } from "@itonox/ui/Dialog";
 import { Icon } from "@itonox/ui/Icon";
 
@@ -47,8 +35,6 @@ const padCenterY = padHeight / 2;
 const padRadius = 104;
 
 const grainSteps = 16;
-const thumbWidth = 32;
-const thumbHeight = 24;
 const visiblePresets = 8;
 
 type Stop = { h: number; c: number };
@@ -104,7 +90,6 @@ function tintWithStops(base: SpaceCustomTheme, stops: Stop[]): SpaceCustomTheme 
   if (base.angle !== undefined) next.angle = base.angle;
   if (base.l !== undefined) next.l = base.l;
   if (base.grain !== undefined) next.grain = base.grain;
-  if (base.wallpaper !== undefined) next.wallpaper = base.wallpaper;
   return next;
 }
 
@@ -202,24 +187,12 @@ export function ThemeEditorDialog() {
 
   function pickPreset(name: SpaceTheme) {
     if (editingLibrary()) {
-      const { wallpaper } = app.libraryTint();
-      app.setLibraryTint({ ...themeTint(name), ...(wallpaper ? { wallpaper } : {}) });
+      app.setLibraryTint(themeTint(name));
     }
     else {
       const s = space();
       if (s) app.editSpace(s.id, { look: withLookTheme(s.look, name) });
     }
-  }
-
-  const wallpaper = () => resolveWallpaperId(currentTint().wallpaper);
-
-  function pickWallpaper(name: WallpaperId) {
-    if (editingLibrary()) {
-      app.setLibraryTint({ ...app.libraryTint(), wallpaper: name });
-      return;
-    }
-    const s = space();
-    if (s) app.editSpace(s.id, { look: withLookWallpaper(s.look, name) });
   }
 
   const stops = () => stopsFromTint(currentTint());
@@ -271,8 +244,7 @@ export function ThemeEditorDialog() {
     const list = stops();
     if (list.length === 1) {
       if (editingLibrary()) {
-        const { wallpaper } = app.libraryTint();
-        app.setLibraryTint({ ...defaultLibraryTint(), ...(wallpaper ? { wallpaper } : {}) });
+        app.setLibraryTint(defaultLibraryTint());
         return;
       }
       const s = space();
@@ -561,65 +533,6 @@ export function ThemeEditorDialog() {
                 onClick={() => setPresetOffset((n) => Math.min(maxOffset, n + 2))}
               >
                 <Icon icon={ChevronRight} size={15} />
-              </button>
-            </div>
-
-            {/* Wallpaper (line pattern) picker */}
-            <div
-              class="flex items-center justify-between px-0.5"
-              role="radiogroup"
-              aria-label="Wallpaper"
-            >
-              <For each={wallpaperNames}>
-                {(name: Wallpaper) => {
-                  const selected = () => wallpaperPattern(wallpaper()) === name;
-                  // The selected pattern previews its current variation.
-                  const shown = () => (selected() ? wallpaper() : name);
-                  return (
-                    <button
-                      type="button"
-                      role="radio"
-                      class="relative flex-none overflow-hidden rounded-[7px] transition-transform hover:scale-105"
-                      style={{
-                        width: `${thumbWidth}px`,
-                        height: `${thumbHeight}px`,
-                        background: "color-mix(in oklch, var(--fg) 7%, transparent)",
-                        "box-shadow": selected()
-                          ? "0 0 0 2px rgba(255,255,255,0.95)"
-                          : "inset 0 0 0 1px color-mix(in oklch, var(--fg) 12%, transparent)",
-                      }}
-                      title={wallpapers[name].label}
-                      aria-label={wallpapers[name].label}
-                      aria-checked={selected() ? "true" : "false"}
-                      onClick={() => {
-                        // Clicking the selected pattern again rolls a new variation.
-                        pickWallpaper(selected() ? generateWallpaper(name) : name);
-                      }}
-                    >
-                      <span
-                        class="pointer-events-none absolute inset-0"
-                        style={{
-                          background: "var(--fg)",
-                          opacity: selected() ? 0.75 : 0.5,
-                          "-webkit-mask-image": wallpaperThumb(shown(), thumbWidth, thumbHeight),
-                          "mask-image": wallpaperThumb(shown(), thumbWidth, thumbHeight),
-                          "-webkit-mask-size": "cover",
-                          "mask-size": "cover",
-                        }}
-                      />
-                    </button>
-                  );
-                }}
-              </For>
-              <button
-                type="button"
-                class="flex h-6 w-6 flex-none items-center justify-center rounded-full text-[var(--fg-muted)] transition hover:bg-white/10 hover:text-[var(--fg)] disabled:opacity-30"
-                disabled={wallpaperPattern(wallpaper()) === "plain"}
-                title="Generate a new variation"
-                aria-label="Generate a new wallpaper variation"
-                onClick={() => pickWallpaper(generateWallpaper(wallpaperPattern(wallpaper())))}
-              >
-                <Icon icon={Dices} size={15} />
               </button>
             </div>
 

@@ -6,7 +6,6 @@ import {
   shell,
   protocol,
   net,
-  screen,
 } from "electron";
 import {
   assertAssetName,
@@ -304,24 +303,6 @@ ipcMain.on("window:buttons", (event, visible) => {
   // put them back where the sidebar's title bar expects them.
   if (visible) window.setWindowButtonPosition(trafficLightPosition);
 });
-/**
- * Where the wallpaper's top-left corner sits relative to the window, in
- * screen points, and the display's pixels per point. While the window is
- * maximized that is its display's corner, so the line-art wallpaper lines up
- * with the same wallpaper set as the desktop picture; otherwise it simply
- * starts at the window's corner.
- */
-function windowOrigin(window: BrowserWindow) {
-  const display = screen.getDisplayMatching(window.getBounds());
-  const scale = display.scaleFactor;
-  if (!window.isMaximized()) return { x: 0, y: 0, scale };
-  const content = window.getContentBounds();
-  return { x: content.x - display.bounds.x, y: content.y - display.bounds.y, scale };
-}
-ipcMain.handle("window:origin", ({ sender }) => {
-  const window = BrowserWindow.fromWebContents(sender);
-  return window ? windowOrigin(window) : { x: 0, y: 0, scale: 1 };
-});
 ipcMain.on("agent:stop", ({ sender }) => agentRuns.get(sender.id)?.abort());
 ipcMain.handle(
   "agent:index",
@@ -387,16 +368,6 @@ function open() {
   window.once("ready-to-show", reveal);
   setTimeout(reveal, 3000);
   trackWindowState(window);
-  const sendOrigin = () => {
-    if (!window.isDestroyed())
-      window.webContents.send("window:origin", windowOrigin(window));
-  };
-  window.on("maximize", sendOrigin);
-  window.on("unmaximize", sendOrigin);
-  window.on("resize", sendOrigin);
-  window.on("moved", sendOrigin);
-  screen.on("display-metrics-changed", sendOrigin);
-  window.once("closed", () => screen.removeListener("display-metrics-changed", sendOrigin));
   window.webContents.on("before-input-event", (_, input) => {
     const primary = process.platform === "darwin" ? input.meta : input.control;
     window.webContents.setIgnoreMenuShortcuts(

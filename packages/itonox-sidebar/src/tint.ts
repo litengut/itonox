@@ -2,13 +2,11 @@ import { writePreference } from "@itonox/core/preferences";
 import type { Space } from "@itonox/core/spaces";
 import {
   customThemeFromLook,
-  libraryThemeId,
   resolveSpaceTheme,
   spaceThemes,
   type SpaceCustomTheme,
   type SpaceTheme,
 } from "./themes";
-import { anchorWallpaper, applyWallpaper, resolveWallpaperId, seedWallpaper } from "./wallpapers";
 
 export type Tint = SpaceCustomTheme;
 
@@ -39,7 +37,6 @@ function layers() {
   if (!baseLayer || !baseLayer.isConnected) {
     baseLayer = document.querySelector<HTMLElement>(".window-tint");
     baseLayerKey = "";
-    anchorWallpaper();
   }
   if (!nextLayer || !nextLayer.isConnected) {
     nextLayer = document.querySelector<HTMLElement>(".window-tint-next");
@@ -47,13 +44,6 @@ function layers() {
   }
   return { base: baseLayer, next: nextLayer };
 }
-
-/**
- * The wallpaper a tint draws. Spaces seed theirs by id (see `spaceTint`);
- * anything still unseeded here is the Library drawer's.
- */
-const tintWallpaper = (tint: Tint) =>
-  seedWallpaper(resolveWallpaperId(tint.wallpaper), libraryThemeId);
 
 function applyTint(style: CSSStyleDeclaration, tint: Tint) {
   // Always write every token explicitly. Removing one would make a
@@ -73,7 +63,6 @@ function applyTint(style: CSSStyleDeclaration, tint: Tint) {
   if (tint.grain !== undefined)
     style.setProperty("--grain-amount", round(tint.grain, 1000));
   else style.removeProperty("--grain-amount");
-  applyWallpaper(style, tintWallpaper(tint));
 }
 
 /**
@@ -96,7 +85,6 @@ function tintKey(tint: Tint) {
     tint.l ?? "",
     tint.angle ?? "",
     tint.grain ?? "",
-    tintWallpaper(tint),
   ].join(":");
 }
 
@@ -198,7 +186,5 @@ export function themeTint(theme: SpaceTheme): Tint {
 }
 
 export function spaceTint(space: Pick<Space, "id" | "look">): Tint {
-  const tint =
-    customThemeFromLook(space.look) ?? themeTint(resolveSpaceTheme(space.look.theme));
-  return { ...tint, wallpaper: seedWallpaper(resolveWallpaperId(space.look.wallpaper), space.id) };
+  return customThemeFromLook(space.look) ?? themeTint(resolveSpaceTheme(space.look.theme));
 }

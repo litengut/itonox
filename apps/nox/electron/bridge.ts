@@ -79,8 +79,6 @@ export interface ExtensionBridge {
   ) => () => void;
 }
 
-export type WindowOrigin = { x: number; y: number; scale: number };
-
 export interface ItonoxBridge {
   load: () => Promise<Note[]>;
   migrateNotes: () => Promise<NoteMigrationResult>;
@@ -119,12 +117,6 @@ export interface ItonoxBridge {
   reply: (reply: ToolReply) => void;
   /** macOS: show or hide the traffic lights. */
   setWindowButtonsVisible: (visible: boolean) => void;
-  /**
-   * Offset of the wallpaper's corner from the window's in screen points
-   * (non-zero only while maximized), and the display's pixels per point.
-   */
-  windowOrigin: () => Promise<WindowOrigin>;
-  onWindowOrigin: (listener: (origin: WindowOrigin) => void) => () => void;
   /** Writes one line to the app log file (use src/app/log.ts, not this). */
   log: (entry: RendererLogEntry) => void;
   /** Local semantic search (EmbeddingGemma 2 via llama.cpp). */

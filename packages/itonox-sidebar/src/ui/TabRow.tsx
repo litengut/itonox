@@ -213,7 +213,7 @@ export function TabRow(props: {
                 }
               }}
             >
-              <Icon icon={current().icon} size={14} class="row-icon" />
+              <Icon icon={current().icon} size={16} class="row-icon" />
               <span class="row-label">{title()}</span>
             </button>
             <Show when={shortcut()}>

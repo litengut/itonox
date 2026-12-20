@@ -9,18 +9,23 @@
     />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <title>Nox</title>
-    <!-- First paint: the last space's ground color (see public/boot.js),
+    <!-- First paint: the last space's ground gradient (see public/boot.js),
          until the app's styles load. Mirrors .window-tint in src/styles/zen.css. -->
     <style>
       html {
         --space-h: 275;
         --space-c: 0.09;
         --space-l: 0;
-        background: oklch(clamp(0.8, calc(0.93 + var(--space-l)), 0.985) calc(var(--space-c) * 0.45) var(--space-h));
+        --win-angle: 160deg;
+        background: linear-gradient(var(--win-angle),
+          oklch(clamp(0.8, calc(0.95 + var(--space-l)), 0.99) calc(var(--space-c) * 0.32) var(--space-h)),
+          oklch(clamp(0.76, calc(0.91 + var(--space-l)), 0.97) calc(var(--space-c) * 0.12) var(--space-h)));
         min-height: 100%;
       }
       html.dark {
-        background: oklch(clamp(0.12, calc(0.235 + var(--space-l)), 0.42) calc(var(--space-c) * 0.4) var(--space-h));
+        background: linear-gradient(var(--win-angle),
+          oklch(clamp(0.14, calc(0.255 + var(--space-l)), 0.42) calc(var(--space-c) * 0.32) var(--space-h)),
+          oklch(clamp(0.16, calc(0.315 + var(--space-l)), 0.46) calc(var(--space-c) * 0.1) var(--space-h)));
       }
     </style>
     <script src="./boot.js"></script>

@@ -1,9 +1,11 @@
 /*
- * The Zen sidebar. Its rows sit straight on the wallpaper, with no panel
- * behind them (see "container" below). Rows are --row tall with 10px radius,
- * hover is --hover and the active tab is a pill (--active +
- * --active-shadow, which "on the wallpaper" below points at --row-active):
- * white on light paper, a dark inset on the night wallpaper.
+ * The sidebar, styled after Dia's. Its rows sit straight on the window's
+ * gradient, with no panel behind them (see "container" below). Rows are
+ * --row tall with a 12px radius, hover is --hover and the open tab is a pill
+ * (--active + --active-shadow, which "on the window" below points at
+ * --row-active): white on the light gradient, a dark inset in the dark one.
+ * The search field, Essentials tiles and the new-note row are lighter fields
+ * with a hairline edge.
  */
 
 /* ------------------------------------------------------------ container */
@@ -35,10 +37,10 @@ html[data-resizing] .sidebar {
   transition: none;
 }
 /*
- * On the wallpaper (the sidebar, the Library drawer, the tab strip) every
+ * On the window (the sidebar, the Library drawer, the tab strip) every
  * pressed, selected or focused control is the sidebar's active pill, shared
  * Buttons included (their aria-pressed state reads --active), and fields
- * carry a hairline edge so they hold their shape over the lines.
+ * carry a hairline edge so they hold their shape on the gradient.
  */
 .sidebar,
 .library-drawer,
@@ -46,7 +48,7 @@ html[data-resizing] .sidebar {
   --active: var(--row-active);
   --active-shadow: var(--row-active-shadow);
 }
-:is(.search-field, .tile, .titlebar-brand, .chip, .library-search, .create-space-name-row) {
+:is(.search-field, .tile, .titlebar-brand, .chip, .library-search, .create-space-name-row, .new-row) {
   box-shadow: inset 0 0 0 0.5px var(--field-edge);
 }
 /*
@@ -55,7 +57,7 @@ html[data-resizing] .sidebar {
  * so it slides with the space swipe), and the bottom (sync status, space
  * switcher). Each sits 8px from the window edges and from its neighbors,
  * matching the gap to the content card. The Panels paint nothing: the
- * wallpaper's lines run under the rows (the floating sidebar paints a
+ * window's gradient shows under the rows (the floating sidebar paints a
  * backdrop of its own instead); the narrow rail drops the layout entirely.
  */
 .sidebar:not([data-railed]) {
@@ -118,7 +120,7 @@ html[data-resizing] .sidebar {
  *
  * Like Zen, the floating sidebar keeps exactly the docked sidebar's box, so
  * nothing moves when you dock it with the toggle button: only a panel is
- * painted behind it (the space's grainy gradient, inset a few pixels from the
+ * painted behind it (the space's gradient, inset a few pixels from the
  * window edges), and that panel simply disappears on docking.
  */
 .sidebar[data-mode="compact"],
@@ -150,7 +152,7 @@ html[data-resizing] .sidebar {
 }
 .sidebar[data-mode="compact"]::before,
 .sidebar[data-railed]::before {
-  background: var(--win-base);
+  background: var(--win-gradient);
   box-shadow:
     0 0 0 1px color-mix(in oklch, var(--fg) 8%, transparent),
     0 18px 48px -12px rgb(0 0 0 / 0.45),
@@ -313,8 +315,8 @@ html[data-resizing] * {
   display: flex;
   align-items: center;
   gap: 6px;
-  min-height: 34px;
-  padding: 4px 6px 4px 11px;
+  min-height: 36px;
+  padding: 4px 6px 4px 12px;
   box-sizing: border-box;
   border-radius: 12px;
   background: var(--field);
@@ -453,19 +455,19 @@ html[data-resizing] * {
 .essentials {
   display: grid;
   flex: none;
-  grid-template-columns: repeat(auto-fill, minmax(58px, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: 8px;
   padding: 2px var(--gap) 8px;
 }
 .tile {
   display: grid;
   place-items: center;
-  height: 46px;
+  height: 42px;
   min-width: 0;
   padding: 0;
   border: 0;
-  border-radius: 13px;
-  background: var(--field);
+  border-radius: 12px;
+  background: color-mix(in oklch, var(--field) 80%, transparent);
   color: var(--fg-muted);
   transition:
     background-color 120ms,
@@ -1421,7 +1423,7 @@ html[data-resizing] * {
 }
 .separator {
   height: 0;
-  margin: 8px 12px;
+  margin: 10px 14px;
   border-top: 1.5px dashed var(--separator-dash);
 }
 
@@ -1431,18 +1433,19 @@ html[data-resizing] * {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
   width: 100%;
   min-width: 0;
   height: var(--row);
-  padding: 0 10px;
+  padding: 0 12px;
   box-sizing: border-box;
   border: 0;
-  border-radius: 10px;
+  border-radius: 12px;
   background: transparent;
   color: var(--fg);
   font: inherit;
-  font-weight: 500;
+  font-size: 13.5px;
+  font-weight: 450;
   text-align: left;
   cursor: default;
   transition:
@@ -1484,10 +1487,14 @@ html[data-resizing] * {
   font-weight: 400;
   color: var(--fg-faint);
 }
+/* The new-note row is a soft field, like Dia's New Tab button. */
 .new-row {
+  margin-top: 2px;
+  background: color-mix(in oklch, var(--field) 70%, transparent);
   color: var(--fg-muted);
 }
 .new-row:hover {
+  background: var(--field-hover);
   color: var(--fg);
 }
 .hint {
@@ -1573,7 +1580,7 @@ html[data-resizing] * {
 /*
  * Indent guides inside query trees: a faint hairline under each open
  * branch's chevron that fades out toward its last child, so stacked levels
- * read as soft steps over the wallpaper rather than hard rules. The guide
+ * read as soft steps over the window rather than hard rules. The guide
  * brightens while its folder row is hovered and stays lit along the branch
  * holding the open note.
  */
@@ -1635,19 +1642,18 @@ html[data-resizing] * {
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
   min-width: 0;
   height: 100%;
-  padding: 0 4px 0 10px;
+  padding: 0 4px 0 12px;
   transition:
     padding var(--sidebar-motion),
     gap var(--sidebar-motion);
   border: 0;
-  border-radius: 10px;
+  border-radius: 12px;
   background: transparent;
   color: inherit;
   font: inherit;
-  font-weight: 500;
   text-align: left;
   cursor: default;
 }

@@ -11,8 +11,6 @@
     "./state": "./src/state.ts",
     "./themes": "./src/themes.ts",
     "./tint": "./src/tint.ts",
-    "./wallpapers": "./src/wallpapers.ts",
-    "./wallpaperShapes": "./src/wallpaperShapes.ts",
     "./treeDecorators": "./src/treeDecorators.ts",
     "./ui/CommandPalette": "./src/ui/CommandPalette.tsx",
     "./ui/CreateSpacePage": "./src/ui/CreateSpacePage.tsx",

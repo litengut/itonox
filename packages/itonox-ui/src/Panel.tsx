@@ -6,10 +6,9 @@ import { cn } from "./cn";
 type PanelTag = "div" | "section" | "header" | "footer" | "nav";
 
 /**
- * One piece of UI sitting on the window's wallpaper, such as the sidebar's
+ * One piece of UI sitting on the window's gradient, such as the sidebar's
  * top and bottom bars or a space's card: a see-through darker tint
- * (`--panel`, `--panel-edge` in zen.css) that dims the wallpaper lines under
- * its text.
+ * (`--panel`, `--panel-edge` in zen.css).
  */
 export function Panel(
   props: Omit<JSX.HTMLAttributes<HTMLElement>, "class"> & {
