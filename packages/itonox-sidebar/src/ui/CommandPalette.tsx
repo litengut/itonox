@@ -352,12 +352,8 @@ export function CommandPalette() {
         insertedNotes = true;
       }
     }
-    if (searching() && notes.length) {
-      result.unshift(...notes);
-      insertedNotes = true;
-    } else if (!insertedNotes && notes.length) {
-      result.push(...notes);
-    }
+    // While searching, matching commands come first and the notes follow.
+    if (!insertedNotes && notes.length) result.push(...notes);
     return result;
   });
 
