@@ -27,7 +27,11 @@ import {
   type CommandSpec,
 } from "@itonox/core/commands";
 import { kindLabel, noteTitle, specOf } from "@itonox/core/notes";
-import { rankSearchItems, searchTerms } from "@itonox/query/fuzzySearch";
+import {
+  indexSearchText,
+  rankSearchItems,
+  searchTerms,
+} from "@itonox/query/fuzzySearch";
 import { resultSnippet, type ResultGroup } from "@itonox/query/pipeline";
 import { createSearchSession } from "@itonox/query/searchSession";
 import { parseUnifiedQuery } from "@itonox/query/unifiedQuery";
@@ -95,6 +99,15 @@ type Row = {
   command: CommandSpec;
   choice?: CommandChoice;
 };
+
+/**
+ * True when every search term starts a word of the title ("ta" → "Add tag").
+ * Only these commands go above the notes; looser matches ("o", typos) follow them.
+ */
+function strongTitleMatch(title: string, terms: readonly string[]) {
+  const words = [...indexSearchText(title).words];
+  return terms.every((term) => words.some((word) => word.startsWith(term)));
+}
 
 type FlatGroupSection = {
   key: string;
@@ -335,25 +348,32 @@ export function CommandPalette() {
           .filter((name) => !categoryOrder.includes(name)),
       ),
     ];
-    let insertedNotes = false;
-    for (const group of categories) {
-      const commands = matches().filter(
-        (row) => (row.command.category ?? "Workspace") === group,
-      );
-      if (commands.length)
-        result.push({
-          kind: "commands",
-          key: `cmd:${group}`,
-          label: group === "Quick actions" ? "Actions" : group,
-          commands,
-        });
-      if (!searching() && group === "Quick actions" && notes.length) {
-        result.push(...notes);
-        insertedNotes = true;
+    const pushCommands = (rows: Row[], keyPrefix: string) => {
+      for (const group of categories) {
+        const commands = rows.filter(
+          (row) => (row.command.category ?? "Workspace") === group,
+        );
+        if (commands.length)
+          result.push({
+            kind: "commands",
+            key: `${keyPrefix}:${group}`,
+            label: group === "Quick actions" ? "Actions" : group,
+            commands,
+          });
+        if (!searching() && group === "Quick actions") result.push(...notes);
       }
+    };
+    if (!searching()) {
+      pushCommands(matches(), "cmd");
+      return result;
     }
-    // While searching, matching commands come first and the notes follow.
-    if (!insertedNotes && notes.length) result.push(...notes);
+    // While searching: strong command matches, then notes, then the rest.
+    const terms = commandTerms();
+    const strong = matches().filter((row) => strongTitleMatch(row.title, terms));
+    const weak = matches().filter((row) => !strong.includes(row));
+    pushCommands(strong, "cmd");
+    result.push(...notes);
+    pushCommands(weak, "cmd-more");
     return result;
   });
 
