@@ -171,6 +171,9 @@ type Section =
  */
 const NOTE_SEARCH_DELAY_MS = 90;
 
+/** How many of the query's best notes the palette ranks again by title. */
+const NOTE_CANDIDATE_LIMIT = 100;
+
 const noteRowValue = (sectionKey: string, noteId: string) =>
   `note ${sectionKey}\0${noteId}`;
 
@@ -223,6 +226,27 @@ export function CommandPalette() {
     parseUnifiedQuery(query(), app.properties, { allowCommandPrefix: true }),
   );
   const pipeline = session.pipeline;
+
+  // The list follows the input one frame later, so a keystroke paints in the
+  // input before the commands are ranked and the rows rebuilt. Fast typing
+  // ranks once per frame.
+  const [listQuery, setListQuery] = createSignal("");
+  createEffect(
+    () => (app.paletteOpen() ? query() : ""),
+    (next) => {
+      if (!next.trim() || !app.paletteOpen()) {
+        setListQuery(next);
+        return;
+      }
+      const frame = requestAnimationFrame(() => setListQuery(next));
+      return () => cancelAnimationFrame(frame);
+    },
+  );
+  const listParsed = createMemo(() =>
+    listQuery() === query()
+      ? parsed()
+      : parseUnifiedQuery(listQuery(), app.properties, { allowCommandPrefix: true }),
+  );
   const commandMode = () => parsed().commandMode;
   const searching = () => query().trim().length > 0;
   const searchingNotes = () => noteQuery().trim().length > 0;
@@ -274,12 +298,12 @@ export function CommandPalette() {
   );
 
   const commandTerms = createMemo(() => {
-    const p = parsed();
+    const p = listParsed();
     if (p.commandMode) return searchTerms(p.commandQuery);
     // Keep structured filters/modifiers out of command title matching
     return p.hasStructuredFilter || p.modifiers.sorts.length || p.modifiers.groups.length
       ? p.textTerms
-      : searchTerms(query());
+      : searchTerms(listQuery());
   });
 
   const categoryOf = (row: Row) => row.command.category ?? "Workspace";
@@ -293,25 +317,36 @@ export function CommandPalette() {
     const base = matchNamed(row.title, row.choice ? undefined : row.command.keywords, terms, {
       typos,
     });
-    return base && paletteMatch(base, row.key, query(), memory);
+    return base && paletteMatch(base, row.key, listQuery(), memory);
   };
 
-  const scoreNote = (
-    result: RankedNote,
-    terms: readonly string[],
-    typos: boolean,
-  ): PaletteMatch => {
+  /**
+   * Note scores for the current note search, worked out once per search (not
+   * per keystroke) and only for the candidates the palette can show.
+   */
+  const noteScores = createMemo(() => {
+    pipeline();
+    const typed = noteQuery();
     const opened = lastOpenedSignal();
-    const base = !terms.length
-      ? { quality: 1, strong: true }
-      : (matchText(noteTitle(result.note), terms, { typos }) ??
-        (result.source === "semantic"
-          ? { quality: SEMANTIC_QUALITY, strong: false }
-          : { quality: BODY_QUALITY, strong: false }));
-    return paletteMatch(base, `note:${result.note.id}`, query(), memory, {
-      lastAt: lastActivityAt(result.note, opened),
-    });
-  };
+    const cache = [new Map<RankedNote, PaletteMatch>(), new Map<RankedNote, PaletteMatch>()];
+    return (result: RankedNote, terms: readonly string[], typos: boolean): PaletteMatch => {
+      const byTypos = cache[typos ? 1 : 0]!;
+      let match = byTypos.get(result);
+      if (!match) {
+        const base = !terms.length
+          ? { quality: 1, strong: true }
+          : (matchText(noteTitle(result.note), terms, { typos }) ??
+            (result.source === "semantic"
+              ? { quality: SEMANTIC_QUALITY, strong: false }
+              : { quality: BODY_QUALITY, strong: false }));
+        match = paletteMatch(base, `note:${result.note.id}`, typed, memory, {
+          lastAt: lastActivityAt(result.note, opened),
+        });
+        byTypos.set(result, match);
+      }
+      return match;
+    };
+  });
 
   /** The command's choices while its scope is open ("Customize tag: wo"). */
   const scopedRows = createMemo<Row[]>(() => {
@@ -348,7 +383,7 @@ export function CommandPalette() {
    * quality × use.
    */
   const searchSections = (): Section[] => {
-    const p = parsed();
+    const p = listParsed();
     const cmdTerms = commandTerms();
     const groups: { group: SearchGroup; items: SearchItem[] }[] = [];
     if (cmdTerms.length) {
@@ -373,17 +408,20 @@ export function CommandPalette() {
       !noteTerms.length ||
       pipe.parsed.modifiers.sorts.length > 0 ||
       pipe.parsed.modifiers.groups.length > 0;
+    // The query already ranks notes; only its best few can reach the list.
+    const candidates = keepNoteOrder ? PALETTE_NOTE_LIMIT : NOTE_CANDIDATE_LIMIT;
+    const scoreNote = noteScores();
     if (!p.commandMode && searchingNotes()) {
       if (pipe.groups.length > 0) {
         for (const g of flattenGroups(pipe.groups))
           groups.push({
             group: { kind: "notes", key: `group:${g.key}`, label: g.label, count: g.count },
-            items: g.items.map((result) => ({ type: "note", result })),
+            items: g.items.slice(0, candidates).map((result) => ({ type: "note", result })),
           });
       } else if (pipe.results.length) {
         groups.push({
           group: { kind: "notes", key: "notes", label: "Notes", count: pipe.totalUnique },
-          items: pipe.results.map((result) => ({ type: "note", result })),
+          items: pipe.results.slice(0, candidates).map((result) => ({ type: "note", result })),
         });
       }
     }
@@ -427,8 +465,8 @@ export function CommandPalette() {
         ? [{ kind: "commands", key: `scope:${current.command.id}`, label: current.command.title, commands }]
         : [];
     }
-    if (!searching()) return browseSections(true);
-    if (commandMode() && !commandTerms().length) return browseSections(false);
+    if (!listQuery().trim()) return browseSections(true);
+    if (listParsed().commandMode && !commandTerms().length) return browseSections(false);
     return searchSections();
   });
 

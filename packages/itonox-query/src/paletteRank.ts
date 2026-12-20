@@ -58,6 +58,18 @@ function field(text: string) {
   return index;
 }
 
+const joinedWords = new WeakMap<ReturnType<typeof indexSearchText>, string>();
+
+/** The text's words joined by single spaces, to compare with the terms. */
+function wordsOf(index: ReturnType<typeof indexSearchText>): string {
+  let words = joinedWords.get(index);
+  if (words === undefined) {
+    words = (index.text.match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).join(" ");
+    joinedWords.set(index, words);
+  }
+  return words;
+}
+
 function termQuality(
   index: ReturnType<typeof indexSearchText>,
   term: string,
@@ -98,8 +110,7 @@ export function matchText(
     strong &&= match.start;
   }
   const quality = total / terms.length;
-  const words = index.text.match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
-  if (strong && words.join(" ") === terms.join(" ")) return { quality: WHOLE_NAME, strong };
+  if (strong && wordsOf(index) === terms.join(" ")) return { quality: WHOLE_NAME, strong };
   return { quality, strong };
 }
 
@@ -221,8 +232,16 @@ export function decay(ageMs: number): number {
 
 /** A query as picks store and compare it: normalized words, cut short. */
 export function pickedQuery(query: string): string {
-  return normalizeSearch(query).replace(/\s+/g, " ").trim().slice(0, PICK_QUERY_MAX_LENGTH).trim();
+  // Asked for every row with the same text, so the last answer is kept.
+  if (query !== lastPicked.query) {
+    lastPicked = {
+      query,
+      picked: normalizeSearch(query).replace(/\s+/g, " ").trim().slice(0, PICK_QUERY_MAX_LENGTH).trim(),
+    };
+  }
+  return lastPicked.picked;
 }
+let lastPicked = { query: "", picked: "" };
 
 type Remembered = {
   picks?: { query: string; at: number }[];
