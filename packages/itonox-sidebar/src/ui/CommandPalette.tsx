@@ -60,7 +60,7 @@ const itemDetail =
   "block truncate text-xs text-surface-muted group-data-highlighted/item:text-inherit group-data-highlighted/item:opacity-80";
 const itemKbd = "bg-transparent text-xs text-inherit opacity-70";
 const commandItem =
-  "group/item flex min-h-9 cursor-default items-center gap-2.5 rounded-md px-2.5 py-1 text-[13.5px] data-highlighted:bg-accent data-highlighted:text-accent-fg";
+  "group/item flex min-h-9 cursor-default items-center gap-2.5 rounded-sm px-2.5 py-1 text-[13.5px] data-highlighted:bg-highlight";
 const inputText =
   "m-0 px-0.5 py-1 text-[14px] leading-[1.45] [font-variant-ligatures:none]";
 const keyHint =

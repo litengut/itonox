@@ -305,7 +305,7 @@
 }
 .md-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] {
   color: var(--surface-fg);
-  background: var(--accent-soft);
+  background: var(--highlight);
 }
 .md-editor .cm-completionDetail {
   color: var(--surface-muted);

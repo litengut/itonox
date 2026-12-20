@@ -21,7 +21,7 @@ const variants: Record<ButtonVariant, string> = {
     "hover:bg-hover aria-expanded:bg-hover data-open:bg-hover aria-pressed:bg-active aria-pressed:shadow-active",
   primary:
     "bg-accent text-accent-fg shadow-[inset_0_1px_0_oklch(1_0_0/20%),0_0_0_0.5px_oklch(0_0_0/14%),0_1px_2px_oklch(0_0_0/18%)] hover:brightness-106",
-  secondary: "bg-field inset-ring inset-ring-border hover:bg-field-hover",
+  secondary: "bg-field shadow-[inset_0_0_0_0.5px_var(--field-edge)] hover:bg-field-hover",
   outline: "inset-ring inset-ring-border hover:bg-hover",
   destructive:
     "bg-danger-soft text-danger hover:bg-[color-mix(in_oklch,var(--danger)_20%,transparent)]",
@@ -29,13 +29,13 @@ const variants: Record<ButtonVariant, string> = {
 };
 
 const sizes: Record<ButtonSize, string> = {
-  xs: "h-[22px] gap-1 px-[7px] text-[11.5px]",
-  sm: "h-[26px] px-[9px] text-[12.5px]",
-  md: "h-[30px] px-3",
-  lg: "h-9 rounded-md px-4 text-sm",
-  "icon-xs": "size-[22px] p-0",
-  "icon-sm": "size-[26px] p-0",
-  icon: "size-[30px] p-0",
+  xs: "h-[22px] gap-1 rounded-[7px] px-2 text-[11.5px]",
+  sm: "h-7 px-2.5 text-[12.5px]",
+  md: "h-8 rounded-[10px] px-[13px]",
+  lg: "h-[38px] rounded-md px-4 text-sm",
+  "icon-xs": "size-[22px] rounded-[7px] p-0",
+  "icon-sm": "size-7 p-0",
+  icon: "size-8 rounded-[10px] p-0",
 };
 
 /** Class list for elements that should look like a button but aren't one. */

@@ -586,7 +586,7 @@ html[data-resizing] * {
   width: var(--library-rail-w);
   padding: var(--titlebar) 8px 12px;
   box-sizing: border-box;
-  border-right: 1px solid color-mix(in oklch, var(--fg) 7%, transparent);
+  border-right: 1px solid var(--separator);
 }
 .library-rail-top {
   display: flex;
@@ -607,7 +607,7 @@ html[data-resizing] * {
   gap: 4px;
   padding: 10px 4px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 12px;
   background: transparent;
   color: var(--fg-muted);
   font: inherit;
@@ -625,12 +625,15 @@ html[data-resizing] * {
   box-shadow: var(--active-shadow);
   color: var(--fg);
 }
-/* Zen-style rail glyphs: accent-tinted duotone (see RailIcon.tsx). */
+/* Rail glyphs: a quiet monochrome duotone (see RailIcon.tsx), brighter when open. */
 .library-rail-item .rail-icon {
   flex: none;
   width: 22px;
   height: 22px;
-  color: color-mix(in oklch, var(--accent) 70%, var(--fg-muted));
+  color: var(--fg-muted);
+}
+.library-rail-item:is(:hover, [data-active]) .rail-icon {
+  color: var(--fg);
 }
 .library-rail-item .rail-icon-duo {
   opacity: 0.35;
@@ -684,27 +687,27 @@ html[data-resizing] * {
   height: min(100%, 640px);
   padding: 16px 14px 12px;
   box-sizing: border-box;
-  border-radius: 16px;
+  border-radius: var(--radius-lg);
   background: color-mix(
     in oklch,
-    oklch(0.5 calc(var(--card-c) * 1.2) var(--card-h)) 18%,
-    color-mix(in oklch, var(--win-2) 70%, oklch(0 0 0 / 26%))
+    oklch(0.5 calc(var(--card-c) * 0.8) var(--card-h)) 10%,
+    color-mix(in oklch, var(--win-2) 82%, oklch(0 0 0 / 22%))
   );
   box-shadow:
-    inset 0 0 0 1px color-mix(in oklch, var(--fg) 10%, transparent),
-    0 14px 34px -16px oklch(0 0 0 / 45%);
+    inset 0 0 0 0.5px var(--field-edge),
+    0 14px 34px -16px oklch(0 0 0 / 40%);
   cursor: default;
   transition: transform 180ms var(--ease-out), box-shadow 180ms var(--ease-out);
 }
 .zen-space-card:hover {
   transform: translateY(-2px);
   box-shadow:
-    inset 0 0 0 1px color-mix(in oklch, var(--fg) 16%, transparent),
-    0 18px 40px -14px oklch(0 0 0 / 55%);
+    inset 0 0 0 0.5px color-mix(in oklch, var(--fg) 18%, transparent),
+    0 18px 40px -14px oklch(0 0 0 / 50%);
 }
 .zen-space-card[data-active] {
   box-shadow:
-    inset 0 0 0 1.5px color-mix(in oklch, var(--accent) 65%, transparent),
+    inset 0 0 0 1px color-mix(in oklch, var(--fg) 30%, transparent),
     0 18px 40px -14px oklch(0 0 0 / 50%);
 }
 .zen-space-card[data-dragging] {
@@ -784,7 +787,7 @@ html[data-resizing] * {
   width: 100%;
   padding: 7px 8px;
   border: 0;
-  border-radius: 9px;
+  border-radius: 10px;
   background: transparent;
   color: var(--fg-muted);
   font: inherit;
@@ -920,9 +923,9 @@ html[data-resizing] * {
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 8px 9px;
+  padding: 8px 10px;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--radius);
   background: transparent;
   color: var(--fg);
   font: inherit;
@@ -941,15 +944,16 @@ html[data-resizing] * {
   display: grid;
   flex: none;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
   background: var(--field);
+  box-shadow: inset 0 0 0 0.5px var(--field-edge);
   color: var(--fg-muted);
 }
 .library-settings-item[data-active] .library-settings-icon {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--field-hover);
+  color: var(--fg);
 }
 .library-settings-text {
   display: flex;
@@ -1051,9 +1055,9 @@ html[data-resizing] * {
   flex-direction: column;
   gap: 2px;
   padding: 12px 14px;
-  border-radius: 13px;
+  border-radius: var(--radius);
   background: var(--panel);
-  box-shadow: inset 0 0 0 1px var(--panel-edge);
+  box-shadow: inset 0 0 0 0.5px var(--panel-edge);
 }
 .zen-stat-value {
   font-size: 18px;
@@ -1105,9 +1109,9 @@ html[data-resizing] * {
   flex-direction: column;
   gap: 8px;
   padding: 12px 14px;
-  border-radius: 13px;
+  border-radius: var(--radius);
   background: var(--panel);
-  box-shadow: inset 0 0 0 1px var(--panel-edge);
+  box-shadow: inset 0 0 0 0.5px var(--panel-edge);
 }
 .zen-activity-card[data-error] {
   box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--danger) 40%, transparent);
@@ -1610,7 +1614,12 @@ html[data-resizing] * {
 }
 .folder-body .folder-body .row {
   padding-left: 8px;
-  border-radius: 8px;
+  border-radius: 10px;
+}
+/* Query trees stay denser than the tab list above them. */
+.tags-area .row {
+  height: 32px;
+  font-size: 13px;
 }
 /* Notes are lighter than the folders around them. */
 .result-row {

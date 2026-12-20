@@ -19,9 +19,9 @@
   flex: none;
   align-items: center;
   gap: 4px;
-  height: 32px;
+  height: 36px;
   min-width: 0;
-  border-radius: 10px;
+  border-radius: 12px;
   animation: strip-in 200ms var(--ease-out);
 }
 .tab-strip[data-drop-target] {
@@ -66,8 +66,8 @@
 .strip-home,
 .strip-new {
   width: 30px;
-  height: 30px;
-  border-radius: 9px;
+  height: 32px;
+  border-radius: 10px;
 }
 .strip-home:hover,
 .strip-new:hover,
@@ -90,8 +90,8 @@
   flex: 0 1 200px;
   align-items: center;
   min-width: 96px;
-  height: 30px;
-  border-radius: 9px;
+  height: 32px;
+  border-radius: 10px;
   color: var(--fg);
   user-select: none;
   transition: background-color 120ms, box-shadow 120ms;
@@ -143,7 +143,7 @@
   height: 100%;
   padding: 0 4px 0 10px;
   border: 0;
-  border-radius: 9px;
+  border-radius: 10px;
   background: transparent;
   color: inherit;
   font: inherit;

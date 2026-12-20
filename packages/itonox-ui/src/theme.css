@@ -9,7 +9,7 @@
 /*
  * Zen design language for Nox.
  *
- * The window is a grainy ("sandy") gradient tinted by the active space. The
+ * The window is a soft, Dia-like gradient tinted by the active space. The
  * sidebar floats directly on it without a panel of its own, and the content
  * sits on a rounded, softly shadowed card inset from the window edges.
  *
@@ -24,6 +24,7 @@
   --color-fg-muted: var(--fg-muted);
   --color-fg-faint: var(--fg-faint);
   --color-hover: var(--hover);
+  --color-highlight: var(--highlight);
   --color-active: var(--active);
   --color-separator: var(--separator);
   --color-field: var(--field);
@@ -59,17 +60,17 @@
   --font-sans: var(--font-ui);
   --font-mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, monospace;
 
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-  --radius-xl: 18px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
 
   /* Inset of the content card from the window edges. */
   --spacing-gap: 8px;
   /* Height of the sidebar's top row (traffic lights). */
   --spacing-titlebar: 44px;
   /* Sidebar tab row height. */
-  --spacing-row: 34px;
+  --spacing-row: 38px;
 
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring: cubic-bezier(0.34, 1.36, 0.64, 1);

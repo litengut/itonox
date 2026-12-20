@@ -53,34 +53,35 @@
     --grain-opacity: calc(var(--grain-amount) * var(--grain-scale));
     --grain-blend: overlay;
 
-    --fg: oklch(0.24 0.01 var(--space-h));
-    --fg-muted: oklch(0.45 0.015 var(--space-h));
-    --fg-faint: oklch(0.58 0.012 var(--space-h));
-    --hover: oklch(0 0 0 / 6%);
-    --active: oklch(1 0 0 / 62%);
-    --active-shadow: 0 1px 2px oklch(0 0 0 / 10%),
-      0 0 0 0.5px oklch(0 0 0 / 6%);
+    --fg: oklch(0.24 0.008 var(--space-h));
+    --fg-muted: oklch(0.46 0.01 var(--space-h));
+    --fg-faint: oklch(0.6 0.008 var(--space-h));
+    --hover: oklch(0 0 0 / 5%);
+    --highlight: oklch(0 0 0 / 7%);
+    --active: oklch(1 0 0 / 70%);
+    --active-shadow: 0 1px 2px oklch(0 0 0 / 8%),
+      inset 0 0 0 0.5px oklch(0 0 0 / 7%);
     --separator: oklch(0 0 0 / 9%);
     --field: oklch(0 0 0 / 5%);
     --field-hover: oklch(0 0 0 / 8%);
-    --accent: oklch(0.58 0.14 var(--space-h));
-    --accent-soft: oklch(0.58 0.14 var(--space-h) / 16%);
+    --accent: oklch(0.56 0.11 var(--space-h));
+    --accent-soft: oklch(0.56 0.11 var(--space-h) / 15%);
     --accent-fg: oklch(0.99 0 0);
 
-    --surface: oklch(0.995 0.002 var(--space-h));
-    --surface-2: oklch(0.97 0.004 var(--space-h));
-    --surface-fg: oklch(0.22 0.01 var(--space-h));
-    --surface-muted: oklch(0.5 0.01 var(--space-h));
-    --border: oklch(0 0 0 / 9%);
-    --card-shadow: 0 0 0 0.5px oklch(0 0 0 / 10%),
-      0 2px 6px oklch(0 0 0 / 6%), 0 12px 32px -12px oklch(0 0 0 / 18%);
+    --surface: oklch(0.993 0.002 var(--space-h));
+    --surface-2: oklch(0.965 0.003 var(--space-h));
+    --surface-fg: oklch(0.22 0.008 var(--space-h));
+    --surface-muted: oklch(0.5 0.008 var(--space-h));
+    --border: oklch(0 0 0 / 8%);
+    --card-shadow: 0 0 0 0.5px oklch(0 0 0 / 9%),
+      0 1px 3px oklch(0 0 0 / 5%), 0 14px 36px -16px oklch(0 0 0 / 16%);
 
-    --popover: oklch(0.99 0.004 var(--space-h) / 86%);
+    --popover: oklch(0.985 0.003 var(--space-h) / 90%);
     --popover-fg: var(--surface-fg);
-    --popover-border: oklch(0 0 0 / 10%);
-    --popover-shadow: 0 0 0 0.5px oklch(0 0 0 / 12%),
-      0 10px 30px -6px oklch(0 0 0 / 22%), 0 2px 8px oklch(0 0 0 / 8%);
-    --backdrop: oklch(0.2 0.02 var(--space-h) / 18%);
+    --popover-border: oklch(0 0 0 / 9%);
+    --popover-shadow: inset 0 0 0 0.5px oklch(0 0 0 / 10%),
+      0 16px 40px -10px oklch(0 0 0 / 22%), 0 2px 8px oklch(0 0 0 / 6%);
+    --backdrop: oklch(0.2 0.01 var(--space-h) / 16%);
 
     --danger: oklch(0.58 0.2 25);
     --danger-soft: oklch(0.58 0.2 25 / 12%);
@@ -101,33 +102,35 @@
     --grain-opacity: calc(var(--grain-amount) * var(--grain-scale));
     --grain-blend: overlay;
 
-    --fg: oklch(0.96 0.006 var(--space-h));
-    --fg-muted: oklch(0.8 0.012 var(--space-h));
-    --fg-faint: oklch(0.66 0.012 var(--space-h));
-    --hover: oklch(1 0 0 / 7%);
-    --active: oklch(1 0 0 / 14%);
+    --fg: oklch(0.96 0.004 var(--space-h));
+    --fg-muted: oklch(0.8 0.008 var(--space-h));
+    --fg-faint: oklch(0.64 0.008 var(--space-h));
+    --hover: oklch(1 0 0 / 6%);
+    --highlight: oklch(1 0 0 / 10%);
+    --active: oklch(1 0 0 / 13%);
     --active-shadow: 0 1px 2px oklch(0 0 0 / 22%),
-      0 0 0 0.5px oklch(1 0 0 / 5%);
+      inset 0 0 0 0.5px oklch(1 0 0 / 8%);
     --separator: oklch(1 0 0 / 11%);
     --field: oklch(1 0 0 / 7%);
     --field-hover: oklch(1 0 0 / 11%);
-    --accent: oklch(0.78 0.12 var(--space-h));
-    --accent-soft: oklch(0.78 0.12 var(--space-h) / 18%);
-    --accent-fg: oklch(0.18 0.02 var(--space-h));
+    --accent: oklch(0.76 0.09 var(--space-h));
+    --accent-soft: oklch(0.76 0.09 var(--space-h) / 18%);
+    --accent-fg: oklch(0.18 0.01 var(--space-h));
 
-    --surface: oklch(0.205 0.006 var(--space-h));
-    --surface-2: oklch(0.24 0.008 var(--space-h));
-    --surface-fg: oklch(0.95 0.005 var(--space-h));
-    --surface-muted: oklch(0.7 0.01 var(--space-h));
-    --border: oklch(1 0 0 / 9%);
-    --card-shadow: 0 0 0 0.5px oklch(0 0 0 / 55%),
-      0 2px 8px oklch(0 0 0 / 30%), 0 16px 40px -14px oklch(0 0 0 / 55%);
+    --surface: oklch(0.215 0.005 var(--space-h));
+    --surface-2: oklch(0.25 0.006 var(--space-h));
+    --surface-fg: oklch(0.95 0.004 var(--space-h));
+    --surface-muted: oklch(0.7 0.008 var(--space-h));
+    --border: oklch(1 0 0 / 8%);
+    --card-shadow: 0 0 0 0.5px oklch(0 0 0 / 45%),
+      0 2px 8px oklch(0 0 0 / 22%), 0 18px 44px -16px oklch(0 0 0 / 50%);
 
-    --popover: oklch(0.24 0.01 var(--space-h) / 88%);
+    --popover: oklch(0.27 0.007 var(--space-h) / 92%);
     --popover-border: oklch(1 0 0 / 10%);
-    --popover-shadow: 0 0 0 0.5px oklch(0 0 0 / 60%),
-      0 14px 36px -8px oklch(0 0 0 / 60%), 0 2px 8px oklch(0 0 0 / 30%);
-    --backdrop: oklch(0.08 0.01 var(--space-h) / 38%);
+    --popover-shadow: inset 0 0 0 0.5px oklch(1 0 0 / 10%),
+      0 0 0 0.5px oklch(0 0 0 / 50%), 0 18px 44px -10px oklch(0 0 0 / 60%),
+      0 2px 8px oklch(0 0 0 / 25%);
+    --backdrop: oklch(0.08 0.006 var(--space-h) / 40%);
 
     color-scheme: dark;
   }
