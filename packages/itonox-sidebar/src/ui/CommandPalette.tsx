@@ -185,7 +185,8 @@ export function CommandPalette() {
   const app = useApp();
   const sidebar = useSidebar();
   const controller = createCommandController();
-  const [highlighted, setHighlighted] = createSignal<string | null>(null);
+  /** The row the arrow keys or the pointer moved to, and the text it was moved for. */
+  const [chosen, setChosen] = createSignal<{ value: string | null; query: string } | null>(null);
 
   const query = () => app.paletteQuery();
 
@@ -451,21 +452,20 @@ export function CommandPalette() {
     ),
   );
 
-  // Typing moves the highlight to the top row, including when the delayed note
-  // results arrive. Results that change without typing (late semantic matches)
-  // keep the highlighted row if it is still shown.
-  let highlightedFor: string | undefined;
-  createEffect(
-    () => ({ typed: `${query()}\0${noteQuery()}`, values: shownValues() }),
-    ({ typed, values }) => {
-      const current = highlighted();
-      const retyped = typed !== highlightedFor;
-      highlightedFor = typed;
-      if (!retyped && current && values.includes(current)) return;
-      const first = values[0] ?? null;
-      if (first !== current) queueMicrotask(() => controller.setValue?.(first));
-    },
-  );
+  // The top row is highlighted, unless the arrow keys or the pointer moved the
+  // highlight since the text last changed. This is controlled here because the
+  // list picks its first row before the new results are on the page.
+  createEffect(app.paletteOpen, () => {
+    setChosen(null);
+  });
+  const highlighted = createMemo(() => {
+    const values = shownValues();
+    const moved = chosen();
+    if (moved && moved.query === query() && moved.value && values.includes(moved.value)) {
+      return moved.value;
+    }
+    return values[0] ?? null;
+  });
 
   /** Remember what was picked for this query, and count the use. */
   const remember = (key: string) => memory.record(query(), key);
@@ -570,7 +570,12 @@ export function CommandPalette() {
           controller={controller}
           autoHighlight
           filter={false}
-          onValueChange={(value) => setHighlighted(value)}
+          value={highlighted()}
+          onValueChange={(value, details) => {
+            if (details.reason === "list-navigation" || details.reason === "item-hover") {
+              setChosen({ value, query: query() });
+            }
+          }}
           query={editor.inputText()}
           onQueryChange={(next) => editor.setInputText(next)}
         >
