@@ -30,6 +30,7 @@ import { kindLabel, noteTitle, specOf } from "@itonox/core/notes";
 import { rankSearchItems, searchTerms } from "@itonox/query/fuzzySearch";
 import { resultSnippet, type ResultGroup } from "@itonox/query/pipeline";
 import { createSearchSession } from "@itonox/query/searchSession";
+import { parseUnifiedQuery } from "@itonox/query/unifiedQuery";
 import type { RankedNote } from "@itonox/query/semantic";
 import { normalizeTag } from "@itonox/query/atoms";
 import { lastOpenedSignal } from "@itonox/query/timeTags";
@@ -119,6 +120,15 @@ type Section =
   | { kind: "commands"; key: string; label: string; commands: Row[] }
   | { kind: "notes"; key: string; label: string; count?: number; items: RankedNote[] };
 
+/** Most note rows a section renders; its count still shows the full total. */
+const NOTE_ROW_LIMIT = 30;
+/**
+ * How long typing must pause before the note search reruns. Parsing and
+ * command matching stay instant; searching every note on every keystroke made
+ * the input stutter.
+ */
+const NOTE_SEARCH_DELAY_MS = 90;
+
 const noteRowValue = (sectionKey: string, noteId: string) =>
   `note ${sectionKey}\0${noteId}`;
 
@@ -137,8 +147,22 @@ export function CommandPalette() {
 
   const query = () => app.paletteQuery();
 
+  // The note search lags the input slightly; clearing the input is instant.
+  const [noteQuery, setNoteQuery] = createSignal("");
+  createEffect(
+    () => (app.paletteOpen() ? query() : ""),
+    (next) => {
+      if (!next.trim()) {
+        setNoteQuery(next);
+        return;
+      }
+      const timer = setTimeout(() => setNoteQuery(next), NOTE_SEARCH_DELAY_MS);
+      return () => clearTimeout(timer);
+    },
+  );
+
   const session = createSearchSession({
-    query: () => (app.paletteOpen() ? query() : ""),
+    query: noteQuery,
     notes: app.notes,
     catalog: app.properties,
     semantic: hasBridge() ? itonox.semantic : undefined,
@@ -150,10 +174,15 @@ export function CommandPalette() {
     parseOptions: { allowCommandPrefix: true },
   });
 
-  const parsed = session.parsed;
+  // Parsed from the live input (pills, highlights, command matching); the
+  // session parses the delayed query for note results.
+  const parsed = createMemo(() =>
+    parseUnifiedQuery(query(), app.properties, { allowCommandPrefix: true }),
+  );
   const pipeline = session.pipeline;
   const commandMode = () => parsed().commandMode;
   const searching = () => query().trim().length > 0;
+  const searchingNotes = () => noteQuery().trim().length > 0;
 
   const listed = createMemo(() => {
     if (!app.paletteOpen()) return [];
@@ -242,19 +271,19 @@ export function CommandPalette() {
   const visibleNoteResults = createMemo<RankedNote[]>(() => {
     if (!app.paletteOpen() || scope() || commandMode()) return [];
     const res = pipeline().results;
-    return searching() ? res : res.slice(0, 6);
+    return res.slice(0, searchingNotes() ? NOTE_ROW_LIMIT : 6);
   });
 
   const noteSections = createMemo<Section[]>(() => {
     if (!app.paletteOpen() || scope() || commandMode()) return [];
     const pipe = pipeline();
-    if (searching() && pipe.groups.length > 0) {
+    if (searchingNotes() && pipe.groups.length > 0) {
       return flattenGroups(pipe.groups).map((g) => ({
         kind: "notes" as const,
         key: `group:${g.key}`,
         label: g.label,
         count: g.count,
-        items: g.items,
+        items: g.items.slice(0, NOTE_ROW_LIMIT),
       }));
     }
     const items = visibleNoteResults();
@@ -263,8 +292,8 @@ export function CommandPalette() {
       {
         kind: "notes",
         key: "notes",
-        label: searching() ? "Notes" : "Recently opened",
-        count: searching() ? pipe.totalUnique : undefined,
+        label: searchingNotes() ? "Notes" : "Recently opened",
+        count: searchingNotes() ? pipe.totalUnique : undefined,
         items,
       },
     ];
