@@ -35,6 +35,11 @@ export type NoteKindSpec<K extends NoteKind = NoteKind> = {
   parse(raw: unknown): NoteKinds[K];
   /** Plain text for search, previews, AI indexing and fingerprints. */
   text(data: NoteKinds[K]): string;
+  /**
+   * True when the note holds no content of its own (a fresh, untouched note).
+   * Kinds without it never count as empty.
+   */
+  isEmpty?(data: NoteKinds[K]): boolean;
   /** One-line preview for cards; defaults to the first line of `text`. */
   preview?(data: NoteKinds[K]): string;
   /** Shows the note in a tab. */

@@ -34,6 +34,7 @@ export const interactiveDataKind: Omit<NoteKindSpec<"interactive">, "view"> = {
   copy: (data) => ({ source: data.source, meta: structuredClone(data.meta) }),
   parse: parseInteractiveData,
   text: (data) => data.source,
+  isEmpty: (data) => !data.source.trim() || data.source.trim() === interactiveStarter.trim(),
   // Cards show the `description` property instead of the source.
   preview: () => "",
 };

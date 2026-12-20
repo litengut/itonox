@@ -40,6 +40,19 @@ export function noteText(note: Note): string {
   return specOf(note)?.text(asKind(note)) ?? "";
 }
 
+/**
+ * True for a note with no content and no title of its own: its kind says the
+ * content is empty, and the title is blank or a placeholder. Templates and
+ * notes of kinds without `isEmpty` never count.
+ */
+export function isEmptyNote(note: Note): boolean {
+  if (note.properties.template === true) return false;
+  const spec = specOf(note);
+  if (!spec?.isEmpty?.(asKind(note))) return false;
+  const title = noteTitle(note).trim();
+  return !title || title === "Untitled" || title === spec.untitled;
+}
+
 /** One-line card preview. */
 export function notePreview(note: Note): string {
   const spec = specOf(note);

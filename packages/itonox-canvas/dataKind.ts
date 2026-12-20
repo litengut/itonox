@@ -29,6 +29,7 @@ export const canvasDataKind: Omit<NoteKindSpec<"canvas">, "view"> = {
   create: emptyCanvas,
   parse: parseCanvasData,
   text: canvasText,
+  isEmpty: (data) => data.elements.every((element) => element.isDeleted),
   preview: canvasPreview,
   search: searchCanvas,
 };

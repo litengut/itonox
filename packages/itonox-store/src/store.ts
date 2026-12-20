@@ -58,6 +58,7 @@ import {
   defaultCopiesProperty,
   copyNoteData,
   isKind,
+  isEmptyNote,
   kindSpec,
   newNoteId,
   noteDateKey,
@@ -1443,6 +1444,38 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     });
   }
 
+  /** Asks first; deletes every untitled note without content from this device. */
+  function deleteEmptyNotes() {
+    // Synced OneNote pages would come back on the next sync.
+    const targets = notesNow.filter(
+      (item) => isEmptyNote(item) && !prop(item, "onenote:link"),
+    );
+    if (!targets.length) {
+      setMessage("No empty notes.");
+      return;
+    }
+    const count = targets.length;
+    ask({
+      title: count === 1 ? "Delete empty note" : "Delete empty notes",
+      label: "",
+      value: "",
+      detail: `Delete ${count} untitled ${
+        count === 1 ? "note" : "notes"
+      } without content from this device?`,
+      confirmLabel: count === 1 ? "Delete note" : `Delete ${count} notes`,
+      destructive: true,
+      confirm: () => {
+        const ids = new Set(targets.map((item) => item.id));
+        const tabs = activeSpaceOf(spacesNow).tabs;
+        for (const id of ids) {
+          const key = noteTab(id);
+          if (activeNow() === key || tabs.includes(key)) closeTab(key);
+        }
+        commit(notesNow.filter((item) => !ids.has(item.id)));
+      },
+    });
+  }
+
   function deleteNote(id: string) {
     const target = notesNow.find((item) => item.id === id);
     if (!target) return;
@@ -2481,6 +2514,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     renameNote,
     deleteNote,
     deleteNotesWithTag,
+    deleteEmptyNotes,
     toggleTag,
     tagNote,
     exportNote,

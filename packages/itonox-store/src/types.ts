@@ -112,6 +112,8 @@ export type AppStore = {
   deleteNote: (id: string) => void;
   /** Asks first; deletes every note carrying the tag from this device. */
   deleteNotesWithTag: (tag: string) => void;
+  /** Asks first; deletes every untitled note without content from this device. */
+  deleteEmptyNotes: () => void;
   /** Add the tag if missing, remove it if present. */
   toggleTag: (id: string, tag: string) => void;
   /** Add a tag. */

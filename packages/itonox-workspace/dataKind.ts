@@ -11,4 +11,5 @@ export const markdownDataKind: Omit<NoteKindSpec<"markdown">, "view"> = {
   create: () => ({ text: "" }),
   parse: parseMarkdownData,
   text: (data) => data.text,
+  isEmpty: (data) => !data.text.trim(),
 };

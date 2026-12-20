@@ -202,6 +202,14 @@ function workbenchSpecs(app: AppStore) {
           .map((item) => ({ title: noteTitle(item) || "Untitled", args: { id: item.id }, icon: Copy })),
       run: (args) => app.createFromTemplate(stringArg(args, "id")),
     },
+    {
+      id: "notes.deleteEmpty",
+      category: "Workspace",
+      title: "Delete empty notes",
+      icon: Trash2,
+      when: "libraryReady",
+      run: () => app.deleteEmptyNotes(),
+    },
     // --------------------------------------------------------- current note
     {
       id: "note.info",
