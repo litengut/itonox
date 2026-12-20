@@ -50,14 +50,14 @@ function fixedCaps(keys: string[]): string[][] {
 function KeyCaps(props: { caps: string[]; size?: "sm" | "lg" }) {
   const isLg = () => props.size === "lg";
   return (
-    <span class="inline-flex items-center gap-1">
+    <span class="inline-flex items-center gap-[3px]">
       <For each={props.caps}>
         {(cap) => (
           <kbd
             class={
               isLg()
-                ? "inline-flex h-8 min-w-8 items-center justify-center rounded-[8px] border border-[color-mix(in_oklch,var(--fg)_16%,transparent)] bg-[color-mix(in_oklch,var(--fg)_9%,transparent)] px-2.5 font-ui text-[13px] font-semibold text-[var(--fg)] shadow-[0_2px_0_color-mix(in_oklch,var(--fg)_12%,transparent)]"
-                : "inline-flex h-[22px] min-w-[22px] items-center justify-center rounded-[6px] border border-[color-mix(in_oklch,var(--fg)_14%,transparent)] bg-[color-mix(in_oklch,var(--fg)_8%,transparent)] px-1.5 font-ui text-[11px] leading-none font-medium text-[var(--fg)] shadow-[0_1.5px_0_color-mix(in_oklch,var(--fg)_12%,transparent)]"
+                ? "inline-flex h-9 min-w-9 items-center justify-center rounded-[10px] bg-[var(--field-hover)] px-2.5 font-ui text-[14px] font-medium text-[var(--fg)] shadow-[inset_0_0_0_0.5px_var(--field-edge)]"
+                : "inline-flex h-[22px] min-w-[22px] items-center justify-center rounded-[6px] bg-[var(--field)] px-1.5 font-ui text-[11.5px] leading-none font-medium text-[var(--fg-muted)] shadow-[inset_0_0_0_0.5px_var(--field-edge)]"
             }
           >
             {cap}
@@ -268,27 +268,27 @@ export function ShortcutsPanel(props: {
 
   return (
     <div
-      class="relative mx-auto flex min-h-0 w-full max-w-[920px] flex-1 flex-col gap-3 py-3 pr-1"
+      class="relative mx-auto flex min-h-0 w-full max-w-[920px] flex-1 flex-col gap-3 pt-6"
       data-recording-keys={recordingSearch() || editing() ? "true" : undefined}
     >
       {/* Top VS Code-inspired command search + Record Keys bar */}
-      <div class="flex flex-col gap-2.5 rounded-[14px] bg-[color-mix(in_oklch,var(--active)_60%,transparent)] p-3.5 shadow-[inset_0_0_0_1px_color-mix(in_oklch,var(--fg)_9%,transparent)]">
+      <div class="flex flex-col gap-3 px-1">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex items-center gap-2.5">
-            <span class="grid h-8 w-8 place-items-center rounded-[10px] bg-[var(--accent-soft)] text-[var(--accent)]">
-              <Icon icon={Keyboard} size={16} />
+          <div class="flex min-w-0 items-center gap-3">
+            <span class="grid size-9 flex-none place-items-center rounded-[12px] bg-[var(--field)] text-[var(--fg-muted)] shadow-[inset_0_0_0_0.5px_var(--field-edge)]">
+              <Icon icon={Keyboard} size={17} />
             </span>
-            <div>
-              <h2 class="m-0 text-[15px] font-[650] leading-tight">
-                Keyboard Shortcuts
+            <div class="min-w-0">
+              <h2 class="m-0 text-[16px] font-semibold leading-tight tracking-[-0.01em]">
+                Keyboard shortcuts
               </h2>
-              <p class="m-0 text-[11.5px] text-[var(--fg-muted)]">
+              <p class="m-0 mt-0.5 text-[12px] text-[var(--fg-muted)]">
                 Double-click any shortcut to rebind, or press Record Keys to look up a chord.
               </p>
             </div>
           </div>
           <div class="flex items-center gap-2">
-            <span class="rounded-full bg-[var(--field)] px-2.5 py-1 text-[11px] font-medium text-[var(--fg-muted)]">
+            <span class="rounded-full bg-[var(--field)] px-2.5 py-1 text-[11px] font-medium text-[var(--fg-muted)] tabular-nums shadow-[inset_0_0_0_0.5px_var(--field-edge)]">
               {filtered().length} of {rows().length}
             </span>
             <Show when={modifiedCount() > 0}>
@@ -306,10 +306,10 @@ export function ShortcutsPanel(props: {
 
         {/* Search input with inline Record Keys toggle */}
         <div
-          class="flex items-center gap-2 rounded-[10px] bg-[var(--field)] px-2.5 py-1.5 shadow-[inset_0_0_0_1px_color-mix(in_oklch,var(--fg)_10%,transparent)] transition-shadow"
+          class="flex h-9 items-center gap-2 rounded-[12px] bg-[var(--field)] pr-1 pl-3 shadow-[inset_0_0_0_0.5px_var(--field-edge)] transition-shadow hover:bg-[var(--field-hover)]"
           style={
             recordingSearch()
-              ? "box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 0 3px var(--accent-soft)"
+              ? "box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 3px var(--accent-soft)"
               : undefined
           }
         >
@@ -320,7 +320,7 @@ export function ShortcutsPanel(props: {
             fallback={
               <input
                 type="search"
-                class="min-w-0 flex-1 border-0 bg-transparent text-[12.5px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-faint)]"
+                class="min-w-0 flex-1 border-0 bg-transparent text-[13px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-faint)]"
                 placeholder={
                   recordingSearch()
                     ? "Recording keys — press any key combination (Esc to stop)…"
@@ -362,10 +362,10 @@ export function ShortcutsPanel(props: {
 
           <button
             type="button"
-            class="inline-flex h-7 items-center gap-1.5 rounded-[7px] border-0 px-2 text-[11.5px] font-medium transition-colors"
+            class="inline-flex h-7 flex-none items-center gap-1.5 rounded-[8px] border-0 px-2.5 text-[12px] font-medium transition-colors hover:bg-[var(--hover)]"
             style={
               recordingSearch()
-                ? "background: var(--accent); color: var(--accent-fg)"
+                ? "background: var(--accent-soft); color: var(--accent)"
                 : "background: transparent; color: var(--fg-muted)"
             }
             title="Record Keys — press a key combination to find its command"
@@ -381,7 +381,7 @@ export function ShortcutsPanel(props: {
         </div>
 
         {/* Category filter pills */}
-        <div class="flex flex-wrap items-center gap-1" role="tablist">
+        <div class="-mx-1 flex items-center gap-1 overflow-x-auto px-1 [scrollbar-width:none]" role="tablist">
           <For each={categories()} keyed={(c) => c.id}>
             {(item) => (
               <button
@@ -412,9 +412,9 @@ export function ShortcutsPanel(props: {
       </div>
 
       {/* VS Code-style 4-column table */}
-      <div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[14px] bg-[var(--field)] shadow-[inset_0_0_0_1px_color-mix(in_oklch,var(--fg)_8%,transparent)]">
+      <div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[16px] bg-[var(--panel)] shadow-[inset_0_0_0_0.5px_var(--field-edge)]">
         {/* Sticky column header */}
-        <div class="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1.15fr)_minmax(0,0.8fr)_74px] items-center gap-3 border-b border-[color-mix(in_oklch,var(--fg)_8%,transparent)] bg-[color-mix(in_oklch,var(--active)_45%,transparent)] px-3.5 py-2 text-[11px] font-semibold tracking-[0.04em] text-[var(--fg-faint)] uppercase">
+        <div class="mx-1.5 grid grid-cols-[minmax(0,1.6fr)_minmax(0,1.15fr)_minmax(0,0.8fr)_64px] items-center gap-3 border-b border-[var(--separator)] px-3 pt-3 pb-2 text-[11px] font-medium text-[var(--fg-faint)]">
           <span>Command</span>
           <span>Keybinding</span>
           <span>When</span>
@@ -450,16 +450,16 @@ export function ShortcutsPanel(props: {
               </div>
             }
           >
-            <div class="divide-y divide-[color-mix(in_oklch,var(--fg)_5%,transparent)]">
+            <div class="flex flex-col gap-px p-1.5">
               <For each={filtered()} keyed={(row) => row.id}>
                 {(row) => {
                   const selected = () => selectedId() === row().id;
                   return (
                     <div
-                      class="group grid grid-cols-[minmax(0,1.6fr)_minmax(0,1.15fr)_minmax(0,0.8fr)_74px] items-center gap-3 px-3.5 py-2.5 text-[12.5px] transition-colors hover:bg-[var(--hover)]"
+                      class="group grid min-h-12 grid-cols-[minmax(0,1.6fr)_minmax(0,1.15fr)_minmax(0,0.8fr)_64px] items-center gap-3 rounded-[10px] px-3 py-1.5 text-[13px] transition-colors hover:bg-[var(--hover)]"
                       style={
                         selected()
-                          ? "background: color-mix(in oklch, var(--active) 70%, transparent)"
+                          ? "background: var(--highlight)"
                           : undefined
                       }
                       onClick={() => setSelectedId(row().id)}
@@ -471,7 +471,7 @@ export function ShortcutsPanel(props: {
                           <div class="truncate font-medium text-[var(--fg)]">
                             {row().title}
                           </div>
-                          <div class="text-[11px] text-[var(--fg-faint)]">
+                          <div class="truncate text-[11.5px] text-[var(--fg-faint)]">
                             {row().category}
                           </div>
                         </div>
@@ -479,7 +479,7 @@ export function ShortcutsPanel(props: {
                           <Show when={row().rebindable}>
                             <button
                               type="button"
-                              class="inline-flex h-6 w-6 items-center justify-center rounded-[6px] border-0 bg-transparent text-[var(--fg-muted)] hover:bg-[var(--active)] hover:text-[var(--fg)]"
+                              class="inline-flex h-6 w-6 items-center justify-center rounded-[7px] border-0 bg-transparent text-[var(--fg-muted)] hover:bg-[var(--hover)] hover:text-[var(--fg)]"
                               title="Change keybinding (double-click)"
                               onClick={(e) => {
                                 e.stopPropagation();
@@ -492,7 +492,7 @@ export function ShortcutsPanel(props: {
                           <Show when={row().custom}>
                             <button
                               type="button"
-                              class="inline-flex h-6 w-6 items-center justify-center rounded-[6px] border-0 bg-transparent text-[var(--fg-muted)] hover:bg-[var(--active)] hover:text-[var(--fg)]"
+                              class="inline-flex h-6 w-6 items-center justify-center rounded-[7px] border-0 bg-transparent text-[var(--fg-muted)] hover:bg-[var(--hover)] hover:text-[var(--fg)]"
                               title="Reset to default"
                               onClick={(e) => {
                                 e.stopPropagation();
@@ -505,7 +505,7 @@ export function ShortcutsPanel(props: {
                           <Show when={canRun(row())}>
                             <button
                               type="button"
-                              class="inline-flex h-6 w-6 items-center justify-center rounded-[6px] border-0 bg-transparent text-[var(--fg-muted)] hover:bg-[var(--active)] hover:text-[var(--fg)]"
+                              class="inline-flex h-6 w-6 items-center justify-center rounded-[7px] border-0 bg-transparent text-[var(--fg-muted)] hover:bg-[var(--hover)] hover:text-[var(--fg)]"
                               title="Run command"
                               onClick={(e) => {
                                 e.stopPropagation();
@@ -519,7 +519,7 @@ export function ShortcutsPanel(props: {
                       </div>
 
                       {/* Keybinding */}
-                      <div class="flex flex-wrap items-center gap-1.5">
+                      <div class="flex flex-wrap items-center gap-x-1.5 gap-y-1">
                         <Show
                           when={row().rebindable}
                           fallback={
@@ -540,7 +540,7 @@ export function ShortcutsPanel(props: {
                           <Show
                             when={row().effectiveKeys.length > 0}
                             fallback={
-                              <span class="rounded-[5px] bg-[color-mix(in_oklch,var(--fg)_6%,transparent)] px-1.5 py-0.5 text-[11px] text-[var(--fg-faint)] italic">
+                              <span class="text-[11.5px] text-[var(--fg-faint)]">
                                 Unbound
                               </span>
                             }
@@ -572,7 +572,10 @@ export function ShortcutsPanel(props: {
 
                       {/* When */}
                       <div class="min-w-0">
-                        <span class="inline-block max-w-full truncate rounded-[5px] bg-[color-mix(in_oklch,var(--fg)_6%,transparent)] px-1.5 py-0.5 font-mono text-[10.5px] text-[var(--fg-muted)]">
+                        <span
+                          class="block max-w-full truncate font-mono text-[11px] text-[var(--fg-faint)]"
+                          title={row().when}
+                        >
                           {row().when}
                         </span>
                       </div>
@@ -582,7 +585,7 @@ export function ShortcutsPanel(props: {
                         <Show
                           when={row().custom}
                           fallback={
-                            <span class="text-[11px] text-[var(--fg-faint)]">
+                            <span class="text-[11.5px] text-[var(--fg-faint)]">
                               Default
                             </span>
                           }
@@ -604,7 +607,7 @@ export function ShortcutsPanel(props: {
       {/* VS Code-inspired Keybinding Recorder Modal */}
       <Show when={editing()}>
         <div
-          class="absolute inset-0 z-30 flex items-center justify-center rounded-[14px] bg-[oklch(0_0_0/42%)] p-4 backdrop-blur-[4px]"
+          class="absolute inset-0 z-30 flex items-center justify-center rounded-[16px] bg-[var(--backdrop)] p-4 backdrop-blur-[3px]"
           role="dialog"
           aria-modal="true"
           aria-label={`Change keybinding for ${editing()!.title}`}
@@ -614,12 +617,12 @@ export function ShortcutsPanel(props: {
           }}
         >
           <div
-            class="flex w-full max-w-[420px] flex-col gap-4 rounded-[16px] bg-[var(--win-2)] p-5 shadow-[inset_0_0_0_1px_color-mix(in_oklch,var(--fg)_12%,transparent),0_20px_50px_-16px_oklch(0_0_0/60%)]"
+            class="flex w-full max-w-[420px] flex-col gap-4 rounded-[20px] bg-[var(--popover)] p-5 text-[var(--popover-fg)] shadow-[var(--popover-shadow)] backdrop-blur-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div class="flex items-start justify-between gap-3">
               <div>
-                <h3 class="m-0 text-[14.5px] font-[650] text-[var(--fg)]">
+                <h3 class="m-0 text-[15px] font-semibold">
                   {editing()!.title}
                 </h3>
                 <p class="mt-0.5 mb-0 text-[12px] text-[var(--fg-muted)]">
@@ -628,7 +631,7 @@ export function ShortcutsPanel(props: {
               </div>
               <button
                 type="button"
-                class="inline-flex h-6 w-6 items-center justify-center rounded-[6px] border-0 bg-transparent text-[var(--fg-muted)] hover:bg-[var(--hover)] hover:text-[var(--fg)]"
+                class="inline-flex h-7 w-7 items-center justify-center rounded-[8px] border-0 bg-transparent text-[var(--fg-muted)] hover:bg-[var(--hover)] hover:text-[var(--fg)]"
                 onClick={() => {
                   setEditing(null);
                   setPendingCombo(null);
@@ -638,7 +641,7 @@ export function ShortcutsPanel(props: {
               </button>
             </div>
 
-            <div class="flex min-h-[72px] flex-col items-center justify-center gap-2 rounded-[12px] border border-[var(--accent)] bg-[color-mix(in_oklch,var(--accent-soft)_35%,var(--field))] px-4 py-3 text-center">
+            <div class="flex min-h-[76px] flex-col items-center justify-center gap-2 rounded-[14px] bg-[var(--field)] px-4 py-3 text-center shadow-[inset_0_0_0_1px_var(--accent),0_0_0_3px_var(--accent-soft)]">
               <Show
                 when={pendingCombo()}
                 fallback={
@@ -652,7 +655,7 @@ export function ShortcutsPanel(props: {
             </div>
 
             <Show when={pendingConflicts().length > 0}>
-              <div class="flex items-center gap-2 rounded-[9px] bg-[color-mix(in_oklch,var(--danger)_14%,transparent)] px-3 py-2 text-[11.5px] text-[var(--danger)]">
+              <div class="flex items-center gap-2 rounded-[12px] bg-[var(--danger-soft)] px-3 py-2 text-[12px] text-[var(--danger)]">
                 <Icon icon={AlertTriangle} size={14} class="shrink-0" />
                 <span>
                   Already assigned to{" "}
