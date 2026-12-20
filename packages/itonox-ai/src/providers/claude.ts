@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import { app } from "electron";
 import type { WebContents } from "electron";
 import {
@@ -35,6 +36,31 @@ function canvasServer(call: CallTool, tools: readonly AgentToolSpec[]): McpSdkSe
     name: localMcpServerName,
     instance: buildMcpServer(call, tools),
   };
+}
+
+/**
+ * The SDK finds its native `claude` binary with require.resolve, which in a
+ * packaged app points inside app.asar. Electron can read from the archive but
+ * can't spawn from it (spawn fails with ENOTDIR), so point at the copy that
+ * electron-builder unpacks to app.asar.unpacked instead.
+ */
+function claudeExecutable(): string | undefined {
+  if (!app.isPackaged) return undefined;
+  const suffix = process.platform === "win32" ? ".exe" : "";
+  const candidates =
+    process.platform === "linux"
+      ? [`linux-${process.arch}`, `linux-${process.arch}-musl`]
+      : [`${process.platform}-${process.arch}`];
+  const require = createRequire(import.meta.url);
+  for (const target of candidates) {
+    try {
+      const resolved = require.resolve(
+        `@anthropic-ai/claude-agent-sdk-${target}/claude${suffix}`,
+      );
+      return resolved.replace(/app\.asar(?=[\\/])/, "app.asar.unpacked");
+    } catch {}
+  }
+  return undefined;
 }
 
 /** "mcp__itonox__read_note" → "read_note" */
@@ -99,6 +125,7 @@ export async function runClaudeAssistant(
         model,
         systemPrompt: parsed.instructions,
         cwd: app.getPath("userData"),
+        pathToClaudeCodeExecutable: claudeExecutable(),
         settingSources: [],
         tools: parsed.webSearch ? ["WebSearch", "WebFetch"] : [],
         mcpServers: parsed.oneShot
