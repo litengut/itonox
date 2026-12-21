@@ -81,7 +81,11 @@ export function createGitState(services: CoreServices) {
       const login = await gitApi.invoke("finish-sign-in");
       setSignIn(null);
       await refreshStatus();
-      services.ui.message(`Signed in to GitHub as ${login}. Choose a repository.`);
+      services.ui.message(
+        status()?.remote
+          ? `Signed in to GitHub as ${login}.`
+          : `Signed in to GitHub as ${login}. Choose a repository.`,
+      );
     } catch (error) {
       setSignIn(null);
       services.ui.message(readableError(error));

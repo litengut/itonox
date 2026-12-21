@@ -163,6 +163,8 @@ export function GitSettingsSection(props: { state: GitState }) {
   const connected = () => !!git.status()?.remote;
   const onGitHub = () => !!git.status()?.remote.startsWith("https://github.com/");
   const picking = () => !connected() && !!git.status()?.account;
+  /** Synced with GitHub, but this build has no readable GitHub token. */
+  const signedOut = () => onGitHub() && !git.status()?.account;
   createEffect(connected, (isConnected) => {
     if (isConnected) setOtherRemote(false);
   });
@@ -170,6 +172,7 @@ export function GitSettingsSection(props: { state: GitState }) {
     git.status()?.remote.replace(/^https:\/\/github\.com\/|\.git$/g, "") ?? "";
   const gitDetail = () => {
     const status = git.status();
+    if (signedOut()) return `GitHub · ${shortRemote()} · Sign in again to sync.`;
     if (connected())
       return onGitHub() ? `GitHub · ${shortRemote()}` : status!.remote;
     if (picking()) return `Signed in as ${status!.account}. Choose a repository.`;
@@ -195,6 +198,16 @@ export function GitSettingsSection(props: { state: GitState }) {
           <SectionHead icon={GitBranch} title="Git sync" detail={gitDetail()} />
         </div>
         <div class="inline-flex items-center gap-2">
+          <Show when={signedOut() && !git.signIn()}>
+            <Button size="sm" variant="primary" onClick={() => void git.signInWithGitHub()}>
+              Sign in with GitHub
+            </Button>
+          </Show>
+          <Show when={connected() && git.signIn()}>
+            <Button size="sm" variant="ghost" onClick={() => git.cancelSignIn()}>
+              Cancel
+            </Button>
+          </Show>
           <Show when={connected()}>
             <Button
               size="sm"

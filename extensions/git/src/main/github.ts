@@ -1,4 +1,5 @@
 import { safeStorage, shell } from "electron";
+import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { GitHubRepo, GitHubRepoChoice, GitHubSignIn } from "../types";
@@ -42,11 +43,43 @@ export function createGitHub(userData: string) {
   const file = path.join(userData, "github.bin");
   let pending: { deviceCode: string; interval: number; expires: number } | undefined;
 
+  // On macOS the token lives in the login Keychain, which every Nox build
+  // (packaged or development) can reach. safeStorage keys differ between
+  // builds, so a token encrypted by one could not be read by the other.
+  const user = createHash("sha256").update(userData).digest("hex").slice(0, 16);
+  async function keychain() {
+    if (process.platform !== "darwin") return;
+    const { AsyncEntry } = await import("@napi-rs/keyring");
+    return new AsyncEntry("Nox GitHub", user);
+  }
+
+  async function save(value: Saved) {
+    const json = JSON.stringify(value);
+    const entry = await keychain();
+    if (entry) {
+      await entry.setPassword(json);
+      await fs.rm(file, { force: true });
+      return;
+    }
+    await fs.mkdir(userData, { recursive: true, mode: 0o700 });
+    await fs.writeFile(file, safeStorage.encryptString(json), { mode: 0o600 });
+  }
+
   async function read(): Promise<Saved | undefined> {
+    const entry = await keychain();
+    const saved = await entry?.getPassword().catch(() => undefined);
+    if (saved) {
+      try {
+        return JSON.parse(saved) as Saved;
+      } catch {}
+    }
     const raw = await fs.readFile(file).catch(() => undefined);
     if (!raw || !safeStorage.isEncryptionAvailable()) return;
     try {
-      return JSON.parse(safeStorage.decryptString(raw)) as Saved;
+      const value = JSON.parse(safeStorage.decryptString(raw)) as Saved;
+      // Move a token from the older encrypted file into the Keychain.
+      if (entry) await save(value).catch(() => {});
+      return value;
     } catch {
       return;
     }
@@ -55,7 +88,7 @@ export function createGitHub(userData: string) {
   /** Asks GitHub for a code, opens the browser, and returns the code to show. */
   async function start(): Promise<GitHubSignIn> {
     if (!clientId) throw Error("This build has no GitHub sign-in registration.");
-    if (!safeStorage.isEncryptionAvailable())
+    if (process.platform !== "darwin" && !safeStorage.isEncryptionAvailable())
       throw Error("Unlock secure storage to sign in with GitHub.");
     const code = await api<{
       device_code: string;
@@ -99,10 +132,7 @@ export function createGitHub(userData: string) {
         pending = undefined;
         const token = result.access_token;
         const { login } = await api<{ login: string }>("https://api.github.com/user", { token });
-        await fs.mkdir(userData, { recursive: true, mode: 0o700 });
-        await fs.writeFile(file, safeStorage.encryptString(JSON.stringify({ token, login })), {
-          mode: 0o600,
-        });
+        await save({ token, login });
         return login;
       }
       if (result.error === "slow_down") interval = result.interval ?? interval + 5;
@@ -172,6 +202,9 @@ export function createGitHub(userData: string) {
     repository,
     gitEnv,
     account: async () => (await read())?.login ?? null,
-    signOut: () => fs.rm(file, { force: true }),
+    signOut: async () => {
+      await (await keychain())?.deletePassword().catch(() => {});
+      await fs.rm(file, { force: true });
+    },
   };
 }

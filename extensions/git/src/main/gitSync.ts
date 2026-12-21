@@ -150,6 +150,8 @@ export function createGitSync(
         throw new Error("Install Git to sync your library.");
       if (error.killed)
         throw new Error("Git timed out. Check your connection and try again.");
+      if (/could not read Username for 'https:\/\/github\.com'/.test(error.stderr ?? ""))
+        throw new Error("Sign in with GitHub again in Settings to sync.", { cause: error });
       throw new Error(
         (error.stderr || error.stdout || "Git operation failed.").trim(),
         { cause: error },
