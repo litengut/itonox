@@ -20,17 +20,12 @@ import { createSignal } from "solid-js";
 import { SyncFooter } from "./SyncFooter";
 import { NoxLogo } from "@itonox/ui/NoxLogo";
 import { useApp } from "@itonox/core/context";
-import {
-  randomSpaceTheme,
-  type SpaceCustomTheme,
-} from "../themes";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
 import { Panel } from "@itonox/ui/Panel";
 import { isUnclaimedEscape } from "@itonox/ui/keys";
 import { titleWithKey } from "@itonox/core/commands";
 import { isMac } from "@itonox/ui/Kbd";
-import { CreateSpacePage } from "./CreateSpacePage";
 import { Essentials } from "./Essentials";
 import { LibraryPage } from "./LibraryPage";
 import { SearchBox } from "./SearchBox";
@@ -260,8 +255,17 @@ export function Sidebar(props: { state: SidebarState }) {
   function startResize(event: PointerEvent) {
     if (event.button !== 0) return;
     event.preventDefault();
-    const handle = event.currentTarget as HTMLElement;
-    handle.setPointerCapture(event.pointerId);
+    const pointerId = event.pointerId;
+    // Capture on the root, not the handle: snapping to the hidden sidebar or
+    // opening the rail peek unmounts the handle mid-drag, which would drop
+    // its capture and strand the drag. Capture also keeps events flowing over
+    // iframes (interactive notes).
+    const root = document.documentElement;
+    try {
+      root.setPointerCapture(pointerId);
+    } catch {
+      // The pointer is already gone; the window listeners still end the drag.
+    }
     const left = aside.getBoundingClientRect().left;
     document.documentElement.dataset.resizing = "";
     // Zen's snapping: narrower than ~150px collapses to the rail, dragging the
@@ -280,26 +284,34 @@ export function Sidebar(props: { state: SidebarState }) {
       app.setSidebarWidth(clampWidth(width));
     };
     const move = (moveEvent: PointerEvent) => {
+      if (moveEvent.pointerId !== pointerId) return;
       pendingX = moveEvent.clientX;
       if (!raf) raf = window.requestAnimationFrame(apply);
     };
-    const stop = () => {
+    const stop = (stopEvent: Event) => {
+      if (stopEvent instanceof PointerEvent && stopEvent.pointerId !== pointerId)
+        return;
       if (raf) {
         window.cancelAnimationFrame(raf);
         apply();
       }
-      delete document.documentElement.dataset.resizing;
-      handle.removeEventListener("pointermove", move);
-      handle.removeEventListener("pointerup", stop);
-      handle.removeEventListener("pointercancel", stop);
+      delete root.dataset.resizing;
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", stop);
+      window.removeEventListener("pointercancel", stop);
+      window.removeEventListener("blur", stop);
+      root.removeEventListener("lostpointercapture", stop);
+      if (root.hasPointerCapture(pointerId)) root.releasePointerCapture(pointerId);
     };
-    handle.addEventListener("pointermove", move);
-    handle.addEventListener("pointerup", stop);
-    handle.addEventListener("pointercancel", stop);
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", stop);
+    window.addEventListener("pointercancel", stop);
+    window.addEventListener("blur", stop);
+    root.addEventListener("lostpointercapture", stop);
   }
 
   // ----------------------------------- native horizontal scroll-snap spaces
-  // Slot 0 = Library (left end), 1..N = Spaces, N+1 = Create Space (right end).
+  // Slot 0 = Library (left end), 1..N = Spaces.
   const activeIndex = createMemo(() =>
     Math.max(
       0,
@@ -308,27 +320,7 @@ export function Sidebar(props: { state: SidebarState }) {
   );
   const [currentSlot, setCurrentSlot] = createSignal(activeIndex() + 1);
   const [libraryPeeking, setLibraryPeeking] = createSignal(false);
-  const createSlot = () => app.spaces().length + 1;
-  const [pendingCreateTheme, setPendingCreateTheme] =
-    createSignal<SpaceCustomTheme>(randomSpaceTheme());
-
-  let prevSpaceIndex = activeIndex();
-  let prevSpaceCount = app.spaces().length;
-  createEffect(
-    () => ({ index: activeIndex(), count: app.spaces().length }),
-    ({ index, count }) => {
-      const movedToLastFromPrev =
-        count >= 2 &&
-        index === count - 1 &&
-        prevSpaceIndex === count - 2;
-      const spaceAdded = count > prevSpaceCount;
-      if (movedToLastFromPrev || spaceAdded) {
-        setPendingCreateTheme(randomSpaceTheme());
-      }
-      prevSpaceIndex = index;
-      prevSpaceCount = count;
-    },
-  );
+  const lastSlot = () => app.spaces().length;
 
   let syncedSlot = -1;
   let programmaticTarget: number | null = null;
@@ -344,9 +336,8 @@ export function Sidebar(props: { state: SidebarState }) {
   function slotTint(slot: number): Tint {
     if (slot <= 0) return app.libraryTint();
     const spaces = app.spaces();
-    if (slot > spaces.length) return pendingCreateTheme();
     const space = spaces[Math.max(0, Math.min(spaces.length - 1, slot - 1))];
-    return space ? spaceTint(space) : pendingCreateTheme();
+    return space ? spaceTint(space) : app.libraryTint();
   }
   function beginProgrammaticTint(targetSlot: number) {
     const width = viewport?.clientWidth ?? 0;
@@ -562,7 +553,7 @@ export function Sidebar(props: { state: SidebarState }) {
     const pos = from / width;
     const minSlot = Math.max(0, Math.min(swipe.startSlot - 1, Math.floor(pos)));
     const maxSlot = Math.min(
-      createSlot(),
+      lastSlot(),
       Math.max(swipe.startSlot + 1, Math.ceil(pos)),
     );
     // Project where the flick would coast to; a quick flick always commits.
@@ -714,7 +705,7 @@ export function Sidebar(props: { state: SidebarState }) {
     }
     const slot = Math.max(
       0,
-      Math.min(spaces.length + 1, Math.round(viewport.scrollLeft / width)),
+      Math.min(spaces.length, Math.round(viewport.scrollLeft / width)),
     );
     syncedSlot = slot;
     setCurrentSlot(slot);
@@ -725,8 +716,6 @@ export function Sidebar(props: { state: SidebarState }) {
         app.switchSpace(target.id);
       }
       setSpaceTint(spaceTint(target));
-    } else if (slot === spaces.length + 1) {
-      setSpaceTint(pendingCreateTheme());
     } else if (slot === 0) {
       setSpaceTint(app.libraryTint());
     }
@@ -738,18 +727,12 @@ export function Sidebar(props: { state: SidebarState }) {
     if (width <= 0 || !spaces.length) return;
     const slotPos = Math.max(
       0,
-      Math.min(spaces.length + 1, viewport.scrollLeft / width),
+      Math.min(spaces.length, viewport.scrollLeft / width),
     );
     if (programmaticTint) {
       const { from, to, start, target } = programmaticTint;
       const progress = (slotPos - start) / (target - start);
       setScrollTint(from, to, Math.max(0, Math.min(1, progress)));
-    } else if (slotPos > spaces.length) {
-      setScrollTint(
-        spaceTint(spaces[spaces.length - 1]!),
-        pendingCreateTheme(),
-        slotPos - spaces.length,
-      );
     } else if (slotPos < 1) {
       // Between the Library drawer (its own theme) and the first space.
       setScrollTint(app.libraryTint(), spaceTint(spaces[0]!), slotPos);
@@ -1082,12 +1065,6 @@ export function Sidebar(props: { state: SidebarState }) {
                   />
                 )}
               </For>
-              <CreateSpacePage
-                current={currentSlot() === createSlot()}
-                pendingTheme={pendingCreateTheme()}
-                onPendingThemeChange={setPendingCreateTheme}
-                onCancel={scrollToActiveSpace}
-              />
             </div>
 
             <Panel as="footer" class="sidebar-bottom">
@@ -1122,10 +1099,7 @@ export function Sidebar(props: { state: SidebarState }) {
                   size="icon-sm"
                   aria-label="New space"
                   title="New space"
-                  onClick={() => {
-                    if (railShown()) app.addSpace();
-                    else scrollToSlot(createSlot());
-                  }}
+                  onClick={() => app.addSpace()}
                 >
                   <Icon icon={Plus} size={16} />
                 </Button>
@@ -1169,7 +1143,7 @@ export function Sidebar(props: { state: SidebarState }) {
           if (id === app.activeSpace().id) scrollToActiveSpace();
           else app.switchSpace(id);
         }}
-        onCreateSpace={() => scrollToSlot(createSlot())}
+        onCreateSpace={() => app.addSpace()}
         onReturnToSpace={scrollToActiveSpace}
         onSwipeWheel={onLibraryWheel}
       />
