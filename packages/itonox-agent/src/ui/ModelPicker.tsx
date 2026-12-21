@@ -19,6 +19,7 @@ import {
 } from "@itonox/ai/models";
 import { effortKey, modelKey, writeSetting } from "./modelSettings";
 import "./claude.css";
+import { pickerHeader, pickerRow, pickerSearch, pickerSearchInput } from "./styles";
 
 const providerIcon: Record<AgentProvider, IconNode> = {
   claude: Asterisk,
@@ -105,7 +106,7 @@ export function ModelPicker(props: {
       }}
     >
       <PopoverTrigger
-        class="model-picker-trigger"
+        class="inline-flex h-[26px] cursor-default items-center gap-1.5 rounded-md px-2 text-[12px] text-surface-muted transition-[background-color] duration-120 enabled:hover:bg-field-hover disabled:opacity-50 aria-expanded:bg-field-hover data-popup-open:bg-field-hover"
         aria-label="Model and reasoning"
         title={`${providerMeta[current().provider].label} · ${current().label}`}
         disabled={props.disabled}
@@ -113,9 +114,9 @@ export function ModelPicker(props: {
         <Icon
           icon={providerIcon[current().provider]}
           size={13}
-          class="model-picker-spark"
+          class="flex-none text-accent"
         />
-        <span class="model-picker-model">{current().label}</span>
+        <span class="font-[540] text-surface-fg">{current().label}</span>
         <span class="model-picker-effort">{effortLabel()}</span>
         <Icon icon={ChevronDown} size={12} />
       </PopoverTrigger>
@@ -135,10 +136,11 @@ export function ModelPicker(props: {
           }
         }}
       >
-        <div class="model-picker-models">
-          <label class="model-picker-search">
+        <div class="flex min-w-0 flex-[1.6] flex-col px-2.5 pt-2 pb-2.5">
+          <label class={pickerSearch}>
             <Icon icon={Search} size={14} />
             <input
+              class={pickerSearchInput}
               ref={(el) => queueMicrotask(() => el.focus({ preventScroll: true }))}
               value={query()}
               placeholder="Search models…"
@@ -153,7 +155,7 @@ export function ModelPicker(props: {
               }}
             />
           </label>
-          <div class="model-picker-list scroll-on-move">
+          <div class="scroll-on-move max-h-[300px] flex-1 overflow-y-auto">
             <ul role="listbox" aria-label="Models">
               <For each={visible()}>
                 {(item) => {
@@ -163,6 +165,7 @@ export function ModelPicker(props: {
                     <li>
                       <button
                         type="button"
+                        class={pickerRow}
                         role="option"
                         aria-selected={
                           item.value === props.model ? "true" : "false"
@@ -172,17 +175,17 @@ export function ModelPicker(props: {
                         <Icon
                           icon={providerIcon[item.provider]}
                           size={16}
-                          class="model-picker-spark"
+                          class="flex-none text-accent"
                         />
-                        <span class="model-picker-name">{fullLabel(item)}</span>
+                        <span class="min-w-0 truncate">{fullLabel(item)}</span>
                         <Show when={item.value === props.model}>
                           <Icon
                             icon={Check}
                             size={14}
-                            class="model-picker-check"
+                            class="flex-none text-surface-muted"
                           />
                         </Show>
-                        <span class="model-picker-fill" />
+                        <span class="flex-1" />
                         <Show when={shortcutIndex() < 9}>
                           <kbd class="kbd">⌘{shortcutIndex() + 1}</kbd>
                         </Show>
@@ -195,21 +198,21 @@ export function ModelPicker(props: {
             <Show when={hidden() > 0}>
               <button
                 type="button"
-                class="model-picker-more"
+                class={`${pickerRow} text-surface-muted`}
                 onClick={() => setExpanded(true)}
               >
                 Show more
               </button>
             </Show>
             <Show when={!shown().length}>
-              <div class="model-picker-empty">No models</div>
+              <div class="p-2 text-surface-muted">No models</div>
             </Show>
           </div>
         </div>
-        <div class="model-picker-reasoning">
-          <div class="model-picker-heading">
+        <div class="flex min-w-0 flex-1 flex-col border-l border-popover-border px-2.5 pt-2 pb-2.5">
+          <div class={`${pickerHeader} justify-between gap-2 text-[13px] font-medium`}>
             <span>Reasoning</span>
-            <span>{current().label}</span>
+            <span class="text-[12px] font-normal">{current().label}</span>
           </div>
           <ul role="listbox" aria-label="Reasoning effort">
             <For each={supportedEfforts()}>
@@ -217,21 +220,22 @@ export function ModelPicker(props: {
                 <li>
                   <button
                     type="button"
+                    class={pickerRow}
                     role="option"
                     aria-selected={
                       item.value === activeEffort() ? "true" : "false"
                     }
                     onClick={() => pickEffort(item.value)}
                   >
-                    <span>{item.label}</span>
+                    <span class="min-w-0 flex-1">{item.label}</span>
                     <Show when={item.value === current().defaultEffort}>
-                      <span class="model-picker-default">Default</span>
+                      <span class="text-[12px] text-surface-muted">Default</span>
                     </Show>
                     <Show when={item.value === activeEffort()}>
                       <Icon
                         icon={Check}
                         size={13}
-                        class="model-picker-check"
+                        class="ml-auto flex-none text-popover-fg"
                       />
                     </Show>
                   </button>

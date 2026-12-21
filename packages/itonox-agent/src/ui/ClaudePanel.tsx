@@ -190,18 +190,25 @@ function stepIcon(step: AgentStep): IconNode {
   }
 }
 
+/** One message in the thread; `group/msg` reveals its footer on hover. */
+const chatMessage =
+  "chat-message group/msg flex min-w-0 animate-[claude-rise_260ms_var(--ease-out)] flex-col gap-2 not-data-[speaker=You]:px-0.5 data-[speaker=You]:items-end";
+
+/** A dot of the "working" indicator. */
+const dot = "size-1 animate-[claude-dot_1.1s_ease-in-out_infinite] rounded-full bg-accent";
+
 function StepRow(props: { step: AgentStep }) {
   const [open, setOpen] = createSignal(false);
   const long = () =>
     props.step.kind === "reasoning" && (props.step.detail?.length ?? 0) > 0;
   return (
     <li
-      class="agent-step"
+      class="group/step min-w-0 text-[12px] text-surface-muted data-[status=failed]:text-danger"
       data-status={props.step.status}
       data-kind={props.step.kind}
     >
-      <div class="agent-step-row">
-        <span class="agent-step-icon">
+      <div class="flex min-w-0 items-center gap-[7px]">
+        <span class="grid flex-none place-items-center group-data-[status=running]/step:text-accent">
           <Icon
             icon={stepIcon(props.step)}
             size={13}
@@ -212,9 +219,11 @@ function StepRow(props: { step: AgentStep }) {
           when={long()}
           fallback={
             <>
-              <span class="agent-step-label">{props.step.label}</span>
+              <span class="min-w-0 truncate font-medium text-surface-fg">{props.step.label}</span>
               <Show when={props.step.detail}>
-                <span class="agent-step-detail" title={props.step.detail}>
+                <span
+                  class="min-w-0 flex-1 truncate font-mono text-[11px]"
+                  title={props.step.detail}>
                   {props.step.detail}
                 </span>
               </Show>
@@ -223,25 +232,29 @@ function StepRow(props: { step: AgentStep }) {
         >
           <button
             type="button"
-            class="agent-step-label agent-step-toggle"
+            class="group/toggle min-w-0 truncate font-medium text-surface-fg inline-flex cursor-default items-center gap-[3px]"
             aria-expanded={open() ? "true" : "false"}
             onClick={() => setOpen(!open())}
           >
             {props.step.label}
-            <Icon icon={ChevronRight} size={12} class="agent-step-chevron" />
+            <Icon icon={ChevronRight} size={12} class="transition-[rotate] duration-160 ease-out group-aria-expanded/toggle:rotate-90" />
           </button>
         </Show>
       </div>
       <Show when={long() && open()}>
-        <Markdown class="agent-step-thought" text={props.step.detail ?? ""} />
+        <Markdown
+          class="mt-1 mb-0.5 ml-5 text-[12px] text-surface-muted" text={props.step.detail ?? ""} />
       </Show>
       <Show when={props.step.items}>
-        <ul class="agent-plan">
+        <ul class="mt-[5px] ml-5 flex flex-col gap-[3px]">
           <For each={props.step.items}>
             {(todo) => (
-              <li data-done={todo.completed ? "true" : "false"}>
+              <li
+                class="group/todo flex items-start gap-1.5 data-[done=true]:text-success"
+                data-done={todo.completed ? "true" : "false"}
+              >
                 <Icon icon={todo.completed ? CircleCheck : Circle} size={12} />
-                <span>{todo.text}</span>
+                <span class="group-data-[done=true]/todo:text-surface-muted group-data-[done=true]/todo:line-through">{todo.text}</span>
               </li>
             )}
           </For>
@@ -273,35 +286,35 @@ function ActivityRow(props: {
   }) {
   return (
     <Collapsible
-      class="turn-activity"
+      class="group/turn flex flex-wrap items-center self-stretch data-[running=false]:border-b data-[running=false]:border-border/60 data-[running=false]:pb-1.5"
       data-running={props.running ? "true" : "false"}
       disabled={!props.steps.length}
     >
-      <CollapsibleTrigger class="turn-activity-trigger">
+      <CollapsibleTrigger class="group/trigger -ml-1.5 inline-flex max-w-full cursor-default items-center gap-1.5 rounded-full py-0.5 pr-2 pl-1.5 text-[13px] text-surface-muted tabular-nums transition-[background-color] duration-120 enabled:hover:text-surface-fg group-data-full/panel:text-[14px]">
         <Show when={props.running}>
-          <span class="claude-dots" aria-hidden="true">
-            <i />
-            <i />
-            <i />
+          <span class="inline-flex gap-[3px]" aria-hidden="true">
+            <i class={dot} />
+            <i class={`${dot} [animation-delay:0.15s]`} />
+            <i class={`${dot} [animation-delay:0.3s]`} />
           </span>
         </Show>
-        <span class="turn-activity-label">
+        <span class="truncate">
           {props.label ?? activityLabel(props.steps, props.elapsedMs)}
         </span>
         <Show when={props.steps.length}>
-          <Icon icon={ChevronRight} size={13} class="turn-activity-chevron" />
+          <Icon icon={ChevronRight} size={13} class="transition-[rotate] duration-180 ease-out group-aria-expanded/trigger:rotate-90" />
         </Show>
       </CollapsibleTrigger>
             <Show when={props.time !== undefined}>
               <time
-                class="turn-activity-time"
+                class="ml-auto text-[11.5px] text-surface-muted tabular-nums opacity-0 transition-opacity duration-200 group-focus-within/turn:opacity-100 group-hover/turn:opacity-100"
                 datetime={new Date(props.time ?? 0).toISOString()}
               >
                 {clockTime(props.time ?? 0)}
               </time>
             </Show>
-            <CollapsiblePanel class="turn-activity-panel">
-        <ul class="agent-steps">
+            <CollapsiblePanel class="basis-full overflow-hidden">
+        <ul class="mt-1.5 mb-0.5 flex flex-col gap-1.5 border-l-[1.5px] border-border pl-[9px]">
           <For each={props.steps}>{(step) => <StepRow step={step} />}</For>
         </ul>
       </CollapsiblePanel>
@@ -508,31 +521,33 @@ function Chat(props: { chatId: string }) {
 
   return (
     <section
-      class="claude-panel"
+      class="claude-panel group/panel flex h-full min-h-0 text-[13px] text-surface-fg [--chat-gutter:14px] [--chat-w:46rem] data-full:text-[14px] data-full:[--chat-gutter:20px] data-full:max-[760px]:[--chat-gutter:12px]"
       aria-label={full() ? "Claude" : "Claude sidebar"}
       data-view={view()}
       data-full={full() ? "" : undefined}
       style={`--composer-h:${composerHeight()}px`}
     >
-      <div class="claude-main">
+      <div class="relative flex min-h-0 min-w-0 flex-1 flex-col">
         <header
-          class="claude-header"
+          class="relative z-2 box-border flex h-11 flex-none items-center gap-0.5 pr-2 pl-(--chat-gutter) after:pointer-events-none after:absolute after:inset-[100%_0_auto] after:h-5 after:bg-[linear-gradient(var(--surface),transparent)] group-data-full/panel:h-12"
           onDblClick={(event) => {
             if ((event.target as Element).closest("button")) return;
             app.setClaudeFullscreen(!full());
           }}
         >
-          <Icon icon={Asterisk} size={18} class="claude-spark" />
+          <Icon icon={Asterisk} size={18} class="mr-1.5 text-accent" />
           <Show when={view() === "chat"}>
-            <span class="claude-crumb" title={app.activeSpace().name}>
+            <span
+              class="max-w-[35%] flex-[0_1_auto] truncate text-surface-muted"
+              title={app.activeSpace().name}>
               {app.activeSpace().name}
             </span>
-            <span class="claude-crumb-sep" aria-hidden="true">
+            <span class="mx-[7px] flex-none text-surface-muted opacity-60" aria-hidden="true">
               /
             </span>
           </Show>
           <span
-            class="claude-title"
+            class="mr-1 min-w-0 flex-1 truncate font-medium"
             title={view() === "chats" ? "Chats" : chatTitle()}
           >
             {view() === "chats" ? "Chats" : chatTitle()}
@@ -558,7 +573,6 @@ function Chat(props: { chatId: string }) {
           <Button
             variant="ghost"
             size="icon-sm"
-            class="claude-history-btn"
             title={view() === "chats" ? "Back to chat" : "All chats"}
             aria-label="All chats"
             aria-pressed={view() === "chats" ? "true" : "false"}
@@ -610,9 +624,9 @@ function Chat(props: { chatId: string }) {
           <ChatList onOpen={returnToChat} />
         </Show>
 
-        <div class="claude-thread">
+        <div class="relative min-h-0 flex-1 group-data-[view=chats]/panel:hidden">
           <div
-            class="claude-viewport scroll-on-move"
+            class="scroll-on-move h-full overflow-y-auto overscroll-contain"
             ref={viewport}
             role="log"
             aria-label="Conversation"
@@ -625,10 +639,14 @@ function Chat(props: { chatId: string }) {
               setAway(!stick);
             }}
           >
-            <div class="claude-log" ref={log} data-empty={!messages().length}>
+            <div
+              class="box-border flex min-h-full flex-col gap-4 px-(--chat-gutter) pt-3 pb-[calc(var(--composer-h,120px)+16px)] data-[empty=true]:justify-center group-data-full/panel:mx-auto group-data-full/panel:w-full group-data-full/panel:max-w-[calc(var(--chat-w)+2*var(--chat-gutter))]"
+              ref={log}
+              data-empty={!messages().length}
+            >
               <Show when={!messages().length}>
-                <section class="claude-starters" aria-label="Suggested prompts">
-                  <h3>
+                <section class="flex flex-col gap-3.5" aria-label="Suggested prompts">
+                  <h3 class="text-[17px] font-semibold tracking-[-0.01em] group-data-full/panel:text-center group-data-full/panel:text-[22px]">
                     {(() => {
                       const note = openNote();
                       return note
@@ -645,16 +663,16 @@ function Chat(props: { chatId: string }) {
                   <Show
                     when={openNote()}
                     fallback={
-                      <div class="claude-context">
-                        <span class="claude-context-icon" aria-hidden="true">
+                      <div class="flex gap-2.5 rounded-lg bg-surface-2 px-3 py-[11px] shadow-[0_0_0_0.5px_var(--border)]">
+                        <span class="grid size-[26px] flex-none place-items-center rounded-sm bg-accent-soft text-accent" aria-hidden="true">
                           <Icon icon={Library} size={14} />
                         </span>
-                        <div class="claude-context-body">
-                          <div class="claude-context-name">
+                        <div class="min-w-0 flex-1">
+                          <div class="truncate font-[560]">
                             {app.notes().length} notes in {app.spaces().length}{" "}
                             {app.spaces().length === 1 ? "space" : "spaces"}
                           </div>
-                          <div class="claude-context-description">
+                          <div class="mt-0.5 line-clamp-3 text-[12.5px] leading-[1.45] text-surface-muted">
                             Find, create, open, tag, and organize your notes,
                             spaces, and settings with Claude, Antigravity, or
                             Codex.
@@ -664,8 +682,8 @@ function Chat(props: { chatId: string }) {
                     }
                   >
                     {(note) => (
-                      <div class="claude-context" title={noteTitle(note())}>
-                        <span class="claude-context-icon" aria-hidden="true">
+                      <div class="flex gap-2.5 rounded-lg bg-surface-2 px-3 py-[11px] shadow-[0_0_0_0.5px_var(--border)]" title={noteTitle(note())}>
+                        <span class="grid size-[26px] flex-none place-items-center rounded-sm bg-accent-soft text-accent" aria-hidden="true">
                           <Icon
                             icon={
                               isKind(note(), "canvas")
@@ -677,16 +695,20 @@ function Chat(props: { chatId: string }) {
                             size={14}
                           />
                         </span>
-                        <div class="claude-context-body">
-                          <div class="claude-context-name">{noteTitle(note())}</div>
-                          <div class="claude-context-description">
+                        <div class="min-w-0 flex-1">
+                          <div class="truncate font-[560]">{noteTitle(note())}</div>
+                          <div class="mt-0.5 line-clamp-3 text-[12.5px] leading-[1.45] text-surface-muted">
                             {noteDescription(note()) ??
                               "Ask the assistant to read, search, or edit your notes."}
                           </div>
                           <Show when={readTags(note()).length}>
-                            <div class="claude-context-tags">
+                            <div class="mt-[7px] flex flex-wrap gap-1">
                               <For each={readTags(note()).slice(0, 6)}>
-                                {(tag) => <span>#{tag}</span>}
+                                {(tag) => (
+                                  <span class="rounded-full bg-field px-[7px] py-px text-[11.5px] text-surface-muted">
+                                    #{tag}
+                                  </span>
+                                )}
                               </For>
                             </div>
                           </Show>
@@ -694,12 +716,12 @@ function Chat(props: { chatId: string }) {
                       </div>
                     )}
                   </Show>
-                  <div class="claude-suggestions">
+                  <div class="flex flex-col gap-1 group-data-full/panel:grid group-data-full/panel:grid-cols-2 group-data-full/panel:gap-2 group-data-full/panel:max-[760px]:grid-cols-1">
                     <For each={suggestions()}>
                       {([icon, label, prompt, mode]) => (
                         <button
                           type="button"
-                          class="claude-suggestion"
+                          class="flex h-8 cursor-default items-center gap-[9px] rounded-md px-[11px] text-left text-[13px] text-surface-fg [transition:background_120ms,translate_200ms_var(--ease-spring)] enabled:hover:translate-x-0.5 enabled:hover:bg-field disabled:opacity-45"
                           disabled={!canSend()}
                           title={prompt}
                           onClick={() => sendPrompt(prompt, mode)}
@@ -718,17 +740,17 @@ function Chat(props: { chatId: string }) {
                   <Show
                     when={entry.role !== "Status"}
                     fallback={
-                      <div class="chat-notice" role="note">
+                      <div class="flex flex-col items-start gap-2" role="note">
                         <TurnActivity entry={entry} />
-                        <div class="chat-status">
+                        <div class="flex items-start gap-2 rounded-md bg-field px-[11px] py-2 text-[12.5px] leading-[1.45] text-surface-muted">
                           <Icon icon={TriangleAlert} size={13} />
-                          <Markdown text={entry.text} />
+                          <Markdown class="min-w-0" text={entry.text} />
                         </div>
                         <Show when={isLast(index()) && lastPrompt()}>
                           <Button
                             variant="outline"
                             size="xs"
-                            class="chat-retry"
+                            class="ml-0.5"
                             disabled={!canSend()}
                             onClick={() => sendPrompt(lastPrompt()!.text)}
                           >
@@ -738,14 +760,14 @@ function Chat(props: { chatId: string }) {
                       </div>
                     }
                   >
-                    <div class="chat-message" data-speaker={entry.role}>
+                    <div class={chatMessage} data-speaker={entry.role}>
                       <Show
                         when={entry.role === "You"}
                         fallback={
                           <>
                             <TurnActivity entry={entry} />
                             <Markdown text={entry.text} />
-                            <div class="chat-footer">
+                            <div class="-mt-0.5 flex items-center gap-1 text-[11.5px] text-surface-muted opacity-75 transition-opacity duration-120 group-hover/msg:opacity-100 focus-within:opacity-100">
                               <Button
                                 variant="ghost"
                                 size="icon-xs"
@@ -776,6 +798,7 @@ function Chat(props: { chatId: string }) {
                               </Show>
                               <Show when={entry.createdAt !== undefined}>
                                 <time
+                                  class="ml-1"
                                   datetime={new Date(
                                     entry.createdAt ?? 0,
                                   ).toISOString()}
@@ -789,7 +812,7 @@ function Chat(props: { chatId: string }) {
                                 </time>
                               </Show>
                               <Show when={entry.tokens !== undefined}>
-                                <span>
+                                <span class="[time+&]:before:mr-1 [time+&]:before:content-['·']">
                                   {(entry.tokens ?? 0).toLocaleString()} tokens
                                 </span>
                               </Show>
@@ -797,18 +820,18 @@ function Chat(props: { chatId: string }) {
                           </>
                         }
                       >
-                        <div class="chat-bubble">
+                        <div class="flex max-w-[80%] flex-col items-end gap-[5px] rounded-[16px] bg-[color-mix(in_srgb,var(--surface-fg)_7%,var(--surface))] px-3.5 py-[9px] leading-[1.5] wrap-anywhere whitespace-pre-wrap select-text group-data-full/panel:text-[15px]">
                           <For each={entry.attachmentNames}>
                             {(name) => (
-                              <span class="chat-attachment">
+                              <span class="inline-flex max-w-full items-center gap-1 rounded-full bg-field px-2 py-px text-[11.5px]">
                                 <Icon icon={FileText} size={11} />
                                 {name}
                               </span>
                             )}
                           </For>
-                          <div class="chat-bubble-text">{entry.text}</div>
+                          <div class="self-stretch">{entry.text}</div>
                           </div>
-                          <div class="chat-user-meta">
+                          <div class="-mt-1 flex max-w-[80%] items-center justify-end gap-1.5 text-[11.5px] text-surface-muted tabular-nums opacity-0 transition-opacity duration-200 group-hover/msg:opacity-100 focus-within:opacity-100">
                             <Button
                               variant="ghost"
                               size="icon-xs"
@@ -831,7 +854,7 @@ function Chat(props: { chatId: string }) {
               </For>
 
               <Show when={running()}>
-                <div class="chat-message chat-live" aria-live="polite">
+                <div class={`${chatMessage} chat-live`} aria-live="polite">
                   <Show when={live()?.text}>
                     <Markdown text={live()?.text ?? ""} />
                   </Show>
@@ -847,7 +870,7 @@ function Chat(props: { chatId: string }) {
           <Show when={away()}>
             <button
               type="button"
-              class="claude-latest"
+              class="absolute bottom-[calc(var(--composer-h,120px)+6px)] left-1/2 inline-flex h-7 animate-[claude-pop_220ms_var(--ease-spring)] cursor-default items-center gap-[5px] rounded-full border border-border bg-surface-2/80 px-3 text-[12px] font-medium whitespace-nowrap text-surface-fg shadow-[0_6px_18px_-10px_rgb(0_0_0/45%)] backdrop-blur-[16px] backdrop-saturate-150 [translate:-50%_0] hover:bg-surface-2"
               onPointerDown={(event) => event.preventDefault()}
               onClick={() => {
                 stick = true;
@@ -857,13 +880,16 @@ function Chat(props: { chatId: string }) {
             >
               <Icon icon={ChevronDown} size={14} /> Scroll to end
               <Show when={running()}>
-                <span class="claude-latest-summary">· Working</span>
+                <span class="text-surface-muted">· Working</span>
               </Show>
             </button>
           </Show>
         </div>
 
-        <footer class="claude-footer" ref={footer}>
+        <footer
+          class="claude-footer pointer-events-none absolute inset-[auto_0_0] z-3 flex flex-none flex-col gap-2 px-2.5 pb-2.5 group-data-[view=chats]/panel:hidden *:pointer-events-auto group-data-full/panel:px-(--chat-gutter) group-data-full/panel:pb-4"
+          ref={footer}
+        >
           <span class="sr-only" role="status">
             {running()
               ? app.stopping()
@@ -876,12 +902,12 @@ function Chat(props: { chatId: string }) {
               : ""}
           </span>
           <Show when={unavailable()}>
-            <p class="chat-status chat-status-note" role="status">
+            <p class="flex items-start gap-2 rounded-md bg-field px-[11px] py-2 text-[12.5px] leading-[1.45] text-surface-muted" role="status">
               {unavailable()}
             </p>
           </Show>
           <Show when={copyError()}>
-            <p class="chat-status chat-status-note" aria-hidden="true">
+            <p class="flex items-start gap-2 rounded-md bg-field px-[11px] py-2 text-[12.5px] leading-[1.45] text-surface-muted" aria-hidden="true">
               Could not copy the response.
             </p>
           </Show>
@@ -896,7 +922,7 @@ function Chat(props: { chatId: string }) {
             blocked={unavailable() !== null}
 
             />
-          <p class="claude-disclaimer">
+          <p class="hidden">
             AI can make mistakes. Please double-check responses.
           </p>
         </footer>

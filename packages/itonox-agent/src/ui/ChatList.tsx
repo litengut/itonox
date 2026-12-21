@@ -14,6 +14,7 @@ import type { Conversation } from "@itonox/agent/chat";
 import { noteTitle, type Note } from "@itonox/core/notes";
 import { Icon, type IconNode } from "@itonox/ui/Icon";
 import { fullTime, relativeTime } from "@itonox/ui/time";
+import { pickerSearch, pickerSearchInput } from "./styles";
 
 const kindIcons: Record<string, IconNode> = {
   markdown: FileText,
@@ -38,6 +39,10 @@ function titleOf(conversation: Conversation) {
  * Every Claude chat, most recent first, with the notes each one touched.
  * Chats that touched the open note come first.
  */
+const section = "[&+&]:mt-2.5";
+const sectionTitle =
+  "truncate px-2 pt-1.5 pb-1 text-[11px] font-[560] tracking-[0.04em] text-surface-muted uppercase";
+
 export function ChatList(props: {
   onOpen: () => void;
   /** Focus the search field on mount (the popover list, not the rail). */
@@ -113,22 +118,24 @@ export function ChatList(props: {
     const entry = rowProps.entry;
     const touched = () => notesOf(entry);
     return (
-      <li class="chat-list-item" data-current={entry.id === null}>
+      <li
+        class="group/row grid grid-cols-[minmax(0,1fr)_auto] items-center rounded-sm p-0.5 focus-within:bg-hover hover:bg-hover"
+        data-current={entry.id === null}>
         <button
           type="button"
-          class="chat-list-open"
+          class="flex min-h-7 min-w-0 cursor-default items-center gap-[7px] rounded-sm px-1.5 text-left text-[12.5px] outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] disabled:opacity-50"
           title={entry.title}
           disabled={entry.id !== null && busy()}
           onClick={() => pick(entry)}
         >
-          <Icon icon={MessageSquare} size={13} class="chat-list-icon" />
-          <span class="chat-list-title">{entry.title}</span>
+          <Icon icon={MessageSquare} size={13} class="flex-none text-accent" />
+          <span class="min-w-0 flex-1 truncate group-data-[current=true]/row:font-[560]">{entry.title}</span>
           <Show
             when={entry.id !== null}
-            fallback={<span class="chat-list-badge">Current</span>}
+            fallback={<span class="flex-none rounded-full bg-accent px-1.5 text-[10.5px] text-accent-fg">Current</span>}
           >
             <time
-              class="chat-list-time"
+              class="flex-none text-[11px] text-surface-muted"
               datetime={new Date(entry.updated).toISOString()}
               title={fullTime(entry.updated)}
             >
@@ -139,7 +146,7 @@ export function ChatList(props: {
         <Show when={entry.id !== null}>
           <button
             type="button"
-            class="chat-list-delete"
+            class="flex size-6 cursor-default items-center justify-center rounded-sm text-surface-muted opacity-0 outline-none group-hover/row:opacity-100 hover:bg-danger-soft hover:text-danger focus-visible:bg-danger-soft focus-visible:text-danger focus-visible:opacity-100"
             title="Delete chat"
             aria-label={`Delete chat “${entry.title}”`}
             onClick={() => app.deleteSavedChat(entry.id!)}
@@ -148,13 +155,14 @@ export function ChatList(props: {
           </button>
         </Show>
         <Show when={touched().length}>
-          <ul class="chat-list-notes" aria-label="Notes this chat touched">
+          <ul
+            class="col-span-full flex flex-wrap gap-1 pr-1.5 pb-[5px] pl-[26px]" aria-label="Notes this chat touched">
             <For each={touched()}>
               {(note) => (
                 <li>
                   <button
                     type="button"
-                    class="chat-list-note"
+                    class="flex h-5 max-w-[180px] cursor-default items-center gap-1 rounded-full bg-field px-[7px] text-[11px] text-surface-muted outline-none hover:bg-field-hover hover:text-surface-fg focus-visible:bg-field-hover focus-visible:text-surface-fg data-[open=true]:bg-accent/18 data-[open=true]:text-surface-fg"
                     data-open={note.id === openNote()?.id}
                     title={`Open “${noteTitle(note)}”`}
                     onClick={() => app.open(note.id)}
@@ -163,7 +171,7 @@ export function ChatList(props: {
                       icon={kindIcons[String(note.properties.kind)] ?? PenLine}
                       size={11}
                     />
-                    <span>{noteTitle(note) || "Untitled"}</span>
+                    <span class="truncate">{noteTitle(note) || "Untitled"}</span>
                   </button>
                 </li>
               )}
@@ -175,10 +183,14 @@ export function ChatList(props: {
   };
 
   return (
-    <div class="chat-list scroll-on-move" aria-label="All chats">
-      <label class="model-picker-search chat-list-search">
+    <div
+      class="scroll-on-move min-h-0 flex-1 overflow-y-auto px-2 pt-2.5 pb-4"
+      aria-label="All chats"
+    >
+      <label class={`${pickerSearch} mx-0.5`}>
         <Icon icon={Search} size={14} />
         <input
+          class={pickerSearchInput}
           ref={(el) => {
             if (props.autoFocus !== false)
               queueMicrotask(() => el.focus({ preventScroll: true }));
@@ -201,8 +213,10 @@ export function ChatList(props: {
       </label>
 
       <Show when={onThisNote().length}>
-        <section class="chat-list-section">
-          <h3 title={openNote() ? noteTitle(openNote()!) : undefined}>
+        <section class={section}>
+          <h3
+            class={sectionTitle}
+            title={openNote() ? noteTitle(openNote()!) : undefined}>
             On “{(openNote() && noteTitle(openNote()!)) || "Untitled"}”
           </h3>
           <ul>
@@ -212,8 +226,8 @@ export function ChatList(props: {
       </Show>
 
       <Show when={others().length}>
-        <section class="chat-list-section">
-          <h3>{onThisNote().length ? "Other chats" : "All chats"}</h3>
+        <section class={section}>
+          <h3 class={sectionTitle}>{onThisNote().length ? "Other chats" : "All chats"}</h3>
           <ul>
             <For each={others()}>{(entry) => <Row entry={entry} />}</For>
           </ul>
@@ -221,7 +235,7 @@ export function ChatList(props: {
       </Show>
 
       <Show when={!entries().length}>
-        <p class="chat-list-empty">
+        <p class="mx-2 my-4 text-[12.5px] text-surface-muted">
           {query()
             ? "No matching chats."
             : "No chats yet. Chats you start are kept here."}

@@ -119,7 +119,7 @@ export function PromptInput(props: {
 
   return (
     <form
-      class="composer"
+      class="composer m-0"
       aria-label={`${providerLabel()} prompt`}
       onSubmit={(event) => {
         event.preventDefault();
@@ -137,7 +137,7 @@ export function PromptInput(props: {
       }}
     >
       <div
-        class="claude-composer"
+        class="flex flex-col gap-1.5 rounded-[16px] bg-surface-2/80 pt-3 pr-2.5 pb-2 pl-3 shadow-[inset_0_0_0_1px_var(--border),0_14px_32px_-18px_rgb(0_0_0/55%)] backdrop-blur-[16px] backdrop-saturate-[1.4] [transition:background_160ms,box-shadow_200ms,translate_240ms_var(--ease-spring)] focus-within:shadow-[inset_0_0_0_1px_color-mix(in_oklch,var(--accent)_45%,var(--border)),0_14px_32px_-18px_rgb(0_0_0/55%)] data-[dragging=true]:bg-accent-soft data-[dragging=true]:shadow-[0_0_0_1.5px_var(--accent)]"
         data-dragging={dragging() ? "true" : undefined}
         onDragOver={(event) => {
           if (props.running || !event.dataTransfer?.types.includes("Files"))
@@ -157,24 +157,29 @@ export function PromptInput(props: {
         }}
       >
         <Show when={attachments().length}>
-          <ul class="prompt-attachments" aria-label="Attached files">
+          <ul
+            class="flex gap-1.5 overflow-x-auto px-0.5 pt-0.5 pb-1"
+            aria-label="Attached files">
             <For each={attachments()}>
               {(file) => (
-                <li class="prompt-file" title={file.name}>
+                <li class="group/file relative flex-none" title={file.name}>
                   <Show
                     when={file.preview}
                     fallback={
-                      <div class="prompt-file-card">
+                      <div class="box-border flex h-[58px] w-28 flex-col gap-0.5 overflow-hidden rounded-md bg-surface px-[9px] py-[7px] text-surface-muted shadow-[0_0_0_0.5px_var(--border)]">
                         <Show
                           when={"text" in file}
                           fallback={<Icon icon={FileText} size={20} />}
                         >
-                          <pre aria-hidden="true">
+                          <pre
+                            class="min-h-0 flex-1 overflow-hidden font-mono text-[9px] leading-[1.3] opacity-70"
+                            aria-hidden="true"
+                          >
                             {"text" in file ? file.text.slice(0, 220) : ""}
                           </pre>
                         </Show>
-                        <span class="prompt-file-name">{file.name}</span>
-                        <span class="prompt-file-meta">
+                        <span class="truncate text-[11.5px] font-medium text-surface-fg">{file.name}</span>
+                        <span class="text-[10.5px]">
                           {"text" in file
                             ? (file.name.split(".").pop() || "text").toUpperCase()
                             : "PDF"}{" "}
@@ -186,12 +191,12 @@ export function PromptInput(props: {
                     <img
                       src={file.preview}
                       alt={file.name}
-                      class="prompt-file-image"
+                      class="block size-[58px] rounded-md object-cover shadow-[0_0_0_0.5px_var(--border)]"
                     />
                   </Show>
                   <button
                     type="button"
-                    class="prompt-file-remove"
+                    class="absolute -top-[5px] -right-[5px] grid size-[17px] cursor-default place-items-center rounded-full bg-surface-fg text-surface opacity-0 transition-opacity duration-120 group-hover/file:opacity-100 focus-visible:opacity-100"
                     aria-label={`Remove ${file.name}`}
                     onClick={() =>
                       setAttachments((current) =>
@@ -207,7 +212,7 @@ export function PromptInput(props: {
           </ul>
         </Show>
         <Textarea
-          class="claude-textarea"
+          class="box-border max-h-[40vh] min-h-11 w-full resize-none rounded-md bg-transparent px-1 py-0.5 leading-[1.5] text-surface-fg outline-none placeholder:text-surface-muted/80 group-data-full/panel:min-h-14 group-data-full/panel:text-[15px]"
           ref={(element: HTMLTextAreaElement) => props.inputRef?.(element)}
           aria-label={`Prompt ${providerLabel()}`}
           placeholder="Ask about your notes or describe a change…"
@@ -224,11 +229,11 @@ export function PromptInput(props: {
           }}
         />
         <Show when={error()}>
-          <div class="alert alert-danger claude-composer-error" role="alert">
+          <div class="alert alert-danger mx-0.5" role="alert">
             {error()}
           </div>
         </Show>
-        <div class="claude-composer-bar">
+        <div class="flex items-center gap-1">
           <FileInput
             aria-label="Prompt attachments"
             multiple
@@ -254,7 +259,7 @@ export function PromptInput(props: {
               <Icon icon={Paperclip} size={15} />
             </FileInputTrigger>
           </FileInput>
-          <span class="claude-composer-spacer" />
+          <span class="flex-1" />
           <ModelPicker
             model={model()}
             effort={effort()}
@@ -269,7 +274,7 @@ export function PromptInput(props: {
                 type="submit"
                 variant="primary"
                 size="icon-sm"
-                class="claude-send"
+                class="rounded-full"
                 aria-label={`Send to ${providerLabel()}`}
                 title={`Send to ${providerLabel()} · Enter`}
                 disabled={!canSend()}
@@ -282,7 +287,7 @@ export function PromptInput(props: {
               type="button"
               variant="secondary"
               size="icon-sm"
-              class="claude-send"
+              class="rounded-full"
               aria-label="Stop request"
               title="Stop request"
               onClick={props.onStop}
