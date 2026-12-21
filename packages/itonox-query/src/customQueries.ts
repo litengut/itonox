@@ -54,6 +54,13 @@ export type CustomQuery = {
   aliases?: readonly string[];
   /** Optional data for extensions opting into the sidebar's tree controls. */
   build?: (notes: readonly IndexedNote[], catalog: PropertyCatalog) => QueryView;
+  /**
+   * Takes a note dropped on the query's heading, or next to a note listed at
+   * its root. Without it the heading takes no drops.
+   */
+  onDrop?: (noteId: string, copy?: boolean) => void;
+  /** How a drop on the heading lands; `undefined` refuses it. Defaults to "copy". */
+  dropEffect?: (noteId: string) => "copy" | "move" | undefined;
   /** Drop a result onto All notes to make an independent local copy. */
   copyToLibrary?: (noteId: string) => void;
   actions?: () => readonly TreeAction[];

@@ -69,6 +69,14 @@ export type ContextTarget = {
   spaceId?: string;
 };
 
+/** What a drop target does with a note dragged onto it. */
+export type NoteDrop = {
+  /** How the note would land there; `undefined` refuses it. */
+  effect: (noteId: string) => "copy" | "move" | undefined;
+  /** `copy` is true for a copy drop (Alt/Ctrl held, or copy-only targets). */
+  run: (noteId: string, copy: boolean) => void;
+};
+
 export const contextSelector =
   "[data-sidebar-query], [data-sidebar-note], [data-sidebar-tag], [data-sidebar-tree-branch], [data-sidebar-space]";
 
@@ -414,12 +422,66 @@ export function createSidebarState() {
     return customViews().get(expression) ?? emptyView;
   }
 
+  /**
+   * Put a note in the Path folder `segments`, and let synced sources with a
+   * folder at the same path (a OneNote section) add it there too.
+   */
+  function fileInPath(noteId: string, segments: readonly string[]) {
+    app.setProperty(noteId, "path", segments.join("/"));
+    for (const decorator of queryPoints.treeDecorators.items()) decorator.dropOnPath?.(noteId, segments);
+  }
+
+  /**
+   * A note dropped on a saved query's heading: an extension query's own
+   * `onDrop`, otherwise the tags and properties the query needs to list it.
+   */
+  function queryDrop(expression: string): NoteDrop | undefined {
+    const owner = customQuery(expression);
+    if (owner) {
+      const onDrop = owner.onDrop;
+      if (!onDrop) return undefined;
+      return {
+        effect: (noteId) => (owner.dropEffect ? owner.dropEffect(noteId) : "copy"),
+        run: (noteId, copy) => onDrop(noteId, copy),
+      };
+    }
+    const folder = app.savedQueries().find((item) => item.expression === expression);
+    const { tags, properties } = valuesMatching(expression, app.properties, {
+      legacy: folder ? isLegacySavedQuery(folder) : false,
+    });
+    if (!tags.length && !Object.keys(properties).length) return undefined;
+    const original = (tag: string) => app.tagOptionsByName().get(tag)?.name ?? tag;
+    return {
+      effect: () => "copy",
+      run: (noteId) => {
+        for (const tag of tags) app.tagNote(noteId, original(tag));
+        for (const [id, value] of Object.entries(properties)) app.setProperty(noteId, id, value);
+      },
+    };
+  }
+
+  /** A note dropped on a query tree branch: the branch's own `drop`. */
+  function branchDrop(look: BranchLook): NoteDrop | undefined {
+    const drop = look.drop;
+    if (!drop) return undefined;
+    return {
+      effect: (noteId) => (look.dropEffect ? look.dropEffect(noteId) : "copy"),
+      run: (noteId, copy) => drop(noteId, copy),
+    };
+  }
+
+  /** A note dropped on a unified `ResultGroup`. */
+  function groupDrop(group: ResultGroup): NoteDrop | undefined {
+    const action = groupDropAction(group);
+    return action && { effect: () => "copy", run: (noteId) => action(noteId) };
+  }
+
   /** Explicit drop handler for a unified `ResultGroup` (no composite-key prefix guessing). */
   function groupDropAction(group: ResultGroup): ((noteId: string) => void) | undefined {
     if (group.empty) return undefined;
     if (group.pathSegments?.length) {
-      const dest = group.pathSegments.join("/");
-      return (noteId) => app.setProperty(noteId, "path", dest);
+      const segments = group.pathSegments;
+      return (noteId) => fileInPath(noteId, segments);
     }
     if (group.tagName) {
       const tag = app.tagOptionsByName().get(group.tagName)?.name ?? group.tagName;
@@ -466,7 +528,7 @@ export function createSidebarState() {
       node.path.length > 0 &&
       !look.drop
     )
-      look.drop = (noteId) => app.setProperty(noteId, "path", node.path.join("/"));
+      look.drop = (noteId) => fileInPath(noteId, node.path);
     return look;
   }
   /**
@@ -536,6 +598,9 @@ export function createSidebarState() {
     toggleTree,
     draggedQuery,
     setDraggedQuery,
+    queryDrop,
+    branchDrop,
+    groupDrop,
     draggedTab,
     setDraggedTab,
     dropTarget,

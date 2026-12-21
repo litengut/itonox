@@ -146,7 +146,7 @@ export const oneNoteExtension = defineExtension({
       ...oneNoteQuery(services, actions),
       component: TreeQueryFolder,
     });
-    ext.contribute(queryPoints.treeDecorators, oneNoteTreeDecorator(actions));
+    ext.contribute(queryPoints.treeDecorators, oneNoteTreeDecorator(actions, services));
     ext.contribute(queryPoints.operators, {
       prefix: "in",
       description: "Notes synced with OneNote (in:onenote)",

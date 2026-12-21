@@ -43,4 +43,10 @@ export type TreeDecorator = {
   };
   /** Context-menu items for a note. */
   noteActions?: (note: Note) => readonly TreeAction[];
+  /**
+   * A note was filed into the Path folder `path` of an ordinary saved query
+   * (dropped on the folder or next to a note in it). A source with a folder
+   * at the same path (OneNote "Notebook/Section") can add the note there too.
+   */
+  dropOnPath?: (noteId: string, path: readonly string[]) => void;
 };

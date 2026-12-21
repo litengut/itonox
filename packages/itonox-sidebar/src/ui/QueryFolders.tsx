@@ -16,7 +16,7 @@ import { noteTitle, specOf, type Note } from "@itonox/core/notes";
 import { noteTab, parseTabKey } from "@itonox/core/spaces";
 import { Icon, type IconNode } from "@itonox/ui/Icon";
 import { emptyTree, queryOpenKey, type BranchLook, type QueryTree, type QueryTreeNode } from "../model";
-import { useSidebar } from "../state";
+import { useSidebar, type NoteDrop } from "../state";
 import { tabMime } from "@itonox/ui/dragMime";
 
 function shortcut(event: KeyboardEvent, actions?: readonly import("@itonox/query/treeDecorators").TreeAction[]) {
@@ -26,6 +26,44 @@ function shortcut(event: KeyboardEvent, actions?: readonly import("@itonox/query
   event.preventDefault();
   event.stopPropagation();
   action.run();
+}
+
+type SidebarState = ReturnType<typeof useSidebar>;
+
+/** A drop target and the key that lights up while a note is dragged over it. */
+type DropSpot = { key: string; drop: NoteDrop | undefined };
+
+/**
+ * Drag handlers that give a dragged note to `spot`'s drop. Rows pass their
+ * folder's spot, so dropping next to a note files it in the same folder (and
+ * the folder lights up). A note is never dropped on itself.
+ */
+function noteDropHandlers(state: SidebarState, spot: () => DropSpot | undefined, self?: () => string | undefined) {
+  const landing = (event: DragEvent) => {
+    const current = spot();
+    const ref = parseTabKey(state.draggedTab());
+    if (!current?.drop || ref?.type !== "note" || ref.id === self?.()) return;
+    const effect = current.drop.effect(ref.id);
+    if (!effect) return;
+    return { id: ref.id, spot: current, effect: event.altKey || event.ctrlKey ? ("copy" as const) : effect };
+  };
+  return {
+    onDragOver(event: DragEvent) {
+      const land = landing(event);
+      if (!land) return;
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = land.effect;
+      state.setDropTarget(land.spot.key);
+    },
+    onDragLeave: state.leaveDropTarget,
+    onDrop(event: DragEvent) {
+      const land = landing(event);
+      if (!land) return;
+      event.preventDefault();
+      land.spot.drop!.run(land.id, land.effect === "copy");
+      state.endDrag();
+    },
+  };
 }
 
 /** A collapsible folder row: chevron, icon, label and its children when open. */
@@ -105,9 +143,12 @@ export function QueryResult(props: {
   selected: boolean;
   expression?: string;
   matchId?: string;
+  /** The folder this row is in: a note dropped on the row goes there. */
+  dropSpot?: DropSpot;
 }) {
   const state = useSidebar();
   const app = useApp();
+  const drop = noteDropHandlers(state, () => props.dropSpot, () => props.item.id);
   return (
     <button
       type="button"
@@ -115,6 +156,9 @@ export function QueryResult(props: {
       data-sidebar-tree-query={props.expression}
       onKeyDown={(event) => shortcut(event, customQuery(props.expression ?? "")?.noteActions?.(props.item))}
       onDragEnd={() => state.endDrag()}
+      onDragOver={drop.onDragOver}
+      onDragLeave={drop.onDragLeave}
+      onDrop={drop.onDrop}
       data-sidebar-note={noteTab(props.item.id)}
       data-active={props.selected ? "" : undefined}
       aria-current={props.selected ? "page" : undefined}
@@ -147,6 +191,8 @@ export function QueryTreeLevel(props: {
   expression: string;
   look: (node: QueryTreeNode<Note>) => BranchLook;
   activeId: string | null;
+  /** Where notes dropped on this level's rows go. */
+  dropSpot?: DropSpot;
 }) {
   return (
     <>
@@ -162,7 +208,12 @@ export function QueryTreeLevel(props: {
       </For>
       <For each={props.tree.items} keyed={(item) => item.id}>
         {(item) => (
-          <QueryResult expression={props.expression} item={item()} selected={noteTab(item().id) === props.activeId} />
+          <QueryResult
+            expression={props.expression}
+            item={item()}
+            selected={noteTab(item().id) === props.activeId}
+            dropSpot={props.dropSpot}
+          />
         )}
       </For>
     </>
@@ -178,13 +229,8 @@ function QueryTreeBranch(props: {
   const state = useSidebar();
   const key = () => `${queryOpenKey(props.expression)}:${props.node.key}`;
   const look = () => props.look(props.node);
-  const effect = (event: DragEvent) => {
-    const ref = parseTabKey(state.draggedTab());
-    const branch = look();
-    if (!branch.drop || ref?.type !== "note") return;
-    const mode = branch.dropEffect ? branch.dropEffect(ref.id) : "copy";
-    return mode && (event.altKey || event.ctrlKey ? "copy" : mode);
-  };
+  const spot = (): DropSpot => ({ key: `tree:${key()}`, drop: state.branchDrop(look()) });
+  const drop = noteDropHandlers(state, spot);
   return (
     <FolderRow
       open={state.treeOpen().has(key())}
@@ -201,31 +247,15 @@ function QueryTreeBranch(props: {
         "data-sidebar-tree-query": props.expression,
         "data-sidebar-tag": props.node.tag || undefined,
       }}
-      dropTarget={state.dropTarget() === `tree:${key()}`}
-      onDragOver={(event) => {
-        const mode = effect(event);
-        if (!mode) return;
-        event.preventDefault();
-        if (event.dataTransfer) event.dataTransfer.dropEffect = mode;
-        state.setDropTarget(`tree:${key()}`);
-      }}
-      onDragLeave={state.leaveDropTarget}
-      onDrop={(event) => {
-        const drop = look().drop;
-        const dragged = state.draggedTab();
-        const ref = parseTabKey(dragged);
-        const mode = effect(event);
-        if (!mode || !drop || ref?.type !== "note") return;
-        event.preventDefault();
-        drop(ref.id, mode === "copy");
-        state.endDrag();
-      }}
+      dropTarget={state.dropTarget() === spot().key}
+      {...drop}
     >
       <QueryTreeLevel
         tree={props.node}
         expression={props.expression}
         look={props.look}
         activeId={props.activeId}
+        dropSpot={spot()}
       />
     </FolderRow>
   );
@@ -236,6 +266,8 @@ export function TreeQueryFolder(props: CustomQueryProps) {
   const state = useSidebar();
   const expression = () => props.folder.expression;
   const view = () => state.savedView(expression());
+  const spot = (): DropSpot => ({ key: `query:${expression()}`, drop: state.queryDrop(expression()) });
+  const drop = noteDropHandlers(state, spot);
   return (
     <FolderRow
       open={props.open}
@@ -244,12 +276,15 @@ export function TreeQueryFolder(props: CustomQueryProps) {
       label={props.folder.name}
       count={props.open ? view().results.length : undefined}
       attrs={{ "data-sidebar-query": expression() }}
+      dropTarget={state.dropTarget() === spot().key}
+      {...drop}
     >
       <QueryTreeLevel
         tree={view().tree}
         expression={expression()}
         look={(node) => state.branchLook(expression(), node)}
         activeId={props.activeId}
+        dropSpot={spot()}
       />
       <Show when={!view().tree.children.length && !view().tree.items.length}>
         <p class="hint">No matching notes.</p>
@@ -274,7 +309,8 @@ function ResultGroupRow(props: {
     props.saved
       ? state.treeOpen().has(key())
       : !state.treeOpen().has(`closed:${key()}`);
-  const drop = () => state.groupDropAction(props.group);
+  const spot = (): DropSpot => ({ key: `group:${key()}`, drop: state.groupDrop(props.group) });
+  const drop = noteDropHandlers(state, spot);
   return (
     <FolderRow
       open={open()}
@@ -294,23 +330,8 @@ function ResultGroupRow(props: {
             }
           : undefined
       }
-      dropTarget={state.dropTarget() === `group:${key()}`}
-      onDragOver={(event) => {
-        const ref = parseTabKey(state.draggedTab());
-        if (!drop() || ref?.type !== "note") return;
-        event.preventDefault();
-        if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
-        state.setDropTarget(`group:${key()}`);
-      }}
-      onDragLeave={state.leaveDropTarget}
-      onDrop={(event) => {
-        const handler = drop();
-        const ref = parseTabKey(state.draggedTab());
-        if (!handler || ref?.type !== "note") return;
-        event.preventDefault();
-        handler(ref.id);
-        state.endDrag();
-      }}
+      dropTarget={state.dropTarget() === spot().key}
+      {...drop}
     >
       <For each={props.group.groups} keyed={(g) => g.key}>
         {(child) => (
@@ -329,6 +350,7 @@ function ResultGroupRow(props: {
             matchId={entry().match?.id}
             expression={props.saved ? props.expression : undefined}
             selected={noteTab(entry().note.id) === props.activeId}
+            dropSpot={spot()}
           />
         )}
       </For>
@@ -345,6 +367,8 @@ export function QueryFolder(props: {
   const state = useSidebar();
   const open = () => state.queryOpen(props.expression);
   const result = () => (open() ? state.savedPipeline(props.expression) : undefined);
+  const spot = (): DropSpot => ({ key: `query:${props.expression}`, drop: state.queryDrop(props.expression) });
+  const drop = noteDropHandlers(state, spot);
   return (
     <FolderRow
       open={open()}
@@ -354,6 +378,8 @@ export function QueryFolder(props: {
       title={props.expression}
       count={open() ? result()?.totalUnique : undefined}
       attrs={{ "data-sidebar-query": props.expression }}
+      dropTarget={state.dropTarget() === spot().key}
+      {...drop}
     >
       <Show
         when={(result()?.groups.length ?? 0) > 0}
@@ -365,6 +391,7 @@ export function QueryFolder(props: {
                 matchId={entry().match?.id}
                 expression={props.expression}
                 selected={noteTab(entry().note.id) === props.activeId}
+                dropSpot={spot()}
               />
             )}
           </For>

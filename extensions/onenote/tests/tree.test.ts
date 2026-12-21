@@ -9,7 +9,7 @@ import type { OneNoteActions, OneNoteServices } from "../src/actions";
 import { createTestCatalog } from "@itonox/property-types/testing";
 import { oneNoteContributions } from "../src/properties";
 import { localCopy, pageTransfers } from "../src/transfers";
-import { oneNoteQuery, oneNoteTreeDecorator } from "../src/tree";
+import { knownSections, oneNoteQuery, oneNoteTreeDecorator, sectionAtPath } from "../src/tree";
 
 const { upload, invoke } = vi.hoisted(() => ({ upload: vi.fn(), invoke: vi.fn() }));
 vi.mock("../src/client", () => ({ oneNoteApi: { invoke } }));
@@ -166,4 +166,27 @@ it.each([false, true])("only removes the original after saving the move (saved=%
       expectedRevision: "r1",
     });
   } else expect(invoke).not.toHaveBeenCalled();
+});
+
+describe("sectionAtPath", () => {
+  const sections = knownSections([
+    page("a", "Uni", "Mathe"),
+    page("b", "Uni", "Mathe"),
+    page("c", "Uni", "Physik", "2026-12-09", ["Semester 1"]),
+  ]);
+
+  it("lists each section of the synced pages once", () => {
+    expect(sections.map((section) => section.sectionName)).toEqual(["Mathe", "Physik"]);
+  });
+
+  it("finds a section by notebook, groups and section names, ignoring case", () => {
+    expect(sectionAtPath(sections, ["uni", " Mathe "])?.sectionName).toBe("Mathe");
+    expect(sectionAtPath(sections, ["Uni", "Semester 1", "Physik"])?.sectionName).toBe("Physik");
+  });
+
+  it("finds nothing for a partial or unknown path", () => {
+    expect(sectionAtPath(sections, ["Uni"])).toBeUndefined();
+    expect(sectionAtPath(sections, ["Uni", "Physik"])).toBeUndefined();
+    expect(sectionAtPath(sections, ["Uni", "Chemie"])).toBeUndefined();
+  });
 });

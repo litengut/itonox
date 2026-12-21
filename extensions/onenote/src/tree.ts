@@ -68,15 +68,52 @@ function sectionLevels(
   });
 }
 
+/** Sections known so far: listed by the last refresh, or holding synced pages. */
+export function knownSections(notes: readonly Note[]): OneNoteSectionTarget[] {
+  const found = new Map<string, OneNoteSectionTarget>();
+  const add = (section: OneNoteSectionTarget) => {
+    const key = JSON.stringify([section.siteUrl, section.sectionPath]);
+    if (!found.has(key)) found.set(key, section);
+  };
+  listedSections().forEach(add);
+  for (const note of notes) {
+    const section = sectionOf(note);
+    if (section) add(section);
+  }
+  return [...found.values()];
+}
+
+/**
+ * The one section whose names (notebook, groups, section) are `path`,
+ * ignoring case and surrounding spaces; none if no or several sections match.
+ */
+export function sectionAtPath(
+  sections: readonly OneNoteSectionTarget[],
+  path: readonly string[],
+): OneNoteSectionTarget | undefined {
+  const norm = (names: readonly string[]) => names.map((name) => name.trim().toLowerCase()).join("\u0000");
+  const wanted = norm(path);
+  const matches = sections.filter((section) => norm(oneNotePath(section)) === wanted);
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
 /**
  * OneNote in saved-query trees: branches for synced notebooks, section groups
  * and sections take their OneNote names and icons, sections accept dropped
  * notes (uploading them) and new notes, and pages are listed oldest first,
- * like in OneNote itself.
+ * like in OneNote itself. With `services`, a note filed into a Path folder
+ * named like a section ("Notebook/Section") is uploaded to that section too.
  */
-export function oneNoteTreeDecorator(actions: OneNoteActions): TreeDecorator {
+export function oneNoteTreeDecorator(actions: OneNoteActions, services?: OneNoteServices): TreeDecorator {
+  const transfers = services && pageTransfers(services);
   return {
     id: "onenote",
+    dropOnPath: transfers && ((noteId, path) => {
+      const section = sectionAtPath(knownSections(services.notes.latest()), path);
+      // Already a page of that section: nothing to add.
+      if (!section || transfers.mode(noteId, section) !== "move") return;
+      transfers.drop(noteId, section);
+    }),
     order: {
       owns: (note) => !!prop(note, "onenote:link"),
       compare: (a, b) => noteCreationDate(a).localeCompare(noteCreationDate(b)),
