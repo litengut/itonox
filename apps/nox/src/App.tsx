@@ -729,7 +729,7 @@ function Shell() {
             <Sidebar state={sidebarState} />
           </div>
           <main class="content">
-            <div class="content-main">
+            <div class="content-main flex min-h-0 min-w-0 flex-1 flex-col gap-1.5">
               <Show when={app.tabLayout() === "horizontal"}>
                 <TabStrip />
               </Show>

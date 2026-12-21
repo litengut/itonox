@@ -75,7 +75,7 @@ export function TabStrip() {
 
   return (
     <div
-      class="tab-strip"
+      class="flex h-9 min-w-0 flex-none animate-[strip-in_200ms_var(--ease-out)] items-center gap-1 rounded-md data-drop-target:bg-accent-soft data-drop-target:shadow-[inset_0_0_0_1.5px_var(--accent)]"
       onWheel={onWheel}
       data-drop-target={
         state.dropTarget() === "strip" && isPinned(state.draggedTab())
@@ -99,7 +99,7 @@ export function TabStrip() {
     >
       <button
         type="button"
-        class="strip-home"
+        class="grid flex-none place-items-center text-fg-muted transition-colors duration-120 hover:bg-hover hover:text-fg h-8 w-[30px] rounded-[10px] data-active:bg-active data-active:text-fg data-active:shadow-active"
         data-active={app.active() === null ? "" : undefined}
         aria-current={app.active() === null ? "page" : undefined}
         aria-label="All notes"
@@ -109,7 +109,7 @@ export function TabStrip() {
         <Icon icon={LayoutGrid} size={14} />
       </button>
       <div
-        class="strip-tabs"
+        class="scrollbar-none flex h-full min-w-0 flex-1 items-center gap-0.5 overflow-x-auto overflow-y-hidden"
         ref={scroller}
         role="tablist"
         aria-label="Open notes"
@@ -126,7 +126,7 @@ export function TabStrip() {
         </For>
         <button
           type="button"
-          class="strip-new"
+          class="grid flex-none place-items-center text-fg-muted transition-colors duration-120 hover:bg-hover hover:text-fg h-8 w-[30px] rounded-[10px] disabled:opacity-50"
           aria-label="New note"
           title={titleWithKey("New Excalidraw canvas", app.commands.keyLabel("notes.newCanvas"))}
           disabled={!app.ready()}
@@ -173,7 +173,7 @@ function StripTab(props: {
 
   return (
     <div
-      class="strip-tab"
+      class="strip-tab group relative flex h-8 min-w-24 flex-[0_1_200px] items-center rounded-[10px] text-fg transition-[background-color,box-shadow] duration-120 select-none hover:bg-hover data-active:bg-active data-active:shadow-active data-dragging:opacity-45"
       role="presentation"
       data-strip-tab={id()}
       data-sidebar-note={id()}
@@ -229,7 +229,7 @@ function StripTab(props: {
       >
         <button
           type="button"
-          class="strip-tab-main"
+          class="strip-tab-main flex h-full min-w-0 flex-1 cursor-default items-center gap-[7px] rounded-[10px] pr-1 pl-2.5 text-left text-[12.5px] font-medium"
           role="tab"
           aria-selected={selected() ? "true" : "false"}
           aria-label={props.tab.title}
@@ -275,12 +275,12 @@ function StripTab(props: {
             );
           }}
         >
-          <Icon icon={props.tab.icon} size={13} class="strip-tab-icon" />
-          <span class="strip-tab-label">{props.tab.title}</span>
+          <Icon icon={props.tab.icon} size={13} class="flex-none text-fg-muted group-data-active:text-fg" />
+          <span class="min-w-0 flex-1 truncate group-data-preview:italic">{props.tab.title}</span>
         </button>
         <button
           type="button"
-          class="strip-tab-close"
+          class="grid flex-none place-items-center text-fg-muted transition-colors duration-120 hover:bg-hover hover:text-fg mr-[5px] size-5 rounded-[6px] opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 group-data-active:opacity-100"
           aria-label={`Close ${props.tab.title}`}
           title={`Close ${props.tab.title}`}
           onClick={() => app.closeTab(id())}
