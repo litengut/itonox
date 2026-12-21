@@ -8,7 +8,7 @@ import { Kbd } from "@nox/ui/Kbd";
 import { isUnclaimedEscape } from "@nox/ui/keys";
 import { sectionLabel } from "@nox/ui/styles";
 import { ArrowLeft } from "lucide";
-import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
+import { createEffect, createSignal, For, Loading, onSettled, Show } from "solid-js";
 import { points } from "@nox/core/extensions";
 
 /** Full-page Settings (appearance, Git, extensions, tags, …), shown in the content card. */
@@ -67,12 +67,14 @@ export function SettingsPage() {
         <For each={sections()}>
           {(entry) => (
             <Show when={current().id === entry.id}>
-              <Dynamic
-                component={entry.component}
-                setBusy={(next: boolean) => {
-                  setBusy(next);
-                }}
-              />
+              <Loading fallback={null}>
+                <Dynamic
+                  component={entry.component}
+                  setBusy={(next: boolean) => {
+                    setBusy(next);
+                  }}
+                />
+              </Loading>
             </Show>
           )}
         </For>

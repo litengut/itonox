@@ -619,3 +619,103 @@ describe("notes written before version 2", () => {
     expect(await library.migrateNotes()).toEqual({ total: 2, migrated: 0, failed: 0 });
   });
 });
+
+describe("note filenames", () => {
+  const titled = (id: string, title: string) =>
+    testNote(id, { kind: "markdown", title, created: time, modified: time }, { text: "hello" });
+
+  it("names notes by title and tracks both directions", async () => {
+    const library = createLibrary(await makeTempDir());
+    await library.saveChanges({ upserts: [titled("a", "Plan")], removed: [] });
+    expect(library.fileOf("a")).toBe("Plan.md");
+    expect(library.idOf("Plan.md")).toBe("a");
+    expect(library.idOf("/anywhere/Plan.md")).toBe("a");
+    expect(library.fileOf("unknown")).toBe("unknown.json");
+    expect(library.idOf("Other%20note.json")).toBe("Other note");
+  });
+
+  it("disambiguates a taken title, also when only the case differs", async () => {
+    const library = createLibrary(await makeTempDir());
+    await library.saveChanges({
+      upserts: [titled("a", "Plan"), titled("bbbbbbbb", "Plan"), titled("cccccccc", "PLAN")],
+      removed: [],
+    });
+    expect(library.fileOf("a")).toBe("Plan.md");
+    expect(library.fileOf("bbbbbbbb")).toBe("Plan--bbbbbb.md");
+    expect(library.fileOf("cccccccc")).toBe("PLAN--cccccc.md");
+    expect(library.idOf("PLAN--cccccc.md")).toBe("cccccccc");
+    // A note keeps its own name when saved again.
+    await library.saveChanges({ upserts: [titled("a", "Plan")], removed: [] });
+    expect(library.fileOf("a")).toBe("Plan.md");
+  });
+
+  it("frees the old name on rename and on delete", async () => {
+    const dir = await makeTempDir();
+    const library = createLibrary(dir);
+    const notes = path.join(dir, "library", "notes");
+    await library.saveChanges({ upserts: [titled("a", "Plan")], removed: [] });
+    await library.saveChanges({ upserts: [titled("a", "Roadmap")], removed: [] });
+    expect(library.fileOf("a")).toBe("Roadmap.md");
+    expect(library.idOf("Plan.md")).toBe("Plan");
+    await library.saveChanges({ upserts: [titled("b", "plan")], removed: [] });
+    expect(library.fileOf("b")).toBe("plan.md");
+
+    await library.saveChanges({ upserts: [], removed: ["b"] });
+    await library.saveChanges({ upserts: [titled("c", "PLAN")], removed: [] });
+    expect(library.fileOf("c")).toBe("PLAN.md");
+    expect(library.idOf("plan.md")).toBe("plan");
+    expect((await fs.readdir(notes)).filter((name) => name.endsWith(".md")).sort()).toEqual([
+      "PLAN.md",
+      "Roadmap.md",
+    ]);
+  });
+
+  it("indexes the notes it finds on disk", async () => {
+    const dir = await makeTempDir();
+    const first = createLibrary(dir);
+    await first.saveChanges({
+      upserts: [titled("a", "Plan"), titled("bbbbbbbb", "PLAN")],
+      removed: [],
+    });
+    const second = createLibrary(dir);
+    await second.load();
+    expect(second.idOf("Plan.md")).toBe("a");
+    expect(second.idOf("PLAN--bbbbbb.md")).toBe("bbbbbbbb");
+    await second.saveChanges({ upserts: [titled("d", "plan")], removed: [] });
+    expect(second.fileOf("d")).toBe("plan--d.md");
+  });
+
+  it("leaves identical files untouched but repairs changed ones", async () => {
+    const dir = await makeTempDir();
+    const library = createLibrary(dir);
+    const file = path.join(dir, "library", "notes", "Plan.md");
+    const note = titled("a", "Plan");
+    await library.saveChanges({ upserts: [note], removed: [] });
+    const original = await fs.readFile(file, "utf8");
+    const past = new Date(time);
+    await fs.utimes(file, past, past);
+
+    await library.saveChanges({ upserts: [note], removed: [] });
+    await library.save([note]);
+    expect((await fs.stat(file)).mtimeMs).toBe(time);
+
+    await fs.writeFile(file, original + "edited elsewhere\n");
+    await library.saveChanges({ upserts: [note], removed: [] });
+    expect(await fs.readFile(file, "utf8")).toBe(original);
+  });
+
+  it("loads an image shared by several canvases once per load", async () => {
+    const dir = await makeTempDir();
+    const library = createLibrary(dir);
+    const png =
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    const canvas = (id: string) =>
+      testNote(id, { kind: "canvas" }, { elements: [], files: { img: binaryFile("img", png, "image/png", 1) } });
+    await library.save([canvas("one"), canvas("two"), canvas("three")]);
+    const assets = await fs.readdir(path.join(dir, "library", "notes", "assets"));
+    expect(assets).toHaveLength(1);
+    const loaded = await createLibrary(dir).load();
+    expect(loaded).toHaveLength(3);
+    for (const note of loaded) expect(Reflect.get(note, "files")).toEqual({ img: binaryFile("img", png, "image/png", 1) });
+  });
+});

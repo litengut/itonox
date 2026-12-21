@@ -1,7 +1,7 @@
 /** @jsxImportSource @solidjs/web */
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { Input } from "@ui-sdk/solid/input";
-import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
+import { createEffect, createSignal, For, lazy, Loading, onSettled, Show } from "solid-js";
 import { Dynamic } from "@solidjs/web";
 import { useApp } from "@nox/core/context";
 import type { Form } from "@nox/store/types";
@@ -25,19 +25,30 @@ import {
 import { points } from "@nox/core/extensions";
 import { NoteInfoDialog } from "@nox/properties/ui/NoteInfoDialog";
 import { TagCustomizeDialog } from "@nox/properties/ui/TagCustomizeDialog";
-import { ThemeEditorDialog } from "@nox/sidebar/ui/ThemeEditorDialog";
+import { AfterFirstOpen } from "@nox/ui/AfterFirstOpen";
+
+const ThemeEditorDialog = lazy(() => import("@nox/sidebar/ui/ThemeEditorDialog"), {
+  export: "ThemeEditorDialog",
+});
 
 /** Every app-level dialog: form prompts, PDF, tag customize, and the extensions' dialogs. */
 export function AppDialogs() {
+  const app = useApp();
   return (
     <>
       <FormDialog />
       <For each={points.dialogs.items()}>
-        {(entry) => <Dynamic component={entry.component} />}
+        {(entry) => (
+          <Loading fallback={null}>
+            <Dynamic component={entry.component} />
+          </Loading>
+        )}
       </For>
       <NoteInfoDialog />
       <TagCustomizeDialog />
-      <ThemeEditorDialog />
+      <AfterFirstOpen when={!!app.editingThemeSpaceId()}>
+        <ThemeEditorDialog />
+      </AfterFirstOpen>
     </>
   );
 }

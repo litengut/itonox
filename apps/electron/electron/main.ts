@@ -1,4 +1,5 @@
-import { app, BrowserWindow } from "electron";
+import { extensionChannel } from "@nox/core/mainExtensions";
+import { app, BrowserWindow, ipcMain } from "electron";
 import path from "node:path";
 import { createHost } from "@nox/host";
 import { builtinMainExtensions } from "./extensions";
@@ -29,10 +30,39 @@ const host = createHost({
 });
 registerIpc(host);
 
+// macOS delivers open-url before the library is ready on a cold launch.
+let pendingPage: string | undefined;
+let pageWindow: BrowserWindow | undefined;
+function showPendingPage() {
+  if (!pendingPage || !pageWindow || pageWindow.isDestroyed()) return;
+  if (pageWindow.isMinimized()) pageWindow.restore();
+  pageWindow.show();
+  pageWindow.focus();
+  pageWindow.webContents.send(extensionChannel("onenote", "open-page"), pendingPage);
+  pendingPage = undefined;
+}
+ipcMain.on("onenote-page-ready", (event) => {
+  if (!isAppFrame(event.sender, event.senderFrame)) return;
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (!win) return;
+  pageWindow = win;
+  win.webContents.once("did-start-loading", () => {
+    if (pageWindow === win) pageWindow = undefined;
+  });
+  showPendingPage();
+});
+app.on("open-url", (event, url) => {
+  if (!url.startsWith("nox-onenote://open?") || url.length > 8192) return;
+  event.preventDefault();
+  pendingPage = url;
+  if (app.isReady() && !BrowserWindow.getAllWindows().length) openWindow({ host, devOrigin, branch });
+  showPendingPage();
+});
+
 app.whenReady().then(() => {
   if (process.platform === "darwin") app.dock?.setIcon(appIcon);
   handleProtocols(host, path.resolve(import.meta.dirname, "../renderer"));
-  openWindow({ host, devOrigin, branch });
+  if (!BrowserWindow.getAllWindows().length) openWindow({ host, devOrigin, branch });
 });
 app.on("activate", () => {
   if (!BrowserWindow.getAllWindows().length) openWindow({ host, devOrigin, branch });

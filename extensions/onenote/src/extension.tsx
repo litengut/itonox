@@ -1,7 +1,9 @@
 /** @jsxImportSource @solidjs/web */
 import "@nox/canvas/augment";
 import { activeNoteOf, defineExtension, points } from "@nox/core/extensions";
-import { isConflictCopy, isKind } from "@nox/core/notes";
+import { resolvePage } from "./openPage";
+import { oneNoteApi } from "./client";
+import { isConflictCopy, isKind, noteTitle } from "@nox/core/notes";
 import { prop } from "@nox/core/properties";
 import "./augment";
 import { startAutomaticSync } from "./automaticSync";
@@ -60,6 +62,22 @@ export const oneNoteExtension = defineExtension({
     const { services } = ext;
     ext.on("notes.saved", startAutomaticSync(services));
     const actions = createOneNoteActions(services);
+    createEffect(
+      () => services.library.ready(),
+      (ready) => {
+        if (!ready) return;
+        const off = oneNoteApi.on<string>("open-page", (url) => {
+          const pages = services.notes.latest().flatMap((note) => {
+            const link = prop(note, "onenote:link");
+            return link && !isConflictCopy(note) ? [{ id: note.id, title: noteTitle(note), link }] : [];
+          });
+          const id = resolvePage(url, pages);
+          if (id) services.spaces.open({ type: "note", id }, { keep: true });
+          else services.ui.message("Could not find a unique OneNote page. Sync your notebooks and try again.");
+        });
+        onCleanup(off);
+      },
+    );
     ext.contribute(points.settingsSections, {
       id: "onenote",
       label: "OneNote sync",

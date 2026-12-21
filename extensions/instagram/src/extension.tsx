@@ -3,7 +3,7 @@ import { activeNoteOf, defineExtension, points } from "@nox/core/extensions";
 import { defineCommand } from "@nox/core/commands";
 import { prop, type PropertyValues } from "@nox/core/properties";
 import { Bookmark, Link, RefreshCw, Sparkles } from "lucide";
-import { createEffect } from "solid-js";
+import { createEffect, lazy } from "solid-js";
 import "./augment";
 import {
   instagramPropertyContributions,
@@ -11,7 +11,11 @@ import {
   readLocationType,
 } from "./properties";
 import { createInstagramState } from "./state";
-import { InstagramSettingsSection } from "./ui/InstagramSettingsSection";
+
+const InstagramSettingsSection = lazy(
+  () => import("./ui/InstagramSettingsSection"),
+  { export: "InstagramSettingsSection" },
+);
 
 export const instagramExtension = defineExtension({
   id: "instagram",

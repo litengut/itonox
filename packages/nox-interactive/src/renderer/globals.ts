@@ -6,7 +6,6 @@
  * Documented for Claude in docs/interactive-sdk.md; keep the two in sync.
  */
 import * as Web from "@solidjs/web";
-import type { JSX } from "@solidjs/web";
 import * as Solid from "solid-js";
 import * as UI from "@ui-sdk/solid";
 import * as dateFns from "date-fns";
@@ -27,7 +26,6 @@ import {
 import { Icon } from "@nox/ui/Icon";
 import { Kbd } from "@nox/ui/Kbd";
 import { Markdown, markdownToHtml } from "@nox/ui/Markdown";
-import type { Component } from "solid-js";
 import {
   Menu,
   MenuContent,
@@ -53,36 +51,10 @@ import { OptionCards } from "@nox/ui/OptionCards";
 import { Select } from "@nox/ui/Select";
 import * as styles from "@nox/ui/styles";
 
-/** Solid's public API, without its internal `$`-prefixed and DEV exports. */
-type NotePreviewCardProps = {
-  noteId: string;
-  class?: string;
-  onOpen?: () => void;
-};
-type NotePreviewProps = {
-  noteId: string;
-  children: JSX.Element;
-  side?: "top" | "bottom" | "left" | "right";
-  align?: "start" | "center" | "end";
-  delay?: number;
-  closeDelay?: number;
-  disabled?: boolean;
-  class?: string;
-  contentClass?: string;
-};
-type PreviewComponents = {
-  NotePreview: Component<NotePreviewProps>;
-  NotePreviewCard: Component<NotePreviewCardProps>;
-};
-let previews: PreviewComponents | undefined;
-/** The shell provides its note previews (they depend on canvas code that depends on this package). */
-export function provideNotePreview(components: PreviewComponents) {
-  previews = components;
-}
-const NotePreview: Component<NotePreviewProps> = (props) => previews!.NotePreview(props);
-const NotePreviewCard: Component<NotePreviewCardProps> = (props) =>
-  previews!.NotePreviewCard(props);
+import { NotePreview, NotePreviewCard } from "./previews";
+export { provideNotePreview } from "./previews";
 
+/** Solid's public API, without its internal `$`-prefixed and DEV exports. */
 const solid = Object.fromEntries(
   Object.entries(Solid).filter(
     ([name]) => /^[A-Za-z]/.test(name) && name !== "DEV",

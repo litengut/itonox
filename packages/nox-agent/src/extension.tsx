@@ -1,13 +1,19 @@
 /** @jsxImportSource @solidjs/web */
 import { Asterisk, Sparkles } from "lucide";
+import { lazy } from "solid-js";
 import { defineExtension, points } from "@nox/core/extensions";
 import { activityPageId, claudePageId } from "./chat";
-import { ActivityPage } from "./ui/ActivityPage";
-import { ClaudePanel } from "./ui/ClaudePanel";
 import { createAgentTools } from "./ui/agentTools";
 import { agentProperties } from "./properties";
 import "@nox/canvas/augment";
 import "./augment";
+
+const ActivityPage = lazy(() => import("./ui/ActivityPage"), {
+  export: "ActivityPage",
+});
+const ClaudePanel = lazy(() => import("./ui/ClaudePanel"), {
+  export: "ClaudePanel",
+});
 
 /**
  * The assistant: its tools are commands (`agent` set, hidden from the

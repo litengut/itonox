@@ -7,9 +7,11 @@ import {
   Folder,
   Plus,
 } from "lucide";
-import { For, Show } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 import type { CustomQueryProps } from "@nox/query/customQueries";
 import type { ResultGroup } from "@nox/query/pipeline";
+import type { RankedNote } from "@nox/query/semantic";
+import { entryReuse } from "@nox/properties/entryReuse";
 import { customQuery } from "@nox/query/savedQueries";
 import { useApp } from "@nox/core/context";
 import { noteTitle, specOf, type Note } from "@nox/core/notes";
@@ -375,8 +377,11 @@ function ResultGroupRow(props: {
   const drop = noteDropHandlers(state, spot);
   // Drafts (the palette's live search) keep their sort.
   const arranged = () => !!props.saved && state.arrangeable(props.expression);
-  const items = () =>
-    arranged() ? manualOrder(props.group.items, ({ note }) => note) : props.group.items;
+  const reuse = entryReuse<RankedNote>();
+  const items = createMemo(() => {
+    const list = reuse(props.group.items);
+    return arranged() ? manualOrder(list, ({ note }) => note) : list;
+  });
   const ids = () => (arranged() ? items().map(({ note }) => note.id) : undefined);
   return (
     <FolderRow
@@ -438,10 +443,11 @@ export function QueryFolder(props: {
   const spot = (): DropSpot => ({ key: `query:${props.expression}`, drop: state.queryDrop(props.expression) });
   const drop = noteDropHandlers(state, spot);
   const arranged = () => state.arrangeable(props.expression);
-  const results = () => {
-    const list = result()?.results ?? [];
+  const reuse = entryReuse<RankedNote>();
+  const results = createMemo(() => {
+    const list = reuse(result()?.results ?? []);
     return arranged() ? manualOrder(list, ({ note }) => note) : list;
-  };
+  });
   const ids = () => (arranged() ? results().map(({ note }) => note.id) : undefined);
   return (
     <FolderRow

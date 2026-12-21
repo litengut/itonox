@@ -189,6 +189,27 @@ export function parseJson(text: string) {
   }
 }
 
+/**
+ * Whether two values serialize to the same JSON: same types, same keys in the
+ * same order, same primitives. Conservative: anything unusual compares unequal.
+ */
+function sameJson(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || !a || !b) return false;
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b) || a.length !== b.length) return false;
+    return a.every((item, index) => sameJson(item, b[index]));
+  }
+  if (Array.isArray(b)) return false;
+  const left = Object.entries(a);
+  const right = Object.entries(b);
+  if (left.length !== right.length) return false;
+  return left.every(
+    ([key, value], index) =>
+      key === right[index][0] && sameJson(value, right[index][1]),
+  );
+}
+
 /** The note's content fields: everything but `id` and `properties`. */
 function dataOf(note: Note): Record<string, unknown> {
   return Object.fromEntries(
@@ -463,46 +484,95 @@ export function createLibrary(
     return { ...note, ...patch };
   }
 
+  /** Reads in flight, so a shared asset is read and encoded once per load. */
+  const assetReads = new Map<string, Promise<string | null>>();
+  function readAssetDataURL(asset: string, mimeType: string) {
+    const cached = getCachedAsset(asset);
+    if (cached) return Promise.resolve(cached);
+    const key = `${asset}\0${mimeType}`;
+    let read = assetReads.get(key);
+    if (!read) {
+      read = fs
+        .readFile(path.join(assetsDir, asset))
+        .then((bytes) => {
+          const dataURL = `data:${mimeType};base64,${bytes.toString("base64")}`;
+          setCachedAsset(asset, dataURL);
+          return dataURL;
+        })
+        .catch(() => null)
+        .finally(() => assetReads.delete(key));
+      assetReads.set(key, read);
+    }
+    return read;
+  }
+
   /** The note as the app uses it: asset references turned back into data URLs. */
   async function hydrate(note: Note): Promise<Note> {
     const stored = Reflect.get(note, "files");
     if (!isRecord(stored)) return note;
-    const files: Record<string, unknown> = {};
-    for (const [id, file] of storedFiles(stored)) {
-      const { asset, ...rest } = file;
-      if (asset === undefined) {
-        files[id] = file;
-        continue;
-      }
-      if (typeof asset !== "string" || !assetName.test(asset)) continue;
-      let dataURL = getCachedAsset(asset);
-      if (!dataURL) {
-        const bytes = await fs
-          .readFile(path.join(assetsDir, asset))
-          .catch(() => null);
+    const entries = await Promise.all(
+      storedFiles(stored).map(async ([id, file]) => {
+        const { asset, ...rest } = file;
+        if (asset === undefined) return [id, file] as const;
+        if (typeof asset !== "string" || !assetName.test(asset)) return null;
         // A missing asset shows as a missing image instead of failing the load.
-        if (!bytes || typeof rest.mimeType !== "string") continue;
-        dataURL = `data:${rest.mimeType};base64,${bytes.toString("base64")}`;
-        setCachedAsset(asset, dataURL);
-      }
-      files[id] = { ...rest, dataURL };
-    }
+        const dataURL =
+          typeof rest.mimeType === "string"
+            ? await readAssetDataURL(asset, rest.mimeType)
+            : getCachedAsset(asset);
+        return dataURL ? ([id, { ...rest, dataURL }] as const) : null;
+      }),
+    );
+    const files: Record<string, unknown> = {};
+    for (const entry of entries) if (entry) files[entry[0]] = entry[1];
     const patch = { files };
     return { ...note, ...patch };
   }
 
-  /** Tracks each non-interactive note's current filename on disk (`id -> filename`). */
+  /**
+   * Tracks each non-interactive note's current filename on disk (`id -> filename`),
+   * with reverse indexes by exact and lowercased filename. Every change goes
+   * through `trackFile` / `untrackFile` so the three maps never drift.
+   */
   const fileById = new Map<string, string>();
+  const idsByFile = new Map<string, Set<string>>();
+  const idsByLowerFile = new Map<string, Set<string>>();
+
+  function addTo(index: Map<string, Set<string>>, key: string, id: string) {
+    const ids = index.get(key);
+    if (ids) ids.add(id);
+    else index.set(key, new Set([id]));
+  }
+
+  function removeFrom(index: Map<string, Set<string>>, key: string, id: string) {
+    const ids = index.get(key);
+    if (!ids) return;
+    ids.delete(id);
+    if (!ids.size) index.delete(key);
+  }
+
+  function untrackFile(id: string) {
+    const file = fileById.get(id);
+    if (file === undefined) return;
+    fileById.delete(id);
+    removeFrom(idsByFile, file, id);
+    removeFrom(idsByLowerFile, file.toLowerCase(), id);
+  }
+
+  function trackFile(id: string, file: string) {
+    untrackFile(id);
+    fileById.set(id, file);
+    addTo(idsByFile, file, id);
+    addTo(idsByLowerFile, file.toLowerCase(), id);
+  }
 
   function chooseFilename(note: Note): string {
     const candidate = preferredNoteFilename(note, false);
     const lower = candidate.toLowerCase();
+    const owners = idsByLowerFile.get(lower);
     const takenByOther =
       reservedNoteFiles.has(lower) ||
-      [...fileById.entries()].some(
-        ([otherId, otherFile]) =>
-          otherId !== note.id && otherFile.toLowerCase() === lower,
-      );
+      (owners !== undefined && (owners.size > 1 || !owners.has(note.id)));
     if (!takenByOther) return candidate;
     return preferredNoteFilename(note, true);
   }
@@ -515,9 +585,8 @@ export function createLibrary(
   /** Note ID for a filename currently in `notes/` (falls back to decoded stem). */
   function idOf(name: string): string {
     const base = path.basename(name);
-    for (const [id, file] of fileById.entries()) {
-      if (file === base) return id;
-    }
+    const tracked = idsByFile.get(base)?.values().next().value;
+    if (tracked !== undefined) return tracked;
     return decodeURIComponent(base.replace(/(?:\.excalidraw)?\.json$|\.md$/, ""));
   }
 
@@ -590,19 +659,28 @@ export function createLibrary(
     const names = new Set<string>();
     let complete = true;
     const mdAssetPattern = /(?:nox|itonox):\/\/assets\/([0-9a-f]{64}\.[a-z0-9]{1,8})/g;
-    for (const entry of entries) {
-      if (!entry.isFile() || !isNoteFile(`notes/${entry.name}`)) continue;
-      const rawText = (await readOptional(path.join(directory, entry.name))) ?? "";
-      if (entry.name.endsWith(".md")) {
-        for (const match of rawText.matchAll(mdAssetPattern)) {
-          if (match[1]) names.add(match[1]);
+    const files = entries.filter(
+      (entry) => entry.isFile() && isNoteFile(`notes/${entry.name}`),
+    );
+    let next = 0;
+    await Promise.all(
+      Array.from({ length: Math.min(16, files.length) }, async () => {
+        while (next < files.length) {
+          const entry = files[next++];
+          const rawText =
+            (await readOptional(path.join(directory, entry.name))) ?? "";
+          if (entry.name.endsWith(".md")) {
+            for (const match of rawText.matchAll(mdAssetPattern)) {
+              if (match[1]) names.add(match[1]);
+            }
+            continue;
+          }
+          const note = parseJson(rawText);
+          if (!note) complete = false;
+          for (const name of assetRefs(note)) names.add(name);
         }
-        continue;
-      }
-      const note = parseJson(rawText);
-      if (!note) complete = false;
-      for (const name of assetRefs(note)) names.add(name);
-    }
+      }),
+    );
     return { names, complete };
   }
 
@@ -653,7 +731,7 @@ export function createLibrary(
     if (name.endsWith(".md")) {
       const parsed = parseMarkdownNote(contents, name);
       if (!parsed) return null;
-      fileById.set(parsed.note.id, name);
+      trackFile(parsed.note.id, name);
       if (parsed.migrated || contents.includes("data:image/")) {
         context.pending.push(parsed.note);
       }
@@ -664,7 +742,7 @@ export function createLibrary(
     const read = readNoteFile(raw, name, context.preserveTags);
     if (!read) return null;
     reportDropped(read.note.id, read.dropped);
-    fileById.set(read.note.id, name);
+    trackFile(read.note.id, name);
 
     // Notes saved before assets existed carry their images inline.
     const inline = storedFiles(Reflect.get(read.note, "files")).some(
@@ -871,11 +949,11 @@ export function createLibrary(
       if (reservedNoteFiles.has(target.toLowerCase()))
         throw new Error("Reserved note filename.");
       const prev = fileById.get(note.id);
-      await writeAtomic(
-        path.join(directory, target),
-        await noteTextForDisk(note),
-      );
-      fileById.set(note.id, target);
+      const file = path.join(directory, target);
+      const text = await noteTextForDisk(note);
+      // Unchanged bytes stay untouched (no new mtime for Git or sync tools).
+      if ((await readOptional(file)) !== text) await writeAtomic(file, text);
+      trackFile(note.id, target);
       if (prev && prev !== target && !reservedNoteFiles.has(prev.toLowerCase())) {
         await fs.rm(path.join(directory, prev), { force: true });
       }
@@ -899,7 +977,7 @@ export function createLibrary(
 
   async function removeNote(id: string) {
     const tracked = fileById.get(id);
-    fileById.delete(id);
+    untrackFile(id);
     if (tracked && !reservedNoteFiles.has(tracked.toLowerCase())) {
       await fs.rm(path.join(directory, tracked), { force: true });
     }
@@ -946,9 +1024,8 @@ export function createLibrary(
       const current = await loadUnlocked();
       const byId = new Map(current.map((note) => [note.id, note]));
       for (const note of notes) {
-        const json = JSON.stringify(note);
-        if (JSON.stringify(byId.get(note.id)) !== json)
-          await writeNote(note);
+        const existing = byId.get(note.id);
+        if (!existing || !sameJson(existing, note)) await writeNote(note);
         byId.delete(note.id);
       }
       for (const id of byId.keys()) await removeNote(id);

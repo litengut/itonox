@@ -18,10 +18,10 @@ import {
   type PropertyValue,
   type Scalar,
 } from "@nox/core/properties";
-import { indexSearchText, scoreSearchTerm } from "./fuzzySearch";
+import { indexSearchText, scoreSearchTermShared, searchTerm, type SearchTerm } from "./fuzzySearch";
 import { emptyGroupKey } from "./query";
 import { mergeSemantic, type RankedNote, type SemanticHit } from "./semantic";
-import { lastActivityAt, type SortDirection } from "./sorting";
+import type { SortDirection } from "./sorting";
 import { normalizeTag } from "./tagQuery";
 import { readTags } from "./tags";
 import { lastOpenedSignal, type LastOpened } from "./timeTags";
@@ -50,20 +50,44 @@ function indexNote(note: Note) {
   };
 }
 
-const noteIndexes = new WeakMap<Note, ReturnType<typeof indexNote>>();
-const partIndexes = new WeakMap<
-  Note,
-  { part: SearchPart; index: ReturnType<typeof indexSearchText> }[]
->();
+type FieldScores = [title: number, tags: number, body: number, ai: number];
+
+type NoteIndex = ReturnType<typeof indexNote> & {
+  /** What the last search over these terms found. */
+  outcome?: { key: string; matched: boolean; score: number; match: () => SearchPart | undefined };
+  /** Each field's score for recently searched terms (-1: not worked out). */
+  recent: Map<string, FieldScores>;
+};
+
+type IndexedPart = { part: SearchPart; index: ReturnType<typeof indexSearchText> };
+
+const noteIndexes = new WeakMap<Note, NoteIndex>();
+const partIndexes = new WeakMap<Note, IndexedPart[]>();
+/** The parts last indexed for a note id, so an edit only indexes the parts it changed. */
+const partHistory = new Map<string, IndexedPart[]>();
+const partHistoryLimit = 4096;
+const recentTermLimit = 6;
+/** The terms searched most recently, newest last. */
+let recentTerms: string[] = [];
 
 function indexedParts(note: Note) {
   let indexed = partIndexes.get(note);
   if (!indexed) {
-    indexed = noteSearchParts(note).map((part) => ({
-      part,
-      index: indexSearchText(part.text),
-    }));
+    const before = partHistory.get(note.id);
+    indexed = noteSearchParts(note).map((part, position) => {
+      const old = before?.[position];
+      return {
+        part,
+        index:
+          old && old.part.ref === part.ref && old.part.text === part.text
+            ? old.index
+            : indexSearchText(part.text),
+      };
+    });
     partIndexes.set(note, indexed);
+    partHistory.delete(note.id);
+    partHistory.set(note.id, indexed);
+    if (partHistory.size > partHistoryLimit) partHistory.delete(partHistory.keys().next().value!);
   }
   return indexed;
 }
@@ -80,51 +104,140 @@ export function lexicalSearchEligible(
     return eligibleNotes.map((note) => ({ note, score: 0 }));
   }
 
+  const key = terms.join("\0");
+  const searches = terms.map(searchTerm);
+  // A word that contains a term contains every shorter term inside it: a note
+  // that missed the shorter term outright cannot hold this one as text.
+  const shorter = terms.map((term) =>
+    recentTerms.filter((earlier) => earlier !== term && term.includes(earlier)),
+  );
+  recentTerms = [...recentTerms.filter((earlier) => !terms.includes(earlier)), ...terms].slice(
+    -recentTermLimit,
+  );
   const out: RankedNote[] = [];
   for (const note of eligibleNotes) {
-    let index = noteIndexes.get(note);
-    if (!index) {
-      index = indexNote(note);
-      noteIndexes.set(note, index);
+    let found = noteIndexes.get(note);
+    if (!found) {
+      found = { ...indexNote(note), recent: new Map() };
+      noteIndexes.set(note, found);
+    }
+    const index = found;
+    if (index.outcome?.key === key) {
+      const { matched, score, match } = index.outcome;
+      if (matched) out.push(lexicalResult(note, score, match));
+      continue;
     }
 
     let score = 0;
     let matchedAll = true;
-    for (const term of terms) {
-      const titleScore = scoreSearchTerm(index.title, term);
-      const termScore =
-        titleScore === 4
-          ? 44
-          : Math.max(
-              titleScore ? titleScore * 10 + 4 : 0,
-              scoreSearchTerm(index.tags, term) * 10,
-              scoreSearchTerm(index.body, term) * 10,
-              scoreSearchTerm(index.ai, term) * 8,
-            );
+    for (let at = 0; at < searches.length; at++) {
+      const search = searches[at]!;
+      const scores: FieldScores = [-1, -1, -1, -1];
+      const titleScore = scoreField(index, scores, 0, index.title, search, shorter[at]!);
+      let termScore: number;
+      if (titleScore === 4) {
+        termScore = 44;
+      } else {
+        termScore = titleScore ? titleScore * 10 + 4 : 0;
+        const tagsScore = scoreField(index, scores, 1, index.tags, search, shorter[at]!) * 10;
+        if (tagsScore > termScore) termScore = tagsScore;
+        // The AI text scores at most 32 and the body at most 40.
+        if (termScore < 32) {
+          const aiScore = scoreField(index, scores, 3, index.ai, search, shorter[at]!) * 8;
+          if (aiScore > termScore) termScore = aiScore;
+        }
+        if (termScore < 40) {
+          const bodyScore = scoreField(index, scores, 2, index.body, search, shorter[at]!) * 10;
+          if (bodyScore > termScore) termScore = bodyScore;
+        }
+      }
+      index.recent.delete(search.term);
+      index.recent.set(search.term, scores);
+      if (index.recent.size > recentTermLimit)
+        index.recent.delete(index.recent.keys().next().value!);
       if (!termScore) {
         matchedAll = false;
         break;
       }
       score += termScore;
     }
-    if (!matchedAll) continue;
-
-    let match: SearchPart | undefined;
-    let bestPartScore = 0;
-    for (const { part, index: partIndex } of indexedParts(note)) {
-      const partScore = terms.reduce(
-        (sum, term) => sum + scoreSearchTerm(partIndex, term),
-        0,
-      );
-      if (partScore > bestPartScore) {
-        match = part;
-        bestPartScore = partScore;
-      }
+    if (!matchedAll) {
+      index.outcome = { key, matched: false, score: 0, match: () => undefined };
+      continue;
     }
-    out.push({ note, match, score, source: "lexical" });
+
+    const match = lazily(() => bestPart(note, searches));
+    index.outcome = { key, matched: true, score, match };
+    out.push(lexicalResult(note, score, match));
   }
 
   return out;
+}
+
+function lazily<T>(compute: () => T): () => T {
+  let value: T;
+  let done = false;
+  return () => {
+    if (!done) {
+      value = compute();
+      done = true;
+    }
+    return value;
+  };
+}
+
+/** The best matching part is only looked for once a result is asked for it. */
+function lexicalResult(
+  note: Note,
+  score: number,
+  match: () => SearchPart | undefined,
+): RankedNote {
+  return {
+    note,
+    score,
+    source: "lexical",
+    get match() {
+      return match();
+    },
+  };
+}
+
+/** The first part with the highest score, for the canvas element or section to open. */
+function bestPart(note: Note, searches: readonly SearchTerm[]) {
+  const maxPartScore = 4 * searches.length;
+  let match: SearchPart | undefined;
+  let bestPartScore = 0;
+  for (const { part, index } of indexedParts(note)) {
+    let partScore = 0;
+    for (const search of searches) partScore += scoreSearchTermShared(index, search);
+    if (partScore > bestPartScore) {
+      match = part;
+      bestPartScore = partScore;
+      // No later part can score higher.
+      if (bestPartScore === maxPartScore) break;
+    }
+  }
+  return match;
+}
+
+/** One field's score for a term; `shorter` are the recent terms inside it. */
+function scoreField(
+  index: NoteIndex,
+  scores: FieldScores,
+  which: number,
+  field: NoteIndex["title"],
+  search: SearchTerm,
+  shorter: readonly string[],
+) {
+  let direct = true;
+  for (const earlier of shorter) {
+    const prior = index.recent.get(earlier)?.[which];
+    if (prior !== undefined && prior >= 0 && prior < 3) {
+      direct = false;
+      break;
+    }
+  }
+  return (scores[which] = scoreSearchTermShared(field, search, direct));
 }
 
 // ------------------------------------------------------------------- sorting
@@ -198,13 +311,25 @@ function readSortValue(
   }
 }
 
+let collator: Intl.Collator | undefined;
+
+/** Numbers, then text in the user's language, ignoring case and accents, with digits as numbers. */
 function compareValues(a: number | string, b: number | string): number {
   if (typeof a === "number" && typeof b === "number") return a - b;
-  return String(a).localeCompare(String(b), undefined, {
-    sensitivity: "base",
-    numeric: true,
-  });
+  collator ??= new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
+  return collator.compare(String(a), String(b));
 }
+
+const unread = Symbol("unread");
+
+type SortRow = {
+  entry: RankedNote;
+  index: number;
+  modified: number;
+  activity: number;
+  /** The value of each `sort:` directive, read when a comparison first needs it. */
+  values: (number | string | undefined | typeof unread)[];
+};
 
 /**
  * Sort ranked notes according to explicit `sort:` directives, or the default:
@@ -222,36 +347,34 @@ export function sortRankedNotes(
   opened: LastOpened = lastOpenedSignal(),
 ): RankedNote[] {
   const directives = parsed.modifiers.sorts;
-  const indexed = items.map((entry, index) => ({ entry, index }));
+  const rows: SortRow[] = items.map((entry, index) => ({
+    entry,
+    index,
+    modified: noteModified(entry.note),
+    activity: 0,
+    values: directives.length ? Array(directives.length).fill(unread) : [],
+  }));
 
   if (!directives.length) {
     if (parsed.textTerms.length > 0) {
       // Relevance descending, tie-break by modified descending
-      return indexed
+      return rows
         .sort(
           (a, b) =>
-            b.entry.score - a.entry.score ||
-            noteModified(b.entry.note) - noteModified(a.entry.note) ||
-            a.index - b.index,
+            b.entry.score - a.entry.score || b.modified - a.modified || a.index - b.index,
         )
         .map((x) => x.entry);
     }
     if (parsed.hasStructuredFilter) {
       // Filter-only default: modified descending
-      return indexed
-        .sort(
-          (a, b) =>
-            noteModified(b.entry.note) - noteModified(a.entry.note) || a.index - b.index,
-        )
+      return rows
+        .sort((a, b) => b.modified - a.modified || a.index - b.index)
         .map((x) => x.entry);
     }
     // Empty query default: recently opened (lastActivityAt) descending
-    return indexed
-      .sort(
-        (a, b) =>
-          lastActivityAt(b.entry.note, opened) - lastActivityAt(a.entry.note, opened) ||
-          a.index - b.index,
-      )
+    for (const row of rows) row.activity = Math.max(opened[row.entry.note.id] ?? 0, row.modified);
+    return rows
+      .sort((a, b) => b.activity - a.activity || a.index - b.index)
       .map((x) => x.entry);
   }
 
@@ -259,27 +382,30 @@ export function sortRankedNotes(
     directive: d,
     sign: defaultDirection(d, catalog) === "desc" ? -1 : 1,
   }));
+  const valueOf = (row: SortRow, at: number) => {
+    const known = row.values[at];
+    if (known !== unread) return known;
+    return (row.values[at] = readSortValue(row.entry, specs[at]!.directive, catalog, opened));
+  };
 
   const hasText = parsed.textTerms.length > 0;
-  return indexed
+  return rows
     .sort((a, b) => {
-      for (const { directive, sign } of specs) {
-        const va = readSortValue(a.entry, directive, catalog, opened);
-        const vb = readSortValue(b.entry, directive, catalog, opened);
+      for (let at = 0; at < specs.length; at++) {
+        const va = valueOf(a, at);
+        const vb = valueOf(b, at);
         if (va === undefined && vb === undefined) continue;
         // Missing values always go last regardless of direction
         if (va === undefined) return 1;
         if (vb === undefined) return -1;
         const cmp = compareValues(va, vb);
-        if (cmp !== 0) return cmp * sign;
+        if (cmp !== 0) return cmp * specs[at]!.sign;
       }
       // Preserve relevance tie-breaking for explicit sorts on text queries, then modified desc.
       if (hasText && b.entry.score !== a.entry.score) {
         return b.entry.score - a.entry.score;
       }
-      return (
-        noteModified(b.entry.note) - noteModified(a.entry.note) || a.index - b.index
-      );
+      return b.modified - a.modified || a.index - b.index;
     })
     .map((x) => x.entry);
 }
@@ -578,10 +704,7 @@ export function groupRankedNotes(
     if (isDate) {
       return (b.entry.sortKey ?? b.entry.key).localeCompare(a.entry.sortKey ?? a.entry.key);
     }
-    return a.entry.label.localeCompare(b.entry.label, undefined, {
-      sensitivity: "base",
-      numeric: true,
-    });
+    return compareValues(a.entry.label, b.entry.label);
   });
 
   const makeGroup = (

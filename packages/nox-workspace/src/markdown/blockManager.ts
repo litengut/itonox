@@ -157,6 +157,8 @@ export class BlockManager {
    * `layer`, and hides the blocks of `layer` without a slot.
    */
   layout(root: HTMLElement, layer: HTMLElement) {
+    // A note without blocks has nothing to place (and nothing to hide).
+    if (!this.hosts.size) return;
     const base = layer.getBoundingClientRect();
     const placed: [Host, DOMRect][] = [];
     for (const slot of root.querySelectorAll<HTMLElement>(

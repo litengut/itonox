@@ -5,7 +5,7 @@
 import {
   diffSceneForOneNote,
   elementSyncSignature,
-} from "./format";
+} from "./format/sync-diff";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import { isKind, type Note } from "@nox/core/notes";
 import { prop } from "@nox/core/properties";

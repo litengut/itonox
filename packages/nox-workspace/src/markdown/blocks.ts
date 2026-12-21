@@ -27,12 +27,19 @@ import {
 import type { PropertySource } from "@nox/interactive/properties";
 import type { BlockError, BlockManager } from "./blockManager";
 import { focused } from "./live";
+import { mayHaveSolid } from "./solidScan";
+
+function parseFences(state: EditorState, previous?: readonly SolidFence[]) {
+  const text = state.doc.toString();
+  const fences = mayHaveSolid(text) ? findSolidFences(text) : [];
+  // No blocks before and none now: keep the list, so nothing derived from it reruns.
+  return !fences.length && previous && !previous.length ? (previous as SolidFence[]) : fences;
+}
 
 /** The note's `solid` blocks, parsed again on every document change. */
 export const fencesField = StateField.define<SolidFence[]>({
-  create: (state) => findSolidFences(state.doc.toString()),
-  update: (fences, tr) =>
-    tr.docChanged ? findSolidFences(tr.state.doc.toString()) : fences,
+  create: (state) => parseFences(state),
+  update: (fences, tr) => (tr.docChanged ? parseFences(tr.state, fences) : fences),
 });
 
 export const setBlockErrors =

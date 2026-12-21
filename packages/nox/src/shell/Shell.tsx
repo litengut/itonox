@@ -3,6 +3,8 @@ import { Dynamic } from "@solidjs/web";
 import {
   createEffect,
   createSignal,
+  lazy,
+  Loading,
   Match,
   onSettled,
   Show,
@@ -15,10 +17,8 @@ import { points } from "@nox/core/extensions";
 import { isKind } from "@nox/core/notes";
 import { parseTabKey } from "@nox/core/spaces";
 import { claudePageId } from "@nox/agent/chat";
-import { Canvas } from "@nox/canvas/Canvas";
-import { ClaudePanel } from "@nox/agent/ui/ClaudePanel";
 import { AppDialogs } from "../dialogs/AppDialogs";
-import { CommandPalette } from "@nox/sidebar/ui/CommandPalette";
+import { AfterFirstOpen } from "@nox/ui/AfterFirstOpen";
 import { Sidebar } from "@nox/sidebar/ui/Sidebar";
 import { createSidebarState, SidebarContext } from "@nox/sidebar/state";
 import {
@@ -28,7 +28,6 @@ import {
   transitionSpaceTint,
 } from "@nox/sidebar/tint";
 import { isMac } from "@nox/ui/Kbd";
-import { InteractiveView } from "@nox/interactive/renderer/InteractiveView";
 import { NoteView } from "@nox/workspace/NoteView";
 import { writePreference } from "@nox/core/preferences";
 import { Overview } from "@nox/workspace/Overview";
@@ -44,6 +43,20 @@ import {
 import { ScrollRail } from "./ScrollRail";
 import { StatusPill } from "./StatusPill";
 import { trackWorkspaceScroll } from "./trackWorkspaceScroll";
+import { rememberEditor, warmOnIdle } from "./warmEditor";
+
+// Excalidraw and React load with the first canvas, the assistant with its panel.
+const Canvas = lazy(() => import("@nox/canvas/Canvas"), { export: "Canvas" });
+const CommandPalette = lazy(() => import("@nox/sidebar/ui/CommandPalette"), {
+  export: "CommandPalette",
+});
+const InteractiveView = lazy(
+  () => import("@nox/interactive/renderer/InteractiveView"),
+  { export: "InteractiveView" },
+);
+const ClaudePanel = lazy(() => import("@nox/agent/ui/ClaudePanel"), {
+  export: "ClaudePanel",
+});
 
 export function Shell() {
   const app = useApp();
@@ -199,6 +212,22 @@ export function Shell() {
   const showingCanvas = () => showingKind("canvas");
   const showingMarkdown = () => showingKind("markdown");
   const showingInteractive = () => showingKind("interactive");
+  // Mounted from the first canvas on and kept, so its pool of warm canvases stays.
+  const [canvasUsed, setCanvasUsed] = createSignal(false);
+  createEffect(showingCanvas, (showing) => {
+    if (showing) setCanvasUsed(true);
+  });
+  const [interactiveUsed, setInteractiveUsed] = createSignal(false);
+  createEffect(showingInteractive, (showing) => {
+    if (showing) setInteractiveUsed(true);
+  });
+  createEffect(app.ready, (ready) => {
+    if (ready) warmOnIdle();
+  });
+  createEffect(
+    () => (app.ready() ? app.activeNote()?.properties.kind : undefined),
+    (kind) => rememberEditor(kind),
+  );
 
   let tintInitialized = false;
   let lastTintedSpaceId = "";
@@ -352,7 +381,11 @@ export function Shell() {
                         ) : null
                       }
                     </Show>
-                    <Canvas active={showingCanvas()} />
+                    <Show when={canvasUsed()}>
+                      <Loading fallback={null}>
+                        <Canvas active={showingCanvas()} />
+                      </Loading>
+                    </Show>
                   </div>
                   <div
                     class="markdown-view-host"
@@ -368,7 +401,11 @@ export function Shell() {
                     aria-hidden={showingInteractive() ? undefined : "true"}
                     inert={!showingInteractive()}
                   >
-                    <InteractiveView active={showingInteractive()} />
+                    <Show when={interactiveUsed()}>
+                      <Loading fallback={null}>
+                        <InteractiveView active={showingInteractive()} />
+                      </Loading>
+                    </Show>
                   </div>
                 </Show>
                 <Switch>
@@ -377,11 +414,13 @@ export function Shell() {
                   </Match>
                   <Match when={activePage()}>
                     {(page) => (
-                      <Dynamic
-                        component={page().spec.view}
-                        state={page().state}
-                        active={true}
-                      />
+                      <Loading fallback={null}>
+                        <Dynamic
+                          component={page().spec.view}
+                          state={page().state}
+                          active={true}
+                        />
+                      </Loading>
                     )}
                   </Match>
                 </Switch>
@@ -427,13 +466,17 @@ export function Shell() {
                 />
                 <div class="zen-card claude-card" style={claudePullCardStyle()}>
                   <Show when={claudeMounted()}>
-                    <ClaudePanel />
+                    <Loading fallback={null}>
+                      <ClaudePanel />
+                    </Loading>
                   </Show>
                 </div>
               </div>
           </main>
         </div>
-        <CommandPalette />
+        <AfterFirstOpen when={app.paletteOpen()}>
+          <CommandPalette />
+        </AfterFirstOpen>
       </SidebarContext>
       <AppDialogs />
     </div>

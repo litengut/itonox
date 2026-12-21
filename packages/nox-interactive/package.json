@@ -22,6 +22,7 @@
     "./renderer/SandboxFrame": "./src/renderer/SandboxFrame.tsx",
     "./renderer/embed": "./src/renderer/embed.tsx",
     "./renderer/globals": "./src/renderer/globals.ts",
+    "./renderer/previews": "./src/renderer/previews.ts",
     "./renderer/preload": "./src/renderer/preload.ts",
     "./renderer/protocol": "./src/renderer/protocol.ts",
     "./renderer/runtime": "./src/renderer/runtime.ts",

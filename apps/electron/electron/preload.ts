@@ -65,7 +65,11 @@ const bridge: NoxBridge = {
   ext: {
     invoke: (id, method, ...args) =>
       ipcRenderer.invoke(extensionChannel(id, method), ...args),
-    on: (id, event, listener) => listen(extensionChannel(id, event), listener),
+    on: (id, event, listener) => {
+      const off = listen(extensionChannel(id, event), listener);
+      if (id === "onenote" && event === "open-page") ipcRenderer.send("onenote-page-ready");
+      return off;
+    },
   },
   stopAgent: () => send("agent:stop"),
   agent: (request) => invoke("agent:run", request),

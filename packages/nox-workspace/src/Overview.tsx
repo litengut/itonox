@@ -16,15 +16,17 @@ import {
   Upload,
   X,
 } from "lucide";
-import { createMemo, For, Show } from "solid-js";
+import { createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 import { useApp } from "@nox/core/context";
 import { pickSyncProvider, points } from "@nox/core/extensions";
 import { isCardBodyClick } from "./cardClick";
+import { createCardLoader } from "./cardLoader";
 import { isKind, kindLabel, noteTitle } from "@nox/core/notes";
 import { Button } from "@nox/ui/Button";
 import { Icon } from "@nox/ui/Icon";
 import { titleWithKey } from "@nox/core/commands";
 import { DrawingPreview } from "@nox/canvas/DrawingPreview";
+import { entryReuse } from "@nox/properties/entryReuse";
 import { CardMetadata } from "./CardMetadata";
 import "./views.css";
 
@@ -37,9 +39,16 @@ function IconTip(props: { label: string; children: (p: Record<string, unknown>) 
   );
 }
 
+/** Cards mounted at once; the rest wait until they near the viewport or the browser is idle. */
+const EAGER_CARDS = 16;
+
 /** All notes: a calm grid of note cards with filter, tags and times. */
 export function Overview() {
   const app = useApp();
+  let scroller!: HTMLElement;
+  const loader = createCardLoader(() => scroller);
+  const reuse = entryReuse<ReturnType<typeof app.overviewResults>[number]>();
+  const results = createMemo(() => reuse(app.overviewResults()));
   const hidden = createMemo(() => new Set(app.hiddenOverviewTags()));
   // The library's sync (the sync footer's choice with no note open).
   const sync = createMemo(() => pickSyncProvider(points.syncProviders.items(), undefined));
@@ -53,7 +62,7 @@ export function Overview() {
     app.setFilter(app.filter() === query ? "" : query);
 
   return (
-    <section class="overview rail-scroll h-full overflow-y-auto px-8 pt-9 pb-12">
+    <section ref={scroller} class="overview rail-scroll h-full overflow-y-auto px-8 pt-9 pb-12">
       <div class="mx-auto flex max-w-[1180px] flex-col gap-5">
         <header class="flex flex-wrap items-end justify-between gap-4">
           <div>
@@ -154,7 +163,7 @@ export function Overview() {
           </Show>
         </label>
 
-        <Show when={!app.overviewResults().length}>
+        <Show when={!results().length}>
           <div class="bg-dots flex flex-col items-center gap-1.5 rounded-lg px-6 py-14 text-center text-surface-muted shadow-[inset_0_0_0_1px_var(--border)]">
             <span class="mb-1.5 grid size-11 place-items-center rounded-[14px] bg-surface shadow-[0_0_0_1px_var(--border),0_8px_20px_-10px_oklch(0_0_0/25%)]">
               <Icon icon={LayoutGrid} size={20} />
@@ -173,58 +182,69 @@ export function Overview() {
         </Show>
 
         <div class="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] items-start gap-4">
-          <For each={app.overviewResults()} keyed={(result) => result.note.id}>
-            {(result) => {
+          <For each={results()} keyed={(result) => result.note.id}>
+            {(result, index) => {
               const note = () => result().note;
               const open = () =>
                 app.open(
                   note().id,
                   app.filter() ? result().match?.ref : undefined,
                 );
+              const [mounted, setMounted] = createSignal(untrack(index) < EAGER_CARDS);
+              let card!: HTMLElement;
+              onSettled(() => {
+                if (mounted()) return;
+                loader.watch(card, () => setMounted(true));
+                return () => loader.unwatch(card);
+              });
               return (
                 <article
+                  ref={card}
+                  style={mounted() ? undefined : "min-height:280px"}
                   class="flex min-w-0 cursor-default flex-col overflow-hidden rounded-lg bg-surface shadow-[inset_0_0_0_1px_var(--border)] transition-[translate,box-shadow] duration-200 ease-out [contain-intrinsic-size:auto_280px] [content-visibility:auto] hover:-translate-y-0.5 hover:shadow-[inset_0_0_0_1px_color-mix(in_oklch,var(--accent)_30%,var(--border)),0_10px_28px_-12px_oklch(0_0_0/28%)]"
                   onClick={(event) => {
                     if (isCardBodyClick(event)) open();
                   }}
                 >
-                  <Show
-                    when={(() => {
-                      const n = note();
-                      return isKind(n, "canvas") ? n : undefined;
-                    })()}
-                  >
-                    {(canvas) => (
-                      <div class="bg-dots border-b border-border text-surface-muted">
-                        <DrawingPreview
-                          elements={canvas().elements}
-                          files={canvas().files}
-                          dark={app.appearance() === "dark"}
-                        />
+                  <Show when={mounted()}>
+                    <Show
+                      when={(() => {
+                        const n = note();
+                        return isKind(n, "canvas") ? n : undefined;
+                      })()}
+                    >
+                      {(canvas) => (
+                        <div class="bg-dots border-b border-border text-surface-muted">
+                          <DrawingPreview
+                            elements={canvas().elements}
+                            files={canvas().files}
+                            dark={app.appearance() === "dark"}
+                          />
+                        </div>
+                      )}
+                    </Show>
+                    <div class="flex flex-col gap-2 px-3.5 pt-3 pb-3.5">
+                      <div class="flex min-w-0 items-center gap-2">
+                        <button
+                          type="button"
+                          class="min-w-0 flex-1 cursor-default truncate text-left text-[14px] font-semibold tracking-[-0.005em] text-surface-fg hover:text-accent"
+                          aria-label={`Open ${noteTitle(note())}`}
+                          onClick={open}
+                        >
+                          {noteTitle(note()) || "Untitled"}
+                        </button>
+                        <span class="note-badge note-kind">
+                          {kindLabel(String(note().properties.kind ?? ""))}
+                        </span>
                       </div>
-                    )}
-                  </Show>
-                  <div class="flex flex-col gap-2 px-3.5 pt-3 pb-3.5">
-                    <div class="flex min-w-0 items-center gap-2">
-                      <button
-                        type="button"
-                        class="min-w-0 flex-1 cursor-default truncate text-left text-[14px] font-semibold tracking-[-0.005em] text-surface-fg hover:text-accent"
-                        aria-label={`Open ${noteTitle(note())}`}
-                        onClick={open}
-                      >
-                        {noteTitle(note()) || "Untitled"}
-                      </button>
-                      <span class="note-badge note-kind">
-                        {kindLabel(String(note().properties.kind ?? ""))}
-                      </span>
+                      <CardMetadata
+                        note={note()}
+                        hiddenTags={hidden()}
+                        isActive={(term) => app.filter() === term}
+                        onFilter={toggleFilter}
+                      />
                     </div>
-                    <CardMetadata
-                      note={note()}
-                      hiddenTags={hidden()}
-                      isActive={(term) => app.filter() === term}
-                      onFilter={toggleFilter}
-                    />
-                  </div>
+                  </Show>
                 </article>
               );
             }}

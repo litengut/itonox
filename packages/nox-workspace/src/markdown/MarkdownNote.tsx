@@ -57,6 +57,7 @@ import {
   parseImageEmbed,
   parseInstagramEmbed,
 } from "./instagramEmbed";
+import { mayHaveSolid } from "./solidScan";
 import { renderPreview, resolveNote, type LinkTarget } from "./syntax";
 import "./editor.css";
 import {
@@ -228,6 +229,9 @@ export function MarkdownNote(props: { id: string; active: boolean }) {
 
   // The text as last seen: code the user writes in a local edit is approved to run.
   let known = markdownText();
+  let knownSolid = mayHaveSolid(known);
+  // The text whose unapproved blocks are remembered (a save remembers its own text).
+  let remembered: string | undefined;
   createEffect(
     () => ({ text: markdownText(), source: source() }),
     ({ text, source }) => {
@@ -248,7 +252,11 @@ export function MarkdownNote(props: { id: string; active: boolean }) {
           ],
           slash: solidSlashCommands,
           save: (markdown) => {
-            approveLocalEdit(props.id, known, markdown);
+            // Without a `solid` block before or after, there is nothing to approve.
+            const hadSolid = knownSolid;
+            knownSolid = mayHaveSolid(markdown);
+            if (hadSolid || knownSolid) approveLocalEdit(props.id, known, markdown);
+            remembered = markdown;
             known = markdown;
             app.update(props.id, (latest) => withMarkdown(latest, markdown));
           },
@@ -258,8 +266,12 @@ export function MarkdownNote(props: { id: string; active: boolean }) {
         editor.setText(text);
         editor.setSource(source);
       }
+      if (text !== known) knownSolid = mayHaveSolid(text);
       known = text;
-      rememberUntrustedBlocks(props.id, text);
+      if (text !== remembered) {
+        remembered = text;
+        rememberUntrustedBlocks(props.id, text);
+      }
     },
   );
   let reading = false;

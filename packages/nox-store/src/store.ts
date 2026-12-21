@@ -90,6 +90,7 @@ import { trustSource } from "@nox/interactive/renderer/trust";
 import { copyApprovals } from "@nox/interactive/blocks/approvals";
 import { agentToolSpecs, callAgentTool, currentAgentTools } from "@nox/agent/bridge";
 import { createCommandService } from "./commandService";
+import { changedNoteIds, createNotePositions } from "./noteList";
 import { createKeybindingOverrides } from "./keybindingOverrides";
 import {
   appearanceKey,
@@ -342,9 +343,26 @@ export function createAppStore(options: AppStoreOptions): AppStore {
   );
   const keybindingState = createKeybindingOverrides();
 
-  const notesById = createMemo(
-    () => new Map(notes().map((item) => [item.id, item])),
-  );
+  // An edit replaces one note: patch a copy of the last map instead of
+  // indexing every note again.
+  let byIdSource: readonly Note[] = [];
+  const notesById = createMemo<Map<string, Note>>((previous) => {
+    const list = notes();
+    const source = byIdSource;
+    byIdSource = list;
+    if (previous && source.length === list.length) {
+      const next = new Map(previous);
+      let index = 0;
+      for (; index < list.length; index++) {
+        const item = list[index]!;
+        if (item === source[index]) continue;
+        if (item.id !== source[index]!.id) break;
+        next.set(item.id, item);
+      }
+      if (index === list.length) return next;
+    }
+    return new Map(list.map((item) => [item.id, item]));
+  });
 
   // ----------------------------------------------------------------- spaces
   const createSpace = (
@@ -645,11 +663,11 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     id === null ? null : parseTabKey(id) ? id : noteTab(id);
 
   // ------------------------------------------------------------------ notes
-  function setNotesNow(next: Note[]) {
+  function setNotesNow(next: Note[], sameIds = false) {
     const prev = notesNow;
     notesNow = next;
     setNotesSignal(next);
-    if (loaded) {
+    if (loaded && !sameIds) {
       // Only prune spaces when note ids may have been removed (not on edits).
       const removed =
         next.length < prev.length ||
@@ -673,10 +691,12 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     );
   }
 
+  const positions = createNotePositions();
+
   // Failed writes stay queued and are retried with the next save.
   const saveQueue = createSaveQueue({
     saveChanges: (changes) => nox.saveChanges(changes),
-    latest: (id) => notesNow.find((item) => item.id === id),
+    latest: (id) => positions.find(notesNow, id),
     prepare: async () => {
       await latestPropertySave;
       // Retry a failed property config first; the notes depend on it.
@@ -691,16 +711,9 @@ export function createAppStore(options: AppStoreOptions): AppStore {
 
   function commit(next: Note[]) {
     if (syncLock) return;
-    const previous = new Map(notesNow.map((item) => [item.id, item]));
-    const changed = next
-      .filter((item) => {
-        const edited = previous.get(item.id) !== item;
-        previous.delete(item.id);
-        return edited;
-      })
-      .map((item) => item.id);
+    const changed = changedNoteIds(notesNow, next);
     setNotesNow(next);
-    saveQueue.change([...changed, ...previous.keys()]);
+    saveQueue.change(changed);
   }
 
   function keepTab(key: TabKey) {
@@ -709,15 +722,18 @@ export function createAppStore(options: AppStoreOptions): AppStore {
 
   function update(id: string, change: (note: Note) => Note) {
     if (syncLock) return;
-    const next = notesNow.map((item) => {
-      if (item.id !== id) return item;
-      const changed = change(item);
-      return changed === item ? item : touched(changed);
-    });
-    if (next.some((item, index) => item !== notesNow[index])) {
-      commit(next);
-      keepTab(noteTab(id));
-    }
+    const index = positions.indexOf(notesNow, id);
+    if (index < 0) return;
+    const item = notesNow[index]!;
+    const changed = change(item);
+    if (changed === item) return;
+    // One note changed: no need to compare the whole list.
+    const next = notesNow.slice();
+    next[index] = touched(changed);
+    positions.carry(next);
+    setNotesNow(next, true);
+    saveQueue.change([id]);
+    keepTab(noteTab(id));
   }
 
   function focus(instance: ExcalidrawImperativeAPI) {
@@ -1033,11 +1049,28 @@ export function createAppStore(options: AppStoreOptions): AppStore {
   // ------------------------------------------------------------------- tags
   const sameTag = (a: SidebarTag, b: SidebarTag) =>
     a.name === b.name && a.color === b.color && a.icon === b.icon;
+  let tagsSource: readonly Note[] = [];
+  let tagsFrom: readonly unknown[] = [];
   const tagOptions = createMemo<SidebarTag[]>((prev) => {
-    const next = sidebarTags(
-      notes(),
-      tagOptionsOf(propertyCatalog.get("tags")?.property),
-    );
+    const list = notes();
+    const options = tagOptionsOf(propertyCatalog.get("tags")?.property);
+    const source = tagsSource;
+    const from = tagsFrom;
+    tagsSource = list;
+    tagsFrom = options;
+    // Typing in a note leaves every note's tags as they were.
+    if (
+      prev &&
+      (options === from || (options.length === 0 && from.length === 0)) &&
+      source.length === list.length &&
+      list.every(
+        (item, index) =>
+          item === source[index] || item.properties.tags === source[index]!.properties.tags,
+      )
+    ) {
+      return prev;
+    }
+    const next = sidebarTags(list, options);
     if (
       prev &&
       prev.length === next.length &&
@@ -1160,7 +1193,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
   });
 
   function removeById(id: string) {
-    const target = notesNow.find((item) => item.id === id);
+    const target = positions.find(notesNow, id);
     if (target) removeNoteLocally(target);
   }
 
