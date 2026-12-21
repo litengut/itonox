@@ -3,18 +3,10 @@ import { TriangleAlert } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { useApp } from "@nox/core/context";
 import { points } from "@nox/core/extensions";
-import {
-  assembleNote,
-  conflictOf,
-  noteData,
-  noteTitle,
-  type Note,
-} from "@nox/core/notes";
-import { withProp } from "@nox/core/properties";
+import { conflictOf, type Note } from "@nox/core/notes";
 import { Button } from "@nox/ui/Button";
 import { Icon } from "@nox/ui/Icon";
-
-const copySuffix = /\s*\((?:conflict copy|OneNote conflict)\)$/i;
+import { keepBoth, resolveConflict, resolvedTitle } from "./conflictResolution";
 
 /**
  * Banner above a conflict copy and the note it was split from, for any sync
@@ -51,35 +43,10 @@ export function ConflictBanner(props: { note: Note }) {
     if (!v) return;
     app.flushCanvasChanges();
     const { copy, original } = v;
-    const title = noteTitle(copy).replace(copySuffix, "");
-    const now = Date.now();
+    const links = points.syncLinks.items();
+    const title = resolvedTitle(copy, links);
     app.commit(
-      app
-        .latestNotes()
-        .filter((n) => n.id !== copy.id)
-        .map((n) => {
-          if (n.id !== original?.id) return n;
-          if (winner === "original") return n;
-          const { conflict: _conflict, ...rest } = copy.properties;
-          const copyLink = rest["onenote:link"];
-          const properties = {
-            ...rest,
-            title,
-            modified: now,
-            ...(copyLink && typeof copyLink === "object" && !Array.isArray(copyLink)
-              ? { "onenote:link": { ...copyLink, lastSyncedAt: now } }
-              : n.properties["onenote:link"] !== undefined
-                ? { "onenote:link": n.properties["onenote:link"] }
-                : {}),
-          };
-          return assembleNote(n.id, properties, noteData(copy));
-        })
-        // Without the original, the copy itself becomes the note.
-        .concat(
-          original
-            ? []
-            : [withProp(withProp(copy, "title", title), "conflict", undefined)],
-        ),
+      resolveConflict(app.latestNotes(), copy, original, winner, links, Date.now()),
     );
     if (original) {
       app.open(original.id, undefined, true);
@@ -89,24 +56,10 @@ export function ConflictBanner(props: { note: Note }) {
     app.setMessage(`Resolved conflict: kept ${winner === "copy" ? "the other" : "this"} version of "${title}".`);
   }
 
-  function keepBoth() {
+  function keepBothVersions() {
     const v = view();
     if (!v) return;
-    app.commit(
-      app.latestNotes().map((n) =>
-        n.id === v.copy.id
-          ? withProp(
-              withProp(
-                withProp(n, "title", noteTitle(n).replace(copySuffix, " (Copy)")),
-                "conflict",
-                undefined,
-              ),
-              "onenote:link",
-              undefined,
-            )
-          : n,
-      ),
-    );
+    app.commit(keepBoth(app.latestNotes(), v.copy.id, points.syncLinks.items()));
     app.setMessage("Kept both notes as separate copies.");
   }
 
@@ -181,7 +134,7 @@ export function ConflictBanner(props: { note: Note }) {
                 Keep other
               </Button>
             </Show>
-            <Button size="xs" disabled={busy()} onClick={keepBoth}>
+            <Button size="xs" disabled={busy()} onClick={keepBothVersions}>
               Keep both
             </Button>
           </div>

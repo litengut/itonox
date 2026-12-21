@@ -139,6 +139,10 @@ function partRuns(parts: readonly SearchPart[]) {
 export function semanticChunks(note: Note): SemanticChunk[] {
   const chunks: SemanticChunk[] = [];
   const title = noteTitle(note);
+  // Chunk hashes key the stored embeddings, so this must give the same text
+  // whether or not an extension is enabled or has registered yet; a
+  // contribution could not guarantee that and would re-embed the library.
+  // Hence the OneNote sync tags are skipped by name here, not via a point.
   const tags = readTags(note).filter(
     (tag) => !tag.toLowerCase().startsWith("onenote"),
   );

@@ -1448,7 +1448,14 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     const targets = notesNow.filter((item) => hasTag(item, tag));
     if (!targets.length) return;
     const count = targets.length;
-    const oneNote = targets.filter((item) => prop(item, "onenote:link")).length;
+    // Notes a sync source brings back; each source words its own notice.
+    const notices = points.syncLinks
+      .items()
+      .flatMap((link) => {
+        const returning = targets.filter((item) => item.properties[link.linkProperty]).length;
+        return returning && link.returnsOnSync ? [link.returnsOnSync(returning)] : [];
+      })
+      .join("");
     ask({
       title: count === 1 ? "Delete tagged note" : "Delete tagged notes",
       label: "",
@@ -1457,11 +1464,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
         `Delete ${count} ${
           count === 1 ? "note" : "notes"
         } tagged “${tag}” from this device?` +
-        (oneNote
-          ? ` ${oneNote} synced OneNote ${
-              oneNote === 1 ? "page returns" : "pages return"
-            } on the next sync unless deleted in OneNote.`
-          : ""),
+        notices,
       confirmLabel: count === 1 ? "Delete note" : `Delete ${count} notes`,
       destructive: true,
       confirm: () => {
@@ -1478,9 +1481,11 @@ export function createAppStore(options: AppStoreOptions): AppStore {
 
   /** Asks first; deletes every untitled note without content from this device. */
   function deleteEmptyNotes() {
-    // Synced OneNote pages would come back on the next sync.
+    // Notes a sync source brings back on the next sync stay.
+    const returning = points.syncLinks.items().filter((link) => link.returnsOnSync);
     const targets = notesNow.filter(
-      (item) => isEmptyNote(item) && !prop(item, "onenote:link"),
+      (item) =>
+        isEmptyNote(item) && !returning.some((link) => item.properties[link.linkProperty]),
     );
     if (!targets.length) {
       setMessage("No empty notes.");
@@ -1590,10 +1595,10 @@ export function createAppStore(options: AppStoreOptions): AppStore {
   }
 
   /**
-   * Brings a canvas note changed outside the editor (OneNote sync) into the
+   * Brings a canvas note changed outside the editor (a sync) into the
    * open canvas. Otherwise the canvas's next save writes its older copy over
-   * the note: drawings lose their OneNote links, and the next pull can no
-   * longer match them, so each drawing comes back as a PNG. With `linksOnly`,
+   * the note: drawings lose the links a sync put in their customData, and the
+   * next pull can no longer match them. With `linksOnly`,
    * only each element's customData is copied, keeping edits made meanwhile.
    */
   function reloadCanvas(id: string, linksOnly = false) {

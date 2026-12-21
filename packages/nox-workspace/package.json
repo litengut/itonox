@@ -12,6 +12,8 @@
     "./Overview": "./src/Overview.tsx",
     "./TimeBadge": "./src/TimeBadge.tsx",
     "./NotePreview": "./src/NotePreview.tsx",
+    "./conflictResolution": "./src/conflictResolution.ts",
+    "./markdownEmbeds": "./src/markdown/embeds.ts",
     "./cardClick": "./src/cardClick.ts",
     "./views.css": "./src/views.css",
     "./NoteBanners": "./src/NoteBanners.tsx"

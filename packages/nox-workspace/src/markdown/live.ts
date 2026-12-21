@@ -14,14 +14,7 @@ import {
   type ViewUpdate,
 } from "@codemirror/view";
 import { renderNote } from "./syntax";
-import {
-  createImageEmbedElement,
-  createInstagramEmbedElement,
-  parseImageEmbed,
-  parseInstagramEmbed,
-  type ImageEmbedData,
-  type InstagramEmbedData,
-} from "./instagramEmbed";
+import { embedFor, type MarkdownEmbed } from "./embeds";
 
 class TaskBox extends WidgetType {
   constructor(readonly checked: boolean) {
@@ -81,46 +74,22 @@ class TablePreview extends WidgetType {
   }
 }
 
-class InstagramEmbedWidget extends WidgetType {
+class EmbedWidget extends WidgetType {
   constructor(
     readonly raw: string,
-    readonly embed: InstagramEmbedData,
+    readonly embed: MarkdownEmbed,
+    readonly data: unknown,
   ) {
     super();
   }
-  eq(other: InstagramEmbedWidget) {
-    return this.raw === other.raw;
+  eq(other: EmbedWidget) {
+    return this.raw === other.raw && this.embed === other.embed;
   }
   ignoreEvent() {
     return true;
   }
   toDOM(view: EditorView) {
-    const el = createInstagramEmbedElement(this.embed, {
-      onEdit: () => {
-        const pos = view.posAtDOM(el);
-        view.dispatch({ selection: { anchor: pos } });
-        view.focus();
-      },
-    });
-    return el;
-  }
-}
-
-class ImageEmbedWidget extends WidgetType {
-  constructor(
-    readonly raw: string,
-    readonly embed: ImageEmbedData,
-  ) {
-    super();
-  }
-  eq(other: ImageEmbedWidget) {
-    return this.raw === other.raw;
-  }
-  ignoreEvent() {
-    return true;
-  }
-  toDOM(view: EditorView) {
-    const el = createImageEmbedElement(this.embed, {
+    const el = this.embed.create(this.data, {
       onEdit: () => {
         const pos = view.posAtDOM(el);
         view.dispatch({ selection: { anchor: pos } });
@@ -150,22 +119,13 @@ function tables(state: EditorState) {
       } else if (name === "FencedCode") {
         const info = node.getChild("CodeInfo");
         const lang = info ? state.sliceDoc(info.from, info.to).trim() : "";
-        if (lang === "instagram") {
+        const embed = embedFor(lang);
+        if (embed) {
           const textNode = node.getChild("CodeText");
           const body = textNode ? state.sliceDoc(textNode.from, textNode.to) : "";
-          const embed = parseInstagramEmbed(body);
-          if (embed) {
-            const widget = new InstagramEmbedWidget(state.sliceDoc(from, to), embed);
-            ranges.push(
-              Decoration.replace({ widget, block: true }).range(from, to),
-            );
-          }
-        } else if (lang === "image") {
-          const textNode = node.getChild("CodeText");
-          const body = textNode ? state.sliceDoc(textNode.from, textNode.to) : "";
-          const embed = parseImageEmbed(body);
-          if (embed) {
-            const widget = new ImageEmbedWidget(state.sliceDoc(from, to), embed);
+          const data = embed.parse(body);
+          if (data) {
+            const widget = new EmbedWidget(state.sliceDoc(from, to), embed, data);
             ranges.push(
               Decoration.replace({ widget, block: true }).range(from, to),
             );

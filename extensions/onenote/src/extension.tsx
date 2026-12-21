@@ -23,6 +23,7 @@ import {
   openOneNoteMappingDebug,
 } from "./ui/OneNoteMappingDialog";
 import { oneNoteConflictActions } from "./conflict";
+import { oneNoteSyncLink } from "./syncLink";
 import { legacyConflict, migrateConflictLinks, unsyncedChangeCount } from "./sync";
 import { createOneNoteActions, type OneNoteServices } from "./actions";
 import { oneNoteContributions } from "./properties";
@@ -58,6 +59,9 @@ export const oneNoteExtension = defineExtension({
   name: "OneNote sync",
   requires: ["query", "canvas"],
   description: "Sync canvases with OneNote notebooks on SharePoint.",
+  always(ext) {
+    ext.contribute(points.syncLinks, oneNoteSyncLink);
+  },
   activate(ext) {
     const { services } = ext;
     ext.on("notes.saved", startAutomaticSync(services));

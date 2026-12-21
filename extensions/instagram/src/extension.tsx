@@ -4,7 +4,9 @@ import { defineCommand } from "@nox/core/commands";
 import { prop, type PropertyValues } from "@nox/core/properties";
 import { Bookmark, Link, RefreshCw, Sparkles } from "lucide";
 import { createEffect, lazy } from "solid-js";
+import { markdownPoints } from "@nox/workspace/markdownEmbeds";
 import "./augment";
+import { instagramEmbed } from "./embed";
 import {
   instagramPropertyContributions,
   readInstagramStatus,
@@ -22,6 +24,9 @@ export const instagramExtension = defineExtension({
   name: "Instagram saves",
   description:
     "Pull saved Instagram Reels and posts, analyze them with local or cloud AI, extract locations & products, and create tagged notes.",
+  always(ext) {
+    ext.contribute(markdownPoints.embeds, instagramEmbed);
+  },
   activate(ext) {
     const { services } = ext;
     const state = createInstagramState(services);

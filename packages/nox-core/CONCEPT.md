@@ -836,6 +836,8 @@ export const points = {
   noteKinds: defineExtensionPoint<NoteKindSpec>("noteKinds"),
   noteBanners: defineExtensionPoint<Component<{ note: Note }>>("noteBanners"),
   noteDeleters: defineExtensionPoint<NoteDeleter>("noteDeleters"),
+  /** What shared UI needs to know about a sync source's linked notes (deleting, conflict resolution). */
+  syncLinks: defineExtensionPoint<SyncLink>("syncLinks"),
   conflictActions:
     defineExtensionPoint<ConflictActionsEntry>("conflictActions"),
   importers: defineExtensionPoint<FileImporter>("importers"),

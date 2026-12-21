@@ -252,7 +252,13 @@ export const gitMain = defineMainExtension({
 ext.main.invoke("status");
 ```
 
-### 3.11 Reacting to changes
+### 3.11 Explaining data saved in notes
+
+Contributions made in `always(ext)` instead of `activate(ext)` stay while the
+extension is off, because notes still hold its data. Use it only for that (a
+`syncLinks` entry, a Markdown embed), never for anything that does work.
+
+### 3.12 Reacting to changes
 
 ```ts
 ext.on("notes.saved", ({ ids }) => scheduleCommit(ids));
@@ -323,7 +329,8 @@ embed without knowing about Excalidraw elements.
 | sidebar | core, ui, query, property-types, properties | `settingsSections`, `commands`, `keybindings`, `contextKeys`, `dialogs` | `SpaceLook` palettes |
 | agent | core, ui, query, ai, property-types, properties, interactive, canvas | `pages`, `properties`, `settingsSections`, `commands`, `keybindings`, `contextKeys` | `Services.agent`, `ContextKeys.agentRunning` (`CommandSources.agent` lives in core) |
 | ext-git | core, ui | `syncProviders`, `settingsSections`, `commands`, `keybindings`, `dialogs`, `conflictActions`, events | `PropertyTypes["git:…"]` if any |
-| ext-onenote | core, ui, query | `syncProviders`, `properties`, `queryPoints.*`, `conflictActions`, `noteDeleters`, `exporters`, … | `PropertyTypes["onenote:link"]` |
+| ext-onenote | core, ui, query | `syncProviders`, `properties`, `queryPoints.*`, `syncLinks`, `conflictActions`, `noteDeleters`, `exporters`, … | `PropertyTypes["onenote:link"]` |
+| ext-instagram | core, ui, workspace | `markdownPoints.embeds` (the `instagram` fence), `properties`, `settingsSections`, `commands`, … | — |
 | ext-pdf | core, ui | `importers`, `exporters`, `commands`, `dialogs` | — (`requires: ["canvas"]`) |
 | store | everything's public types | — | implements `Services` |
 
@@ -367,7 +374,7 @@ Each entry: **role**, **owns**, **adds**, **uses**, **moves in from today**.
 
 ### @nox/workspace
 - **Role:** the content area around a note, and Markdown.
-- **Owns:** the markdown kind (`NoteKinds.markdown = { text }`), the note frame (title, banners from `noteBanners`, the kind's `view`, then panels from `noteFooters`), All notes (Overview, cards, previews), the conflict banner (rendering core's conflict actions plus `conflictActions` contributions), time badges.
+- **Owns:** the markdown kind (`NoteKinds.markdown = { text }`), the note frame (title, banners from `noteBanners`, the kind's `view`, then panels from `noteFooters`), All notes (Overview, cards, previews), the conflict banner (rendering core's conflict actions plus `conflictActions` contributions; resolution is the pure `conflictResolution.ts`, which takes sync-source details from `syncLinks`), Markdown embeds (`markdownPoints.embeds`, exported as `@nox/workspace/markdownEmbeds`: a fenced-code language rendered as an element in Live and Preview; the `image` embed is built in, others such as `instagram` come from extensions), time badges.
 - **Uses:** `query` for All notes results, `properties` render via `property.render(type)` on cards.
 - **Moves in:** markdown parts now in `@nox/notes`; `ConflictBanner` stays here.
 

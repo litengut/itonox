@@ -1,6 +1,7 @@
 import type { Accessor, Component } from "solid-js";
 import type { IconNode } from "@nox/ui/Icon";
 import type { Note } from "../notes/types";
+import type { PropertyValues } from "../properties/types";
 import { points } from "./points";
 
 /**
@@ -8,6 +9,32 @@ import { points } from "./points";
  * Returns true when it handled the note; otherwise the app asks as usual.
  */
 export type NoteDeleter = (note: Note) => boolean;
+
+/**
+ * How notes linked to an external sync source behave in the shared UI. The
+ * source owns one note property (`linkProperty`) that marks a note as synced;
+ * everything else the app needs to know about that source goes here, so shared
+ * packages never name it.
+ */
+export type SyncLink = {
+  /** The source's id, as in `conflictOf(note).source`. */
+  source: string;
+  /** The note property holding the link; a note with a value is synced. */
+  linkProperty: string;
+  /**
+   * Notes with a link come back on the next sync when deleted locally. Gives
+   * the sentence the bulk-delete confirmation adds for `count` such notes, and
+   * makes "delete empty notes" skip them.
+   */
+  returnsOnSync?: (count: number) => string;
+  /** Title suffixes (without parentheses, e.g. "OneNote conflict") its conflict copies carry. */
+  conflictTitleSuffixes?: readonly string[];
+  /**
+   * Properties to set on the original when "Keep other" resolves a conflict
+   * with the copy's content, on top of the copy's own properties.
+   */
+  keepCopy?: (copy: PropertyValues, original: PropertyValues, now: number) => PropertyValues;
+};
 
 /** A button a source adds to the conflict banner. */
 export type ConflictAction = {
