@@ -177,9 +177,6 @@ html[data-resizing] .sidebar {
 .sidebar[data-rail-peek] {
   width: var(--sidebar-full-w, 248px);
 }
-.sidebar[data-rail-peek] .resizer {
-  display: none;
-}
 
 .sidebar[data-mode="compact"][data-peek]:not([data-library]) {
   transform: translate3d(0, 0, 0) scale(1);
@@ -197,16 +194,22 @@ html[data-resizing] .sidebar {
   -webkit-app-region: no-drag;
 }
 
+/* A sibling of the sidebar, not a child: it straddles the sidebar's edge and
+   must sit above .content (z-index 25), which covers the outer half. */
 .resizer {
-  position: absolute;
-  z-index: 2;
+  position: fixed;
+  z-index: 26;
   top: 0;
   bottom: 0;
-  right: -4px;
+  left: calc(var(--sidebar-w, 248px) - 4px);
   width: 8px;
   cursor: col-resize;
   outline: none;
   -webkit-app-region: no-drag;
+  transition: left var(--sidebar-motion, 280ms);
+}
+html[data-resizing] .resizer {
+  transition: none;
 }
 .resizer::after {
   content: "";

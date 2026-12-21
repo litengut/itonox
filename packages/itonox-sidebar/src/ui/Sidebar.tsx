@@ -256,18 +256,15 @@ export function Sidebar(props: { state: SidebarState }) {
     if (event.button !== 0) return;
     event.preventDefault();
     const pointerId = event.pointerId;
-    // Capture on the root, not the handle: snapping to the hidden sidebar or
-    // opening the rail peek unmounts the handle mid-drag, which would drop
-    // its capture and strand the drag. Capture also keeps events flowing over
-    // iframes (interactive notes).
+    const handle = event.currentTarget as HTMLElement;
     const root = document.documentElement;
-    try {
-      root.setPointerCapture(pointerId);
-    } catch {
-      // The pointer is already gone; the window listeners still end the drag.
-    }
+    // Captured so the drag keeps going over iframes (interactive notes). The
+    // handle captures (so double-click still reaches it), but snapping to the
+    // hidden sidebar or opening the rail peek unmounts it mid-drag: the
+    // capture then moves to the root instead of stranding the drag.
+    handle.setPointerCapture(pointerId);
     const left = aside.getBoundingClientRect().left;
-    document.documentElement.dataset.resizing = "";
+    root.dataset.resizing = "";
     // Zen's snapping: narrower than ~150px collapses to the rail, dragging the
     // rail wider than that expands it again. Batched to rAF so pointermove
     // never triggers multiple layout passes per frame.
@@ -288,7 +285,19 @@ export function Sidebar(props: { state: SidebarState }) {
       pendingX = moveEvent.clientX;
       if (!raf) raf = window.requestAnimationFrame(apply);
     };
-    const stop = (stopEvent: Event) => {
+    const lost = (lostEvent: PointerEvent) => {
+      if (lostEvent.pointerId !== pointerId) return;
+      if (!handle.isConnected && !root.hasPointerCapture(pointerId)) {
+        try {
+          root.setPointerCapture(pointerId);
+          return;
+        } catch {
+          // The pointer is no longer down: end the drag below.
+        }
+      }
+      stop();
+    };
+    const stop = (stopEvent?: Event) => {
       if (stopEvent instanceof PointerEvent && stopEvent.pointerId !== pointerId)
         return;
       if (raf) {
@@ -300,14 +309,14 @@ export function Sidebar(props: { state: SidebarState }) {
       window.removeEventListener("pointerup", stop);
       window.removeEventListener("pointercancel", stop);
       window.removeEventListener("blur", stop);
-      root.removeEventListener("lostpointercapture", stop);
+      document.removeEventListener("lostpointercapture", lost, true);
       if (root.hasPointerCapture(pointerId)) root.releasePointerCapture(pointerId);
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", stop);
     window.addEventListener("pointercancel", stop);
     window.addEventListener("blur", stop);
-    root.addEventListener("lostpointercapture", stop);
+    document.addEventListener("lostpointercapture", lost, true);
   }
 
   // ----------------------------------- native horizontal scroll-snap spaces
@@ -1108,34 +1117,36 @@ export function Sidebar(props: { state: SidebarState }) {
           </MenuContextTrigger>
           <SidebarMenu controller={menu} />
         </Menu>
-
-        <Show when={!floating()}>
-          <div
-            class="resizer"
-            role="separator"
-            aria-orientation="vertical"
-            aria-label="Resize sidebar"
-            aria-valuemin={minWidth}
-            aria-valuemax={maxWidth}
-            aria-valuenow={railed() ? railWidth : app.sidebarWidth()}
-            tabindex={0}
-            title="Drag to resize, double-click to reset"
-            onPointerDown={startResize}
-            onDblClick={() => app.setSidebarWidth(defaultWidth())}
-            onKeyDown={(event) => {
-              const step = event.shiftKey ? 32 : 12;
-              if (event.key === "ArrowLeft" && !railed()) {
-                event.preventDefault();
-                app.setSidebarWidth(clampWidth(app.sidebarWidth() - step));
-              } else if (event.key === "ArrowRight") {
-                event.preventDefault();
-                if (railed()) app.setSidebarCollapsed(false);
-                else app.setSidebarWidth(clampWidth(app.sidebarWidth() + step));
-              }
-            }}
-          />
-        </Show>
       </aside>
+      {/* Outside the aside: the sidebar is its own stacking context below
+          .content, which would swallow the half of the handle that hangs
+          over the content. */}
+      <Show when={!floating() && !libraryOpen() && !(railed() && peek())}>
+        <div
+          class="resizer"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize sidebar"
+          aria-valuemin={minWidth}
+          aria-valuemax={maxWidth}
+          aria-valuenow={railed() ? railWidth : app.sidebarWidth()}
+          tabindex={0}
+          title="Drag to resize, double-click to reset"
+          onPointerDown={startResize}
+          onDblClick={() => app.setSidebarWidth(defaultWidth())}
+          onKeyDown={(event) => {
+            const step = event.shiftKey ? 32 : 12;
+            if (event.key === "ArrowLeft" && !railed()) {
+              event.preventDefault();
+              app.setSidebarWidth(clampWidth(app.sidebarWidth() - step));
+            } else if (event.key === "ArrowRight") {
+              event.preventDefault();
+              if (railed()) app.setSidebarCollapsed(false);
+              else app.setSidebarWidth(clampWidth(app.sidebarWidth() + step));
+            }
+          }}
+        />
+      </Show>
       <LibraryPage
         current={currentSlot() === 0}
         peeking={libraryPeeking()}
