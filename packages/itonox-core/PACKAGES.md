@@ -291,7 +291,7 @@ A package may import only from lower layers. Within a layer, only through
 | library | core (types only) | — (main process) | `LibraryAdapter` implementation |
 | ai | core | — (main extension `ai`) | — |
 | query | core, ui | `commands`, `keybindings`, `menus`, `queryPoints.words` | `queryPoints`, `SpaceData.query`, `Services.query` |
-| workspace | core, ui, query | `noteKinds`, `commands`, `noteBanners` | `NoteKinds.markdown` |
+| workspace | core, ui, query | `noteKinds`, `commands`, `noteBanners`, `noteFooters` | `NoteKinds.markdown` |
 | canvas | core, ui | `noteKinds`, `importers`, `exporters`, `properties`, `contextKeys`, `commands`, `keybindings` | `NoteKinds.canvas`, `Services.canvas`, `ContextKeys.canvasFocused` |
 | interactive | core, ui | `noteKinds`, `properties`, `dialogs`, `commands` | `NoteKinds.interactive`, `PropertyTypes["interactive:permissions"]` |
 | properties | core, ui, property-types | `settingsSections`, `dialogs`, `commands`, `menus` | — |
@@ -342,7 +342,7 @@ Each entry: **role**, **owns**, **adds**, **uses**, **moves in from today**.
 
 ### @itonox/workspace
 - **Role:** the content area around a note, and Markdown.
-- **Owns:** the markdown kind (`NoteKinds.markdown = { text }`), the note frame (title, banners from `noteBanners`, then the kind's `view`), All notes (Overview, cards, previews), the conflict banner (rendering core's conflict actions plus `conflictActions` contributions), time badges.
+- **Owns:** the markdown kind (`NoteKinds.markdown = { text }`), the note frame (title, banners from `noteBanners`, the kind's `view`, then panels from `noteFooters`), All notes (Overview, cards, previews), the conflict banner (rendering core's conflict actions plus `conflictActions` contributions), time badges.
 - **Uses:** `query` for All notes results, `properties` render via `property.render(type)` on cards.
 - **Moves in:** markdown parts now in `@itonox/notes`; `ConflictBanner` stays here.
 

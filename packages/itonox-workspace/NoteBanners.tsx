@@ -18,3 +18,12 @@ export function NoteBanners(props: { note: BannerNote }) {
     </>
   );
 }
+
+/** The panels extensions registered below a note (Backlinks…). */
+export function NoteFooters(props: { note: BannerNote }) {
+  return (
+    <For each={points.noteFooters.items()}>
+      {(footer) => <Dynamic component={footer} note={props.note} />}
+    </For>
+  );
+}

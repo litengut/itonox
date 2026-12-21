@@ -72,12 +72,13 @@ const packages = {
   "math": ["@excalidraw/math","packages/math",["common"]],
   "utils": ["@excalidraw/utils","packages/utils",[]],
   "git": ["@itonox/ext-git","extensions/git",["core","library","ui"]],
+  "graph": ["@itonox/ext-graph","extensions/graph",["core","ui"]],
   "instagram": ["@itonox/ext-instagram","extensions/instagram",["ai","core","library","ui","workspace"]],
   "map": ["@itonox/ext-map","extensions/map",["core","property-types","query","sidebar","ui"]],
   "onenote": ["@itonox/ext-onenote","extensions/onenote",["common","element","excalidraw","canvas","core","library","properties","property-types","query","sidebar","ui","math","pdf"]],
   "pdf": ["@itonox/ext-pdf","extensions/pdf",["common","element","excalidraw","canvas","core","ui"]],
   "publishing": ["@itonox/ext-publishing","extensions/publishing",["core","interactive","library","query","ui","workspace"]],
-  "nox": ["nox","apps/nox",["excalidraw","agent","ai","canvas","core","interactive","library","properties","property-types","query","sidebar","store","ui","workspace","git","instagram","map","onenote","pdf","publishing"]]
+  "nox": ["nox","apps/nox",["excalidraw","agent","ai","canvas","core","interactive","library","properties","property-types","query","sidebar","store","ui","workspace","git","graph","instagram","map","onenote","pdf","publishing"]]
 };
 const order = ['store','property-types','app','query','workspace','canvas','interactive','publishing','sidebar','agent','git','instagram','map','onenote','pdf'];
 const requirements = {agent:'canvas', pdf:'canvas', onenote:'query + canvas'};

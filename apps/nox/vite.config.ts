@@ -62,6 +62,14 @@ export default defineConfig(({ mode }) => ({
         replacement: resolve(extensions, "git/src") + "/$1",
       },
       {
+        find: /^@itonox\/ext-graph$/,
+        replacement: resolve(extensions, "graph/src/index.ts"),
+      },
+      {
+        find: /^@itonox\/ext-graph\/(.+)$/,
+        replacement: resolve(extensions, "graph/src") + "/$1",
+      },
+      {
         find: /^@itonox\/ext-instagram$/,
         replacement: resolve(extensions, "instagram/src/index.ts"),
       },

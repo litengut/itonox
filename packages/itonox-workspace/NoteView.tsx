@@ -8,7 +8,7 @@ import {
   Loading,
   Show,
 } from "solid-js";
-import { NoteBanners } from "./NoteBanners";
+import { NoteBanners, NoteFooters } from "./NoteBanners";
 import { useApp } from "@itonox/core/context";
 import { isKind, type Note } from "@itonox/core/notes";
 import "./views.css";
@@ -100,6 +100,7 @@ export function NoteView(props: { active: boolean }) {
                     <Loading fallback={null}>
                       <MarkdownNote id={id} active={isActive()} />
                     </Loading>
+                    <NoteFooters note={current()} />
                   </div>
                 )}
               </Show>
