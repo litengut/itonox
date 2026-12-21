@@ -64,7 +64,7 @@
     "lint:nox": "eslint --max-warnings=0 --ext .ts,.tsx packages/nox-* extensions",
     "test:code": "eslint --max-warnings=0 --ext .js,.ts,.tsx .",
     "test:other": "bun run prettier --list-different",
-    "test:typecheck": "tsc",
+    "test:typecheck": "bun --bun run --cwd apps/electron typecheck",
     "test:update": "bun run test:app --update --watch=false",
     "test": "bun run test:app",
     "test:coverage": "vitest --coverage",
