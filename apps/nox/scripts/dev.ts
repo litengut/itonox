@@ -51,9 +51,19 @@ async function stop() {
   await server.close();
 }
 
+/**
+ * Source files bundled into the main process and preload, from the last
+ * successful build. Only changes to these relaunch Electron; everything else
+ * is renderer code that Vite updates in place. A failed build keeps the
+ * previous set, so fixing the broken file still triggers a rebuild.
+ */
+let mainInputs = new Set<string>();
+
 async function rebuild() {
   if (stopping) return;
-  await buildDesktop(desktop);
+  mainInputs = await buildDesktop(desktop);
+  // Vite only watches files the renderer imports; add the main-only ones.
+  server.watcher.add([...mainInputs]);
 
   if (stopping) return;
   if (electron) {
@@ -103,24 +113,18 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
 
 try {
   await server.listen();
-  // Vite only watches files the renderer imports; these packages are bundled
-  // into the main process too, so watch them for main rebuilds.
-  server.watcher.add([
-    ...["agent", "core", "interactive", "library"].map((name) =>
-      resolve(root, "../../packages", `itonox-${name}`),
-    ),
-    resolve(root, "../../extensions"),
-  ]);
+  // The Apple Maps addon's native sources aren't part of the JS bundle.
+  server.watcher.add(resolve(root, "../../extensions/map/native"));
   server.printUrls();
   server.watcher.on("all", (_, file) => {
     const path = relative(root, file).replaceAll("\\", "/");
-    // Rebuild the main process for its own sources and the packages it bundles
-    // (renderer-only ui/ and renderer/ folders and tests excluded).
+    // A new source file only matters once a bundled file imports it, and that
+    // edit triggers the rebuild.
     if (
-      /^electron\/.+\.ts$/.test(path) ||
-      ((/^\.\.\/\.\.\/packages\/itonox-(agent|core|interactive|library)\/.+\.ts$/.test(path) ||
-        /^\.\.\/\.\.\/extensions\/[^/]+\/.+\.(ts|swift|mm)$/.test(path)) &&
-        !/\/(ui|renderer|tests|node_modules)\/|\.test\.ts$/.test(path))
+      mainInputs.has(resolve(file)) ||
+      // Until a build succeeds there is no input list: retry on any edit.
+      (!mainInputs.size && /\.tsx?$/.test(path) && !path.includes("node_modules")) ||
+      /^\.\.\/\.\.\/extensions\/[^/]+\/.+\.(swift|mm)$/.test(path)
     ) {
       scheduleBuild();
     }

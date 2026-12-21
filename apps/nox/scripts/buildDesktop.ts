@@ -21,7 +21,13 @@ declare const Bun: {
     outdir: string;
     plugins: BunPlugin[];
     define?: Record<string, string>;
-  }): Promise<{ success: boolean; logs: unknown[] }>;
+    metafile?: boolean;
+  }): Promise<{
+    success: boolean;
+    logs: unknown[];
+    /** Input paths are relative to the working directory. */
+    metafile?: { inputs: Record<string, unknown> };
+  }>;
 };
 
 const root = resolve(import.meta.dirname, "..");
@@ -46,8 +52,17 @@ const entries = [
   { entry: "electron/preload.ts", format: "cjs", output: "preload.cjs" },
 ] as const;
 
-/** Builds the Electron main and preload scripts into `outdir`. */
+/**
+ * Builds the Electron main and preload scripts into `outdir`. Resolves to the
+ * absolute paths of every source file bundled in, so development can rebuild
+ * only when one of them changes.
+ */
 export async function buildDesktop(outdir: string) {
+  const inputs = new Set<string>();
+  const collect = (metafile?: { inputs: Record<string, unknown> }) => {
+    for (const input of Object.keys(metafile?.inputs ?? {}))
+      inputs.add(resolve(input));
+  };
   // Ship the Worker with its dependencies so setup needs no local CLI.
   const worker = await Bun.build({
     entrypoints: [workerEntry],
@@ -56,8 +71,10 @@ export async function buildDesktop(outdir: string) {
     naming: "publishing-worker.mjs",
     outdir: resolve(root, outdir),
     plugins: [],
+    metafile: true,
   });
   if (!worker.success) throw Error(worker.logs.join("\n"));
+  collect(worker.metafile);
   for (const { entry, format, output } of entries) {
     const result = await Bun.build({
       entrypoints: [resolve(root, entry)],
@@ -67,13 +84,16 @@ export async function buildDesktop(outdir: string) {
       outdir: resolve(root, outdir),
       plugins: [externalNpmPackages],
       define: publishingDefines,
+      metafile: true,
     });
     if (!result.success) {
       for (const log of result.logs) console.error(log);
       throw new Error(`Could not build ${entry}.`);
     }
+    collect(result.metafile);
   }
   buildAppleMapsAddon(resolve(root, outdir, "nox_apple_maps.node"));
+  return inputs;
 }
 
 if (import.meta.main) await buildDesktop(process.argv[2] ?? "dist/desktop");
