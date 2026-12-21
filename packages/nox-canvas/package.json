@@ -7,6 +7,7 @@
     "./dataKind": "./dataKind.ts",
     ".": "./index.ts",
     "./augment": "./augment.ts",
+    "./data": "./data.ts",
     "./Canvas": "./Canvas.tsx",
     "./extension": "./extension.tsx",
     "./properties": "./properties.ts",

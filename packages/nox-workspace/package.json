@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./dataKind": "./dataKind.ts",
+    "./augment": "./augment.ts",
     ".": "./index.ts",
     "./extension": "./extension.tsx",
     "./NoteView": "./NoteView.tsx",

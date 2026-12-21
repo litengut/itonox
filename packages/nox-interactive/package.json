@@ -6,6 +6,7 @@
   "exports": {
     "./toolbar": "./src/toolbar.ts",
     "./dataKind": "./src/dataKind.ts",
+    "./types": "./src/types.ts",
     "./compile": "./src/compile.ts",
     "./docs": "./src/docs.ts",
     "./properties": "./src/properties.ts",
