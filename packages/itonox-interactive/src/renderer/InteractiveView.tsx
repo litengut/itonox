@@ -26,6 +26,11 @@ import { isTrusted, trustPending, trustSource } from "./trust";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
 import { NoteTags } from "@itonox/properties/ui/NoteTags";
+import {
+  segmentedCompact,
+  segmentedCompactIndicator,
+  segmentedCompactItem,
+} from "@itonox/ui/styles";
 
 function ErrorPanel(props: {
   title: string;
@@ -34,12 +39,12 @@ function ErrorPanel(props: {
   onReload?: () => void;
 }) {
   return (
-    <div class="interactive-error" role="alert">
+    <div class="mx-auto my-8 flex max-w-[760px] flex-col gap-3 rounded-md bg-surface px-5 py-[18px] shadow-[0_0_0_1px_var(--border),0_12px_32px_-12px_oklch(0_0_0/25%)]" role="alert">
       <div class="flex items-center gap-2 font-semibold">
         <Icon icon={ShieldAlert} size={16} class="text-danger" />
         {props.title}
       </div>
-      <pre class="interactive-error-text">{props.message}</pre>
+      <pre class="m-0 max-h-[340px] overflow-auto rounded-sm bg-field px-3 py-2.5 font-mono text-[12px] leading-[1.5] break-words whitespace-pre-wrap">{props.message}</pre>
       <div class="flex gap-2">
         <Button variant="primary" size="sm" onClick={props.onFix}>
           <Icon icon={Wand} size={14} /> Fix with AI
@@ -110,13 +115,13 @@ function InteractivePane(props: { id: string }) {
   }
 
   return (
-    <div class="note-view interactive-view">
-      <div class="markdown-toolbar">
-        <span class="markdown-toolbar-title">
+    <div class="note-view flex h-full min-h-0 flex-col interactive-view">
+      <div class="box-border flex min-h-[46px] flex-none items-center gap-2.5 border-b border-border py-2 pr-3.5 pl-5">
+        <span class="markdown-toolbar-title max-w-[40%] min-w-0 flex-[0_1_auto] truncate text-[13.5px] font-semibold">
           {(note() && noteTitle(note()!)) || "Untitled"}
         </span>
         <Show when={note()}>
-          {(current) => <NoteTags note={current()} class="note-toolbar-tags" />}
+          {(current) => <NoteTags note={current()} class="flex min-w-0 flex-1 flex-wrap items-center gap-[5px]" />}
         </Show>
         <Show when={building()}>
           <Icon
@@ -128,7 +133,7 @@ function InteractivePane(props: { id: string }) {
         </Show>
         <Show when={writes()}>
           <span
-            class="interactive-badge"
+            class="inline-flex flex-none items-center gap-1 rounded-full bg-warning/16 px-2 py-0.5 text-[11.5px] font-medium"
             title="This code can create notes and change titles, tags, properties and Markdown."
           >
             <Icon icon={PencilLine} size={12} /> Can edit notes
@@ -138,16 +143,20 @@ function InteractivePane(props: { id: string }) {
           {(Action) => <Action id={id} />}
         </For>
         <SegmentedControl
-          class="markdown-mode"
+          class={segmentedCompact}
           aria-label="Interactive note mode"
           value={mode()}
           onValueChange={(value: string | null) =>
             setMode(value === "source" ? "source" : "run")
           }
         >
-          <SegmentedControlIndicator />
-          <SegmentedControlItem value="run">Run</SegmentedControlItem>
-          <SegmentedControlItem value="source">Source</SegmentedControlItem>
+          <SegmentedControlIndicator class={segmentedCompactIndicator} />
+          <SegmentedControlItem value="run" class={segmentedCompactItem}>
+            Run
+          </SegmentedControlItem>
+          <SegmentedControlItem value="source" class={segmentedCompactItem}>
+            Source
+          </SegmentedControlItem>
         </SegmentedControl>
         <Button
           variant="ghost"
@@ -164,19 +173,19 @@ function InteractivePane(props: { id: string }) {
       </Show>
 
       <Show when={mode() === "source"}>
-        <pre class="interactive-source rail-scroll">{source()}</pre>
+        <pre class="rail-scroll min-h-0 flex-1 overflow-auto px-6 pt-5 pb-[60px] font-mono text-[12.5px] leading-[1.55] wrap-anywhere whitespace-pre-wrap text-surface-fg [tab-size:2]">{source()}</pre>
       </Show>
 
       <div
         class={
           // Until the note runs, reviews and errors float on the dot grid.
-          "interactive-stage rail-scroll" + (ready().length ? "" : " bg-dots")
+          "rail-scroll relative min-h-0 flex-1 overflow-auto" + (ready().length ? "" : " bg-dots")
         }
         data-interactive-root={id}
         hidden={mode() === "source"}
       >
         <Show when={!trusted() && !checking()}>
-          <div class="interactive-review">
+          <div class="mx-auto my-8 flex max-w-[760px] flex-col gap-3 rounded-md bg-surface px-5 py-[18px] shadow-[0_0_0_1px_var(--border),0_12px_32px_-12px_oklch(0_0_0/25%)]">
             <div class="flex items-center gap-2 text-[15px] font-semibold">
               <Icon icon={ShieldAlert} size={17} class="text-warning" />
               Review this note's code before it runs
@@ -191,14 +200,14 @@ function InteractivePane(props: { id: string }) {
                 Trust and run
               </Button>
             </div>
-            <pre class="interactive-error-text">{source()}</pre>
+            <pre class="m-0 max-h-[340px] overflow-auto rounded-sm bg-field px-3 py-2.5 font-mono text-[12px] leading-[1.5] break-words whitespace-pre-wrap">{source()}</pre>
             <For each={pendingComponents()}>
               {(name) => (
                 <>
                   <p class="m-0 text-[13px] font-semibold">
                     Uses the {name} component
                   </p>
-                  <pre class="interactive-error-text">
+                  <pre class="m-0 max-h-[340px] overflow-auto rounded-sm bg-field px-3 py-2.5 font-mono text-[12px] leading-[1.5] break-words whitespace-pre-wrap">
                     {componentsByName().get(name)?.source}
                   </pre>
                 </>
@@ -218,7 +227,7 @@ function InteractivePane(props: { id: string }) {
         </Show>
 
         <Show when={diagnostics().runtimeError && ready().length}>
-          <div class="interactive-runtime-error" role="alert">
+          <div class="absolute inset-x-0 top-0 z-5 flex items-center gap-2 bg-danger-soft py-1.5 pr-2.5 pl-3.5 text-[12.5px] backdrop-blur-[12px]" role="alert">
             <Icon icon={ShieldAlert} size={14} class="flex-none text-danger" />
             <span class="min-w-0 flex-1 truncate">
               {diagnostics().runtimeError?.split("\n")[0]}
@@ -291,7 +300,7 @@ export function InteractiveView(props: { active: boolean }) {
     <For each={kept()}>
       {(id) => (
         <div
-          class="interactive-keep"
+          class="hidden min-h-0 min-w-0 flex-1 flex-col data-active:flex"
           data-active={activeId() === id ? "" : undefined}
           aria-hidden={activeId() === id ? undefined : "true"}
           inert={activeId() !== id}

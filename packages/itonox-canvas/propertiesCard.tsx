@@ -37,23 +37,22 @@ function PropertiesCard(props: {
   return (
     <Show when={note()}>
       {(current) => (
-        <div class="canvas-properties-card">
-          <div class="canvas-properties-card-header">
+        <div class="box-border flex size-full flex-col overflow-hidden rounded-[var(--embeddable-radius,var(--radius-md))] bg-surface font-sans text-surface-fg shadow-[inset_0_0_0_1px_var(--border),0_6px_20px_-8px_oklch(0_0_0/18%)]">
+          <div class="flex h-8 flex-none items-center gap-1.5 border-b border-border bg-surface-2 pr-2 pl-2.5 text-[12px] select-none">
             <Icon
               icon={SlidersHorizontal}
               size={12}
-              class="canvas-properties-card-icon"
+              class="flex-none text-surface-muted"
             />
-            <span class="canvas-properties-card-title">
+            <span class="min-w-0 flex-1 truncate font-semibold">
               {noteTitle(current()) || "Untitled"}
             </span>
             <CanvasPropertiesModeSwitch
-              class="canvas-properties-card-modes"
               onSelect={props.onModeSelect}
             />
           </div>
-          <div class="canvas-properties-card-body scroll-on-move">
-            <NoteTags note={current()} class="canvas-properties-card-tags" />
+          <div class="scroll-on-move flex min-h-0 flex-1 flex-col gap-1.5 overflow-auto px-2.5 py-2">
+            <NoteTags note={current()} class="flex flex-wrap items-center gap-[5px] border-b border-border/60 pb-1" />
             <NoteProperties
               note={current()}
               expanded

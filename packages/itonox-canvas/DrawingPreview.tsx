@@ -107,12 +107,15 @@ export function DrawingPreview(props: {
   );
 
   return (
-    <div ref={frame} class="drawing-preview">
+    <div
+      ref={frame}
+      class="box-border grid h-[150px] place-items-center overflow-hidden p-2.5 text-[12px] text-surface-muted"
+    >
       <Show
         when={image()}
         fallback={
           <Show when={empty() || failed()}>
-            <span>
+            <span class="inline-flex items-center gap-1.5">
               <Icon icon={PenLine} size={16} />
               {empty() ? "Empty canvas" : "Preview unavailable"}
             </span>
@@ -121,6 +124,7 @@ export function DrawingPreview(props: {
       >
         {(src) => (
           <img
+            class="size-full min-h-0 object-contain select-none"
             src={src()}
             alt=""
             decoding="async"

@@ -74,8 +74,10 @@ function InteractiveEmbed(props: { noteId: string }) {
   }
 
   return (
-    <div class="interactive-embed" data-interactive-embed={id}>
-      <div class="interactive-embed-bar">
+    <div
+      class="box-border flex size-full flex-col overflow-hidden rounded-[var(--embeddable-radius,var(--radius-md))] bg-surface font-sans text-surface-fg"
+      data-interactive-embed={id}>
+      <div class="flex h-7 flex-none items-center gap-1.5 border-b border-border bg-surface-2 pr-2 pl-2.5 text-[12px] text-surface-fg select-none">
         <Icon icon={Blocks} size={13} class="flex-none text-fg-muted" />
         <span class="min-w-0 flex-1 truncate font-medium">
           {exists() ? noteTitle(note()!) || "Untitled" : "Missing interactive note"}
@@ -86,7 +88,7 @@ function InteractiveEmbed(props: { noteId: string }) {
         <Show when={exists()}>
           <button
             type="button"
-            class="interactive-embed-btn"
+            class="inline-flex size-5 cursor-pointer items-center justify-center rounded-[5px] text-surface-muted hover:bg-hover hover:text-surface-fg"
             title="Reload"
             aria-label="Reload"
             onClick={(event) => {
@@ -98,7 +100,7 @@ function InteractiveEmbed(props: { noteId: string }) {
           </button>
           <button
             type="button"
-            class="interactive-embed-btn"
+            class="inline-flex size-5 cursor-pointer items-center justify-center rounded-[5px] text-surface-muted hover:bg-hover hover:text-surface-fg"
             title="Open interactive note"
             aria-label="Open interactive note"
             onClick={(event) => {
@@ -111,18 +113,18 @@ function InteractiveEmbed(props: { noteId: string }) {
         </Show>
       </div>
 
-      <div class="interactive-embed-stage scroll-on-move">
+      <div class="scroll-on-move relative min-h-0 flex-1 overflow-auto">
         <Show
           when={exists()}
           fallback={
-            <div class="interactive-embed-empty bg-dots">
+            <div class="bg-dots flex h-full flex-col items-center justify-center gap-2 p-4 text-center text-[12.5px] text-surface-muted">
               <Icon icon={ShieldAlert} size={18} class="text-fg-muted" />
               <span>This interactive note was deleted or not found.</span>
             </div>
           }
         >
           <Show when={!trusted() && !checking()}>
-            <div class="interactive-embed-empty bg-dots">
+            <div class="bg-dots flex h-full flex-col items-center justify-center gap-2 p-4 text-center text-[12.5px] text-surface-muted">
               <Icon icon={ShieldAlert} size={18} class="text-warning" />
               <span>Review this note's code before running it.</span>
               <Button variant="primary" size="xs" onClick={() => openNote()}>
@@ -133,7 +135,7 @@ function InteractiveEmbed(props: { noteId: string }) {
 
           <Show when={compileError()}>
             {(error) => (
-              <div class="interactive-embed-empty bg-dots">
+              <div class="bg-dots flex h-full flex-col items-center justify-center gap-2 p-4 text-center text-[12.5px] text-surface-muted">
                 <Icon icon={ShieldAlert} size={16} class="text-danger" />
                 <span class="line-clamp-3 font-mono text-[11px]">
                   {error().error}
@@ -150,7 +152,7 @@ function InteractiveEmbed(props: { noteId: string }) {
           </Show>
 
           <Show when={diagnostics().runtimeError && ready().length}>
-            <div class="interactive-runtime-error" role="alert">
+            <div class="absolute inset-x-0 top-0 z-5 flex items-center gap-2 bg-danger-soft py-1.5 pr-2.5 pl-3.5 text-[12.5px] backdrop-blur-[12px]" role="alert">
               <Icon
                 icon={ShieldAlert}
                 size={13}

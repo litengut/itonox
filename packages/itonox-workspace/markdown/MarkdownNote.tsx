@@ -58,6 +58,12 @@ import {
 } from "./instagramEmbed";
 import { renderPreview, resolveNote, type LinkTarget } from "./syntax";
 import "./editor.css";
+import {
+  segmentedCompact,
+  segmentedCompactIndicator,
+  segmentedCompactItem,
+} from "@itonox/ui/styles";
+import { cn } from "@itonox/ui/cn";
 
 const layerClass = "pointer-events-none absolute left-0 top-0 z-[3] h-0 w-0";
 
@@ -315,7 +321,7 @@ export function MarkdownNote(props: { id: string; active: boolean }) {
 
   return (
     <>
-      <div class="markdown-toolbar md-topbar">
+      <div class="box-border flex min-h-[46px] flex-none items-center gap-2.5 border-b border-border py-2 pr-3.5 pl-5 md-topbar">
         <Popover>
           <PopoverTrigger
             render={(part) => (
@@ -326,7 +332,7 @@ export function MarkdownNote(props: { id: string; active: boolean }) {
                 title={title() + " · Edit tags"}
                 aria-label={`Edit tags for ${title()}`}
               >
-                <span class="markdown-toolbar-title">{title()}</span>
+                <span class="markdown-toolbar-title max-w-[40%] min-w-0 flex-[0_1_auto] truncate text-[13.5px] font-semibold">{title()}</span>
                 <Icon icon={ChevronDown} size={13} />
               </button>
             )}
@@ -334,7 +340,7 @@ export function MarkdownNote(props: { id: string; active: boolean }) {
           <PopoverContent align="start" sideOffset={7} class="md-tags">
             <Show when={note()}>
               {(current) => (
-                <NoteTags note={current()} class="note-toolbar-tags" />
+                <NoteTags note={current()} class="flex min-w-0 flex-1 flex-wrap items-center gap-[5px]" />
               )}
             </Show>
           </PopoverContent>
@@ -350,7 +356,7 @@ export function MarkdownNote(props: { id: string; active: boolean }) {
           />
         </Show>
         <SegmentedControl
-          class="markdown-mode"
+          class={cn(segmentedCompact, "markdown-mode")}
           aria-label="Markdown mode"
           value={
             app.markdownPreview() ? "preview" : source() ? "source" : "live"
@@ -361,10 +367,16 @@ export function MarkdownNote(props: { id: string; active: boolean }) {
             app.setMarkdownPreview(value === "preview");
           }}
         >
-          <SegmentedControlIndicator />
-          <SegmentedControlItem value="live">Live</SegmentedControlItem>
-          <SegmentedControlItem value="source">Source</SegmentedControlItem>
-          <SegmentedControlItem value="preview">Preview</SegmentedControlItem>
+          <SegmentedControlIndicator class={segmentedCompactIndicator} />
+          <SegmentedControlItem value="live" class={segmentedCompactItem}>
+            Live
+          </SegmentedControlItem>
+          <SegmentedControlItem value="source" class={segmentedCompactItem}>
+            Source
+          </SegmentedControlItem>
+          <SegmentedControlItem value="preview" class={segmentedCompactItem}>
+            Preview
+          </SegmentedControlItem>
         </SegmentedControl>
       </div>
       <Show when={note()}>
@@ -379,13 +391,13 @@ export function MarkdownNote(props: { id: string; active: boolean }) {
         <div class="md-editor" ref={host} />
       </div>
       <div
-        class="markdown-scroll rail-scroll relative"
+        class="rail-scroll relative min-h-0 flex-1 overflow-y-auto px-6 pt-9 pb-20"
         hidden={!previewing()}
         onScroll={layoutPreview}
       >
         <article
           ref={previewRoot}
-          class="markdown-article markdown-content"
+          class="markdown-article markdown-content mx-auto box-border block w-full max-w-[720px] text-[16px] leading-[1.65] text-surface-fg"
           onClick={(event) => {
             const note = (event.target as Element).closest<HTMLElement>(
               "button[data-note]",

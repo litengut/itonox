@@ -18,6 +18,9 @@ import { AddTagInput } from "./AddTagInput";
  * Editable tag strip for a note: colored tag pills with context menus,
  * hover-to-remove buttons, and an inline `+` autocomplete input to add tags.
  */
+/** Default layout of a tag row. */
+export const noteTagsRow = "flex flex-wrap items-center gap-[5px]";
+
 export function NoteTags(props: {
   note: Note;
   /** Tags to display. Defaults to all tags on `props.note`. */
@@ -45,7 +48,7 @@ export function NoteTags(props: {
   };
 
   return (
-    <div class={props.class ?? "note-card-tags"}>
+    <div class={props.class ?? noteTagsRow}>
       <For each={visibleTags()}>
         {(tag) => {
           const category = (): SidebarTag =>

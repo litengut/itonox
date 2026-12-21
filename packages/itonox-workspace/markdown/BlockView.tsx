@@ -212,12 +212,12 @@ function BlockView(props: BlockViewProps) {
             It wasn't written on this device: it may have come from Git sync or
             been edited on disk. Blocks run sandboxed and can read your notes.
           </p>
-          <pre class="interactive-error-text">{host.runSource()}</pre>
+          <pre class="m-0 max-h-[340px] overflow-auto rounded-sm bg-field px-3 py-2.5 font-mono text-[12px] leading-[1.5] break-words whitespace-pre-wrap">{host.runSource()}</pre>
           <For each={pendingComponents()}>
             {(name) => (
               <>
                 <span class="font-semibold">Uses the {name} component</span>
-                <pre class="interactive-error-text">
+                <pre class="m-0 max-h-[340px] overflow-auto rounded-sm bg-field px-3 py-2.5 font-mono text-[12px] leading-[1.5] break-words whitespace-pre-wrap">
                   {componentsByName().get(name)?.source}
                 </pre>
               </>

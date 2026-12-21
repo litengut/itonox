@@ -47,7 +47,9 @@ export function CardMetadata(props: {
 
   return (
     <>
-      <p class="note-card-description" title={noteSummary(props.note) || undefined}>
+      <p
+        class="line-clamp-2 text-[12.5px] leading-[1.45] wrap-anywhere text-surface-muted"
+        title={noteSummary(props.note) || undefined}>
         {noteDescription(props.note) ||
           notePreview(props.note) ||
           (isKind(props.note, "canvas") && hasDrawing(props.note)
@@ -66,7 +68,7 @@ export function CardMetadata(props: {
         isActive={props.isActive}
         onFilter={props.onFilter}
       />
-      <div class="note-card-meta">
+      <div class="flex flex-wrap items-center gap-[5px] pt-0.5">
         <Show when={shown().has("created")}>
           <button
             type="button"

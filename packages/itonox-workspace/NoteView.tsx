@@ -95,7 +95,7 @@ export function NoteView(props: { active: boolean }) {
             >
               <Show when={note()}>
                 {(current) => (
-                  <div class="note-view">
+                  <div class="note-view flex h-full min-h-0 flex-col">
                     <NoteBanners note={current()} />
                     <Loading fallback={null}>
                       <MarkdownNote id={id} active={isActive()} />

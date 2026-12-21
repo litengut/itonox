@@ -12,6 +12,12 @@ import type { IndexLogEntry } from "./types";
 import { Button } from "@itonox/ui/Button";
 import { Icon } from "@itonox/ui/Icon";
 import "./activity.css";
+import { cn } from "@itonox/ui/cn";
+import {
+  segmentedCompact,
+  segmentedCompactIndicator,
+  segmentedCompactItem,
+} from "@itonox/ui/styles";
 
 type JobFilter = "all" | "index" | "chat" | "error";
 const filters: [JobFilter, string][] = [
@@ -80,7 +86,7 @@ export function ActivityPage() {
   });
 
   return (
-    <section class="ai-page rail-scroll">
+    <section class="ai-page rail-scroll h-full overflow-y-auto px-8 pt-9 pb-12">
       <div class="mx-auto flex max-w-[760px] flex-col gap-[18px]">
         <header class="flex items-start gap-3">
           <span class="grid size-[38px] flex-none place-items-center rounded-md bg-accent-soft text-accent">
@@ -119,19 +125,19 @@ export function ActivityPage() {
         </dl>
 
         <SegmentedControl
-          class="relative inline-flex self-start rounded-md bg-field p-0.5"
+          class={cn(segmentedCompact, "self-start")}
           aria-label="Filter jobs"
           value={filter()}
           onValueChange={(value: string | null) =>
             setFilter((value ?? "all") as JobFilter)
           }
         >
-          <SegmentedControlIndicator class="absolute top-(--segmented-control-indicator-top) bottom-(--segmented-control-indicator-bottom) left-(--segmented-control-indicator-left) w-(--segmented-control-indicator-width) rounded-sm bg-surface shadow-[0_1px_2px_oklch(0_0_0/14%),0_0_0_0.5px_oklch(0_0_0/8%)] transition-[left,width] duration-200 ease-out" />
+          <SegmentedControlIndicator class={segmentedCompactIndicator} />
           <For each={filters}>
             {([value, label]) => (
               <SegmentedControlItem
                 value={value}
-                class="relative z-1 h-6 cursor-default rounded-sm px-3 text-[12px] font-medium text-surface-muted data-checked:text-surface-fg"
+                class={segmentedCompactItem}
               >
                 {label}
               </SegmentedControlItem>

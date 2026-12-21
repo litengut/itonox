@@ -1,5 +1,6 @@
 /** @jsxImportSource @solidjs/web */
 import { createSignal } from "solid-js";
+import { cn } from "@itonox/ui/cn";
 
 export type CanvasPropertiesMode = "card" | "stamps";
 
@@ -37,7 +38,10 @@ export function CanvasPropertiesModeSwitch(props: {
 }) {
   return (
     <div
-      class={props.class ? `canvas-mode-switch ${props.class}` : "canvas-mode-switch"}
+      class={cn(
+        "inline-flex flex-none items-center gap-0.5 rounded-sm bg-surface-2 p-0.5 shadow-[inset_0_0_0_1px_var(--border)]",
+        props.class,
+      )}
       role="radiogroup"
       aria-label="Canvas properties display mode"
     >
@@ -47,7 +51,7 @@ export function CanvasPropertiesModeSwitch(props: {
           role="radio"
           aria-checked={canvasPropertiesMode() === item.id ? "true" : "false"}
           data-active={canvasPropertiesMode() === item.id ? "" : undefined}
-          class="canvas-mode-btn"
+          class="h-5 cursor-pointer rounded-[6px] px-[7px] text-[11px] font-medium text-surface-muted transition-[background-color,color] duration-120 ease-out hover:text-surface-fg data-active:bg-surface data-active:text-surface-fg data-active:shadow-[0_1px_2px_oklch(0_0_0/10%)]"
           title={item.title}
           onClick={(event) => {
             event.stopPropagation();

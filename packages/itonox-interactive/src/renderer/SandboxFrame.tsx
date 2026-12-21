@@ -486,7 +486,7 @@ export function SandboxFrame(props: {
       class={
         props.fit
           ? "block w-full border-0 bg-transparent"
-          : "interactive-sandbox-frame"
+          : "block size-full border-0 bg-transparent"
       }
       style={props.fit ? { height: `${fitHeight()}px` } : undefined}
       onLoad={connect}

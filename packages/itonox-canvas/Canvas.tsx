@@ -302,12 +302,12 @@ function CanvasTags(props: { note: Note }) {
 
   return (
     <div
-      class="canvas-tags-bar"
+      class="absolute bottom-4 left-1/2 z-4 box-border flex h-9 max-w-[min(560px,calc(100%-280px))] -translate-x-1/2 items-center rounded-md bg-surface/84 px-2 shadow-[inset_0_0_0_1px_var(--border),0_4px_16px_-4px_oklch(0_0_0/16%)] backdrop-blur-[16px] backdrop-saturate-[1.4] transition-opacity duration-160 ease-out data-empty:opacity-55 data-empty:focus-within:opacity-100 data-empty:hover:opacity-100"
       data-empty={allTags().length === 0 && !propertyCount() ? "" : undefined}
       onKeyDown={(event) => event.stopPropagation()}
       onWheel={(event) => event.stopPropagation()}
     >
-      <NoteTags note={props.note} tags={inlineTags()} class="canvas-tags-row">
+      <NoteTags note={props.note} tags={inlineTags()} class="canvas-tags-row flex min-w-0 flex-nowrap items-center gap-[5px]">
         <Show when={overflowCount() > 0}>
           <Popover>
             <PopoverTrigger
@@ -315,7 +315,7 @@ function CanvasTags(props: { note: Note }) {
                 <button
                   {...part}
                   type="button"
-                  class="note-badge canvas-tags-more"
+                  class="note-badge flex-none"
                   aria-label={`Show all ${allTags().length} tags`}
                   title={`Show all ${allTags().length} tags`}
                 >
@@ -326,11 +326,11 @@ function CanvasTags(props: { note: Note }) {
             <PopoverContent
               side="top"
               sideOffset={8}
-              class="canvas-tags-popover"
+              class="w-[min(360px,calc(100vw-32px))] p-2.5"
               onKeyDown={(event: KeyboardEvent) => event.stopPropagation()}
               onWheel={(event: WheelEvent) => event.stopPropagation()}
             >
-              <NoteTags note={props.note} class="note-card-tags" />
+              <NoteTags note={props.note} />
             </PopoverContent>
           </Popover>
         </Show>
@@ -357,7 +357,7 @@ function CanvasTags(props: { note: Note }) {
           onKeyDown={(event: KeyboardEvent) => event.stopPropagation()}
           onWheel={(event: WheelEvent) => event.stopPropagation()}
         >
-          <div class="canvas-properties-popover-bar">
+          <div class="mb-1 flex items-center justify-between gap-2 border-b border-border px-0.5 pt-0.5 pb-1.5">
             <CanvasPropertiesModeSwitch
               onSelect={(mode) => {
                 const api = app.canvasApi();
@@ -369,10 +369,10 @@ function CanvasTags(props: { note: Note }) {
                 }
               }}
             />
-            <div class="canvas-properties-popover-actions">
+            <div class="inline-flex items-center gap-1">
               <button
                 type="button"
-                class="canvas-properties-place-btn"
+                class="inline-flex h-[22px] cursor-pointer items-center gap-1 rounded-sm px-[7px] text-[11px] font-medium text-surface-muted hover:bg-field-hover hover:text-surface-fg"
                 title="Place or focus draggable Properties Card on canvas"
                 onClick={() => {
                   const api = app.canvasApi();
@@ -384,7 +384,7 @@ function CanvasTags(props: { note: Note }) {
               </button>
               <button
                 type="button"
-                class="canvas-properties-place-btn"
+                class="inline-flex h-[22px] cursor-pointer items-center gap-1 rounded-sm px-[7px] text-[11px] font-medium text-surface-muted hover:bg-field-hover hover:text-surface-fg"
                 title="Place stamps for all set properties on canvas"
                 onClick={() => {
                   const api = app.canvasApi();

@@ -44,8 +44,8 @@ function PropertyStamp(props: { noteId: string; propertyId: string }) {
     <Show
       when={note() && entry()}
       fallback={
-        <div class="property-stamp property-stamp-missing">
-          <Icon icon={AlertCircle} size={12} class="property-stamp-icon" />
+        <div class="box-border flex size-full items-center gap-1.5 overflow-hidden rounded-[var(--embeddable-radius,999px)] bg-surface/94 px-2.5 font-sans text-[12px] text-surface-fg shadow-[inset_0_0_0_1px_var(--border),0_2px_10px_-3px_oklch(0_0_0/14%)] justify-center text-surface-muted">
+          <Icon icon={AlertCircle} size={12} class="flex-none" />
           <span>Missing property</span>
         </div>
       }
@@ -70,26 +70,28 @@ function PropertyStamp(props: { noteId: string; propertyId: string }) {
 
         return (
           <div
-            class="property-stamp"
+            class="box-border flex size-full items-center gap-1.5 overflow-hidden rounded-[var(--embeddable-radius,999px)] bg-surface/94 px-2.5 font-sans text-[12px] text-surface-fg shadow-[inset_0_0_0_1px_var(--border),0_2px_10px_-3px_oklch(0_0_0/14%)]"
             data-type={property().type.id}
             data-readonly={property().access !== "editable" ? "" : undefined}
           >
-            <span class="property-stamp-label" title={property().name}>
+            <span
+              class="inline-flex max-w-[45%] flex-none items-center gap-[5px] text-surface-muted"
+              title={property().name}>
               <Icon
                 icon={propertyIcon(app.properties, property())}
                 size={12}
-                class="property-stamp-icon"
+                class="flex-none"
               />
-              <span class="property-stamp-key">{property().name}</span>
+              <span class="truncate font-medium">{property().name}</span>
             </span>
-            <span class="property-stamp-sep" aria-hidden="true">
+            <span class="flex-none text-fg-faint" aria-hidden="true">
               ·
             </span>
-            <span class="property-stamp-value">
+            <span class="flex min-w-0 flex-1 items-center">
               <Show
                 when={property().access === "editable"}
                 fallback={
-                  <span class="property-stamp-readonly">{readonlyText()}</span>
+                  <span class="truncate text-surface-fg">{readonlyText()}</span>
                 }
               >
                 <Dynamic

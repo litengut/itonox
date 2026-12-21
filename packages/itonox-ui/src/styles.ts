@@ -60,6 +60,14 @@ export const segmentedIndicator =
 export const segmentedItem =
   "relative inline-flex h-[26px] cursor-default items-center gap-1.5 bg-transparent px-3 text-[12.5px] font-medium text-surface-muted data-checked:text-surface-fg";
 
+/** A smaller segmented control for toolbars and filters (Live/Source/Preview). */
+export const segmentedCompact =
+  "relative inline-flex rounded-md bg-field p-0.5";
+export const segmentedCompactIndicator =
+  "absolute top-(--segmented-control-indicator-top) bottom-(--segmented-control-indicator-bottom) left-(--segmented-control-indicator-left) w-(--segmented-control-indicator-width) rounded-sm bg-surface shadow-[0_1px_2px_oklch(0_0_0/14%),0_0_0_0.5px_oklch(0_0_0/8%)] transition-[left,width] duration-200 ease-out";
+export const segmentedCompactItem =
+  "relative z-1 inline-flex h-6 cursor-default items-center rounded-sm px-3 text-[12px] font-medium text-surface-muted data-checked:text-surface-fg";
+
 /** A tag's icon on its color (add `tagColorClass` and `tagForeground`). */
 export const tagIcon =
   "inline-grid size-4 flex-none place-items-center rounded-[5px]";

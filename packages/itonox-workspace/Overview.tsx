@@ -53,16 +53,16 @@ export function Overview() {
     app.setFilter(app.filter() === query ? "" : query);
 
   return (
-    <section class="overview rail-scroll">
-      <div class="overview-inner">
-        <header class="overview-head">
-          <div class="overview-title">
-            <h1>All notes</h1>
-            <p>
+    <section class="overview rail-scroll h-full overflow-y-auto px-8 pt-9 pb-12">
+      <div class="mx-auto flex max-w-[1180px] flex-col gap-5">
+        <header class="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 class="text-[26px] font-[650] tracking-[-0.02em]">All notes</h1>
+            <p class="mt-0.5 text-[13px] text-surface-muted">
               {app.notes().length} {app.notes().length === 1 ? "note" : "notes"}
             </p>
           </div>
-          <div class="overview-actions">
+          <div class="overview-actions flex items-center gap-1.5">
             <Show when={sync()}>
               {(provider) => (
                 <IconTip label={syncLabel()}>
@@ -124,7 +124,7 @@ export function Overview() {
           {(progress) => (
             <button
               type="button"
-              class="index-progress"
+              class="inline-flex cursor-default items-center gap-1.5 self-start rounded-full bg-accent-soft px-[11px] py-[5px] text-[12px] font-medium text-accent hover:bg-accent/24"
               role="status"
               onClick={() => app.showActivity()}
             >
@@ -133,10 +133,10 @@ export function Overview() {
           )}
         </Show>
 
-        <label class="overview-search">
+        <label class="sticky top-3 z-3 flex h-[42px] items-center gap-2.5 rounded-md bg-surface-2/82 px-3.5 text-surface-muted shadow-[inset_0_0_0_1px_var(--border),0_10px_24px_-18px_oklch(0_0_0/35%)] backdrop-blur-[16px] backdrop-saturate-150 transition-[box-shadow,background-color] duration-140 focus-within:bg-surface focus-within:shadow-[inset_0_0_0_1px_var(--accent),0_0_0_4px_var(--accent-soft)]">
           <Icon icon={Search} size={16} />
           <Input
-            class="overview-search-input"
+            class="h-full min-w-0 flex-1 bg-transparent text-[14px] text-surface-fg shadow-none outline-none placeholder:text-surface-muted/80"
             value={app.filter()}
             onValueChange={(value: string) => app.setFilter(value)}
             aria-label="Filter notes"
@@ -145,7 +145,7 @@ export function Overview() {
           <Show when={app.filter()}>
             <button
               type="button"
-              class="overview-search-clear"
+              class="inline-flex cursor-default rounded-full bg-field p-1 hover:bg-field-hover"
               aria-label="Clear filter"
               onClick={() => app.setFilter("")}
             >
@@ -155,11 +155,11 @@ export function Overview() {
         </label>
 
         <Show when={!app.overviewResults().length}>
-          <div class="overview-empty bg-dots">
-            <span class="overview-empty-icon">
+          <div class="bg-dots flex flex-col items-center gap-1.5 rounded-lg px-6 py-14 text-center text-surface-muted shadow-[inset_0_0_0_1px_var(--border)]">
+            <span class="mb-1.5 grid size-11 place-items-center rounded-[14px] bg-surface shadow-[0_0_0_1px_var(--border),0_8px_20px_-10px_oklch(0_0_0/25%)]">
               <Icon icon={LayoutGrid} size={20} />
             </span>
-            <h2>
+            <h2 class="text-[15px] font-semibold text-surface-fg">
               {!app.ready()
                 ? "Opening notes…"
                 : app.filter()
@@ -172,7 +172,7 @@ export function Overview() {
           </div>
         </Show>
 
-        <div class="note-grid">
+        <div class="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] items-start gap-4">
           <For each={app.overviewResults()} keyed={(result) => result.note.id}>
             {(result) => {
               const note = () => result().note;
@@ -183,7 +183,7 @@ export function Overview() {
                 );
               return (
                 <article
-                  class="note-card"
+                  class="flex min-w-0 cursor-default flex-col overflow-hidden rounded-lg bg-surface shadow-[inset_0_0_0_1px_var(--border)] transition-[translate,box-shadow] duration-200 ease-out [contain-intrinsic-size:auto_280px] [content-visibility:auto] hover:-translate-y-0.5 hover:shadow-[inset_0_0_0_1px_color-mix(in_oklch,var(--accent)_30%,var(--border)),0_10px_28px_-12px_oklch(0_0_0/28%)]"
                   onClick={(event) => {
                     if (isCardBodyClick(event)) open();
                   }}
@@ -195,7 +195,7 @@ export function Overview() {
                     })()}
                   >
                     {(canvas) => (
-                      <div class="note-card-preview bg-dots">
+                      <div class="bg-dots border-b border-border text-surface-muted">
                         <DrawingPreview
                           elements={canvas().elements}
                           files={canvas().files}
@@ -204,11 +204,11 @@ export function Overview() {
                       </div>
                     )}
                   </Show>
-                  <div class="note-card-body">
-                    <div class="note-card-head">
+                  <div class="flex flex-col gap-2 px-3.5 pt-3 pb-3.5">
+                    <div class="flex min-w-0 items-center gap-2">
                       <button
                         type="button"
-                        class="note-card-title"
+                        class="min-w-0 flex-1 cursor-default truncate text-left text-[14px] font-semibold tracking-[-0.005em] text-surface-fg hover:text-accent"
                         aria-label={`Open ${noteTitle(note())}`}
                         onClick={open}
                       >
