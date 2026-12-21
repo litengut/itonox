@@ -1549,6 +1549,23 @@ html[data-resizing] * {
 .result-row .row-icon {
   color: var(--fg-faint);
 }
+/* Where a dragged note lands among a folder's notes. */
+.result-row[data-drop-line]::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.result-row[data-drop-line="before"]::after {
+  top: -1px;
+}
+.result-row[data-drop-line="after"]::after {
+  bottom: -1px;
+}
 @keyframes folder-in {
   from {
     opacity: 0;

@@ -67,6 +67,34 @@ export const spaceIconNode = (name: string): IconNode =>
 export const emptyTree: QueryTree<Note> = { children: [], items: [] };
 
 /**
+ * A folder's notes in the order they were dragged into (the `order`
+ * property, lowest first), then the notes never arranged, as they came.
+ */
+export function manualOrder<T>(items: readonly T[], note: (item: T) => Note): T[] {
+  const arranged = items.filter((item) => prop(note(item), "order") !== undefined);
+  if (!arranged.length) return [...items];
+  const rest = items.filter((item) => prop(note(item), "order") === undefined);
+  return [...arranged.sort((a, b) => prop(note(a), "order")! - prop(note(b), "order")!), ...rest];
+}
+
+/**
+ * A folder's note ids, as listed, after `noteId` is put before or after
+ * `targetId` (taken out of its old place first if it was there).
+ */
+export function arrangedIds(
+  ids: readonly string[],
+  noteId: string,
+  targetId: string,
+  before: boolean,
+): string[] {
+  const next = ids.filter((id) => id !== noteId);
+  const at = next.indexOf(targetId);
+  if (at < 0) return [...next, noteId];
+  next.splice(before ? at : at + 1, 0, noteId);
+  return next;
+}
+
+/**
  * Nest the query's matching notes. A note a tree decorator claims sits in
  * that source's folders; any other note sits in the folders of its Path
  * property ("Work/Clients/Acme"). Notes without a path are listed after the

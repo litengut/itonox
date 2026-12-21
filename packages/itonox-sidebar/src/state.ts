@@ -20,6 +20,7 @@ import {
   type SavedQuery,
 } from "@itonox/query/savedQueries";
 import { hasBridge, itonox } from "@itonox/core/bridge";
+import { withProp } from "@itonox/core/properties";
 import { useApp } from "@itonox/core/context";
 import { queryPoints } from "@itonox/query/points";
 import {
@@ -47,6 +48,7 @@ import {
 import { tagIcons } from "@itonox/property-types/look";
 import { Folder } from "lucide";
 import {
+  arrangedIds,
   emptyTree,
   loadTreeOpen,
   pathBranchKey,
@@ -75,7 +77,16 @@ export type NoteDrop = {
   effect: (noteId: string) => "copy" | "move" | undefined;
   /** `copy` is true for a copy drop (Alt/Ctrl held, or copy-only targets). */
   run: (noteId: string, copy: boolean) => void;
+  /**
+   * `run` files the note right away and keeps its id, so it can be put in
+   * place among the folder's notes at once. Off for uploads (OneNote), which
+   * finish later and must not see the note change meanwhile.
+   */
+  arrange?: boolean;
 };
+
+/** The insertion line shown while dragging a note over a row. */
+export type DropLine = { noteId: string; before: boolean };
 
 export const contextSelector =
   "[data-sidebar-query], [data-sidebar-note], [data-sidebar-tag], [data-sidebar-tree-branch], [data-sidebar-space]";
@@ -112,6 +123,7 @@ export function createSidebarState() {
   const [draggedQuery, setDraggedQuery] = createSignal<string | undefined>();
   const [draggedTab, setDraggedTab] = createSignal<string | null>(null);
   const [dropTarget, setDropTarget] = createSignal<string | null>(null);
+  const [dropLine, setDropLine] = createSignal<DropLine | null>(null);
   const [renamingId, setRenamingId] = createSignal<string | null>(null);
   const [renamingSpace, setRenamingSpace] = createSignal<string | null>(null);
   /** The narrow icon-rail layout is showing (collapsed, not hovered open). */
@@ -457,6 +469,7 @@ export function createSidebarState() {
         for (const tag of tags) app.tagNote(noteId, original(tag));
         for (const [id, value] of Object.entries(properties)) app.setProperty(noteId, id, value);
       },
+      arrange: true,
     };
   }
 
@@ -473,7 +486,34 @@ export function createSidebarState() {
   /** A note dropped on a unified `ResultGroup`. */
   function groupDrop(group: ResultGroup): NoteDrop | undefined {
     const action = groupDropAction(group);
-    return action && { effect: () => "copy", run: (noteId) => action(noteId) };
+    return action && { effect: () => "copy", run: (noteId) => action(noteId), arrange: true };
+  }
+
+  /**
+   * Whether a saved query's folders list notes in their dragged order: an
+   * extension query always, an ordinary one unless it says `sort:`.
+   */
+  function arrangeable(expression: string) {
+    if (customQuery(expression)) return true;
+    const parsed = parseUnifiedQuery(expression, app.properties, { legacy: true });
+    return parsed.valid && !parsed.modifiers.sorts.length;
+  }
+
+  /**
+   * Put `noteId` before or after `targetId` in a folder listing `ids`, by
+   * renumbering the folder's notes (one save, only the notes that move).
+   */
+  function arrange(ids: readonly string[], noteId: string, targetId: string, before: boolean) {
+    const order = new Map(arrangedIds(ids, noteId, targetId, before).map((id, index) => [id, index]));
+    let changed = false;
+    const next = app.latestNotes().map((note) => {
+      const value = order.get(note.id);
+      if (value === undefined) return note;
+      const updated = withProp(note, "order", value);
+      if (updated !== note) changed = true;
+      return updated;
+    });
+    if (changed) app.commit(next);
   }
 
   /** Explicit drop handler for a unified `ResultGroup` (no composite-key prefix guessing). */
@@ -576,6 +616,7 @@ export function createSidebarState() {
     setDraggedQuery(undefined);
     setDraggedTab(null);
     setDropTarget(null);
+    setDropLine(null);
   }
   function leaveDropTarget(event: DragEvent) {
     const current = event.currentTarget;
@@ -586,6 +627,7 @@ export function createSidebarState() {
     )
       return;
     setDropTarget(null);
+    setDropLine(null);
   }
 
   return {
@@ -605,6 +647,10 @@ export function createSidebarState() {
     setDraggedTab,
     dropTarget,
     setDropTarget,
+    dropLine,
+    setDropLine,
+    arrangeable,
+    arrange,
     renamingId,
     setRenamingId,
     renamingSpace,

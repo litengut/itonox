@@ -42,6 +42,11 @@ export const builtinProperties: readonly PropertyContribution[] = [
     stored: true,
   },
   {
+    // Where the note sits in a sidebar folder after being dragged there.
+    property: { id: "order", key: "order", name: "Order", type: { id: "number" }, access: "hidden" },
+    stored: true,
+  },
+  {
     // A note used as a starting point for "New note from template".
     property: {
       id: "template",

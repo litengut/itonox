@@ -205,6 +205,8 @@ export interface PropertyTypes {
   modified: number;
   tags: string[];
   path: string;
+  /** Position among the notes of a sidebar folder, set by dragging (lowest first). */
+  order: number;
   conflict: ConflictInfo;
   template: boolean;
 }
