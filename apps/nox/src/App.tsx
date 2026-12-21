@@ -80,6 +80,10 @@ function trackWorkspaceScroll(workspace: HTMLElement) {
   };
 }
 
+/** Floating status pill (message, saving, indexing) at the card's bottom left. */
+const statusPill =
+  "status-pill absolute bottom-3 left-3 z-5 box-border inline-flex h-[30px] max-w-[min(420px,calc(100%-24px))] animate-pill-in items-center gap-2 rounded-full bg-popover pr-1.5 pl-3 text-[12px] font-medium text-popover-fg shadow-popover backdrop-blur-[20px] backdrop-saturate-150 data-[expanded=true]:h-auto data-[expanded=true]:max-w-[min(640px,calc(100%-24px))] data-[expanded=true]:items-start data-[expanded=true]:rounded-md data-[expanded=true]:py-2 data-[tone=error]:text-danger";
+
 function StatusPill() {
   const app = useApp();
   const text = () => {
@@ -108,13 +112,18 @@ function StatusPill() {
   return (
     <Switch>
       <Match when={app.message()}>
-        <div class="status-pill" role="status" aria-live="polite" data-expanded={expanded()}>
+        <div
+          class={statusPill}
+          role="status"
+          aria-live="polite"
+          data-expanded={expanded()}
+        >
           <Show
             when={expanded()}
             fallback={
               <button
                 type="button"
-                class="status-pill-text"
+                class="cursor-pointer truncate"
                 title="Show full message"
                 onClick={() => setExpanded(true)}
               >
@@ -122,7 +131,10 @@ function StatusPill() {
               </button>
             }
           >
-            <div class="status-pill-details" tabindex="0">{app.message()}</div>
+            <div
+              class="max-h-[50vh] overflow-auto leading-[1.5] wrap-anywhere whitespace-pre-wrap select-text"
+              tabindex="0"
+            >{app.message()}</div>
           </Show>
           <Button
             variant="ghost"
@@ -137,7 +149,7 @@ function StatusPill() {
       </Match>
       <Match when={text()}>
         <div
-          class="status-pill"
+          class={statusPill}
           role="status"
           aria-live="polite"
           data-tone={text() === "Save failed" ? "error" : undefined}
@@ -145,20 +157,20 @@ function StatusPill() {
           <Show when={text() === "Saving…"}>
             <Icon icon={Loader} size={13} class="spin" />
           </Show>
-          <span class="status-pill-text">{text()}</span>
+          <span class="truncate">{text()}</span>
         </div>
       </Match>
       <Match when={app.indexProgress()}>
         <button
           type="button"
-          class="status-pill"
+          class={`${statusPill} cursor-default pr-3 hover:brightness-97`}
           role="status"
           aria-live="polite"
           title="Show AI activity"
           onClick={() => app.showActivity()}
         >
           <Icon icon={Loader} size={13} class="spin" />
-          <span class="status-pill-text">{app.indexProgress()}</span>
+          <span class="truncate">{app.indexProgress()}</span>
         </button>
       </Match>
     </Switch>
@@ -722,7 +734,10 @@ function Shell() {
       {/* Before the sidebar on purpose: Electron applies app regions in DOM
           order, so a drag region placed later would cover the no-drag
           sidebar buttons in the title bar. */}
-      <div class="drag-strip" aria-hidden="true" />
+      <div
+        class="app-drag pointer-events-none fixed inset-x-0 top-0 z-1 h-(--gap)"
+        aria-hidden="true"
+      />
       <SidebarContext value={sidebarState}>
         <div class="workbench" ref={workbench} inert={app.syncing()}>
           <div class="sidebar-slot">

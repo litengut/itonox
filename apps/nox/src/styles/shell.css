@@ -1,6 +1,8 @@
 /*
- * The app shell: the window grid, the floating content cards, the status pill
- * and the drag regions. The sidebar itself lives in packages/itonox-sidebar/src/ui/sidebar.css.
+ * The app shell: the window grid, the floating content cards and the scroll
+ * rail, driven by the shell's data attributes. The status pill and the drag
+ * strip are Tailwind in App.tsx; the sidebar lives in
+ * packages/itonox-sidebar/src/ui/sidebar.css.
  */
 
 .shell {
@@ -261,89 +263,6 @@ html[data-resizing] .split-handle::after {
 }
 .claude-slot[data-pulling] .claude-card {
   transition: none;
-}
-
-/* Window drag region over the gap above the cards. */
-.drag-strip {
-  position: fixed;
-  z-index: 1;
-  top: 0;
-  right: 0;
-  left: 0;
-  height: var(--gap);
-  -webkit-app-region: drag;
-  pointer-events: none;
-}
-
-/* Floating status pill (message, saving, indexing). */
-.status-pill {
-  position: absolute;
-  z-index: 5;
-  bottom: 12px;
-  left: 12px;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  max-width: min(420px, calc(100% - 24px));
-  height: 30px;
-  padding: 0 6px 0 12px;
-  box-sizing: border-box;
-  border: 0;
-  border-radius: 999px;
-  background: var(--popover);
-  color: var(--popover-fg);
-  box-shadow: var(--popover-shadow);
-  backdrop-filter: blur(20px) saturate(1.5);
-  -webkit-backdrop-filter: blur(20px) saturate(1.5);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  animation: pill-in 220ms var(--ease-spring);
-}
-button.status-pill {
-  padding-right: 12px;
-  cursor: default;
-}
-button.status-pill:hover {
-  filter: brightness(0.97);
-}
-.status-pill-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-button.status-pill-text {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-.status-pill[data-expanded="true"] {
-  align-items: flex-start;
-  height: auto;
-  max-width: min(640px, calc(100% - 24px));
-  padding-block: 8px;
-  border-radius: 12px;
-}
-.status-pill-details {
-  max-height: 50vh;
-  overflow: auto;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  user-select: text;
-  line-height: 1.5;
-}
-.status-pill[data-tone="error"] {
-  color: var(--danger);
-}
-@keyframes pill-in {
-  from {
-    opacity: 0;
-    translate: 0 8px;
-    scale: 0.96;
-  }
 }
 
 /* ---------------------------------------------------------- scroll rail */
