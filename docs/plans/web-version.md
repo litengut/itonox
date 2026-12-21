@@ -131,7 +131,6 @@ Browsers reserve some shortcuts, including Mod+T, Mod+N, Mod+W and Ctrl+Tab. Giv
 - Add `apps/web` with the server, its Vite config, and `dev`, `build` and `start` scripts.
 - Add the web bridge and entry point. It connects, loads preferences, installs `noxClaim`, then imports the renderer.
 - Add capabilities, asset URLs and the sandbox headers.
-- Fix `public/boot.js`. It still reads preferences from `window.itonox`, which no longer exists, so the saved appearance and tint are not applied on first paint in either app.
 
 **Done when** a browser on `localhost` can create, edit, reload and search all three kinds of note in a **copy** of a library.
 

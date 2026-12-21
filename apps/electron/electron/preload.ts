@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from "electron";
 import { extensionChannel } from "@nox/core/mainExtensions";
-import type { NoxBridge } from "@nox/app/bridge";
+import type { NoxBoot, NoxBridge } from "@nox/app/bridge";
 
 function subscribe<T>(channel: string, listener: (payload: T) => void) {
   const receive = (_: Electron.IpcRendererEvent, payload: T) =>
@@ -71,3 +71,12 @@ contextBridge.exposeInMainWorld("noxClaim", () => {
   claimed = true;
   return bridge;
 });
+
+// What public/boot.js needs for the first paint, and nothing more: interactive
+// notes can read window globals, so the other preferences stay behind the bridge.
+const saved = bridge.loadPreferencesSync() ?? {};
+const boot: NoxBoot = {
+  appearance: saved.appearance === "light" ? "light" : "dark",
+  windowTint: saved.windowTint as NoxBoot["windowTint"],
+};
+contextBridge.exposeInMainWorld("noxBoot", boot);
