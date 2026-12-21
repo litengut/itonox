@@ -24,12 +24,12 @@ export function Backlinks(props: { note: Note }) {
 
   return (
     <section
-      class="flex max-h-[40%] flex-none flex-col border-t border-border text-surface-fg"
+      class="mt-6 flex flex-col border-t border-border pt-3 text-surface-fg"
       aria-label="Backlinks"
     >
       <button
         type="button"
-        class="flex h-9 flex-none cursor-default items-center gap-1.5 px-5 text-left text-[12.5px] font-medium text-fg-muted hover:text-surface-fg"
+        class="flex h-8 cursor-default items-center gap-1.5 self-start rounded-md px-1.5 -ml-1.5 text-left text-[12.5px] font-medium text-fg-muted hover:text-surface-fg"
         aria-expanded={open() ? "true" : "false"}
         onClick={() => setOpen(!open())}
       >
@@ -43,7 +43,7 @@ export function Backlinks(props: { note: Note }) {
         <span class="rounded-full bg-field px-1.5 text-[11px] tabular-nums">{count()}</span>
       </button>
       <Show when={open()}>
-        <div class="rail-scroll min-h-0 overflow-y-auto px-5 pb-3">
+        <div class="pt-1">
           <Show
             when={count() > 0}
             fallback={

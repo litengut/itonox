@@ -12,6 +12,7 @@ import {
   onSettled,
   Show,
 } from "solid-js";
+import { Portal } from "@solidjs/web";
 import { ChevronDown } from "lucide";
 import { useApp } from "@itonox/core/context";
 import { isKind, noteTitle } from "@itonox/core/notes";
@@ -64,6 +65,7 @@ import {
   segmentedCompactItem,
 } from "@itonox/ui/styles";
 import { cn } from "@itonox/ui/cn";
+import { NoteFooters } from "../NoteBanners";
 
 const layerClass = "pointer-events-none absolute left-0 top-0 z-[3] h-0 w-0";
 
@@ -88,6 +90,9 @@ export function MarkdownNote(props: { id: string; active: boolean }) {
   const [tools, setTools] = createSignal<ToolbarState>();
   const previewing = () => app.markdownPreview() && props.active;
   let host!: HTMLDivElement;
+  // Footers (Backlinks…) scroll with the text: the editor gets them after its content.
+  const editorFooter = document.createElement("div");
+  editorFooter.className = "md-footer";
   let previewRoot!: HTMLElement;
   let previewLayer!: HTMLDivElement;
   let editor: ReturnType<typeof createEditor> | undefined;
@@ -248,6 +253,7 @@ export function MarkdownNote(props: { id: string; active: boolean }) {
             app.update(props.id, (latest) => withMarkdown(latest, markdown));
           },
         });
+        editor.view.scrollDOM.append(editorFooter);
       } else {
         editor.setText(text);
         editor.setSource(source);
@@ -407,7 +413,21 @@ export function MarkdownNote(props: { id: string; active: boolean }) {
           innerHTML={previewHtml()}
         />
         <div ref={previewLayer} class={layerClass} />
+        <Show when={previewing() && note()}>
+          {(current) => (
+            <div class="mx-auto w-full max-w-[720px]">
+              <NoteFooters note={current()} />
+            </div>
+          )}
+        </Show>
       </div>
+      <Show when={!app.markdownPreview() && note()}>
+        {(current) => (
+          <Portal mount={editorFooter}>
+            <NoteFooters note={current()} />
+          </Portal>
+        )}
+      </Show>
     </>
   );
 }

@@ -111,6 +111,28 @@
   font: 16px/1.65 var(--font-ui);
   overflow: auto;
 }
+/* Panels after the text (Backlinks…): a row of their own under the gutter and
+   content, lined up with the text column. */
+.md-editor .cm-scroller {
+  flex-wrap: wrap;
+}
+.md-editor .md-footer {
+  box-sizing: border-box;
+  flex: 0 0 100%;
+  max-width: 768px;
+  margin: 0 auto;
+  padding: 0 24px max(80px, 30vh);
+  font: 14px/1.5 var(--font-ui);
+}
+.md-editor .md-footer:empty {
+  display: none;
+}
+.md-editor .cm-scroller:has(> .md-footer:not(:empty)) .cm-content {
+  padding-bottom: 24px;
+}
+.md-writing[data-source] .md-footer {
+  max-width: 920px;
+}
 .md-editor .cm-content {
   box-sizing: border-box;
   width: calc(100% - 24px);
