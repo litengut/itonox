@@ -59,6 +59,7 @@
         "@nox/ext-onenote": "0.1.0",
         "@nox/ext-pdf": "0.1.0",
         "@nox/ext-publishing": "0.1.0",
+        "@nox/host": "0.1.0",
         "@nox/interactive": "0.1.0",
         "@nox/library": "0.1.0",
         "@nox/query": "0.1.0",
@@ -390,9 +391,6 @@
         "solid-js": "2.0.5",
         "zod": "^4.1.13",
       },
-      "peerDependencies": {
-        "electron": "*",
-      },
     },
     "packages/nox-ai": {
       "name": "@nox/ai",
@@ -402,9 +400,6 @@
         "@modelcontextprotocol/sdk": "^1.27.1",
         "@nox/core": "0.1.0",
         "zod": "^4.1.13",
-      },
-      "peerDependencies": {
-        "electron": "*",
       },
     },
     "packages/nox-canvas": {
@@ -438,6 +433,20 @@
         "@nox/ui": "0.1.0",
         "lucide": "0.554.0",
         "solid-js": "2.0.5",
+        "zod": "^4.1.13",
+      },
+    },
+    "packages/nox-host": {
+      "name": "@nox/host",
+      "version": "0.1.0",
+      "dependencies": {
+        "@nox/agent": "0.1.0",
+        "@nox/ai": "0.1.0",
+        "@nox/app": "0.1.0",
+        "@nox/core": "0.1.0",
+        "@nox/interactive": "0.1.0",
+        "@nox/library": "0.1.0",
+        "@nox/query": "0.1.0",
         "zod": "^4.1.13",
       },
     },
@@ -1202,6 +1211,8 @@
     "@nox/ext-pdf": ["@nox/ext-pdf@workspace:extensions/pdf"],
 
     "@nox/ext-publishing": ["@nox/ext-publishing@workspace:extensions/publishing"],
+
+    "@nox/host": ["@nox/host@workspace:packages/nox-host"],
 
     "@nox/interactive": ["@nox/interactive@workspace:packages/nox-interactive"],
 

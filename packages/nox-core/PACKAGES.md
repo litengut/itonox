@@ -374,7 +374,7 @@ Each entry: **role**, **owns**, **adds**, **uses**, **moves in from today**.
 ### @nox/ai
 - **Role:** the one way any package talks to a model. No UI, no feature knowledge.
 - **Owns:** the model catalog (`promptModels`, efforts, indexing models), the shared run types (`AgentRequest`, `AgentEvent`, `AgentStep`, `AgentToolSpec`), the runner and providers (Claude Agent SDK, Codex CLI, Antigravity CLI, local Ollama), the MCP server that exposes app tools to them.
-- **Offers:** `generate` / `generateJson` (one-off prompt on any model, `ollama:<name>` for local) from `@nox/ai/generate` in the main process, and the same `generate` from `@nox/ai/client` in the renderer (through the `ai` main extension). Chat turns with tools go through `runAssistant(sender, request, instructions, signal)`; the caller owns its system prompt.
+- **Offers:** `generate` / `generateJson` (one-off prompt on any model, `ollama:<name>` for local) from `@nox/ai/generate` in the main process, and the same `generate` from `@nox/ai/client` in the renderer (through the `ai` main extension). Chat turns with tools go through `runAssistant(client, request, instructions, signal, runtime)`; the caller owns its system prompt.
 - **Entry points:** `@nox/ai` (renderer-safe: catalog, types, helpers), `/client` (renderer), `/generate`, `/runner`, `/ollama`, `/main` (main process only).
 
 ### @nox/agent

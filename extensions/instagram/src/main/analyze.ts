@@ -1,7 +1,7 @@
-import type { WebContents } from "electron";
+import type { HostClient } from "@nox/core/hostClient";
 import { generate } from "@nox/ai/generate";
 import { runOllamaChat } from "@nox/ai/ollama";
-import type { BinaryAttachment } from "@nox/ai/runner";
+import type { AgentRuntime, BinaryAttachment } from "@nox/ai/runner";
 import type { AgentEvent } from "@nox/ai/types";
 import {
   buildInstagramNoteMarkdown,
@@ -119,7 +119,8 @@ function modelRatePerMillion(model: string): { input: number; output: number } {
 }
 
 async function runCloudJson(options: {
-  sender: WebContents;
+  client: HostClient;
+  runtime: AgentRuntime;
   model: string;
   system: string;
   prompt: string;
@@ -139,7 +140,7 @@ async function runCloudJson(options: {
         : [],
       webSearch: options.webSearch,
     },
-    { signal: options.signal, onEvent: options.onEvent, sender: options.sender },
+    { signal: options.signal, onEvent: options.onEvent, client: options.client, runtime: options.runtime },
   );
 }
 
@@ -185,7 +186,8 @@ function prettyModel(choice: { kind: "off" | "local" | "cloud"; model: string })
 }
 
 export async function analyzeInstagramPost(options: {
-  sender: WebContents;
+  client: HostClient;
+  runtime: AgentRuntime;
   post: InstagramSavedPost;
   settings: InstagramSettings;
   vocabulary: string[];
@@ -193,7 +195,7 @@ export async function analyzeInstagramPost(options: {
   saveSharedAsset?: (data: Uint8Array, mimeType: string) => Promise<string>;
   onProgress?: (event: Omit<InstagramProgressEvent, "noteId">) => void;
 }): Promise<AnalyzedInstagramItem> {
-  const { post, settings, vocabulary, signal, sender, saveSharedAsset, onProgress } =
+  const { post, settings, vocabulary, signal, client, runtime, saveSharedAsset, onProgress } =
     options;
   const vision = parseModelChoice(settings.visionModel);
   const analysisChoice = parseModelChoice(settings.analysisModel);
@@ -387,7 +389,8 @@ export async function analyzeInstagramPost(options: {
         prettyModel(vision),
       );
       const visionRes = await runCloudJson({
-        sender,
+        client,
+        runtime,
         model: vision.model,
         system: VISION_SYSTEM,
         prompt:
@@ -458,7 +461,8 @@ export async function analyzeInstagramPost(options: {
         ? analysisChoice.model
         : searchChoice.model || "claude-sonnet-5-5";
     const res = await runCloudJson({
-      sender,
+      client,
+      runtime,
       model,
       system: searchInline
         ? `${ANALYSIS_SYSTEM}\n\nYou also have built-in web search enabled: use it right now to verify locations and look up real product links and prices.`
@@ -508,7 +512,8 @@ export async function analyzeInstagramPost(options: {
         },
       });
       const enrichedRes = await runCloudJson({
-        sender,
+        client,
+        runtime,
         model: searchChoice.model,
         system: SEARCH_SYSTEM,
         prompt: searchPrompt,

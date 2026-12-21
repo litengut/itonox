@@ -11,6 +11,7 @@
     "./extensions": "./src/extensions.ts",
     "./extensions/services": "./src/extensions/services.ts",
     "./guards": "./src/guards.ts",
+    "./hostClient": "./src/hostClient.ts",
     "./log": "./src/log.ts",
     "./logFormat": "./src/logFormat.ts",
     "./mainExtensions": "./src/mainExtensions.ts",

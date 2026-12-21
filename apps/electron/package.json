@@ -33,6 +33,7 @@
     "@nox/ext-onenote": "0.1.0",
     "@nox/ext-pdf": "0.1.0",
     "@nox/ext-publishing": "0.1.0",
+    "@nox/host": "0.1.0",
     "@nox/interactive": "0.1.0",
     "@nox/library": "0.1.0",
     "@nox/query": "0.1.0",

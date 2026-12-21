@@ -1,5 +1,6 @@
-import { BrowserWindow, dialog, shell, type WebContents } from "electron";
+import { BrowserWindow, dialog, shell } from "electron";
 import { defineMainExtension } from "@nox/core/mainExtensions";
+import type { HostClient } from "@nox/core/hostClient";
 import { randomUUID } from "node:crypto";
 import { unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -104,9 +105,12 @@ export const pdfMainExtension = defineMainExtension({
   activateMain(ext) {
     ext.handle(
       "export",
-      (sender: WebContents, request: PdfExportRequest) =>
-        exportHtmlToPdf(BrowserWindow.fromWebContents(sender), request),
-      { sender: true },
+      (client: HostClient, request: PdfExportRequest) =>
+        exportHtmlToPdf(
+          (ext.nativeWindow?.(client) as BrowserWindow | null | undefined) ?? null,
+          request,
+        ),
+      { client: true },
     );
   },
 });
