@@ -31,7 +31,7 @@ packages/nox-core/src/
   reactive/        registry.ts (createRegistry, Disposer), events.ts
   notes/           types.ts, kinds.ts, note.ts (newNote, withProperty…), conflict.ts, templates.ts
   properties/      types.ts, catalog.ts, values.ts   (no built-in types or properties, no queries)
-  spaces/          types.ts, transitions.ts, history.ts, pages.ts, load.ts
+  spaces/          types.ts, transitions.ts, history.ts, pages.ts
   commands/        types.ts, registry.ts, context.ts, keybindings.ts, keys.ts (combo parsing), menus.ts
   extensions/      points.ts (the catalog of every extension point), extension.ts, services.ts, main.ts
   storage/         contract.ts (LibraryAdapter, PreferenceStore), session.ts

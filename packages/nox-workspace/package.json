@@ -4,17 +4,17 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./dataKind": "./dataKind.ts",
-    "./augment": "./augment.ts",
-    ".": "./index.ts",
-    "./extension": "./extension.tsx",
-    "./NoteView": "./NoteView.tsx",
-    "./Overview": "./Overview.tsx",
-    "./TimeBadge": "./TimeBadge.tsx",
-    "./NotePreview": "./NotePreview.tsx",
-    "./cardClick": "./cardClick.ts",
-    "./views.css": "./views.css",
-    "./NoteBanners": "./NoteBanners.tsx"
+    "./dataKind": "./src/dataKind.ts",
+    "./augment": "./src/augment.ts",
+    ".": "./src/index.ts",
+    "./extension": "./src/extension.tsx",
+    "./NoteView": "./src/NoteView.tsx",
+    "./Overview": "./src/Overview.tsx",
+    "./TimeBadge": "./src/TimeBadge.tsx",
+    "./NotePreview": "./src/NotePreview.tsx",
+    "./cardClick": "./src/cardClick.ts",
+    "./views.css": "./src/views.css",
+    "./NoteBanners": "./src/NoteBanners.tsx"
   },
   "dependencies": {
     "@codemirror/autocomplete": "6.20.4",

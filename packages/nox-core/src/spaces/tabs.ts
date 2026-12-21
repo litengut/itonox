@@ -24,3 +24,13 @@ export function noteIdFromTab(key: TabKey | null | undefined): NoteId | undefine
   const ref = parseTabKey(key);
   return ref?.type === "note" ? ref.id : undefined;
 }
+
+/** Page tabs used `itonox:`-prefixed ids in the old spaces.json. */
+const legacyPages: Record<string, string> = {
+  "itonox:ai-activity": "ai-activity",
+  "itonox:claude": "claude",
+};
+
+/** A tab id from the old spaces.json (a note id, or an `itonox:` page id) as a tab key. */
+export const tabKeyFromLegacyId = (id: string): TabKey =>
+  id.startsWith("itonox:") ? pageTab(legacyPages[id] ?? id.slice(7)) : noteTab(id);

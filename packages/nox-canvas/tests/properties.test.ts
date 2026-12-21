@@ -5,7 +5,7 @@ import type { Note } from "@nox/core/notes";
 import { binaryFile, fileId, testNote } from "@nox/core/testing";
 import { createTestCatalog } from "@nox/property-types/testing";
 import { matchPropertyTerm, parsePropertyTerm } from "@nox/query/query";
-import { attachmentCount, canvasProperties } from "../properties";
+import { attachmentCount, canvasProperties } from "../src/properties";
 
 const image = (id: string, isDeleted = false): ExcalidrawElement => ({
   ...newImageElement({ type: "image", x: 0, y: 0, fileId: fileId(id) }),

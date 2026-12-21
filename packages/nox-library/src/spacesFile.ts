@@ -1,9 +1,8 @@
 import { z } from "zod";
 import type { Json } from "@nox/core/properties/types";
 import {
-  noteTab,
-  pageTab,
   parseTabKey,
+  tabKeyFromLegacyId,
   type Space,
   type SpaceLook,
   type SpacesState,
@@ -95,16 +94,7 @@ function defaultSpace(): Space {
 // Today's spaces.json
 // ---------------------------------------------------------------------------
 
-/** Page tabs used `itonox:`-prefixed ids on disk. */
-const legacyPages: Record<string, string> = {
-  "itonox:ai-activity": "ai-activity",
-  "itonox:claude": "claude",
-};
-
-const toKey = (id: string): TabKey => {
-  if (parseTabKey(id)) return id; // already a tab key
-  return id.startsWith("itonox:") ? pageTab(legacyPages[id] ?? id.slice(7)) : noteTab(id);
-};
+const toKey = (id: string): TabKey => (parseTabKey(id) ? id : tabKeyFromLegacyId(id)); // already a tab key
 
 const strings = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((item): item is string => typeof item === "string" && item !== "") : [];
