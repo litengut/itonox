@@ -70,6 +70,7 @@ import {
 } from "@nox/core/notes";
 import { aiPropertyKeys, migrateNestedAITags } from "@nox/agent/aiIndex";
 import { isStatePropertyId } from "@nox/interactive/types";
+import { createSaveQueue } from "./saveQueue";
 import { buildNote, createNoteService, parseNotes, touched } from "./noteService";
 import { parseConversation, parseSavedChats } from "./savedPreferences";
 import { searchNotes } from "@nox/query/noteSearch";
@@ -254,9 +255,6 @@ export function createAppStore(options: AppStoreOptions): AppStore {
   let afterTurn: (() => void)[] = [];
   let apiNow: ExcalidrawImperativeAPI | null = null;
   let focusElement: string | null = null;
-  let saveVersion = 0;
-  let latestSave: Promise<void> = Promise.resolve();
-  let saveFailed = false;
   let closedTabs: string[] = [];
   let hiddenOverviewTagsNow: string[] = [];
   let propertySaveFailed = false;
@@ -674,34 +672,34 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     );
   }
 
+  // Failed writes stay queued and are retried with the next save.
+  const saveQueue = createSaveQueue({
+    saveChanges: (changes) => nox.saveChanges(changes),
+    latest: (id) => notesNow.find((item) => item.id === id),
+    prepare: async () => {
+      await latestPropertySave;
+      // Retry a failed property config first; the notes depend on it.
+      if (propertySaveFailed) await persistPropertyConfig();
+      if (propertySaveFailed)
+        throw new Error("Could not save property definitions.");
+    },
+    onStatus: setSaveStatus,
+    onSaved: (ids) => events.emit("notes.saved", { ids }),
+    onError: (error) => setMessage(String(error)),
+  });
+
   function commit(next: Note[]) {
     if (syncLock) return;
     const previous = new Map(notesNow.map((item) => [item.id, item]));
-    const upserts = next.filter((item) => {
-      const changed = previous.get(item.id) !== item;
-      previous.delete(item.id);
-      return changed;
-    });
+    const changed = next
+      .filter((item) => {
+        const edited = previous.get(item.id) !== item;
+        previous.delete(item.id);
+        return edited;
+      })
+      .map((item) => item.id);
     setNotesNow(next);
-    const version = ++saveVersion;
-    setSaveStatus("Saving…");
-    latestSave = latestPropertySave
-      .then(() => {
-        if (propertySaveFailed)
-          throw new Error("Could not save property definitions.");
-        return nox.saveChanges({ upserts, removed: [...previous.keys()] });
-      })
-      .then(() => {
-        if (version === saveVersion) setSaveStatus("Saved locally");
-        events.emit("notes.saved", {
-          ids: [...upserts.map((item) => item.id), ...previous.keys()],
-        });
-      })
-      .catch((error) => {
-        saveFailed = true;
-        if (version === saveVersion) setSaveStatus("Save failed");
-        setMessage(String(error));
-      });
+    saveQueue.change([...changed, ...previous.keys()]);
   }
 
   function keepTab(key: TabKey) {
@@ -2208,22 +2206,18 @@ export function createAppStore(options: AppStoreOptions): AppStore {
   );
 
   // ------------------------------------------------- library operations
-  /** Writes every pending note, space and tag save; repairs a failed incremental save. */
+  /** Writes every pending note, space and tag save; throws if a note save still fails. */
   async function writePendingSaves() {
-    // The desktop queue runs incremental writes in order. Repair partial
-    // writes with the full snapshot only when an incremental save failed.
+    // The save queue writes notes in order and keeps failed ones to retry.
     if (spacesTimer !== undefined) {
       clearTimeout(spacesTimer);
       spacesTimer = undefined;
       void persistSpaces();
     }
-    await Promise.all([latestSave, latestSpacesSave, latestPropertySave]);
+    await Promise.all([latestSpacesSave, latestPropertySave]);
     if (propertySaveFailed) await nox.savePropertyConfig(propertyConfig());
     propertySaveFailed = false;
-    if (saveFailed) {
-      await nox.save(notesNow);
-      saveFailed = false;
-    }
+    await saveQueue.flush();
   }
 
   /**
@@ -2267,6 +2261,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
         setSpacesSignal(reloadedSpaces);
       }
       setNotesNow(await loadLibraryNotes(reloadedProperties, reloadedNotes));
+      saveQueue.reset();
       setSaveStatus("Saved locally");
       events.emit("library.loaded", {});
     } catch (error) {
@@ -2278,8 +2273,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
 
   /** Waits for pending note saves; false when the last one failed. */
   async function savesSettled() {
-    await latestSave;
-    return !saveFailed;
+    return saveQueue.settled();
   }
 
   /** Saves pending edits, then moves the library to a folder the user picks. */
@@ -2740,6 +2734,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     const uninstallShortcuts = commandService.installKeys();
     const flushBeforeUnload = () => {
       flushCanvasChanges();
+      saveQueue.sendNow();
       if (spacesTimer !== undefined) {
         clearTimeout(spacesTimer);
         spacesTimer = undefined;
@@ -2755,6 +2750,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
       window.removeEventListener("beforeunload", flushBeforeUnload);
       flushBeforeUnload();
       uninstallExtensions();
+      saveQueue.dispose();
     };
   });
 
