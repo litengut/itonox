@@ -20,6 +20,8 @@ import {
 import { effortKey, modelKey, writeSetting } from "./modelSettings";
 import "./claude.css";
 import { pickerHeader, pickerRow, pickerSearch, pickerSearchInput } from "./styles";
+import { cn } from "@itonox/ui/cn";
+import { kbdClass } from "@itonox/ui/Kbd";
 
 const providerIcon: Record<AgentProvider, IconNode> = {
   claude: Asterisk,
@@ -187,7 +189,12 @@ export function ModelPicker(props: {
                         </Show>
                         <span class="flex-1" />
                         <Show when={shortcutIndex() < 9}>
-                          <kbd class="kbd">⌘{shortcutIndex() + 1}</kbd>
+                          <kbd
+                            class={cn(
+                              kbdClass,
+                              "flex-none rounded-[6px] bg-popover-fg/9 px-1.5 py-0.5 text-[12px] text-surface-muted",
+                            )}
+                          >⌘{shortcutIndex() + 1}</kbd>
                         </Show>
                       </button>
                     </li>

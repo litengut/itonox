@@ -56,11 +56,3 @@
   overflow: hidden;
   border-radius: 14px;
 }
-.model-picker-panel .kbd {
-  flex: none;
-  padding: 2px 6px;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--popover-fg) 9%, transparent);
-  color: var(--surface-muted);
-  font-size: 12px;
-}

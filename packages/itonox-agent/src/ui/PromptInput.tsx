@@ -15,6 +15,8 @@ import { loadEffort, loadModel } from "./modelSettings";
 import type { PromptAttachment, PromptSubmission } from "./types";
 import { ModelPicker } from "./ModelPicker";
 import "./claude.css";
+import { cn } from "@itonox/ui/cn";
+import { alert } from "@itonox/ui/styles";
 
 type AttachedFile = PromptAttachment & {
   id: string;
@@ -229,7 +231,7 @@ export function PromptInput(props: {
           }}
         />
         <Show when={error()}>
-          <div class="alert alert-danger mx-0.5" role="alert">
+          <div class={cn(alert("danger"), "mx-0.5")} role="alert">
             {error()}
           </div>
         </Show>

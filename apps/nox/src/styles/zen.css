@@ -6,8 +6,9 @@
  * own, and the content sits on a rounded, softly shadowed card inset from the
  * window edges.
  *
- * Every area adds its own stylesheet next to its component; this file holds
- * the tokens and the shared parts (buttons, popups, dialogs, kbd, markdown).
+ * Components are styled with Tailwind (shared classes in @itonox/ui/styles);
+ * this file holds the tokens, the window, and global styles for parts we
+ * don't render the classes of: ui-sdk popups, dialogs and rendered Markdown.
  */
 
 /*
@@ -222,11 +223,6 @@ textarea:focus-visible,
   border: 0;
 }
 
-.icon {
-  flex: none;
-  display: block;
-}
-
 /* Grainy gradient window. Put `.zen-window` on the app root. */
 .zen-window {
   position: relative;
@@ -299,158 +295,6 @@ textarea:focus-visible,
 .scroll-on-move:hover {
   scrollbar-color: color-mix(in oklch, currentColor 28%, transparent)
     transparent;
-}
-
-/* ------------------------------------------------------------- buttons */
-
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  flex: none;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: default;
-  transition:
-    background-color 120ms,
-    color 120ms,
-    box-shadow 120ms,
-    opacity 120ms,
-    transform 120ms var(--ease-out);
-  -webkit-app-region: no-drag;
-}
-.btn:active:not(:disabled, [aria-disabled="true"]) {
-  transform: scale(0.97);
-}
-.btn:disabled,
-.btn[aria-disabled="true"] {
-  opacity: 0.45;
-  pointer-events: none;
-}
-
-.btn-xs { height: 22px; padding: 0 8px; font-size: 11.5px; gap: 4px; border-radius: 7px; }
-.btn-sm { height: 28px; padding: 0 10px; font-size: 12.5px; }
-.btn-md { height: 32px; padding: 0 13px; border-radius: 10px; }
-.btn-lg { height: 38px; padding: 0 16px; font-size: 14px; border-radius: var(--radius); }
-.btn-icon-xs { width: 22px; height: 22px; padding: 0; border-radius: 7px; }
-.btn-icon-sm { width: 28px; height: 28px; padding: 0; }
-.btn-icon { width: 32px; height: 32px; padding: 0; border-radius: 10px; }
-
-.btn-ghost:hover,
-.btn-ghost[aria-expanded="true"],
-.btn-ghost[data-open] {
-  background: var(--hover);
-}
-.btn-ghost[aria-pressed="true"] {
-  background: var(--active);
-  box-shadow: var(--active-shadow);
-}
-.btn-primary {
-  background: var(--accent);
-  color: var(--accent-fg);
-  box-shadow: 0 1px 2px oklch(0 0 0 / 16%), inset 0 0.5px 0 oklch(1 0 0 / 22%);
-}
-.btn-primary:hover {
-  filter: brightness(1.06);
-}
-.btn-secondary {
-  background: var(--field);
-  box-shadow: inset 0 0 0 0.5px var(--field-edge);
-}
-.btn-secondary:hover {
-  background: var(--field-hover);
-}
-.btn-outline {
-  box-shadow: inset 0 0 0 1px var(--border);
-}
-.btn-outline:hover {
-  background: var(--hover);
-}
-.btn-destructive {
-  background: var(--danger-soft);
-  color: var(--danger);
-}
-.btn-destructive:hover {
-  background: color-mix(in oklch, var(--danger) 20%, transparent);
-}
-.btn-link {
-  padding: 0;
-  height: auto;
-  color: var(--accent);
-}
-.btn-link:hover {
-  text-decoration: underline;
-}
-
-/* ------------------------------------------------------------- fields */
-
-.field-input,
-input.input,
-textarea.input {
-  width: 100%;
-  box-sizing: border-box;
-  height: 34px;
-  padding: 0 11px;
-  border: 0;
-  border-radius: 10px;
-  background: var(--field);
-  color: inherit;
-  font: inherit;
-  outline: none;
-  box-shadow: inset 0 0 0 0.5px var(--field-edge);
-  transition: background-color 120ms, box-shadow 120ms;
-}
-textarea.input {
-  height: auto;
-  padding: 8px 10px;
-  resize: vertical;
-}
-.field-input:hover,
-.input:hover {
-  background: var(--field-hover);
-}
-.field-input:focus,
-.input:focus {
-  box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 3px var(--accent-soft);
-}
-.field-input::placeholder,
-.input::placeholder {
-  color: var(--fg-faint);
-}
-
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.field-label {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--surface-muted);
-}
-
-/* ---------------------------------------------------------------- kbd */
-
-.kbd {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  box-sizing: border-box;
-  border-radius: 5px;
-  background: color-mix(in oklch, currentColor 10%, transparent);
-  color: color-mix(in oklch, currentColor 70%, transparent);
-  font: 500 10.5px/1 var(--font-ui);
-  letter-spacing: 0.02em;
 }
 
 /* -------------------------------------------------------------- popups */
@@ -545,19 +389,6 @@ textarea.input {
   font-size: 11.5px;
   opacity: 0.6;
 }
-/* Every row's leading icon, dot or swatch sits in the same slot (see MenuIcon). */
-.menu-icon {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  margin-inline-start: -2px;
-  opacity: 0.75;
-}
-:is([data-highlighted], [data-open]) > .menu-icon {
-  opacity: 1;
-}
 [data-slot="menu-item-icon"] {
   display: inline-flex;
   opacity: 0.85;
@@ -581,54 +412,6 @@ textarea.input {
 
 /* ------------------------------------------------------------- dialogs */
 
-.dialog-backdrop {
-  position: fixed;
-  inset: 0;
-  background: var(--backdrop);
-  backdrop-filter: blur(3px);
-  -webkit-backdrop-filter: blur(3px);
-  transition: opacity 180ms var(--ease-out);
-}
-.dialog-backdrop:is([data-starting-style], [data-ending-style]) {
-  opacity: 0;
-}
-
-.dialog {
-  position: fixed;
-  inset: auto;
-  top: 50%;
-  left: 50%;
-  box-sizing: border-box;
-  width: min(440px, calc(100vw - 32px));
-  max-height: calc(100vh - 64px);
-  margin: 0;
-  padding: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  overflow: auto;
-  border: 0;
-  border-radius: var(--radius-xl);
-  background: var(--surface);
-  color: var(--surface-fg);
-  box-shadow: var(--popover-shadow);
-  translate: -50% -50%;
-  transition:
-    opacity 180ms var(--ease-out),
-    scale 220ms var(--ease-spring);
-}
-.dialog:is([data-starting-style], [data-ending-style]) {
-  opacity: 0;
-  scale: 0.96;
-}
-.dialog::backdrop {
-  background: transparent;
-}
-.dialog-header {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
 [data-slot="dialog-title"] {
   margin: 0;
   font-size: 15px;
@@ -640,35 +423,6 @@ textarea.input {
   color: var(--surface-muted);
   font-size: 12.5px;
   line-height: 1.5;
-}
-.dialog-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  padding-top: 4px;
-}
-.dialog-form {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.alert {
-  display: flex;
-  gap: 8px;
-  align-items: flex-start;
-  padding: 10px 12px;
-  border-radius: var(--radius);
-  background: var(--field);
-  font-size: 12.5px;
-  line-height: 1.45;
-}
-.alert-danger {
-  background: var(--danger-soft);
-  color: var(--danger);
-}
-.alert-warning {
-  background: color-mix(in oklch, var(--warning) 14%, transparent);
 }
 
 /* ------------------------------------------------------------ markdown */
