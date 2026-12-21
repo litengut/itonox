@@ -30,20 +30,22 @@ export async function loadConnection(
 export function ConnectedAccount() {
   const account = connectedAccount;
   return (
-    <div class="publish-identity">
-      <div class="publish-cloud">
+    <div class="flex flex-wrap items-center gap-3 p-4">
+      <div class="grid size-10 place-items-center rounded-[11px] bg-[color-mix(in_srgb,#f6821f_15%,transparent)] text-[color:light-dark(#bc5200,#ffa64e)]">
         <Icon icon={Cloud} size={23} />
       </div>
-      <div class="publish-account-name">
-        <strong>
+      <div class="grid min-w-0 flex-[1_1_190px] gap-0.5">
+        <strong class="text-[14px] font-semibold">
           {account()?.name || hosting()?.endpoint || "Cloudflare"}
         </strong>
-        <span>
+        <span class="text-[12px] text-fg-muted">
           Cloudflare
           {account() ? " · Account ending in " + account()!.id.slice(-6) : ""}
         </span>
       </div>
-      <span class="publish-state" data-ready={!!hosting()}>
+      <span
+        class="flex flex-wrap items-center gap-[5px] text-[12px] font-medium text-warning data-[ready=true]:text-success"
+        data-ready={!!hosting()}>
         <Icon icon={hosting() ? CircleCheck : TriangleAlert} size={14} />
         {hosting() ? "Connected" : "Setup incomplete"}
       </span>
@@ -53,10 +55,10 @@ export function ConnectedAccount() {
 
 export function HostingDetails() {
   return (
-    <section class="publish-account">
+    <section class="overflow-hidden rounded-md border border-(--publish-line) bg-current/3 leading-[1.5] [--publish-line:color-mix(in_srgb,currentColor_12%,transparent)]">
       <ConnectedAccount />
       <Show when={hosting()?.endpoint}>
-        <div class="publish-address">{hosting()?.endpoint}</div>
+        <div class="border-t border-(--publish-line) px-4 py-2.5 text-[12px] text-fg-muted">{hosting()?.endpoint}</div>
       </Show>
     </section>
   );
@@ -79,14 +81,14 @@ export function Connection(props: { connected: (origin: string) => void }) {
     }
   }
   return (
-    <section class="publish-account">
-      <div class="publish-welcome">
-        <div class="publish-cloud">
+    <section class="overflow-hidden rounded-md border border-(--publish-line) bg-current/3 leading-[1.5] [--publish-line:color-mix(in_srgb,currentColor_12%,transparent)]">
+      <div class="flex flex-wrap items-center gap-3 p-4">
+        <div class="grid size-10 place-items-center rounded-[11px] bg-[color-mix(in_srgb,#f6821f_15%,transparent)] text-[color:light-dark(#bc5200,#ffa64e)]">
           <Icon icon={Cloud} size={23} />
         </div>
-        <div class="publish-account-name">
-          <strong>Cloudflare</strong>
-          <span>
+        <div class="grid min-w-0 flex-[1_1_190px] gap-0.5">
+          <strong class="text-[14px] font-semibold">Cloudflare</strong>
+          <span class="text-[12px] text-fg-muted">
             Host your notes with one Worker and Workers KV storage. Works on
             the free plan.
           </span>
@@ -100,7 +102,7 @@ export function Connection(props: { connected: (origin: string) => void }) {
         </Button>
       </div>
       <Show when={status() || lookupError()}>
-        <div role="status" class="publish-feedback">
+        <div role="status" class="border-t border-(--publish-line) px-4 py-2.5 text-[12px] text-fg-muted">
           {status() || lookupError()}
         </div>
       </Show>

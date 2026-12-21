@@ -1,3 +1,9 @@
+/*
+ * Form styles for the publish dialog and settings. Layout and one-off parts
+ * are Tailwind in Publish.tsx and Connection.tsx; these rules style the
+ * inputs, text and disclosure rows nested anywhere inside `.publish-fields`.
+ */
+
 .publish-fields {
   display: grid;
   gap: 12px;
@@ -20,8 +26,14 @@
   background: var(--surface);
   color: inherit;
   border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
-  border-radius: 6px;
-  padding: 7px;
+  border-radius: 8px;
+  padding: 7px 9px;
+  transition: border-color 120ms, box-shadow 120ms;
+}
+.publish-fields input:is(:not([type]), [type="text"], [type="password"]):focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 .publish-fields details {
   max-height: 180px;
@@ -33,87 +45,6 @@
 .publish-fields p {
   margin: 0;
   opacity: 0.8;
-}
-.publish-account {
-  --publish-line: color-mix(in srgb, currentColor 12%, transparent);
-  background: color-mix(in srgb, currentColor 3%, transparent);
-  border: 1px solid var(--publish-line);
-  border-radius: 12px;
-  overflow: hidden;
-  line-height: 1.5;
-}
-.publish-identity,
-.publish-welcome,
-.publish-actions,
-.publish-state {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-.publish-identity,
-.publish-welcome {
-  padding: 16px;
-}
-.publish-cloud {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 11px;
-  background: color-mix(in srgb, #f6821f 15%, transparent);
-  color: light-dark(#bc5200, #ffa64e);
-}
-.publish-account-name {
-  display: grid;
-  gap: 2px;
-  flex: 1 1 190px;
-  min-width: 0;
-}
-.publish-account-name strong {
-  font-size: 14px;
-  font-weight: 600;
-}
-.publish-account-name span,
-.publish-address,
-.publish-feedback {
-  color: var(--fg-muted);
-  font-size: 12px;
-}
-.publish-address,
-.publish-feedback {
-  border-top: 1px solid var(--publish-line);
-  padding: 10px 16px;
-}
-.publish-state {
-  gap: 5px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--warning);
-}
-.publish-state[data-ready="true"] {
-  color: var(--success);
-}
-.publish-warning {
-  display: grid;
-  grid-template-columns: 17px minmax(0, 1fr);
-  gap: 10px;
-  padding: 14px 16px;
-  background: color-mix(in srgb, var(--warning) 8%, transparent);
-  border-top: 1px solid color-mix(in srgb, var(--warning) 22%, transparent);
-}
-.publish-warning > svg {
-  margin-top: 1px;
-}
-.publish-warning > svg,
-.publish-warning strong {
-  color: var(--warning);
-}
-.publish-warning p {
-  margin: 4px 0 12px;
-}
-.publish-actions {
-  gap: 6px;
 }
 .publish-fields .publish-stack {
   display: grid;
@@ -141,12 +72,6 @@
   color: var(--danger);
   border-color: var(--danger);
 }
-.publish-muted {
-  color: var(--fg-muted);
-  font-weight: 400;
-  text-transform: none;
-  letter-spacing: 0;
-}
 .publish-fields details.publish-data {
   max-height: none;
   overflow: visible;
@@ -169,62 +94,6 @@
   flex-wrap: nowrap;
   min-width: 0;
 }
-.publish-link {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  padding: 6px 6px 6px 10px;
-  border-radius: 8px;
-  background: color-mix(in srgb, currentColor 5%, transparent);
-}
-.publish-link > span {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  overflow-wrap: normal;
-  font-family: ui-monospace, monospace;
-  font-size: 12px;
-}
-.publish-site {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-.publish-version {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.publish-version > span {
-  flex: 1;
-}
-.publish-status {
-  font-size: 12.5px;
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: color-mix(in srgb, currentColor 5%, transparent);
-  overflow-wrap: anywhere;
-}
-
-.publish-toolbar-button {
-  gap: 6px;
-}
-.publish-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--color-success, #22c55e);
-}
-.publish-dot[data-state="Changes pending"] {
-  background: var(--color-warning, #f59e0b);
-}
-.publish-dot[data-state="Review required"] {
-  background: var(--color-danger, #ef4444);
-}
 
 .publish-address-input {
   display: flex;
@@ -239,43 +108,8 @@
 .publish-address-input > span {
   color: var(--fg-muted);
 }
-.publish-domain {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
-}
-.publish-domain > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.publish-domain-add {
-  display: flex;
-  gap: 8px;
-}
 
-/* ── Publish dialog layout ───────────────────────────── */
-.publish-dialog {
-  --publish-line: color-mix(in srgb, currentColor 11%, transparent);
-  --publish-soft: color-mix(in srgb, currentColor 4%, transparent);
-}
-.publish-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 420px;
-  height: 100%;
-  min-height: 0;
-}
-.publish-panel {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  border-left: 1px solid var(--publish-line);
-}
-.publish-header {
-  padding: 20px 22px 14px;
-}
+/* ── In the publish dialog's side panel ──────────────── */
 .publish-panel > .publish-fields {
   flex: 1;
   min-height: 0;
@@ -283,14 +117,6 @@
   align-content: start;
   gap: 14px;
   padding: 4px 22px 18px;
-}
-.publish-panel > .publish-status {
-  margin: 0 22px 10px;
-}
-.publish-footer {
-  padding: 12px 22px;
-  border-top: 1px solid var(--publish-line);
-  background: var(--publish-soft);
 }
 .publish-panel .publish-row {
   display: flex;
@@ -300,106 +126,6 @@
 }
 .publish-panel .publish-row > span {
   width: auto;
-}
-.publish-fields input:is(:not([type]), [type="text"], [type="password"]) {
-  border-radius: 8px;
-  padding: 7px 9px;
-  transition: border-color 120ms, box-shadow 120ms;
-}
-.publish-fields input:is(:not([type]), [type="text"], [type="password"]):focus-visible {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
-}
-
-/* ── Preview: a small browser window on the dot grid (bg-dots) ── */
-.publish-preview {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-}
-.publish-chrome {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--publish-line);
-  background: var(--surface);
-}
-.publish-chrome-dots {
-  display: flex;
-  gap: 6px;
-}
-.publish-chrome-dots i {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: color-mix(in srgb, currentColor 16%, transparent);
-}
-.publish-url {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  max-width: 560px;
-  margin: 0 auto;
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: var(--publish-soft);
-  border: 1px solid var(--publish-line);
-  color: var(--fg-muted);
-  font-size: 12px;
-}
-.publish-url > span {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  text-align: center;
-  font-family: ui-monospace, monospace;
-}
-.publish-stage {
-  flex: 1;
-  display: flex;
-  justify-content: center;
-  min-height: 0;
-  padding: 20px;
-}
-/* The sheet itself (radius, shadow, surface) comes from stageSheet. */
-.publish-screen {
-  display: flex;
-  width: 100%;
-  transition: width 220ms var(--ease-out, ease);
-}
-.publish-screen[data-device="mobile"] {
-  width: 390px;
-  max-width: 100%;
-  border-radius: 22px;
-}
-.publish-screen iframe {
-  flex: 1;
-  width: 100%;
-  border: 0;
-}
-.publish-placeholder {
-  flex: 1;
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: 10px;
-  color: var(--surface-muted);
-  font-size: 13px;
-}
-.publish-spin {
-  animation: publish-spin 900ms linear infinite;
-}
-@keyframes publish-spin {
-  to {
-    rotate: 360deg;
-  }
 }
 
 /* Address: one joined field, the domain Select on the left */
@@ -428,18 +154,4 @@
 }
 .publish-panel .publish-address-input > span:last-child {
   padding: 0 10px 0 2px;
-}
-
-@media (max-width: 900px) {
-  .publish-layout {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 45% minmax(0, 1fr);
-  }
-  .publish-panel {
-    border-left: 0;
-    border-top: 1px solid var(--publish-line);
-  }
-  .publish-stage {
-    padding: 12px;
-  }
 }

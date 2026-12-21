@@ -341,21 +341,23 @@ function Settings() {
           </div>
         </Show>
         <Show when={status()}>
-          <div role="status" class="publish-status">{status()}</div>
+          <div role="status" class="rounded-sm bg-current/5 px-2.5 py-2 text-[12.5px] wrap-anywhere">
+            {status()}
+          </div>
         </Show>
       </section>
       <Show when={endpoint()}>
         <section class={cardSection}>
           <h3 class={sectionLabel}>Domains</h3>
           <div class="publish-stack">
-            <div class="publish-domain">
-              <span>{endpoint()}</span>
+            <div class="flex min-w-0 items-center justify-between gap-2">
+              <span class="truncate">{endpoint()}</span>
               <small>Worker address</small>
             </div>
             <For each={savedDomains()}>
               {(origin) => (
-                <div class="publish-domain">
-                  <span>{origin}</span>
+                <div class="flex min-w-0 items-center justify-between gap-2">
+                  <span class="truncate">{origin}</span>
                   <Button size="xs" variant="ghost" onClick={() => removeDomain(origin)}>
                     Remove
                   </Button>
@@ -363,7 +365,7 @@ function Settings() {
               )}
             </For>
             <form
-              class="publish-domain-add"
+              class="flex gap-2"
               onSubmit={(e) => {
                 e.preventDefault();
                 addDomain();
@@ -445,8 +447,8 @@ function Settings() {
           }
         >
           {(s) => (
-            <div class="publish-site">
-              <span class="publish-dot" data-state={s?.state || "Published"} />
+            <div class="flex min-w-0 items-center gap-2.5">
+              <span class='size-[7px] rounded-full bg-success data-[state="Changes_pending"]:bg-warning data-[state="Review_required"]:bg-danger' data-state={s?.state || "Published"} />
               <span class="min-w-0 flex-1">
                 <strong class="block truncate">{s?.title}</strong>
                 <small class="block truncate">{s?.url}</small>
@@ -745,13 +747,13 @@ export function Publish(props: { id: string }) {
         size="sm"
         variant="ghost"
         disabled={busy()}
-        class="publish-toolbar-button"
+        class="gap-1.5"
         title={published()?.active ? published()!.url : undefined}
         onClick={() => void run("open")}
       >
         <Show when={published()?.active} fallback="Publish">
           <span
-            class="publish-dot"
+            class='size-[7px] rounded-full bg-success data-[state="Changes_pending"]:bg-warning data-[state="Review_required"]:bg-danger'
             data-state={published()?.state || "Published"}
           />
           {published()?.state || "Published"}
@@ -768,30 +770,32 @@ export function Publish(props: { id: string }) {
           }
         }}
       >
-        <DialogContent class="publish-dialog h-[min(920px,calc(100vh-32px))] max-h-none w-[min(1500px,calc(100vw-32px))] max-w-none gap-0 overflow-hidden p-0">
-          <div class="publish-layout">
-          <section class="publish-preview bg-dots" aria-label="Website preview">
-            <div class="publish-chrome">
-              <div class="publish-chrome-dots" aria-hidden="true">
-                <i />
-                <i />
-                <i />
+        <DialogContent class="h-[min(920px,calc(100vh-32px))] max-h-none w-[min(1500px,calc(100vw-32px))] max-w-none gap-0 overflow-hidden p-0 [--publish-line:color-mix(in_srgb,currentColor_11%,transparent)] [--publish-soft:color-mix(in_srgb,currentColor_4%,transparent)]">
+          <div class="grid h-full min-h-0 grid-cols-[minmax(0,1fr)_420px] max-[900px]:grid-cols-[minmax(0,1fr)] max-[900px]:grid-rows-[45%_minmax(0,1fr)]">
+          <section class="bg-dots flex min-h-0 min-w-0 flex-col" aria-label="Website preview">
+            <div class="flex items-center gap-2.5 border-b border-(--publish-line) bg-surface px-3.5 py-2.5">
+              <div class="flex gap-1.5" aria-hidden="true">
+                <i class="size-2.5 rounded-full bg-current/16" />
+                <i class="size-2.5 rounded-full bg-current/16" />
+                <i class="size-2.5 rounded-full bg-current/16" />
               </div>
-              <div class="publish-url" title={address()}>
+              <div
+                class="mx-auto flex max-w-[560px] min-w-0 flex-1 items-center gap-1.5 rounded-full border border-(--publish-line) bg-(--publish-soft) px-3 py-[5px] text-[12px] text-fg-muted"
+                title={address()}>
                 <Show
                   when={version()}
                   fallback={
                     <>
                       <Icon icon={site().access === "Password" ? Lock : Globe} size={12} />
-                      <span>{address().replace(/^https:\/\//, "")}</span>
+                      <span class="min-w-0 flex-1 truncate text-center font-mono">{address().replace(/^https:\/\//, "")}</span>
                     </>
                   }
                 >
                   <Icon icon={History} size={12} />
-                  <span>Version from {new Date(version()!.at).toLocaleString()}</span>
+                  <span class="min-w-0 flex-1 truncate text-center font-mono">Version from {new Date(version()!.at).toLocaleString()}</span>
                 </Show>
                 <Show when={!version() && preview()?.signature !== signature()}>
-                  <Icon icon={LoaderCircle} size={12} class="publish-spin" label="Updating preview" />
+                  <Icon icon={LoaderCircle} size={12} class="animate-spin-fast" label="Updating preview" />
                 </Show>
               </div>
               <Show when={version()}>
@@ -809,18 +813,22 @@ export function Publish(props: { id: string }) {
                 ]}
               />
             </div>
-            <div class="publish-stage">
-              <div class={cn(stageSheet, "publish-screen")} data-device={device()}>
+            <div class="flex min-h-0 flex-1 justify-center p-5 max-[900px]:p-3">
+              <div class={cn(
+                  stageSheet,
+                  "flex w-full transition-[width] duration-220 ease-out data-[device=mobile]:w-[390px] data-[device=mobile]:max-w-full data-[device=mobile]:rounded-[22px]",
+                )} data-device={device()}>
                 <Show
                   when={frameUrl()}
                   fallback={
-                    <div class="publish-placeholder">
-                      <Icon icon={LoaderCircle} size={20} class="publish-spin" />
+                    <div class="grid flex-1 place-content-center justify-items-center gap-2.5 text-[13px] text-surface-muted">
+                      <Icon icon={LoaderCircle} size={20} class="animate-spin-fast" />
                       Building preview…
                     </div>
                   }
                 >
                   <iframe
+                    class="w-full flex-1 border-0"
                     title="Website preview"
                     sandbox="allow-scripts"
                     referrerpolicy="no-referrer"
@@ -830,8 +838,8 @@ export function Publish(props: { id: string }) {
               </div>
             </div>
           </section>
-          <div class="publish-panel">
-          <DialogHeader class="publish-header">
+          <div class="publish-panel flex min-h-0 flex-col border-l border-(--publish-line) max-[900px]:border-t max-[900px]:border-l-0">
+          <DialogHeader class="px-[22px] pt-5 pb-3.5">
             <DialogTitle>Publish website</DialogTitle>
             <DialogDescription>
               Visitors can see the note's code, title and any data you include.
@@ -855,7 +863,7 @@ export function Publish(props: { id: string }) {
               <details class="publish-data">
                 <summary>
                   Include data
-                  <span class="publish-muted">
+                  <span class="font-normal tracking-normal text-fg-muted normal-case">
                     {site().assets.length} assets · {site().records.length} notes
                   </span>
                 </summary>
@@ -1002,11 +1010,14 @@ export function Publish(props: { id: string }) {
                   <h3 class={sectionLabel}>
                     Live site
                     <Show when={site().state}>
-                      <span class="publish-muted">{site().state}</span>
+                      <span class="font-normal tracking-normal text-fg-muted normal-case">{site().state}</span>
                     </Show>
                   </h3>
-                  <div class="publish-link">
-                    <span title={site().link}>{site().link}</span>
+                  <div class="flex min-w-0 items-center gap-1.5 rounded-sm bg-current/5 py-1.5 pr-1.5 pl-2.5">
+                    <span
+                      class="min-w-0 flex-1 truncate font-mono text-[12px] wrap-normal"
+                      title={site().link}
+                    >{site().link}</span>
                     <Button
                       size="sm"
                       variant="secondary"
@@ -1042,8 +1053,8 @@ export function Publish(props: { id: string }) {
                   </div>
                   <For each={history()}>
                     {(v) => (
-                      <div class="publish-version">
-                        <span>{new Date(v.at).toLocaleString()}</span>
+                      <div class="flex items-center gap-1">
+                        <span class="flex-1">{new Date(v.at).toLocaleString()}</span>
                         <Button size="xs" variant="ghost" onClick={() => void run("version", v.version)}>
                           Preview
                         </Button>
@@ -1059,11 +1070,11 @@ export function Publish(props: { id: string }) {
           </fieldset>
 
           <Show when={busy() || status()}>
-            <div role="status" class="publish-status">
+            <div role="status" class="rounded-sm bg-current/5 px-2.5 py-2 text-[12.5px] wrap-anywhere mx-[22px] mb-2.5">
               {busy() ? "Working…" : status()}
             </div>
           </Show>
-          <DialogFooter class="publish-footer flex-wrap items-center">
+          <DialogFooter class="flex-wrap items-center border-t border-(--publish-line) bg-(--publish-soft) px-[22px] py-3">
             <Button variant="ghost" class="mr-auto" disabled={busy()} onClick={() => void run("export")}>
               Export ZIP
             </Button>
