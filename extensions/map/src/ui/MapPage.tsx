@@ -38,7 +38,6 @@ import {
   listRingPropertyValues,
 } from "../extract";
 import type { MapAvailability, MapNoteItem, MapStyleMode } from "../types";
-import "./map.css";
 
 function ringWrapperStyle(colors: readonly string[] | undefined): string | undefined {
   if (!colors || colors.length === 0) return undefined;
@@ -360,37 +359,37 @@ export function MapPage(props: { active: boolean }) {
   };
 
   return (
-    <section class="map-page">
-      <header class="map-toolbar">
-        <div class="map-toolbar-left">
+    <section class="relative z-3 flex size-full min-h-0 flex-1 flex-col overflow-hidden bg-surface">
+      <header class="z-2 flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-white/8 px-3.5 py-2">
+        <div class="flex min-w-0 shrink-0 items-center gap-2">
           <Icon icon={MapPin} size={15} />
-          <span class="map-toolbar-title">Notes Map</span>
-          <span class="map-toolbar-count">{countLabel()}</span>
+          <span class="text-[13px] font-semibold">Notes Map</span>
+          <span class="rounded-full bg-[rgba(128,128,128,0.16)] px-2 py-0.5 text-[11px] font-medium">{countLabel()}</span>
         </div>
 
         <div
-          class="map-query-field"
+          class="flex max-w-[480px] min-w-[180px] flex-[1_1_220px] cursor-text items-center gap-1.5 rounded-sm border border-transparent bg-[rgba(128,128,128,0.14)] px-2 py-1 transition-[border-color,background-color] duration-120 ease-[ease] focus-within:border-accent focus-within:bg-[rgba(128,128,128,0.18)] data-invalid:border-[#ef4444]"
           data-invalid={hasQueryError() ? "" : undefined}
           onClick={() => editor.focusInput()}
         >
-          <Icon icon={Search} size={13} class="map-query-icon" />
-          <div class="map-query-tokens">
+          <Icon icon={Search} size={13} class="flex-none opacity-70" />
+          <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1">
             <QueryTokenPills
               pills={editor.pills()}
               tagsByName={editor.tagsByName()}
               onRemove={editor.removePill}
             />
-            <div class="map-query-input-wrap">
+            <div class="relative min-w-[72px] flex-[1_1_72px]">
               <QueryHighlightOverlay
                 ref={editor.setHighlightsRef}
                 raw={editor.inputText()}
                 tokens={editor.inputTokens()}
                 tagsByName={editor.tagsByName()}
-                class="map-query-input"
+                class="m-0 w-full border-none px-0 py-px font-[inherit] text-[12px] leading-[1.45] outline-none"
               />
               <input
                 ref={(el) => editor.setInputRef(el)}
-                class="map-query-input map-query-input-real"
+                class="m-0 w-full border-none px-0 py-px font-[inherit] text-[12px] leading-[1.45] outline-none relative bg-transparent text-transparent caret-current placeholder:text-[rgba(160,160,160,0.75)] [&::-webkit-search-cancel-button]:appearance-none"
                 type="search"
                 placeholder={
                   editor.pills().length > 0
@@ -435,7 +434,7 @@ export function MapPage(props: { active: boolean }) {
           <Show when={hasQuery()}>
             <button
               type="button"
-              class="map-query-clear"
+              class="inline-flex flex-none cursor-pointer items-center justify-center rounded-[4px] p-0.5 hover:bg-[rgba(128,128,128,0.2)]"
               title="Clear query"
               aria-label="Clear query"
               onMouseDown={(e) => e.preventDefault()}
@@ -450,11 +449,13 @@ export function MapPage(props: { active: boolean }) {
           </Show>
         </div>
 
-        <div class="map-toolbar-actions">
-          <div class="map-ring-group">
-            <label class="map-ring-picker" title="Property controlling the rings around map previews">
-              <Icon icon={CircleDot} size={13} class="map-ring-picker-icon" />
-              <span class="map-ring-picker-label">Ring</span>
+        <div class="flex items-center gap-2">
+          <div class="inline-flex items-center gap-0.5 rounded-sm bg-[rgba(128,128,128,0.14)] p-0.5">
+            <label
+              class="inline-flex items-center gap-[5px] px-1.5 py-0.5 text-[11.5px]"
+              title="Property controlling the rings around map previews">
+              <Icon icon={CircleDot} size={13} class="flex-none opacity-75" />
+              <span class="font-medium">Ring</span>
               <Select
                 class="h-6 max-w-40 text-[11.5px]"
                 label="Ring color property"
@@ -473,7 +474,7 @@ export function MapPage(props: { active: boolean }) {
             <Show when={ringPropertyId()}>
               <button
                 type="button"
-                class="map-ring-filter-btn"
+                class="inline-flex cursor-pointer items-center gap-[5px] rounded-[6px] px-[7px] py-[3px] text-[11px] font-medium transition-[background-color,color] duration-120 ease-[ease] hover:bg-[rgba(128,128,128,0.16)] data-active:bg-[rgba(255,255,255,0.14)]"
                 data-active={
                   ringPickerOpen() || selectedRingValues().length > 0
                     ? ""
@@ -492,11 +493,11 @@ export function MapPage(props: { active: boolean }) {
                     </>
                   }
                 >
-                  <span class="map-ring-filter-dots">
+                  <span class="inline-flex items-center gap-0.5">
                     <For each={selectedRingColors().slice(0, 4)}>
                       {(hex) => (
                         <span
-                          class="map-ring-filter-dot"
+                          class="size-[7px] rounded-full"
                           style={`background: ${hex}`}
                         />
                       )}
@@ -508,13 +509,13 @@ export function MapPage(props: { active: boolean }) {
             </Show>
           </div>
 
-          <div class="map-style-group" role="tablist" aria-label="Map style">
+          <div class="inline-flex items-center gap-0.5 rounded-sm bg-[rgba(128,128,128,0.14)] p-0.5" role="tablist" aria-label="Map style">
             <For each={styles}>
               {(item) => (
                 <button
                   type="button"
                   role="tab"
-                  class="map-style-btn"
+                  class="cursor-pointer rounded-[6px] px-[9px] py-1 text-[11.5px] font-medium transition-[background-color,color] duration-120 ease-[ease] data-active:bg-[rgba(255,255,255,0.14)]"
                   aria-selected={mapStyle() === item.id ? "true" : "false"}
                   data-active={mapStyle() === item.id ? "" : undefined}
                   onClick={() => setMapStyle(item.id)}
@@ -549,11 +550,13 @@ export function MapPage(props: { active: boolean }) {
       </header>
 
       <Show when={ringPickerOpen() && ringPropertyId()}>
-        <div class="map-ring-values-bar" aria-label="Choose ring values">
-          <span class="map-ring-values-label">Show ring for:</span>
+        <div
+          class="flex max-h-[92px] shrink-0 flex-wrap items-center gap-1.5 overflow-y-auto border-b border-white/8 bg-[rgba(128,128,128,0.07)] px-3.5 py-[7px]"
+          aria-label="Choose ring values">
+          <span class="mr-0.5 text-[11px] font-medium">Show ring for:</span>
           <button
             type="button"
-            class="map-ring-value-chip"
+            class="inline-flex cursor-pointer items-center gap-[5px] rounded-full border border-white/12 px-2 py-[3px] text-[11.5px] font-medium transition-[background-color,border-color,color] duration-120 ease-[ease] hover:bg-[rgba(128,128,128,0.16)] data-selected:border-[rgba(255,255,255,0.32)] data-selected:bg-[rgba(255,255,255,0.14)]"
             data-selected={selectedRingValues().length === 0 ? "" : undefined}
             onClick={() => setSelectedRingValues([])}
           >
@@ -562,7 +565,7 @@ export function MapPage(props: { active: boolean }) {
           <Show
             when={availableRingValues().length > 0}
             fallback={
-              <span class="map-ring-values-empty">
+              <span class="text-[11.5px] opacity-80">
                 No values found on mapped notes for this property.
               </span>
             }
@@ -576,7 +579,7 @@ export function MapPage(props: { active: boolean }) {
                 return (
                   <button
                     type="button"
-                    class="map-ring-value-chip"
+                    class="inline-flex cursor-pointer items-center gap-[5px] rounded-full border border-white/12 px-2 py-[3px] text-[11.5px] font-medium transition-[background-color,border-color,color] duration-120 ease-[ease] hover:bg-[rgba(128,128,128,0.16)] data-selected:border-[rgba(255,255,255,0.32)] data-selected:bg-[rgba(255,255,255,0.14)]"
                     data-selected={isSelected() ? "" : undefined}
                     style={
                       isSelected()
@@ -586,12 +589,12 @@ export function MapPage(props: { active: boolean }) {
                     onClick={() => toggleRingValue(item.label)}
                   >
                     <span
-                      class="map-ring-value-dot"
+                      class="size-[7px] flex-none rounded-full"
                       style={`background: ${item.colorHex}`}
                     />
                     <span>{item.label}</span>
                     <Show when={item.count > 0}>
-                      <span class="map-ring-value-count">{item.count}</span>
+                      <span class="text-[10px] opacity-65">{item.count}</span>
                     </Show>
                   </button>
                 );
@@ -601,7 +604,7 @@ export function MapPage(props: { active: boolean }) {
           <Show when={selectedRingValues().length > 0}>
             <button
               type="button"
-              class="map-ring-values-clear"
+              class="ml-auto cursor-pointer rounded-[5px] px-1.5 py-0.5 text-[11px] hover:bg-[rgba(128,128,128,0.16)]"
               onClick={() => setSelectedRingValues([])}
             >
               Reset
@@ -618,7 +621,7 @@ export function MapPage(props: { active: boolean }) {
             editor.activeToken() !== undefined)
         }
       >
-        <div class="map-query-assist">
+        <div class="flex shrink-0 flex-col gap-1.5 border-b border-white/8 bg-[rgba(128,128,128,0.06)] px-3.5 py-1.5 empty:hidden">
           <QueryFeedbackBar
             activeToken={queryFocused() ? editor.activeToken() : undefined}
             diagnostics={parsedQuery().diagnostics}
@@ -636,7 +639,7 @@ export function MapPage(props: { active: boolean }) {
       </Show>
 
       <Show when={availability()?.available && allMapItems().length === 0}>
-        <div class="map-empty-banner">
+        <div class="flex shrink-0 items-center gap-2 border-b border-white/8 bg-[rgba(128,128,128,0.1)] px-4 py-[7px] text-[12px] [&_code]:rounded-[4px] [&_code]:bg-[rgba(128,128,128,0.18)] [&_code]:px-[5px] [&_code]:py-px [&_code]:text-[11px]">
           <Icon icon={MapPin} size={13} />
           <span>
             No notes have a <code>location</code> property yet. Add{" "}
@@ -656,12 +659,12 @@ export function MapPage(props: { active: boolean }) {
           mapNotes().length === 0
         }
       >
-        <div class="map-empty-banner">
+        <div class="flex shrink-0 items-center gap-2 border-b border-white/8 bg-[rgba(128,128,128,0.1)] px-4 py-[7px] text-[12px] [&_code]:rounded-[4px] [&_code]:bg-[rgba(128,128,128,0.18)] [&_code]:px-[5px] [&_code]:py-px [&_code]:text-[11px]">
           <Icon icon={Search} size={13} />
           <span>No mapped notes match this query.</span>
           <button
             type="button"
-            class="map-banner-clear"
+            class="ml-1 cursor-pointer rounded-[5px] bg-[rgba(128,128,128,0.22)] px-2 py-0.5 text-[11px] font-medium hover:bg-[rgba(128,128,128,0.34)]"
             onClick={() => setQuery("")}
           >
             Clear query
@@ -669,10 +672,10 @@ export function MapPage(props: { active: boolean }) {
         </div>
       </Show>
 
-      <div class="map-body">
-        <div class="map-native-host" ref={hostRef}>
+      <div class="relative flex min-h-0 w-full flex-1">
+        <div class="relative min-h-0 min-w-0 flex-1 overflow-hidden" ref={hostRef}>
           <Show when={availability() && !availability()!.available}>
-            <div class="map-status-unavailable">
+            <div class="absolute inset-0 flex flex-col items-center justify-center gap-2.5 p-6 text-center [&_h2]:m-0 [&_h2]:text-[15px] [&_h2]:font-semibold [&_p]:m-0 [&_p]:max-w-[420px] [&_p]:text-[12.5px] [&_p]:leading-[1.5]">
               <Icon icon={MapPin} size={28} />
               <h2>Apple Maps unavailable</h2>
               <p>{availability()?.reason}</p>
@@ -681,11 +684,12 @@ export function MapPage(props: { active: boolean }) {
         </div>
 
         <Show when={listOpen()}>
-          <aside class="map-list-drawer scroll-on-move" aria-label="Mapped notes">
+          <aside
+            class="scroll-on-move flex min-h-0 w-[268px] shrink-0 flex-col gap-1 overflow-y-auto border-l border-white/8 p-2" aria-label="Mapped notes">
             <Show
               when={mapNotes().length > 0}
               fallback={
-                <div class="map-status-empty">
+                <div class="absolute inset-0 flex flex-col items-center justify-center gap-2.5 p-6 text-center [&_h2]:m-0 [&_h2]:text-[15px] [&_h2]:font-semibold [&_p]:m-0 [&_p]:max-w-[420px] [&_p]:text-[12.5px] [&_p]:leading-[1.5]">
                   <p>
                     {hasQuery()
                       ? "No mapped notes match this query."
@@ -698,7 +702,7 @@ export function MapPage(props: { active: boolean }) {
                 {(item) => (
                   <button
                     type="button"
-                    class="map-list-item"
+                    class="group/item flex w-full cursor-pointer items-center gap-2.5 rounded-[10px] border border-transparent p-2 text-left transition-[background-color,border-color] duration-120 ease-[ease] hover:bg-[rgba(128,128,128,0.12)] data-selected:border-white/16 data-selected:bg-[rgba(128,128,128,0.18)]"
                     data-selected={selectedId() === item().id ? "" : undefined}
                     onClick={() => {
                       setSelectedId(item().id);
@@ -709,11 +713,11 @@ export function MapPage(props: { active: boolean }) {
                     }
                   >
                     <div
-                      class="map-list-circle-ring"
+                      class="flex size-[38px] shrink-0 items-center justify-center rounded-full bg-[rgba(255,255,255,0.7)] p-[2.5px]"
                       style={ringWrapperStyle(item().ringColors)}
                     >
                       <div
-                        class="map-list-circle"
+                        class="flex size-full items-center justify-center overflow-hidden rounded-full bg-accent text-[13px] font-semibold text-white"
                         style={
                           item().accentHex
                             ? `background: ${item().accentHex}`
@@ -724,22 +728,22 @@ export function MapPage(props: { active: boolean }) {
                           when={item().previewImage}
                           fallback={item().title.trim().charAt(0).toUpperCase() || "•"}
                         >
-                          {(src) => <img src={src()} alt="" />}
+                          {(src) => <img class="size-full object-cover" src={src()} alt="" />}
                         </Show>
                       </div>
                     </div>
-                    <div class="map-list-meta">
-                      <span class="map-list-title">{item().title}</span>
+                    <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span class="truncate text-[12.5px] font-semibold">{item().title}</span>
                       <Show when={item().locationText}>
-                        {(loc) => <span class="map-list-sub">{loc()}</span>}
+                        {(loc) => <span class="truncate text-[11px]">{loc()}</span>}
                       </Show>
                       <Show when={item().ringLabels && item().ringLabels!.length > 0}>
-                        <div class="map-list-tags">
+                        <div class="mt-px flex flex-wrap gap-1">
                           <For each={item().ringLabels!.slice(0, 3)}>
                             {(tag) => (
-                              <span class="map-list-tag">
+                              <span class="inline-flex max-w-full items-center gap-1 truncate rounded-full bg-[rgba(128,128,128,0.16)] px-1.5 py-px text-[10px] leading-[1.2]">
                                 <span
-                                  class="map-list-tag-dot"
+                                  class="size-1.5 flex-none rounded-full"
                                   style={`background: ${tag.colorHex}`}
                                 />
                                 {tag.label}
@@ -749,13 +753,13 @@ export function MapPage(props: { active: boolean }) {
                         </div>
                       </Show>
                       <Show when={item().previewText}>
-                        {(txt) => <span class="map-list-preview">{txt()}</span>}
+                        {(txt) => <span class="truncate text-[11px] opacity-80">{txt()}</span>}
                       </Show>
                     </div>
                     <Button
                       variant="ghost"
                       size="icon-xs"
-                      class="map-list-open"
+                      class="opacity-0 transition-opacity duration-120 ease-[ease] group-hover/item:opacity-100 group-data-selected/item:opacity-100"
                       title="Open note"
                       aria-label={`Open ${item().title}`}
                       onClick={(e) => {
