@@ -5,6 +5,8 @@ import type { PropertyRenderProps, Scalar } from "@itonox/core/properties";
 import { Icon } from "@itonox/ui/Icon";
 import { asList, moveItem, removeItem, replaceItem, type ScalarKind } from "../scalars";
 import { ScalarField } from "./ScalarField";
+import { cn } from "@itonox/ui/cn";
+import { propertyAddButton, propertyHover, propertyIconButton } from "../styles";
 
 /** A list of scalars; in the panel, rows that can be edited, removed and reordered. */
 export function ListRenderer(props: PropertyRenderProps) {
@@ -51,11 +53,11 @@ function ListEditor(props: PropertyRenderProps & { kind: ScalarKind }) {
   const name = () => props.property.name;
 
   return (
-    <div class="property-list">
+    <div class="flex min-w-0 flex-1 flex-col">
       <Show when={items().length > 1}>
         <button
           type="button"
-          class="property-add-item"
+          class={cn(propertyAddButton, propertyHover)}
           aria-expanded={collapsed() ? "false" : "true"}
           onClick={() => setCollapsed(!collapsed())}
         >
@@ -64,11 +66,11 @@ function ListEditor(props: PropertyRenderProps & { kind: ScalarKind }) {
         </button>
       </Show>
       <Show when={!collapsed() || items().length <= 1}>
-        <ol class="property-list-items" ref={list}>
+        <ol class="flex flex-col" ref={list}>
           <For each={items()} keyed={false}>
             {(item, index) => (
               <li
-                class="property-list-item"
+                class="flex items-start gap-0.5 rounded-sm data-dragging:opacity-45 data-drop:shadow-[inset_0_2px_0_var(--accent)]"
                 data-dragging={dragFrom() === index ? "" : undefined}
                 data-drop={dropAt() === index && dragFrom() !== index ? "" : undefined}
                 onDragOver={(event: DragEvent) => {
@@ -86,7 +88,7 @@ function ListEditor(props: PropertyRenderProps & { kind: ScalarKind }) {
               >
                 <button
                   type="button"
-                  class="property-handle"
+                  class={cn(propertyIconButton, propertyHover, "cursor-grab text-fg-faint")}
                   draggable="true"
                   data-handle={index}
                   aria-label={`Item ${index + 1} of ${
@@ -127,7 +129,7 @@ function ListEditor(props: PropertyRenderProps & { kind: ScalarKind }) {
                 />
                 <button
                   type="button"
-                  class="property-icon-button"
+                  class={cn(propertyIconButton, "enabled:hover:bg-field-hover enabled:hover:text-surface-fg")}
                   aria-label={`Remove item ${index + 1} from ${name()}`}
                   onClick={() => write(removeItem(items(), index))}
                 >
@@ -140,7 +142,7 @@ function ListEditor(props: PropertyRenderProps & { kind: ScalarKind }) {
         <Show
           when={adding()}
           fallback={
-            <button type="button" class="property-add-item" onClick={add}>
+            <button type="button" class={cn(propertyAddButton, propertyHover)} onClick={add}>
               <Icon icon={Plus} size={11} /> Add item
             </button>
           }

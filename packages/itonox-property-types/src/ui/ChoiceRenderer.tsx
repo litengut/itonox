@@ -17,6 +17,7 @@ import { findOption, findOptionByName, type ChoiceConfig } from "../choice";
 import { defaultTagColor, readLook, tagColorClass } from "../look";
 import { asList } from "../scalars";
 import { OptionChip } from "./OptionChip";
+import { propertyChip, propertyHover, propertyIconButton, propertyInput } from "../styles";
 
 /** Options whose names match the typed words, best matches first. */
 function rank(options: readonly PropertyOption[], query: string) {
@@ -101,7 +102,7 @@ function OptionPicker(props: {
       submitOnSelect
     >
       <AutocompleteInput
-        class="property-input property-option-input"
+        class={cn(propertyInput, "flex-[1_1_80px]")}
         aria-label={props.label}
         placeholder={props.config.options.length ? "Choose…" : "Add option…"}
         autofocus={props.autofocus}
@@ -164,7 +165,7 @@ export function ChoiceRenderer(props: PropertyRenderProps & { multiple: boolean 
   const name = () => props.property.name;
 
   return (
-    <span class="property-choices">
+    <span class="flex min-w-0 flex-1 flex-wrap items-center gap-1 py-0.5">
       <For each={selected()}>
         {(id) => (
           <Show
@@ -172,7 +173,7 @@ export function ChoiceRenderer(props: PropertyRenderProps & { multiple: boolean 
               findOption(config(), id) ??
               (config().open ? { id: String(id), name: String(id) } : undefined)
             }
-            fallback={<span class="property-chip property-chip-missing">{String(id)}</span>}
+            fallback={<span class={cn(propertyChip, "bg-surface-2 pr-2 text-fg-faint line-through")}>{String(id)}</span>}
           >
             {(option) => (
               <OptionChip
@@ -197,7 +198,7 @@ export function ChoiceRenderer(props: PropertyRenderProps & { multiple: boolean 
           fallback={
             <button
               type="button"
-              class="property-add-inline"
+              class={cn(propertyIconButton, propertyHover)}
               aria-label={props.multiple ? `Add to ${name()}` : `Change ${name()}`}
               onClick={() => setPicking(true)}
             >

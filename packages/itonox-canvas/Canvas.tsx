@@ -341,7 +341,7 @@ function CanvasTags(props: { note: Note }) {
             <button
               {...part}
               type="button"
-              class="note-badge canvas-properties-trigger"
+              class="note-badge ml-[5px] flex-none gap-1"
               aria-label={`Properties${propertyCount() ? `, ${propertyCount()} set` : ""}`}
               title="Properties"
             >
@@ -353,7 +353,7 @@ function CanvasTags(props: { note: Note }) {
         <PopoverContent
           side="top"
           sideOffset={8}
-          class="canvas-properties-popover"
+          class="w-[min(440px,calc(100vw-32px))] px-2 py-1.5"
           onKeyDown={(event: KeyboardEvent) => event.stopPropagation()}
           onWheel={(event: WheelEvent) => event.stopPropagation()}
         >

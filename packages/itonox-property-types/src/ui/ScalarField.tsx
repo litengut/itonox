@@ -8,6 +8,7 @@ import { cn } from "@itonox/ui/cn";
 import { Icon } from "@itonox/ui/Icon";
 import { checkbox, checkboxIndicator } from "@itonox/ui/styles";
 import { parseInput, scalarInputText, type ScalarKind } from "../scalars";
+import { propertyHover, propertyIconButton, propertyInput } from "../styles";
 
 /** A one-line field that commits on Enter or blur and reverts on Escape. */
 export function ScalarField(props: {
@@ -56,7 +57,7 @@ export function ScalarField(props: {
 
   const check = () => (
     <Checkbox
-      class={cn(checkbox, "property-checkbox")}
+      class={cn(checkbox, "mx-1.5 my-1")}
       aria-label={props.label}
       checked={props.value === true}
       disabled={props.disabled}
@@ -72,9 +73,9 @@ export function ScalarField(props: {
 
   return (
     <Show when={props.kind !== "checkbox"} fallback={check()}>
-      <span class="property-field" data-invalid={error() ? "" : undefined}>
+      <span class="relative flex min-w-0 flex-1 items-center gap-1" data-invalid={error() ? "" : undefined}>
         <Input
-          class="property-input"
+          class={propertyInput}
           type={props.kind === "date" ? "date" : "text"}
           inputmode={
             props.kind === "number" ? "decimal" : props.kind === "url" ? "url" : undefined
@@ -118,7 +119,7 @@ export function ScalarField(props: {
           }
         >
           <a
-            class="property-link"
+            class={cn(propertyIconButton, propertyHover)}
             href={String(props.value)}
             target="_blank"
             rel="noreferrer"
@@ -129,7 +130,7 @@ export function ScalarField(props: {
           </a>
         </Show>
         <Show when={error()}>
-          <span class="property-error" role="alert">
+          <span class="flex-none text-[11px] whitespace-nowrap text-danger" role="alert">
             {error()}
           </span>
         </Show>

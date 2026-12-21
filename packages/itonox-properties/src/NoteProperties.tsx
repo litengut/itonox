@@ -25,6 +25,18 @@ import { isEmptyValue } from "@itonox/property-types/scalars";
 import { cn } from "@itonox/ui/cn";
 import { Icon } from "@itonox/ui/Icon";
 import {
+  propertyBody,
+  propertyCount,
+  propertyName,
+  propertyRow,
+  propertyValue,
+} from "./propertyStyles";
+import {
+  propertyAddButton,
+  propertyIconButton,
+  propertyInput,
+} from "@itonox/property-types/styles";
+import {
   creatableChoices,
   describeType,
   propertyIcon,
@@ -68,7 +80,7 @@ function PropertyRow(props: {
 
   return (
     <div
-      class="property-row"
+      class={propertyRow}
       data-type={property().type.id}
       draggable={props.stampDragMime ? "true" : undefined}
       onDragStart={(event) => {
@@ -78,7 +90,10 @@ function PropertyRow(props: {
       }}
     >
       <span
-        class="property-name"
+        class={cn(
+          propertyName,
+          props.stampDragMime && "cursor-grab group-active/row:cursor-grabbing",
+        )}
         title={
           props.stampDragMime
             ? `${property().name} · ${describeType(app.properties, property().type)} (drag onto canvas to place stamp)`
@@ -86,9 +101,9 @@ function PropertyRow(props: {
         }
       >
         <Icon icon={propertyIcon(app.properties, property())} size={12} />
-        <span class="property-name-text">{property().name}</span>
+        <span class="truncate">{property().name}</span>
       </span>
-      <span class="property-value">
+      <span class={propertyValue}>
         <Dynamic
           component={property().render(property().type)}
           note={props.note}
@@ -104,7 +119,7 @@ function PropertyRow(props: {
         {(onStamp) => (
           <button
             type="button"
-            class="property-icon-button property-stamp-btn"
+            class={cn(propertyIconButton, "enabled:hover:bg-field-hover enabled:hover:text-surface-fg opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100", "property-stamp-btn")}
             aria-label={`Place ${property().name} stamp on canvas`}
             title={`Place ${property().name} stamp on canvas`}
             disabled={!app.ready()}
@@ -116,7 +131,7 @@ function PropertyRow(props: {
       </Show>
       <button
         type="button"
-        class="property-icon-button property-remove"
+        class={cn(propertyIconButton, "enabled:hover:bg-field-hover enabled:hover:text-surface-fg opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100", "property-remove")}
         aria-label={`Remove ${property().name} from this note`}
         title="Remove property"
         disabled={!app.ready()}
@@ -183,7 +198,10 @@ function AddProperty(props: {
       fallback={
         <button
           type="button"
-          class="property-add"
+          class={cn(
+            propertyAddButton,
+            "mt-0.5 px-2 enabled:hover:bg-field-hover enabled:hover:text-surface-fg",
+          )}
           disabled={!app.ready()}
           onClick={() => setEditing(true)}
         >
@@ -211,7 +229,7 @@ function AddProperty(props: {
         submitOnSelect
       >
         <AutocompleteInput
-          class="property-input property-add-input"
+          class={cn(propertyInput, "mt-0.5 h-[22px] w-[min(260px,100%)] flex-none px-2")}
           aria-label="Property name"
           placeholder="Find or create a property"
           autofocus
@@ -234,8 +252,8 @@ function AddProperty(props: {
               {(entry) => (
                 <AutocompleteItem value={entry().property.id} label={entry().property.name}>
                   <Icon icon={propertyIcon(app.properties, entry().property)} size={12} />
-                  <span class="property-popup-name">{entry().property.name}</span>
-                  <span class="property-popup-hint">
+                  <span class="flex-1">{entry().property.name}</span>
+                  <span class="text-[11px] text-fg-faint in-data-highlighted:text-inherit in-data-highlighted:opacity-75">
                     {describeType(app.properties, entry().property.type)}
                   </span>
                 </AutocompleteItem>
@@ -243,7 +261,7 @@ function AddProperty(props: {
             </For>
             <Show when={typed() && !exists()}>
               <AutocompleteGroup>
-                <AutocompleteGroupLabel class="property-popup-group">
+                <AutocompleteGroupLabel class="px-[9px] pt-1.5 pb-[3px] text-[11px] text-fg-faint">
                   Create “{typed()}” as
                 </AutocompleteGroupLabel>
                 <For
@@ -367,8 +385,13 @@ export function NoteProperties(props: {
     announce(`Removed ${name}`);
   };
 
-  const body = () => (
-    <div class="property-body">
+  const body = (collapsible: boolean) => (
+    <div
+      class={cn(
+        propertyBody,
+        collapsible && "max-h-[min(45vh,480px)] overflow-y-auto",
+      )}
+    >
       <For each={shown()} keyed={(entry) => entry.property.id}>
         {(entry) => (
           <PropertyRow
@@ -385,7 +408,7 @@ export function NoteProperties(props: {
       </For>
       <AddProperty available={available()} onAdd={add} />
       <Show when={automatic().length}>
-        <dl class="property-automatic">
+        <dl class="mt-1 flex flex-wrap gap-x-3.5 gap-y-0.5 border-t border-dashed border-border px-1 pt-1.5 text-[11px] text-fg-faint">
           <For each={automatic()} keyed={(entry) => entry.property.id}>
             {(entry) => {
               const display = () => {
@@ -401,9 +424,9 @@ export function NoteProperties(props: {
               return (
                 <Show when={display()}>
                   {(text) => (
-                    <div class="property-automatic-item">
+                    <div class="inline-flex gap-[5px]">
                       <dt>{entry().property.name}</dt>
-                      <dd>{text()}</dd>
+                      <dd class="text-surface-muted tabular-nums">{text()}</dd>
                     </div>
                   )}
                 </Show>
@@ -422,27 +445,33 @@ export function NoteProperties(props: {
     <Show
       when={!props.expanded}
       fallback={
-        <div class={cn("note-properties", props.class)} data-expanded="">
-          {body()}
+        <div class={cn("note-properties flex-none text-[12px]", props.class)} data-expanded="">
+          {body(false)}
         </div>
       }
     >
       <Collapsible
-        class={cn("note-properties", props.class)}
+        class={cn("note-properties flex-none text-[12px]", props.class)}
         open={panelOpen()}
         onOpenChange={(open: boolean) => setPanelOpen(open)}
         onKeyDown={(event: KeyboardEvent) => event.stopPropagation()}
       >
-        <CollapsibleTrigger class="property-trigger">
-          <Icon icon={ChevronRight} size={12} class="property-chevron" />
+        <CollapsibleTrigger class="group/trigger inline-flex h-6 cursor-default items-center gap-[5px] rounded-sm pr-2 pl-1 font-medium text-surface-muted hover:bg-field-hover hover:text-surface-fg">
+          <Icon
+            icon={ChevronRight}
+            size={12}
+            class="transition-[rotate] duration-160 ease-out group-aria-expanded/trigger:rotate-90"
+          />
           Properties
           <Show when={filled().length}>
-            <span class="property-count" aria-label={`${filled().length} set`}>
+            <span class={propertyCount} aria-label={`${filled().length} set`}>
               {filled().length}
             </span>
           </Show>
         </CollapsibleTrigger>
-        <CollapsiblePanel class="property-panel">{body()}</CollapsiblePanel>
+        <CollapsiblePanel class="h-[var(--collapsible-panel-height,auto)] overflow-hidden transition-[height] duration-180 ease-out data-ending-style:h-0 data-starting-style:h-0">
+          {body(true)}
+        </CollapsiblePanel>
       </Collapsible>
     </Show>
   );

@@ -25,7 +25,7 @@ function Badge(props: {
   return (
     <button
       type="button"
-      class="note-badge property-badge"
+      class="note-badge property-badge max-w-[180px]"
       data-empty={props.badge.empty ? "" : undefined}
       aria-label={label()}
       title={`${property().name}: ${props.badge.text}`}
@@ -34,8 +34,8 @@ function Badge(props: {
       onClick={() => props.badge.filter && props.onFilter(props.badge.filter)}
     >
       <Icon icon={propertyIcon(app.properties, property())} size={11} />
-      <span class="property-badge-key">{property().name}</span>
-      <span class="property-badge-value">
+      <span class="flex-none opacity-70">{property().name}</span>
+      <span class="min-w-0 overflow-hidden text-ellipsis">
         <Show when={props.badge.value !== undefined} fallback={props.badge.text}>
           <Dynamic
             component={property().render(property().type)}
@@ -73,7 +73,7 @@ export function PropertyBadges(props: {
 
   return (
     <Show when={badges().length}>
-      <div class="property-badges">
+      <div class="flex min-w-0 flex-wrap items-center gap-[5px]">
         <For each={inline()} keyed={(badge) => badge.key}>
           {(badge) => (
             <Badge
@@ -98,7 +98,7 @@ export function PropertyBadges(props: {
                 </button>
               )}
             />
-            <PopoverContent class="property-badges-popover">
+            <PopoverContent class="flex w-[min(320px,calc(100vw-32px))] flex-wrap gap-[5px] p-2">
               <For each={rest()} keyed={(badge) => badge.key}>
                 {(badge) => (
                   <Badge

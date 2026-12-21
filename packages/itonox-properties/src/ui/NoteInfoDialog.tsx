@@ -21,6 +21,13 @@ import {
 import { Icon } from "@itonox/ui/Icon";
 import { describeType, propertyIcon } from "../propertySettingsModel";
 import "@itonox/property-types/properties.css";
+import { cn } from "@itonox/ui/cn";
+import {
+  propertyCount,
+  propertyName,
+  propertyRow,
+  propertyValue,
+} from "../propertyStyles";
 
 const [infoOpen, setInfoOpen] = createSignal(false);
 
@@ -72,21 +79,21 @@ function InfoPropertyRow(props: {
 
   return (
     <div
-      class="property-row note-info-row"
+      class={cn(propertyRow, "grid-cols-[minmax(110px,165px)_minmax(0,1fr)]")}
       data-access={property().access}
       data-type={property().type.id}
     >
       <span
-        class="property-name"
+        class={propertyName}
         title={`${property().name} (${property().key}) · ${describeType(app.properties, property().type)}${accessNote()}`}
       >
         <Icon icon={propertyIcon(app.properties, property())} size={12} />
-        <span class="property-name-text">{property().name}</span>
+        <span class="truncate">{property().name}</span>
         <Show when={property().access === "hidden"}>
           <Icon
             icon={EyeOff}
             size={11}
-            class="note-info-access-icon"
+            class="ml-auto flex-none text-fg-faint opacity-65"
             aria-label="Hidden"
           />
         </Show>
@@ -94,17 +101,17 @@ function InfoPropertyRow(props: {
           <Icon
             icon={Lock}
             size={10}
-            class="note-info-access-icon"
+            class="ml-auto flex-none text-fg-faint opacity-65"
             aria-label="Read-only"
           />
         </Show>
       </span>
-      <span class="property-value">
+      <span class={propertyValue}>
         <Show
           when={property().access === "editable"}
           fallback={
             <span
-              class="note-info-readonly"
+              class="min-w-0 truncate px-1.5 text-[12px] text-surface-fg tabular-nums select-text data-empty:text-fg-faint"
               data-empty={display() === "—" ? "" : undefined}
               title={display()}
             >
@@ -208,7 +215,7 @@ export function NoteInfoDialog() {
       <Show when={note()}>
         {(current) => (
           <DialogContent
-            class="note-info-dialog"
+            class="w-[min(760px,calc(100vw-32px))] max-h-[min(80vh,720px)]"
             onKeyDown={(event: KeyboardEvent) => {
               if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "i") {
                 event.preventDefault();
@@ -217,19 +224,19 @@ export function NoteInfoDialog() {
             }}
           >
             <DialogHeader>
-              <DialogTitle class="note-info-title">
+              <DialogTitle class="flex min-w-0 items-center gap-[7px]">
                 <Icon icon={Info} size={15} class="text-fg-muted" />
                 <span class="truncate">{noteTitle(current()) || "Untitled"}</span>
-                <span class="property-count">{allEntries().length}</span>
+                <span class={propertyCount}>{allEntries().length}</span>
               </DialogTitle>
             </DialogHeader>
 
-            <div class="note-info-toolbar">
-              <div class="note-info-search">
+            <div class="mt-0.5 mb-1.5 flex items-center gap-2">
+              <div class="flex h-[30px] min-w-0 flex-1 items-center gap-1.5 rounded-sm bg-field px-[9px] shadow-[inset_0_0_0_1px_var(--border)] focus-within:shadow-[inset_0_0_0_1px_var(--accent)]">
                 <Icon icon={Search} size={13} class="text-fg-faint" />
                 <input
                   type="text"
-                  class="note-info-search-input"
+                  class="min-w-0 flex-1 bg-transparent text-[12.5px] text-surface-fg outline-none placeholder:text-fg-faint"
                   placeholder="Filter properties…"
                   value={query()}
                   onInput={(event) => setQuery(event.currentTarget.value)}
@@ -237,7 +244,7 @@ export function NoteInfoDialog() {
               </div>
               <button
                 type="button"
-                class="note-info-filter-btn"
+                class="h-[30px] flex-none cursor-pointer rounded-sm bg-surface-2 px-2.5 text-[12px] font-medium text-surface-muted shadow-[inset_0_0_0_1px_var(--border)] hover:text-surface-fg data-active:bg-accent-soft data-active:text-surface-fg data-active:shadow-[inset_0_0_0_1px_var(--accent)]"
                 aria-pressed={hideEmpty() ? "true" : "false"}
                 data-active={hideEmpty() ? "" : undefined}
                 onClick={() => setHideEmpty((value) => !value)}
@@ -246,11 +253,11 @@ export function NoteInfoDialog() {
               </button>
             </div>
 
-            <div class="note-info-list property-body scroll-on-move">
+            <div class="scroll-on-move flex min-h-40 flex-1 flex-col gap-0.5 overflow-y-auto px-0.5 pt-1 pb-2 text-[12px]">
               <Show
                 when={totalCount() > 0}
                 fallback={
-                  <div class="note-info-empty">No matching properties.</div>
+                  <div class="px-3 py-7 text-center text-[12.5px] text-fg-faint">No matching properties.</div>
                 }
               >
                 <For each={filteredEntries()} keyed={(entry) => entry.property.id}>
@@ -260,14 +267,17 @@ export function NoteInfoDialog() {
                 </For>
                 <For each={extraKeys()}>
                   {(item) => (
-                    <div class="property-row note-info-row" data-access="hidden">
-                      <span class="property-name" title={`${item[0]} · hidden`}>
+                    <div
+                      class={cn(propertyRow, "grid-cols-[minmax(110px,165px)_minmax(0,1fr)]")}
+                      data-access="hidden"
+                    >
+                      <span class={propertyName} title={`${item[0]} · hidden`}>
                         <Icon icon={EyeOff} size={12} />
-                        <span class="property-name-text">{item[0]}</span>
+                        <span class="truncate">{item[0]}</span>
                       </span>
-                      <span class="property-value">
+                      <span class={propertyValue}>
                         <span
-                          class="note-info-readonly"
+                          class="min-w-0 truncate px-1.5 text-[12px] text-surface-fg tabular-nums select-text"
                           title={formatRawValue(item[1])}
                         >
                           {formatRawValue(item[1])}
