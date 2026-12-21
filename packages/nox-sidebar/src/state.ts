@@ -393,7 +393,7 @@ export function createSidebarState() {
     groups: [],
   };
 
-  /** Unified pipeline result for an open ordinary saved query (preserving `match?.id` and `ResultGroup`s). */
+  /** Unified pipeline result for an open ordinary saved query (preserving `match?.ref` and `ResultGroup`s). */
   function savedPipeline(expression: string): QueryPipelineResult {
     const managed = savedSessions().get(expression);
     if (!managed) return emptyPipeline;

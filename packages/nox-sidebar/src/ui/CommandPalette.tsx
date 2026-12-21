@@ -667,7 +667,7 @@ export function CommandPalette() {
                           event.preventDefault();
                           app.setPaletteOpen(false);
                           remember(`note:${hit.note.id}`);
-                          app.open(hit.note.id, searching() ? hit.match?.id : undefined, true);
+                          app.open(hit.note.id, searching() ? hit.match?.ref : undefined, true);
                           return;
                         }
                       }
@@ -788,7 +788,7 @@ export function CommandPalette() {
                               const { note, match } = result();
                               app.setPaletteOpen(false);
                               remember(`note:${note.id}`);
-                              app.open(note.id, searching() ? match?.id : undefined);
+                              app.open(note.id, searching() ? match?.ref : undefined);
                             }}
                           >
                             <span class={itemIcon}>
@@ -856,7 +856,7 @@ export function CommandPalette() {
                   onClick={() => {
                     app.setPaletteOpen(false);
                     remember(`note:${hit().note.id}`);
-                    app.open(hit().note.id, searching() ? hit().match?.id : undefined, true);
+                    app.open(hit().note.id, searching() ? hit().match?.ref : undefined, true);
                   }}
                 >
                   <Icon icon={ExternalLink} size={12} />

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { agentTools, type AgentTool, type CommandService } from "@nox/core/commands";
 import type { AgentToolSpec } from "./types";
-import type { AgentTurn } from "./augment";
+import type { AgentTurn } from "@nox/core/commands/types";
 
 const noArgs = z.object({});
 

@@ -12,6 +12,7 @@ import type {
 } from "./types";
 import type { Note } from "@nox/core/notes/types";
 import type { SpacesState } from "@nox/core/spaces";
+import type { NotesLibrary } from "@nox/core/storage";
 import {
   componentProps,
   magicTagsMigration,
@@ -1109,5 +1110,5 @@ export function createLibrary(
     initialize,
     pruneAssets,
     referencedAssets,
-  };
+  } satisfies NotesLibrary;
 }

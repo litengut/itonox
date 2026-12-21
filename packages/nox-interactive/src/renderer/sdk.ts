@@ -28,7 +28,7 @@ import {
   untitledTitle,
   type Note,
 } from "@nox/core/notes";
-import { noteDescription } from "@nox/agent/aiIndex";
+import { noteDescription } from "@nox/query/aiIndex";
 import { parseTags, readTags, withTags } from "@nox/query/tags";
 
 /** What interactive notes see of a note. */

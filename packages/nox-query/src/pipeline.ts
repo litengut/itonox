@@ -1,16 +1,15 @@
-import type { ExcalidrawElement } from "@excalidraw/element/types";
-import { elementSearchText } from "@nox/canvas/data";
-import { needsIndex } from "@nox/agent/aiIndex";
+import { needsIndex } from "./aiIndex";
 import {
-  isKind,
   kindLabel,
   noteCreationDate,
   noteDateKey,
   noteModified,
+  noteSearchParts,
   notePreview,
   noteText,
   noteTitle,
   type Note,
+  type SearchPart,
 } from "@nox/core/notes";
 import {
   optionsOf,
@@ -52,7 +51,22 @@ function indexNote(note: Note) {
 }
 
 const noteIndexes = new WeakMap<Note, ReturnType<typeof indexNote>>();
-const elementIndexes = new WeakMap<ExcalidrawElement, ReturnType<typeof indexSearchText>>();
+const partIndexes = new WeakMap<
+  Note,
+  { part: SearchPart; index: ReturnType<typeof indexSearchText> }[]
+>();
+
+function indexedParts(note: Note) {
+  let indexed = partIndexes.get(note);
+  if (!indexed) {
+    indexed = noteSearchParts(note).map((part) => ({
+      part,
+      index: indexSearchText(part.text),
+    }));
+    partIndexes.set(note, indexed);
+  }
+  return indexed;
+}
 
 /**
  * Run lexical search over an already-filtered list of eligible notes.
@@ -95,24 +109,16 @@ export function lexicalSearchEligible(
     }
     if (!matchedAll) continue;
 
-    let match: ExcalidrawElement | undefined;
-    let bestElementScore = 0;
-    if (isKind(note, "canvas")) {
-      for (const element of note.elements) {
-        if (element.isDeleted) continue;
-        let elementIndex = elementIndexes.get(element);
-        if (!elementIndex) {
-          elementIndex = indexSearchText(elementSearchText(element));
-          elementIndexes.set(element, elementIndex);
-        }
-        const elementScore = terms.reduce(
-          (sum, term) => sum + scoreSearchTerm(elementIndex, term),
-          0,
-        );
-        if (elementScore > bestElementScore) {
-          match = element;
-          bestElementScore = elementScore;
-        }
+    let match: SearchPart | undefined;
+    let bestPartScore = 0;
+    for (const { part, index: partIndex } of indexedParts(note)) {
+      const partScore = terms.reduce(
+        (sum, term) => sum + scoreSearchTerm(partIndex, term),
+        0,
+      );
+      if (partScore > bestPartScore) {
+        match = part;
+        bestPartScore = partScore;
       }
     }
     out.push({ note, match, score, source: "lexical" });
@@ -662,10 +668,10 @@ export type QueryPipelineResult = {
   groups: ResultGroup[];
 };
 
-/** Shared snippet text for a search result (matching canvas element text or note preview). */
+/** Shared snippet text for a search result (matching part text or note preview). */
 export function resultSnippet(entry: RankedNote): string {
   if (entry.match) {
-    const text = elementSearchText(entry.match).trim();
+    const text = entry.match.text.trim();
     if (text) return text;
   }
   return notePreview(entry.note) ?? "";

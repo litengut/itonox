@@ -6,11 +6,11 @@ import { nox } from "@nox/core/bridge";
 import type { CommandSpec } from "@nox/core/commands";
 import { points, type CoreServices } from "@nox/core/extensions";
 import type { CanvasService } from "@nox/canvas/augment";
-import type { AgentTurn } from "../augment";
+import type { AgentTurn } from "@nox/core/commands/types";
 import { settingsSections } from "@nox/core/settingsSections";
 import { readDiagnostics } from "@nox/interactive/renderer/runtime";
 import { activityTabKey, claudeTabKey } from "@nox/agent/chat";
-import { cleanTitle, noteDescription } from "@nox/agent/aiIndex";
+import { cleanTitle, noteDescription } from "@nox/query/aiIndex";
 import { elementText } from "@nox/canvas/data";
 import {
   assembleNote,
@@ -22,7 +22,7 @@ import {
   type Note,
   type NoteOf,
 } from "@nox/core/notes";
-import { parseAITags } from "../aiIndex";
+import { parseAITags } from "@nox/query/aiIndex";
 import { parseTags, readTags } from "@nox/query/tags";
 import { searchNotes } from "@nox/query/noteSearch";
 import {

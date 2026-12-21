@@ -414,7 +414,7 @@ function ResultGroupRow(props: {
         {(entry) => (
           <QueryResult
             item={entry().note}
-            matchId={entry().match?.id}
+            matchId={entry().match?.ref}
             expression={props.saved ? props.expression : undefined}
             selected={noteTab(entry().note.id) === props.activeId}
             dropSpot={spot()}
@@ -462,7 +462,7 @@ export function QueryFolder(props: {
             {(entry) => (
               <QueryResult
                 item={entry().note}
-                matchId={entry().match?.id}
+                matchId={entry().match?.ref}
                 expression={props.expression}
                 selected={noteTab(entry().note.id) === props.activeId}
                 dropSpot={spot()}

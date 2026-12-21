@@ -61,7 +61,7 @@
     "typecheck": "bun --bun run --cwd apps/electron typecheck",
     "test:all": "bun run test:typecheck && bun run test:code && bun run test:other && bun run test:app --watch=false",
     "test:app": "vitest",
-    "lint:nox": "eslint --max-warnings=0 --ext .ts,.tsx packages/nox-* extensions",
+    "lint:nox": "eslint --max-warnings=0 --ext .ts,.tsx packages/nox-* packages/nox apps/electron extensions && bun scripts/checkBoundaries.ts",
     "test:code": "eslint --max-warnings=0 --ext .js,.ts,.tsx .",
     "test:other": "bun run prettier --list-different",
     "test:typecheck": "bun --bun run --cwd apps/electron typecheck",

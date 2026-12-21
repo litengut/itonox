@@ -12,7 +12,7 @@ import type {
   CompileResult,
 } from "@nox/interactive/compile";
 import type { SpacesState } from "@nox/core/spaces";
-import type { indexInput } from "@nox/agent/aiIndex";
+import type { indexInput } from "@nox/query/aiIndex";
 import type { Note } from "@nox/core/notes";
 import type {
   NoteChanges,

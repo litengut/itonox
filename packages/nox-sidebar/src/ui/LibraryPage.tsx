@@ -32,7 +32,7 @@ import {
 import { spaceTint } from "../tint";
 import { settingsSections } from "@nox/core/settingsSections";
 import { rankSearchItems, searchTerms } from "@nox/query/fuzzySearch";
-import { indexStatus, needsIndex } from "@nox/agent/aiIndex";
+import { indexStatus, needsIndex } from "@nox/query/aiIndex";
 import { noteTitle, specOf, type Note } from "@nox/core/notes";
 import { Button } from "@nox/ui/Button";
 import { Icon } from "@nox/ui/Icon";

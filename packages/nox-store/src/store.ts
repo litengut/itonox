@@ -52,7 +52,7 @@ import {
   parseAITags,
   withAIIndex,
   needsIndex,
-} from "@nox/agent/aiIndex";
+} from "@nox/query/aiIndex";
 import { hasTag, parseTags, readTags, withTags } from "@nox/query/tags";
 import {
   defaultCopiesProperty,
@@ -67,8 +67,9 @@ import {
   specOf,
   type Note,
   type NoteKind,
+  type SearchPart,
 } from "@nox/core/notes";
-import { aiPropertyKeys, migrateNestedAITags } from "@nox/agent/aiIndex";
+import { aiPropertyKeys, migrateNestedAITags } from "@nox/query/aiIndex";
 import { isStatePropertyId } from "@nox/interactive/types";
 import { createSaveQueue } from "./saveQueue";
 import { buildNote, createNoteService, parseNotes, touched } from "./noteService";
@@ -1174,7 +1175,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
   const showingOverview = () =>
     !settingsOpen() && !showingActivity() && !activeNote();
   const overviewResults = createMemo<
-    { note: Note; match?: ExcalidrawElement }[]
+    { note: Note; match?: SearchPart }[]
   >((prev) => {
     // Pause re-searching and thumbnail exports while Overview is hidden (e.g.
     // during canvas editing); keep the initial build so idle preloading works.

@@ -1,13 +1,33 @@
-import { noteText, noteTitle, type Note } from "@nox/core/notes";
-import { parseTags, readTags } from "@nox/query/tags";
+import { noteText, noteTitle, specOf, type Note } from "@nox/core/notes";
+import { parseTags, readTags } from "./tags";
 
-import type { IndexInput } from "./types";
+/** A note as sent to the indexer (see `indexInput`). */
+export type IndexInput = {
+  kind: string;
+  id: string;
+  fingerprint: string;
+  title: string;
+  body: string;
+};
+
+/** Continues an FNV-1a hash over the code points of `text`. */
+function hashCodePoints(hash: number, text: string) {
+  for (let index = 0; index < text.length; index++) {
+    let code = text.charCodeAt(index);
+    if (code >= 0xd800 && code <= 0xdbff && index + 1 < text.length) {
+      const low = text.charCodeAt(index + 1);
+      if (low >= 0xdc00 && low <= 0xdfff) {
+        code = (code - 0xd800) * 0x400 + (low - 0xdc00) + 0x10000;
+        index++;
+      }
+    }
+    hash = Math.imul(hash ^ code, 16777619);
+  }
+  return hash;
+}
 
 export function noteFingerprint(title: string, body: string) {
-  let hash = 2166136261;
-  for (const character of title + "\n" + body)
-    hash = Math.imul(hash ^ character.codePointAt(0)!, 16777619);
-  return String(hash);
+  return String(hashCodePoints(hashCodePoints(hashCodePoints(2166136261, title), "\n"), body));
 }
 
 export function indexInput(note: Note): IndexInput {
@@ -72,12 +92,22 @@ export function noteDescription(note: Note) {
   return textProperty(note, "description") || noteSummary(note) || undefined;
 }
 
+// Every edit asks this about every note, and hashing all text is the cost:
+// keep the answer for a note's current version. The kind is part of the key
+// because the note's text comes from it.
+const needsIndexCache = new WeakMap<Note, { spec: unknown; value: boolean }>();
+
 export function needsIndex(note: Note) {
   if (isAIIndexExcluded(note)) return false;
+  const spec = specOf(note);
+  const cached = needsIndexCache.get(note);
+  if (cached && cached.spec === spec) return cached.value;
   const input = indexInput(note);
   const fingerprint = textProperty(note, aiFingerprintKey);
-  if (!input.body.trim() && fingerprint === undefined) return false;
-  return fingerprint !== input.fingerprint;
+  const value =
+    !input.body.trim() && fingerprint === undefined ? false : fingerprint !== input.fingerprint;
+  needsIndexCache.set(note, { spec, value });
+  return value;
 }
 
 /** Whether the AI index of a note is current, outdated or missing. */

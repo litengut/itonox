@@ -10,7 +10,7 @@ import {
   noteModified,
   notePreview,
 } from "@nox/core/notes";
-import { noteDescription, noteSummary } from "@nox/agent/aiIndex";
+import { noteDescription, noteSummary } from "@nox/query/aiIndex";
 import { readTags } from "@nox/query/tags";
 import { normalizeTag } from "@nox/query/tagQuery";
 import { NoteTags } from "@nox/properties/ui/NoteTags";

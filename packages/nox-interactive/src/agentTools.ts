@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { defineCommand, type CommandContext } from "@nox/core/commands";
 import type { Services } from "@nox/core/extensions";
-import type { AgentTurn } from "@nox/agent/augment";
+import type { AgentTurn } from "@nox/core/commands/types";
 import { nox } from "@nox/core/bridge";
-import { cleanTitle } from "@nox/agent/aiIndex";
+import { cleanTitle } from "@nox/query/aiIndex";
 import { readTags } from "@nox/query/tags";
 import {
   assembleNote,

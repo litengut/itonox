@@ -179,7 +179,7 @@ export function Overview() {
               const open = () =>
                 app.open(
                   note().id,
-                  app.filter() ? result().match?.id : undefined,
+                  app.filter() ? result().match?.ref : undefined,
                 );
               return (
                 <article

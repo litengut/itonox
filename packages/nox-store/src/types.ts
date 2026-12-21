@@ -15,7 +15,7 @@ import type {
   PropertyValues,
 } from "@nox/core/properties";
 import type { Conversation } from "@nox/agent/chat";
-import type { Note, NoteKind } from "@nox/core/notes";
+import type { Note, NoteKind, SearchPart } from "@nox/core/notes";
 import type { SidebarTag, TagAppearance } from "@nox/properties/tags";
 import type { TagIcon } from "@nox/property-types/look";
 import type { CommandService, KeybindingOverride } from "@nox/core/commands";
@@ -282,7 +282,7 @@ export type AppStore = {
   // ---------------------------------------------------------- All notes
   filter: Accessor<string>;
   setFilter: (filter: string) => void;
-  overviewResults: Accessor<{ note: Note; match?: ExcalidrawElement }[]>;
+  overviewResults: Accessor<{ note: Note; match?: SearchPart }[]>;
 
   // -------------------------------------------------------------- views
   markdownPreview: Accessor<boolean>;

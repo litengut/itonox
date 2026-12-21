@@ -1,8 +1,9 @@
 import type { Accessor } from "solid-js";
 import type { ZodObject, ZodRawShape } from "zod";
 import type { IconNode } from "@nox/ui/Icon";
-import type { NoteKind } from "../notes/types";
-import type { PropertyId } from "../properties/types";
+import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+import type { Note, NoteKind } from "../notes/types";
+import type { PropertyId, PropertyValue } from "../properties/types";
 import type { PageId } from "../spaces/types";
 
 /** Command id → argument type. Packages augment it for typed `execute`. */
@@ -25,8 +26,27 @@ export type CommandChoice = {
   look?: { property: PropertyId; option: string };
 };
 
+/**
+ * What a command run by the agent can use: the running chat and its helpers.
+ * Defined here so packages below the agent can write agent tools.
+ */
+export type AgentTurn = {
+  chatId: string;
+  /** Runs `task` once the agent's reply has finished (e.g. work that pauses editing). */
+  afterTurn: (task: () => void) => void;
+  /** The note with this ID, else the open note; throws when there is none. Marks it as used by the chat. */
+  note: (id?: string) => Note;
+  /** Marks a note the command created or changed as used by the chat. */
+  touch: (noteId: string) => void;
+  /** Opens a canvas if needed and resolves with its live API. */
+  canvas: (noteId: string) => Promise<ExcalidrawImperativeAPI>;
+  /** Applies property values (by property ID or key) to a note, as create_note does. */
+  withProperties: (note: Note, values?: Record<string, PropertyValue>) => Note;
+};
+
 /** Who ran the command. Packages augment `CommandSources`. */
 export interface CommandSources {
+  agent: AgentTurn;
   palette: {};
   key: { key: string };
   menu: { target: unknown };

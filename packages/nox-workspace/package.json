@@ -29,7 +29,6 @@
     "@nox/core": "0.1.0",
     "@nox/interactive": "0.1.0",
     "@nox/properties": "0.1.0",
-    "@nox/property-types": "0.1.0",
     "@nox/query": "0.1.0",
     "@nox/ui": "0.1.0",
     "@lezer/highlight": "1.2.5",
@@ -39,5 +38,8 @@
     "lucide": "0.554.0",
     "solid-js": "2.0.5",
     "zod": "^4.1.13"
+  },
+  "devDependencies": {
+    "@nox/store": "0.1.0"
   }
 }

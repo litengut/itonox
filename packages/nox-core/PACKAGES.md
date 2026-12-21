@@ -267,38 +267,61 @@ package must be able to change the outcome.
 
 ```
 layer 0   @nox/ui                 primitives (Button, Dialog, Menu, Icon…)
-layer 1   @nox/core               model, registries, points, services (interfaces)
-layer 2   @nox/property-types     built-in property types + built-in properties
-          @nox/library            main process: files on disk (LibraryAdapter)
+layer 1   @nox/core               model, registries, points, services (interfaces), contracts
+layer 2   @nox/library            main process: files on disk (implements core's NotesLibrary)
+          @nox/property-types     built-in property types + built-in properties
           @nox/ai                 model catalog, providers (Claude/Codex/Antigravity/Ollama), generate()
-layer 3   @nox/query              query language, saved queries, trees, search
-          @nox/workspace          markdown kind, note frame, All notes, conflict banner
-          @nox/canvas             canvas kind, canvas service
-          @nox/interactive        interactive kind, sandbox, component library
+layer 3   @nox/query              query language, saved queries, trees, search, AI index fields
 layer 4   @nox/properties         property panel, badges, Properties settings
+layer 5   @nox/interactive        interactive kind, sandbox, component library
+layer 6   @nox/canvas             canvas kind, canvas service
+layer 7   @nox/workspace          markdown kind, note frame, All notes, conflict banner
           @nox/sidebar            sidebar, tabs, spaces UI, Library drawer
-          @nox/agent              chat pages, agent tools, AI index (runs on @nox/ai)
-          extensions/git · onenote · pdf
-layer 5   @nox/store              implements core's services, installs extensions
-layer 6   packages/nox (@nox/app)   shell: layout, extension list
-          apps/electron             host: Electron main/preload
+          @nox/agent              chat pages, agent tools, indexing (runs on @nox/ai)
+          extensions/git · graph · pdf
+layer 8   extensions/instagram · map · publishing · onenote
+layer 9   @nox/store              implements core's services, installs extensions
+layer 10  packages/nox (@nox/app) shell: layout, extension list, bridge types
+layer 11  @nox/host               the bridge handlers, free of Electron (uses @nox/app's bridge types)
+layer 12  apps/electron           Electron main/preload
 ```
 
-A package may import only from lower layers. Within a layer, only through
-`requires` + services (never imports), except where §5 says otherwise.
+`scripts/checkBoundaries.ts` (run by `bun run lint:nox`) holds this table as
+code and fails on:
+
+- an `@nox/*` or `@excalidraw/*` import that the importing package's
+  `package.json` does not declare (`devDependencies` are fine for tests only);
+- a production import of the same or a higher layer (tests are exempt from
+  the layer order, not from declaring what they import);
+- any cycle between packages in production code;
+- an extension importing another extension unless listed in
+  `EXTENSION_LINKS` (today only `ext-onenote` → `ext-pdf`);
+- `electron` imported in `packages/nox-*`;
+- an allow-list or `EXTENSION_LINKS` entry that no longer matches an import.
+
+Known exceptions go in `ALLOWED` in the script with a reason; it is empty.
+Change the layer table and this block together.
+
+How the ordering is kept honest: anything a lower package needs from a higher
+one is a contract in core, not an import. `NotesLibrary`, `Preferences` and
+`PropertyMigration` (core `storage`) are what `@nox/library` implements;
+`AgentTurn` (core `commands/types`, in `CommandSources.agent`) is what agent
+tools such as the interactive ones receive; and a note kind's `searchParts` /
+`embedParts` hooks (core `notes`) tell `@nox/query` what to rank, focus and
+embed without knowing about Excalidraw elements.
 
 | Package | Imports | Contributes to | Declares |
 | --- | --- | --- | --- |
 | property-types | core, ui | `propertyTypes`, `properties` | `PropertyTypeConfigs`, `PropertyTypes` (built-in ids) |
-| library | core (types only) | — (main process) | `LibraryAdapter` implementation |
+| library | core | — (main process) | `LibraryAdapter` implementation |
 | ai | core | — (main extension `ai`) | — |
 | query | core, ui | `commands`, `keybindings`, `menus`, `queryPoints.words` | `queryPoints`, `SpaceData.query`, `Services.query` |
-| workspace | core, ui, query | `noteKinds`, `commands`, `noteBanners`, `noteFooters` | `NoteKinds.markdown` |
-| canvas | core, ui | `noteKinds`, `importers`, `exporters`, `properties`, `contextKeys`, `commands`, `keybindings` | `NoteKinds.canvas`, `Services.canvas`, `ContextKeys.canvasFocused` |
-| interactive | core, ui | `noteKinds`, `properties`, `dialogs`, `commands` | `NoteKinds.interactive`, `PropertyTypes["interactive:permissions"]` |
-| properties | core, ui, property-types | `settingsSections`, `dialogs`, `commands`, `menus` | — |
-| sidebar | core, ui, query | `settingsSections`, `commands`, `keybindings`, `contextKeys`, `dialogs` | `SpaceLook` palettes |
-| agent | core, ui, query, ai | `pages`, `properties`, `settingsSections`, `commands`, `keybindings`, `contextKeys` | `Services.agent`, `ContextKeys.agentRunning`, `CommandSources.agent` |
+| workspace | core, ui, query, properties, interactive, canvas | `noteKinds`, `commands`, `noteBanners`, `noteFooters` | `NoteKinds.markdown` |
+| canvas | core, ui, query, property-types, properties, interactive | `noteKinds`, `importers`, `exporters`, `properties`, `contextKeys`, `commands`, `keybindings` | `NoteKinds.canvas`, `Services.canvas`, `ContextKeys.canvasFocused` |
+| interactive | core, ui, query, property-types, properties | `noteKinds`, `properties`, `dialogs`, `commands` | `NoteKinds.interactive`, `PropertyTypes["interactive:permissions"]` |
+| properties | core, ui, property-types, query | `settingsSections`, `dialogs`, `commands`, `menus` | — |
+| sidebar | core, ui, query, property-types, properties | `settingsSections`, `commands`, `keybindings`, `contextKeys`, `dialogs` | `SpaceLook` palettes |
+| agent | core, ui, query, ai, property-types, properties, interactive, canvas | `pages`, `properties`, `settingsSections`, `commands`, `keybindings`, `contextKeys` | `Services.agent`, `ContextKeys.agentRunning` (`CommandSources.agent` lives in core) |
 | ext-git | core, ui | `syncProviders`, `settingsSections`, `commands`, `keybindings`, `dialogs`, `conflictActions`, events | `PropertyTypes["git:…"]` if any |
 | ext-onenote | core, ui, query | `syncProviders`, `properties`, `queryPoints.*`, `conflictActions`, `noteDeleters`, `exporters`, … | `PropertyTypes["onenote:link"]` |
 | ext-pdf | core, ui | `importers`, `exporters`, `commands`, `dialogs` | — (`requires: ["canvas"]`) |

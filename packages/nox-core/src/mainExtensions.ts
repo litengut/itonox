@@ -7,12 +7,12 @@
  * Plain TypeScript (no Solid, no Electron import): the host (Electron's main
  * process, or the web server) bundles it and supplies the context.
  */
-import type { createLibrary } from "@nox/library";
+import type { NotesLibrary } from "./storage/contract";
 import type { HostClient } from "./hostClient";
 
 export type { HostClient };
 
-export type MainLibrary = ReturnType<typeof createLibrary>;
+export type MainLibrary = NotesLibrary;
 
 export type MainLogger = {
   info: (message: string, ...details: unknown[]) => void;

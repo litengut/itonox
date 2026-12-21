@@ -16,7 +16,7 @@ import {
   noteTitle,
   specOf,
 } from "@nox/core/notes";
-import { noteDescription } from "@nox/agent/aiIndex";
+import { noteDescription } from "@nox/query/aiIndex";
 import { readTags } from "@nox/query/tags";
 import { DrawingPreview } from "@nox/canvas/DrawingPreview";
 import { Button } from "@nox/ui/Button";

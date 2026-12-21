@@ -44,6 +44,7 @@
     "@nox/core": "0.1.0",
     "@nox/properties": "0.1.0",
     "@nox/property-types": "0.1.0",
+    "@nox/query": "0.1.0",
     "@nox/ui": "0.1.0",
     "@solidjs/babel-plugin": "2.0.4",
     "@solidjs/web": "2.0.5",

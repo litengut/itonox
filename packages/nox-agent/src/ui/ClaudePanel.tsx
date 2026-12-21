@@ -49,7 +49,7 @@ import {
 import type { AgentStep, ChatMessage } from "@nox/agent/chat";
 import { isKind, noteTitle } from "@nox/core/notes";
 import { libraryChatId } from "@nox/agent/chat";
-import { noteDescription } from "@nox/agent/aiIndex";
+import { noteDescription } from "@nox/query/aiIndex";
 import { readTags } from "@nox/query/tags";
 import { useApp } from "@nox/core/context";
 import type { PromptSubmission } from "./types";
