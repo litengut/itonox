@@ -23,10 +23,10 @@
 </style>
 <h1>Nox · Packages and extensions</h1>
 <p>Select a package to inspect its direct workspace dependencies and registration.</p>
-<section><b>apps/nox</b> · Desktop app
+<section><b>packages/nox</b> · App shell, hosted by <b>apps/electron</b>
   <div class="grid">
     <div><small>Renderer · 15 registrations</small><code>src/extensions.ts</code></div>
-    <div><small>Main process · 7 registrations</small><code>electron/extensions.ts</code></div>
+    <div><small>Main process · 7 registrations</small><code>apps/electron/electron/extensions.ts</code></div>
   </div>
 </section>
 <div class="arrow">↓ &nbsp; Registers features from both directories &nbsp; ↓</div>
@@ -78,7 +78,7 @@ const packages = {
   "onenote": ["@nox/ext-onenote","extensions/onenote",["common","element","excalidraw","canvas","core","library","properties","property-types","query","sidebar","ui","math","pdf"]],
   "pdf": ["@nox/ext-pdf","extensions/pdf",["common","element","excalidraw","canvas","core","ui"]],
   "publishing": ["@nox/ext-publishing","extensions/publishing",["core","interactive","library","query","ui","workspace"]],
-  "nox": ["nox","apps/nox",["excalidraw","agent","ai","canvas","core","interactive","library","properties","property-types","query","sidebar","store","ui","workspace","git","graph","instagram","map","onenote","pdf","publishing"]]
+  "nox": ["@nox/app","packages/nox",["excalidraw","agent","ai","canvas","core","interactive","library","properties","property-types","query","sidebar","store","ui","workspace","git","graph","instagram","map","onenote","pdf","publishing"]]
 };
 const order = ['store','property-types','app','query','workspace','canvas','interactive','publishing','sidebar','agent','git','instagram','map','onenote','pdf'];
 const requirements = {agent:'canvas', pdf:'canvas', onenote:'query + canvas'};

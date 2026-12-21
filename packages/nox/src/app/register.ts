@@ -1,4 +1,4 @@
-import type { NoxBridge } from "../../electron/bridge";
+import type { NoxBridge } from "../bridge";
 import type { AppStore as Store } from "@nox/store/types";
 
 // Aliased: inside the augmentation, the module's own `AppStore` would shadow the import.

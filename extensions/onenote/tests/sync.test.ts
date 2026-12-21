@@ -40,7 +40,7 @@ function makeSection(
   };
 }
 
-describe("apps/nox/onenote/sync", () => {
+describe("OneNote sync", () => {
   it("imports pages without managed tags, skips unchanged revisions, and handles renames without duplicating", async () => {
     const localNote = withTags(
       testNote("local", { kind: "markdown", title: "My Local Note" }, { text: "" }),

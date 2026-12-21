@@ -119,7 +119,7 @@ function findProjectDir(): string {
   const candidates = [
     resourcesPath && path.join(resourcesPath, "officeimo-writer"),
     path.resolve(here, "../../../officeimo-writer"),
-    // From the bundled Electron main (apps/nox/dist/desktop) or apps/nox.
+    // From the bundled Electron main (apps/electron/dist/desktop) or apps/electron.
     path.resolve(here, "../../../../extensions/onenote/officeimo-writer"),
     path.resolve(here, "../../../extensions/onenote/officeimo-writer"),
     process.env.NOX_OFFICEIMO_WRITER_DIR ?? process.env.ITONOX_OFFICEIMO_WRITER_DIR,

@@ -5,7 +5,7 @@
     "moduleResolution": "bundler",
     "types": ["node", "vite/client"],
     "paths": {
-      "@/*": ["./apps/nox/src/*"],
+      "@/*": ["./packages/nox/src/*"],
       "@excalidraw/common": ["./packages/common/src/index.ts"],
       "@excalidraw/common/*": ["./packages/common/src/*"],
       "@excalidraw/excalidraw": ["./packages/excalidraw/index.tsx"],
@@ -55,6 +55,6 @@
       "browser-fs-access": ["./node_modules/browser-fs-access/index.d.ts"]
     }
   },
-  "include": ["src", "electron", "scripts", "vite", "../../packages/excalidraw/global.d.ts", "../../packages/excalidraw/css.d.ts", "*.ts", "../../packages/nox-*/**/*.ts", "../../packages/nox-*/**/*.tsx", "../../extensions/*/src/**/*.ts", "../../extensions/*/src/**/*.tsx", "../../extensions/*/tests/**/*.ts", "../../extensions/*/tests/**/*.tsx"],
+  "include": ["electron", "scripts", "vite", "../../packages/nox/src", "../../packages/nox/vite", "../../packages/excalidraw/global.d.ts", "../../packages/excalidraw/css.d.ts", "*.ts", "../../packages/nox-*/**/*.ts", "../../packages/nox-*/**/*.tsx", "../../extensions/*/src/**/*.ts", "../../extensions/*/src/**/*.tsx", "../../extensions/*/tests/**/*.ts", "../../extensions/*/tests/**/*.tsx"],
   "exclude": ["**/node_modules"]
 }

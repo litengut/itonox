@@ -13,7 +13,7 @@ import {
   createLibrary,
   moveLibrary,
 } from "@nox/library";
-import type { NoxBridge } from "./bridge";
+import type { NoxBridge } from "@nox/app/bridge";
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, readFileSync } from "node:fs";
 import fs from "node:fs/promises";

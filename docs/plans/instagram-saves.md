@@ -9,14 +9,14 @@ An optional built-in Nox extension (`@nox/ext-instagram`, `extensions/instagram`
 Follows the same dual-process architecture as `extensions/onenote` and `extensions/git`:
 
 - **Extension package**: `extensions/instagram` (`@nox/ext-instagram`)
-  - **Main process** (`src/main/service.ts` → registered in `apps/nox/electron/extensions.ts` as `instagramMainExtension`):
+  - **Main process** (`src/main/service.ts` → registered in `apps/electron/electron/extensions.ts` as `instagramMainExtension`):
     - Instagram authentication via isolated Electron `BrowserWindow` session (`persist:ext-instagram`)
     - Fetching saved posts & collections
     - Ephemeral media download to `os.tmpdir()` for frame extraction + local audio transcription, with immediate cleanup (zero `.mp4` persistence)
     - On-demand ephemeral video stream URL resolution for in-note playback when needed
     - Running AI analysis + product/location web search via `@nox/agent/runner` (`runParsed`)
     - Persisting sync state (cursors, imported IDs, settings) in `userData`
-  - **Renderer** (`src/extension.tsx` → registered in `apps/nox/src/extensions.ts` as `instagramExtension`):
+  - **Renderer** (`src/extension.tsx` → registered in `packages/nox/src/extensions.ts` as `instagramExtension`):
     - Settings section (`Settings → Instagram saves`)
     - Command palette actions (`Sync Instagram saves`, `Import Instagram URL`, `Re-analyze Instagram save`, `Instagram saves settings`)
     - Managed properties (`instagram:author`, `instagram:collection`, `instagram:url`, `instagram:category`, `instagram:location`, `instagram:maps-url`, `instagram:saved-at`, plus hidden `instagram:link`)
@@ -221,7 +221,7 @@ author: @handle
 2. **Phase 2 — Inline Instagram Video Embed in Markdown**:
    - Add ` ```instagram ` embed block rendering to `packages/nox-workspace/markdown/` (Live mode CodeMirror widget + Preview mode HTML) with on-demand authenticated streaming playback and `/embed/` iframe fallback (zero `.mp4` files on disk).
 3. **Phase 3 — Extension Scaffold, Instagram Auth & Ingestion**:
-   - Create `extensions/instagram`, register in `apps/nox/src/extensions.ts` and `apps/nox/electron/extensions.ts`.
+   - Create `extensions/instagram`, register in `packages/nox/src/extensions.ts` and `apps/electron/electron/extensions.ts`.
    - Implement Electron `BrowserWindow` login (`persist:ext-instagram`), collections/saves API client, single-URL importer, JSON export importer, and on-demand stream URL resolver.
 4. **Phase 4 — Ephemeral Media Extraction, Local Audio Transcription & AI Pipeline**:
    - Implement temp-file download + `ffmpeg` keyframe/audio extraction with guaranteed cleanup.

@@ -1,0 +1,49 @@
+{
+  "name": "@nox/app",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The Nox UI (index.html, sandbox.html, src/), hosted by apps/electron.",
+  "exports": {
+    "./bridge": "./src/bridge.ts",
+    "./vite/config": "./vite/config.ts"
+  },
+  "dependencies": {
+    "@excalidraw/excalidraw": "0.18.0-79",
+    "@nox/agent": "0.1.0",
+    "@nox/canvas": "0.1.0",
+    "@nox/core": "0.1.0",
+    "@nox/ext-git": "0.1.0",
+    "@nox/ext-graph": "0.1.0",
+    "@nox/ext-instagram": "0.1.0",
+    "@nox/ext-map": "0.1.0",
+    "@nox/ext-onenote": "0.1.0",
+    "@nox/ext-pdf": "0.1.0",
+    "@nox/ext-publishing": "0.1.0",
+    "@nox/interactive": "0.1.0",
+    "@nox/library": "0.1.0",
+    "@nox/properties": "0.1.0",
+    "@nox/property-types": "0.1.0",
+    "@nox/query": "0.1.0",
+    "@nox/sidebar": "0.1.0",
+    "@nox/store": "0.1.0",
+    "@nox/ui": "0.1.0",
+    "@nox/workspace": "0.1.0",
+    "@solidjs/web": "2.0.5",
+    "@ui-sdk/core": "^0.1.0-beta.24",
+    "@ui-sdk/solid": "0.1.0-beta.24",
+    "dompurify": "^3.5.1",
+    "lucide": "0.554.0",
+    "lucide-react": "^0.554.0",
+    "marked": "16.2.1",
+    "react": "19.0.0",
+    "react-dom": "19.0.0",
+    "solid-js": "2.0.5",
+    "tailwind-merge": "3.3.1",
+    "tailwindcss": "4"
+  },
+  "devDependencies": {
+    "@solidjs/vite-plugin": "3.0.1",
+    "@tailwindcss/postcss": "4"
+  }
+}

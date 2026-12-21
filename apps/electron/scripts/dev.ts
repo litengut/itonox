@@ -26,8 +26,9 @@ async function freePort(start: number) {
   throw new Error(`No free development port from ${start}.`);
 }
 
+// The config sets the root to packages/nox, where the shared UI lives.
 const server = await createServer({
-  root,
+  configFile: resolve(root, "vite.config.ts"),
   server: { host, port: await freePort(5173), strictPort: true, cors: false },
 });
 

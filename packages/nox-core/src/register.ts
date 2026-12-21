@@ -1,5 +1,5 @@
 /**
- * Type registration: the app augments this interface (see apps/nox/src/app/register.ts)
+ * Type registration: the app augments this interface (see packages/nox/src/app/register.ts)
  * so package code sees the real store and bridge types without importing the app.
  */
 export interface Register {}

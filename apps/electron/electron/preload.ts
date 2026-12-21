@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from "electron";
 import { extensionChannel } from "@nox/core/mainExtensions";
-import type { NoxBridge } from "./bridge";
+import type { NoxBridge } from "@nox/app/bridge";
 
 function subscribe<T>(channel: string, listener: (payload: T) => void) {
   const receive = (_: Electron.IpcRendererEvent, payload: T) =>

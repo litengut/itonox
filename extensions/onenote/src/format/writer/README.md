@@ -15,7 +15,7 @@ NuGet package) for constructing uploaded OneNote sections.
   and receiving the serialized `.one` bytes plus assigned page/object IDs over
   `stdout`.
 - Run `bun run --cwd extensions/onenote build:writer` (also run
-  automatically by `apps/nox`'s `build` script) to prebuild
+  automatically by `apps/electron`'s `build` script) to prebuild
   `NoxOneNoteWriter.dll`. In development, if the DLL is missing or stale,
   `officeimo.ts` runs `dotnet build -c Release` once automatically.
 - Every output section is emitted in canonical desktop `RevisionStore` `.one`

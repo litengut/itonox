@@ -58,7 +58,8 @@ extensions/git · onenote · pdf
     ↑
 @nox/store           (implements the core services; wires contributions)
     ↑
-apps/nox                (shell: lists extensions + built-in contributions)
+packages/nox             (shell: lists extensions + built-in contributions;
+                         apps/electron hosts it)
 ```
 
 Core never imports a sibling. Today it imports `@nox/library` (for `MainLibrary`) and Excalidraw types; both go away.

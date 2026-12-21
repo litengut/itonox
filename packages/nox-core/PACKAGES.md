@@ -18,7 +18,7 @@ built on it. Nothing here is implemented yet.
 
 1. **Depend down, never sideways into internals.** A package imports
    `@nox/core`, `@nox/ui`, and the *public entry* of packages below it in
-   the map (§4). Never `@nox/store`, never `apps/nox`, never another
+   the map (§4). Never `@nox/store`, never `packages/nox` or an app, never another
    package's `src/` files that its `package.json` `exports` doesn't list.
 2. **One extension per package.** Everything a package adds to the app goes
    through one `defineExtension({ id, activate })`, exported as
@@ -93,10 +93,11 @@ export const canvasExtension = defineExtension({
 });
 ```
 
-Wiring a new package into the app (checklist, as today): `apps/nox/package.json`
-dep, `tsconfig.json` paths, `vite.config.ts` alias, `vitest.config.mts` alias,
-Solid plugin include, Tailwind `@source` file glob, bundled by the desktop
-build. Then add `<name>Extension` to `apps/nox/src/extensions.ts`.
+Wiring a new package into the app (checklist, as today): `packages/nox/package.json`
+dep, `apps/electron/tsconfig.json` paths, `packages/nox/vite/config.ts` alias,
+`vitest.config.mts` alias, Solid plugin include, Tailwind `@source` file glob,
+bundled by the desktop build. Then add `<name>Extension` to
+`packages/nox/src/extensions.ts`.
 
 ---
 
@@ -279,7 +280,8 @@ layer 4   @nox/properties         property panel, badges, Properties settings
           @nox/agent              chat pages, agent tools, AI index (runs on @nox/ai)
           extensions/git · onenote · pdf
 layer 5   @nox/store              implements core's services, installs extensions
-layer 6   apps/nox                   shell: layout, extension list, Electron
+layer 6   packages/nox (@nox/app)   shell: layout, extension list
+          apps/electron             host: Electron main/preload
 ```
 
 A package may import only from lower layers. Within a layer, only through
@@ -393,15 +395,15 @@ Each entry: **role**, **owns**, **adds**, **uses**, **moves in from today**.
 - **Owns:** `notes` (load, save queue, debounced writes, `modified`), `properties` (catalog + `properties.json`), `spaces` (state, persistence, history), `commands` (registry, keybinding dispatcher, context evaluation), `ui` (forms, messages, settings open), `library` (lock, reload).
 - **Must not import** any feature package. Today it imports agent, canvas, interactive, onenote, properties; after the refactor its imports are core, ui and library types.
 
-### apps/nox
-- **Role:** shell. Lays out sidebar, content area (the active tab's view), dialogs, palette; lists extensions; Electron main/preload.
+### packages/nox (@nox/app)
+- **Role:** shell. Lays out sidebar, content area (the active tab's view), dialogs, palette; lists extensions. Hosted by `apps/electron` (Electron main/preload).
 - **Owns:** `extensions.ts` (the only place features are named, in activation order), the settings page frame (sections come from the point), the "Extensions" and "Notes folder" sections.
 
 ---
 
 ## 6. Activation order
 
-`apps/nox/src/extensions.ts`, top to bottom (`requires` is checked against it):
+`packages/nox/src/extensions.ts`, top to bottom (`requires` is checked against it):
 
 ```ts
 export const extensions = [

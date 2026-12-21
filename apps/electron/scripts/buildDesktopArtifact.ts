@@ -144,7 +144,7 @@ function selectRuntimeDependencies(appPkg: {
   for (const name of DESKTOP_RUNTIME_DEPENDENCIES) {
     const version = deps[name];
     if (!version) {
-      throw new Error(`Expected runtime dependency "${name}" in apps/nox/package.json.`);
+      throw new Error(`Expected runtime dependency "${name}" in apps/electron/package.json.`);
     }
     selected[name] = version;
   }

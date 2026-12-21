@@ -16,7 +16,7 @@
   </defs>
   <rect width="720" height="680" rx="16" fill="#f7f9fa"/>
   <text x="20" y="31" class="heading" style="text-anchor:start;font-size:21px">Nox desktop</text>
-  <text x="700" y="30" class="code" style="text-anchor:end">apps/nox</text>
+  <text x="700" y="30" class="code" style="text-anchor:end">apps/electron · packages/nox</text>
 
   <rect x="12" y="48" width="696" height="207" rx="13" fill="#deefec"/>
   <text x="28" y="72" class="label" style="fill:#17675d">01  RENDERER  /  SOLID 2</text>
