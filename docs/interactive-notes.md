@@ -16,14 +16,14 @@ For the JSX implementation, see the [SDK note finder](interactive-sdk.md). Follo
 | Example | Storage |
 | --- | --- |
 | Open menu or unsaved input | Solid signal for the current render |
-| Filter or zoom remembered on one device | `itonox.useLocalState` |
-| Board columns or saved presets | `itonox.useSyncedState`, saved as a property of the note |
+| Filter or zoom remembered on one device | `nox.useLocalState` |
+| Board columns or saved presets | `nox.useSyncedState`, saved as a property of the note |
 | Status, priority or due date shared with the notebook | [Note properties](properties.md) |
-| Image or data file bundled with this view | `itonox.assets()` and `itonox.asset(name)` |
+| Image or data file bundled with this view | `nox.assets()` and `nox.asset(name)` |
 
 Interactive notes follow the Nox look by default: a dot-grid stage (`bg-dots`) with content floating on it, quiet card sections with small uppercase labels, Zen switches and segmented controls, option tiles and styled dropdowns from `Kit`. The [interactive SDK](interactive-sdk.md#design-language) lists the pieces.
 
-Keep state keys stable across code edits. For a live list, call `itonox.useNotes` or `itonox.useNote` and read the returned accessor in JSX. Handle empty lists and deleted notes. Use [shared components](component-library.md) for UI that appears in several views.
+Keep state keys stable across code edits. For a live list, call `nox.useNotes` or `nox.useNote` and read the returned accessor in JSX. Handle empty lists and deleted notes. Use [shared components](component-library.md) for UI that appears in several views.
 
 ## Review and troubleshoot
 
@@ -31,7 +31,7 @@ Reading, filtering and opening notes need no write permission. Creating notes or
 
 Each view runs inside a sandbox. Approvals for source, dependencies and permissions are device-local. Review unfamiliar code and requested permissions before choosing **Trust and run**. Approved code can read notes. Synced changes can require a new review. The starter and interactive note edits made by the built-in agent can run automatically.
 
-If rendering fails, inspect the error and **Source**. **Fix with AI** can help diagnose a failure. For missing assets, check the exact name against `itonox.assets()`. For a failing embed, open the original note and test it there. See the [interactive SDK](interactive-sdk.md) for globals, timers, cleanup, drag and drop and API signatures.
+If rendering fails, inspect the error and **Source**. **Fix with AI** can help diagnose a failure. For missing assets, check the exact name against `nox.assets()`. For a failing embed, open the original note and test it there. See the [interactive SDK](interactive-sdk.md) for globals, timers, cleanup, drag and drop and API signatures.
 
 ## Export or publish a website
 

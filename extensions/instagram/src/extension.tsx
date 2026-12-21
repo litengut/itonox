@@ -1,7 +1,7 @@
 /** @jsxImportSource @solidjs/web */
-import { activeNoteOf, defineExtension, points } from "@itonox/core/extensions";
-import { defineCommand } from "@itonox/core/commands";
-import { prop, type PropertyValues } from "@itonox/core/properties";
+import { activeNoteOf, defineExtension, points } from "@nox/core/extensions";
+import { defineCommand } from "@nox/core/commands";
+import { prop, type PropertyValues } from "@nox/core/properties";
 import { Bookmark, Link, RefreshCw, Sparkles } from "lucide";
 import { createEffect } from "solid-js";
 import "./augment";

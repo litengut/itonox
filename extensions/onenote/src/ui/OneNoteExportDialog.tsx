@@ -3,8 +3,8 @@ import type { OneNoteApi } from "../types";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { Input } from "@ui-sdk/solid/input";
 import { createSignal, Show } from "solid-js";
-import { Button, buttonClass } from "@itonox/ui/Button";
-import { alert, dialogForm, field as fieldClass, fieldInput, fieldLabel } from "@itonox/ui/styles";
+import { Button, buttonClass } from "@nox/ui/Button";
+import { alert, dialogForm, field as fieldClass, fieldInput, fieldLabel } from "@nox/ui/styles";
 import {
   Dialog,
   DialogClose,
@@ -13,7 +13,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@itonox/ui/Dialog";
+} from "@nox/ui/Dialog";
 
 type Result = Awaited<ReturnType<OneNoteApi["publish"]>>;
 
@@ -67,7 +67,7 @@ export function OneNoteExportDialog(props: {
         setExportOpen(open);
       }}
     >
-      <DialogContent initialFocus="#itonox-onenote-path">
+      <DialogContent initialFocus="#nox-onenote-path">
         <DialogHeader>
           <DialogTitle>Export canvas to OneNote</DialogTitle>
           <DialogDescription>
@@ -82,7 +82,7 @@ export function OneNoteExportDialog(props: {
               <Field class={fieldClass}>
                 <FieldLabel class={fieldLabel}>SharePoint section path</FieldLabel>
                 <Input
-                  id="itonox-onenote-path"
+                  id="nox-onenote-path"
                   class={fieldInput}
                   required
                   value={path()}

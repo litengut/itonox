@@ -1,4 +1,4 @@
-import { noteTitle, type Note } from "@itonox/core/notes";
+import { noteTitle, type Note } from "@nox/core/notes";
 
 /** A `[[Title]]` or `[[Title|alias]]` link inside a note's Markdown text. */
 export type WikiLink = {

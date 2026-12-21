@@ -1,4 +1,4 @@
-import { extensionBridge } from "@itonox/core/extensions";
+import { extensionBridge } from "@nox/core/extensions";
 import type { OneNoteApi } from "./types";
 
 /** Calls OneNote's main-process handlers. */

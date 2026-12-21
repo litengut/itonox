@@ -1,5 +1,5 @@
 import { BrowserWindow, session, shell } from "electron";
-import { isRecord } from "@itonox/core/guards";
+import { isRecord } from "@nox/core/guards";
 import {
   normalizeInstagramUrl,
   parseInstagramApiItem,

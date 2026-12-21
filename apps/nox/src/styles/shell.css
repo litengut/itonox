@@ -2,7 +2,7 @@
  * The app shell: the window grid, the floating content cards and the scroll
  * rail, driven by the shell's data attributes. The status pill and the drag
  * strip are Tailwind in App.tsx; the sidebar lives in
- * packages/itonox-sidebar/src/ui/sidebar.css.
+ * packages/nox-sidebar/src/ui/sidebar.css.
  */
 
 .shell {

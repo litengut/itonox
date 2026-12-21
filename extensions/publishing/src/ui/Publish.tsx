@@ -1,6 +1,6 @@
 /** @jsxImportSource @solidjs/web */
 import { createEffect, createSignal, For, Show } from "solid-js";
-import { interactiveToolbar } from "@itonox/interactive/toolbar";
+import { interactiveToolbar } from "@nox/interactive/toolbar";
 import { invoke } from "../client";
 import {
   Globe,
@@ -14,13 +14,13 @@ import {
   LoaderCircle,
   History,
 } from "lucide";
-import { Icon } from "@itonox/ui/Icon";
-import { defineExtension, points } from "@itonox/core/extensions";
-import { itonox } from "@itonox/core/bridge";
-import { isKind, noteTitle, type Note } from "@itonox/core/notes";
-import { prop } from "@itonox/core/properties";
-import { useApp } from "@itonox/core/context";
-import { Button, buttonClass } from "@itonox/ui/Button";
+import { Icon } from "@nox/ui/Icon";
+import { defineExtension, points } from "@nox/core/extensions";
+import { nox } from "@nox/core/bridge";
+import { isKind, noteTitle, type Note } from "@nox/core/notes";
+import { prop } from "@nox/core/properties";
+import { useApp } from "@nox/core/context";
+import { Button, buttonClass } from "@nox/ui/Button";
 import {
   Dialog,
   DialogContent,
@@ -29,18 +29,18 @@ import {
   DialogHeader,
   DialogTitle,
   DialogClose,
-} from "@itonox/ui/Dialog";
-import { componentsByName } from "@itonox/interactive/components/library";
-import { compileBundle } from "@itonox/interactive/renderer/runtime";
-import { untrustedComponents } from "@itonox/interactive/renderer/build";
-import { isTrusted } from "@itonox/interactive/renderer/trust";
+} from "@nox/ui/Dialog";
+import { componentsByName } from "@nox/interactive/components/library";
+import { compileBundle } from "@nox/interactive/renderer/runtime";
+import { untrustedComponents } from "@nox/interactive/renderer/build";
+import { isTrusted } from "@nox/interactive/renderer/trust";
 import { website } from "./website";
 import "./publish.css";
-import { Select } from "@itonox/ui/Select";
-import { OptionCards } from "@itonox/ui/OptionCards";
-import { Segmented, ToggleRow } from "@itonox/ui/Controls";
-import { cardSection, sectionLabel, stageSheet } from "@itonox/ui/styles";
-import { cn } from "@itonox/ui/cn";
+import { Select } from "@nox/ui/Select";
+import { OptionCards } from "@nox/ui/OptionCards";
+import { Segmented, ToggleRow } from "@nox/ui/Controls";
+import { cardSection, sectionLabel, stageSheet } from "@nox/ui/styles";
+import { cn } from "@nox/ui/cn";
 import {
   Connection,
   HostingDetails,
@@ -80,7 +80,7 @@ function save(key: string, s: Site) {
   refresh((n) => n + 1);
 }
 const keyFor = async (id: string) =>
-  "publishing:" + (await itonox.libraryFolder()) + ":" + id;
+  "publishing:" + (await nox.libraryFolder()) + ":" + id;
 /** Origin new sites are published under; falls back to the Worker address. */
 const defaultOrigin = (endpoint: string) =>
   localStorage.getItem("website-default-domain") || endpoint;
@@ -281,7 +281,7 @@ function Settings() {
     else localStorage.removeItem("website-default-domain");
   }
   const [folder, setFolder] = createSignal("");
-  void itonox.libraryFolder().then(setFolder);
+  void nox.libraryFolder().then(setFolder);
   void loadConnection()
     .then(setEndpoint)
     .catch(() => {});
@@ -560,7 +560,7 @@ export function Publish(props: { id: string }) {
   );
   let key = "";
   const [folder, setFolder] = createSignal("");
-  void itonox.libraryFolder().then(setFolder);
+  void nox.libraryFolder().then(setFolder);
   /** Stored state of this note's website, for the toolbar button. */
   const published = () =>
     folder() ? read("publishing:" + folder() + ":" + props.id) : undefined;

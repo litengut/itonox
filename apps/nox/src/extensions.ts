@@ -1,20 +1,20 @@
-import { publishingExtension } from "@itonox/ext-publishing/extension";
-import { checkExtensions } from "@itonox/core/extensions";
-import { workbenchExtension } from "@itonox/store/workbench";
-import { propertyTypesExtension } from "@itonox/property-types";
+import { publishingExtension } from "@nox/ext-publishing/extension";
+import { checkExtensions } from "@nox/core/extensions";
+import { workbenchExtension } from "@nox/store/workbench";
+import { propertyTypesExtension } from "@nox/property-types";
 import { appSettingsExtension } from "./settings/builtinSections";
-import { queryExtension } from "@itonox/query/extension";
-import { workspaceExtension } from "@itonox/workspace/extension";
-import { canvasExtension } from "@itonox/canvas/extension";
-import { sidebarExtension } from "@itonox/sidebar/extension";
-import { interactiveExtension } from "@itonox/interactive/extension";
-import { agentExtension } from "@itonox/agent/extension";
-import { gitExtension } from "@itonox/ext-git/extension";
-import { graphExtension } from "@itonox/ext-graph/extension";
-import { instagramExtension } from "@itonox/ext-instagram/extension";
-import { mapExtension } from "@itonox/ext-map/extension";
-import { oneNoteExtension } from "@itonox/ext-onenote/extension";
-import { pdfExtension } from "@itonox/ext-pdf/extension";
+import { queryExtension } from "@nox/query/extension";
+import { workspaceExtension } from "@nox/workspace/extension";
+import { canvasExtension } from "@nox/canvas/extension";
+import { sidebarExtension } from "@nox/sidebar/extension";
+import { interactiveExtension } from "@nox/interactive/extension";
+import { agentExtension } from "@nox/agent/extension";
+import { gitExtension } from "@nox/ext-git/extension";
+import { graphExtension } from "@nox/ext-graph/extension";
+import { instagramExtension } from "@nox/ext-instagram/extension";
+import { mapExtension } from "@nox/ext-map/extension";
+import { oneNoteExtension } from "@nox/ext-onenote/extension";
+import { pdfExtension } from "@nox/ext-pdf/extension";
 
 /**
  * Every extension the app installs, in activation order: the one place the
@@ -41,7 +41,7 @@ export const extensions = checkExtensions([
   pdfExtension,
 ] as const);
 
-declare module "@itonox/core/register" {
+declare module "@nox/core/register" {
   interface Register {
     extensions: typeof extensions;
   }

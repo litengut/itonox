@@ -1,7 +1,7 @@
 /** @jsxImportSource @solidjs/web */
 import { MapPin } from "lucide";
-import { defineCommand } from "@itonox/core/commands";
-import { defineExtension, points } from "@itonox/core/extensions";
+import { defineCommand } from "@nox/core/commands";
+import { defineExtension, points } from "@nox/core/extensions";
 import { MapPage } from "./ui/MapPage";
 
 export const mapPageId = "map";

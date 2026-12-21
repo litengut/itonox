@@ -10,36 +10,36 @@ import {
   Show,
   Switch,
 } from "solid-js";
-import { NoteBanners } from "@itonox/workspace/NoteBanners";
+import { NoteBanners } from "@nox/workspace/NoteBanners";
 import { SettingsPage } from "./settings/SettingsPage";
-import { AppContext, PreviewContext, useApp } from "@itonox/core/context";
-import { points, ServicesContext } from "@itonox/core/extensions";
-import { isKind } from "@itonox/core/notes";
-import { parseTabKey } from "@itonox/core/spaces";
-import { claudePageId } from "@itonox/agent/chat";
-import type { AppStore } from "@itonox/store/types";
-import { Canvas } from "@itonox/canvas/Canvas";
-import { ClaudePanel } from "@itonox/agent/ui/ClaudePanel";
+import { AppContext, PreviewContext, useApp } from "@nox/core/context";
+import { points, ServicesContext } from "@nox/core/extensions";
+import { isKind } from "@nox/core/notes";
+import { parseTabKey } from "@nox/core/spaces";
+import { claudePageId } from "@nox/agent/chat";
+import type { AppStore } from "@nox/store/types";
+import { Canvas } from "@nox/canvas/Canvas";
+import { ClaudePanel } from "@nox/agent/ui/ClaudePanel";
 import { AppDialogs } from "./dialogs/AppDialogs";
-import { CommandPalette } from "@itonox/sidebar/ui/CommandPalette";
-import { Sidebar } from "@itonox/sidebar/ui/Sidebar";
-import { createSidebarState, SidebarContext } from "@itonox/sidebar/state";
+import { CommandPalette } from "@nox/sidebar/ui/CommandPalette";
+import { Sidebar } from "@nox/sidebar/ui/Sidebar";
+import { createSidebarState, SidebarContext } from "@nox/sidebar/state";
 import {
   isScrollDrivingTint,
   setSpaceTint,
   spaceTint,
   transitionSpaceTint,
-} from "@itonox/sidebar/tint";
-import { Button } from "@itonox/ui/Button";
-import { Icon } from "@itonox/ui/Icon";
-import { isMac } from "@itonox/ui/Kbd";
-import { titleWithKey } from "@itonox/core/commands";
-import { InteractiveView } from "@itonox/interactive/renderer/InteractiveView";
-import { NoteView } from "@itonox/workspace/NoteView";
-import { readPreference, writePreference } from "@itonox/core/preferences";
-import { onRail, railSourceAt, type RailSource } from "@itonox/core/scrollRail";
-import { Overview } from "@itonox/workspace/Overview";
-import { TabStrip } from "@itonox/sidebar/ui/TabStrip";
+} from "@nox/sidebar/tint";
+import { Button } from "@nox/ui/Button";
+import { Icon } from "@nox/ui/Icon";
+import { isMac } from "@nox/ui/Kbd";
+import { titleWithKey } from "@nox/core/commands";
+import { InteractiveView } from "@nox/interactive/renderer/InteractiveView";
+import { NoteView } from "@nox/workspace/NoteView";
+import { readPreference, writePreference } from "@nox/core/preferences";
+import { onRail, railSourceAt, type RailSource } from "@nox/core/scrollRail";
+import { Overview } from "@nox/workspace/Overview";
+import { TabStrip } from "@nox/sidebar/ui/TabStrip";
 import "./styles/tailwind.css";
 import "./styles/zen.css";
 import "./styles/shell.css";
@@ -474,7 +474,7 @@ function ClaudeHandle(props: {
 }
 
 // Interactive notes need the app's note previews and search; injecting them
-// keeps @itonox/interactive free of app (and canvas) imports.
+// keeps @nox/interactive free of app (and canvas) imports.
 
 function Shell() {
   const app = useApp();

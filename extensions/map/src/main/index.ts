@@ -2,7 +2,7 @@ import { BrowserWindow, type WebContents } from "electron";
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import type { MainExtension, MainExtensionContext } from "@itonox/core/mainExtensions";
+import type { MainExtension, MainExtensionContext } from "@nox/core/mainExtensions";
 import type {
   MapAppearanceMode,
   MapAvailability,
@@ -77,7 +77,7 @@ function loadAddon(): NativeAddon | null {
   return null;
 }
 
-/** Resolve `itonox://assets/<name>` and `itonox://node/<id>/assets/<name>` preview images to local file paths for Swift. */
+/** Resolve `nox://assets/<name>` and `nox://node/<id>/assets/<name>` (or the older `itonox://`) preview images to local file paths for Swift. */
 function resolvePreviewImage(
   ext: MainExtensionContext,
   raw: string | undefined,
@@ -85,7 +85,7 @@ function resolvePreviewImage(
   if (!raw) return undefined;
   const trimmed = raw.trim();
   if (!trimmed) return undefined;
-  if (trimmed.startsWith("itonox://assets/")) {
+  if (/^(?:nox|itonox):\/\/assets\//.test(trimmed)) {
     try {
       const url = new URL(trimmed);
       const name = decodeURIComponent(url.pathname.replace(/^\/+/, ""));
@@ -96,7 +96,7 @@ function resolvePreviewImage(
       return undefined;
     }
   }
-  if (trimmed.startsWith("itonox://node/")) {
+  if (/^(?:nox|itonox):\/\/node\//.test(trimmed)) {
     try {
       const url = new URL(trimmed);
       const parts = url.pathname

@@ -1,4 +1,4 @@
-import type { TagColor, TagHue } from "@itonox/property-types/look";
+import type { TagColor, TagHue } from "@nox/property-types/look";
 
 /**
  * Fallback sRGB hex colors for Tailwind 500-shade hues (used in non-DOM

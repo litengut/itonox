@@ -1,8 +1,8 @@
 import type { WebContents } from "electron";
-import { generate } from "@itonox/ai/generate";
-import { runOllamaChat } from "@itonox/ai/ollama";
-import type { BinaryAttachment } from "@itonox/ai/runner";
-import type { AgentEvent } from "@itonox/ai/types";
+import { generate } from "@nox/ai/generate";
+import { runOllamaChat } from "@nox/ai/ollama";
+import type { BinaryAttachment } from "@nox/ai/runner";
+import type { AgentEvent } from "@nox/ai/types";
 import {
   buildInstagramNoteMarkdown,
   buildNoteTags,

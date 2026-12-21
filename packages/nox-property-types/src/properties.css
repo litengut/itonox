@@ -1,0 +1,15 @@
+/*
+ * Property panel styles that Tailwind can't express on the element itself;
+ * the rest is utilities (see styles.ts and @nox/properties/propertyStyles).
+ */
+
+/* The panel under a note's title bar. */
+.note-view > .note-properties {
+  padding: 4px 14px 4px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+/* `.note-badge` (views.css) sets the color, so this must stay plain CSS. */
+.property-badge[data-empty] {
+  color: var(--fg-faint);
+}

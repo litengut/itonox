@@ -87,7 +87,7 @@ export const getSvgPathFromStroke = (points: number[][]): string => {
  * nonzero fill unions them into a line with round joins and caps.
  * perfect-freehand would drop the start and end of short strokes and break
  * up sharp turns, which distorts small handwriting.
- */ //itonox
+ */ //nox
 const getCenterlineSvgPath = (element: ExcalidrawFreeDrawElement): string => {
   const radius = (element.strokeWidth * 4.25) / 2;
   const n = (value: number) => Math.round(value * 100) / 100;
@@ -125,6 +125,6 @@ const getCenterlineSvgPath = (element: ExcalidrawFreeDrawElement): string => {
 export const getFreeDrawSvgPath = (
   element: ExcalidrawFreeDrawElement,
 ): string =>
-  element.customData?.strokeOptions?.centerline //itonox
+  element.customData?.strokeOptions?.centerline //nox
     ? getCenterlineSvgPath(element)
     : getSvgPathFromStroke(getFreedrawOutlinePoints(element));

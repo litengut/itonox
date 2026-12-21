@@ -1,10 +1,10 @@
 /** @jsxImportSource @solidjs/web */
-import { Button } from "@itonox/ui/Button";
-import { readableError } from "@itonox/ui/errors";
-import { Icon } from "@itonox/ui/Icon";
-import { Select } from "@itonox/ui/Select";
-import { alert, fieldInput, card } from "@itonox/ui/styles";
-import { fullTime, relativeTime } from "@itonox/ui/time";
+import { Button } from "@nox/ui/Button";
+import { readableError } from "@nox/ui/errors";
+import { Icon } from "@nox/ui/Icon";
+import { Select } from "@nox/ui/Select";
+import { alert, fieldInput, card } from "@nox/ui/styles";
+import { fullTime, relativeTime } from "@nox/ui/time";
 import { GitBranch } from "lucide";
 import { createEffect, createSignal, Show } from "solid-js";
 import type { GitState } from "../state";

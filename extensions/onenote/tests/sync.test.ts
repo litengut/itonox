@@ -1,11 +1,11 @@
-import { prop, withProp } from "@itonox/core/properties";
+import { prop, withProp } from "@nox/core/properties";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { diffSceneForOneNote } from "../src/format";
-import { conflictOf, isKind, noteTitle } from "@itonox/core/notes";
-import { readTags, withTags } from "@itonox/query/tags";
-import { binaryFile, fixtureElement, testNote } from "@itonox/core/testing";
+import { conflictOf, isKind, noteTitle } from "@nox/core/notes";
+import { readTags, withTags } from "@nox/query/tags";
+import { binaryFile, fixtureElement, testNote } from "@nox/core/testing";
 import {
   groupFallbackElements,
   mergeDownloadedSection,
@@ -272,7 +272,7 @@ describe("apps/nox/onenote/sync", () => {
     expect(diffSceneForOneNote(pageId, reconciled.elements, {}).fallbackElementIds).toEqual([]);
   });
 
-  it("maps PNGs back to drawings that lost their stamps using the image's itonox key", () => {
+  it("maps PNGs back to drawings that lost their stamps using the image's nox key", () => {
     const pageId = "page-1";
     const line = (id: string, x: number) =>
       fixtureElement({
@@ -303,7 +303,7 @@ describe("apps/nox/onenote/sync", () => {
       width: 48,
       height: 18,
       customData: {
-        oneNote: { pageId, objectId: `obj-${id}`, itonoxKey: key },
+        oneNote: { pageId, objectId: `obj-${id}`, noxKey: key },
       },
       });
     const file = (id: string) => binaryFile(`file-${id}`, "data:image/png;base64,AA==");

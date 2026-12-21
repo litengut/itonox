@@ -1,5 +1,5 @@
-import { isConflictCopy, isKind, noteDateKey, type Note } from "@itonox/core/notes";
-import { prop, type PropertyContribution, type PropertyValue } from "@itonox/core/properties";
+import { isConflictCopy, isKind, noteDateKey, type Note } from "@nox/core/notes";
+import { prop, type PropertyContribution, type PropertyValue } from "@nox/core/properties";
 import type { OneNoteLink } from "./link";
 import { unsyncedChangeCount } from "./sync";
 

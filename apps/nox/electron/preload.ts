@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from "electron";
-import { extensionChannel } from "@itonox/core/mainExtensions";
-import type { ItonoxBridge } from "./bridge";
+import { extensionChannel } from "@nox/core/mainExtensions";
+import type { NoxBridge } from "./bridge";
 
 function subscribe<T>(channel: string, listener: (payload: T) => void) {
   const receive = (_: Electron.IpcRendererEvent, payload: T) =>
@@ -11,7 +11,7 @@ function subscribe<T>(channel: string, listener: (payload: T) => void) {
   };
 }
 
-const bridge: ItonoxBridge = {
+const bridge: NoxBridge = {
   load: () => ipcRenderer.invoke("notes:load"),
   migrateNotes: () => ipcRenderer.invoke("notes:migrate"),
   save: (notes) => ipcRenderer.invoke("notes:save", notes),
@@ -66,7 +66,7 @@ const bridge: ItonoxBridge = {
 // Handed out once: the app claims it at startup, before any interactive
 // note's code runs, so that code can't reach Git, the agent or the files.
 let claimed = false;
-contextBridge.exposeInMainWorld("itonoxClaim", () => {
+contextBridge.exposeInMainWorld("noxClaim", () => {
   if (claimed) return null;
   claimed = true;
   return bridge;

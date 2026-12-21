@@ -76,7 +76,7 @@ async function rebuild() {
   if (stopping) return;
   const env: NodeJS.ProcessEnv = {
     ...process.env,
-    ITONOX_DEV_URL: server.resolvedUrls?.local[0],
+    NOX_DEV_URL: server.resolvedUrls?.local[0],
   };
   delete env.ELECTRON_RUN_AS_NODE;
   console.log("Launching Nox development window.");

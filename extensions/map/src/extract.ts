@@ -1,12 +1,12 @@
-import { noteTitle, type Note } from "@itonox/core/notes";
+import { noteTitle, type Note } from "@nox/core/notes";
 import {
   optionsOf,
   type Property,
   type PropertyCatalog,
   type PropertyValue,
-} from "@itonox/core/properties";
-import { defaultTagColor, shownLook, type TagColor } from "@itonox/property-types/look";
-import { readTags } from "@itonox/query/tags";
+} from "@nox/core/properties";
+import { defaultTagColor, shownLook, type TagColor } from "@nox/property-types/look";
+import { readTags } from "@nox/query/tags";
 import { resolveTagColorHex } from "./colors";
 import type { MapNoteItem, MapRingLabel } from "./types";
 
@@ -120,7 +120,7 @@ function asNonEmptyString(value: unknown): string | undefined {
 function isImageReference(value: string): boolean {
   const trimmed = value.trim();
   if (!trimmed) return false;
-  if (/^(https?:\/\/|itonox:\/\/|file:\/\/|data:image\/)/i.test(trimmed)) {
+  if (/^(https?:\/\/|nox:\/\/|itonox:\/\/|file:\/\/|data:image\/)/i.test(trimmed)) {
     return true;
   }
   if (trimmed.startsWith("/") && /\.(png|jpe?g|webp|gif|heic|avif|bmp|tiff?)$/i.test(trimmed)) {

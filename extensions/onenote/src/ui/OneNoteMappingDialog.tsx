@@ -8,13 +8,13 @@ import {
   oneNoteMapping,
   type MappingRow,
   type MappingStatus,
-} from "@itonox/ext-onenote/mappingDebug";
-import { activeNoteOf } from "@itonox/core/extensions";
-import { isKind, noteTitle } from "@itonox/core/notes";
-import { prop } from "@itonox/core/properties";
+} from "@nox/ext-onenote/mappingDebug";
+import { activeNoteOf } from "@nox/core/extensions";
+import { isKind, noteTitle } from "@nox/core/notes";
+import { prop } from "@nox/core/properties";
 import type { OneNoteServices } from "../actions";
-import { Button } from "@itonox/ui/Button";
-import { cn } from "@itonox/ui/cn";
+import { Button } from "@nox/ui/Button";
+import { cn } from "@nox/ui/cn";
 import {
   Dialog,
   DialogContent,
@@ -22,7 +22,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@itonox/ui/Dialog";
+} from "@nox/ui/Dialog";
 
 const [open, setOpen] = createSignal(false);
 /** Whether the mapping debug dialog is open. */

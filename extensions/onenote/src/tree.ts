@@ -3,18 +3,18 @@ import type {
   TreeQueryDefinition,
   QueryTreeNode,
   QueryView,
-} from "@itonox/query/customQueries";
-import type { Note } from "@itonox/core/notes";
+} from "@nox/query/customQueries";
+import type { Note } from "@nox/core/notes";
 import { listedSections, setListedSections } from "./syncActions";
 import { oneNoteApi } from "./client";
-import { readableError } from "@itonox/ui/errors";
+import { readableError } from "@nox/ui/errors";
 import type { OneNoteSectionTarget } from "./types";
 import { pageTransfers } from "./transfers";
 import type { OneNoteServices } from "./actions";
-import { isKind, noteCreationDate, noteTitle } from "@itonox/core/notes";
-import { prop } from "@itonox/core/properties";
-import type { BranchLook, TreeDecorator } from "@itonox/query/treeDecorators";
-import type { IconNode } from "@itonox/ui/Icon";
+import { isKind, noteCreationDate, noteTitle } from "@nox/core/notes";
+import { prop } from "@nox/core/properties";
+import type { BranchLook, TreeDecorator } from "@nox/query/treeDecorators";
+import type { IconNode } from "@nox/ui/Icon";
 import {
   BookOpen,
   Bookmark,

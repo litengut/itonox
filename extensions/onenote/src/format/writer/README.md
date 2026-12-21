@@ -7,16 +7,16 @@ NuGet package) for constructing uploaded OneNote sections.
 ## How it works
 
 - `extensions/onenote/officeimo-writer/` is a small .NET console helper
-  (`ItonoxOneNoteWriter`) referencing `OfficeIMO.OneNote` (exact-pinned to
+  (`NoxOneNoteWriter`) referencing `OfficeIMO.OneNote` (exact-pinned to
   `[3.6.2]`, since it uses internal reflection hooks for `IsOutlineElementWrapper`
   and image payload identity reset).
 - `extensions/onenote/src/format/writer/officeimo.ts` invokes the compiled
-  `ItonoxOneNoteWriter.dll` via `dotnet`, passing a JSON request over `stdin`
+  `NoxOneNoteWriter.dll` via `dotnet`, passing a JSON request over `stdin`
   and receiving the serialized `.one` bytes plus assigned page/object IDs over
   `stdout`.
 - Run `bun run --cwd extensions/onenote build:writer` (also run
   automatically by `apps/nox`'s `build` script) to prebuild
-  `ItonoxOneNoteWriter.dll`. In development, if the DLL is missing or stale,
+  `NoxOneNoteWriter.dll`. In development, if the DLL is missing or stale,
   `officeimo.ts` runs `dotnet build -c Release` once automatically.
 - Every output section is emitted in canonical desktop `RevisionStore` `.one`
   format (`PreserveUnknownData = false`, `ValidateRoundTrip = true`) so
@@ -41,7 +41,7 @@ NuGet package) for constructing uploaded OneNote sections.
 
 ## API
 
-Use `@itonox/ext-onenote/format/writer` from the Electron main process:
+Use `@nox/ext-onenote/format/writer` from the Electron main process:
 
 - `mutatePageWithOfficeImo` applies text edits, new positioned text boxes, and
   images in a single OfficeIMO load/save pass and returns the assigned

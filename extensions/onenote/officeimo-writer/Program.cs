@@ -3,7 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using OfficeIMO.OneNote;
 
-namespace ItonoxOneNoteWriter;
+namespace NoxOneNoteWriter;
 
 internal sealed class WriterRequest {
     [JsonPropertyName("op")]
@@ -553,7 +553,7 @@ internal static class Program {
             var outlineWidthHalfIn = Math.Max(1.0, wHalfIn);
             var fileName = $"Image.{img.Extension}";
             var mediaType = img.Extension == "png" ? "image/png" : "image/jpeg";
-            var sourceTag = $"itonox:{img.ElementId}";
+            var sourceTag = $"{SourcePrefix}{img.ElementId}";
 
             (OneNoteOutline? Outline, OneNoteImage Image)? match = FindExistingImage(page, img.ObjectId, sourceTag);
             if (match.HasValue) {
@@ -654,12 +654,21 @@ internal static class Program {
         return null;
     }
 
+    // Images Nox uploads carry `nox:<element id>` as their source path. Before the
+    // rename it was `itonox:<element id>`; match those too so they are updated in place.
+    private const string SourcePrefix = "nox:";
+    private const string LegacySourcePrefix = "itonox:";
+
     private static bool MatchesImage(OneNoteImage img, string? objectId, string sourceTag) {
         if (!string.IsNullOrWhiteSpace(objectId) &&
             string.Equals(img.Id?.ToString(), objectId, StringComparison.OrdinalIgnoreCase)) {
             return true;
         }
-        return string.Equals(img.SourcePath, sourceTag, StringComparison.Ordinal);
+        return string.Equals(img.SourcePath, sourceTag, StringComparison.Ordinal) ||
+            string.Equals(
+                img.SourcePath,
+                LegacySourcePrefix + sourceTag.Substring(SourcePrefix.Length),
+                StringComparison.Ordinal);
     }
 
     private static IEnumerable<OneNoteElement> EnumerateElements(OneNotePage page) {

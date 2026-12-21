@@ -1,6 +1,6 @@
 import { publishingCredentials } from "./credentials";
-import { defineMainExtension } from "@itonox/core/mainExtensions";
-import { assertAssetName, assertNoteId } from "@itonox/library";
+import { defineMainExtension } from "@nox/core/mainExtensions";
+import { assertAssetName, assertNoteId } from "@nox/library";
 import { pathToFileURL } from "node:url";
 import {
   BrowserWindow,

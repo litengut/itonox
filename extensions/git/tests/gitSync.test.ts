@@ -4,15 +4,15 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { createLibrary as createBareLibrary } from "@itonox/library";
-import { conflictOf, isKind, noteTitle, type Note } from "@itonox/core/notes";
-import { binaryFile, testNote } from "@itonox/core/testing";
+import { createLibrary as createBareLibrary } from "@nox/library";
+import { conflictOf, isKind, noteTitle, type Note } from "@nox/core/notes";
+import { binaryFile, testNote } from "@nox/core/testing";
 import { commitMessage, createGitSync } from "../src/main/gitSync";
 
 const tempDirs: string[] = [];
 
 async function makeTempDir() {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "itonox-git-"));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "nox-git-"));
   tempDirs.push(dir);
   return dir;
 }

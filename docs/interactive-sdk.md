@@ -66,40 +66,42 @@ Icons: `<Icon icon={Icons.Check} size={16} class="text-fg-muted" />`. Icons hold
 
 lib: lib.dateFns (all of date-fns: format, addDays, differenceInDays, …).
 
-Timers: setTimeout, setInterval, requestAnimationFrame (and their clear/cancel functions) are scoped to the note. They stop automatically when the note closes or reloads, so animation and simulation loops never leak, and errors in their callbacks show in the note's error panel. For listeners on window or document, pass { signal: itonox.signal } or remove them in onCleanup.
+Timers: setTimeout, setInterval, requestAnimationFrame (and their clear/cancel functions) are scoped to the note. They stop automatically when the note closes or reloads, so animation and simulation loops never leak, and errors in their callbacks show in the note's error panel. For listeners on window or document, pass { signal: nox.signal } or remove them in onCleanup.
 
 console: console.log/info/warn/error work and are recorded; read_interactive_note shows the latest entries.
 
-## itonox (the notes SDK)
+## nox (the notes SDK)
+
+Notes written before Nox was renamed call it `itonox`; that name still works. Use `nox` in new code.
 
 Reading and opening notes need no permissions. Only request "notes:write" for features that create or change notes. Make those writes in user action handlers. Rendering, filtering and opening a view should leave the library unchanged.
 
-- itonox.useNotes(query?) → accessor of NoteInfo[]. Pass a search string or a function returning one. Combine free text with "#project/alpha", "created:2026-01-31" or a defined property like "status:done". An empty query returns every note by most recent update, including this view.
-- itonox.useNote(id) → accessor of NoteInfo | undefined. Pass an ID or a function returning an ID. Handle deleted notes.
-- itonox.getNotes(query?) / itonox.getNote(id): the same, read once without tracking (for event handlers).
+- nox.useNotes(query?) → accessor of NoteInfo[]. Pass a search string or a function returning one. Combine free text with "#project/alpha", "created:2026-01-31" or a defined property like "status:done". An empty query returns every note by most recent update, including this view.
+- nox.useNote(id) → accessor of NoteInfo | undefined. Pass an ID or a function returning an ID. Handle deleted notes.
+- nox.getNotes(query?) / nox.getNote(id): the same, read once without tracking (for event handlers).
 - NoteInfo: { id, title, kind: "canvas" | "markdown" | "interactive", tags: string[], properties: Record<string, string | number | boolean | (string | number | boolean)[]>, created: "YYYY-MM-DD", updated: number (ms), description?: string, markdown?: string (Markdown notes), text: string (plain-text preview) }.
-- itonox.propertyDefinitions() returns an array of { id, key, name, type, itemType?, options?: {id, name}[], builtIn? }. Read note.properties[def.id]. For a board, use an existing select definition and render its option names. Group by option ID, including an unassigned group for missing values.
-- itonox.updateNote(note.id, { properties: { [def.id]: option.id } }) sets a select value. Pass an array of option IDs for multi-select, YYYY-MM-DD for dates, ordered arrays for lists, or null to clear a custom property. Built-in dates are read-only.
-- itonox.tags() returns the sidebar array of { tag, color?, icon? } directly.
-- itonox.updateNote(id, { title?, markdown?, tags?, addTags?, removeTags? }) returns the updated NoteInfo. Use addTags/removeTags for individual topic tags. Passing tags replaces the list. Only Markdown notes accept markdown.
-- itonox.createNote({ kind?: "markdown" | "canvas", title, tags?, markdown? }) → id (notes:write).
-- itonox.openNote(id): show a note to the user.
-- itonox.self() returns this note's NoteInfo plus { permissions, assets }, or undefined.
+- nox.propertyDefinitions() returns an array of { id, key, name, type, itemType?, options?: {id, name}[], builtIn? }. Read note.properties[def.id]. For a board, use an existing select definition and render its option names. Group by option ID, including an unassigned group for missing values.
+- nox.updateNote(note.id, { properties: { [def.id]: option.id } }) sets a select value. Pass an array of option IDs for multi-select, YYYY-MM-DD for dates, ordered arrays for lists, or null to clear a custom property. Built-in dates are read-only.
+- nox.tags() returns the sidebar array of { tag, color?, icon? } directly.
+- nox.updateNote(id, { title?, markdown?, tags?, addTags?, removeTags? }) returns the updated NoteInfo. Use addTags/removeTags for individual topic tags. Passing tags replaces the list. Only Markdown notes accept markdown.
+- nox.createNote({ kind?: "markdown" | "canvas", title, tags?, markdown? }) → id (notes:write).
+- nox.openNote(id): show a note to the user.
+- nox.self() returns this note's NoteInfo plus { permissions, assets }, or undefined.
 - Where data lives: domain data (tasks, statuses, items) belongs in notes and their properties, through useNotes and updateNote, so the rest of the app sees it. Component state goes in one of these:
-  - itonox.useLocalState(key, initial) → [get, set], like createSignal but remembered on this device only: the open tab, filters, zoom, playback position.
-  - itonox.useSyncedState(key, initial) → [get, set], saved as a text property of the note named "state/<key>" (inside a Markdown solid block, "state/<block id>/<key>", with the key escaped so distinct keys never share a property), so it syncs with the note. Plain text is stored as it is; any other JSON value is stored as JSON text, so a key can hold values of any type. Templates don't copy it. For durable settings such as the chosen project tag, columns, or presets. Prefer itonox.useProperty for values the notebook should see as typed properties, and never use it for per-frame simulation state. Notes from earlier versions that kept this state in state.json (or per block in the note) are moved into properties when the library loads or a sync brings them in.
-- itonox.signal: an AbortSignal aborted when the note unmounts. Pass it to window/document listeners and fetch: window.addEventListener("resize", onResize, { signal: itonox.signal }).
-- itonox.asset(name) → URL of `assets/<name>` (for `<img src>`, fetch, CSS url()). itonox.assets() lists them.
-- itonox.appearance() → "light" | "dark".
+  - nox.useLocalState(key, initial) → [get, set], like createSignal but remembered on this device only: the open tab, filters, zoom, playback position.
+  - nox.useSyncedState(key, initial) → [get, set], saved as a text property of the note named "state/<key>" (inside a Markdown solid block, "state/<block id>/<key>", with the key escaped so distinct keys never share a property), so it syncs with the note. Plain text is stored as it is; any other JSON value is stored as JSON text, so a key can hold values of any type. Templates don't copy it. For durable settings such as the chosen project tag, columns, or presets. Prefer nox.useProperty for values the notebook should see as typed properties, and never use it for per-frame simulation state. Notes from earlier versions that kept this state in state.json (or per block in the note) are moved into properties when the library loads or a sync brings them in.
+- nox.signal: an AbortSignal aborted when the note unmounts. Pass it to window/document listeners and fetch: window.addEventListener("resize", onResize, { signal: nox.signal }).
+- nox.asset(name) → URL of `assets/<name>` (for `<img src>`, fetch, CSS url()). nox.assets() lists them.
+- nox.appearance() → "light" | "dark".
 
 ## Solid 2 example and conventions
 
 ```jsx
 export default function NoteFinder() {
-  const [filter, setFilter] = itonox.useLocalState("filter", "");
-  const matches = itonox.useNotes(filter);
+  const [filter, setFilter] = nox.useLocalState("filter", "");
+  const matches = nox.useNotes(filter);
   const rows = createMemo(() =>
-    matches().filter(note => note.id !== itonox.self()?.id).slice(0, 20)
+    matches().filter(note => note.id !== nox.self()?.id).slice(0, 20)
   );
 
   return (
@@ -115,7 +117,7 @@ export default function NoteFinder() {
           {note => (
             <Kit.NotePreview noteId={note().id}>
               <Kit.Button variant="ghost" class="justify-start"
-                onClick={() => itonox.openNote(note().id)}>
+                onClick={() => nox.openNote(note().id)}>
                 <span class="truncate">{note().title}</span>
               </Kit.Button>
             </Kit.NotePreview>
@@ -139,7 +141,7 @@ export default function NoteFinder() {
 A `solid` fence in Markdown runs a sandboxed component. A `jsx` fence displays code. Give each block a stable ID such as `budget`. The last expression or a top-level return supplies the output. No export is required.
 
 ```solid id="counter"
-const [n, setN] = itonox.useSyncedState("n", 0);
+const [n, setN] = nox.useSyncedState("n", 0);
 <Kit.Button onClick={() => setN(n() + 1)}>Clicked {n()} times</Kit.Button>
 ```
 
@@ -147,12 +149,12 @@ When the assistant writes or changes a Markdown block, the user must review it a
 
 ## Property previews
 
-Interactive notes have properties, setProperty and itonox.useProperty for their own note too. Call interactive_docs with topic "property-previews" for the API, hover and slider examples, and how to handle concurrent edits.
+Interactive notes have properties, setProperty and nox.useProperty for their own note too. Call interactive_docs with topic "property-previews" for the API, hover and slider examples, and how to handle concurrent edits.
 
 Blocks have the same globals as interactive notes, with state scoped to the note and block ID. Synced block state lives in the note. Local state stays on this device. Blocks lack the general `notes:write` permission. They can still read and update their own note’s properties.
 - properties: the note's properties as a reactive read-only object, by key: properties.title, properties.tags, properties.created, properties.modified, plus every property defined in the library (properties.rating, properties.status…). Select values read as option names. Markdown text can show the same values with {{rating}}.
 - setProperty(name, value): changes a property of this note by key or name. The value must fit the property's type (number, text, checkbox true/false, "YYYY-MM-DD" date, select option name, or an array); null clears it. A property the library doesn't have yet is added, typed from the first value (number, text, checkbox, date, url, or a list of one of those); errors show in the block.
-- const [rating, setRating] = itonox.useProperty("rating") gives you a Solid signal pair. Each property updates independently.
+- const [rating, setRating] = nox.useProperty("rating") gives you a Solid signal pair. Each property updates independently.
 - rating() is the value to display. rating.shared() reads the note value under any preview. rating.previewing() is true during a preview, even for a preview of null. All three are reactive.
 - setRating(value) publishes to this note, including other blocks, canvas embeds, the Properties panel and {{rating}}. The change appears immediately. Rejected writes roll back and show an error.
 - setRating.preview(value) updates only this block's rating() and properties.rating. It never saves or creates a property. Both setters accept a value, null to clear, or an updater of the displayed value.
@@ -162,7 +164,7 @@ Blocks have the same globals as interactive notes, with state scoped to the note
 For hover, display the preview and compare clicks with the shared value. A click works even without a preceding hover, including keyboard activation.
 
 ```jsx
-const [rating, setRating] = itonox.useProperty("rating");
+const [rating, setRating] = nox.useProperty("rating");
 <button onPointerEnter={() => setRating.preview(5)}
         onPointerLeave={setRating.cancel}
         onClick={() => setRating(rating.shared() === 5 ? null : 5)}>

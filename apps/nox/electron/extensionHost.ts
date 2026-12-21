@@ -6,7 +6,7 @@ import {
   type MainExtensionContext,
   type MainLibrary,
   type MainLogger,
-} from "@itonox/core/mainExtensions";
+} from "@nox/core/mainExtensions";
 
 type Host = {
   userData: string;
@@ -27,7 +27,7 @@ function enabledIn(library: MainLibrary, extension: MainExtension) {
   return typeof value === "boolean" ? value : true;
 }
 
-/** HTML served at itonox://preview/<token>/, newest last. */
+/** HTML served at nox://preview/<token>/, newest last. */
 export const previews = new Map<string, string>();
 const previewLimit = 8;
 
@@ -78,7 +78,7 @@ export function activateMainExtensions(extensions: readonly MainExtension[], hos
           if (previews.size <= previewLimit) break;
           previews.delete(old);
         }
-        return "itonox://preview/" + token + "/";
+        return "nox://preview/" + token + "/";
       },
     };
     try {

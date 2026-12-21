@@ -1,5 +1,5 @@
 {
-  "name": "@itonox/ext-git",
+  "name": "@nox/ext-git",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -10,9 +10,9 @@
     "./types": "./src/types.ts"
   },
   "dependencies": {
-    "@itonox/core": "0.1.0",
-    "@itonox/library": "0.1.0",
-    "@itonox/ui": "0.1.0",
+    "@nox/core": "0.1.0",
+    "@nox/library": "0.1.0",
+    "@nox/ui": "0.1.0",
     "@napi-rs/keyring": "2.1.3",
     "@solidjs/web": "2.0.5",
     "@ui-sdk/solid": "0.1.0-beta.24",

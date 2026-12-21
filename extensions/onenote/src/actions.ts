@@ -1,15 +1,15 @@
 import { exportToBlob } from "@excalidraw/excalidraw";
-import type { CanvasService } from "@itonox/canvas/augment";
-import { activeNoteOf, type CoreServices } from "@itonox/core/extensions";
+import type { CanvasService } from "@nox/canvas/augment";
+import { activeNoteOf, type CoreServices } from "@nox/core/extensions";
 import {
   assembleNote,
   isKind,
   newNoteId,
   noteTitle,
   type Note,
-} from "@itonox/core/notes";
-import { prop, withProp } from "@itonox/core/properties";
-import { readableError } from "@itonox/ui/errors";
+} from "@nox/core/notes";
+import { prop, withProp } from "@nox/core/properties";
+import { readableError } from "@nox/ui/errors";
 import type { OneNoteOpenTarget } from "./links";
 import { uploadNoteToOneNoteSection } from "./syncActions";
 import type { OneNoteSectionTarget } from "./types";

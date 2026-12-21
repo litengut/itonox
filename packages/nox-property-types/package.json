@@ -1,0 +1,22 @@
+{
+  "name": "@nox/property-types",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./properties.css": "./src/properties.css",
+    "./testing": "./src/testing.ts",
+    "./ui/*": "./src/ui/*.tsx",
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@nox/core": "0.1.0",
+    "@nox/ui": "0.1.0",
+    "@solidjs/web": "2.0.5",
+    "@ui-sdk/solid": "0.1.0-beta.24",
+    "lucide": "0.554.0",
+    "solid-js": "2.0.5",
+    "zod": "^4.1.13"
+  }
+}

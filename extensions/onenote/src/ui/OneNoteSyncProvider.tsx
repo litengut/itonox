@@ -1,13 +1,13 @@
 /** @jsxImportSource @solidjs/web */
-import { activeNoteOf, type SyncProvider, type SyncStatus } from "@itonox/core/extensions";
+import { activeNoteOf, type SyncProvider, type SyncStatus } from "@nox/core/extensions";
 import type { OneNoteServices } from "../actions";
-import { noteTitle } from "@itonox/core/notes";
-import { prop } from "@itonox/core/properties";
-import { Button } from "@itonox/ui/Button";
-import { cn } from "@itonox/ui/cn";
-import { Icon } from "@itonox/ui/Icon";
-import { spin } from "@itonox/ui/styles";
-import { formatLastSync } from "@itonox/ui/time";
+import { noteTitle } from "@nox/core/notes";
+import { prop } from "@nox/core/properties";
+import { Button } from "@nox/ui/Button";
+import { cn } from "@nox/ui/cn";
+import { Icon } from "@nox/ui/Icon";
+import { spin } from "@nox/ui/styles";
+import { formatLastSync } from "@nox/ui/time";
 import { Cloud, RefreshCw, TriangleAlert } from "lucide";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { unsyncedChangeCount } from "../sync";

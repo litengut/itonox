@@ -1,4 +1,4 @@
-import { extensionBridge } from "@itonox/core/extensions";
+import { extensionBridge } from "@nox/core/extensions";
 
 type PublishingApi = {
   action: (request: Record<string, string>) => Promise<string>;

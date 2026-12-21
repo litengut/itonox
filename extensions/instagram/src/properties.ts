@@ -1,9 +1,9 @@
-import { noteDateKey, type Note } from "@itonox/core/notes";
+import { noteDateKey, type Note } from "@nox/core/notes";
 import {
   prop,
   type PropertyContribution,
   type PropertyValue,
-} from "@itonox/core/properties";
+} from "@nox/core/properties";
 import "./augment";
 import type {
   InstagramLink,

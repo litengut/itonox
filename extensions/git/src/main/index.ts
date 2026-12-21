@@ -1,4 +1,4 @@
-import { defineMainExtension } from "@itonox/core/mainExtensions";
+import { defineMainExtension } from "@nox/core/mainExtensions";
 import type { GitApi } from "../types";
 import { createGitHub } from "./github";
 import { createGitSync, type GitSync } from "./gitSync";

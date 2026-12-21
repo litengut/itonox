@@ -7,7 +7,7 @@ const executable = ensureElectron();
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;
 
-delete env.ITONOX_DEV_URL;
+delete env.NOX_DEV_URL;
 
 const child = spawn(executable, [resolve(import.meta.dirname, "..")], {
   env,

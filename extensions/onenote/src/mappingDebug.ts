@@ -7,8 +7,8 @@ import {
   elementSyncSignature,
 } from "./format";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
-import { isKind, type Note } from "@itonox/core/notes";
-import { prop } from "@itonox/core/properties";
+import { isKind, type Note } from "@nox/core/notes";
+import { prop } from "@nox/core/properties";
 
 export type MappingStatus =
   /** Matches what OneNote has. */
@@ -45,7 +45,7 @@ export type MappingRow = {
   elementType: string;
   /** OneNote object id(s) on the page. */
   objectIds: string[];
-  /** Drawing key written into the uploaded image (`itonox:<key>`). */
+  /** Drawing key written into the uploaded image (`nox:<key>`). */
   key?: string;
   /** Short text or note shown in the dialog. */
   detail: string;
@@ -56,6 +56,8 @@ type OneNoteMeta = {
   objectId?: string;
   objectIds?: string[];
   unitKey?: string;
+  noxKey?: string;
+  /** `noxKey` on canvases saved before the rename. */
   itonoxKey?: string;
   syncedSig?: string;
 };
@@ -145,7 +147,7 @@ export function oneNoteMapping(
     // An image that came from OneNote.
     if (onPage && element.type === "image" && oneNote.objectId) {
       seenObjects.add(oneNote.objectId);
-      const key = oneNote.itonoxKey;
+      const key = oneNote.noxKey ?? oneNote.itonoxKey;
       const orphan = !!key && !localKeys.has(key);
       rows.push({
         kind: "image",

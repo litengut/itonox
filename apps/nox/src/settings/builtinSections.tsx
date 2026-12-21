@@ -1,15 +1,15 @@
 /** @jsxImportSource @solidjs/web */
-import { itonox } from "@itonox/core/bridge";
-import { useApp } from "@itonox/core/context";
-import { defineExtension, points, type SettingsSectionSpec } from "@itonox/core/extensions";
-import { readableError } from "@itonox/ui/errors";
-import { PropertySettings } from "@itonox/properties/PropertySettings";
-import { Button } from "@itonox/ui/Button";
-import { Icon } from "@itonox/ui/Icon";
-import { Kbd } from "@itonox/ui/Kbd";
-import { cn } from "@itonox/ui/cn";
-import { Segmented, Switch, ToggleRow } from "@itonox/ui/Controls";
-import { card, fieldInput } from "@itonox/ui/styles";
+import { nox } from "@nox/core/bridge";
+import { useApp } from "@nox/core/context";
+import { defineExtension, points, type SettingsSectionSpec } from "@nox/core/extensions";
+import { readableError } from "@nox/ui/errors";
+import { PropertySettings } from "@nox/properties/PropertySettings";
+import { Button } from "@nox/ui/Button";
+import { Icon } from "@nox/ui/Icon";
+import { Kbd } from "@nox/ui/Kbd";
+import { cn } from "@nox/ui/cn";
+import { Segmented, Switch, ToggleRow } from "@nox/ui/Controls";
+import { card, fieldInput } from "@nox/ui/styles";
 import { Input } from "@ui-sdk/solid/input";
 import {
   Blocks,
@@ -24,7 +24,7 @@ import {
   X,
 } from "lucide";
 import { createSignal, For, Show } from "solid-js";
-import type { Appearance, SidebarCollapsedStyle } from "@itonox/store/types";
+import type { Appearance, SidebarCollapsedStyle } from "@nox/store/types";
 
 const cardRow = cn(card, "flex flex-wrap items-center justify-between gap-3 px-[18px] py-3.5");
 
@@ -216,7 +216,7 @@ export function StorageSection() {
   const [libraryFolder, setLibraryFolder] = createSignal("");
   const [movingLibrary, setMovingLibrary] = createSignal(false);
   const [libraryError, setLibraryError] = createSignal("");
-  void itonox?.libraryFolder?.().then(setLibraryFolder, () => {});
+  void nox?.libraryFolder?.().then(setLibraryFolder, () => {});
 
   async function changeLibraryFolder() {
     if (movingLibrary()) return;
@@ -257,7 +257,7 @@ export function StorageSection() {
               size="sm"
               variant="outline"
               disabled={!libraryFolder()}
-              onClick={() => void itonox.revealLibraryFolder()}
+              onClick={() => void nox.revealLibraryFolder()}
             >
               Show in Finder
             </Button>
@@ -276,7 +276,7 @@ export function StorageSection() {
             title="Logs"
             detail="Errors and diagnostics from the whole app, for when something goes wrong."
           />
-          <Button size="sm" variant="outline" onClick={() => void itonox.revealLogs()}>
+          <Button size="sm" variant="outline" onClick={() => void nox.revealLogs()}>
             Show logs
           </Button>
         </section>

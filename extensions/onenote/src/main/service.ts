@@ -2,11 +2,11 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { app, clipboard, safeStorage, shell } from "electron";
-import { defineMainExtension } from "@itonox/core/mainExtensions";
+import { defineMainExtension } from "@nox/core/mainExtensions";
 import { publishDrawing } from "./publish";
-import { oneNoteOpenUrls, type OneNoteOpenTarget } from "@itonox/ext-onenote/links";
-import { writeAtomic } from "@itonox/library/library";
-import { formatError } from "@itonox/core/logFormat";
+import { oneNoteOpenUrls, type OneNoteOpenTarget } from "@nox/ext-onenote/links";
+import { writeAtomic } from "@nox/library/library";
+import { formatError } from "@nox/core/logFormat";
 import {
   describeFetchError,
   isAccessDeniedError,
@@ -39,7 +39,7 @@ import type {
   SectionDownloadResult,
   SectionListResult,
   SyncSectionMeta,
-} from "@itonox/ext-onenote/types";
+} from "@nox/ext-onenote/types";
 
 type CacheData = {
   config: OneNoteConfig;

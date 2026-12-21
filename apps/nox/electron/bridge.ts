@@ -6,22 +6,22 @@ import type {
   IndexEntry,
   ToolCall,
   ToolReply,
-} from "@itonox/agent";
+} from "@nox/agent";
 import type {
   CompileRequest,
   CompileResult,
-} from "@itonox/interactive/compile";
-import type { SpacesState } from "@itonox/core/spaces";
-import type { indexInput } from "@itonox/agent/aiIndex";
-import type { Note } from "@itonox/core/notes";
+} from "@nox/interactive/compile";
+import type { SpacesState } from "@nox/core/spaces";
+import type { indexInput } from "@nox/agent/aiIndex";
+import type { Note } from "@nox/core/notes";
 import type {
   NoteChanges,
   NoteMigrationResult,
   Preferences,
-} from "@itonox/library/types";
+} from "@nox/library/types";
 export type { NoteChanges, NoteMigrationResult, Preferences };
-import type { PropertyConfig, PropertyMigration } from "@itonox/library/types";
-import type { RendererLogEntry } from "@itonox/core/logFormat";
+import type { PropertyConfig, PropertyMigration } from "@nox/library/types";
+import type { RendererLogEntry } from "@nox/core/logFormat";
 import type {
   SemanticBridge,
   SemanticDownloadProgress,
@@ -30,7 +30,7 @@ import type {
   SemanticPlanEntry,
   SemanticSearchOptions,
   SemanticStatus,
-} from "@itonox/query/semantic";
+} from "@nox/query/semantic";
 export type {
   SemanticBridge,
   SemanticDownloadProgress,
@@ -79,7 +79,7 @@ export interface ExtensionBridge {
   ) => () => void;
 }
 
-export interface ItonoxBridge {
+export interface NoxBridge {
   load: () => Promise<Note[]>;
   migrateNotes: () => Promise<NoteMigrationResult>;
   save: (notes: Note[]) => Promise<void>;
@@ -131,6 +131,6 @@ declare global {
      * Returns the bridge on the first call and null after that. The app
      * claims it at startup (src/app/bridge.ts).
      */
-    itonoxClaim?: () => ItonoxBridge | null;
+    noxClaim?: () => NoxBridge | null;
   }
 }

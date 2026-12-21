@@ -1,5 +1,5 @@
 import { BrowserWindow, dialog, shell, type WebContents } from "electron";
-import { defineMainExtension } from "@itonox/core/mainExtensions";
+import { defineMainExtension } from "@nox/core/mainExtensions";
 import { randomUUID } from "node:crypto";
 import { unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -46,7 +46,7 @@ export async function exportHtmlToPdf(
     return { canceled: true };
   }
 
-  const tempPath = path.join(tmpdir(), `itonox-pdf-${randomUUID()}.html`);
+  const tempPath = path.join(tmpdir(), `nox-pdf-${randomUUID()}.html`);
   let printWindow: BrowserWindow | undefined;
 
   try {

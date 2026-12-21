@@ -31,7 +31,7 @@ export default defineConfig(({ mode }) => ({
     ...(mode === "portable"
       ? { "process.env.NODE_ENV": JSON.stringify("production") }
       : {}),
-    "import.meta.env.VITE_ITONOX_BRANCH": JSON.stringify(gitBranch()),
+    "import.meta.env.VITE_NOX_BRANCH": JSON.stringify(gitBranch()),
   },
   plugins: [
     // The shell is Solid 2; Excalidraw stays React, mounted as an island
@@ -40,7 +40,7 @@ export default defineConfig(({ mode }) => ({
     solid({
       include: [
         /\/apps\/nox\/src\/.*\.tsx$/,
-        /\/packages\/itonox-[^/]+\/(?!node_modules\/).*\.tsx$/,
+        /\/packages\/nox-[^/]+\/(?!node_modules\/).*\.tsx$/,
         /\/extensions\/[^/]+\/(?!node_modules\/).*\.tsx$/,
         /\/node_modules\/.*\.jsx$/,
       ],
@@ -54,148 +54,148 @@ export default defineConfig(({ mode }) => ({
     alias: [
       { find: "@", replacement: resolve(import.meta.dirname, "src") },
       {
-        find: /^@itonox\/ext-git$/,
+        find: /^@nox\/ext-git$/,
         replacement: resolve(extensions, "git/src/index.ts"),
       },
       {
-        find: /^@itonox\/ext-git\/(.+)$/,
+        find: /^@nox\/ext-git\/(.+)$/,
         replacement: resolve(extensions, "git/src") + "/$1",
       },
       {
-        find: /^@itonox\/ext-graph$/,
+        find: /^@nox\/ext-graph$/,
         replacement: resolve(extensions, "graph/src/index.ts"),
       },
       {
-        find: /^@itonox\/ext-graph\/(.+)$/,
+        find: /^@nox\/ext-graph\/(.+)$/,
         replacement: resolve(extensions, "graph/src") + "/$1",
       },
       {
-        find: /^@itonox\/ext-instagram$/,
+        find: /^@nox\/ext-instagram$/,
         replacement: resolve(extensions, "instagram/src/index.ts"),
       },
       {
-        find: /^@itonox\/ext-instagram\/(.+)$/,
+        find: /^@nox\/ext-instagram\/(.+)$/,
         replacement: resolve(extensions, "instagram/src") + "/$1",
       },
       {
-        find: /^@itonox\/ext-map$/,
+        find: /^@nox\/ext-map$/,
         replacement: resolve(extensions, "map/src/index.ts"),
       },
       {
-        find: /^@itonox\/ext-map\/(.+)$/,
+        find: /^@nox\/ext-map\/(.+)$/,
         replacement: resolve(extensions, "map/src") + "/$1",
       },
       {
-        find: /^@itonox\/ext-onenote\/(.+)$/,
+        find: /^@nox\/ext-onenote\/(.+)$/,
         replacement: resolve(extensions, "onenote/src") + "/$1",
       },
       {
-        find: /^@itonox\/ai$/,
-        replacement: resolve(packages, "itonox-ai/src/index.ts"),
+        find: /^@nox\/ai$/,
+        replacement: resolve(packages, "nox-ai/src/index.ts"),
       },
       {
-        find: /^@itonox\/ai\/(.+)$/,
-        replacement: resolve(packages, "itonox-ai/src") + "/$1",
+        find: /^@nox\/ai\/(.+)$/,
+        replacement: resolve(packages, "nox-ai/src") + "/$1",
       },
       {
-        find: /^@itonox\/agent$/,
-        replacement: resolve(packages, "itonox-agent/src/index.ts"),
+        find: /^@nox\/agent$/,
+        replacement: resolve(packages, "nox-agent/src/index.ts"),
       },
       {
-        find: /^@itonox\/agent\/(.+)$/,
-        replacement: resolve(packages, "itonox-agent/src") + "/$1",
+        find: /^@nox\/agent\/(.+)$/,
+        replacement: resolve(packages, "nox-agent/src") + "/$1",
       },
       {
-        find: /^@itonox\/interactive\/(.+)$/,
-        replacement: resolve(packages, "itonox-interactive/src") + "/$1",
+        find: /^@nox\/interactive\/(.+)$/,
+        replacement: resolve(packages, "nox-interactive/src") + "/$1",
       },
       {
-        find: /^@itonox\/library$/,
-        replacement: resolve(packages, "itonox-library/index.ts"),
+        find: /^@nox\/library$/,
+        replacement: resolve(packages, "nox-library/index.ts"),
       },
       {
-        find: /^@itonox\/library\/(.+)$/,
-        replacement: resolve(packages, "itonox-library") + "/$1",
+        find: /^@nox\/library\/(.+)$/,
+        replacement: resolve(packages, "nox-library") + "/$1",
       },
       {
-        find: /^@itonox\/canvas$/,
-        replacement: resolve(packages, "itonox-canvas/index.ts"),
+        find: /^@nox\/canvas$/,
+        replacement: resolve(packages, "nox-canvas/index.ts"),
       },
       {
-        find: /^@itonox\/canvas\/(.+)$/,
-        replacement: resolve(packages, "itonox-canvas") + "/$1",
+        find: /^@nox\/canvas\/(.+)$/,
+        replacement: resolve(packages, "nox-canvas") + "/$1",
       },
       {
-        find: /^@itonox\/core$/,
-        replacement: resolve(packages, "itonox-core/src/index.ts"),
+        find: /^@nox\/core$/,
+        replacement: resolve(packages, "nox-core/src/index.ts"),
       },
       {
-        find: /^@itonox\/core\/(.+)$/,
-        replacement: resolve(packages, "itonox-core/src") + "/$1",
+        find: /^@nox\/core\/(.+)$/,
+        replacement: resolve(packages, "nox-core/src") + "/$1",
       },
       {
-        find: /^@itonox\/ui$/,
-        replacement: resolve(packages, "itonox-ui/src/index.ts"),
+        find: /^@nox\/ui$/,
+        replacement: resolve(packages, "nox-ui/src/index.ts"),
       },
       {
-        find: /^@itonox\/ui\/(.+)$/,
-        replacement: resolve(packages, "itonox-ui/src") + "/$1",
+        find: /^@nox\/ui\/(.+)$/,
+        replacement: resolve(packages, "nox-ui/src") + "/$1",
       },
       {
-        find: /^@itonox\/sidebar$/,
-        replacement: resolve(packages, "itonox-sidebar/src/index.ts"),
+        find: /^@nox\/sidebar$/,
+        replacement: resolve(packages, "nox-sidebar/src/index.ts"),
       },
       {
-        find: /^@itonox\/sidebar\/(.+)$/,
-        replacement: resolve(packages, "itonox-sidebar/src") + "/$1",
+        find: /^@nox\/sidebar\/(.+)$/,
+        replacement: resolve(packages, "nox-sidebar/src") + "/$1",
       },
       {
-        find: /^@itonox\/query$/,
-        replacement: resolve(packages, "itonox-query/src/index.ts"),
+        find: /^@nox\/query$/,
+        replacement: resolve(packages, "nox-query/src/index.ts"),
       },
       {
-        find: /^@itonox\/query\/(.+)$/,
-        replacement: resolve(packages, "itonox-query/src") + "/$1",
+        find: /^@nox\/query\/(.+)$/,
+        replacement: resolve(packages, "nox-query/src") + "/$1",
       },
       {
-        find: /^@itonox\/store$/,
-        replacement: resolve(packages, "itonox-store/src/index.ts"),
+        find: /^@nox\/store$/,
+        replacement: resolve(packages, "nox-store/src/index.ts"),
       },
       {
-        find: /^@itonox\/store\/(.+)$/,
-        replacement: resolve(packages, "itonox-store/src") + "/$1",
+        find: /^@nox\/store\/(.+)$/,
+        replacement: resolve(packages, "nox-store/src") + "/$1",
       },
       {
-        find: /^@itonox\/workspace$/,
-        replacement: resolve(packages, "itonox-workspace/index.ts"),
+        find: /^@nox\/workspace$/,
+        replacement: resolve(packages, "nox-workspace/index.ts"),
       },
       {
-        find: /^@itonox\/workspace\/(.+)$/,
-        replacement: resolve(packages, "itonox-workspace") + "/$1",
+        find: /^@nox\/workspace\/(.+)$/,
+        replacement: resolve(packages, "nox-workspace") + "/$1",
       },
       {
-        find: /^@itonox\/ext-pdf$/,
+        find: /^@nox\/ext-pdf$/,
         replacement: resolve(extensions, "pdf/src/index.ts"),
       },
       {
-        find: /^@itonox\/ext-pdf\/(.+)$/,
+        find: /^@nox\/ext-pdf\/(.+)$/,
         replacement: resolve(extensions, "pdf/src") + "/$1",
       },
       {
-        find: /^@itonox\/property-types$/,
-        replacement: resolve(packages, "itonox-property-types/src/index.ts"),
+        find: /^@nox\/property-types$/,
+        replacement: resolve(packages, "nox-property-types/src/index.ts"),
       },
       {
-        find: /^@itonox\/property-types\/(.+)$/,
-        replacement: resolve(packages, "itonox-property-types/src") + "/$1",
+        find: /^@nox\/property-types\/(.+)$/,
+        replacement: resolve(packages, "nox-property-types/src") + "/$1",
       },
       {
-        find: /^@itonox\/properties$/,
-        replacement: resolve(packages, "itonox-properties/src/index.ts"),
+        find: /^@nox\/properties$/,
+        replacement: resolve(packages, "nox-properties/src/index.ts"),
       },
       {
-        find: /^@itonox\/properties\/(.+)$/,
-        replacement: resolve(packages, "itonox-properties/src") + "/$1",
+        find: /^@nox\/properties\/(.+)$/,
+        replacement: resolve(packages, "nox-properties/src") + "/$1",
       },
     ],
     dedupe: ["solid-js", "@solidjs/web"],

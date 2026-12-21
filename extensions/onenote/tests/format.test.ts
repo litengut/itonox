@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { fixtureElement } from "@itonox/core/testing";
+import { fixtureElement } from "@nox/core/testing";
 import {
   diffSceneForOneNote,
   extractOneNoteBaseline,
@@ -61,7 +61,7 @@ function xorGuidStrings(a: string, b: string): string {
   ].join("-");
 }
 
-describe("@itonox/onenote codec and writer", () => {
+describe("@nox/onenote codec and writer", () => {
   it("parses fsshttpb and revision-store .one fixtures", () => {
     for (const name of ["fsshttpb.one", "revision-store.one"]) {
       const bytes = loadFixture(name);
@@ -126,7 +126,7 @@ describe("@itonox/onenote codec and writer", () => {
     const reopened = readSectionForWriting(withImage);
     const page = reopened.pages.find((p) => p.id === pageId)!;
     // The parser reads back which Nox drawing an image came from.
-    expect(page.visuals?.some((v) => v.itonoxKey === "drawings-abc")).toBe(true);
+    expect(page.visuals?.some((v) => v.noxKey === "drawings-abc")).toBe(true);
     const addedBox = page.objects.find((o) => o.text === "Added in Nox");
     expect(addedBox).toBeDefined();
     expect(addedBox?.fontSize).toBe(28);
@@ -393,7 +393,7 @@ describe("@itonox/onenote codec and writer", () => {
   });
 });
 
-describe("@itonox/onenote SharePoint REST client", () => {
+describe("@nox/onenote SharePoint REST client", () => {
   it("normalizes SharePoint origins and uses AllSites scopes (no Graph admin consent)", () => {
     expect(normalizeSharePointOrigin("https://school.sharepoint.com/")).toBe(
       "https://school.sharepoint.com",
@@ -564,7 +564,7 @@ describe("@itonox/onenote SharePoint REST client", () => {
   });
 });
 
-describe("@itonox/onenote diffSceneForOneNote", () => {
+describe("@nox/onenote diffSceneForOneNote", () => {
   it("classifies mapped edits, new text boxes, and fallback drawings while skipping headers", () => {
     const pageId = "page-1";
     const elements = [

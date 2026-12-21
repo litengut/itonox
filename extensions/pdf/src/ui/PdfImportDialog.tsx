@@ -5,7 +5,7 @@ import { Check } from "lucide";
 import { createEffect, createSignal, For, Show } from "solid-js";
 import type { PdfState } from "../state";
 import type { PdfImportRequest } from "../types";
-import { Button, buttonClass } from "@itonox/ui/Button";
+import { Button, buttonClass } from "@nox/ui/Button";
 import {
   Dialog,
   DialogClose,
@@ -14,16 +14,16 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@itonox/ui/Dialog";
-import { cn } from "@itonox/ui/cn";
-import { Icon } from "@itonox/ui/Icon";
+} from "@nox/ui/Dialog";
+import { cn } from "@nox/ui/cn";
+import { Icon } from "@nox/ui/Icon";
 import {
   alert,
   dialogForm,
   field as fieldClass,
   fieldInput,
   fieldLabel,
-} from "@itonox/ui/styles";
+} from "@nox/ui/styles";
 
 /**
  * Page picker for PDF imports: shows a thumbnail of every page so the pages

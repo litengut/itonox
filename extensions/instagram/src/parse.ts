@@ -1,4 +1,4 @@
-import { isRecord } from "@itonox/core/guards";
+import { isRecord } from "@nox/core/guards";
 import { z } from "zod";
 import type {
   AnalyzedLocation,

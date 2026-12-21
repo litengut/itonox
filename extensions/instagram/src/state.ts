@@ -1,9 +1,9 @@
-import "@itonox/workspace/augment";
+import "@nox/workspace/augment";
 import { createSignal } from "solid-js";
-import type { Services } from "@itonox/core/extensions";
-import { isKind, noteTitle } from "@itonox/core/notes";
-import { prop } from "@itonox/core/properties";
-import { formatError } from "@itonox/core/logFormat";
+import type { Services } from "@nox/core/extensions";
+import { isKind, noteTitle } from "@nox/core/notes";
+import { prop } from "@nox/core/properties";
+import { formatError } from "@nox/core/logFormat";
 import "./augment";
 import {
   instagramApi,

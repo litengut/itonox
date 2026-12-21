@@ -91,17 +91,17 @@ When a query contains text, determine relevance before applying an explicit sort
 
 ## Architecture and dependency direction
 
-**Layer 3 owns the entire parser.** The current [command registry](../../packages/itonox-core/src/commands/registry.ts) already accepts a predicate. The [command service](../../packages/itonox-store/src/commandService.ts) supplies it by reading live context keys.
+**Layer 3 owns the entire parser.** The current [command registry](../../packages/nox-core/src/commands/registry.ts) already accepts a predicate. The [command service](../../packages/nox-store/src/commandService.ts) supplies it by reading live context keys.
 
 | Layer | Responsibility |
 | --- | --- |
-| 1 · `@itonox/core` | Keep command, menu and keybinding declarations such as `when?: string`, the context-key registry, and the `holds` callback contract. Core never imports query. |
-| 3 · `@itonox/query` | Own tokenization, source ranges, precedence, expression trees, diagnostics, command evaluation, note filtering, ranking, sorting, grouping and saved query definitions. Export a pure `@itonox/query/when` entry point that works before extensions activate. |
+| 1 · `@nox/core` | Keep command, menu and keybinding declarations such as `when?: string`, the context-key registry, and the `holds` callback contract. Core never imports query. |
+| 3 · `@nox/query` | Own tokenization, source ranges, precedence, expression trees, diagnostics, command evaluation, note filtering, ranking, sorting, grouping and saved query definitions. Export a pure `@nox/query/when` entry point that works before extensions activate. |
 | 4 · Feature UI | Sidebar and palette consume the same search session API and token classifications. Move palette UI out of the store as part of this integration. |
-| 5 · `@itonox/store` | Resolve context keys, implement `holds` and manage application state. Accept the evaluator as a dependency so the store can stay independent of feature packages. |
+| 5 · `@nox/store` | Resolve context keys, implement `holds` and manage application state. Accept the evaluator as a dependency so the store can stay independent of feature packages. |
 | 6 · App shell | Supply `evaluateWhen` when constructing the store. Connect the local embedding provider through the desktop bridge. |
 
-Move [the existing evaluator](../../packages/itonox-core/src/commands/when.ts) and its parser tests to query. Remove the old core exports and update consumers together. Avoid re-exporting query from core, which would create a dependency cycle. The reader type `(key: string) => unknown` can stay in core as a shared callback signature or be inferred at the injection point. It contains no parsing logic.
+Move [the existing evaluator](../../packages/nox-core/src/commands/when.ts) and its parser tests to query. Remove the old core exports and update consumers together. Avoid re-exporting query from core, which would create a dependency cycle. The reader type `(key: string) => unknown` can stay in core as a shared callback signature or be inferred at the injection point. It contains no parsing logic.
 
 For a command with `when: "activeNoteKind == canvas && !readOnly"`, the store passes the condition and a live context reader to the evaluator. Cache the syntax tree and read the current values each time. This lets a tab change affect command availability immediately, even before the semantic index loads. The [parser migration checklist](when-parser.md) covers the package move in more detail.
 
@@ -116,7 +116,7 @@ For a command with `when: "activeNoteKind == canvas && !readOnly"`, the store pa
 
 ### 1. Parse once and explain the input
 
-- [ ] Share the expression grammar between the two modes. Reuse the [property parser](../../packages/itonox-query/src/query.ts) and [contributed operators](../../packages/itonox-query/src/tagQuery.ts).
+- [ ] Share the expression grammar between the two modes. Reuse the [property parser](../../packages/nox-query/src/query.ts) and [contributed operators](../../packages/nox-query/src/tagQuery.ts).
 - [ ] Return the filter tree, free text, ordered modifiers, diagnostics and source ranges from one parse. Use those ranges for highlighting, autocomplete and editing in both inputs.
 - [ ] Highlight property names in blue and values in green. Provide accessible text labels and explanations on focus or hover so color is optional.
 - [ ] Underline incomplete expressions such as `priority >=` and unknown modifier targets such as `sort:modifed`. Offer corrections, keep the draft editable and prevent saving invalid input.
@@ -124,7 +124,7 @@ For a command with `when: "activeNoteKind == canvas && !readOnly"`, the store pa
 ### 2. Run one local search pipeline
 
 - [ ] Evaluate structured filters first. Pass eligible note IDs into semantic retrieval **before** selecting top matches. Skip embeddings entirely for filter-only queries.
-- [ ] Show [lexical matches](../../packages/itonox-query/src/noteSearch.ts) immediately. Debounce semantic retrieval, ignore stale responses and merge by note ID. Keep the best matching canvas element for navigation.
+- [ ] Show [lexical matches](../../packages/nox-query/src/noteSearch.ts) immediately. Debounce semantic retrieval, ignore stale responses and merge by note ID. Keep the best matching canvas element for navigation.
 - [ ] Port the prototype's weighted ranking, incremental chunk hashing and local vector cache. Index text first, then images and rendered handwriting. Keep derived vectors outside the synced library. Cache phrase embeddings by model version and text.
 - [ ] When the model is missing or indexing is incomplete, show a status and keep lexical results usable. Refresh active queries when the index changes.
 
@@ -142,7 +142,7 @@ The prototype is uncommitted in the `worktree-semantic-search` checkout. Preserv
 - [ ] Opening Cmd+K from the sidebar copies the current draft. Escape restores the sidebar unchanged. **Show in sidebar** transfers the edited expression explicitly.
 - [ ] Add eligible commands and actions in separate palette sections. Reserve a leading `>` for command-only search. Keep `priority > 3` a comparison. Never save commands as queries.
 - [ ] Use **Queries** and **Save query** throughout. Persist the name, stable ID, versioned expression and view preferences per space. Re-evaluate on note edits, index changes and relative date boundaries. Deleting a query leaves notes untouched.
-- [ ] Preserve [existing saved queries](../../packages/itonox-query/src/savedQueries.ts) and custom extension queries. Interpret unversioned expressions with legacy rules until converted. Convert bare legacy tags to explicit tags and carry over grouping without duplicating it.
+- [ ] Preserve [existing saved queries](../../packages/nox-query/src/savedQueries.ts) and custom extension queries. Interpret unversioned expressions with legacy rules until converted. Convert bare legacy tags to explicit tags and carry over grouping without duplicating it.
 
 ## Acceptance checks
 

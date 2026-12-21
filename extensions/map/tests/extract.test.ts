@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { assembleNote, type Note } from "@itonox/core/notes";
-import type { SavedProperty } from "@itonox/core/properties";
-import { createTestCatalog } from "@itonox/property-types/testing";
-import { runQueryPipeline } from "@itonox/query/pipeline";
-import { parseUnifiedQuery } from "@itonox/query/unifiedQuery";
+import { assembleNote, type Note } from "@nox/core/notes";
+import type { SavedProperty } from "@nox/core/properties";
+import { createTestCatalog } from "@nox/property-types/testing";
+import { runQueryPipeline } from "@nox/query/pipeline";
+import { parseUnifiedQuery } from "@nox/query/unifiedQuery";
 import {
   extractMapNotes,
   listRingProperties,

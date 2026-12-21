@@ -1,6 +1,6 @@
-import type { ConflictAction } from "@itonox/core/extensions";
-import { isConflictCopy, isKind, noteTitle, type Note } from "@itonox/core/notes";
-import { prop } from "@itonox/core/properties";
+import type { ConflictAction } from "@nox/core/extensions";
+import { isConflictCopy, isKind, noteTitle, type Note } from "@nox/core/notes";
+import { prop } from "@nox/core/properties";
 import type { OneNoteServices } from "./actions";
 import { appendSyncLog, applyOneNotePush, errorMessage, pushOneNoteScene } from "./syncActions";
 import { bumpOneNoteSync } from "./ui/OneNoteUI";

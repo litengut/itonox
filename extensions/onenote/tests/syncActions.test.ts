@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { isKind, type Note } from "@itonox/core/notes";
-import { prop, withProp } from "@itonox/core/properties";
-import { fixtureElement, testNote } from "@itonox/core/testing";
+import { isKind, type Note } from "@nox/core/notes";
+import { prop, withProp } from "@nox/core/properties";
+import { fixtureElement, testNote } from "@nox/core/testing";
 import { SharePointClient } from "../src/format/sharepoint";
 import { pushSavedNotes, runFullOneNoteSync, type OneNoteSyncContext } from "../src/syncActions";
 
@@ -18,7 +18,7 @@ const bridge = vi.hoisted(() => {
   };
   return bridge;
 });
-vi.mock("@itonox/core/bridge", () => ({ itonox: bridge }));
+vi.mock("@nox/core/bridge", () => ({ nox: bridge }));
 
 function linkedNote(id: string, text: string): Note {
   return withProp(

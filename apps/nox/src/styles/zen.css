@@ -6,7 +6,7 @@
  * own, and the content sits on a rounded, softly shadowed card inset from the
  * window edges.
  *
- * Components are styled with Tailwind (shared classes in @itonox/ui/styles);
+ * Components are styled with Tailwind (shared classes in @nox/ui/styles);
  * this file holds the tokens, the window, and global styles for parts we
  * don't render the classes of: ui-sdk popups, dialogs and rendered Markdown.
  */
@@ -19,7 +19,7 @@
  * elements (the window background and the sidebar) get an inline tint, so
  * each frame restyles those instead of the whole window; any change on the
  * root restyles every element, thousands with All notes open. The tokens are
- * declared on both so each computes from its own tint. See packages/itonox-sidebar/src/tint.ts.
+ * declared on both so each computes from its own tint. See packages/nox-sidebar/src/tint.ts.
  */
 :root {
   --space-h: 275;
@@ -231,7 +231,7 @@ textarea:focus-visible,
 }
 /*
  * The window's tinted gradient, on a layer of its own so a swipe between
- * spaces can crossfade on the GPU (see packages/itonox-sidebar/src/tint.ts).
+ * spaces can crossfade on the GPU (see packages/nox-sidebar/src/tint.ts).
  */
 .window-tint {
   position: absolute;
@@ -259,7 +259,7 @@ textarea:focus-visible,
   background-size: var(--grain-tile) var(--grain-tile);
 }
 
-/* A see-through darker piece on the window (Panel in @itonox/ui). */
+/* A see-through darker piece on the window (Panel in @nox/ui). */
 .zen-panel {
   border-radius: var(--radius-lg);
   background: var(--panel);

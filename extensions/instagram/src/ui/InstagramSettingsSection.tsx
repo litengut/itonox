@@ -1,11 +1,11 @@
 /** @jsxImportSource @solidjs/web */
-import { promptModels, providerMeta } from "@itonox/ai/models";
-import { Button } from "@itonox/ui/Button";
-import { Icon } from "@itonox/ui/Icon";
-import { Select, type SelectOption } from "@itonox/ui/Select";
-import { alert, card, sectionLabel } from "@itonox/ui/styles";
-import { fullTime, relativeTime } from "@itonox/ui/time";
-import { OptionCards } from "@itonox/ui/OptionCards";
+import { promptModels, providerMeta } from "@nox/ai/models";
+import { Button } from "@nox/ui/Button";
+import { Icon } from "@nox/ui/Icon";
+import { Select, type SelectOption } from "@nox/ui/Select";
+import { alert, card, sectionLabel } from "@nox/ui/styles";
+import { fullTime, relativeTime } from "@nox/ui/time";
+import { OptionCards } from "@nox/ui/OptionCards";
 import { Bookmark, CircleOff, Globe, RefreshCw, Sparkles } from "lucide";
 import { For, Show, createSignal } from "solid-js";
 import type { InstagramState } from "../state";

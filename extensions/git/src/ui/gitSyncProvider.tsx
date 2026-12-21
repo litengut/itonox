@@ -1,13 +1,13 @@
 /** @jsxImportSource @solidjs/web */
-import { activeNoteOf, type CoreServices, type SyncProvider, type SyncStatus } from "@itonox/core/extensions";
-import { noteTitle } from "@itonox/core/notes";
+import { activeNoteOf, type CoreServices, type SyncProvider, type SyncStatus } from "@nox/core/extensions";
+import { noteTitle } from "@nox/core/notes";
 import type { GitState } from "../state";
 import type { GitLogEntry } from "../types";
-import { Button } from "@itonox/ui/Button";
-import { cn } from "@itonox/ui/cn";
-import { Icon } from "@itonox/ui/Icon";
-import { spin } from "@itonox/ui/styles";
-import { formatLastSync, fullTime, relativeTime } from "@itonox/ui/time";
+import { Button } from "@nox/ui/Button";
+import { cn } from "@nox/ui/cn";
+import { Icon } from "@nox/ui/Icon";
+import { spin } from "@nox/ui/styles";
+import { formatLastSync, fullTime, relativeTime } from "@nox/ui/time";
 import { GitBranch, RefreshCw } from "lucide";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 

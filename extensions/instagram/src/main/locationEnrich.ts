@@ -1,4 +1,4 @@
-import { isRecord } from "@itonox/core/guards";
+import { isRecord } from "@nox/core/guards";
 import { buildGoogleMapsUrl, sanitizeExternalUrl } from "../parse";
 import type { AnalyzedLocation } from "../types";
 
@@ -107,7 +107,7 @@ async function downloadAndSavePhoto(
     if (saveSharedAsset) {
       try {
         const assetFilename = await saveSharedAsset(bytes, rawType);
-        return `itonox://assets/${assetFilename}`;
+        return `nox://assets/${assetFilename}`;
       } catch {
         // Fall through to remote URL if saving to shared assets fails.
       }
@@ -319,7 +319,7 @@ async function searchWikimediaCommonsImage(
  * Enrich extracted locations with coordinates (Nominatim fallback) and a
  * preview image for the location note and map pin:
  * 1. Place photo from Google Maps (falling back to the city on Google Maps),
- *    saved into Nox's shared asset library (`itonox://assets/<sha256>.<ext>`)
+ *    saved into Nox's shared asset library (`nox://assets/<sha256>.<ext>`)
  * 2. Fallback if Google Maps returns no photo: verified `imageUrl` from AI/web
  *    search, OSM/website `og:image`, Wikipedia / Wikimedia Commons, or a saved
  *    video screenshot
@@ -341,7 +341,7 @@ export async function enrichLocations(
           Buffer.from(frameBase64, "base64"),
           "image/jpeg",
         );
-        savedScreenshotUrl = `itonox://assets/${assetFilename}`;
+        savedScreenshotUrl = `nox://assets/${assetFilename}`;
         return savedScreenshotUrl;
       } catch {
         // Fall through to inline data URL if asset write fails.

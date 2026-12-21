@@ -151,7 +151,7 @@ function inkPage() {
   });
 }
 
-describe("@itonox/onenote ink", () => {
+describe("@nox/onenote ink", () => {
   it("decodes delta-encoded HIMETRIC strokes with their pen style", () => {
     const { snapshot } = projectSection("fsshttpb", inkPage());
     const [page] = snapshot.pages;

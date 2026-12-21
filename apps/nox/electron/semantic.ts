@@ -7,7 +7,7 @@ import type {
   SemanticPlanEntry,
   SemanticSearchOptions,
   SemanticStatus,
-} from "@itonox/query/semantic";
+} from "@nox/query/semantic";
 import {
   createLlamaRuntime,
   defaultEmbeddingModel,

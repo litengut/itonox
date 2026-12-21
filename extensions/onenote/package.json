@@ -1,10 +1,10 @@
 {
-  "name": "@itonox/ext-onenote",
+  "name": "@nox/ext-onenote",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "build:writer": "dotnet build officeimo-writer/ItonoxOneNoteWriter.csproj -c Release --nologo"
+    "build:writer": "dotnet build officeimo-writer/NoxOneNoteWriter.csproj -c Release --nologo"
   },
   "exports": {
     "./types": "./src/types.ts",
@@ -29,15 +29,15 @@
     "@excalidraw/element": "0.18.0",
     "@excalidraw/excalidraw": "0.18.0-79",
     "@excalidraw/math": "0.18.0",
-    "@itonox/canvas": "0.1.0",
-    "@itonox/core": "0.1.0",
-    "@itonox/library": "0.1.0",
-    "@itonox/ext-pdf": "0.1.0",
-    "@itonox/sidebar": "0.1.0",
-    "@itonox/properties": "0.1.0",
-    "@itonox/property-types": "0.1.0",
-    "@itonox/query": "0.1.0",
-    "@itonox/ui": "0.1.0",
+    "@nox/canvas": "0.1.0",
+    "@nox/core": "0.1.0",
+    "@nox/library": "0.1.0",
+    "@nox/ext-pdf": "0.1.0",
+    "@nox/sidebar": "0.1.0",
+    "@nox/properties": "0.1.0",
+    "@nox/property-types": "0.1.0",
+    "@nox/query": "0.1.0",
+    "@nox/ui": "0.1.0",
     "@solidjs/web": "2.0.5",
     "@ui-sdk/solid": "0.1.0-beta.24",
     "lucide": "0.554.0",

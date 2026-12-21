@@ -9,7 +9,7 @@ This API works in Markdown `solid` blocks, reusable components and interactive n
 Add `Rating: {{rating}}` outside this block. Move across the stars and watch the stars change while the Markdown stays put. Click a star to update both. Click the selected star again to clear the rating.
 
 ```solid id="rating-demo"
-const [rating, setRating] = itonox.useProperty("rating");
+const [rating, setRating] = nox.useProperty("rating");
 <div onPointerLeave={setRating.cancel} onPointerCancel={setRating.cancel}>
   <Repeat count={5}>
     {i => (
@@ -32,7 +32,7 @@ Compare clicks with `rating.shared()`. During hover, `rating()` already contains
 ## Drag to preview, release to save
 
 ```solid id="progress-demo"
-const [progress, setProgress] = itonox.useProperty("progress");
+const [progress, setProgress] = nox.useProperty("progress");
 <label>
   Progress
   <input
@@ -51,7 +51,7 @@ The slider previews each input and publishes the last value on the native change
 
 ## Signal reference
 
-`const [rating, setRating] = itonox.useProperty("rating")` binds to the current note. Prefer the stable property key so a display name change keeps working. Each reader is a separate Solid signal.
+`const [rating, setRating] = nox.useProperty("rating")` binds to the current note. Prefer the stable property key so a display name change keeps working. Each reader is a separate Solid signal.
 
 | Call | Effect |
 | --- | --- |

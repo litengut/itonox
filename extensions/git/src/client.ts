@@ -1,4 +1,4 @@
-import { extensionBridge } from "@itonox/core/extensions";
+import { extensionBridge } from "@nox/core/extensions";
 import type { GitApi } from "./types";
 
 /** Calls Git's main-process handlers. */

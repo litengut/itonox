@@ -11,16 +11,16 @@ import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { Input } from "@ui-sdk/solid/input";
 import { Check, ChevronRight, Cloud, RefreshCw, TriangleAlert } from "lucide";
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
-import { activeNoteOf } from "@itonox/core/extensions";
-import { isKind } from "@itonox/core/notes";
-import { prop } from "@itonox/core/properties";
+import { activeNoteOf } from "@nox/core/extensions";
+import { isKind } from "@nox/core/notes";
+import { prop } from "@nox/core/properties";
 import type { OneNoteServices } from "../actions";
-import { Button } from "@itonox/ui/Button";
-import { Icon } from "@itonox/ui/Icon";
-import { Select } from "@itonox/ui/Select";
-import { ToggleRow } from "@itonox/ui/Controls";
-import { cn } from "@itonox/ui/cn";
-import { alert, checkbox, checkboxIndicator, field as fieldClass, fieldInput, fieldLabel, spin, card } from "@itonox/ui/styles";
+import { Button } from "@nox/ui/Button";
+import { Icon } from "@nox/ui/Icon";
+import { Select } from "@nox/ui/Select";
+import { ToggleRow } from "@nox/ui/Controls";
+import { cn } from "@nox/ui/cn";
+import { alert, checkbox, checkboxIndicator, field as fieldClass, fieldInput, fieldLabel, spin, card } from "@nox/ui/styles";
 import {
   setListedSections,
   appendSyncLog,
@@ -35,7 +35,7 @@ import type {
   OneNoteConfig,
   OneNoteSignInStatus,
   OneNoteState,
-} from "@itonox/ext-onenote/types";
+} from "@nox/ext-onenote/types";
 import { oneNoteApi } from "../client";
 
 /** Bumped after every OneNote change, so views that read OneNote state refresh. */

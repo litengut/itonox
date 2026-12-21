@@ -1,7 +1,7 @@
-import { activeNoteOf } from "@itonox/core/extensions";
-import { isKind, newNoteId, noteTitle, type Note } from "@itonox/core/notes";
-import { prop, withProp } from "@itonox/core/properties";
-import { readableError } from "@itonox/ui/errors";
+import { activeNoteOf } from "@nox/core/extensions";
+import { isKind, newNoteId, noteTitle, type Note } from "@nox/core/notes";
+import { prop, withProp } from "@nox/core/properties";
+import { readableError } from "@nox/ui/errors";
 import type { OneNoteServices } from "./actions";
 import { oneNoteApi } from "./client";
 import { uploadNoteToOneNoteSection } from "./syncActions";

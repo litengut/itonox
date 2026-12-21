@@ -1,5 +1,5 @@
 {
-  "name": "@itonox/ext-instagram",
+  "name": "@nox/ext-instagram",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -10,11 +10,11 @@
     "./types": "./src/types.ts"
   },
   "dependencies": {
-    "@itonox/ai": "0.1.0",
-    "@itonox/core": "0.1.0",
-    "@itonox/library": "0.1.0",
-    "@itonox/ui": "0.1.0",
-    "@itonox/workspace": "0.1.0",
+    "@nox/ai": "0.1.0",
+    "@nox/core": "0.1.0",
+    "@nox/library": "0.1.0",
+    "@nox/ui": "0.1.0",
+    "@nox/workspace": "0.1.0",
     "@solidjs/web": "2.0.5",
     "lucide": "0.554.0",
     "solid-js": "2.0.5",

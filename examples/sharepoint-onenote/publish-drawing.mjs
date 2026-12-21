@@ -37,7 +37,7 @@ export async function publishDrawing({ origin, token, site, path, png, parserDir
   if (bytes.length > maxSectionBytes) throw new Error("The resulting OneNote section exceeds 32 MiB.");
 
   const folder = path.slice(0, path.lastIndexOf("/"));
-  const name = `itonox-drawing-${elementId}.one`;
+  const name = `nox-drawing-${elementId}.one`;
   const target = `${folder}/${name}`;
   await publishRevisionCopy({ source: "sharepoint", origin, site, folder, name }, bytes, token);
   try {

@@ -1,8 +1,8 @@
 /** @jsxImportSource @solidjs/web */
 import { Network } from "lucide";
-import { defineCommand } from "@itonox/core/commands";
-import { defineExtension, points } from "@itonox/core/extensions";
-import { isKind } from "@itonox/core/notes";
+import { defineCommand } from "@nox/core/commands";
+import { defineExtension, points } from "@nox/core/extensions";
+import { isKind } from "@nox/core/notes";
 import { Backlinks } from "./ui/Backlinks";
 import { GraphPage } from "./ui/GraphPage";
 

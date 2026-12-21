@@ -2,9 +2,9 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { BrowserWindow, dialog, type WebContents } from "electron";
 import { z } from "zod";
-import { defineMainExtension } from "@itonox/core/mainExtensions";
-import { formatError } from "@itonox/core/logFormat";
-import { writeAtomic } from "@itonox/library/library";
+import { defineMainExtension } from "@nox/core/mainExtensions";
+import { formatError } from "@nox/core/logFormat";
+import { writeAtomic } from "@nox/library/library";
 import { parseInstagramExportJson } from "../parse";
 import {
   defaultInstagramSettings,

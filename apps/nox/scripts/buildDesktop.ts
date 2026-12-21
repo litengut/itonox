@@ -34,13 +34,13 @@ const root = resolve(import.meta.dirname, "..");
 
 /**
  * npm packages stay external (Electron loads them from node_modules), but the
- * `@itonox/*` workspace packages ship TypeScript sources, so they are bundled
+ * `@nox/*` workspace packages ship TypeScript sources, so they are bundled
  * in. `bun build --packages=external` can't tell the two apart.
  */
 const externalNpmPackages: BunPlugin = {
   name: "external-npm-packages",
   setup(build) {
-    build.onResolve({ filter: /^(?!@itonox\/|@\/|\.|\/)/ }, (args) => ({
+    build.onResolve({ filter: /^(?!@nox\/|@\/|\.|\/)/ }, (args) => ({
       path: args.path,
       external: true,
     }));

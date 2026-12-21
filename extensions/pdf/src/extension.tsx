@@ -1,7 +1,7 @@
 /** @jsxImportSource @solidjs/web */
-import "@itonox/canvas/augment";
-import { activeNoteOf, defineExtension, points } from "@itonox/core/extensions";
-import { isKind } from "@itonox/core/notes";
+import "@nox/canvas/augment";
+import { activeNoteOf, defineExtension, points } from "@nox/core/extensions";
+import { isKind } from "@nox/core/notes";
 import { ArrowDownToLine } from "lucide";
 import { createPdfState } from "./state";
 import { PdfExportDialog } from "./ui/PdfExportDialog";

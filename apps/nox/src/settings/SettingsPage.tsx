@@ -1,15 +1,15 @@
 /** @jsxImportSource @solidjs/web */
-import { useApp } from "@itonox/core/context";
-import { settingsSectionInfo, settingsSections } from "@itonox/core/settingsSections";
+import { useApp } from "@nox/core/context";
+import { settingsSectionInfo, settingsSections } from "@nox/core/settingsSections";
 import { Dynamic } from "@solidjs/web";
-import { Button } from "@itonox/ui/Button";
-import { Icon } from "@itonox/ui/Icon";
-import { Kbd } from "@itonox/ui/Kbd";
-import { isUnclaimedEscape } from "@itonox/ui/keys";
-import { sectionLabel } from "@itonox/ui/styles";
+import { Button } from "@nox/ui/Button";
+import { Icon } from "@nox/ui/Icon";
+import { Kbd } from "@nox/ui/Kbd";
+import { isUnclaimedEscape } from "@nox/ui/keys";
+import { sectionLabel } from "@nox/ui/styles";
 import { ArrowLeft } from "lucide";
 import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
-import { points } from "@itonox/core/extensions";
+import { points } from "@nox/core/extensions";
 
 /** Full-page Settings (appearance, Git, extensions, tags, …), shown in the content card. */
 export function SettingsPage() {

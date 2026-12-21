@@ -78,7 +78,7 @@ describe("Google Maps place photo extraction", () => {
       saveSharedAsset,
     );
 
-    expect(result?.imageUrl).toBe("itonox://assets/deadbeef.jpg");
+    expect(result?.imageUrl).toBe("nox://assets/deadbeef.jpg");
     expect(saveSharedAsset).toHaveBeenCalledTimes(1);
   });
 });

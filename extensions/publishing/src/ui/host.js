@@ -40,7 +40,7 @@ port1.onmessage = ({ data }) => {
   }
 };
 frame.onload = () =>
-  frame.contentWindow.postMessage({ type: "itonox-sandbox-connect" }, "*", [
+  frame.contentWindow.postMessage({ type: "nox-sandbox-connect" }, "*", [
     port2,
   ]);
 frame.srcdoc = runtime;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assembleNote, type Note } from "@itonox/core/notes";
+import { assembleNote, type Note } from "@nox/core/notes";
 import { buildGraph } from "../src/graph";
 import { backlinksOf, buildLinkIndex, extractWikiLinks } from "../src/links";
 

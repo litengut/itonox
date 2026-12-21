@@ -5,9 +5,9 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import { augmentedEnv, resolveBinary } from "@itonox/ai/runner";
+import { augmentedEnv, resolveBinary } from "@nox/ai/runner";
 import type { LocalToolsStatus, TranscriptionBackend } from "../types";
-import { listOllamaModels } from "@itonox/ai/ollama";
+import { listOllamaModels } from "@nox/ai/ollama";
 
 const execFileAsync = promisify(execFile);
 

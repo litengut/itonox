@@ -13,11 +13,11 @@ import {
   type SimulationNodeDatum,
 } from "d3-force";
 import { Crosshair, Network, Search, X } from "lucide";
-import { useApp } from "@itonox/core/context";
-import { points } from "@itonox/core/extensions";
-import { readPreference, writePreference } from "@itonox/core/preferences";
-import { Button } from "@itonox/ui/Button";
-import { Icon } from "@itonox/ui/Icon";
+import { useApp } from "@nox/core/context";
+import { points } from "@nox/core/extensions";
+import { readPreference, writePreference } from "@nox/core/preferences";
+import { Button } from "@nox/ui/Button";
+import { Icon } from "@nox/ui/Icon";
 import { buildGraph, graphShape, type GraphNode } from "../graph";
 
 type SimNode = GraphNode & SimulationNodeDatum;

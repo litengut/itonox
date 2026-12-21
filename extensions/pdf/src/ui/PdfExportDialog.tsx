@@ -18,8 +18,8 @@ import {
   type PDFPaperColorMode,
   savedPdfSettingsSchema,
 } from "../export";
-import { activeNoteOf } from "@itonox/core/extensions";
-import { isKind } from "@itonox/core/notes";
+import { activeNoteOf } from "@nox/core/extensions";
+import { isKind } from "@nox/core/notes";
 import type { PdfServices, PdfState } from "../state";
 import { Checkbox, CheckboxIndicator } from "@ui-sdk/solid/checkbox";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
@@ -37,8 +37,8 @@ import {
   onCleanup,
   Show,
 } from "solid-js";
-import { readPreference, writePreference } from "@itonox/core/preferences";
-import { Button, buttonClass } from "@itonox/ui/Button";
+import { readPreference, writePreference } from "@nox/core/preferences";
+import { Button, buttonClass } from "@nox/ui/Button";
 import {
   Dialog,
   DialogClose,
@@ -47,9 +47,9 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@itonox/ui/Dialog";
-import { Icon } from "@itonox/ui/Icon";
-import { Select } from "@itonox/ui/Select";
+} from "@nox/ui/Dialog";
+import { Icon } from "@nox/ui/Icon";
+import { Select } from "@nox/ui/Select";
 import {
   alert,
   checkbox,
@@ -62,8 +62,8 @@ import {
   segmented,
   segmentedIndicator,
   segmentedItem,
-} from "@itonox/ui/styles";
-import { readableError } from "@itonox/ui/errors";
+} from "@nox/ui/styles";
+import { readableError } from "@nox/ui/errors";
 
 const PDF_PREF_KEY = "pdfExportSettings";
 

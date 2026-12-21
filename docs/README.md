@@ -21,7 +21,7 @@ Open the command palette with **⌘K** on macOS or **Ctrl+K** on Windows and Lin
 | Define a component once and reuse it across notes | [Component library](component-library.md) · `component-library` |
 | Preview a rating or slider value locally before saving | [Property previews](property-previews.md) · `property-previews` |
 | Create an interactive note, embed it or troubleshoot it | [Interactive notes](interactive-notes.md) · `interactive-notes` |
-| Look up globals, Solid 2, Kit, state, assets and permissions | [Interactive SDK](interactive-sdk.md) · `interactive-sdk` or `itonox` |
+| Look up globals, Solid 2, Kit, state, assets and permissions | [Interactive SDK](interactive-sdk.md) · `interactive-sdk` or `nox` |
 | Draw, use math and formatted text, or move data in and out | [Canvas, PDF and file exchange](canvas.md) · `canvas` |
 | Use chat, automatic indexing and the available agent tools | [Assistant and AI activity](assistant.md) · `assistant` |
 | Move a library, sync with Git or connect OneNote | [Storage and sync](sync.md) · `sync` |

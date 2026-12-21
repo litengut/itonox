@@ -3,9 +3,9 @@ import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { Input } from "@ui-sdk/solid/input";
 import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
 import { Dynamic } from "@solidjs/web";
-import { useApp } from "@itonox/core/context";
-import type { Form } from "@itonox/store/types";
-import { Button, buttonClass } from "@itonox/ui/Button";
+import { useApp } from "@nox/core/context";
+import type { Form } from "@nox/store/types";
+import { Button, buttonClass } from "@nox/ui/Button";
 import {
   Dialog,
   DialogClose,
@@ -14,18 +14,18 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@itonox/ui/Dialog";
+} from "@nox/ui/Dialog";
 import {
   alert,
   dialogForm,
   field as fieldClass,
   fieldInput,
   fieldLabel,
-} from "@itonox/ui/styles";
-import { points } from "@itonox/core/extensions";
-import { NoteInfoDialog } from "@itonox/properties/ui/NoteInfoDialog";
-import { TagCustomizeDialog } from "@itonox/properties/ui/TagCustomizeDialog";
-import { ThemeEditorDialog } from "@itonox/sidebar/ui/ThemeEditorDialog";
+} from "@nox/ui/styles";
+import { points } from "@nox/core/extensions";
+import { NoteInfoDialog } from "@nox/properties/ui/NoteInfoDialog";
+import { TagCustomizeDialog } from "@nox/properties/ui/TagCustomizeDialog";
+import { ThemeEditorDialog } from "@nox/sidebar/ui/ThemeEditorDialog";
 
 /** Every app-level dialog: form prompts, PDF, tag customize, and the extensions' dialogs. */
 export function AppDialogs() {
@@ -58,7 +58,7 @@ function FormField(props: {
         <FieldLabel class={fieldLabel}>{props.form.label}</FieldLabel>
         <Input
           ref={(el: HTMLInputElement) => (field = el)}
-          id="itonox-form-field"
+          id="nox-form-field"
           class={fieldInput}
           value={props.value}
           onValueChange={props.onValue}
@@ -94,7 +94,7 @@ function FormDialog() {
       <Show when={app.form()} keyed>
         {(form) => (
           <DialogContent
-            initialFocus={form.label ? "#itonox-form-field" : "auto"}
+            initialFocus={form.label ? "#nox-form-field" : "auto"}
           >
             <DialogHeader>
               <DialogTitle>{form.title}</DialogTitle>

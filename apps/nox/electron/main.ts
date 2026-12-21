@@ -12,8 +12,8 @@ import {
   assertNoteId,
   createLibrary,
   moveLibrary,
-} from "@itonox/library";
-import type { ItonoxBridge } from "./bridge";
+} from "@nox/library";
+import type { NoxBridge } from "./bridge";
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, readFileSync } from "node:fs";
 import fs from "node:fs/promises";
@@ -26,24 +26,28 @@ import { initLogging, logger, registerLogIpc } from "./logger";
 import { createSemanticIndex } from "./semantic";
 import { z } from "zod";
 
+// `nox:` serves the app and its assets. `itonox:` (the app's name before Nox) stays
+// registered for `itonox://assets/...` links already saved in notes, and so
+// the browser storage of the old `itonox://app` origin can be moved over.
+const schemePrivileges = {
+  standard: true,
+  secure: true,
+  supportFetchAPI: true,
+  corsEnabled: true,
+};
 protocol.registerSchemesAsPrivileged([
-  {
-    scheme: "itonox",
-    privileges: {
-      standard: true,
-      secure: true,
-      supportFetchAPI: true,
-      corsEnabled: true,
-    },
-  },
+  { scheme: "nox", privileges: schemePrivileges },
+  { scheme: "itonox", privileges: schemePrivileges },
 ]);
 
 app.setName("Nox");
 // The app was called Itonox before. Keep its user-data directory so existing
 // settings, the saved notes-folder location, and browser profiles carry over.
-// ITONOX_USER_DATA (development builds only) runs with separate settings and,
-// through its library-location.json, a separate library: for testing.
-const userDataOverride = !app.isPackaged && process.env.ITONOX_USER_DATA;
+// NOX_USER_DATA (development builds only; ITONOX_USER_DATA still works) runs
+// with separate settings and, through its library-location.json, a separate
+// library: for testing.
+const userDataOverride =
+  !app.isPackaged && (process.env.NOX_USER_DATA || process.env.ITONOX_USER_DATA);
 app.setPath(
   "userData",
   userDataOverride || path.join(app.getPath("appData"), "Itonox"),
@@ -74,14 +78,14 @@ function loadLibraryFolder() {
   return path.join(app.getPath("documents"), "Nox");
 }
 let libraryFolder = loadLibraryFolder();
-const devUrl = !app.isPackaged && process.env.ITONOX_DEV_URL;
+const devUrl = !app.isPackaged && process.env.NOX_DEV_URL;
 const devOrigin =
   devUrl && /^http:\/\/127\.0\.0\.1:\d+\/$/.test(devUrl) ? devUrl : undefined;
 
 /** Git branch of the checkout this unpackaged build runs from. */
 function checkoutBranch() {
   if (app.isPackaged) return undefined;
-  const override = process.env.ITONOX_BRANCH?.trim();
+  const override = (process.env.NOX_BRANCH ?? process.env.ITONOX_BRANCH)?.trim();
   if (override) return override;
   try {
     const branch = execFileSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], {
@@ -209,8 +213,8 @@ const capturePart = z.object({
 });
 ipcMain.handle(
   "interactive:compile",
-  async (_, request: Parameters<ItonoxBridge["interactive"]["compile"]>[0]) => {
-    const { compileInteractive } = await import("@itonox/interactive/compile");
+  async (_, request: Parameters<NoxBridge["interactive"]["compile"]>[0]) => {
+    const { compileInteractive } = await import("@nox/interactive/compile");
     return compileInteractive({
       source: z.string().max(2_000_000).parse(request?.source),
       globals: z.array(z.string().max(80)).max(4000).parse(request?.globals),
@@ -248,7 +252,7 @@ ipcMain.handle(
 ipcMain.handle(
   "interactive:docs",
   async (_, topic: unknown, query: unknown) => {
-    const { readUiDocs } = await import("@itonox/interactive/docs");
+    const { readUiDocs } = await import("@nox/interactive/docs");
     return readUiDocs(
       z.string().max(80).optional().parse(topic ?? undefined),
       z.string().max(160).optional().parse(query ?? undefined),
@@ -270,7 +274,7 @@ const agentRuns = new Map<number, AbortController>();
 
 ipcMain.handle(
   "agent:run",
-  async ({ sender }, request: Parameters<ItonoxBridge["agent"]>[0]) => {
+  async ({ sender }, request: Parameters<NoxBridge["agent"]>[0]) => {
     if (agentRuns.has(sender.id))
       throw new Error("An agent already has a running request.");
     const senderId = sender.id;
@@ -280,8 +284,8 @@ ipcMain.handle(
     sender.once("destroyed", cancel);
     try {
       const [{ runAssistant }, { agentInstructions }] = await Promise.all([
-        import("@itonox/ai/runner"),
-        import("@itonox/agent/tools"),
+        import("@nox/ai/runner"),
+        import("@nox/agent/tools"),
       ]);
       return await runAssistant(sender, request, agentInstructions, controller.signal);
     } catch (error) {
@@ -308,11 +312,11 @@ ipcMain.handle(
   "agent:index",
   async (
     { sender },
-    notes: Parameters<ItonoxBridge["index"]>[0],
-    vocabulary: Parameters<ItonoxBridge["index"]>[1],
-    model: Parameters<ItonoxBridge["index"]>[2],
+    notes: Parameters<NoxBridge["index"]>[0],
+    vocabulary: Parameters<NoxBridge["index"]>[1],
+    model: Parameters<NoxBridge["index"]>[2],
   ) => {
-    const { indexNotes } = await import("@itonox/agent/indexing");
+    const { indexNotes } = await import("@nox/agent/indexing");
     const controller = new AbortController();
     const cancel = () => controller.abort();
     sender.once("destroyed", cancel);
@@ -329,6 +333,44 @@ ipcMain.handle(
     }
   },
 );
+
+const legacyStoragePath = "/__storage-move";
+/**
+ * The packaged app used to load from `itonox://app`, and browser storage
+ * belongs to an origin, so `nox://app` would start without the session, the
+ * palette's memory and interactive notes' device-only state. Copy the old
+ * origin's localStorage over once per profile (keys already set on the new
+ * origin win). public/boot.js then renames the `itonox`-prefixed keys.
+ */
+async function moveLegacyStorage() {
+  const done = path.join(app.getPath("userData"), "storage-moved-to-nox");
+  if (existsSync(done)) return;
+  const window = new BrowserWindow({
+    show: false,
+    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
+  });
+  try {
+    await window.loadURL(`itonox://app${legacyStoragePath}`);
+    const entries: unknown = await window.webContents.executeJavaScript(
+      "Object.entries(localStorage)",
+    );
+    if (Array.isArray(entries) && entries.length) {
+      await window.loadURL(`nox://app${legacyStoragePath}`);
+      await window.webContents.executeJavaScript(
+        `for (const [key, value] of ${JSON.stringify(entries)})
+           if (localStorage.getItem(key) === null) localStorage.setItem(key, value);`,
+      );
+    }
+    await fs.writeFile(done, "");
+    logger.info(`Moved ${Array.isArray(entries) ? entries.length : 0} storage keys to nox://app.`);
+  } catch (error) {
+    logger.warn("Could not move browser storage from itonox://app:", error);
+  } finally {
+    window.destroy();
+  }
+}
+let legacyStorageMove: Promise<void> | undefined;
+const legacyStorageMoved = () => (legacyStorageMove ??= moveLegacyStorage());
 
 function open() {
   const minimum = { width: 850, height: 560 };
@@ -404,8 +446,8 @@ function open() {
   window.webContents.on("did-finish-load", () =>
     logger.info("Nox desktop window loaded."),
   );
-  const startUrl = devOrigin ?? "itonox://app/index.html";
-  void (devOrigin ? window.webContents.session.clearCache() : Promise.resolve())
+  const startUrl = devOrigin ?? "nox://app/index.html";
+  void (devOrigin ? window.webContents.session.clearCache() : legacyStorageMoved())
     .then(() => window.loadURL(startUrl))
     .catch(console.error);
 }
@@ -417,7 +459,7 @@ app.whenReady().then(() => {
     const response = await net.fetch(pathToFileURL(filePath).href);
     const headers = new Headers(response.headers);
     // Allow the opaque-origin sandboxed iframe (`Origin: null`) to load
-    // `itonox://app/*` ES modules/styles and `itonox://node/*` assets.
+    // `nox://app/*` ES modules/styles and `nox://node/*` assets.
     headers.set("Access-Control-Allow-Origin", "*");
     return new Response(response.body, {
       status: response.status,
@@ -425,9 +467,14 @@ app.whenReady().then(() => {
       headers,
     });
   };
-  protocol.handle("itonox", async (request) => {
+  const handleScheme = async (request: Request) => {
     const url = new URL(request.url);
-    // itonox://preview/<token>/: an extension's preview page (see servePreview).
+    // A blank page on the app's origin, for moveLegacyStorage.
+    if (url.hostname === "app" && url.pathname === legacyStoragePath)
+      return new Response("<!doctype html><title>Nox</title>", {
+        headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
+      });
+    // nox://preview/<token>/: an extension's preview page (see servePreview).
     if (url.hostname === "preview") {
       const html = previews.get(url.pathname.split("/")[1] ?? "");
       if (html === undefined || !/^\/[^/]+\/$/.test(url.pathname))
@@ -441,7 +488,7 @@ app.whenReady().then(() => {
         },
       });
     }
-    // itonox://assets/<sha256>.<ext>: a shared asset in `notes/assets/`.
+    // nox://assets/<sha256>.<ext>: a shared asset in `notes/assets/`.
     if (url.hostname === "assets") {
       const [name, ...rest] = url.pathname
         .split("/")
@@ -454,7 +501,7 @@ app.whenReady().then(() => {
         return new Response(null, { status: 404 });
       }
     }
-    // itonox://node/<note id>/assets/<name>: an interactive note's asset.
+    // nox://node/<note id>/assets/<name>: an interactive note's asset.
     if (url.hostname === "node") {
       const [id, folder, name, ...rest] = url.pathname
         .split("/")
@@ -472,7 +519,10 @@ app.whenReady().then(() => {
     if (url.hostname !== "app" || !file.startsWith(dist + path.sep))
       return new Response(null, { status: 404 });
     return serveLocalFile(file);
-  });
+  };
+  protocol.handle("nox", handleScheme);
+  // Links saved before the rename still say `itonox://assets/...`.
+  protocol.handle("itonox", handleScheme);
   open();
 });
 app.on("activate", () => {
@@ -483,12 +533,12 @@ app.on("activate", () => {
   ipcMain.handle("semantic:status", () => semantic.status());
   ipcMain.handle(
     "semantic:plan",
-    (_, entries: Parameters<ItonoxBridge["semantic"]["plan"]>[0]) =>
+    (_, entries: Parameters<NoxBridge["semantic"]["plan"]>[0]) =>
       semantic.plan(Array.isArray(entries) ? entries : []),
   );
   ipcMain.handle(
     "semantic:embed",
-    (_, items: Parameters<ItonoxBridge["semantic"]["embed"]>[0]) =>
+    (_, items: Parameters<NoxBridge["semantic"]["embed"]>[0]) =>
       semantic.embed(Array.isArray(items) ? items : []),
   );
   ipcMain.handle(
@@ -496,7 +546,7 @@ app.on("activate", () => {
     (
       _,
       query: string,
-      options?: Parameters<ItonoxBridge["semantic"]["search"]>[1],
+      options?: Parameters<NoxBridge["semantic"]["search"]>[1],
     ) => semantic.search(typeof query === "string" ? query : "", options),
   );
   ipcMain.handle("semantic:pull", ({ sender }) =>

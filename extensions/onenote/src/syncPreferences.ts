@@ -1,4 +1,4 @@
-import { readPreference, writePreference } from "@itonox/core/preferences";
+import { readPreference, writePreference } from "@nox/core/preferences";
 import { createSignal } from "solid-js";
 import { z } from "zod";
 

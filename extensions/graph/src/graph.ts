@@ -1,4 +1,4 @@
-import { noteTitle, type Note } from "@itonox/core/notes";
+import { noteTitle, type Note } from "@nox/core/notes";
 import { buildLinkIndex, titleKey } from "./links";
 
 export type GraphNode = {

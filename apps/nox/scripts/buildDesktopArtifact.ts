@@ -250,7 +250,7 @@ function main() {
 
     console.log("[desktop-artifact] Publishing the OneNote writer...");
     run(process.env.DOTNET_EXECUTABLE || "dotnet", [
-      "publish", "ItonoxOneNoteWriter.csproj", "-c", "Release",
+      "publish", "NoxOneNoteWriter.csproj", "-c", "Release",
       "--self-contained", "false", "-p:UseAppHost=false", "-p:DebugType=None",
       "-o", join(stageDir, "officeimo-writer"),
     ], { cwd: resolve(appRoot, "../../extensions/onenote/officeimo-writer") });

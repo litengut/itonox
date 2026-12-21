@@ -3,13 +3,13 @@ import type { Plugin } from "vite";
 
 /**
  * Dev-server-only plugins. Production serves the renderer from the
- * `itonox://app` scheme; under `vite dev` it comes from the dev server, so
+ * `nox://app` scheme; under `vite dev` it comes from the dev server, so
  * the sandboxed iframe and the pages' CSP need adjusting to match.
  */
 export function devServer(): Plugin[] {
   return [
     {
-      name: "itonox-sandbox-cors",
+      name: "nox-sandbox-cors",
       apply: "serve",
       configureServer(server) {
         server.middlewares.use((req, res, next) => {
@@ -30,7 +30,7 @@ export function devServer(): Plugin[] {
       },
     },
     {
-      name: "itonox-dev-csp",
+      name: "nox-dev-csp",
       apply: "serve",
       transformIndexHtml: {
         order: "post",
@@ -55,7 +55,7 @@ export function devServer(): Plugin[] {
               ? ` ws://127.0.0.1:${address.port}`
               : "";
           return html
-            .replaceAll("itonox://app", origin || "itonox://app")
+            .replaceAll("nox://app", origin || "nox://app")
             .replace(
               /script-src ([^;]+)/,
               (_, current) => `script-src ${current}${hashes ? ` ${hashes}` : ""}`,

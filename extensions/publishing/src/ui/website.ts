@@ -1,6 +1,6 @@
 import host from "./host.js?raw";
-import type { Built } from "@itonox/interactive/renderer/build";
-import { isKind, noteTitle, type Note } from "@itonox/core/notes";
+import type { Built } from "@nox/interactive/renderer/build";
+import { isKind, noteTitle, type Note } from "@nox/core/notes";
 import { publishing } from "../client";
 
 export async function website(

@@ -122,13 +122,13 @@ function findProjectDir(): string {
     // From the bundled Electron main (apps/nox/dist/desktop) or apps/nox.
     path.resolve(here, "../../../../extensions/onenote/officeimo-writer"),
     path.resolve(here, "../../../extensions/onenote/officeimo-writer"),
-    process.env.ITONOX_OFFICEIMO_WRITER_DIR,
+    process.env.NOX_OFFICEIMO_WRITER_DIR ?? process.env.ITONOX_OFFICEIMO_WRITER_DIR,
   ].filter((p): p is string => Boolean(p));
 
   for (const dir of candidates) {
     if (
-      fs.existsSync(path.join(dir, "ItonoxOneNoteWriter.csproj")) ||
-      fs.existsSync(path.join(dir, "ItonoxOneNoteWriter.dll"))
+      fs.existsSync(path.join(dir, "NoxOneNoteWriter.csproj")) ||
+      fs.existsSync(path.join(dir, "NoxOneNoteWriter.dll"))
     ) {
       return dir;
     }
@@ -139,7 +139,7 @@ function findProjectDir(): string {
 }
 
 function readTargetFramework(projectDir: string): string | null {
-  const csprojPath = path.join(projectDir, "ItonoxOneNoteWriter.csproj");
+  const csprojPath = path.join(projectDir, "NoxOneNoteWriter.csproj");
   if (!fs.existsSync(csprojPath)) return null;
   try {
     const xml = fs.readFileSync(csprojPath, "utf8");
@@ -151,7 +151,7 @@ function readTargetFramework(projectDir: string): string | null {
 }
 
 function findBuiltDll(projectDir: string): string | null {
-  const directDll = path.join(projectDir, "ItonoxOneNoteWriter.dll");
+  const directDll = path.join(projectDir, "NoxOneNoteWriter.dll");
   if (fs.existsSync(directDll)) {
     return directDll;
   }
@@ -159,11 +159,11 @@ function findBuiltDll(projectDir: string): string | null {
   if (!fs.existsSync(releaseDir)) return null;
   const tfm = readTargetFramework(projectDir);
   if (tfm) {
-    const expected = path.join(releaseDir, tfm, "ItonoxOneNoteWriter.dll");
+    const expected = path.join(releaseDir, tfm, "NoxOneNoteWriter.dll");
     return fs.existsSync(expected) ? expected : null;
   }
   for (const entry of fs.readdirSync(releaseDir).sort().reverse()) {
-    const dll = path.join(releaseDir, entry, "ItonoxOneNoteWriter.dll");
+    const dll = path.join(releaseDir, entry, "NoxOneNoteWriter.dll");
     if (fs.existsSync(dll)) {
       return dll;
     }
@@ -173,7 +173,7 @@ function findBuiltDll(projectDir: string): string | null {
 
 function isBuildStale(projectDir: string, dllPath: string): boolean {
   try {
-    const csprojPath = path.join(projectDir, "ItonoxOneNoteWriter.csproj");
+    const csprojPath = path.join(projectDir, "NoxOneNoteWriter.csproj");
     const programPath = path.join(projectDir, "Program.cs");
     // Prebuilt/packaged deployment without source files.
     if (!fs.existsSync(csprojPath) && !fs.existsSync(programPath)) {
@@ -182,7 +182,7 @@ function isBuildStale(projectDir: string, dllPath: string): boolean {
     const dllMtime = fs.statSync(dllPath).mtimeMs;
     for (const rel of [
       "Program.cs",
-      "ItonoxOneNoteWriter.csproj",
+      "NoxOneNoteWriter.csproj",
       path.join("obj", "project.assets.json"),
     ]) {
       const srcPath = path.join(projectDir, rel);
@@ -241,10 +241,10 @@ async function ensureWriterDll(signal?: AbortSignal): Promise<{
     return { dotnet, dllPath: existing };
   }
 
-  const csproj = path.join(projectDir, "ItonoxOneNoteWriter.csproj");
+  const csproj = path.join(projectDir, "NoxOneNoteWriter.csproj");
   if (!fs.existsSync(csproj)) {
     throw new Error(
-      "Prebuilt ItonoxOneNoteWriter.dll was not found and no .csproj is available to build it.",
+      "Prebuilt NoxOneNoteWriter.dll was not found and no .csproj is available to build it.",
     );
   }
 
@@ -271,7 +271,7 @@ async function ensureWriterDll(signal?: AbortSignal): Promise<{
       const built = findBuiltDll(projectDir);
       if (!built) {
         throw new Error(
-          "dotnet build completed, but ItonoxOneNoteWriter.dll was not found.",
+          "dotnet build completed, but NoxOneNoteWriter.dll was not found.",
         );
       }
       return built;

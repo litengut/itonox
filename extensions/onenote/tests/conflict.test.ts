@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
-import { conflictOf } from "@itonox/core/notes";
-import { prop } from "@itonox/core/properties";
-import { testNote } from "@itonox/core/testing";
+import { conflictOf } from "@nox/core/notes";
+import { prop } from "@nox/core/properties";
+import { testNote } from "@nox/core/testing";
 import { migrateConflictLinks } from "../src/sync";
 
 test("moves the old OneNote conflict fields to note.properties.conflict", () => {

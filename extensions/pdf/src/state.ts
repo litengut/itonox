@@ -2,13 +2,13 @@ import { applyDarkModeFilter } from "@excalidraw/common";
 import { exportToSvg } from "@excalidraw/excalidraw";
 import type { FileId } from "@excalidraw/element/types";
 import type { BinaryFiles, DataURL } from "@excalidraw/excalidraw/types";
-import type { CanvasElementSkeletons, CanvasService } from "@itonox/canvas/augment";
+import type { CanvasElementSkeletons, CanvasService } from "@nox/canvas/augment";
 import {
   activeNoteOf,
   extensionBridge,
   type CoreServices,
-} from "@itonox/core/extensions";
-import { isKind, noteTitle } from "@itonox/core/notes";
+} from "@nox/core/extensions";
+import { isKind, noteTitle } from "@nox/core/notes";
 import { createSignal } from "solid-js";
 import {
   buildPdfDocumentHtml,

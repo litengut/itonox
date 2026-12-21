@@ -2,10 +2,10 @@
 import { Checkbox, CheckboxIndicator } from "@ui-sdk/solid/checkbox";
 import { Check } from "lucide";
 import { createEffect, createSignal, Show } from "solid-js";
-import type { CoreServices } from "@itonox/core/extensions";
-import { noteTitle, type Note } from "@itonox/core/notes";
-import { prop } from "@itonox/core/properties";
-import { Button, buttonClass } from "@itonox/ui/Button";
+import type { CoreServices } from "@nox/core/extensions";
+import { noteTitle, type Note } from "@nox/core/notes";
+import { prop } from "@nox/core/properties";
+import { Button, buttonClass } from "@nox/ui/Button";
 import {
   Dialog,
   DialogClose,
@@ -14,10 +14,10 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@itonox/ui/Dialog";
-import { Icon } from "@itonox/ui/Icon";
-import { alert, checkbox, checkboxIndicator, checkRow, dialogForm } from "@itonox/ui/styles";
-import { readableError } from "@itonox/ui/errors";
+} from "@nox/ui/Dialog";
+import { Icon } from "@nox/ui/Icon";
+import { alert, checkbox, checkboxIndicator, checkRow, dialogForm } from "@nox/ui/styles";
+import { readableError } from "@nox/ui/errors";
 import { bumpOneNoteSync } from "./OneNoteUI";
 import { oneNoteApi } from "../client";
 

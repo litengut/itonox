@@ -185,9 +185,9 @@ export function createLlamaRuntime(
   {
     model = defaultEmbeddingModel,
     idleMs = 10 * 60_000,
-    serverPath = process.env.ITONOX_LLAMA_SERVER,
-    modelPath = process.env.ITONOX_EMBEDDING_MODEL_PATH,
-    mmprojPath = process.env.ITONOX_EMBEDDING_MMPROJ_PATH,
+    serverPath = process.env.NOX_LLAMA_SERVER ?? process.env.ITONOX_LLAMA_SERVER,
+    modelPath = process.env.NOX_EMBEDDING_MODEL_PATH ?? process.env.ITONOX_EMBEDDING_MODEL_PATH,
+    mmprojPath = process.env.NOX_EMBEDDING_MMPROJ_PATH ?? process.env.ITONOX_EMBEDDING_MMPROJ_PATH,
   } = {},
 ): SemanticRuntime {
   const asset = runtimeAsset();

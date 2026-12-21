@@ -1,15 +1,15 @@
 # Templating engine
 
-**Proposed design.** Grow today's `{{name}}` property references into a small, safe templating language. Put one parser and evaluator in `@itonox/query/template`, beside the [`when` parser](when-parser.md). The Markdown editor, preview, exports and new-note titles all use that one implementation.
+**Proposed design.** Grow today's `{{name}}` property references into a small, safe templating language. Put one parser and evaluator in `@nox/query/template`, beside the [`when` parser](when-parser.md). The Markdown editor, preview, exports and new-note titles all use that one implementation.
 
 ## Where we start
 
 | Today | Where |
 | --- | --- |
-| `{{name}}` is matched by a regex, `/\{\{\s*([A-Za-z_][\w.-]*)\s*\}\}/` | [`propertyReference`](../../packages/itonox-interactive/src/properties.ts) |
-| Live mode replaces each match with a reactive widget showing the value | [`markdown/properties.ts`](../../packages/itonox-workspace/markdown/properties.ts) |
-| Preview emits `<span data-prop>` and fills it in after rendering | [`markdown/syntax.ts`](../../packages/itonox-workspace/markdown/syntax.ts) |
-| A template is a note with `template: true`. A copy gets the body and editable properties. | [`notes/templates.ts`](../../packages/itonox-core/src/notes/templates.ts), `createFromTemplate` in the store |
+| `{{name}}` is matched by a regex, `/\{\{\s*([A-Za-z_][\w.-]*)\s*\}\}/` | [`propertyReference`](../../packages/nox-interactive/src/properties.ts) |
+| Live mode replaces each match with a reactive widget showing the value | [`markdown/properties.ts`](../../packages/nox-workspace/markdown/properties.ts) |
+| Preview emits `<span data-prop>` and fills it in after rendering | [`markdown/syntax.ts`](../../packages/nox-workspace/markdown/syntax.ts) |
+| A template is a note with `template: true`. A copy gets the body and editable properties. | [`notes/templates.ts`](../../packages/nox-core/src/notes/templates.ts), `createFromTemplate` in the store |
 
 The key behavior to keep: **references stay in the source and read the current note's values.** A copy of a template never has its braces replaced. Every rule below follows from that.
 
@@ -56,7 +56,7 @@ The current built-in filters are listed below. Extensions add more with `registe
 
 ### Blocks
 
-Sections use the [`when` grammar](../../packages/itonox-query/src/when.ts) for conditions. Commands, queries and templates then share one comparison syntax.
+Sections use the [`when` grammar](../../packages/nox-query/src/when.ts) for conditions. Commands, queries and templates then share one comparison syntax.
 
 ```markdown
 {{#if status == "Done"}}
@@ -84,14 +84,14 @@ Due {{due | date "relative"}}
 ## Architecture
 
 ```text
-@itonox/query/template          (layer 3, pure, no DOM, no Solid)
+@nox/query/template          (layer 3, pure, no DOM, no Solid)
   parseTemplate(src)   → { ast, diagnostics }   cached by source string
   evaluate(expr, scope, filters) → unknown
   expandBlocks(ast, scope)       → { markdown, inlineRefs[] }  for preview and export
   renderText(ast, scope)         → string                      for titles, exports, AI
   dependencies(ast)              → Set<propertyId | "today" | "now">
 
-@itonox/workspace/markdown      (consumer)
+@nox/workspace/markdown      (consumer)
   Live mode:   decorations per expression and block tag, from parse ranges
   Preview:     expandBlocks → marked → fill inline refs
   Completion:  names after `{{`, filters after `|`, from the same parser state
@@ -123,7 +123,7 @@ Live mode keeps today's model of one Solid effect per inline widget, so a proper
 | --- | --- |
 | Markdown Live and Preview | As above |
 | Canvas text elements | Phase 3: the same inline expressions in text elements, rendered at draw time |
-| Interactive notes | Unchanged. `itonox.useProperty` stays the API. Add `itonox.renderTemplate(src)` for widgets that want the syntax. |
+| Interactive notes | Unchanged. `nox.useProperty` stays the API. Add `nox.renderTemplate(src)` for widgets that want the syntax. |
 | **New note title pattern** | A template's optional *Title pattern* property, e.g. `Meeting {{today \| date "d MMM"}}`, is rendered **once** at creation into the title. This is the single stamped use, and it writes a property, consistent with principle 2. |
 | Export and publishing | Export Markdown or HTML with values rendered. A *Keep references* option leaves braces for round-tripping. |
 | Assistant context | The assistant receives rendered text plus the source, so it can answer about the values and edit the template safely. |
@@ -136,10 +136,10 @@ Live mode keeps today's model of one Solid effect per inline widget, so a proper
 
 ## Phases
 
-- [ ] **1 · Engine.** `@itonox/query/template`: tokenizer, parser with ranges, evaluator, built-in filters, filter registry, unit tests. No UI changes.
+- [ ] **1 · Engine.** `@nox/query/template`: tokenizer, parser with ranges, evaluator, built-in filters, filter registry, unit tests. No UI changes.
 - [ ] **2 · Inline expressions.** Switch Live, Preview and completion to the engine. Add filter completion after `|` and diagnostics. Update [templates.md](../templates.md).
 - [ ] **3 · Blocks.** `#if`, `#else`, `#each` in Preview and export, with Live mode chips and folding.
-- [ ] **4 · Beyond Markdown.** Title patterns, export rendering, canvas text, `itonox.renderTemplate`, extension filters.
+- [ ] **4 · Beyond Markdown.** Title patterns, export rendering, canvas text, `nox.renderTemplate`, extension filters.
 
 ## Open questions
 

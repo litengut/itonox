@@ -30,9 +30,9 @@ import {
   writeAtomic,
   writeJson,
   type createLibrary,
-} from "@itonox/library";
-import { mergePropertyConfigs, migratePropertiesFile } from "@itonox/library/propertiesFile";
-import type { Note } from "@itonox/core/notes/types";
+} from "@nox/library";
+import { mergePropertyConfigs, migratePropertiesFile } from "@nox/library/propertiesFile";
+import type { Note } from "@nox/core/notes/types";
 import type {
   GitLogEntry,
   GitRemote,
@@ -179,6 +179,7 @@ export function createGitSync(
     if (previous.remote !== next.remote || previous.branch !== next.branch) {
       await writeSyncState({ lastSyncedAt: null, lastError: null });
       await git("update-ref", "-d", syncedRef).catch(() => {});
+      await git("update-ref", "-d", legacySyncedRef).catch(() => {});
     }
     return next;
   }
@@ -198,7 +199,12 @@ export function createGitSync(
     await writeAtomic(syncStateFile, JSON.stringify(state, null, 2) + "\n");
   }
 
-  const syncedRef = "refs/itonox/synced";
+  const syncedRef = "refs/nox/synced";
+  // Where it was kept before the rename; read until the next sync moves it.
+  const legacySyncedRef = "refs/itonox/synced";
+  const syncedCommit = async () =>
+    (await git("rev-parse", "--verify", "-q", syncedRef).catch(() => "")) ||
+    (await git("rev-parse", "--verify", "-q", legacySyncedRef).catch(() => ""));
   /** How many notes the repository paths belong to. */
   const noteCount = (files: string[]) =>
     new Set(files.map(noteKey).filter(Boolean)).size;
@@ -214,7 +220,7 @@ export function createGitSync(
       ]);
       identity = [];
     } catch {
-      identity = ["-c", "user.name=Nox", "-c", "user.email=itonox@localhost"];
+      identity = ["-c", "user.name=Nox", "-c", "user.email=nox@localhost"];
     }
     return identity;
   }
@@ -304,9 +310,7 @@ export function createGitSync(
         ),
       );
     }
-    const synced = await git("rev-parse", "--verify", "-q", syncedRef).catch(
-      () => "",
-    );
+    const synced = await syncedCommit();
     const untracked = (
       await git(
         "ls-files",
@@ -359,9 +363,7 @@ export function createGitSync(
       () => "",
     );
     if (!head) return [];
-    const synced = await git("rev-parse", "--verify", "-q", syncedRef).catch(
-      () => "",
-    );
+    const synced = await syncedCommit();
     const unsynced = new Set(
       (synced
         ? await git("rev-list", "HEAD", `^${synced}`)
@@ -587,6 +589,7 @@ export function createGitSync(
     try {
       const result = await syncOnce();
       await git("update-ref", syncedRef, "HEAD").catch(() => {});
+      await git("update-ref", "-d", legacySyncedRef).catch(() => {});
       await writeSyncState({ lastSyncedAt: Date.now(), lastError: null });
       return result;
     } catch (error) {

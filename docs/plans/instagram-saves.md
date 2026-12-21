@@ -1,6 +1,6 @@
 # Instagram Saves Extension — Implementation Plan
 
-An optional built-in Nox extension (`@itonox/ext-instagram`, `extensions/instagram`) that pulls your saved Instagram posts and Reels, transcribes their audio locally on this Mac, analyzes them with AI (using the built-in web search in Claude Code, Antigravity, or Codex) to extract locations with Google Maps links and look up products, and creates a tagged Markdown note for each save with the embedded video — **without storing `.mp4` video files on disk**.
+An optional built-in Nox extension (`@nox/ext-instagram`, `extensions/instagram`) that pulls your saved Instagram posts and Reels, transcribes their audio locally on this Mac, analyzes them with AI (using the built-in web search in Claude Code, Antigravity, or Codex) to extract locations with Google Maps links and look up products, and creates a tagged Markdown note for each save with the embedded video — **without storing `.mp4` video files on disk**.
 
 ---
 
@@ -8,13 +8,13 @@ An optional built-in Nox extension (`@itonox/ext-instagram`, `extensions/instagr
 
 Follows the same dual-process architecture as `extensions/onenote` and `extensions/git`:
 
-- **Extension package**: `extensions/instagram` (`@itonox/ext-instagram`)
+- **Extension package**: `extensions/instagram` (`@nox/ext-instagram`)
   - **Main process** (`src/main/service.ts` → registered in `apps/nox/electron/extensions.ts` as `instagramMainExtension`):
     - Instagram authentication via isolated Electron `BrowserWindow` session (`persist:ext-instagram`)
     - Fetching saved posts & collections
     - Ephemeral media download to `os.tmpdir()` for frame extraction + local audio transcription, with immediate cleanup (zero `.mp4` persistence)
     - On-demand ephemeral video stream URL resolution for in-note playback when needed
-    - Running AI analysis + product/location web search via `@itonox/agent/runner` (`runParsed`)
+    - Running AI analysis + product/location web search via `@nox/agent/runner` (`runParsed`)
     - Persisting sync state (cursors, imported IDs, settings) in `userData`
   - **Renderer** (`src/extension.tsx` → registered in `apps/nox/src/extensions.ts` as `instagramExtension`):
     - Settings section (`Settings → Instagram saves`)
@@ -22,8 +22,8 @@ Follows the same dual-process architecture as `extensions/onenote` and `extensio
     - Managed properties (`instagram:author`, `instagram:collection`, `instagram:url`, `instagram:category`, `instagram:location`, `instagram:maps-url`, `instagram:saved-at`, plus hidden `instagram:link`)
     - Progress/status UI & sync provider integration
 - **Small core additions (reusable across Nox)**:
-  - **Built-in web search toggle in `@itonox/agent`** (`packages/itonox-agent/src/runner.ts`, `claude.ts`, `antigravity.ts`, `codex.ts`): add `webSearch?: boolean` to `ParsedAgentRequest` so one-off analysis runs can use the active provider's native web search without third-party search API keys.
-  - **Inline Instagram video embed widget in Markdown notes** (`packages/itonox-workspace/markdown/`, `packages/itonox-ui/src/Markdown.tsx`): renders embedded Instagram Reels/posts inline in both Live and Preview modes without storing video files on disk.
+  - **Built-in web search toggle in `@nox/agent`** (`packages/nox-agent/src/runner.ts`, `claude.ts`, `antigravity.ts`, `codex.ts`): add `webSearch?: boolean` to `ParsedAgentRequest` so one-off analysis runs can use the active provider's native web search without third-party search API keys.
+  - **Inline Instagram video embed widget in Markdown notes** (`packages/nox-workspace/markdown/`, `packages/nox-ui/src/Markdown.tsx`): renders embedded Instagram Reels/posts inline in both Live and Preview modes without storing video files on disk.
 
 ---
 
@@ -61,7 +61,7 @@ No `.mp4` files are ever written to the Nox library or persisted on disk.
 
 ### Inline Playback Inside Notes
 - Each note embeds the Instagram post/Reel using a clean Markdown embed marker (e.g. a dedicated ` ```instagram ` fenced block or `![Instagram Reel](https://www.instagram.com/reel/<shortcode>/)`).
-- **Live mode** (`packages/itonox-workspace/markdown/live.ts`) & **Preview mode** (`syntax.ts`):
+- **Live mode** (`packages/nox-workspace/markdown/live.ts`) & **Preview mode** (`syntax.ts`):
   - Render an inline player card with two playback paths:
     1. **On-demand authenticated streaming (primary)**: displays the post's preview/play button; clicking Play calls the main process (`ext:instagram:resolve-media`) to fetch a fresh ephemeral CDN video URL via `persist:ext-instagram` and plays it directly in a clean native `<video controls playsinline>` element — fast, no Instagram chrome clutter, works for private/logged-in saves, and **zero bytes stored on disk**.
     2. **Instagram `/embed/` iframe fallback**: if the user is signed out or streaming fails, falls back to `https://www.instagram.com/reel/<shortcode>/embed/` (or a direct "Open on Instagram" link).
@@ -84,8 +84,8 @@ No `.mp4` files are ever written to the Nox library or persisted on disk.
 
 ## 5. AI Analysis & Built-in Web Search (Claude Code / Antigravity / Codex)
 
-### Enabling Built-in Web Search in `@itonox/agent`
-Add an optional `webSearch?: boolean` field to `ParsedAgentRequest` in `packages/itonox-agent/src/runner.ts`:
+### Enabling Built-in Web Search in `@nox/agent`
+Add an optional `webSearch?: boolean` field to `ParsedAgentRequest` in `packages/nox-agent/src/runner.ts`:
 - **Claude Code (`claude.ts`)**: when `parsed.webSearch` is `true`, enable `tools: ["WebSearch", "WebFetch"]` and include them in `allowedTools` (still no file/shell access).
 - **Antigravity (`antigravity.ts`)**: when `parsed.webSearch` is `true`, allow Antigravity's built-in web search/read tools in the ACP permission handler (still blocking file/shell tools).
 - **Codex (`codex.ts`)**: when `parsed.webSearch` is `true`, pass `--search` (or `-c web_search="live"`) to `codex exec` while keeping `sandbox_mode="read-only"`.
@@ -96,7 +96,7 @@ For each unsynced save, call `runParsed` with `webSearch: true`, reusing the use
   - Post metadata: caption, author `@handle`, posted date, collection name, hashtags, and Instagram's native `location` object (name, address, city, `lat`/`lng` if tagged)
   - Local audio transcript (from Section 4)
   - 4–6 evenly spaced video keyframes as `binaryAttachments` (`image/jpeg`, extracted via `ffmpeg` and deleted immediately) — or carousel images for photo posts
-  - Existing Nox tag vocabulary (up to 200 tags, matching `packages/itonox-agent/src/indexing.ts`)
+  - Existing Nox tag vocabulary (up to 200 tags, matching `packages/nox-agent/src/indexing.ts`)
 - **AI instructions**:
   - Understand what the post/Reel is about using caption + transcript + keyframes together.
   - **If any location/restaurant/place/attraction is mentioned or shown**: identify the place name, city/country, and use built-in web search if needed to verify the exact place name, address, and build a verified Google Maps link (`https://www.google.com/maps/search/?api=1&query=...`).
@@ -215,11 +215,11 @@ author: @handle
 
 ## 8. Implementation Phases
 
-1. **Phase 1 — Built-in Web Search in `@itonox/agent`**:
-   - Add `webSearch?: boolean` to `ParsedAgentRequest` in `packages/itonox-agent/src/runner.ts`.
+1. **Phase 1 — Built-in Web Search in `@nox/agent`**:
+   - Add `webSearch?: boolean` to `ParsedAgentRequest` in `packages/nox-agent/src/runner.ts`.
    - Wire up native web search in `claude.ts` (`WebSearch`, `WebFetch`), `antigravity.ts` (allow built-in web search/fetch tools), and `codex.ts` (`--search`).
 2. **Phase 2 — Inline Instagram Video Embed in Markdown**:
-   - Add ` ```instagram ` embed block rendering to `packages/itonox-workspace/markdown/` (Live mode CodeMirror widget + Preview mode HTML) with on-demand authenticated streaming playback and `/embed/` iframe fallback (zero `.mp4` files on disk).
+   - Add ` ```instagram ` embed block rendering to `packages/nox-workspace/markdown/` (Live mode CodeMirror widget + Preview mode HTML) with on-demand authenticated streaming playback and `/embed/` iframe fallback (zero `.mp4` files on disk).
 3. **Phase 3 — Extension Scaffold, Instagram Auth & Ingestion**:
    - Create `extensions/instagram`, register in `apps/nox/src/extensions.ts` and `apps/nox/electron/extensions.ts`.
    - Implement Electron `BrowserWindow` login (`persist:ext-instagram`), collections/saves API client, single-URL importer, JSON export importer, and on-demand stream URL resolver.
@@ -230,4 +230,4 @@ author: @handle
 5. **Phase 5 — Note Generation, Properties, UI & Verification**:
    - Implement Markdown note generator, deduplication via `instagram:link`, and managed properties.
    - Build Settings panel, Import URL dialog, Command Palette commands, and live progress/cancel UI.
-   - Add unit tests for Instagram payload parsing, AI response validation, Google Maps URL formatting, Markdown generation, and deduplication; run `bun run test:typecheck` and `bun run lint:itonox`.
+   - Add unit tests for Instagram payload parsing, AI response validation, Google Maps URL formatting, Markdown generation, and deduplication; run `bun run test:typecheck` and `bun run lint:nox`.

@@ -1,9 +1,9 @@
 import { elementSyncSignature } from "../src/format";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import { describe, expect, it } from "vitest";
-import type { Note } from "@itonox/core/notes";
-import { withProp } from "@itonox/core/properties";
-import { fixtureElement, testNote } from "@itonox/core/testing";
+import type { Note } from "@nox/core/notes";
+import { withProp } from "@nox/core/properties";
+import { fixtureElement, testNote } from "@nox/core/testing";
 import { oneNoteMapping } from "../src/mappingDebug";
 
 const pageId = "{page}";
@@ -69,7 +69,7 @@ describe("oneNoteMapping", () => {
           text("t1", "{o1}", "Same"),
           text("t2", "{o2}", "Edited"),
           el("img", "image", {
-            customData: { oneNote: { pageId, objectId: "{img-3}", itonoxKey: "el-gone" } },
+            customData: { oneNote: { pageId, objectId: "{img-3}", noxKey: "el-gone" } },
           }),
           el("new", "freedraw"),
         ],
@@ -93,7 +93,7 @@ describe("oneNoteMapping", () => {
         [
           el("d1", "rectangle", { customData: { oneNote: { unitKey: "el-k" } } }),
           el("img", "image", {
-            customData: { oneNote: { pageId, objectId: "{img}", itonoxKey: "el-k" } },
+            customData: { oneNote: { pageId, objectId: "{img}", noxKey: "el-k" } },
           }),
         ],
         {},

@@ -17,20 +17,20 @@ import {
   SlidersHorizontal,
   X,
 } from "lucide";
-import { useApp } from "@itonox/core/context";
-import { useServices } from "@itonox/core/extensions";
-import { runQueryPipeline } from "@itonox/query/pipeline";
-import { parseUnifiedQuery } from "@itonox/query/unifiedQuery";
+import { useApp } from "@nox/core/context";
+import { useServices } from "@nox/core/extensions";
+import { runQueryPipeline } from "@nox/query/pipeline";
+import { parseUnifiedQuery } from "@nox/query/unifiedQuery";
 import {
   createQueryInputState,
   QueryCompletionChips,
   QueryFeedbackBar,
   QueryHighlightOverlay,
   QueryTokenPills,
-} from "@itonox/sidebar/ui/QueryHighlights";
-import { Button } from "@itonox/ui/Button";
-import { Icon } from "@itonox/ui/Icon";
-import { Select } from "@itonox/ui/Select";
+} from "@nox/sidebar/ui/QueryHighlights";
+import { Button } from "@nox/ui/Button";
+import { Icon } from "@nox/ui/Icon";
+import { Select } from "@nox/ui/Select";
 import { mapApi, onMapEvent } from "../client";
 import {
   extractMapNotes,
@@ -54,7 +54,7 @@ function ringWrapperStyle(colors: readonly string[] | undefined): string | undef
   return `background: conic-gradient(${stops.join(", ")})`;
 }
 
-const RING_STORAGE_KEY = "itonox:map:ring-config";
+const RING_STORAGE_KEY = "nox:map:ring-config";
 
 interface StoredRingConfig {
   propertyId: string;

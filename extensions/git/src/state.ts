@@ -1,5 +1,5 @@
-import type { CoreServices } from "@itonox/core/extensions";
-import { readableError } from "@itonox/ui/errors";
+import type { CoreServices } from "@nox/core/extensions";
+import { readableError } from "@nox/ui/errors";
 import { createEffect, createSignal, onCleanup } from "solid-js";
 import { gitApi } from "./client";
 import type { GitHubRepoChoice, GitHubSignIn, GitStatus } from "./types";

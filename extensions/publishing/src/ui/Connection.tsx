@@ -1,9 +1,9 @@
 /** @jsxImportSource @solidjs/web */
 import { createSignal, Show } from "solid-js";
 import { Cloud, TriangleAlert, CircleCheck } from "lucide";
-import { Icon } from "@itonox/ui/Icon";
+import { Icon } from "@nox/ui/Icon";
 import { invoke } from "../client";
-import { Button } from "@itonox/ui/Button";
+import { Button } from "@nox/ui/Button";
 
 type Account = { id: string; name: string };
 type Hosting = { endpoint: string; account?: Account };

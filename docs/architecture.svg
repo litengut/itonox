@@ -37,7 +37,7 @@
   <path class="flow" d="M588 160v24"/>
   <rect class="box" x="28" y="185" width="664" height="55" rx="9"/>
   <text class="heading" x="360" y="208">Workbench and shared state</text>
-  <text x="360" y="228">@itonox/core defines extension APIs · @itonox/store manages notes and commands</text>
+  <text x="360" y="228">@nox/core defines extension APIs · @nox/store manages notes and commands</text>
 
   <path class="flow" d="M160 240v38"/>
   <path class="flow" d="M560 278v-38"/>
@@ -45,7 +45,7 @@
   <text x="478" y="266">Results and events</text>
   <rect x="28" y="279" width="664" height="53" rx="9" fill="#213e55"/>
   <text x="360" y="301" class="heading" style="fill:white">Electron preload bridge</text>
-  <text x="360" y="320" class="code" style="fill:#d7e8f4">ItonoxBridge · contextBridge · ipcRenderer</text>
+  <text x="360" y="320" class="code" style="fill:#d7e8f4">NoxBridge · contextBridge · ipcRenderer</text>
   <path stroke="#45647a" stroke-width="1.7" d="M160 332v30"/>
   <text x="246" y="351" class="code">notes:save-changes</text>
   <path stroke="#45647a" stroke-width="1.7" marker-start="url(#arrow)" d="M560 332v30"/>
@@ -59,11 +59,11 @@
   <rect class="box" x="28" y="397" width="312" height="96" rx="9"/>
   <text x="184" y="422" class="heading">App services</text>
   <text x="184" y="444">IPC handlers · window lifecycle</text>
-  <text x="184" y="464">@itonox/library · note and asset I/O</text>
+  <text x="184" y="464">@nox/library · note and asset I/O</text>
   <text x="184" y="483">Local semantic index · llama runtime</text>
   <rect class="box" x="380" y="397" width="312" height="96" rx="9"/>
   <text x="536" y="422" class="heading">Extension host</text>
-  <text x="536" y="444">@itonox/ai · assistant and indexing</text>
+  <text x="536" y="444">@nox/ai · assistant and indexing</text>
   <text x="536" y="464">Git · OneNote · publishing</text>
   <text x="536" y="483">PDF · Instagram · map</text>
   <path class="flow" marker-start="url(#arrow)" d="M340 446h39"/>

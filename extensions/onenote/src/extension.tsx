@@ -1,12 +1,12 @@
 /** @jsxImportSource @solidjs/web */
-import "@itonox/canvas/augment";
-import { activeNoteOf, defineExtension, points } from "@itonox/core/extensions";
-import { isConflictCopy, isKind } from "@itonox/core/notes";
-import { prop } from "@itonox/core/properties";
+import "@nox/canvas/augment";
+import { activeNoteOf, defineExtension, points } from "@nox/core/extensions";
+import { isConflictCopy, isKind } from "@nox/core/notes";
+import { prop } from "@nox/core/properties";
 import "./augment";
 import { startAutomaticSync } from "./automaticSync";
-import { TreeQueryFolder } from "@itonox/sidebar/ui/QueryFolders";
-import { queryPoints } from "@itonox/query/points";
+import { TreeQueryFolder } from "@nox/sidebar/ui/QueryFolders";
+import { queryPoints } from "@nox/query/points";
 import { Cloud, RefreshCw, Search, Upload, type IconNode } from "lucide";
 import { createEffect, onCleanup } from "solid-js";
 import { askDeleteOneNote, OneNoteDeleteDialog } from "./ui/OneNoteDeleteDialog";

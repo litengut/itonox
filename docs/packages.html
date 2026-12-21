@@ -31,21 +31,21 @@
 </section>
 <div class="arrow">↓ &nbsp; Registers features from both directories &nbsp; ↓</div>
 <div class="grid">
-  <section><b>packages/itonox-*</b>
+  <section><b>packages/nox-*</b>
     <small>Renderer features · always enabled</small>
     <div class="row" id="features"></div>
     <small>Agent’s main-process counterpart</small>
     <div class="row" id="service"></div>
   </section>
   <section><b>extensions/*</b>
-    <small>Optional integrations · @itonox/ext-*</small>
+    <small>Optional integrations · @nox/ext-*</small>
     <div class="row" id="addons"></div>
     <small>Each registers a renderer extension and a main service. They communicate through Electron IPC.</small>
   </section>
 </div>
 <div class="arrow">↓ &nbsp; Shared packages and editor code &nbsp; ↓</div>
 <section class="grid">
-  <div><b>@itonox/*</b> · Shared services<div class="row" id="shared"></div></div>
+  <div><b>@nox/*</b> · Shared services<div class="row" id="shared"></div></div>
   <div><b>@excalidraw/*</b> · Editor family<div class="row" id="editor"></div></div>
 </section>
 <div class="arrow">Selected package · manifest dependencies and peers</div>
@@ -56,28 +56,28 @@ const packages = {
   "common": ["@excalidraw/common","packages/common",[]],
   "element": ["@excalidraw/element","packages/element",["common","math"]],
   "excalidraw": ["@excalidraw/excalidraw","packages/excalidraw",[]],
-  "agent": ["@itonox/agent","packages/itonox-agent",["common","element","excalidraw","ai","core","interactive","properties","property-types","query","ui","math"]],
-  "ai": ["@itonox/ai","packages/itonox-ai",["core"]],
-  "canvas": ["@itonox/canvas","packages/itonox-canvas",["common","element","excalidraw","core","interactive","properties","property-types","query","ui"]],
-  "core": ["@itonox/core","packages/itonox-core",["element","excalidraw","library","ui"]],
-  "interactive": ["@itonox/interactive","packages/itonox-interactive",["element","excalidraw","core","properties","property-types","ui"]],
-  "library": ["@itonox/library","packages/itonox-library",["core"]],
-  "properties": ["@itonox/properties","packages/itonox-properties",["element","core","property-types","query","ui"]],
-  "property-types": ["@itonox/property-types","packages/itonox-property-types",["core","ui"]],
-  "query": ["@itonox/query","packages/itonox-query",["element","core","property-types","ui"]],
-  "sidebar": ["@itonox/sidebar","packages/itonox-sidebar",["core","properties","property-types","query","ui"]],
-  "store": ["@itonox/store","packages/itonox-store",["common","element","excalidraw","agent","ai","canvas","core","interactive","library","properties","property-types","query","sidebar","ui","onenote"]],
-  "ui": ["@itonox/ui","packages/itonox-ui",[]],
-  "workspace": ["@itonox/workspace","packages/itonox-workspace",["canvas","core","interactive","properties","property-types","query","ui"]],
+  "agent": ["@nox/agent","packages/nox-agent",["common","element","excalidraw","ai","core","interactive","properties","property-types","query","ui","math"]],
+  "ai": ["@nox/ai","packages/nox-ai",["core"]],
+  "canvas": ["@nox/canvas","packages/nox-canvas",["common","element","excalidraw","core","interactive","properties","property-types","query","ui"]],
+  "core": ["@nox/core","packages/nox-core",["element","excalidraw","library","ui"]],
+  "interactive": ["@nox/interactive","packages/nox-interactive",["element","excalidraw","core","properties","property-types","ui"]],
+  "library": ["@nox/library","packages/nox-library",["core"]],
+  "properties": ["@nox/properties","packages/nox-properties",["element","core","property-types","query","ui"]],
+  "property-types": ["@nox/property-types","packages/nox-property-types",["core","ui"]],
+  "query": ["@nox/query","packages/nox-query",["element","core","property-types","ui"]],
+  "sidebar": ["@nox/sidebar","packages/nox-sidebar",["core","properties","property-types","query","ui"]],
+  "store": ["@nox/store","packages/nox-store",["common","element","excalidraw","agent","ai","canvas","core","interactive","library","properties","property-types","query","sidebar","ui","onenote"]],
+  "ui": ["@nox/ui","packages/nox-ui",[]],
+  "workspace": ["@nox/workspace","packages/nox-workspace",["canvas","core","interactive","properties","property-types","query","ui"]],
   "math": ["@excalidraw/math","packages/math",["common"]],
   "utils": ["@excalidraw/utils","packages/utils",[]],
-  "git": ["@itonox/ext-git","extensions/git",["core","library","ui"]],
-  "graph": ["@itonox/ext-graph","extensions/graph",["core","ui"]],
-  "instagram": ["@itonox/ext-instagram","extensions/instagram",["ai","core","library","ui","workspace"]],
-  "map": ["@itonox/ext-map","extensions/map",["core","property-types","query","sidebar","ui"]],
-  "onenote": ["@itonox/ext-onenote","extensions/onenote",["common","element","excalidraw","canvas","core","library","properties","property-types","query","sidebar","ui","math","pdf"]],
-  "pdf": ["@itonox/ext-pdf","extensions/pdf",["common","element","excalidraw","canvas","core","ui"]],
-  "publishing": ["@itonox/ext-publishing","extensions/publishing",["core","interactive","library","query","ui","workspace"]],
+  "git": ["@nox/ext-git","extensions/git",["core","library","ui"]],
+  "graph": ["@nox/ext-graph","extensions/graph",["core","ui"]],
+  "instagram": ["@nox/ext-instagram","extensions/instagram",["ai","core","library","ui","workspace"]],
+  "map": ["@nox/ext-map","extensions/map",["core","property-types","query","sidebar","ui"]],
+  "onenote": ["@nox/ext-onenote","extensions/onenote",["common","element","excalidraw","canvas","core","library","properties","property-types","query","sidebar","ui","math","pdf"]],
+  "pdf": ["@nox/ext-pdf","extensions/pdf",["common","element","excalidraw","canvas","core","ui"]],
+  "publishing": ["@nox/ext-publishing","extensions/publishing",["core","interactive","library","query","ui","workspace"]],
   "nox": ["nox","apps/nox",["excalidraw","agent","ai","canvas","core","interactive","library","properties","property-types","query","sidebar","store","ui","workspace","git","graph","instagram","map","onenote","pdf","publishing"]]
 };
 const order = ['store','property-types','app','query','workspace','canvas','interactive','publishing','sidebar','agent','git','instagram','map','onenote','pdf'];

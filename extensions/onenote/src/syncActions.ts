@@ -9,7 +9,7 @@ import { exportToSvg } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type { BinaryFiles } from "@excalidraw/excalidraw/types";
 import { diffSceneForOneNote } from "./format";
-import type { ActiveScene } from "@itonox/core/scene";
+import type { ActiveScene } from "@nox/core/scene";
 import {
   conflictOf,
   isConflictCopy,
@@ -17,8 +17,8 @@ import {
   noteTitle,
   type Note,
   type NoteOf,
-} from "@itonox/core/notes";
-import { prop, withProp } from "@itonox/core/properties";
+} from "@nox/core/notes";
+import { prop, withProp } from "@nox/core/properties";
 import {
   bytesToBase64,
   groupFallbackElements,
@@ -28,14 +28,14 @@ import {
   pushNoteToOneNote,
   stampSyncedElements,
   svgToHighDpiPng,
-} from "@itonox/ext-onenote/sync";
+} from "@nox/ext-onenote/sync";
 import type {
   OneNoteLink,
   OneNotePushImage,
   OneNotePushRequest,
   OneNoteSectionTarget,
   OneNoteState,
-} from "@itonox/ext-onenote/types";
+} from "@nox/ext-onenote/types";
 
 export interface OneNoteSyncContext {
   getLatestNotes: () => Note[];
@@ -59,7 +59,7 @@ export type SyncLogEntry = {
   message: string;
 };
 
-import { readPreference, writePreference } from "@itonox/core/preferences";
+import { readPreference, writePreference } from "@nox/core/preferences";
 import { oneNoteApi } from "./client";
 
 const SYNC_LOG_KEY = "oneNoteSyncLog";
@@ -137,7 +137,7 @@ function applyReadOnlyToNotes(
   return changed;
 }
 
-export { formatLastSync } from "@itonox/ui/time";
+export { formatLastSync } from "@nox/ui/time";
 
 async function renderFallbackElementPng(
   fallbackElements: readonly ExcalidrawElement[],

@@ -1,4 +1,4 @@
-import { prop, withProp } from "@itonox/core/properties";
+import { prop, withProp } from "@nox/core/properties";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type { BinaryFiles } from "@excalidraw/excalidraw/types";
 import {
@@ -17,7 +17,7 @@ import {
   noteModified,
   noteTitle,
   type Note,
-} from "@itonox/core/notes";
+} from "@nox/core/notes";
 import type { OneNoteLink } from "./link";
 import type {
   DownloadedSection,
@@ -122,15 +122,18 @@ export function reconcilePulledCanvas(
             oneNote?: {
               objectId?: string;
               pageId?: string;
+              noxKey?: string;
+              // `noxKey` on canvases saved before the rename.
               itonoxKey?: string;
             };
           }
         | undefined
     )?.oneNote;
     const imgObjId = pulled.type === "image" ? pulledMeta?.objectId : undefined;
-    const key = pulled.type === "image" ? pulledMeta?.itonoxKey : undefined;
+    const key =
+      pulled.type === "image" ? (pulledMeta?.noxKey ?? pulledMeta?.itonoxKey) : undefined;
     // Stamped elements first; otherwise the drawing named by the image's
-    // `itonox:<key>` source path, for drawings that lost their stamps.
+    // `nox:<key>` source path, for drawings that lost their stamps.
     const locals = (
       (imgObjId && localByImageId.get(imgObjId)) ||
       (key && localByKey.get(key)) ||

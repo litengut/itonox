@@ -1,18 +1,18 @@
 import "@/styles/tailwind.css";
-import "@itonox/ui/theme.css";
-import { points } from "@itonox/core/extensions";
-import { interactiveDataKind } from "@itonox/interactive/dataKind";
-import { markdownDataKind } from "@itonox/workspace/dataKind";
-import { provideNoteSearch } from "@itonox/interactive/renderer/sdk";
-import { searchNotes } from "@itonox/query/noteSearch";
-import "@itonox/interactive/renderer/sandbox";
+import "@nox/ui/theme.css";
+import { points } from "@nox/core/extensions";
+import { interactiveDataKind } from "@nox/interactive/dataKind";
+import { markdownDataKind } from "@nox/workspace/dataKind";
+import { provideNoteSearch } from "@nox/interactive/renderer/sdk";
+import { searchNotes } from "@nox/query/noteSearch";
+import "@nox/interactive/renderer/sandbox";
 provideNoteSearch(searchNotes);
 for (const kind of [interactiveDataKind, markdownDataKind])
   points.noteKinds.register({ ...kind, view: () => null });
 
-import { provideNotePreview } from "@itonox/interactive/renderer/globals";
-import { usePreviewApp } from "@itonox/core/context";
-import { noteTitle } from "@itonox/core/notes";
+import { provideNotePreview } from "@nox/interactive/renderer/globals";
+import { usePreviewApp } from "@nox/core/context";
+import { noteTitle } from "@nox/core/notes";
 provideNotePreview({
   NotePreview: (props) => props.children,
   NotePreviewCard: (props) => {

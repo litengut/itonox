@@ -28,11 +28,11 @@ export function excalidraw(): PluginOption[] {
   );
 
   const config: Plugin = {
-    name: "itonox-excalidraw",
+    name: "nox-excalidraw",
     config: () => ({
       resolve: { alias, dedupe: ["react", "react-dom"] },
     }),
   };
 
-  return [react({ include: /(\/packages\/(?!itonox-)[^/]+\/.*\.[jt]sx?|\.react\.tsx)$/ }), config];
+  return [react({ include: /(\/packages\/(?!nox-)[^/]+\/.*\.[jt]sx?|\.react\.tsx)$/ }), config];
 }

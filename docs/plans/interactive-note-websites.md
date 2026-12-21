@@ -19,7 +19,7 @@ Use one shared Cloudflare Worker for all published notes. Each note gets a stabl
 
 ## 1. Build a portable site
 
-- Add a website builder in `packages/itonox-interactive`. Reuse the trust checks in `renderer/build.ts` and compilation in `renderer/runtime.ts`, including referenced library components. Refuse unapproved code and surface build diagnostics before writing or uploading anything.
+- Add a website builder in `packages/nox-interactive`. Reuse the trust checks in `renderer/build.ts` and compilation in `renderer/runtime.ts`, including referenced library components. Refuse unapproved code and surface build diagnostics before writing or uploading anything.
 - Produce one immutable collection of relative paths, content types and bytes. Include a root `index.html`, browser runtime, compiled view, theme, fonts and selected note assets. Bundle dependencies locally. Reject unsafe paths and collisions. Exclude source maps, app settings and workspace paths.
 - Adapt the existing sandbox protocol to a small browser host. Keep note code isolated from the desktop bridge. Keep note code in an opaque-origin sandbox because all paths share an origin. Let the host scope storage by publication ID and resolve assets only from that note’s manifest. Never serve user scripts or HTML as unsandboxed documents on the shared origin. Start synced state from approved snapshot values or note defaults. Visitor changes stay in that browser and never write back to Nox.
 - Prove portability first with a counter using a shared component, a bundled image and persistent state. Serve the extracted bundle over static HTTP at both root and nested paths. Require no Nox process or external runtime downloads.

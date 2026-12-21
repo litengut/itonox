@@ -1,11 +1,11 @@
 /** @jsxImportSource @solidjs/web */
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { ChevronRight, FileText, Link2 } from "lucide";
-import { useApp } from "@itonox/core/context";
-import { noteTitle, type Note } from "@itonox/core/notes";
-import { readPreference, writePreference } from "@itonox/core/preferences";
-import { Icon } from "@itonox/ui/Icon";
-import { cn } from "@itonox/ui/cn";
+import { useApp } from "@nox/core/context";
+import { noteTitle, type Note } from "@nox/core/notes";
+import { readPreference, writePreference } from "@nox/core/preferences";
+import { Icon } from "@nox/ui/Icon";
+import { cn } from "@nox/ui/cn";
 import { backlinksOf } from "../links";
 
 const openKey = "graph.backlinksOpen";

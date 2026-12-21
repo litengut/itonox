@@ -1,9 +1,9 @@
 import { expect, it } from "vitest";
 import "./sandboxKinds";
-import { fixtureElement, testNote } from "@itonox/core/testing";
-import { createTestCatalog } from "@itonox/property-types/testing";
-import { noteInfo, provideNoteSearch, queryNotes } from "@itonox/interactive/renderer/sdk";
-import { searchNotes } from "@itonox/query/noteSearch";
+import { fixtureElement, testNote } from "@nox/core/testing";
+import { createTestCatalog } from "@nox/property-types/testing";
+import { noteInfo, provideNoteSearch, queryNotes } from "@nox/interactive/renderer/sdk";
+import { searchNotes } from "@nox/query/noteSearch";
 
 it("previews and searches Markdown and canvas bodies in the isolated frame", () => {
   const { catalog, dispose } = createTestCatalog();

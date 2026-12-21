@@ -1,0 +1,35 @@
+import { pageTab } from "@nox/core/spaces";
+
+import type { AgentStep } from "@nox/ai/types";
+export type { AgentStep };
+
+export type ChatMessage = {
+  /** "Codex" is the assistant role kept from saved conversations. */
+  role: "You" | "Codex" | "Status";
+  text: string;
+  createdAt?: number;
+  elapsedMs?: number;
+  /** Legacy step labels from before streamed steps. */
+  actions?: string[];
+  steps?: AgentStep[];
+  tokens?: number;
+  attachmentNames?: string[];
+};
+
+export type Conversation = {
+  threadId?: string;
+  messages: ChatMessage[];
+  /** IDs of notes the chat touched: open when prompted, or used by a tool. */
+  notes?: string[];
+};
+
+/** The Claude chat shown when no note is open; it works across the library. */
+export const libraryChatId = "nox:library-chat";
+
+/** Page ids contributed to `points.pages` by `@nox/agent`. */
+export const claudePageId = "claude";
+export const activityPageId = "ai-activity";
+
+/** Serialized tab keys for the agent's pages. */
+export const claudeTabKey = pageTab(claudePageId);
+export const activityTabKey = pageTab(activityPageId);

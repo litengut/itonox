@@ -34,7 +34,7 @@ The built-in agent can read this [handbook](README.md) without opening or editin
 | `{"topic":"help"}` | Handbook contents |
 | `{"query":"inline component"}` | Matching handbook passages and topic names |
 | `{"topic":"templates"}` | Complete template guide |
-| `{"topic":"itonox"}` | Interactive SDK reference, including globals and permissions |
+| `{"topic":"nox"}` | Interactive SDK reference, including globals and permissions |
 | `{"topic":"property-previews"}` | The preview API and two working examples |
 | `{"topic":"slider"}` | Installed UI SDK slider reference |
 

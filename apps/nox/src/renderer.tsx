@@ -1,10 +1,10 @@
 /** @jsxImportSource @solidjs/web */
 import { render } from "@solidjs/web";
-import { createAppStore } from "@itonox/store/store";
-import { evaluateWhen } from "@itonox/query/when";
+import { createAppStore } from "@nox/store/store";
+import { evaluateWhen } from "@nox/query/when";
 import { extensions } from "./extensions";
 import { App } from "./App";
-import { installRendererLogging } from "@itonox/core/log";
+import { installRendererLogging } from "@nox/core/log";
 
 installRendererLogging();
 
