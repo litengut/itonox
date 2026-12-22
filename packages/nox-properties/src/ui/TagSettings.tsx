@@ -2,7 +2,6 @@
 import { Switch } from "@nox/ui/Controls";
 import { ChevronRight, PenLine, Plus, Search, Trash2 } from "lucide";
 import { createMemo, createSignal, For, Show, type Accessor } from "solid-js";
-import { useApp } from "@nox/core/context";
 import { rankSearchItems, searchTerms } from "@nox/query/fuzzySearch";
 import { SidebarTag } from "@nox/properties/tags";
 import { normalizeTag } from "@nox/query/tagQuery";
@@ -25,6 +24,7 @@ import { MenuIcon } from "@nox/ui/MenuIcon";
 import { resetTagLook } from "../tags";
 import { TagEditor } from "./TagEditor";
 import { TagContextMenu } from "./TagMenu";
+import { useServices } from "@nox/core/extensions";
 
 /**
  * The tag manager inside the built-in Tags property: every tag with its note
@@ -39,17 +39,17 @@ export function TagSettings(props: {
    */
   onShowNotes?: (filter: string) => void;
 }) {
-  const app = useApp();
+  const services = useServices();
   const query = () => props.query ?? "";
   const [open, setOpen] = createSignal<string | null>(null);
   const filterNotes = useShowNotes(() => props.onShowNotes);
   const showNotes = (tag: string) => filterNotes(tagFilter(tag));
 
-  const counts = createMemo(() => tagUsageCounts(app.notes()));
-  const hidden = createMemo(() => new Set(app.hiddenOverviewTags()));
+  const counts = createMemo(() => tagUsageCounts(services.notes.all()));
+  const hidden = createMemo(() => new Set(services.tags.hiddenOverviewTags()));
   const tags = createMemo(() => {
     const terms = searchTerms(query());
-    const list = app.tagOptions();
+    const list = services.tags.tagOptions();
     return terms.length ? rankSearchItems(list, terms, (item) => item.name) : list;
   });
 
@@ -58,7 +58,7 @@ export function TagSettings(props: {
   return (
     <section class="flex flex-col gap-1">
       <div class="flex flex-wrap items-center justify-end gap-1.5 px-1">
-        <Button size="sm" variant="outline" onClick={() => app.promptAddTag()}>
+        <Button size="sm" variant="outline" onClick={() => services.tags.promptAddTag()}>
           <Icon icon={Plus} size={13} />
           Add tag
         </Button>
@@ -80,7 +80,7 @@ export function TagSettings(props: {
       </ul>
       <Show when={!tags().length}>
         <p class="m-0 px-2.5 py-2 text-xs text-surface-muted">
-          {app.tagOptions().length ? "No matching tags." : "No tags yet."}
+          {services.tags.tagOptions().length ? "No matching tags." : "No tags yet."}
         </p>
       </Show>
     </section>
@@ -97,13 +97,13 @@ function TagRow(props: {
   onRenamed: (tag: string) => void;
   onShowNotes: (tag: string) => void;
 }) {
-  const app = useApp();
+  const services = useServices();
   const tag = () => props.tag();
   const isHidden = () => props.hidden.has(normalizeTag(tag().name));
   function setHidden(on: boolean) {
     const key = normalizeTag(tag().name);
-    const rest = app.hiddenOverviewTags().filter((item) => item !== key);
-    app.setHiddenOverviewTags(on ? [...rest, key] : rest);
+    const rest = services.tags.hiddenOverviewTags().filter((item) => item !== key);
+    services.tags.setHiddenOverviewTags(on ? [...rest, key] : rest);
   }
   return (
     <li class="rounded-sm data-open:bg-field" data-open={props.expanded ? "" : undefined}>
@@ -139,7 +139,7 @@ function TagRow(props: {
             </Show>
             <MenuItem
               value="rename-tag"
-              onSelect={() => app.renameTag(tag().name, props.onRenamed)}
+              onSelect={() => services.tags.renameTag(tag().name, props.onRenamed)}
             >
               <MenuIcon icon={PenLine} />
               Rename…
@@ -174,7 +174,7 @@ function TagRow(props: {
             <Button
               size="sm"
               variant="outline"
-              onClick={() => app.renameTag(tag().name, props.onRenamed)}
+              onClick={() => services.tags.renameTag(tag().name, props.onRenamed)}
             >
               <Icon icon={PenLine} size={13} />
               Rename…
@@ -183,7 +183,7 @@ function TagRow(props: {
               <Button
                 size="sm"
                 variant="ghost"
-                onClick={() => resetTagLook(app, tag().name)}
+                onClick={() => resetTagLook(services, tag().name)}
                 title="Go back to the default color and icon"
               >
                 Reset appearance
@@ -193,7 +193,7 @@ function TagRow(props: {
               size="sm"
               variant="ghost"
               class="ms-auto text-danger"
-              onClick={() => app.deleteTag(tag().name)}
+              onClick={() => services.tags.deleteTag(tag().name)}
             >
               <Icon icon={Trash2} size={13} />
               Delete…

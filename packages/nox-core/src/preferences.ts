@@ -1,5 +1,5 @@
 import { nox } from "./bridge";
-import type { Preferences } from "@nox/library/types";
+import type { Preferences } from "@nox/core/storage";
 
 let cache: Preferences | null = null;
 let saveTimer: ReturnType<typeof setTimeout> | undefined;

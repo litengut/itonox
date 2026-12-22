@@ -4,7 +4,7 @@ import { rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
-import { app, type WebContents } from "electron";
+import type { HostClient } from "@nox/core/hostClient";
 import { z } from "zod";
 import type { AgentEvent } from "../types";
 import type { AgentStep } from "../types";
@@ -12,6 +12,7 @@ import { toolStep } from "../steps";
 import {
   augmentedEnv,
   createAgentBridge,
+  type AgentRuntime,
   createStepTracker,
   resumeSessionId,
   resolveBinary,
@@ -70,12 +71,19 @@ function mapItemStatus(
 }
 
 export async function runCodexAssistant(
-  sender: WebContents | undefined,
+  client: HostClient | undefined,
   parsed: ParsedAgentRequest,
   signal: AbortSignal,
+  runtime: AgentRuntime,
 ): Promise<AgentResult> {
   const model = z.enum(codexModels).catch(codexModels[0]).parse(parsed.model);
-  const bridge = createAgentBridge(sender, parsed.chatId, signal, parsed.onEvent);
+  const bridge = createAgentBridge(
+    client,
+    parsed.chatId,
+    signal,
+    runtime.replies,
+    parsed.onEvent,
+  );
   const mcpServer = parsed.oneShot
     ? undefined
     : await startNoxMcpServer(bridge.call, parsed.tools);
@@ -144,7 +152,7 @@ export async function runCodexAssistant(
 
     const codexBin = resolveBinary("codex");
     child = spawn(codexBin, args, {
-      cwd: app.getPath("userData"),
+      cwd: runtime.cwd,
       env: augmentedEnv(),
       stdio: ["pipe", "pipe", "pipe"],
     });

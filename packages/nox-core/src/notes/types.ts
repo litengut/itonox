@@ -18,6 +18,26 @@ export type NoteOf<K extends NoteKind> = Note & NoteKinds[K];
 
 export type SearchHit = { ref: string; text: string };
 
+/** A part of a note that search matches on its own (a canvas element, say). */
+export type SearchPart = {
+  /** Identifies the part inside its note; a `match` focuses it. */
+  ref: string;
+  /** What full-text search matches in the part (may be empty). */
+  text: string;
+  /** Where the part sits, to read the note's parts in reading order. */
+  at?: { x: number; y: number };
+};
+
+/** What a semantic index can embed besides text. */
+export type EmbedPart =
+  | { type: "image"; ref: string; fileId: string; dataURL: string }
+  | {
+      /** Hand-drawn strokes; `signature` changes when any drawing changes. */
+      type: "ink";
+      strokes: number;
+      signature: string;
+    };
+
 /**
  * What a kind knows about its notes. Functions are declared as methods so a
  * spec for one kind registers on `points.noteKinds` (bivariant parameters).
@@ -46,6 +66,13 @@ export type NoteKindSpec<K extends NoteKind = NoteKind> = {
   view(props: { note: NoteOf<K>; active: boolean }): ReturnType<Component>;
   /** Optional: finer search hits (an element to focus…). */
   search?(data: NoteKinds[K], query: string): SearchHit[];
+  /**
+   * Optional: the visible parts search and the semantic index treat apart
+   * (rank, focus and chunk each by itself), in document order.
+   */
+  searchParts?(data: NoteKinds[K]): SearchPart[];
+  /** Optional: images and drawings the semantic index embeds as pictures. */
+  embedParts?(data: NoteKinds[K]): EmbedPart[];
 };
 
 export type ConflictInfo = {

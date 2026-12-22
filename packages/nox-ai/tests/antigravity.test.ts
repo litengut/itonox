@@ -1,9 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { AgentToolSpec } from "../src/types";
 
-vi.mock("electron", () => ({
-  app: { getPath: () => "" },
-}));
 
 const {
   antigravitySystemPrompt,

@@ -29,10 +29,10 @@ import {
   noteFileModified,
   writeAtomic,
   writeJson,
-  type createLibrary,
 } from "@nox/library";
 import { mergePropertyConfigs, migratePropertiesFile } from "@nox/library/propertiesFile";
 import type { Note } from "@nox/core/notes/types";
+import type { NotesLibrary } from "@nox/core/storage";
 import type {
   GitLogEntry,
   GitRemote,
@@ -43,7 +43,7 @@ import type {
 
 const exec = promisify(execFile);
 
-type Library = ReturnType<typeof createLibrary>;
+type Library = NotesLibrary;
 
 /** Checks a remote and branch typed into Git sync settings. */
 function validateSettings({

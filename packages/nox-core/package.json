@@ -11,6 +11,7 @@
     "./extensions": "./src/extensions.ts",
     "./extensions/services": "./src/extensions/services.ts",
     "./guards": "./src/guards.ts",
+    "./hostClient": "./src/hostClient.ts",
     "./log": "./src/log.ts",
     "./logFormat": "./src/logFormat.ts",
     "./mainExtensions": "./src/mainExtensions.ts",
@@ -38,9 +39,7 @@
   "dependencies": {
     "@excalidraw/element": "0.18.0",
     "@excalidraw/excalidraw": "0.18.0-79",
-    "@nox/library": "0.1.0",
     "@nox/ui": "0.1.0",
-    "lucide": "0.554.0",
     "solid-js": "2.0.5",
     "zod": "^4.1.13"
   }

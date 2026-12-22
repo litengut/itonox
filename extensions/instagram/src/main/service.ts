@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { BrowserWindow, dialog, type WebContents } from "electron";
+import { BrowserWindow, dialog } from "electron";
+import type { HostClient } from "@nox/core/hostClient";
 import { z } from "zod";
 import { defineMainExtension } from "@nox/core/mainExtensions";
 import { formatError } from "@nox/core/logFormat";
@@ -75,6 +76,9 @@ type PersistedStore = z.infer<typeof storeSchema>;
 export const instagramMainExtension = defineMainExtension({
   id: "instagram",
   activateMain(ext) {
+    /** The Electron window of a client, to parent dialogs to. */
+    const windowOf = (client: HostClient) =>
+      (ext.nativeWindow?.(client) as BrowserWindow | null | undefined) ?? null;
     const stateFile = path.join(ext.userData, "instagram-state.json");
     // Clean up any legacy queue file from earlier builds — queue state lives on notes now.
     void fs.rm(path.join(ext.userData, "instagram-queue.json"), { force: true }).catch(() => {});
@@ -170,8 +174,8 @@ export const instagramMainExtension = defineMainExtension({
 
     ext.handle(
       "connect",
-      async (sender: WebContents) => {
-        const parent = BrowserWindow.fromWebContents(sender);
+      async (client: HostClient) => {
+        const parent = windowOf(client);
         const result = await openInstagramLoginWindow(parent);
         const store = await loadStore();
         if (result.connected) {
@@ -182,7 +186,7 @@ export const instagramMainExtension = defineMainExtension({
         }
         return buildStatus();
       },
-      { sender: true },
+      { client: true },
     );
 
     ext.handle("open-login-browser", async () => {
@@ -294,9 +298,9 @@ export const instagramMainExtension = defineMainExtension({
     ext.handle(
       "pick-export-file",
       async (
-        sender: WebContents,
+        client: HostClient,
       ): Promise<{ entries: ExportedInstagramEntry[]; canceled?: boolean }> => {
-        const parent = BrowserWindow.fromWebContents(sender);
+        const parent = windowOf(client);
         const picked = await dialog.showOpenDialog(parent ?? undefined!, {
           title: "Import Instagram saved_posts.json",
           filters: [{ name: "Instagram JSON Export", extensions: ["json"] }],
@@ -313,14 +317,14 @@ export const instagramMainExtension = defineMainExtension({
         }
         return { entries };
       },
-      { sender: true },
+      { client: true },
     );
 
     /** Analyze a single Instagram post (supports concurrent runs keyed by noteId). */
     ext.handle(
       "analyze-post",
       async (
-        sender: WebContents,
+        client: HostClient,
         payload: {
           noteId?: string;
           url: string;
@@ -333,7 +337,7 @@ export const instagramMainExtension = defineMainExtension({
         const controller = new AbortController();
         activeAnalyses.set(key, controller);
         const onDestroyed = () => controller.abort();
-        sender.once("destroyed", onDestroyed);
+        const unsubscribe = client.onClose(onDestroyed);
         const timeout = setTimeout(() => controller.abort(), 240_000);
 
         try {
@@ -351,7 +355,8 @@ export const instagramMainExtension = defineMainExtension({
             ? payload.vocabulary.filter((v): v is string => typeof v === "string")
             : [];
           return await analyzeInstagramPost({
-            sender,
+            client,
+            runtime: { cwd: ext.workingDirectory, packaged: ext.packaged },
             post,
             settings: store.settings,
             vocabulary,
@@ -367,13 +372,13 @@ export const instagramMainExtension = defineMainExtension({
           });
         } finally {
           clearTimeout(timeout);
-          sender.removeListener("destroyed", onDestroyed);
+          unsubscribe();
           if (activeAnalyses.get(key) === controller) {
             activeAnalyses.delete(key);
           }
         }
       },
-      { sender: true },
+      { client: true },
     );
   },
 });

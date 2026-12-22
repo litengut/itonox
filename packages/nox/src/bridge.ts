@@ -12,7 +12,7 @@ import type {
   CompileResult,
 } from "@nox/interactive/compile";
 import type { SpacesState } from "@nox/core/spaces";
-import type { indexInput } from "@nox/agent/aiIndex";
+import type { indexInput } from "@nox/query/aiIndex";
 import type { Note } from "@nox/core/notes";
 import type {
   NoteChanges,
@@ -125,8 +125,26 @@ export interface NoxBridge {
   revealLogs: () => Promise<string>;
 }
 
+/** The only preferences that boot.js reads before the app loads. */
+export interface NoxBoot {
+  appearance?: "light" | "dark";
+  windowTint?: {
+    h: number;
+    c: number;
+    h2?: number;
+    c2?: number;
+    h3?: number;
+    c3?: number;
+    l?: number;
+    angle?: number;
+    grain?: number;
+  };
+}
+
 declare global {
   interface Window {
+    /** Appearance and tint for the first paint (public/boot.js). */
+    noxBoot?: NoxBoot;
     /**
      * Returns the bridge on the first call and null after that. The app
      * claims it at startup (src/app/bridge.ts).

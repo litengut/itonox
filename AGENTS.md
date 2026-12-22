@@ -12,4 +12,4 @@
 - Only run tests when the user explicitly asks for it, or when you are writing/changing tests yourself — and then run **only the relevant file(s)** once, never in watch mode:
   `bunx vitest run path/to/file.test.ts`
 - `bun run test` starts vitest in **watch mode** and never exits — never run it.
-- For routine verification, prefer a typecheck (`bun run test:typecheck`) or lint on the files you touched.
+- For routine verification, prefer a typecheck (`bun run typecheck`) or lint on the files you touched.

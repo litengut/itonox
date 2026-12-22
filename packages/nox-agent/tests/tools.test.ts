@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { agentTools } from "@nox/core/commands";
 import { agentToolSpecs } from "@nox/agent/bridge";
 import { toolStep } from "@nox/agent/tools";
-import { coreToolDefs, coreToolNames } from "@nox/agent/ui/schemas";
+import { coreToolDefs, coreToolNames } from "../src/ui/schemas";
 import { z } from "zod";
 
 const commands = coreToolNames.map((name) => ({

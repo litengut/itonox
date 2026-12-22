@@ -387,6 +387,15 @@ export const textWysiwyg = ({
       // Make sure text editor height doesn't go beyond viewport
       const editorMaxHeight =
         (appState.height - viewportY) / appState.zoom.value;
+      // Transparent text still needs a visible caret
+      const caretBaseColor =
+        updatedTextElement.strokeColor === "transparent"
+          ? "#000000"
+          : updatedTextElement.strokeColor;
+      const caretColor =
+        appState.theme === THEME.DARK
+          ? applyDarkModeFilter(caretBaseColor)
+          : caretBaseColor;
       Object.assign(editable.style, {
         font,
         // must be defined *after* font ¯\_(ツ)_/¯
@@ -411,10 +420,7 @@ export const textWysiwyg = ({
             : updatedTextElement.strokeColor,
         opacity: updatedTextElement.opacity / 100,
         maxHeight: `${editorMaxHeight}px`,
-        caretColor:
-          updatedTextElement.strokeColor === "transparent" //zsviczian
-            ? "var(excalidraw-caret-color)"
-            : updatedTextElement.strokeColor, //zsviczian Set caret color
+        caretColor,
       });
       // Apply subtype-specific editor style overrides (e.g. MathJax)
       const subtypeMethods = getSubtypeMethods(

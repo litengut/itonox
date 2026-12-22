@@ -52,6 +52,12 @@ export type Extension<
    * They must come earlier in the app's list; `checkExtensions` verifies that.
    */
   requires?: Requires;
+  /**
+   * Contributions that explain data already saved in notes (a sync link, an
+   * embed's code block). They stay while the extension is off, because the
+   * notes still hold that data. No services: nothing here may do work.
+   */
+  always?(ext: Pick<ExtensionContext<Id, Locked>, "id" | "contribute">): void;
   activate(ext: ExtensionContext<Id, Locked, ServicesFor<Requires>>): void;
 };
 
@@ -233,6 +239,8 @@ export function createExtensionHost<
   let sharedServices: Partial<Services> | undefined;
   let onError: (id: string, error: unknown) => void = () => {};
   const running = new Map<string, Disposer>();
+  /** Registrations made by `always`, kept until the host is uninstalled. */
+  const permanent: Disposer[] = [];
   const [enabledState, setEnabledState] = createSignal<Record<string, boolean>>(
     {},
     { ownedWrite: true },
@@ -304,6 +312,23 @@ export function createExtensionHost<
     });
   }
 
+  function contributeAlways(extension: AnyExtension) {
+    try {
+      extension.always?.({
+        id: extension.id,
+        contribute: (point, item) => {
+          if (!extension.locked) checkPrefix(extension.id, point.id, item);
+          const dispose = contributeTo(point, item, extension.id);
+          permanent.push(dispose);
+          return dispose;
+        },
+      });
+    } catch (error) {
+      console.error(`Extension ${extension.id}: always failed`, error);
+      onError(extension.id, error);
+    }
+  }
+
   function deactivate(id: string) {
     const dispose = running.get(id);
     if (!dispose) return;
@@ -338,9 +363,11 @@ export function createExtensionHost<
       installed = extensions;
       sharedServices = services;
       onError = opts?.onError ?? (() => {});
+      for (const extension of installed) contributeAlways(extension);
       reconcile(readEnabled());
       return () => {
         for (const extension of [...installed].reverse()) deactivate(extension.id);
+        for (const dispose of permanent.splice(0).reverse()) dispose();
         registered = [];
         installed = [];
         sharedServices = undefined;

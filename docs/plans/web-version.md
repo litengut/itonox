@@ -19,10 +19,10 @@ The first release is for one person using their own server, on `localhost` or ov
 | Assumption | Where | Change |
 | --- | --- | --- |
 | The bridge comes from the preload script | [`nox-core/src/bridge.ts`](../../packages/nox-core/src/bridge.ts) claims `window.noxClaim` when the module is evaluated | Install a web `noxClaim` before importing the app |
-| Handlers are inline `ipcMain` calls | [`main.ts`](../../apps/electron/electron/main.ts), [`extensionHost.ts`](../../apps/electron/electron/extensionHost.ts) | Move them to a shared host package |
-| AI runs take a `WebContents` | [`nox-ai/src/runner.ts`](../../packages/nox-ai/src/runner.ts), its three providers, `generate.ts`, `main.ts`, and `nox-agent/src/indexing.ts` | Take a neutral `HostClient` |
+| ~~Handlers are inline `ipcMain` calls~~ | Were in `apps/electron/electron/main.ts` and `extensionHost.ts` | **Done (phase 1):** [`packages/nox-host`](../../packages/nox-host/src/host.ts) |
+| ~~AI runs take a `WebContents`~~ | Were in [`nox-ai/src/runner.ts`](../../packages/nox-ai/src/runner.ts), its three providers, `generate.ts`, `main.ts`, and `nox-agent/src/indexing.ts` | **Done (phase 1):** they take a [`HostClient`](../../packages/nox-core/src/hostClient.ts) |
 | Assets use `nox://` URLs | `sdk.ts` (`nox.asset`), Markdown images, the CSPs in `index.html` and `sandbox.html` | Resolve to HTTP when displayed |
-| Extensions import `electron` | Git, Instagram, Map, OneNote, PDF and Publishing main halves | Inject platform services, or report the feature as unavailable |
+| Extensions import `electron` | Git, Instagram, Map, OneNote, PDF and Publishing main halves, listed in [`electron/extensions.ts`](../../apps/electron/electron/extensions.ts) | The host takes the list of main halves as an argument, so a web server loads only the ones that work without Electron. Dialogs and native views go through `ext.nativeWindow(client)`, which only the desktop app supplies. The rest still need platform services, or to report the feature as unavailable |
 | Preferences load synchronously | `loadPreferencesSync` | Fetch them before the app starts |
 
 ## Design
@@ -36,26 +36,50 @@ packages/nox UI                      packages/nox-host
 
 ### `packages/nox-host`
 
-New package holding the bridge handlers, input validation, write queue and extension activation. It never imports `electron`. Both apps supply a small platform object:
+Holds the bridge handlers, input validation, write queue, agent runs, semantic index and extension activation. It never imports `electron`.
+
+- [`channels.ts`](../../packages/nox-host/src/channels.ts) defines every fixed channel once: its name, kind (`invoke`, `send`, `sync` or `event`) and signature, taken from `NoxBridge`. It imports no runtime code, because the sandboxed Electron preload script bundles it.
+- [`schemas.ts`](../../packages/nox-host/src/schemas.ts) holds the Zod argument schemas, one per request channel (the compiler checks none is missing). The host validates every call against them, whatever the transport.
+- `createHost({ platform, extensions })` returns `invoke`, `send` and `sync` for the transport to call with the `HostClient` a call came from, plus `extensions.channels()` and `extensions.invoke()` for the dynamic `ext:<id>:<method>` channels, and `shutdown()`.
+- Electron registers each channel from that table in [`ipc.ts`](../../apps/electron/electron/ipc.ts), and the preload script's calls get their names and types from it. A WebSocket transport does the same.
+
+A client is whatever the host talks to: one window, or one browser session. `@nox/ai`, `@nox/agent` and the extensions see only this ([`hostClient.ts`](../../packages/nox-core/src/hostClient.ts)):
 
 ```ts
 type HostClient = {
   id: string;
   send(channel: string, payload: unknown): void;
+  isClosed(): boolean;
   /** Fires when the window closes, or a browser session ends for good. */
   onClose(listener: () => void): () => void;
 };
+```
 
+Each app supplies a platform object (`HostPlatform`, in [`host.ts`](../../packages/nox-host/src/host.ts)):
+
+```ts
 type HostPlatform = {
   userData: string;
-  secrets: SecretStore;              // safeStorage or an encrypted file
-  openExternal(client: HostClient, url: string): void;
-  saveFile(client: HostClient, name: string, data: Uint8Array): Promise<SaveResult>;
-  capabilities: HostCapabilities;
+  profileDir: string; // semantic index, working folder of AI CLIs
+  packaged: boolean;
+  defaultLibraryFolder: string;
+  logger: { scope(name: string): MainLogger };
+  previewUrl(token: string): string;
+  // Optional: a missing one makes that request fail with a clear error.
+  nativeWindow?(client: HostClient): unknown;
+  chooseFolder?(
+    client: HostClient,
+    options: FolderOptions,
+  ): Promise<string | undefined>;
+  openPath?(path: string): Promise<string>;
+  capture?(client: HostClient, rect: Rect): Promise<string>;
+  setWindowButtonsVisible?(client: HostClient, visible: boolean): void;
 };
 ```
 
-Electron keeps window state, traffic lights, native dialogs, screen capture, protocols and its storage migration.
+Still to add for the web: `secrets: SecretStore` and `saveFile`, once an extension that needs them runs there.
+
+Electron keeps window state, traffic lights, native dialogs, screen capture, protocols, logging and its storage migration, split into `window.ts`, `protocol.ts`, `profile.ts`, `legacyStorage.ts`, `ipc.ts` and `hostClient.ts`.
 
 ### Capabilities
 
@@ -118,20 +142,21 @@ Browsers reserve some shortcuts, including Mod+T, Mod+N, Mod+W and Ctrl+Tab. Giv
 
 ## Phases
 
-### 1. Separate the host from Electron
+### 1. Separate the host from Electron (done)
 
-- Create `packages/nox-host` and move the handlers from `main.ts` and `extensionHost.ts` into it.
-- Replace `WebContents` with `HostClient` in `@nox/ai`, `@nox/agent` and the extension context. Replace `app.getPath` with a passed-in folder.
-- Load extension main halves individually, so a web build never imports `electron`.
+**Done.**
 
-**Done when** the desktop app behaves as before and nothing in `nox-host`, `nox-ai` or `nox-agent` imports `electron`.
+- `packages/nox-host` holds the handlers that were in `main.ts` and `extensionHost.ts`, with one typed channel table shared with the preload script.
+- `HostClient` replaces `WebContents` in `@nox/ai`, `@nox/agent` and the extension context. `app.getPath` and `app.isPackaged` became values the host passes in (`AgentRuntime`). A tool reply is accepted only from the client that started the run (`createToolReplies`).
+- The host takes the extensions' main halves as a list. Electron's list is `apps/electron/electron/extensions.ts`.
+
+Nothing in `nox-host`, `nox-ai` or `nox-agent` imports `electron`. Extension main halves that need a window (Instagram, Map, PDF, Publishing) still do, and reach the client's window through `ext.nativeWindow`.
 
 ### 2. Open Nox in a browser
 
 - Add `apps/web` with the server, its Vite config, and `dev`, `build` and `start` scripts.
 - Add the web bridge and entry point. It connects, loads preferences, installs `noxClaim`, then imports the renderer.
 - Add capabilities, asset URLs and the sandbox headers.
-- Fix `public/boot.js`. It still reads preferences from `window.itonox`, which no longer exists, so the saved appearance and tint are not applied on first paint in either app.
 
 **Done when** a browser on `localhost` can create, edit, reload and search all three kinds of note in a **copy** of a library.
 

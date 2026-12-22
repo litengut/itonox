@@ -1,7 +1,9 @@
 /** @jsxImportSource @solidjs/web */
 import "@nox/canvas/augment";
 import { activeNoteOf, defineExtension, points } from "@nox/core/extensions";
-import { isConflictCopy, isKind } from "@nox/core/notes";
+import { resolvePage } from "./openPage";
+import { oneNoteApi } from "./client";
+import { isConflictCopy, isKind, noteTitle } from "@nox/core/notes";
 import { prop } from "@nox/core/properties";
 import "./augment";
 import { startAutomaticSync } from "./automaticSync";
@@ -21,6 +23,7 @@ import {
   openOneNoteMappingDebug,
 } from "./ui/OneNoteMappingDialog";
 import { oneNoteConflictActions } from "./conflict";
+import { oneNoteSyncLink } from "./syncLink";
 import { legacyConflict, migrateConflictLinks, unsyncedChangeCount } from "./sync";
 import { createOneNoteActions, type OneNoteServices } from "./actions";
 import { oneNoteContributions } from "./properties";
@@ -56,10 +59,28 @@ export const oneNoteExtension = defineExtension({
   name: "OneNote sync",
   requires: ["query", "canvas"],
   description: "Sync canvases with OneNote notebooks on SharePoint.",
+  always(ext) {
+    ext.contribute(points.syncLinks, oneNoteSyncLink);
+  },
   activate(ext) {
     const { services } = ext;
     ext.on("notes.saved", startAutomaticSync(services));
     const actions = createOneNoteActions(services);
+    createEffect(
+      () => services.library.ready(),
+      (ready) => {
+        if (!ready) return;
+        return oneNoteApi.on<string>("open-page", (url) => {
+          const pages = services.notes.latest().flatMap((note) => {
+            const link = prop(note, "onenote:link");
+            return link && !isConflictCopy(note) ? [{ id: note.id, title: noteTitle(note), link }] : [];
+          });
+          const id = resolvePage(url, pages);
+          if (id) services.spaces.open({ type: "note", id }, { keep: true });
+          else services.ui.message("Could not find a unique OneNote page. Sync your notebooks and try again.");
+        });
+      },
+    );
     ext.contribute(points.settingsSections, {
       id: "onenote",
       label: "OneNote sync",

@@ -1,7 +1,6 @@
 /** @jsxImportSource @solidjs/web */
 import { nox } from "@nox/core/bridge";
-import { useApp } from "@nox/core/context";
-import { defineExtension, points, type SettingsSectionSpec } from "@nox/core/extensions";
+import { defineExtension, points, type SettingsSectionSpec, useServices } from "@nox/core/extensions";
 import { readableError } from "@nox/ui/errors";
 import { PropertySettings } from "@nox/properties/PropertySettings";
 import { Button } from "@nox/ui/Button";
@@ -24,7 +23,8 @@ import {
   X,
 } from "lucide";
 import { createSignal, For, Show } from "solid-js";
-import type { Appearance, SidebarCollapsedStyle } from "@nox/store/types";
+import type { SidebarCollapsedStyle } from "@nox/sidebar/sidebarState";
+import type { Appearance } from "@nox/core/register";
 
 const cardRow = cn(card, "flex flex-wrap items-center justify-between gap-3 px-[18px] py-3.5");
 
@@ -49,19 +49,19 @@ function SectionHead(props: {
 
 
 export function AppearanceSection() {
-  const app = useApp();
+  const services = useServices();
   return (
     <>
         <section class={cardRow}>
           <SectionHead
-            icon={app.appearance() === "dark" ? Moon : Sun}
+            icon={services.ui.appearance() === "dark" ? Moon : Sun}
             title="Appearance"
             detail="Choose between light and dark workspace themes."
           />
           <Segmented
             label="Appearance"
-            value={app.appearance()}
-            onChange={(value) => app.setAppearance(value as Appearance)}
+            value={services.ui.appearance()}
+            onChange={(value) => services.ui.setAppearance(value as Appearance)}
             options={[
               { value: "light", label: "Light", icon: Sun },
               { value: "dark", label: "Dark", icon: Moon },
@@ -73,7 +73,7 @@ export function AppearanceSection() {
 }
 
 export function SidebarSection() {
-  const app = useApp();
+  const services = useServices();
   return (
     <>
         <section class={cardRow}>
@@ -84,8 +84,8 @@ export function SidebarSection() {
           />
           <Segmented
             label="When collapsed"
-            value={app.collapsedStyle()}
-            onChange={(value) => app.setCollapsedStyle(value as SidebarCollapsedStyle)}
+            value={services.sidebar.collapsedStyle()}
+            onChange={(value) => services.sidebar.setCollapsedStyle(value as SidebarCollapsedStyle)}
             options={[
               { value: "rail", label: "Icon rail" },
               { value: "hidden", label: "Hidden" },
@@ -101,8 +101,8 @@ export function SidebarSection() {
           />
           <Switch
             label="Compact mode"
-            checked={app.sidebarMode() === "compact"}
-            onChange={(on) => app.setSidebarMode(on ? "compact" : "expanded")}
+            checked={services.sidebar.mode() === "compact"}
+            onChange={(on) => services.sidebar.setMode(on ? "compact" : "expanded")}
           />
         </section>
             </>
@@ -110,7 +110,7 @@ export function SidebarSection() {
 }
 
 export function ClaudeSection() {
-  const app = useApp();
+  const services = useServices();
   return (
     <>
         <section class={card}>
@@ -120,7 +120,7 @@ export function ClaudeSection() {
               title="Claude"
               detail="Let Claude describe and tag your notes in the background."
             />
-            <Button size="sm" variant="outline" onClick={() => app.showActivity()}>
+            <Button size="sm" variant="outline" onClick={() => services.aiIndex.showActivity()}>
               Show AI activity
             </Button>
           </div>
@@ -128,14 +128,14 @@ export function ClaudeSection() {
             <ToggleRow
               title="Automatic AI indexing"
               detail="Summarize changed notes so search can find them by meaning."
-              checked={app.autoIndex()}
-              onChange={(on) => app.setAutoIndex(on)}
+              checked={services.aiIndex.autoIndex()}
+              onChange={(on) => services.aiIndex.setAutoIndex(on)}
             />
             <ToggleRow
               title="Automatic AI tagging"
               detail="Add suggested tags to notes when they are indexed."
-              checked={app.autoTag()}
-              onChange={(on) => app.setAutoTag(on)}
+              checked={services.aiIndex.autoTag()}
+              onChange={(on) => services.aiIndex.setAutoTag(on)}
             />
           </div>
         </section>
@@ -144,13 +144,13 @@ export function ClaudeSection() {
 }
 
 export function PropertiesSection() {
-  const app = useApp();
+  const services = useServices();
   const [hiddenDraft, setHiddenDraft] = createSignal("");
   function addHiddenTag() {
     const tag = hiddenDraft().trim().replace(/^#/, "").toLowerCase();
     setHiddenDraft("");
-    if (!tag || app.hiddenOverviewTags().includes(tag)) return;
-    app.setHiddenOverviewTags([...app.hiddenOverviewTags(), tag]);
+    if (!tag || services.tags.hiddenOverviewTags().includes(tag)) return;
+    services.tags.setHiddenOverviewTags([...services.tags.hiddenOverviewTags(), tag]);
   }
   return (
     <>
@@ -164,10 +164,10 @@ export function PropertiesSection() {
           />
           <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Hidden tags">
             <Show
-              when={app.hiddenOverviewTags().length > 0}
+              when={services.tags.hiddenOverviewTags().length > 0}
               fallback={<span class="m-0 text-xs text-surface-muted">All tags are shown.</span>}
             >
-              <For each={app.hiddenOverviewTags()}>
+              <For each={services.tags.hiddenOverviewTags()}>
                 {(tag) => (
                   <span class="inline-flex items-center gap-1 rounded-full bg-field-hover py-0.5 pr-1 pl-[9px] text-xs">
                     {tag}
@@ -176,8 +176,8 @@ export function PropertiesSection() {
                       class="grid size-4 place-items-center rounded-full bg-transparent p-0 text-surface-muted hover:bg-field-hover hover:text-surface-fg"
                       aria-label={`Show tag ${tag} in All notes`}
                       onClick={() =>
-                        app.setHiddenOverviewTags(
-                          app.hiddenOverviewTags().filter((item) => item !== tag),
+                        services.tags.setHiddenOverviewTags(
+                          services.tags.hiddenOverviewTags().filter((item) => item !== tag),
                         )
                       }
                     >
@@ -212,7 +212,7 @@ export function PropertiesSection() {
 }
 
 export function StorageSection() {
-  const app = useApp();
+  const services = useServices();
   const [libraryFolder, setLibraryFolder] = createSignal("");
   const [movingLibrary, setMovingLibrary] = createSignal(false);
   const [libraryError, setLibraryError] = createSignal("");
@@ -223,7 +223,7 @@ export function StorageSection() {
     setMovingLibrary(true);
     setLibraryError("");
     try {
-      const folder = await app.changeLibraryFolder();
+      const folder = await services.library.changeFolder();
       if (folder) setLibraryFolder(folder);
     } catch (err) {
       setLibraryError(readableError(err));
@@ -263,7 +263,7 @@ export function StorageSection() {
             </Button>
             <Button
               size="sm"
-              disabled={app.syncing() || movingLibrary()}
+              disabled={services.library.busy() || movingLibrary()}
               onClick={() => void changeLibraryFolder()}
             >
               {movingLibrary() ? "Moving…" : "Change…"}
@@ -285,9 +285,9 @@ export function StorageSection() {
 }
 
 export function ExtensionsSection() {
-  const app = useApp();
+  const services = useServices();
   // Locked extensions are always on and not listed.
-  const extensions = () => app.extensionHost.list().filter((extension) => !extension.locked);
+  const extensions = () => services.extensions.list().filter((extension) => !extension.locked);
   return (
     <>
           <section class={card}>
@@ -301,8 +301,8 @@ export function ExtensionsSection() {
                     <ToggleRow
                       title={extension.name}
                       detail={extension.description}
-                      checked={app.extensionHost.enabled(extension.id)}
-                                            onChange={(on) => app.extensionHost.setEnabled(extension.id, on)}
+                      checked={services.extensions.enabled(extension.id)}
+                                            onChange={(on) => services.extensions.setEnabled(extension.id, on)}
                     />
                   )}
                 </For>

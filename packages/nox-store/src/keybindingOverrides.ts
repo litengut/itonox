@@ -1,6 +1,6 @@
-import { createSignal, flush, type Accessor } from "solid-js";
+import { createSignal, flush } from "solid-js";
 import { points } from "@nox/core/extensions";
-import type { KeybindingOverride } from "@nox/core/commands";
+import type { KeybindingOverride, KeybindingOverrides } from "@nox/core/commands";
 import { readPreference, writePreference } from "@nox/core/preferences";
 import { keybindingOverridesKey, keybindingsKey } from "./helpers";
 
@@ -62,16 +62,6 @@ function readOverrides(): KeybindingOverride[] {
   writePreference(keybindingOverridesKey, next);
   return next;
 }
-
-export type KeybindingOverrides = {
-  overrides: Accessor<KeybindingOverride[]>;
-  /** Replaces the command's default keys with `combo` ("" unbinds it). */
-  set: (command: string, combo: string) => void;
-  /** Back to the command's default keys. */
-  reset: (command: string) => void;
-  resetAll: () => void;
-  isCustomized: (command: string) => boolean;
-};
 
 export function createKeybindingOverrides(): KeybindingOverrides {
   const [overrides, setOverrides] = createSignal<KeybindingOverride[]>(readOverrides());

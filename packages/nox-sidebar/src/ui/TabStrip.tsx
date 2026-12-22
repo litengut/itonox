@@ -1,7 +1,6 @@
 /** @jsxImportSource @solidjs/web */
 import { LayoutGrid, Plus, X } from "lucide";
 import { createEffect, For, onCleanup, Show } from "solid-js";
-import { useApp } from "@nox/core/context";
 import type { Tab } from "@nox/core/spaces";
 import { tabMime } from "@nox/ui/dragMime";
 import { TitleInput } from "./TabRow";
@@ -9,6 +8,7 @@ import { useSidebar } from "../state";
 import { Icon } from "@nox/ui/Icon";
 import { keyComboToLabel, titleWithKey } from "@nox/core/commands";
 import "./tabStrip.css";
+import { useServices } from "@nox/core/extensions";
 
 /**
  * Browser-style tabs above the content, shown when the tab layout is
@@ -17,19 +17,19 @@ import "./tabStrip.css";
  * unpin it.
  */
 export function TabStrip() {
-  const app = useApp();
+  const services = useServices();
   const state = useSidebar();
   let scroller!: HTMLDivElement;
 
-  const ids = () => app.tabs().map((tab) => tab.key);
+  const ids = () => services.spaces.tabs().map((tab) => tab.key);
   const isTab = (id: string | null) => !!id && ids().includes(id);
   const isPinned = (id: string | null) =>
-    !!id && app.pinnedTabs().some((tab) => tab.key === id);
+    !!id && services.spaces.pinned().some((tab) => tab.key === id);
 
   // Keep the active tab in view, like a browser. Scrolls only the strip
   // (scrollIntoView would also scroll its ancestors).
   createEffect(
-    () => app.active(),
+    () => services.spaces.activeKey(),
     (active) => {
       if (!active) return;
       const frame = requestAnimationFrame(() => {
@@ -65,11 +65,11 @@ export function TabStrip() {
       swipe = 0;
       swiped = false;
     }, 160);
-    if (swiped || app.syncing()) return;
+    if (swiped || services.library.busy()) return;
     swipe += event.deltaX;
     if (Math.abs(swipe) < 48) return;
     swiped = true;
-    app.switchSpaceBy(swipe > 0 ? 1 : -1);
+    services.spaces.switchBy(swipe > 0 ? 1 : -1);
   }
   onCleanup(() => window.clearTimeout(swipeTimer));
 
@@ -93,18 +93,18 @@ export function TabStrip() {
         const dragged = state.draggedTab();
         if (!dragged || !isPinned(dragged)) return;
         event.preventDefault();
-        app.togglePin(dragged);
+        services.spaces.togglePin(dragged);
         state.endDrag();
       }}
     >
       <button
         type="button"
         class="grid flex-none place-items-center text-fg-muted transition-colors duration-120 hover:bg-hover hover:text-fg h-8 w-[30px] rounded-[10px] data-active:bg-active data-active:text-fg data-active:shadow-active"
-        data-active={app.active() === null ? "" : undefined}
-        aria-current={app.active() === null ? "page" : undefined}
+        data-active={services.spaces.activeKey() === null ? "" : undefined}
+        aria-current={services.spaces.activeKey() === null ? "page" : undefined}
         aria-label="All notes"
-        title={titleWithKey("All notes", app.commands.keyLabel("workbench.allNotes"))}
-        onClick={() => app.open(null)}
+        title={titleWithKey("All notes", services.commands.keyLabel("workbench.allNotes"))}
+        onClick={() => services.spaces.open(null)}
       >
         <Icon icon={LayoutGrid} size={14} />
       </button>
@@ -114,7 +114,7 @@ export function TabStrip() {
         role="tablist"
         aria-label="Open notes"
       >
-        <For each={app.tabs()} keyed={(tab) => tab.key}>
+        <For each={services.spaces.tabs()} keyed={(tab) => tab.key}>
           {(tab, index) => (
             <StripTab
               tab={tab()}
@@ -128,9 +128,9 @@ export function TabStrip() {
           type="button"
           class="grid flex-none place-items-center text-fg-muted transition-colors duration-120 hover:bg-hover hover:text-fg h-8 w-[30px] rounded-[10px] disabled:opacity-50"
           aria-label="New note"
-          title={titleWithKey("New Excalidraw canvas", app.commands.keyLabel("notes.newCanvas"))}
-          disabled={!app.ready()}
-          onClick={() => app.create("canvas")}
+          title={titleWithKey("New Excalidraw canvas", services.commands.keyLabel("notes.newCanvas"))}
+          disabled={!services.library.ready()}
+          onClick={() => services.notes.createAndOpen("canvas")}
         >
           <Icon icon={Plus} size={15} />
         </button>
@@ -145,11 +145,11 @@ function StripTab(props: {
   siblings: readonly string[];
   isTab: (id: string | null) => boolean;
 }) {
-  const app = useApp();
+  const services = useServices();
   const state = useSidebar();
   const id = () => props.tab.key;
-  const selected = () => app.active() === id();
-  const preview = () => app.previewTabId() === id();
+  const selected = () => services.spaces.activeKey() === id();
+  const preview = () => services.spaces.previewKey() === id();
   const renaming = () => state.renamingId() === `strip:${id()}`;
   const shortcut = () =>
     props.index < 8
@@ -169,7 +169,7 @@ function StripTab(props: {
     dragged !== id() &&
     props.isTab(dragged) &&
     !preview() &&
-    dragged !== app.previewTabId();
+    dragged !== services.spaces.previewKey();
 
   return (
     <div
@@ -210,7 +210,7 @@ function StripTab(props: {
         if (!canReorder(dragged)) return;
         event.preventDefault();
         event.stopPropagation();
-        app.moveTab(dragged!, id(), afterMidpoint(event));
+        services.spaces.move(dragged!, id(), afterMidpoint(event));
         state.endDrag();
       }}
     >
@@ -222,7 +222,7 @@ function StripTab(props: {
             onDone={(next) => {
               state.setRenamingId(null);
               if (next !== null && props.tab.ref.type === "note")
-                app.renameNote(props.tab.ref.id, next);
+                services.notes.rename(props.tab.ref.id, next);
             }}
           />
         }
@@ -239,14 +239,14 @@ function StripTab(props: {
           title={`${props.tab.title}${
             shortcut() ? ` (${keyComboToLabel(`Mod+${shortcut()}`)})` : ""
           }${preview() ? " · Preview" : ""}`}
-          onClick={() => app.open(id())}
+          onClick={() => services.spaces.open(props.tab.ref)}
           onAuxClick={(event) => {
             if (event.button !== 1) return;
             event.preventDefault();
-            app.closeTab(id());
+            services.spaces.close(id());
           }}
           onDblClick={() => {
-            app.keepTab(id());
+            services.spaces.keep(id());
             if (props.tab.ref.type === "note")
               state.setRenamingId(`strip:${id()}`);
           }}
@@ -261,10 +261,10 @@ function StripTab(props: {
               return;
             const after = event.key === "ArrowRight";
             const neighbor = props.siblings[props.index + (after ? 1 : -1)];
-            if (!neighbor || preview() || neighbor === app.previewTabId())
+            if (!neighbor || preview() || neighbor === services.spaces.previewKey())
               return;
             event.preventDefault();
-            app.moveTab(id(), neighbor, after);
+            services.spaces.move(id(), neighbor, after);
             const current = id();
             requestAnimationFrame(() =>
               document
@@ -283,7 +283,7 @@ function StripTab(props: {
           class="grid flex-none place-items-center text-fg-muted transition-colors duration-120 hover:bg-hover hover:text-fg mr-[5px] size-5 rounded-[6px] opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 group-data-active:opacity-100"
           aria-label={`Close ${props.tab.title}`}
           title={`Close ${props.tab.title}`}
-          onClick={() => app.closeTab(id())}
+          onClick={() => services.spaces.close(id())}
         >
           <Icon icon={X} size={12} />
         </button>

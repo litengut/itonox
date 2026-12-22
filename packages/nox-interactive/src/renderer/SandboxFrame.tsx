@@ -1,7 +1,7 @@
 /** @jsxImportSource @solidjs/web */
 import { createEffect, createMemo, createSignal, mapArray, onCleanup, untrack } from "solid-js";
 import { registerRailFrame, reportRail, type RailSource } from "@nox/core/scrollRail";
-import type { AppStore } from "@nox/core/register";
+import { useServices, type CoreServices } from "@nox/core/extensions";
 import {
   assembleNote,
   isKind,
@@ -139,12 +139,12 @@ type ActionScope = {
 };
 
 function executeAction(
-  app: AppStore,
+  services: Pick<CoreServices, "notes" | "properties" | "spaces">,
   noteId: string,
   action: NodeAction,
   { scope, blockId, properties, resendProperties }: ActionScope,
 ) {
-  const self = app.latestNotes().find((item) => item.id === noteId);
+  const self = services.notes.latest().find((item) => item.id === noteId);
   const canWrite =
     !!self && !!prop(self, "interactive:permissions")?.includes("notes:write");
   const requireWrite = () => {
@@ -163,10 +163,10 @@ function executeAction(
   switch (action.type) {
     case "update": {
       if (!requireWrite()) return;
-      const target = app.latestNotes().find((item) => item.id === action.id);
+      const target = services.notes.latest().find((item) => item.id === action.id);
       if (!target) return;
-      const next = applyNoteChange(target, action.change ?? {}, app.properties);
-      if (next !== target) app.update(action.id, () => next);
+      const next = applyNoteChange(target, action.change ?? {}, services.properties);
+      if (next !== target) services.notes.edit(action.id, () => next);
       return;
     }
     case "create": {
@@ -182,7 +182,7 @@ function executeAction(
         typeof action.id === "string" &&
         action.id.length > 0 &&
         action.id.length <= 120 &&
-        !app.latestNotes().some((item) => item.id === action.id)
+        !services.notes.latest().some((item) => item.id === action.id)
           ? action.id
           : newNoteId();
       const data =
@@ -198,12 +198,12 @@ function executeAction(
         base,
         parseTags((action.tags ?? []).join(",")),
       );
-      app.commit([created, ...app.latestNotes()]);
+      services.notes.commit([created, ...services.notes.latest()], "user");
       return;
     }
     case "open": {
-      if (app.latestNotes().some((item) => item.id === action.id)) {
-        app.open(action.id, undefined, true);
+      if (services.notes.latest().some((item) => item.id === action.id)) {
+        services.spaces.open({ type: "note", id: action.id }, { keep: true });
       }
       return;
     }
@@ -229,7 +229,6 @@ function executeAction(
  * (`sandbox="allow-scripts"`) communicating over a dedicated MessageChannel.
  */
 export function SandboxFrame(props: {
-  app: AppStore;
   noteId: string;
   code: string;
   css: string;
@@ -250,6 +249,7 @@ export function SandboxFrame(props: {
   /** Cmd/Ctrl-click inside a `solid` block. */
   onEdit?: () => void;
 }) {
+  const services = useServices();
   let iframe: HTMLIFrameElement | undefined;
   let port: MessagePort | null = null;
   let ready = false;
@@ -266,15 +266,15 @@ export function SandboxFrame(props: {
   // recomputes only when that note (or a live derived value) changes.
   // Changes collect into one patch per tick, carrying just those notes.
   const derived = createMemo<PropertyEntry[]>((prev) => {
-    const next = props.app.properties.visible().filter((entry) => entry.read);
+    const next = services.properties.visible().filter((entry) => entry.read);
     return prev && sameDefs(prev, next) ? prev : next;
   });
   const meta = () => ({
-    definitions: propertySnapshot(props.app.properties),
-    tags: props.app
+    definitions: propertySnapshot(services.properties),
+    tags: services.tags
       .tagOptions()
       .map(({ name, color, icon }) => ({ tag: name, color, icon })),
-    appearance: props.app.appearance(),
+    appearance: services.ui.appearance(),
   });
   /** The copy of each note the sandbox has. */
   const sent = new Map<string, Note>();
@@ -291,7 +291,7 @@ export function SandboxFrame(props: {
     const posted = post({
       type: "patch",
       ...(notes.length && { notes }),
-      ...(orderChanged && { ids: untrack(props.app.notes).map((note) => note.id) }),
+      ...(orderChanged && { ids: untrack(services.notes.all).map((note) => note.id) }),
       ...(metaChanged && untrack(meta)),
     });
     if (!posted) return;
@@ -306,10 +306,10 @@ export function SandboxFrame(props: {
   }
 
   const rows = mapArray(
-    () => props.app.notes(),
+    () => services.notes.all(),
     (note, index) => {
       const id = untrack(note).id;
-      const copy = createMemo(() => toSandboxNote(props.app.properties, note(), derived()));
+      const copy = createMemo(() => toSandboxNote(services.properties, note(), derived()));
       createEffect(copy, (next) => {
         if (sent.get(id) === next) changed.delete(id);
         else changed.set(id, next);
@@ -426,7 +426,7 @@ export function SandboxFrame(props: {
         props.onSize?.(msg.height, msg.width);
       } else if (msg.type === "action") {
         if (msg.action.type === "property") acknowledged = msg.action.revision;
-        executeAction(props.app, props.noteId, msg.action, {
+        executeAction(services, props.noteId, msg.action, {
           scope: scope(),
           ...(props.blockId !== undefined && { blockId: props.blockId }),
           ...(props.properties && { properties: props.properties }),

@@ -22,13 +22,13 @@ export type MainExtensionContextV2 = {
   library: () => LibraryAdapter;
   /**
    * Handle `nox.ext.invoke(id, method, ...args)`. With `queued`, the call
-   * waits its turn behind note writes. With `sender`, `fn` gets the calling
-   * window's Electron `WebContents` before the arguments.
+   * waits its turn behind note writes. With `client`, `fn` gets the calling
+   * `HostClient` before the arguments.
    */
   handle: (
     method: string,
     fn: (...args: never[]) => unknown,
-    options?: { queued?: boolean; sender?: boolean },
+    options?: { queued?: boolean; client?: boolean },
   ) => void;
   /** Send `payload` to the app's windows, to `nox.ext.on(id, event)` listeners. */
   emit: (event: string, payload?: unknown) => void;

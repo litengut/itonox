@@ -34,8 +34,6 @@
     "@nox/library": "0.1.0",
     "@nox/ext-pdf": "0.1.0",
     "@nox/sidebar": "0.1.0",
-    "@nox/properties": "0.1.0",
-    "@nox/property-types": "0.1.0",
     "@nox/query": "0.1.0",
     "@nox/ui": "0.1.0",
     "@solidjs/web": "2.0.5",
@@ -45,5 +43,9 @@
   },
   "peerDependencies": {
     "electron": "^39.2.6"
+  },
+  "devDependencies": {
+    "@nox/property-types": "0.1.0",
+    "@nox/workspace": "0.1.0"
   }
 }

@@ -1,6 +1,6 @@
 import { createEffect, createMemo, onCleanup } from "solid-js";
 import { isKind, noteModified, type NoteOf } from "@nox/core/notes";
-import type { AppStore } from "@nox/core/register";
+import type { CoreServices } from "@nox/core/extensions";
 import { sandboxSrc } from "./SandboxFrame";
 import { preloadSource } from "./runtime";
 
@@ -48,11 +48,11 @@ function warmSandbox() {
  * and compiles the newest interactive notes in the background, so opening
  * one only has to mount it. Call once inside the app's reactive root.
  */
-export function startInteractivePreload(app: AppStore) {
+export function startInteractivePreload(services: Pick<CoreServices, "notes" | "library">) {
   const sources = createMemo(
     () =>
-      app
-        .notes()
+      services.notes
+        .all()
         .filter(
           (note): note is NoteOf<"interactive"> =>
             isKind(note, "interactive") && !!note.source,
@@ -71,7 +71,7 @@ export function startInteractivePreload(app: AppStore) {
   let run = 0;
 
   createEffect(
-    () => ({ ready: app.ready(), sources: sources() }),
+    () => ({ ready: services.library.ready(), sources: sources() }),
     ({ ready, sources }) => {
       if (!ready) return;
       if (!removeFrame && sources.length) removeFrame = warmSandbox();

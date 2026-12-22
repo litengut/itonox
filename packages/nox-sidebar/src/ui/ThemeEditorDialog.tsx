@@ -9,7 +9,6 @@ import {
   Sun,
 } from "lucide";
 import { createSignal, For, Show } from "solid-js";
-import { useApp } from "@nox/core/context";
 import {
   customThemeFromLook,
   defaultGrain,
@@ -26,6 +25,7 @@ import {
 import { spaceTint, themeTint } from "../tint";
 import { Dialog, DialogContent, DialogTitle } from "@nox/ui/Dialog";
 import { Icon } from "@nox/ui/Icon";
+import { useServices } from "@nox/core/extensions";
 
 const maxChroma = 0.16;
 const padWidth = 288;
@@ -151,29 +151,29 @@ function HarmonyIcon() {
  * carousel, wavy brightness slider, and 16-step rotary grain dial.
  */
 export function ThemeEditorDialog() {
-  const app = useApp();
+  const { sidebar, spaces, ui } = useServices();
   const [draggingStop, setDraggingStop] = createSignal<number | null>(null);
   const [draggingWave, setDraggingWave] = createSignal(false);
   const [draggingDial, setDraggingDial] = createSignal(false);
   const [presetOffset, setPresetOffset] = createSignal(0);
 
   // The editor edits either a space or the Library drawer's own theme.
-  const editingLibrary = () => app.editingThemeSpaceId() === libraryThemeId;
+  const editingLibrary = () => sidebar.editingThemeSpaceId() === libraryThemeId;
   const space = () => {
-    const id = app.editingThemeSpaceId();
-    return id ? app.spaces().find((item) => item.id === id) : undefined;
+    const id = sidebar.editingThemeSpaceId();
+    return id ? spaces.state().spaces.find((item) => item.id === id) : undefined;
   };
   const targetName = () => (editingLibrary() ? "Library" : space()?.name);
 
   const currentTint = (): SpaceCustomTheme => {
-    if (editingLibrary()) return app.libraryTint();
+    if (editingLibrary()) return sidebar.libraryTint();
     const s = space();
     return s ? spaceTint(s) : defaultLibraryTint();
   };
 
   const isPresetSelected = (name: SpaceTheme) => {
     if (editingLibrary()) {
-      const a = app.libraryTint();
+      const a = sidebar.libraryTint();
       const b = themeTint(name);
       return (
         a.h === b.h && a.c === b.c && a.h2 === b.h2 && a.h3 === b.h3 &&
@@ -187,18 +187,18 @@ export function ThemeEditorDialog() {
 
   function pickPreset(name: SpaceTheme) {
     if (editingLibrary()) {
-      app.setLibraryTint(themeTint(name));
+      sidebar.setLibraryTint(themeTint(name));
     }
     else {
       const s = space();
-      if (s) app.editSpace(s.id, { look: withLookTheme(s.look, name) });
+      if (s) spaces.edit(s.id, (space) => ({ ...space, look: withLookTheme(s.look, name) }));
     }
   }
 
   const stops = () => stopsFromTint(currentTint());
   const grain = () => currentTint().grain ?? defaultGrain;
   const lightness = () => currentTint().l ?? 0;
-  const isDark = () => app.appearance() === "dark";
+  const isDark = () => ui.appearance() === "dark";
   const spaceMode = () => space()?.look.appearance ?? "auto";
 
   const maxOffset = Math.max(0, spaceThemeNames.length - visiblePresets);
@@ -207,12 +207,12 @@ export function ThemeEditorDialog() {
 
   function commit(next: SpaceCustomTheme) {
     if (editingLibrary()) {
-      app.setLibraryTint(next);
+      sidebar.setLibraryTint(next);
       return;
     }
     const s = space();
     if (!s) return;
-    app.editSpace(s.id, { look: withLookCustom(s.look, next) });
+    spaces.edit(s.id, (space) => ({ ...space, look: withLookCustom(s.look, next) }));
   }
 
   function updateStop(index: number, stop: Stop) {
@@ -244,11 +244,11 @@ export function ThemeEditorDialog() {
     const list = stops();
     if (list.length === 1) {
       if (editingLibrary()) {
-        app.setLibraryTint(defaultLibraryTint());
+        sidebar.setLibraryTint(defaultLibraryTint());
         return;
       }
       const s = space();
-      if (s) app.editSpace(s.id, { look: withLookCustom(s.look, undefined) });
+      if (s) spaces.edit(s.id, (space) => ({ ...space, look: withLookCustom(s.look, undefined) }));
       return;
     }
     const base = list[0]!;
@@ -332,14 +332,14 @@ export function ThemeEditorDialog() {
   function setSpaceAppearance(mode: "auto" | "light" | "dark") {
     const s = space();
     if (!s) return;
-    app.editSpace(s.id, { look: withLookAppearance(s.look, mode) });
+    spaces.edit(s.id, (space) => ({ ...space, look: withLookAppearance(s.look, mode) }));
   }
 
   return (
     <Dialog
       open={!!targetName()}
       onOpenChange={(open) => {
-        if (!open) app.closeThemeEditor();
+        if (!open) sidebar.closeThemeEditor();
       }}
     >
       <Show when={targetName()}>

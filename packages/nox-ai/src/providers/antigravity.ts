@@ -1,6 +1,6 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createInterface } from "node:readline";
-import { app, type WebContents } from "electron";
+import type { HostClient } from "@nox/core/hostClient";
 import { z } from "zod";
 import { isRecord } from "@nox/core/guards";
 import type { AgentEvent } from "../types";
@@ -10,6 +10,7 @@ import { toolStep } from "../steps";
 import {
   augmentedEnv,
   createAgentBridge,
+  type AgentRuntime,
   createStepTracker,
   resumeSessionId,
   resolveBinary,
@@ -372,15 +373,22 @@ function pickThoughtLevel(
 }
 
 export async function runAntigravityAssistant(
-  sender: WebContents | undefined,
+  client: HostClient | undefined,
   parsed: ParsedAgentRequest,
   signal: AbortSignal,
+  runtime: AgentRuntime,
 ): Promise<AgentResult> {
   const model = z
     .enum(antigravityModels)
     .catch(antigravityModels[0])
     .parse(parsed.model);
-  const bridge = createAgentBridge(sender, parsed.chatId, signal, parsed.onEvent);
+  const bridge = createAgentBridge(
+    client,
+    parsed.chatId,
+    signal,
+    runtime.replies,
+    parsed.onEvent,
+  );
   const mcpServer = parsed.oneShot
     ? undefined
     : await startNoxMcpServer(bridge.call, parsed.tools);
@@ -441,7 +449,7 @@ export async function runAntigravityAssistant(
 
   try {
     child = spawn(agyBin, ["acp", "--stdio", "--sandbox"], {
-      cwd: app.getPath("userData"),
+      cwd: runtime.cwd,
       env: augmentedEnv(),
       stdio: ["pipe", "pipe", "pipe"],
     });
@@ -652,7 +660,7 @@ export async function runAntigravityAssistant(
           { type: "http", name: hostedMcpServerName, url: hostedMcpUrl, headers: [] },
         ]
       : [];
-    const cwd = app.getPath("userData");
+    const cwd = runtime.cwd;
     const resumeId = resumeSessionId(parsed, sessionPrefix);
 
     let session: AcpSessionResponse | undefined;

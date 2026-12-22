@@ -1,7 +1,6 @@
 /** @jsxImportSource @solidjs/web */
 import { readTags } from "@nox/query/tags";
 import { createMemo, Show } from "solid-js";
-import { useApp } from "@nox/core/context";
 import { TagEditor } from "./TagEditor";
 import { resetTagLook } from "../tags";
 import { Button } from "@nox/ui/Button";
@@ -13,19 +12,20 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@nox/ui/Dialog";
+import { useServices } from "@nox/core/extensions";
 
 /** Appearance of one tag. */
 export function TagCustomizeDialog() {
-  const app = useApp();
+  const services = useServices();
   const editing = createMemo(() => {
-    const name = app.editingTag();
-    return name ? app.tagOptions().find((tag) => tag.name === name) : undefined;
+    const name = services.tags.editingTag();
+    return name ? services.tags.tagOptions().find((tag) => tag.name === name) : undefined;
   });
   const used = createMemo(() => {
     const tag = editing()?.name.toLowerCase();
     return (
       !!tag &&
-      app.notes().some((note) => readTags(note).some((item) => item.toLowerCase() === tag))
+      services.notes.all().some((note) => readTags(note).some((item) => item.toLowerCase() === tag))
     );
   });
 
@@ -33,7 +33,7 @@ export function TagCustomizeDialog() {
     <Dialog
       open={!!editing()}
       onOpenChange={(open) => {
-        if (!open) app.setEditingTag(null);
+        if (!open) services.tags.setEditingTag(null);
       }}
     >
       <Show when={editing()}>
@@ -51,8 +51,8 @@ export function TagCustomizeDialog() {
                 variant="ghost"
                 class="me-auto"
                 onClick={() => {
-                  resetTagLook(app, tag().name);
-                  app.setEditingTag(null);
+                  resetTagLook(services, tag().name);
+                  services.tags.setEditingTag(null);
                 }}
               >
                 {used() ? "Reset tag appearance" : "Remove tag"}
@@ -60,13 +60,13 @@ export function TagCustomizeDialog() {
               <Button
                 variant="ghost"
                 onClick={() => {
-                  app.setEditingTag(null);
-                  app.openSettings("tags");
+                  services.tags.setEditingTag(null);
+                  services.ui.openSettings("tags");
                 }}
               >
                 All tags…
               </Button>
-              <Button variant="primary" onClick={() => app.setEditingTag(null)}>
+              <Button variant="primary" onClick={() => services.tags.setEditingTag(null)}>
                 Done
               </Button>
             </DialogFooter>

@@ -19,7 +19,6 @@ import { createEffect, createMemo, For, onSettled, Show } from "solid-js";
 import { createSignal } from "solid-js";
 import { SyncFooter } from "./SyncFooter";
 import { NoxLogo } from "@nox/ui/NoxLogo";
-import { useApp } from "@nox/core/context";
 import { Button } from "@nox/ui/Button";
 import { Icon } from "@nox/ui/Icon";
 import { Panel } from "@nox/ui/Panel";
@@ -44,6 +43,8 @@ import {
   type Tint,
 } from "../tint";
 import "./sidebar.css";
+import { useServices } from "@nox/core/extensions";
+import { appBranch } from "@nox/core/branch";
 
 const minWidth = 200;
 const maxWidth = 420;
@@ -61,8 +62,8 @@ const defaultWidth = () =>
 
 /** Sidebar toggle, back and forward: the Zen toolbar buttons. */
 function NavButtons(props: { collapsed?: boolean }) {
-  const app = useApp();
-  const collapsed = () => app.sidebarCollapsed();
+  const services = useServices();
+  const collapsed = () => services.sidebar.collapsed();
   return (
     <>
       <Button
@@ -73,8 +74,13 @@ function NavButtons(props: { collapsed?: boolean }) {
         aria-expanded={collapsed() ? "false" : "true"}
         aria-controls="note-sidebar"
         aria-keyshortcuts="Meta+Shift+E Control+Shift+E"
-        title={titleWithKey(`${collapsed() ? "Expand" : "Collapse"} sidebar`, app.commands.keyLabel("sidebar.toggleCollapsed"))}
-        onClick={() => app.toggleSidebarCollapsed()}
+        title={titleWithKey(`${collapsed() ? "Expand" : "Collapse"} sidebar`, services.commands.keyLabel("sidebar.toggleCollapsed"))}
+        onClick={(event) => {
+          services.sidebar.toggleCollapsed();
+          // A mouse click (detail > 0) must not leave focus here: the next key
+          // press or window switch would draw the keyboard focus ring on it.
+          if (event.detail > 0) event.currentTarget.blur();
+        }}
       >
         <Icon icon={collapsed() ? PanelLeftOpen : PanelLeftClose} size={16} />
       </Button>
@@ -83,10 +89,10 @@ function NavButtons(props: { collapsed?: boolean }) {
           <span class="titlebar-brand">
             <NoxLogo class="titlebar-logo" />
           </span>
-          <Show when={app.branch}>
-            <span class="branch" title={`Branch ${app.branch}`}>
+          <Show when={appBranch}>
+            <span class="branch" title={`Branch ${appBranch}`}>
               <Icon icon={GitBranch} size={11} />
-              <span>{app.branch}</span>
+              <span>{appBranch}</span>
             </span>
           </Show>
         </span>
@@ -96,8 +102,8 @@ function NavButtons(props: { collapsed?: boolean }) {
         size="icon-sm"
         aria-label="Back"
         title="Back"
-        disabled={!app.canGoBack()}
-        onClick={() => app.goBack()}
+        disabled={!services.spaces.canGoBack()}
+        onClick={() => services.spaces.back()}
       >
         <Icon icon={ArrowLeft} size={16} />
       </Button>
@@ -106,8 +112,8 @@ function NavButtons(props: { collapsed?: boolean }) {
         size="icon-sm"
         aria-label="Forward"
         title="Forward"
-        disabled={!app.canGoForward()}
-        onClick={() => app.goForward()}
+        disabled={!services.spaces.canGoForward()}
+        onClick={() => services.spaces.forward()}
       >
         <Icon icon={ArrowRight} size={16} />
       </Button>
@@ -121,17 +127,17 @@ function NavButtons(props: { collapsed?: boolean }) {
  * horizontal tab strip shares the sidebar's drag and drop.
  */
 export function Sidebar(props: { state: SidebarState }) {
-  const app = useApp();
+  const services = useServices();
   const state = props.state;
   const menu = createMenuController();
   /** Out of the columns and floating over the content on hover (Zen's compact mode). */
   const floating = () =>
-    app.sidebarMode() === "compact" ||
-    (collapsed() && app.collapsedStyle() === "hidden");
+    services.sidebar.mode() === "compact" ||
+    (collapsed() && services.sidebar.collapsedStyle() === "hidden");
   /** Collapsed to the narrow icon rail. */
-  const railed = () => collapsed() && app.collapsedStyle() === "rail";
-  const collapsed = () => app.sidebarCollapsed();
-  const libraryOpen = () => app.libraryMode() !== "closed";
+  const railed = () => collapsed() && services.sidebar.collapsedStyle() === "rail";
+  const collapsed = () => services.sidebar.collapsed();
+  const libraryOpen = () => services.sidebar.libraryMode() !== "closed";
   const modeHoverable = () => floating() || railed();
   /**
    * Opens on hover: the hidden sidebar from the window edge, and the icon
@@ -219,7 +225,7 @@ export function Sidebar(props: { state: SidebarState }) {
   // flashes the hidden sidebar so the new selection is visible. Navigating by
   // clicking inside the sidebar (pointer inside) never flashes.
   createEffect(
-    () => [app.active(), app.activeSpace().id] as const,
+    () => [services.spaces.activeKey(), services.spaces.active().id] as const,
     () => {
       if (!floating() || pointerInside) return;
       setPeek(true);
@@ -274,11 +280,11 @@ export function Sidebar(props: { state: SidebarState }) {
       raf = 0;
       const width = pendingX - left;
       if (width < snapWidth) {
-        if (!app.sidebarCollapsed()) app.setSidebarCollapsed(true);
+        if (!services.sidebar.collapsed()) services.sidebar.setCollapsed(true);
         return;
       }
-      if (app.sidebarCollapsed()) app.setSidebarCollapsed(false);
-      app.setSidebarWidth(clampWidth(width));
+      if (services.sidebar.collapsed()) services.sidebar.setCollapsed(false);
+      services.sidebar.setWidth(clampWidth(width));
     };
     const move = (moveEvent: PointerEvent) => {
       if (moveEvent.pointerId !== pointerId) return;
@@ -324,12 +330,12 @@ export function Sidebar(props: { state: SidebarState }) {
   const activeIndex = createMemo(() =>
     Math.max(
       0,
-      app.spaces().findIndex(({ id }) => id === app.activeSpace().id),
+      services.spaces.state().spaces.findIndex(({ id }) => id === services.spaces.active().id),
     ),
   );
   const [currentSlot, setCurrentSlot] = createSignal(activeIndex() + 1);
   const [libraryPeeking, setLibraryPeeking] = createSignal(false);
-  const lastSlot = () => app.spaces().length;
+  const lastSlot = () => services.spaces.state().spaces.length;
 
   let syncedSlot = -1;
   let programmaticTarget: number | null = null;
@@ -343,10 +349,10 @@ export function Sidebar(props: { state: SidebarState }) {
     target: number;
   } | null = null;
   function slotTint(slot: number): Tint {
-    if (slot <= 0) return app.libraryTint();
-    const spaces = app.spaces();
+    if (slot <= 0) return services.sidebar.libraryTint();
+    const spaces = services.spaces.state().spaces;
     const space = spaces[Math.max(0, Math.min(spaces.length - 1, slot - 1))];
-    return space ? spaceTint(space) : app.libraryTint();
+    return space ? spaceTint(space) : services.sidebar.libraryTint();
   }
   function beginProgrammaticTint(targetSlot: number) {
     const width = viewport?.clientWidth ?? 0;
@@ -437,8 +443,8 @@ export function Sidebar(props: { state: SidebarState }) {
     if (!swipeEls) return;
     const wantOpen = targetSlot === 0;
     const modeMatches = wantOpen
-      ? app.libraryMode() !== "closed"
-      : app.libraryMode() === "closed";
+      ? services.sidebar.libraryMode() !== "closed"
+      : services.sidebar.libraryMode() === "closed";
     if (modeMatches) {
       setLibrarySwipeProgress(null);
       return;
@@ -682,7 +688,7 @@ export function Sidebar(props: { state: SidebarState }) {
     // never pull scrollLeft back to 0.
     const fromLibrary = currentSlot() === 0;
     scrollToSlot(activeIndex() + 1, fromLibrary ? "instant" : "smooth");
-    transitionSpaceTint(spaceTint(app.activeSpace()), 220);
+    transitionSpaceTint(spaceTint(services.spaces.active()), 220);
   }
 
   function commitScrollPosition() {
@@ -707,7 +713,7 @@ export function Sidebar(props: { state: SidebarState }) {
     programmaticTint = null;
     releaseScrollTint();
     const width = viewport.clientWidth;
-    const spaces = app.spaces();
+    const spaces = services.spaces.state().spaces;
     if (width <= 0 || !spaces.length) {
       setLibrarySwipeProgress(null);
       return;
@@ -721,18 +727,18 @@ export function Sidebar(props: { state: SidebarState }) {
     finishLibrarySwipe(slot);
     if (slot >= 1 && slot <= spaces.length) {
       const target = spaces[slot - 1]!;
-      if (target.id !== app.activeSpace().id) {
-        app.switchSpace(target.id);
+      if (target.id !== services.spaces.active().id) {
+        services.spaces.switchTo(target.id);
       }
       setSpaceTint(spaceTint(target));
     } else if (slot === 0) {
-      setSpaceTint(app.libraryTint());
+      setSpaceTint(services.sidebar.libraryTint());
     }
   }
 
   function onViewportScroll() {
     const width = viewport.clientWidth;
-    const spaces = app.spaces();
+    const spaces = services.spaces.state().spaces;
     if (width <= 0 || !spaces.length) return;
     const slotPos = Math.max(
       0,
@@ -744,7 +750,7 @@ export function Sidebar(props: { state: SidebarState }) {
       setScrollTint(from, to, Math.max(0, Math.min(1, progress)));
     } else if (slotPos < 1) {
       // Between the Library drawer (its own theme) and the first space.
-      setScrollTint(app.libraryTint(), spaceTint(spaces[0]!), slotPos);
+      setScrollTint(services.sidebar.libraryTint(), spaceTint(spaces[0]!), slotPos);
     } else {
       const spacePos = Math.max(0, Math.min(spaces.length - 1, slotPos - 1));
       const lo = Math.floor(spacePos);
@@ -786,8 +792,8 @@ export function Sidebar(props: { state: SidebarState }) {
           const target = spaces[nearestSlot - 1]!;
           syncedSlot = nearestSlot;
           setCurrentSlot(nearestSlot);
-          if (target.id !== app.activeSpace().id) {
-            app.switchSpace(target.id);
+          if (target.id !== services.spaces.active().id) {
+            services.spaces.switchTo(target.id);
           }
         }
       }
@@ -803,7 +809,7 @@ export function Sidebar(props: { state: SidebarState }) {
   // Return from the wide Library drawer if dismissed from the peeking content card,
   // and release pinned 1:1 swipe styles once data-library has flushed to the DOM.
   createEffect(
-    () => app.libraryMode(),
+    () => services.sidebar.libraryMode(),
     (mode) => {
       if (
         (pendingSwipeClear === "open" && mode !== "closed") ||
@@ -840,7 +846,7 @@ export function Sidebar(props: { state: SidebarState }) {
   // Settings live in the Library drawer: opening them (⌘, the palette, a
   // menu) slides the drawer open on its Settings list.
   createEffect(
-    () => app.settingsOpen(),
+    () => services.ui.settingsOpen(),
     (open) => {
       if (open && currentSlot() !== 0) scrollToSlot(0);
     },
@@ -848,7 +854,7 @@ export function Sidebar(props: { state: SidebarState }) {
 
   // Recolor the window when the Library's own theme is edited while it is open.
   createEffect(
-    () => app.libraryTint(),
+    () => services.sidebar.libraryTint(),
     (tint) => {
       if (currentSlot() === 0 && !isScrollDrivingTint()) setSpaceTint(tint);
     },
@@ -936,7 +942,7 @@ export function Sidebar(props: { state: SidebarState }) {
     // Escape always closes the Library, wherever focus is, unless something
     // above it (a dialog, menu, the palette, an input) handled it first.
     const onEscape = (event: KeyboardEvent) => {
-      if (!isUnclaimedEscape(event) || currentSlot() !== 0 || app.paletteOpen()) return;
+      if (!isUnclaimedEscape(event) || currentSlot() !== 0 || services.ui.paletteOpen()) return;
       event.preventDefault();
       scrollToActiveSpace();
     };
@@ -987,7 +993,7 @@ export function Sidebar(props: { state: SidebarState }) {
         data-rail-peek={railed() && peek() ? "" : undefined}
         data-peek={peek() ? "" : undefined}
         data-meta={state.metaHeld() ? "" : undefined}
-        data-library={app.libraryMode() !== "closed" ? app.libraryMode() : undefined}
+        data-library={services.sidebar.libraryMode() !== "closed" ? services.sidebar.libraryMode() : undefined}
         onPointerEnter={() => {
           pointerInside = true;
           if (!railed()) return showPeek();
@@ -1046,10 +1052,10 @@ export function Sidebar(props: { state: SidebarState }) {
                   variant="ghost"
                   size="icon-sm"
                   aria-label="Search"
-                  title={titleWithKey("Search", app.commands.keyLabel("workbench.palette"))}
+                  title={titleWithKey("Search", services.commands.keyLabel("workbench.palette"))}
                   onClick={() => {
-                    app.setPaletteQuery("");
-                    app.setPaletteOpen(true);
+                    services.ui.setPaletteQuery("");
+                    services.ui.setPaletteOpen(true);
                   }}
                 >
                   <Icon icon={Search} size={16} />
@@ -1066,7 +1072,7 @@ export function Sidebar(props: { state: SidebarState }) {
 
             <div class="viewport" ref={viewport}>
               <div class="page library-trigger-page" aria-hidden="true" />
-              <For each={app.spaces()} keyed={(space) => space.id}>
+              <For each={services.spaces.state().spaces} keyed={(space) => space.id}>
                 {(space, index) => (
                   <SpacePage
                     space={space()}
@@ -1089,9 +1095,9 @@ export function Sidebar(props: { state: SidebarState }) {
                     aria-label="Edit theme"
                     title="Edit space theme"
                     onClick={() =>
-                      app.editingThemeSpaceId()
-                        ? app.closeThemeEditor()
-                        : app.openThemeEditor()
+                      services.sidebar.editingThemeSpaceId()
+                        ? services.sidebar.closeThemeEditor()
+                        : services.sidebar.openThemeEditor()
                     }
                   >
                     <Icon icon={Palette} size={16} />
@@ -1099,8 +1105,8 @@ export function Sidebar(props: { state: SidebarState }) {
                 </Show>
                 <SpaceSwitcher
                   onPickSpace={(id) => {
-                    if (id === app.activeSpace().id) scrollToActiveSpace();
-                    else app.switchSpace(id);
+                    if (id === services.spaces.active().id) scrollToActiveSpace();
+                    else services.spaces.switchTo(id);
                   }}
                 />
                 <Button
@@ -1108,7 +1114,7 @@ export function Sidebar(props: { state: SidebarState }) {
                   size="icon-sm"
                   aria-label="New space"
                   title="New space"
-                  onClick={() => app.addSpace()}
+                  onClick={() => services.spaces.create()}
                 >
                   <Icon icon={Plus} size={16} />
                 </Button>
@@ -1129,20 +1135,20 @@ export function Sidebar(props: { state: SidebarState }) {
           aria-label="Resize sidebar"
           aria-valuemin={minWidth}
           aria-valuemax={maxWidth}
-          aria-valuenow={railed() ? railWidth : app.sidebarWidth()}
+          aria-valuenow={railed() ? railWidth : services.sidebar.width()}
           tabindex={0}
           title="Drag to resize, double-click to reset"
           onPointerDown={startResize}
-          onDblClick={() => app.setSidebarWidth(defaultWidth())}
+          onDblClick={() => services.sidebar.setWidth(defaultWidth())}
           onKeyDown={(event) => {
             const step = event.shiftKey ? 32 : 12;
             if (event.key === "ArrowLeft" && !railed()) {
               event.preventDefault();
-              app.setSidebarWidth(clampWidth(app.sidebarWidth() - step));
+              services.sidebar.setWidth(clampWidth(services.sidebar.width() - step));
             } else if (event.key === "ArrowRight") {
               event.preventDefault();
-              if (railed()) app.setSidebarCollapsed(false);
-              else app.setSidebarWidth(clampWidth(app.sidebarWidth() + step));
+              if (railed()) services.sidebar.setCollapsed(false);
+              else services.sidebar.setWidth(clampWidth(services.sidebar.width() + step));
             }
           }}
         />
@@ -1151,10 +1157,10 @@ export function Sidebar(props: { state: SidebarState }) {
         current={currentSlot() === 0}
         peeking={libraryPeeking()}
         onSelectSpace={(id) => {
-          if (id === app.activeSpace().id) scrollToActiveSpace();
-          else app.switchSpace(id);
+          if (id === services.spaces.active().id) scrollToActiveSpace();
+          else services.spaces.switchTo(id);
         }}
-        onCreateSpace={() => app.addSpace()}
+        onCreateSpace={() => services.spaces.create()}
         onReturnToSpace={scrollToActiveSpace}
         onSwipeWheel={onLibraryWheel}
       />

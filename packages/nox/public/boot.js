@@ -18,8 +18,9 @@ try {
 
 // Runs before the app loads: apply the saved appearance and the last space's
 // tint so the first frame has that space's ground color (styled in index.html).
+// The preload script provides `noxBoot`; a plain browser has none.
 try {
-  const prefs = window.itonox?.loadPreferencesSync?.() ?? {};
+  const prefs = window.noxBoot ?? {};
   const root = document.documentElement;
   root.classList.toggle("dark", prefs.appearance !== "light");
   const tint = prefs.windowTint;

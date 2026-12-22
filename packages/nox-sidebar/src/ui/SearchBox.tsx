@@ -1,16 +1,16 @@
 /** @jsxImportSource @solidjs/web */
 import { Search } from "lucide";
-import { useApp } from "@nox/core/context";
 import { Icon } from "@nox/ui/Icon";
 import { Kbd } from "@nox/ui/Kbd";
+import { useServices } from "@nox/core/extensions";
 
 /**
  * Looks like the search field, but opens the command palette, where notes,
  * `#tags`, properties and commands are searched and queries saved.
  */
 export function SearchBox() {
-  const app = useApp();
-  const key = () => app.commands.keyLabel("workbench.palette");
+  const { commands, ui } = useServices();
+  const key = () => commands.keyLabel("workbench.palette");
 
   return (
     <section class="search" aria-label="Search">
@@ -20,8 +20,8 @@ export function SearchBox() {
         aria-haspopup="dialog"
         aria-keyshortcuts="Meta+K Control+K"
         onClick={() => {
-          app.setPaletteQuery("");
-          app.setPaletteOpen(true);
+          ui.setPaletteQuery("");
+          ui.setPaletteOpen(true);
         }}
       >
         <Icon icon={Search} size={14} class="search-icon flex-none" />

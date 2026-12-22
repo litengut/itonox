@@ -16,3 +16,8 @@ test("falls back to a stable look for a tag without options", () => {
   expect(tagLook("Work", []).color).toBe(tagLook("work", []).color);
   expect(tagLook("work", []).icon).toBe("Tag");
 });
+
+test("a note's last-opened time is not a tag", () => {
+  const tags = sidebarTags([note(["mathe"])], []);
+  expect(tags.find(({ name }) => name.startsWith("opened"))).toBeUndefined();
+});

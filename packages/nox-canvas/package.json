@@ -4,15 +4,17 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./dataKind": "./dataKind.ts",
-    ".": "./index.ts",
-    "./augment": "./augment.ts",
-    "./Canvas": "./Canvas.tsx",
-    "./extension": "./extension.tsx",
-    "./properties": "./properties.ts",
-    "./CanvasIsland.react": "./CanvasIsland.react.tsx",
-    "./DrawingPreview": "./DrawingPreview.tsx",
-    "./previewCache": "./previewCache.ts"
+    "./dataKind": "./src/dataKind.ts",
+    ".": "./src/index.ts",
+    "./augment": "./src/augment.ts",
+    "./data": "./src/data.ts",
+    "./Canvas": "./src/Canvas.tsx",
+    "./extension": "./src/extension.tsx",
+    "./properties": "./src/properties.ts",
+    "./CanvasIsland.react": "./src/CanvasIsland.react.tsx",
+    "./DrawingPreview": "./src/DrawingPreview.tsx",
+    "./previewCache": "./src/previewCache.ts",
+    "./session": "./src/session.ts"
   },
   "dependencies": {
     "@excalidraw/common": "0.18.0",

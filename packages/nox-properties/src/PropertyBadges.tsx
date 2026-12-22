@@ -1,6 +1,5 @@
 /** @jsxImportSource @solidjs/web */
 import { createMemo, For, Show } from "solid-js";
-import { useApp } from "@nox/core/context";
 import type { Note } from "@nox/core/notes";
 import { Dynamic } from "@solidjs/web";
 import type { PropertyEntry } from "@nox/core/properties";
@@ -9,6 +8,7 @@ import { Icon } from "@nox/ui/Icon";
 import { cardBadges, type PropertyBadge } from "./badges";
 import { propertyIcon } from "./propertySettingsModel";
 import "@nox/property-types/properties.css";
+import { useServices } from "@nox/core/extensions";
 
 function Badge(props: {
   badge: PropertyBadge;
@@ -16,7 +16,7 @@ function Badge(props: {
   active: boolean;
   onFilter: (term: string) => void;
 }) {
-  const app = useApp();
+  const services = useServices();
   const property = () => props.badge.property;
   const label = () =>
     props.badge.empty
@@ -33,7 +33,7 @@ function Badge(props: {
       disabled={!props.badge.filter}
       onClick={() => props.badge.filter && props.onFilter(props.badge.filter)}
     >
-      <Icon icon={propertyIcon(app.properties, property())} size={11} />
+      <Icon icon={propertyIcon(services.properties, property())} size={11} />
       <span class="flex-none opacity-70">{property().name}</span>
       <span class="min-w-0 overflow-hidden text-ellipsis">
         <Show when={props.badge.value !== undefined} fallback={props.badge.text}>
@@ -63,9 +63,9 @@ export function PropertyBadges(props: {
   isActive: (term: string) => boolean;
   onFilter: (term: string) => void;
 }) {
-  const app = useApp();
+  const services = useServices();
   const badges = createMemo(() =>
-    cardBadges(app.properties, props.entries ?? app.properties.visible(), props.note),
+    cardBadges(services.properties, props.entries ?? services.properties.visible(), props.note),
   );
   const limit = () => props.max ?? 4;
   const inline = () => badges().slice(0, limit());

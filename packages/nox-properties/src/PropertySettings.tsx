@@ -2,7 +2,6 @@
 import type { JSX } from "@solidjs/web";
 import { ChevronRight, Plus, SlidersHorizontal } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
-import { useApp } from "@nox/core/context";
 import { TagSettings } from "@nox/properties/ui/TagSettings";
 import { Button } from "@nox/ui/Button";
 import { cn } from "@nox/ui/cn";
@@ -20,6 +19,7 @@ import {
   propertyIcon,
   sortProperties,
 } from "./propertySettingsModel";
+import { useServices } from "@nox/core/extensions";
 
 const sectionHead = "m-0 px-2.5 pt-2 pb-1 text-xs font-semibold text-surface-muted";
 
@@ -34,30 +34,30 @@ export function PropertySettings(props: {
   query?: string;
   onShowNotes?: (filter: string) => void;
 }) {
-  const app = useApp();
+  const services = useServices();
   const [open, setOpen] = createSignal<string | null>(null);
   const [creating, setCreating] = createSignal(false);
   const query = () => props.query?.trim() ?? "";
   const filtering = () => query().length > 0;
 
   const defs = createMemo(() =>
-    sortProperties(app.properties.visible().map((entry) => entry.property)),
+    sortProperties(services.properties.visible().map((entry) => entry.property)),
   );
   const counts = createMemo(() => {
     const counts = new Map<string, number>();
-    const notes = app.notes();
+    const notes = services.notes.all();
     for (const def of defs()) {
       if (def.id === "tags") continue;
       let count = 0;
       for (const note of notes)
-        if (!isEmptyValue(app.properties.read(note, def.id))) count++;
+        if (!isEmptyValue(services.properties.read(note, def.id))) count++;
       counts.set(def.id, count);
     }
     return counts;
   });
   // Tags stays listed while filtering: the query also filters the tags inside.
   const visible = createMemo(() =>
-    defs().filter((def) => def.id === "tags" || matchesQuery(app.properties, def, query())),
+    defs().filter((def) => def.id === "tags" || matchesQuery(services.properties, def, query())),
   );
   // Properties of code (built-in and extension ones) list apart from the user's.
   const fixed = (def: Property) => def.owner !== "user";
@@ -166,7 +166,7 @@ function PropertyRow(props: {
   onToggle: () => void;
   children: JSX.Element;
 }) {
-  const app = useApp();
+  const services = useServices();
   const def = () => props.def;
   return (
     <li class="rounded-sm data-open:bg-field" data-open={props.expanded ? "" : undefined}>
@@ -177,11 +177,11 @@ function PropertyRow(props: {
         onClick={() => props.onToggle()}
       >
         <span class={cn(tagIcon, "bg-field-hover text-surface-muted")}>
-          <Icon icon={propertyIcon(app.properties, def())} size={11} />
+          <Icon icon={propertyIcon(services.properties, def())} size={11} />
         </span>
         <span class="min-w-0 truncate text-[13px]">{def().name}</span>
         <span class="me-auto flex flex-wrap gap-1">
-          <span class={badge}>{describeType(app.properties, def().type)}</span>
+          <span class={badge}>{describeType(services.properties, def().type)}</span>
           <Show when={hasOptions(def().type) && def().id !== "tags"}>
             <span class={badge}>
               {optionsOf(def().type).length}{" "}
@@ -207,9 +207,9 @@ function NewPropertyForm(props: {
   onCancel: () => void;
   onCreated: (def: Property) => void;
 }) {
-  const app = useApp();
+  const services = useServices();
   const [name, setName] = createSignal("");
-  const choices = createMemo(() => creatableChoices(app.properties));
+  const choices = createMemo(() => creatableChoices(services.properties));
   const [choiceKeyValue, setChoiceKey] = createSignal("");
   const choice = () =>
     choices().find((item) => item.key === choiceKeyValue()) ?? choices()[0];
@@ -219,7 +219,7 @@ function NewPropertyForm(props: {
     const value = name().trim();
     if (!value) return;
     const type = choice()?.type;
-    const def = type && app.createProperty(value, type);
+    const def = type && services.propertyActions.createProperty(value, type);
     if (!def) {
       setError(
         `Couldn't create “${value}”. Names must be unique and can't use : & | ! ( ) " # ,`,

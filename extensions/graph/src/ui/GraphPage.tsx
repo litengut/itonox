@@ -13,8 +13,7 @@ import {
   type SimulationNodeDatum,
 } from "d3-force";
 import { Crosshair, Network, Search, X } from "lucide";
-import { useApp } from "@nox/core/context";
-import { points } from "@nox/core/extensions";
+import { points, useServices } from "@nox/core/extensions";
 import { readPreference, writePreference } from "@nox/core/preferences";
 import { Button } from "@nox/ui/Button";
 import { Icon } from "@nox/ui/Icon";
@@ -42,7 +41,7 @@ function readOptions() {
 
 /** Obsidian-style graph of every note and the `[[links]]` between them. */
 export function GraphPage(props: { active: boolean }) {
-  const app = useApp();
+  const services = useServices();
   const initial = readOptions();
   const [orphans, setOrphans] = createSignal(initial.orphans);
   const [unresolved, setUnresolved] = createSignal(initial.unresolved);
@@ -55,7 +54,7 @@ export function GraphPage(props: { active: boolean }) {
   );
 
   const data = createMemo(() =>
-    buildGraph(app.notes(), { orphans: orphans(), unresolved: unresolved() }),
+    buildGraph(services.notes.all(), { orphans: orphans(), unresolved: unresolved() }),
   );
 
   const kindLabels = createMemo(() => {
@@ -319,7 +318,7 @@ export function GraphPage(props: { active: boolean }) {
   );
 
   createEffect(
-    () => app.appearance(),
+    () => services.ui.appearance(),
     () => {
       if (!canvas) return;
       // Theme classes apply on the next frame.
@@ -418,7 +417,7 @@ export function GraphPage(props: { active: boolean }) {
     current.node.fx = null;
     current.node.fy = null;
     simulation.alphaTarget(0);
-    if (!current.moved && !current.node.unresolved) app.open(current.node.id);
+    if (!current.moved && !current.node.unresolved) services.spaces.open({ type: "note", id: current.node.id });
   };
 
   const onWheel = (event: WheelEvent) => {
@@ -500,7 +499,7 @@ export function GraphPage(props: { active: boolean }) {
               if (event.key === "Enter") {
                 const found = matches();
                 const first = nodes.find((node) => found?.has(node.id) && !node.unresolved);
-                if (first) app.open(first.id);
+                if (first) services.spaces.open({ type: "note", id: first.id });
               }
             }}
           />

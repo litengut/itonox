@@ -1,6 +1,11 @@
-import type { ExcalidrawElement } from "@excalidraw/element/types";
-import { elementSearchText } from "@nox/canvas/data";
-import { isKind, noteText, noteTitle, type Note } from "@nox/core/notes";
+import {
+  noteEmbedParts,
+  noteSearchParts,
+  noteText,
+  noteTitle,
+  type Note,
+  type SearchPart,
+} from "@nox/core/notes";
 import { readTags } from "./tags";
 
 export type SemanticHit = {
@@ -64,7 +69,7 @@ export interface SemanticBridge {
  */
 export type SemanticChunk =
   | { key: string; elementId?: string; text: string }
-  | { key: string; elementId: string; fileId: string }
+  | { key: string; elementId: string; fileId: string; dataURL: string }
   | { key: string; ink: true };
 
 const chunkSize = 900;
@@ -106,25 +111,25 @@ export function splitText(text: string, size = chunkSize): string[] {
   return pieces;
 }
 
-/** Canvas text in reading order, grouped into chunk-sized runs. */
-function canvasRuns(elements: readonly ExcalidrawElement[]) {
-  const texts = elements
-    .map((element) => ({ element, text: elementSearchText(element).trim() }))
+/** The parts' text in reading order, grouped into chunk-sized runs. */
+function partRuns(parts: readonly SearchPart[]) {
+  const texts = parts
+    .map((part) => ({ part, text: part.text.trim() }))
     .filter(({ text }) => text)
     .sort(
       (a, b) =>
-        Math.round(a.element.y / 40) - Math.round(b.element.y / 40) ||
-        a.element.x - b.element.x,
+        Math.round((a.part.at?.y ?? 0) / 40) - Math.round((b.part.at?.y ?? 0) / 40) ||
+        (a.part.at?.x ?? 0) - (b.part.at?.x ?? 0),
     );
-  const runs: { elementId: string; text: string }[] = [];
-  let current: { elementId: string; text: string } | undefined;
-  for (const { element, text } of texts) {
+  const runs: { ref: string; text: string }[] = [];
+  let current: { ref: string; text: string } | undefined;
+  for (const { part, text } of texts) {
     for (const piece of splitText(text)) {
       if (current && current.text.length + piece.length + 1 <= chunkSize) {
         current.text += "\n" + piece;
         continue;
       }
-      current = { elementId: element.id, text: piece };
+      current = { ref: part.ref, text: piece };
       runs.push(current);
     }
   }
@@ -134,6 +139,10 @@ function canvasRuns(elements: readonly ExcalidrawElement[]) {
 export function semanticChunks(note: Note): SemanticChunk[] {
   const chunks: SemanticChunk[] = [];
   const title = noteTitle(note);
+  // Chunk hashes key the stored embeddings, so this must give the same text
+  // whether or not an extension is enabled or has registered yet; a
+  // contribution could not guarantee that and would re-embed the library.
+  // Hence the OneNote sync tags are skipped by name here, not via a point.
   const tags = readTags(note).filter(
     (tag) => !tag.toLowerCase().startsWith("onenote"),
   );
@@ -144,7 +153,9 @@ export function semanticChunks(note: Note): SemanticChunk[] {
   const headText = asDocument(title, head || title);
   chunks.push({ key: "h:" + chunkHash(headText), text: headText });
 
-  if (!isKind(note, "canvas")) {
+  const parts = noteSearchParts(note);
+  const embeds = noteEmbedParts(note);
+  if (!parts.length && !embeds.length) {
     const body = noteText(note);
     for (const piece of splitText(body).slice(0, maxBodyChunks)) {
       const text = asDocument(title, piece);
@@ -153,45 +164,38 @@ export function semanticChunks(note: Note): SemanticChunk[] {
     return chunks;
   }
 
-  const elements = note.elements.filter((element) => !element.isDeleted);
-  for (const run of canvasRuns(elements).slice(0, maxBodyChunks)) {
+  for (const run of partRuns(parts).slice(0, maxBodyChunks)) {
     const text = asDocument(title, run.text);
     chunks.push({
-      key: "t:" + chunkHash(run.elementId + "\n" + text),
-      elementId: run.elementId,
+      key: "t:" + chunkHash(run.ref + "\n" + text),
+      elementId: run.ref,
       text,
     });
   }
 
   const seen = new Set<string>();
-  for (const element of elements) {
+  for (const part of embeds) {
+    if (part.type !== "image") continue;
     if (seen.size >= maxImages) break;
-    if (element.type !== "image" || !element.fileId) continue;
-    // PDF pages already have their extracted text.
-    if (element.customData?.pdfText) continue;
-    const file = note.files?.[element.fileId];
     if (
-      !file ||
-      seen.has(element.fileId) ||
-      !/^data:image\/(png|jpeg|webp|gif)/.test(file.dataURL) ||
-      file.dataURL.length < minImageDataUrl
+      seen.has(part.fileId) ||
+      !/^data:image\/(png|jpeg|webp|gif)/.test(part.dataURL) ||
+      part.dataURL.length < minImageDataUrl
     )
       continue;
-    seen.add(element.fileId);
+    seen.add(part.fileId);
     chunks.push({
-      key: "f:" + element.fileId,
-      elementId: element.id,
-      fileId: element.fileId,
+      key: "f:" + part.fileId,
+      elementId: part.ref,
+      fileId: part.fileId,
+      dataURL: part.dataURL,
     });
   }
 
-  const strokes = elements.filter((element) => element.type === "freedraw");
-  if (strokes.length >= minInkStrokes) {
-    const drawing = elements
-      .filter((element) => element.type !== "image")
-      .map((element) => `${element.id}:${element.version}`)
-      .join(",");
-    chunks.push({ key: "k:" + chunkHash(drawing), ink: true });
+  for (const part of embeds) {
+    if (part.type === "ink" && part.strokes >= minInkStrokes) {
+      chunks.push({ key: "k:" + chunkHash(part.signature), ink: true });
+    }
   }
   return chunks;
 }
@@ -208,7 +212,8 @@ const fullTermScore = 44;
 
 export type RankedNote = {
   note: Note;
-  match?: ExcalidrawElement;
+  /** The part of the note that matched (a canvas element to focus). */
+  match?: SearchPart;
   score: number;
   /** Whether the match came from lexical, semantic, or both. */
   source?: "lexical" | "semantic" | "both";
@@ -224,9 +229,9 @@ export function relevantHits(hits: readonly SemanticHit[]): SemanticHit[] {
     .slice(0, maxSemanticResults);
 }
 
-function elementById(note: Note, id: string | undefined) {
-  if (!id || !isKind(note, "canvas")) return undefined;
-  return note.elements.find((element) => element.id === id && !element.isDeleted);
+function partByRef(note: Note, ref: string | undefined) {
+  if (!ref) return undefined;
+  return noteSearchParts(note).find((part) => part.ref === ref);
 }
 
 /**
@@ -268,7 +273,7 @@ export function mergeSemantic(
     const found = semantic.get(result.note.id);
     results.set(result.note.id, {
       note: result.note,
-      match: result.match ?? elementById(result.note, found?.hit.elementId),
+      match: result.match ?? partByRef(result.note, found?.hit.elementId),
       score: blend(lexicalWeight, found?.weight ?? 0),
       source: found ? "both" : "lexical",
     });
@@ -279,7 +284,7 @@ export function mergeSemantic(
     if (!note) continue;
     results.set(noteId, {
       note,
-      match: elementById(note, hit.elementId),
+      match: partByRef(note, hit.elementId),
       score: blend(0, weight),
       source: "semantic",
     });

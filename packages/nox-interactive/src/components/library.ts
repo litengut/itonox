@@ -1,5 +1,5 @@
 import { createMemo, createRoot, createSignal, type Accessor } from "solid-js";
-import type { AppStore } from "@nox/core/register";
+import type { NoteService } from "@nox/core/extensions";
 import {
   assembleNote,
   isKind,
@@ -63,7 +63,7 @@ export const componentsByName = () => byName();
  * edited on this device, so its code is approved to run here.
  */
 export function saveComponent(
-  app: AppStore,
+  notes: Pick<NoteService, "latest" | "edit" | "commit">,
   component: { name: string; source: string; meta: ComponentMeta },
   id?: string,
 ) {
@@ -91,7 +91,7 @@ export function saveComponent(
       meta,
     });
   };
-  const current = id && app.latestNotes().find((note) => note.id === id);
+  const current = id && notes.latest().find((note) => note.id === id);
   if (id && !current) throw new Error("This component no longer exists.");
   const base =
     current ||
@@ -101,8 +101,8 @@ export function saveComponent(
       { source: component.source, meta: {} },
     );
   const saved = apply(base);
-  if (current) app.update(saved.id, () => saved);
-  else app.commit([saved, ...app.latestNotes()]);
+  if (current) notes.edit(saved.id, () => saved);
+  else notes.commit([saved, ...notes.latest()], "user");
   trustSource(componentTrustKey(component.name), component.source);
   trustSource(saved.id, component.source, prop(saved, "interactive:permissions"));
   return componentFromNote(saved)!;

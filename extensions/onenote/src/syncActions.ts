@@ -5,10 +5,9 @@
  */
 import { z } from "zod";
 import { createSignal } from "solid-js";
-import { exportToSvg } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type { BinaryFiles } from "@excalidraw/excalidraw/types";
-import { diffSceneForOneNote } from "./format";
+import { diffSceneForOneNote } from "./format/sync-diff";
 import type { ActiveScene } from "@nox/core/scene";
 import {
   conflictOf,
@@ -145,6 +144,7 @@ async function renderFallbackElementPng(
   background: string,
 ) {
   const exportPadding = 4;
+  const { exportToSvg } = await import("@excalidraw/excalidraw");
   const svg = await exportToSvg({
     elements: fallbackElements,
     files,

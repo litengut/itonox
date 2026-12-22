@@ -21,7 +21,6 @@ import {
 } from "lucide";
 import { For, onSettled, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { useApp } from "@nox/core/context";
 import { setTagLook } from "../tags";
 import { tagColorClass, tagColorName, tagForeground, tagHues, tagPalette, tagShades, type TagColor } from "@nox/property-types/look";
 import { type SidebarTag } from "@nox/properties/tags";
@@ -30,6 +29,7 @@ import { cn } from "@nox/ui/cn";
 import { Icon } from "@nox/ui/Icon";
 import { MenuIcon } from "@nox/ui/MenuIcon";
 import { tagDot } from "@nox/ui/styles";
+import { useServices } from "@nox/core/extensions";
 
 const gridKeys = new Set([
   "ArrowLeft",
@@ -157,10 +157,10 @@ export function TagMenuItems(props: {
   /** In tag settings: leave out "Properties settings…" and offer deleting the tag's notes. */
   inSettings?: boolean;
 }) {
-  const app = useApp();
+  const services = useServices();
   const noteCount = () =>
-    app
-      .notes()
+    services.notes
+      .all()
       .filter((note) =>
         readTags(note).some((value) => value.toLowerCase() === props.tag.name.toLowerCase()),
       ).length;
@@ -169,7 +169,7 @@ export function TagMenuItems(props: {
       <MenuItem
         value="copy-tag"
         onSelect={() => {
-          app.setCopiedTag(props.tag);
+          services.tags.setCopiedTag(props.tag);
           void navigator.clipboard?.writeText(props.tag.name).catch(() => {});
         }}
       >
@@ -179,14 +179,14 @@ export function TagMenuItems(props: {
       <MenuItem
         value="paste-tag-style"
         disabled={
-          !app.copiedTag() ||
-          (app.copiedTag()!.color === props.tag.color &&
-            app.copiedTag()!.icon === props.tag.icon)
+          !services.tags.copiedTag() ||
+          (services.tags.copiedTag()!.color === props.tag.color &&
+            services.tags.copiedTag()!.icon === props.tag.icon)
         }
         onSelect={() => {
-          const copied = app.copiedTag();
+          const copied = services.tags.copiedTag();
           if (!copied) return;
-          setTagLook(app, props.tag.name, {
+          setTagLook(services, props.tag.name, {
             color: copied.color,
             icon: copied.icon,
           });
@@ -209,7 +209,7 @@ export function TagMenuItems(props: {
             value={props.tag.color}
             autoFocus
             onPick={(color) => {
-              setTagLook(app, props.tag.name, { color });
+              setTagLook(services, props.tag.name, { color });
               props.onDone();
             }}
           />
@@ -217,7 +217,7 @@ export function TagMenuItems(props: {
       </MenuSub>
       <MenuItem
         value="customize-tag"
-        onSelect={() => app.setEditingTag(props.tag.name)}
+        onSelect={() => services.tags.setEditingTag(props.tag.name)}
       >
         <MenuIcon icon={SlidersHorizontal} />
         Customize tag…
@@ -225,7 +225,7 @@ export function TagMenuItems(props: {
       <Show when={!props.inSettings}>
         <MenuItem
           value="tag-settings"
-          onSelect={() => app.openSettings("tags")}
+          onSelect={() => services.ui.openSettings("tags")}
         >
           <MenuIcon icon={Tags} />
           Properties settings…
@@ -235,7 +235,7 @@ export function TagMenuItems(props: {
       <MenuItem
         value="delete-tag"
         destructive
-        onSelect={() => app.deleteTag(props.tag.name)}
+        onSelect={() => services.tags.deleteTag(props.tag.name)}
       >
         <MenuIcon icon={Trash2} />
         Delete tag…
@@ -244,7 +244,7 @@ export function TagMenuItems(props: {
         <MenuItem
           value="delete-tag-notes"
           destructive
-          onSelect={() => app.deleteNotesWithTag(props.tag.name)}
+          onSelect={() => services.notes.removeTagged(props.tag.name)}
         >
           <MenuIcon icon={Trash2} />
           Delete {noteCount() === 1 ? "1 note" : `all ${noteCount()} notes`} with tag…

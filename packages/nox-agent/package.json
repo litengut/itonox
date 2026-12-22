@@ -11,7 +11,9 @@
     "./bridge": "./src/bridge.ts",
     "./types": "./src/types.ts",
     "./chat": "./src/chat.ts",
-    "./aiIndex": "./src/aiIndex.ts",
+    "./chatState": "./src/chatState.ts",
+    "./indexer": "./src/indexer.ts",
+    "./savedPreferences": "./src/savedPreferences.ts",
     "./indexing": "./src/indexing.ts",
     "./ui/ClaudePanel": "./src/ui/ClaudePanel.tsx",
     "./ui/ChatList": "./src/ui/ChatList.tsx",
@@ -30,6 +32,7 @@
     "@excalidraw/math": "0.18.0",
     "@excalidraw/mermaid-to-excalidraw": "2.0.0-rfc3",
     "@nox/ai": "0.1.0",
+    "@nox/canvas": "0.1.0",
     "@nox/core": "0.1.0",
     "@nox/interactive": "0.1.0",
     "@nox/properties": "0.1.0",
@@ -41,8 +44,5 @@
     "lucide": "0.554.0",
     "solid-js": "2.0.5",
     "zod": "^4.1.13"
-  },
-  "peerDependencies": {
-    "electron": "*"
   }
 }

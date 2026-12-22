@@ -3,9 +3,16 @@ import "@nox/canvas/augment";
 import { activeNoteOf, defineExtension, points } from "@nox/core/extensions";
 import { isKind } from "@nox/core/notes";
 import { ArrowDownToLine } from "lucide";
+import { lazy } from "solid-js";
+import { AfterFirstOpen } from "@nox/ui/AfterFirstOpen";
 import { createPdfState } from "./state";
-import { PdfExportDialog } from "./ui/PdfExportDialog";
-import { PdfImportDialog } from "./ui/PdfImportDialog";
+
+const PdfExportDialog = lazy(() => import("./ui/PdfExportDialog"), {
+  export: "PdfExportDialog",
+});
+const PdfImportDialog = lazy(() => import("./ui/PdfImportDialog"), {
+  export: "PdfImportDialog",
+});
 
 /** PDF import (pages onto a canvas) and canvas export as PDF. */
 export const pdfExtension = defineExtension({
@@ -39,11 +46,19 @@ export const pdfExtension = defineExtension({
       run: openExport,
     });
     ext.contribute(points.dialogs, {
-      component: () => <PdfExportDialog services={services} state={pdf} />,
+      component: () => (
+        <AfterFirstOpen when={pdf.exportOpen()}>
+          <PdfExportDialog services={services} state={pdf} />
+        </AfterFirstOpen>
+      ),
       open: () => pdf.exportOpen(),
     });
     ext.contribute(points.dialogs, {
-      component: () => <PdfImportDialog state={pdf} />,
+      component: () => (
+        <AfterFirstOpen when={!!pdf.importRequest()}>
+          <PdfImportDialog state={pdf} />
+        </AfterFirstOpen>
+      ),
       open: () => !!pdf.importRequest(),
     });
   },

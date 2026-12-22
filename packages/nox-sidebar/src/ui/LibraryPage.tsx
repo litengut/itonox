@@ -20,7 +20,6 @@ import {
   Show,
   Switch,
 } from "solid-js";
-import { useApp } from "@nox/core/context";
 import { noteTab, parseTabKey, spaceTabKeys } from "@nox/core/spaces";
 import { foldersOf } from "@nox/query/savedQueries";
 import {
@@ -32,7 +31,7 @@ import {
 import { spaceTint } from "../tint";
 import { settingsSections } from "@nox/core/settingsSections";
 import { rankSearchItems, searchTerms } from "@nox/query/fuzzySearch";
-import { indexStatus, needsIndex } from "@nox/agent/aiIndex";
+import { indexStatus, needsIndex } from "@nox/query/aiIndex";
 import { noteTitle, specOf, type Note } from "@nox/core/notes";
 import { Button } from "@nox/ui/Button";
 import { Icon } from "@nox/ui/Icon";
@@ -46,6 +45,7 @@ import {
 } from "@nox/query/sorting";
 import { RailIcon } from "./RailIcon";
 import { ShortcutsPanel } from "./ShortcutsPanel";
+import { useServices } from "@nox/core/extensions";
 
 export type LibrarySection =
   | "spaces"
@@ -87,7 +87,7 @@ export function LibraryPage(props: {
   onReturnToSpace: () => void;
   onSwipeWheel: (event: WheelEvent) => void;
 }) {
-  const app = useApp();
+  const services = useServices();
   const [section, setSection] = createSignal<LibrarySection>("spaces");
   const [query, setQuery] = createSignal("");
   const [activityFilter, setActivityFilter] = createSignal<ActivityFilter>("all");
@@ -150,18 +150,18 @@ export function LibraryPage(props: {
     () => ({ open: props.current, sec: section() }),
     ({ open, sec }) => {
       if (!open) {
-        if (app.libraryMode() === "settings" && app.settingsOpen()) {
-          app.closeSettings();
+        if (services.sidebar.libraryMode() === "settings" && services.ui.settingsOpen()) {
+          services.ui.closeSettings();
         }
-        app.setLibraryMode("closed");
+        services.sidebar.setLibraryMode("closed");
         return;
       }
       if (sec === "settings") {
-        app.setLibraryMode("settings");
-        if (!app.settingsOpen()) app.openSettings(app.settingsSection());
+        services.sidebar.setLibraryMode("settings");
+        if (!services.ui.settingsOpen()) services.ui.openSettings(services.ui.settingsSection());
       } else {
-        if (app.settingsOpen()) app.closeSettings();
-        app.setLibraryMode(
+        if (services.ui.settingsOpen()) services.ui.closeSettings();
+        services.sidebar.setLibraryMode(
           sec === "spaces" ||
             sec === "activity" ||
             sec === "tags" ||
@@ -176,7 +176,7 @@ export function LibraryPage(props: {
   // Settings opened from anywhere (⌘, the palette, a menu) shows the
   // Settings list in this drawer; Sidebar slides the drawer open.
   createEffect(
-    () => app.settingsOpen(),
+    () => services.ui.settingsOpen(),
     (open) => {
       if (open && section() !== "settings") {
         setSection("settings");
@@ -189,10 +189,10 @@ export function LibraryPage(props: {
 
   const recentGroups = createMemo(() => {
     if (!visible() || section() !== "recent") return [];
-    app.today(); // Regroup at local midnight even if the drawer stays open.
-    const opened = app.lastOpened();
+    services.notes.today(); // Regroup at local midnight even if the drawer stays open.
+    const opened = services.notes.lastOpened();
     const activity = (note: Note) => lastActivityAt(note, opened);
-    const sorted = sortByProperty(app.notes(), activity);
+    const sorted = sortByProperty(services.notes.all(), activity);
     const list = terms().length
       ? rankSearchItems(sorted, terms(), noteTitle)
       : sorted;
@@ -203,8 +203,8 @@ export function LibraryPage(props: {
     if (!visible() || section() !== "activity") {
       return { indexed: 0, total: 0, pending: 0, chats: 0, tokens: 0, actions: 0 };
     }
-    const notes = app.notes();
-    const log = app.indexLog();
+    const notes = services.notes.all();
+    const log = services.aiIndex.indexLog();
     let indexed = 0;
     let pending = 0;
     for (const note of notes) {
@@ -225,7 +225,7 @@ export function LibraryPage(props: {
   const filteredActivity = createMemo(() => {
     if (!visible() || section() !== "activity") return [];
     const f = activityFilter();
-    return app.indexLog().filter((entry) => {
+    return services.aiIndex.indexLog().filter((entry) => {
       if (f === "all") return true;
       if (f === "errors") return !!entry.error || !!entry.stopped;
       if (f === "chat") return entry.kind === "chat";
@@ -303,10 +303,10 @@ export function LibraryPage(props: {
   };
 
   const openNoteAndReturn = (spaceId: string | null, noteId: string) => {
-    if (spaceId && spaceId !== app.activeSpace().id) {
-      app.switchSpace(spaceId);
+    if (spaceId && spaceId !== services.spaces.active().id) {
+      services.spaces.switchTo(spaceId);
     }
-    app.open(noteId);
+    services.spaces.open({ type: "note", id: noteId });
     props.onReturnToSpace();
   };
 
@@ -388,7 +388,7 @@ export function LibraryPage(props: {
               }}
             >
               <Show
-                when={app.indexing() || app.runningChat()}
+                when={services.aiIndex.indexing() || services.chat.runningChat()}
                 fallback={<RailIcon name="activity" />}
               >
                 <Icon icon={Loader} size={22} class="rail-icon spin" />
@@ -413,7 +413,7 @@ export function LibraryPage(props: {
               data-active={section() === "settings" ? "" : undefined}
               onClick={() => {
                 setSection("settings");
-                app.openSettings(app.settingsSection());
+                services.ui.openSettings(services.ui.settingsSection());
               }}
             >
               <RailIcon name="settings" />
@@ -428,9 +428,9 @@ export function LibraryPage(props: {
               aria-label="Edit Library theme"
               title="Edit Library theme"
               onClick={() =>
-                app.editingThemeSpaceId()
-                  ? app.closeThemeEditor()
-                  : app.openThemeEditor(libraryThemeId)
+                services.sidebar.editingThemeSpaceId()
+                  ? services.sidebar.closeThemeEditor()
+                  : services.sidebar.openThemeEditor(libraryThemeId)
               }
             >
               <Icon icon={Palette} size={15} />
@@ -441,7 +441,7 @@ export function LibraryPage(props: {
               aria-label="New space"
               title="New space"
               onClick={() => {
-                if (app.settingsOpen()) app.closeSettings();
+                if (services.ui.settingsOpen()) services.ui.closeSettings();
                 props.onCreateSpace();
               }}
             >
@@ -455,7 +455,7 @@ export function LibraryPage(props: {
             {/* ------------------------------ SPACES (Zen frosted cards) */}
             <Match when={section() === "spaces"}>
               <div class="zen-spaces-board scroll-on-move">
-                <For each={app.spaces()} keyed={(space) => space.id}>
+                <For each={services.spaces.state().spaces} keyed={(space) => space.id}>
                   {(space) => {
                     const theme = () => ({
                       label: customThemeFromLook(space().look)
@@ -466,13 +466,13 @@ export function LibraryPage(props: {
                     const noteFromKey = (key: string): Note[] => {
                       const ref = parseTabKey(key);
                       const note =
-                        ref?.type === "note" ? app.notesById().get(ref.id) : undefined;
+                        ref?.type === "note" ? services.notes.byId().get(ref.id) : undefined;
                       return note ? [note] : [];
                     };
                     const pinnedNotes = () => space().pinned.flatMap(noteFromKey);
                     const openNotes = () => spaceTabKeys(space()).flatMap(noteFromKey);
                     const isCurrentSpace = () =>
-                      space().id === app.activeSpace().id;
+                      space().id === services.spaces.active().id;
                     const renderTabRow = (
                       note: () => Note,
                       pinned: boolean,
@@ -551,14 +551,14 @@ export function LibraryPage(props: {
                             event.stopPropagation();
                             const after = afterMidY(event);
                             if (drag.spaceId === space().id) {
-                              app.moveTab(
+                              services.spaces.move(
                                 noteTab(drag.noteId),
                                 noteTab(note().id),
                                 after,
                                 space().id,
                               );
                             } else {
-                              app.moveTabBetweenSpaces(
+                              services.spaces.moveBetweenSpaces(
                                 noteTab(drag.noteId),
                                 drag.spaceId,
                                 space().id,
@@ -590,7 +590,7 @@ export function LibraryPage(props: {
                     return (
                       <article
                         class="zen-space-card"
-                        draggable={app.spaces().length > 1 ? "true" : "false"}
+                        draggable={services.spaces.state().spaces.length > 1 ? "true" : "false"}
                         data-active={isCurrentSpace() ? "" : undefined}
                         data-dragging={
                           draggedSpaceId() === space().id ? "" : undefined
@@ -649,7 +649,7 @@ export function LibraryPage(props: {
                           const tab = draggedTab();
                           if (tab && tab.spaceId !== space().id) {
                             event.preventDefault();
-                            app.moveTabBetweenSpaces(
+                            services.spaces.moveBetweenSpaces(
                               noteTab(tab.noteId),
                               tab.spaceId,
                               space().id,
@@ -660,7 +660,7 @@ export function LibraryPage(props: {
                           const movingSpace = draggedSpaceId();
                           if (movingSpace && movingSpace !== space().id) {
                             event.preventDefault();
-                            app.moveSpace(
+                            services.spaces.moveSpace(
                               movingSpace,
                               space().id,
                               afterMidX(event),
@@ -738,7 +738,7 @@ export function LibraryPage(props: {
                               ? "tab"
                               : "tabs"}
                           </span>
-                          <Show when={app.spaces().length > 1}>
+                          <Show when={services.spaces.state().spaces.length > 1}>
                             <button
                               type="button"
                               class="zen-space-card-action"
@@ -746,7 +746,7 @@ export function LibraryPage(props: {
                               title="Delete space"
                               onClick={(event) => {
                                 event.stopPropagation();
-                                app.deleteSpace(space().id);
+                                services.spaces.remove(space().id);
                               }}
                             >
                               <Icon icon={Trash2} size={13} />
@@ -781,9 +781,9 @@ export function LibraryPage(props: {
                   <For each={settingsSections()}>
                     {(entry) => {
                       const active = () =>
-                        app.settingsOpen() && app.settingsSection() === entry.id;
+                        services.ui.settingsOpen() && services.ui.settingsSection() === entry.id;
                       const icon = () =>
-                        entry.id === "appearance" && app.appearance() === "dark"
+                        entry.id === "appearance" && services.ui.appearance() === "dark"
                           ? Moon
                           : entry.icon;
                       return (
@@ -791,7 +791,7 @@ export function LibraryPage(props: {
                           type="button"
                           class="library-settings-item"
                           data-active={active() ? "" : undefined}
-                          onClick={() => app.openSettings(entry.id)}
+                          onClick={() => services.ui.openSettings(entry.id)}
                         >
                           <span class="library-settings-icon">
                             <Icon icon={icon()} size={15} />
@@ -820,18 +820,18 @@ export function LibraryPage(props: {
                     <span
                       class="zen-activity-orb"
                       data-busy={
-                        app.indexing() || app.runningChat() ? "" : undefined
+                        services.aiIndex.indexing() || services.chat.runningChat() ? "" : undefined
                       }
                     >
                       <Icon
                         icon={
-                          app.indexing() || app.runningChat()
+                          services.aiIndex.indexing() || services.chat.runningChat()
                             ? Loader
                             : Sparkles
                         }
                         size={18}
                         class={
-                          app.indexing() || app.runningChat()
+                          services.aiIndex.indexing() || services.chat.runningChat()
                             ? "spin"
                             : undefined
                         }
@@ -840,8 +840,8 @@ export function LibraryPage(props: {
                     <div>
                       <h2>AI Activity</h2>
                       <p>
-                        {app.indexProgress() ??
-                          (app.runningChat()
+                        {services.aiIndex.indexProgress() ??
+                          (services.chat.runningChat()
                             ? "Claude is working…"
                             : activityStats().pending > 0
                               ? `${activityStats().pending} notes ready to index`
@@ -853,24 +853,24 @@ export function LibraryPage(props: {
                     <button
                       type="button"
                       class="zen-pill-toggle"
-                      data-on={app.autoIndex() ? "" : undefined}
-                      onClick={() => app.setAutoIndex(!app.autoIndex())}
+                      data-on={services.aiIndex.autoIndex() ? "" : undefined}
+                      onClick={() => services.aiIndex.setAutoIndex(!services.aiIndex.autoIndex())}
                     >
                       Auto-index
                     </button>
                     <button
                       type="button"
                       class="zen-pill-toggle"
-                      data-on={app.autoTag() ? "" : undefined}
-                      onClick={() => app.setAutoTag(!app.autoTag())}
+                      data-on={services.aiIndex.autoTag() ? "" : undefined}
+                      onClick={() => services.aiIndex.setAutoTag(!services.aiIndex.autoTag())}
                     >
                       Auto-tag
                     </button>
                     <Button
                       variant="primary"
                       size="sm"
-                      disabled={app.indexing() || !app.ready()}
-                      onClick={() => void app.buildIndex()}
+                      disabled={services.aiIndex.indexing() || !services.library.ready()}
+                      onClick={() => void services.aiIndex.buildIndex()}
                     >
                       <Icon icon={Sparkles} size={13} />
                       Index now
@@ -925,11 +925,11 @@ export function LibraryPage(props: {
                       </button>
                     ))}
                   </div>
-                  <Show when={app.indexLog().length > 0}>
+                  <Show when={services.aiIndex.indexLog().length > 0}>
                     <Button
                       variant="ghost"
                       size="xs"
-                      onClick={() => app.clearIndexLog()}
+                      onClick={() => services.aiIndex.clearIndexLog()}
                     >
                       Clear log
                     </Button>
@@ -1048,7 +1048,7 @@ export function LibraryPage(props: {
                               type="button"
                               class="row result-row"
                               data-active={
-                                app.active() === noteTab(note().id) ? "" : undefined
+                                services.spaces.activeKey() === noteTab(note().id) ? "" : undefined
                               }
                               onClick={() => openNoteAndReturn(null, note().id)}
                             >
@@ -1110,8 +1110,8 @@ export function LibraryPage(props: {
                     embedded
                     query={query()}
                     onShowNotes={(filter) => {
-                      app.setFilter(filter);
-                      app.open(null);
+                      services.overview.setFilter(filter);
+                      services.spaces.open(null);
                       props.onReturnToSpace();
                     }}
                   />

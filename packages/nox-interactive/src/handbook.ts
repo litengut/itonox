@@ -10,6 +10,7 @@ import sdk from "../../../docs/interactive-sdk.md" with { type: "text" };
 import markdown from "../../../docs/markdown.md" with { type: "text" };
 import properties from "../../../docs/properties.md" with { type: "text" };
 import previews from "../../../docs/property-previews.md" with { type: "text" };
+import publishing from "../../../docs/publishing.md" with { type: "text" };
 import shortcuts from "../../../docs/shortcuts.md" with { type: "text" };
 import blocks from "../../../docs/solid-blocks.md" with { type: "text" };
 import sync from "../../../docs/sync.md" with { type: "text" };
@@ -26,6 +27,7 @@ export const handbook = new Map([
   ["markdown", markdown],
   ["properties", properties],
   ["property-previews", previews],
+  ["publishing", publishing],
   ["shortcuts", shortcuts],
   ["solid-blocks", blocks],
   ["sync", sync],

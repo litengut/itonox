@@ -21,7 +21,6 @@ import {
 } from "@nox/query/savedQueries";
 import { hasBridge, nox } from "@nox/core/bridge";
 import { withProp } from "@nox/core/properties";
-import { useApp } from "@nox/core/context";
 import { queryPoints } from "@nox/query/points";
 import {
   groupRankedNotes,
@@ -59,6 +58,7 @@ import {
   type IndexedNote,
   type QueryView,
 } from "./model";
+import { useServices } from "@nox/core/extensions";
 
 /** What the pointer was over when a context menu opened. */
 export type ContextTarget = {
@@ -113,12 +113,12 @@ export function contextTargetOf(target: EventTarget | null): ContextTarget {
  * `Sidebar` and read with `useSidebar()`.
  */
 export function createSidebarState() {
-  const app = useApp();
+  const services = useServices();
 
   // The search draft is the command palette's query: the sidebar has no
   // search field of its own, it opens the palette.
-  const query = app.paletteQuery;
-  const setQuery = app.setPaletteQuery;
+  const query = services.ui.paletteQuery;
+  const setQuery = services.ui.setPaletteQuery;
   const [treeOpen, setTreeOpen] = createSignal<Set<string>>(loadTreeOpen());
   const [draggedQuery, setDraggedQuery] = createSignal<string | undefined>();
   const [draggedTab, setDraggedTab] = createSignal<string | null>(null);
@@ -146,9 +146,9 @@ export function createSidebarState() {
   const indexed = createMemo<IndexedNote[]>((prev) => {
     // `modified:` and `opened:` terms depend on when notes were opened
     // (bucket) and on today's date.
-    const bucket = app.openedBucket();
-    const day = app.today();
-    const sorted = [...app.notes()].sort((a, b) => noteModified(b) - noteModified(a));
+    const bucket = services.notes.openedBucket();
+    const day = services.notes.today();
+    const sorted = [...services.notes.all()].sort((a, b) => noteModified(b) - noteModified(a));
     if (
       prev &&
       bucket === lastOpenedBucket &&
@@ -169,7 +169,7 @@ export function createSidebarState() {
   // The structural index deliberately ignores edits within the same day.
   // Derived readers (e.g. attachments and AI status) need the latest content.
   const currentIndex = createMemo(() => {
-    const byId = new Map(app.notes().map(note => [note.id, note]));
+    const byId = new Map(services.notes.all().map(note => [note.id, note]));
     return indexed().map(entry => {
       const item = byId.get(entry.item.id);
       return item && item !== entry.item ? { ...entry, item } : entry;
@@ -178,25 +178,25 @@ export function createSidebarState() {
   // ------------------------------------------------------------ search
   const draft = () => query().trim();
   const customMatches = createMemo(() =>
-    searchCustomQueries(draft(), queryPoints.customQueries.items(), app.savedQueries()),
+    searchCustomQueries(draft(), queryPoints.customQueries.items(), services.savedQueries.all()),
   );
   const exactCustom = () => customMatches().find((entry) => entry.exact);
   const [revealQuery, setRevealQuery] = createSignal<{ expression: string } | null>(null);
   function openCustom(folder: SavedQuery) {
-    if (!app.savedQueries().some((item) => item.expression === folder.expression)) {
-      app.setSavedQueries((items) => [...items, { ...folder }]);
+    if (!services.savedQueries.all().some((item) => item.expression === folder.expression)) {
+      services.savedQueries.update((items) => [...items, { ...folder }]);
     }
     expandQuery(folder.expression, true);
     setQuery("");
-    app.setPaletteOpen(false);
+    services.ui.setPaletteOpen(false);
     setRevealQuery({ expression: folder.expression });
   }
   function canSaveExpression(expression: string): boolean {
     const trimmed = expression.trim();
     if (!trimmed) return false;
-    const parsed = parseUnifiedQuery(trimmed, app.properties);
+    const parsed = parseUnifiedQuery(trimmed, services.properties);
     if (!parsed.valid || parsed.commandMode) return false;
-    return !app.savedQueries().some((item) => item.expression === trimmed);
+    return !services.savedQueries.all().some((item) => item.expression === trimmed);
   }
 
   // Saved queries keep their open state with the tree branches, so a query
@@ -210,7 +210,7 @@ export function createSidebarState() {
   /** Opens the command palette searching for `value`. */
   function updateQuery(value: string) {
     setQuery(value);
-    app.setPaletteOpen(true);
+    services.ui.setPaletteOpen(true);
   }
 
   function insertTag(tag: string) {
@@ -218,9 +218,9 @@ export function createSidebarState() {
   }
 
   function asUnifiedExpression(expression: string): string {
-    const folder = app.savedQueries().find((item) => item.expression === expression);
+    const folder = services.savedQueries.all().find((item) => item.expression === expression);
     if (folder && isLegacySavedQuery(folder)) {
-      return upgradeSavedQuery(folder, app.properties).expression;
+      return upgradeSavedQuery(folder, services.properties).expression;
     }
     return expression;
   }
@@ -232,7 +232,7 @@ export function createSidebarState() {
   function saveQueryExpression(expression: string, name?: string): boolean {
     const trimmed = expression.trim();
     if (!canSaveExpression(trimmed)) return false;
-    app.setSavedQueries((items) => [
+    services.savedQueries.update((items) => [
       ...items,
       {
         id: crypto.randomUUID(),
@@ -249,7 +249,7 @@ export function createSidebarState() {
   /** Opens the command palette with an empty search. */
   function focusSearch() {
     setQuery("");
-    app.setPaletteOpen(true);
+    services.ui.setPaletteOpen(true);
   }
 
   // -------------------------------------------------------------- trees
@@ -265,34 +265,34 @@ export function createSidebarState() {
 
   /** The property a saved query is grouped by, if it still exists. */
   function groupedBy(expression: string) {
-    const folder = app
-      .savedQueries()
+    const folder = services.savedQueries
+      .all()
       .find((item) => item.expression === expression);
     if (!folder) return undefined;
     if (!isLegacySavedQuery(folder)) {
-      const firstGroup = parseUnifiedQuery(expression, app.properties).modifiers.groups[0];
+      const firstGroup = parseUnifiedQuery(expression, services.properties).modifiers.groups[0];
       if (firstGroup) {
-        return firstGroup.property ?? (firstGroup.field === "tag" ? app.properties.get("tags")?.property : undefined);
+        return firstGroup.property ?? (firstGroup.field === "tag" ? services.properties.get("tags")?.property : undefined);
       }
     }
     const layout = folder.layout;
-    return layout?.as === "groups" ? app.properties.get(layout.by)?.property : undefined;
+    return layout?.as === "groups" ? services.properties.get(layout.by)?.property : undefined;
   }
   function setGroupBy(expression: string, id: string | undefined) {
-    const folder = app.savedQueries().find((item) => item.expression === expression);
+    const folder = services.savedQueries.all().find((item) => item.expression === expression);
     if (!folder) return;
-    const prop = id ? app.properties.get(id)?.property : undefined;
+    const prop = id ? services.properties.get(id)?.property : undefined;
     const hasModifier =
       !isLegacySavedQuery(folder) ||
-      parseUnifiedQuery(expression, app.properties).modifiers.groups.length > 0;
+      parseUnifiedQuery(expression, services.properties).modifiers.groups.length > 0;
     if (hasModifier) {
       const nextExpr = withGroupModifier(
         expression,
-        app.properties,
+        services.properties,
         prop ? { field: prop.id === "tags" ? "tag" : prop.key } : null,
       );
       const wasOpen = queryOpen(expression);
-      app.setSavedQueries((items) =>
+      services.savedQueries.update((items) =>
         items.map((item) =>
           item.expression === expression
             ? {
@@ -307,7 +307,7 @@ export function createSidebarState() {
       if (wasOpen || id) expandQuery(nextExpr, true);
       return;
     }
-    app.setSavedQueries((items) =>
+    services.savedQueries.update((items) =>
       items.map((item) =>
         item.expression === expression
           ? { ...item, layout: id ? { as: "groups", by: id } : { as: "list" } }
@@ -334,8 +334,8 @@ export function createSidebarState() {
   const owner = getOwner();
   createEffect(
     () =>
-      app
-        .savedQueries()
+      services.savedQueries
+        .all()
         .filter((folder) => queryOpen(folder.expression) && !customQuery(folder.expression))
         .map((folder) => ({
           expression: folder.expression,
@@ -360,14 +360,14 @@ export function createSidebarState() {
         const managed = runWithOwner(owner, () => createRoot((dispose) => {
           const session = createSearchSession({
             query: () => expr,
-            notes: app.notes,
-            catalog: app.properties,
+            notes: services.notes.all,
+            catalog: services.properties,
             semantic: hasBridge() ? nox.semantic : undefined,
             opened: () => {
-              app.openedBucket();
+              services.notes.openedBucket();
               return lastOpenedSignal();
             },
-            today: app.today,
+            today: services.notes.today,
             parseOptions: () => ({ legacy: entry.legacy }),
             debounceMs: 0,
           });
@@ -386,14 +386,14 @@ export function createSidebarState() {
   });
 
   const emptyPipeline: QueryPipelineResult = {
-    parsed: parseUnifiedQuery("", app.properties),
+    parsed: parseUnifiedQuery("", services.properties),
     eligible: [],
     results: [],
     totalUnique: 0,
     groups: [],
   };
 
-  /** Unified pipeline result for an open ordinary saved query (preserving `match?.id` and `ResultGroup`s). */
+  /** Unified pipeline result for an open ordinary saved query (preserving `match?.ref` and `ResultGroup`s). */
   function savedPipeline(expression: string): QueryPipelineResult {
     const managed = savedSessions().get(expression);
     if (!managed) return emptyPipeline;
@@ -408,7 +408,7 @@ export function createSidebarState() {
           groups: groupRankedNotes(
             base.results,
             [{ field, property: legacyGroup, range: { start: 0, end: 0 } }],
-            app.properties,
+            services.properties,
           ),
         };
       }
@@ -419,11 +419,11 @@ export function createSidebarState() {
   /** Custom extension query views (e.g. OneNote notebook trees), independent of ordinary queries. */
   const customViews = createMemo<Map<string, QueryView>>(() => {
     const next = new Map<string, QueryView>();
-    for (const folder of app.savedQueries()) {
+    for (const folder of services.savedQueries.all()) {
       if (!queryOpen(folder.expression)) continue;
       const owner = customQuery(folder.expression);
       if (owner?.build) {
-        next.set(folder.expression, owner.build(currentIndex(), app.properties));
+        next.set(folder.expression, owner.build(currentIndex(), services.properties));
       }
     }
     return next;
@@ -439,7 +439,7 @@ export function createSidebarState() {
    * folder at the same path (a OneNote section) add it there too.
    */
   function fileInPath(noteId: string, segments: readonly string[]) {
-    app.setProperty(noteId, "path", segments.join("/"));
+    services.propertyActions.setProperty(noteId, "path", segments.join("/"));
     for (const decorator of queryPoints.treeDecorators.items()) decorator.dropOnPath?.(noteId, segments);
   }
 
@@ -457,17 +457,17 @@ export function createSidebarState() {
         run: (noteId, copy) => onDrop(noteId, copy),
       };
     }
-    const folder = app.savedQueries().find((item) => item.expression === expression);
-    const { tags, properties } = valuesMatching(expression, app.properties, {
+    const folder = services.savedQueries.all().find((item) => item.expression === expression);
+    const { tags, properties } = valuesMatching(expression, services.properties, {
       legacy: folder ? isLegacySavedQuery(folder) : false,
     });
     if (!tags.length && !Object.keys(properties).length) return undefined;
-    const original = (tag: string) => app.tagOptionsByName().get(tag)?.name ?? tag;
+    const original = (tag: string) => services.tags.tagOptionsByName().get(tag)?.name ?? tag;
     return {
       effect: () => "copy",
       run: (noteId) => {
-        for (const tag of tags) app.tagNote(noteId, original(tag));
-        for (const [id, value] of Object.entries(properties)) app.setProperty(noteId, id, value);
+        for (const tag of tags) services.tags.tagNote(noteId, original(tag));
+        for (const [id, value] of Object.entries(properties)) services.propertyActions.setProperty(noteId, id, value);
       },
       arrange: true,
     };
@@ -495,7 +495,7 @@ export function createSidebarState() {
    */
   function arrangeable(expression: string) {
     if (customQuery(expression)) return true;
-    const parsed = parseUnifiedQuery(expression, app.properties, { legacy: true });
+    const parsed = parseUnifiedQuery(expression, services.properties, { legacy: true });
     return parsed.valid && !parsed.modifiers.sorts.length;
   }
 
@@ -506,14 +506,14 @@ export function createSidebarState() {
   function arrange(ids: readonly string[], noteId: string, targetId: string, before: boolean) {
     const order = new Map(arrangedIds(ids, noteId, targetId, before).map((id, index) => [id, index]));
     let changed = false;
-    const next = app.latestNotes().map((note) => {
+    const next = services.notes.latest().map((note) => {
       const value = order.get(note.id);
       if (value === undefined) return note;
       const updated = withProp(note, "order", value);
       if (updated !== note) changed = true;
       return updated;
     });
-    if (changed) app.commit(next);
+    if (changed) services.notes.commit(next, "user");
   }
 
   /** Explicit drop handler for a unified `ResultGroup` (no composite-key prefix guessing). */
@@ -524,35 +524,35 @@ export function createSidebarState() {
       return (noteId) => fileInPath(noteId, segments);
     }
     if (group.tagName) {
-      const tag = app.tagOptionsByName().get(group.tagName)?.name ?? group.tagName;
-      return (noteId) => app.tagNote(noteId, tag);
+      const tag = services.tags.tagOptionsByName().get(group.tagName)?.name ?? group.tagName;
+      return (noteId) => services.tags.tagNote(noteId, tag);
     }
     if (group.propertyId && group.initial !== undefined) {
       const propId = group.propertyId;
       const value = group.initial;
-      return (noteId) => app.setProperty(noteId, propId, value);
+      return (noteId) => services.propertyActions.setProperty(noteId, propId, value);
     }
     return undefined;
   }
 
   /** Create a new note inside a unified `ResultGroup`, inheriting all ancestor group defaults. */
   function newNoteInGroup(expression: string, group: ResultGroup) {
-    const folder = app.savedQueries().find((item) => item.expression === expression);
+    const folder = services.savedQueries.all().find((item) => item.expression === expression);
     const legacy = folder ? isLegacySavedQuery(folder) : false;
-    const { tags, properties } = valuesMatching(expression, app.properties, {
+    const { tags, properties } = valuesMatching(expression, services.properties, {
       tags: group.inheritedTags,
       properties: group.inheritedProperties,
       legacy,
     });
-    const original = (tag: string) => app.tagOptionsByName().get(tag)?.name ?? tag;
-    app.createTagged(
+    const original = (tag: string) => services.tags.tagOptionsByName().get(tag)?.name ?? tag;
+    services.notes.createTagged(
       tags.map(original),
       group.label,
       Object.keys(properties).length ? properties : undefined,
     );
   }
   function tagLook(node: QueryTreeNode<Note>): BranchLook {
-    const category = app.tagOptionsByName().get(node.tag);
+    const category = services.tags.tagOptionsByName().get(node.tag);
     return {
       label: category?.name ?? node.tag,
       icon: category ? tagIcons[category.icon] : Folder,
@@ -580,17 +580,17 @@ export function createSidebarState() {
   function newNoteIn(expression: string, node: QueryTreeNode<Note>) {
     const look = branchLook(expression, node);
     if (look.create) return look.create();
-    const folder = app.savedQueries().find((item) => item.expression === expression);
+    const folder = services.savedQueries.all().find((item) => item.expression === expression);
     const legacy = folder ? isLegacySavedQuery(folder) : false;
     const inPath = node.path.length > 0 && (node.key === pathBranchKey(node.path) || node.key.startsWith("path:"));
-    const { tags, properties } = valuesMatching(expression, app.properties, {
+    const { tags, properties } = valuesMatching(expression, services.properties, {
       tags: inPath ? [] : node.path,
       properties: look.initial,
       legacy,
     });
-    const original = (tag: string) => app.tagOptionsByName().get(tag)?.name ?? tag;
+    const original = (tag: string) => services.tags.tagOptionsByName().get(tag)?.name ?? tag;
     const initial = inPath ? { ...properties, path: node.path.join("/") } : properties;
-    app.createTagged(
+    services.notes.createTagged(
       tags.map(original),
       look.label,
       Object.keys(initial).length ? initial : undefined,

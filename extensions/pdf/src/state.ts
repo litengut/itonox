@@ -1,5 +1,3 @@
-import { applyDarkModeFilter } from "@excalidraw/common";
-import { exportToSvg } from "@excalidraw/excalidraw";
 import type { FileId } from "@excalidraw/element/types";
 import type { BinaryFiles, DataURL } from "@excalidraw/excalidraw/types";
 import type { CanvasElementSkeletons, CanvasService } from "@nox/canvas/augment";
@@ -10,12 +8,7 @@ import {
 } from "@nox/core/extensions";
 import { isKind, noteTitle } from "@nox/core/notes";
 import { createSignal } from "solid-js";
-import {
-  buildPdfDocumentHtml,
-  resolvePaperColor,
-  resolvePdfLayout,
-  type PDFExportSettings,
-} from "./export";
+import type { PDFExportSettings } from "./export";
 import type { PdfApi, PdfImportRequest } from "./types";
 
 const pdfApi = extensionBridge<PdfApi>("pdf");
@@ -52,6 +45,12 @@ export function createPdfState(services: PdfServices) {
           : "Add something to the canvas before exporting.",
       );
 
+    const [{ exportToSvg }, { applyDarkModeFilter }, layoutTools] = await Promise.all([
+      import("@excalidraw/excalidraw"),
+      import("@excalidraw/common"),
+      import("./export"),
+    ]);
+    const { buildPdfDocumentHtml, resolvePaperColor, resolvePdfLayout } = layoutTools;
     const svg = await exportToSvg({
       elements,
       files: scene.files,
@@ -154,7 +153,7 @@ export function createPdfState(services: PdfServices) {
       };
     });
     // A dropped PDF starts where it was dropped.
-    const count = services.canvas.insertElements({
+    const count = await services.canvas.insertElements({
       title: file.name.replace(/\.[^.]+$/, ""),
       elements,
       files,

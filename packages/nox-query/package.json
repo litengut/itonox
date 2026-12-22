@@ -10,11 +10,12 @@
     "./*": "./src/*.ts"
   },
   "dependencies": {
-    "@excalidraw/element": "0.18.0",
     "@nox/core": "0.1.0",
-    "@nox/property-types": "0.1.0",
     "@nox/ui": "0.1.0",
     "date-fns": "4.1.0",
     "solid-js": "2.0.5"
+  },
+  "devDependencies": {
+    "@nox/property-types": "0.1.0"
   }
 }

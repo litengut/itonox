@@ -1,16 +1,14 @@
-import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { z } from "zod";
 import type { ToolArgs } from "./schemas";
 import { coreToolDefs, coreToolNames, type CoreToolDef, type CoreToolName } from "./schemas";
 import { nox } from "@nox/core/bridge";
 import type { CommandSpec } from "@nox/core/commands";
 import { points, type CoreServices } from "@nox/core/extensions";
-import type { CanvasService } from "@nox/canvas/augment";
-import type { AgentTurn } from "../augment";
+import type { AgentTurn } from "@nox/core/commands/types";
 import { settingsSections } from "@nox/core/settingsSections";
 import { readDiagnostics } from "@nox/interactive/renderer/runtime";
 import { activityTabKey, claudeTabKey } from "@nox/agent/chat";
-import { cleanTitle, noteDescription } from "@nox/agent/aiIndex";
+import { cleanTitle, noteDescription } from "@nox/query/aiIndex";
 import { elementText } from "@nox/canvas/data";
 import {
   assembleNote,
@@ -22,11 +20,12 @@ import {
   type Note,
   type NoteOf,
 } from "@nox/core/notes";
-import { parseAITags } from "../aiIndex";
+import { parseAITags } from "@nox/query/aiIndex";
 import { parseTags, readTags } from "@nox/query/tags";
 import { searchNotes } from "@nox/query/noteSearch";
 import {
   findTagIcon,
+  iconPalette,
   loadTagColor,
   lookValue,
   readLook,
@@ -57,33 +56,9 @@ import {
   noteTab,
   parseTabKey,
   spaceTabKeys,
-  type SpacesState,
   type TabKey,
 } from "@nox/core/spaces";
-import { createCanvasTools } from "./canvasTools";
-import type { AppStore } from "@nox/core/register";
-
-/** What the app hands the agent package: reads and hooks that live in the store. */
-export type AgentHost = {
-  /** Untracked, always-current reads (Solid batches signal writes). */
-  activeId: () => string | null;
-  spaces: () => SpacesState;
-  api: () => ExcalidrawImperativeAPI | null;
-  settingsOpen: () => boolean;
-  hiddenTags: () => string[];
-  /** Opens the canvas if needed and resolves with its live API. */
-  waitForCanvas: (noteId: string) => Promise<ExcalidrawImperativeAPI>;
-  /** Runs a task once Claude's turn ends. */
-  afterTurn: (task: () => void) => void;
-  /** Records a note a tool read or changed on the running chat. */
-  touchNote?: (noteId: string) => void;
-};
-
-export type ToolDeps = AgentHost & {
-  app: AppStore;
-  /** Core and canvas services provided by the extension host. */
-  services: CoreServices & { canvas: CanvasService };
-};
+import type { createCanvasTools } from "./canvasTools";
 
 type Handlers = {
   [T in CoreToolName]: (args: ToolArgs[T]) => unknown;
@@ -169,10 +144,12 @@ function summary(catalog: PropertyCatalog, note: Note) {
  * Contribute the commands through `points.commands`; other extensions
  * contribute theirs beside them.
  */
-export function createAgentTools(deps: ToolDeps) {
-  const { app, services } = deps;
+export function createAgentTools(services: CoreServices) {
   const notes = () => services.notes.latest();
-  const canvasTools = createCanvasTools();
+  // They bring in Excalidraw, so they load with the first tool that needs them.
+  let loadedCanvasTools: Promise<ReturnType<typeof createCanvasTools>> | undefined;
+  const canvasTools = () =>
+    (loadedCanvasTools ??= import("./canvasTools").then((module) => module.createCanvasTools()));
 
   /** The note a tool targets: the given ID, else the open note. */
   function noteOf(id?: string) {
@@ -186,7 +163,7 @@ export function createAgentTools(deps: ToolDeps) {
         target = id;
       }
     } else {
-      const active = deps.activeId();
+      const active = services.spaces.latestActiveNoteId();
       const ref = parseTabKey(active);
       if (ref) {
         if (ref.type === "note") target = ref.id;
@@ -198,7 +175,7 @@ export function createAgentTools(deps: ToolDeps) {
       throw new Error("No note is open. Pass a noteId.");
     const note = notes().find((item) => item.id === target);
     if (!note) throw new Error("No note has that ID.");
-    deps.touchNote?.(note.id);
+    services.chat.touchNote(note.id);
     return note;
   }
   function markdownNote(id?: string): NoteOf<"markdown"> {
@@ -222,9 +199,9 @@ export function createAgentTools(deps: ToolDeps) {
       },
       "agent",
     );
-  const canvas = (id?: string) => deps.waitForCanvas(noteOf(id).id);
+  const canvas = (id?: string) => services.canvas.waitFor(noteOf(id).id);
   function spaceOf(id: string) {
-    const space = deps.spaces().spaces.find((item) => item.id === id);
+    const space = services.spaces.latest().spaces.find((item) => item.id === id);
     if (!space) throw new Error("No space has that ID.");
     return space;
   }
@@ -292,7 +269,7 @@ export function createAgentTools(deps: ToolDeps) {
     const option =
       options.find((o) => o.id === item) ??
       findOptionByName({ options }, item) ??
-      (create ? app.addPropertyOption(def.id, item) : null);
+      (create ? services.propertyActions.addPropertyOption(def.id, item) : null);
     if (!option && create)
       throw new Error(`Could not add “${item}” to ${def.name}.`);
     return option?.id;
@@ -328,7 +305,7 @@ export function createAgentTools(deps: ToolDeps) {
     return next;
   }
   function describeProperty(def: Property, all: readonly Note[]) {
-    const hidden = new Set(deps.hiddenTags());
+    const hidden = new Set(services.tags.latestHiddenOverviewTags());
     const counts = new Map<string, number>();
     if (isChoice(def))
       for (const note of all)
@@ -338,7 +315,7 @@ export function createAgentTools(deps: ToolDeps) {
         }
     const options =
       def.id === "tags"
-        ? app.tagOptions().map((tag) => ({
+        ? services.tags.tagOptions().map((tag) => ({
               name: tag.name,
               color: tag.color,
               icon: tag.icon,
@@ -378,16 +355,16 @@ export function createAgentTools(deps: ToolDeps) {
       );
     if (
       icon !== undefined &&
-      !(app.tagIconNames as readonly string[]).includes(icon)
+      !(iconPalette as readonly string[]).includes(icon)
     )
       throw new Error(
-        `Unknown icon. Use one of: ${app.tagIconNames.join(", ")}.`,
+        `Unknown icon. Use one of: ${iconPalette.join(", ")}.`,
       );
   }
   function setHiddenOnCards(tag: string, hide: boolean) {
     const key = normalizeTag(tag);
-    const hidden = deps.hiddenTags().filter((item) => item !== key);
-    app.setHiddenOverviewTags(hide ? [...hidden, key] : hidden);
+    const hidden = services.tags.latestHiddenOverviewTags().filter((item) => item !== key);
+    services.tags.setHiddenOverviewTags(hide ? [...hidden, key] : hidden);
   }
 
   /** Clears an option from every note, then removes it from its property. */
@@ -413,7 +390,7 @@ export function createAgentTools(deps: ToolDeps) {
     });
     if (changed) services.notes.commit(next, "agent");
     const def = propertyOf(id);
-    app.saveProperty(
+    services.propertyActions.saveProperty(
       withOptions(def, optionsOf(def.type).filter((item) => item.id !== optionId)),
     );
   }
@@ -430,7 +407,7 @@ export function createAgentTools(deps: ToolDeps) {
 
   function tagOf(tag: string) {
     const key = normalizeTag(tag);
-    return app.tagOptions().find((item) => normalizeTag(item.name) === key);
+    return services.tags.tagOptions().find((item) => normalizeTag(item.name) === key);
   }
 
   function manageOption({
@@ -456,7 +433,7 @@ export function createAgentTools(deps: ToolDeps) {
       const existing = tagOf(option);
       if (action === "delete") {
         if (!existing) throw new Error(`No tag named “${option}”.`);
-        app.deleteTag(existing.name);
+        services.tags.deleteTag(existing.name);
         return {
           status: `Asked the user to confirm deleting “${existing.name}” in a dialog.`,
         };
@@ -468,11 +445,11 @@ export function createAgentTools(deps: ToolDeps) {
         ...(tagIcon && { icon: tagIcon }),
       };
       if (existing) {
-        if (Object.keys(look).length) setTagLook(app, existing.name, look);
-      } else app.addTag(option, look);
+        if (Object.keys(look).length) setTagLook(services, existing.name, look);
+      } else services.tags.addTag(option, look);
       let tag = existing?.name ?? parseTags(option)[0] ?? option;
       if (hiddenOnCards !== undefined) setHiddenOnCards(tag, hiddenOnCards);
-      if (newName) tag = app.renameTagTo(tag, newName);
+      if (newName) tag = services.tags.renameTagTo(tag, newName);
       return { property: "tags", option: tag, added: !existing };
     }
     if (!isChoice(def))
@@ -500,7 +477,7 @@ export function createAgentTools(deps: ToolDeps) {
         status: `Asked the user to confirm deleting “${found.name}” in a dialog.`,
       };
     }
-    const target = found ?? app.addPropertyOption(def.id, option);
+    const target = found ?? services.propertyActions.addPropertyOption(def.id, option);
     if (!target) throw new Error(`Could not add “${option}” to ${def.name}.`);
     const current = propertyOf(def.id);
     if (newName || color || icon) {
@@ -513,7 +490,7 @@ export function createAgentTools(deps: ToolDeps) {
             }
           : item,
       );
-      if (!app.saveProperty(withOptions(current, options)))
+      if (!services.propertyActions.saveProperty(withOptions(current, options)))
         throw new Error(
           `Could not update “${target.name}”. Option names must be unique.`,
         );
@@ -530,7 +507,7 @@ export function createAgentTools(deps: ToolDeps) {
 
   const handlers: Handlers = {
     get_app_state: () => {
-      const state = deps.spaces();
+      const state = services.spaces.latest();
       const space = activeSpaceOf(state);
       const all = notes();
       const byId = new Map(all.map((note) => [note.id, note]));
@@ -554,7 +531,7 @@ export function createAgentTools(deps: ToolDeps) {
       const activeRef = parseTabKey(active);
       const open = activeRef?.type === "note" ? byId.get(activeRef.id) : undefined;
       return {
-        view: deps.settingsOpen()
+        view: services.ui.settingsOpen()
           ? "settings"
           : active === activityTabKey
           ? "activity"
@@ -564,7 +541,7 @@ export function createAgentTools(deps: ToolDeps) {
           ? "note"
           : "all_notes",
         openNote: open ? brief(open) : null,
-        allNotesFilter: app.filter(),
+        allNotesFilter: services.overview.filter(),
         noteCount: all.length,
         activeSpace: {
           id: space.id,
@@ -586,17 +563,17 @@ export function createAgentTools(deps: ToolDeps) {
         essentials: state.essentials.flatMap(ref),
         properties: definitions().map((def) => describeProperty(def, all)),
         settings: {
-          appearance: app.appearance(),
+          appearance: services.ui.appearance(),
           canvasTheme: services.canvas.appearance(),
-          sidebarMode: app.sidebarMode(),
-          sidebarCollapsed: app.sidebarCollapsed(),
-          collapsedStyle: app.collapsedStyle(),
-          tabLayout: app.tabLayout(),
-          autoIndex: app.autoIndex(),
-          autoTag: app.autoTag(),
+          sidebarMode: services.sidebar.mode(),
+          sidebarCollapsed: services.sidebar.collapsed(),
+          collapsedStyle: services.sidebar.collapsedStyle(),
+          tabLayout: services.sidebar.tabLayout(),
+          autoIndex: services.aiIndex.autoIndex(),
+          autoTag: services.aiIndex.autoTag(),
         },
         validValues: {
-          icons: app.tagIconNames,
+          icons: iconPalette,
           colors: `<hue>-<shade>; hues: ${tagHues.join(
             ", ",
           )}; shades: ${tagShades.join(", ")}`,
@@ -626,7 +603,7 @@ export function createAgentTools(deps: ToolDeps) {
           ? {
               ...brief(note),
               preview: notePreview(note).slice(0, 320),
-              isOpenNote: note.id === deps.activeId() || undefined,
+              isOpenNote: note.id === services.spaces.latestActiveNoteId() || undefined,
             }
           : brief(note),
       );
@@ -639,7 +616,7 @@ export function createAgentTools(deps: ToolDeps) {
 
     read_note: ({ noteId, offset = 0 }) => {
       const item = noteOf(noteId);
-      const instance = deps.activeId() === item.id ? deps.api() : null;
+      const instance = services.spaces.latestActiveNoteId() === item.id ? services.canvas.latestApi() : null;
       const rawElements =
         instance?.getSceneElements() ??
         (isKind(item, "canvas") ? item.elements : []);
@@ -650,7 +627,7 @@ export function createAgentTools(deps: ToolDeps) {
         kind: String(item.properties.kind ?? ""),
         properties: readableProperties(services.properties, item, services.properties.visible()),
         description: noteDescription(item),
-        isOpenNote: item.id === deps.activeId(),
+        isOpenNote: item.id === services.spaces.latestActiveNoteId(),
         markdown: isKind(item, "markdown")
           ? item.text.slice(offset, offset + 16000)
           : undefined,
@@ -713,8 +690,8 @@ export function createAgentTools(deps: ToolDeps) {
     open_view: ({ view, filter, section }) => {
       if (view === "all_notes") {
         services.spaces.open(null);
-        if (filter !== undefined) app.setFilter(filter);
-      } else if (view === "activity") app.showActivity();
+        if (filter !== undefined) services.overview.setFilter(filter);
+      } else if (view === "activity") services.aiIndex.showActivity();
       else {
         const ids = settingsSections().map((item) => item.id);
         if (section && !ids.includes(section))
@@ -744,7 +721,7 @@ export function createAgentTools(deps: ToolDeps) {
       );
       const created: Note = withValues(base, properties);
       services.notes.commit([created, ...notes()], "agent");
-      deps.touchNote?.(created.id);
+      services.chat.touchNote(created.id);
       if (open) services.spaces.open({ type: "note", id: created.id }, { keep: true });
       return { id: created.id, title: noteTitle(created), opened: open };
     },
@@ -753,7 +730,7 @@ export function createAgentTools(deps: ToolDeps) {
       const note = noteOf(noteId);
       const clean = cleanTitle(title);
       if (!clean) throw new Error("Enter a title.");
-      app.renameNote(note.id, clean);
+      services.notes.rename(note.id, clean);
       return { title: clean };
     },
 
@@ -862,13 +839,13 @@ export function createAgentTools(deps: ToolDeps) {
       );
       if (action === "create") {
         if (!name?.trim() || !type) throw new Error("Pass a name and type.");
-        const created = app.createProperty(name, typeFor(type, itemType));
+        const created = services.propertyActions.createProperty(name, typeFor(type, itemType));
         if (!created)
           throw new Error(
             `Could not create “${name}”. Names must be unique and can't use : & | ! ( ) " # ,`,
           );
         if (icon || Object.keys(settings).length)
-          app.saveProperty({
+          services.propertyActions.saveProperty({
             ...propertyOf(created.id),
             ...(icon && { icon }),
             ...settings,
@@ -887,7 +864,7 @@ export function createAgentTools(deps: ToolDeps) {
           detail: `This removes the ${def.name} property and its value from every note. This can't be undone.`,
           confirmLabel: "Delete",
           destructive: true,
-          confirm: () => app.deleteProperty(def.id),
+          confirm: () => services.propertyActions.deleteProperty(def.id),
         });
         return {
           status: `Asked the user to confirm deleting ${def.name} in a dialog. It is not deleted yet.`,
@@ -904,7 +881,7 @@ export function createAgentTools(deps: ToolDeps) {
         ...(icon && { icon }),
         ...settings,
       };
-      if (!app.saveProperty(next))
+      if (!services.propertyActions.saveProperty(next))
         throw new Error(
           `Could not update ${def.name}. Names must be unique, and a type change must keep every value.`,
         );
@@ -913,7 +890,7 @@ export function createAgentTools(deps: ToolDeps) {
 
     delete_note: ({ noteId }) => {
       const note = noteOf(noteId);
-      app.deleteNote(note.id);
+      services.notes.remove(note.id, { ask: true });
       return {
         status: `Asked the user to confirm deleting “${noteTitle(note)}” in a dialog. It is not deleted yet.`,
       };
@@ -951,32 +928,32 @@ export function createAgentTools(deps: ToolDeps) {
     edit_canvas: async (args) => {
       if (!args.add?.length && !args.update?.length && !args.delete?.length)
         throw new Error("Pass elements to add, update, or delete.");
-      return canvasTools.editCanvas(await canvas(args.noteId), args);
+      return (await canvasTools()).editCanvas(await canvas(args.noteId), args);
     },
 
     arrange_elements: async (args) =>
-      canvasTools.arrange(await canvas(args.noteId), args),
+      (await canvasTools()).arrange(await canvas(args.noteId), args),
 
     create_diagram: async (args) =>
-      canvasTools.diagram(await canvas(args.noteId), args),
+      (await canvasTools()).diagram(await canvas(args.noteId), args),
 
     create_mermaid_diagram: async ({ noteId, mermaid, x, y }) =>
-      canvasTools.mermaid(await canvas(noteId), mermaid, { x, y }),
+      (await canvasTools()).mermaid(await canvas(noteId), mermaid, { x, y }),
 
     create_table: async (args) =>
-      canvasTools.table(await canvas(args.noteId), args),
+      (await canvasTools()).table(await canvas(args.noteId), args),
 
     create_chart: async (args) => {
       for (const entry of args.series)
         if (args.type !== "pie" && entry.values.length !== args.labels.length)
           throw new Error("Each series needs one value per label.");
-      return canvasTools.chart(await canvas(args.noteId), args);
+      return (await canvasTools()).chart(await canvas(args.noteId), args);
     },
 
     take_screenshot: async ({ noteId, ids, maxSize }) => {
       const note = noteOf(noteId);
       if (isKind(note, "interactive")) {
-        if (deps.activeId() !== note.id)
+        if (services.spaces.latestActiveNoteId() !== note.id)
           services.spaces.open({ type: "note", id: note.id }, { keep: true });
         const started = Date.now();
         let root: HTMLElement | null = null;
@@ -1017,21 +994,21 @@ export function createAgentTools(deps: ToolDeps) {
           ...(diag.runtimeError && { runtimeError: diag.runtimeError }),
         };
       }
-      return canvasTools.screenshot(await canvas(note.id), ids, maxSize);
+      return (await canvasTools()).screenshot(await canvas(note.id), ids, maxSize);
     },
 
     describe_canvas: async ({ noteId, offset }) =>
-      canvasTools.describe(await canvas(noteId), offset),
+      (await canvasTools()).describe(await canvas(noteId), offset),
 
     search_canvas: async ({ noteId, query, types }) =>
-      canvasTools.search(await canvas(noteId), query, types),
+      (await canvasTools()).search(await canvas(noteId), query, types),
 
     check_layout: async ({ noteId, ids }) =>
-      canvasTools.checkLayout(await canvas(noteId), ids),
+      (await canvasTools()).checkLayout(await canvas(noteId), ids),
 
     canvas_snapshot: async (args) => {
       const note = noteOf(args.noteId);
-      return canvasTools.snapshot(await canvas(note.id), note.id, args);
+      return (await canvasTools()).snapshot(await canvas(note.id), note.id, args);
     },
 
     focus_canvas: async ({ noteId, ids }) => {
@@ -1066,7 +1043,7 @@ export function createAgentTools(deps: ToolDeps) {
       if (action === "go_forward") return services.spaces.forward();
       const note = noteOf(noteId);
       const key = noteTab(note.id);
-      const state = deps.spaces();
+      const state = services.spaces.latest();
       const space = activeSpaceOf(state);
       const pinned = space.pinned.includes(key);
       const essential = state.essentials.includes(key);
@@ -1089,26 +1066,27 @@ export function createAgentTools(deps: ToolDeps) {
     },
 
     create_space: ({ name, icon }) => {
-      app.addSpace({ name, icon });
-      const created = activeSpaceOf(deps.spaces());
+      services.spaces.create({ name, icon });
+      const created = activeSpaceOf(services.spaces.latest());
       return { id: created.id, name: created.name, icon: created.icon };
     },
 
     edit_space: ({ spaceId, name, icon, appearance }) => {
-      const space = spaceId ? spaceOf(spaceId) : activeSpaceOf(deps.spaces());
-      app.editSpace(space.id, {
+      const space = spaceId ? spaceOf(spaceId) : activeSpaceOf(services.spaces.latest());
+      const change = {
         ...(name && { name: name.trim() }),
         ...(icon && { icon }),
         ...(appearance && { look: { ...space.look, appearance } }),
-      });
+      };
+      services.spaces.edit(space.id, (current) => ({ ...current, ...change }));
       return { id: space.id };
     },
 
     delete_space: ({ spaceId }) => {
       const space = spaceOf(spaceId);
-      if (deps.spaces().spaces.length <= 1)
+      if (services.spaces.latest().spaces.length <= 1)
         throw new Error("The last space can't be deleted.");
-      app.deleteSpace(space.id);
+      services.spaces.remove(space.id);
       return {
         status: `Asked the user to confirm deleting the space “${space.name}” in a dialog.`,
       };
@@ -1118,25 +1096,25 @@ export function createAgentTools(deps: ToolDeps) {
       const note = noteOf(noteId);
       const key = noteTab(note.id);
       const target = spaceOf(spaceId);
-      const state = deps.spaces();
+      const state = services.spaces.latest();
       const holds = (space: typeof state.spaces[number]) =>
         space.pinned.includes(key) || spaceTabKeys(space).includes(key);
       const from =
         [activeSpaceOf(state), ...state.spaces].find(holds) ??
         activeSpaceOf(state);
       if (from.id !== target.id)
-        app.moveTabBetweenSpaces(key, from.id, target.id);
+        services.spaces.moveBetweenSpaces(key, from.id, target.id);
       if (follow) services.spaces.switchTo(target.id);
       return { from: from.name, to: target.name };
     },
 
     manage_saved_query: ({ action, expression, name }) => {
-      const queries = foldersOf(activeSpaceOf(deps.spaces()));
+      const queries = foldersOf(activeSpaceOf(services.spaces.latest()));
       const existing = findFolder(queries, expression);
       if (action === "add") {
         if (existing)
           throw new Error("A folder with that expression already exists.");
-        app.setSavedQueries((items) =>
+        services.savedQueries.update((items) =>
           addFolder(items, {
             id: crypto.randomUUID(),
             expression,
@@ -1153,9 +1131,9 @@ export function createAgentTools(deps: ToolDeps) {
           }.`,
         );
       if (action === "remove")
-        app.setSavedQueries((items) => removeFolder(items, existing));
+        services.savedQueries.update((items) => removeFolder(items, existing));
       else
-        app.setSavedQueries((items) =>
+        services.savedQueries.update((items) =>
           updateFolder(items, existing, {
             ...(name?.trim() && { name: name.trim() }),
           }),
@@ -1165,23 +1143,23 @@ export function createAgentTools(deps: ToolDeps) {
 
     set_preferences: (args) => {
       // Read before writing: Solid batches signal writes until the next flush.
-      const appearance = app.appearance();
+      const appearance = services.ui.appearance();
       const flipped = services.canvas.appearance() !== appearance;
-      if (args.appearance) app.setAppearance(args.appearance);
+      if (args.appearance) services.ui.setAppearance(args.appearance);
       if (args.canvasTheme) {
         const wantFlipped =
           args.canvasTheme !== (args.appearance ?? appearance);
         if (wantFlipped !== flipped) services.canvas.toggleTheme();
       }
-      if (args.sidebarMode) app.setSidebarMode(args.sidebarMode);
+      if (args.sidebarMode) services.sidebar.setMode(args.sidebarMode);
       if (args.sidebarCollapsed !== undefined)
-        app.setSidebarCollapsed(args.sidebarCollapsed);
-      if (args.collapsedStyle) app.setCollapsedStyle(args.collapsedStyle);
-      if (args.tabLayout) app.setTabLayout(args.tabLayout);
-      if (args.autoIndex !== undefined) app.setAutoIndex(args.autoIndex);
-      if (args.autoTag !== undefined) app.setAutoTag(args.autoTag);
+        services.sidebar.setCollapsed(args.sidebarCollapsed);
+      if (args.collapsedStyle) services.sidebar.setCollapsedStyle(args.collapsedStyle);
+      if (args.tabLayout) services.sidebar.setTabLayout(args.tabLayout);
+      if (args.autoIndex !== undefined) services.aiIndex.setAutoIndex(args.autoIndex);
+      if (args.autoTag !== undefined) services.aiIndex.setAutoTag(args.autoTag);
       if (args.markdownPreview !== undefined)
-        app.setMarkdownPreview(args.markdownPreview);
+        services.ui.setMarkdownPreview(args.markdownPreview);
       return { changed: Object.keys(args) };
     },
 
@@ -1191,8 +1169,8 @@ export function createAgentTools(deps: ToolDeps) {
         throw new Error(
           "Only canvases export as SVG, PDF, or to an export target.",
         );
-      if (isKind(note, "canvas")) await deps.waitForCanvas(note.id);
-      else if (deps.activeId() !== note.id)
+      if (isKind(note, "canvas")) await services.canvas.waitFor(note.id);
+      else if (services.spaces.latestActiveNoteId() !== note.id)
         services.spaces.open({ type: "note", id: note.id }, { keep: true });
       const target = points.exporters.items().find((item) => item.id === format);
       if (target) {
@@ -1213,25 +1191,25 @@ export function createAgentTools(deps: ToolDeps) {
           )}.`,
         );
       }
-      if (format === "svg") await services.canvas.exportSvg();
-      else await app.exportNote(false);
+      if (format === "svg") await services.canvas.exportNote(true);
+      else await services.canvas.exportNote(false);
       return { status: "Saved the file to the user's downloads." };
     },
 
     index_notes: ({ noteId }) => {
       if (noteId) noteOf(noteId);
-      if (app.indexing()) return { status: "Indexing is already running." };
-      void app.buildIndex(noteId);
+      if (services.aiIndex.indexing()) return { status: "Indexing is already running." };
+      void services.aiIndex.buildIndex(noteId);
       return { status: "Started indexing in the background." };
     },
   };
 
   const turn = (chatId: string): AgentTurn => ({
     chatId,
-    afterTurn: deps.afterTurn,
+    afterTurn: services.chat.afterTurn,
     note: noteOf,
-    touch: (id) => deps.touchNote?.(id),
-    canvas: (id) => deps.waitForCanvas(id),
+    touch: (id) => services.chat.touchNote(id),
+    canvas: (id) => services.canvas.waitFor(id),
     withProperties: (note, values) => withValues(note, values),
   });
 

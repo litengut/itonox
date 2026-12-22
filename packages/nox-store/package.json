@@ -6,19 +6,15 @@
   "exports": {
     ".": "./src/index.ts",
     "./store": "./src/store.ts",
-    "./types": "./src/types.ts",
     "./workbench": "./src/workbench.ts",
     "./helpers": "./src/helpers.ts"
   },
   "dependencies": {
-    "@excalidraw/common": "0.18.0",
     "@excalidraw/element": "0.18.0",
-    "@excalidraw/excalidraw": "0.18.0-79",
     "@nox/agent": "0.1.0",
     "@nox/ai": "0.1.0",
     "@nox/canvas": "0.1.0",
     "@nox/core": "0.1.0",
-    "@nox/ext-onenote": "0.1.0",
     "@nox/interactive": "0.1.0",
     "@nox/library": "0.1.0",
     "@nox/properties": "0.1.0",
@@ -26,7 +22,6 @@
     "@nox/query": "0.1.0",
     "@nox/sidebar": "0.1.0",
     "@nox/ui": "0.1.0",
-    "@ui-sdk/solid": "0.1.0-beta.24",
     "lucide": "0.554.0",
     "solid-js": "2.0.5",
     "zod": "^4.1.13"

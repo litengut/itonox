@@ -1,4 +1,4 @@
-import { indexStatus } from "@nox/agent/aiIndex";
+import { indexStatus } from "@nox/query/aiIndex";
 import type { PropertyContribution } from "@nox/core/properties";
 
 /** Written by the AI indexer; plain text the user can correct. */

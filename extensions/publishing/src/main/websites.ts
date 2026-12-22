@@ -1,12 +1,12 @@
 import { publishingCredentials } from "./credentials";
 import { defineMainExtension } from "@nox/core/mainExtensions";
+import type { HostClient } from "@nox/core/hostClient";
 import { assertAssetName, assertNoteId } from "@nox/library";
 import { pathToFileURL } from "node:url";
 import {
-  BrowserWindow,
+  type BrowserWindow,
   dialog,
   net,
-  type WebContents,
   shell,
 } from "electron";
 import { cloudflareSignIn, publishingAccount } from "./cloudflareSignIn";
@@ -20,6 +20,8 @@ export const publishingMainExtension = defineMainExtension({
   id: "publishing",
   activateMain(ext) {
     const credentials = publishingCredentials(ext.userData);
+    const focusWindow = (client: HostClient) =>
+      (ext.nativeWindow?.(client) as BrowserWindow | null | undefined)?.focus();
     ext.handle(
       "assets",
       async (id: string, names: string[]) => {
@@ -45,7 +47,7 @@ export const publishingMainExtension = defineMainExtension({
     );
     ext.handle(
       "action",
-      async (sender: WebContents, input: Record<string, string>) => {
+      async (client: HostClient, input: Record<string, string>) => {
         const { action, html } = input;
         if (action === "visit") {
           const url = new URL(input.url);
@@ -86,7 +88,7 @@ export const publishingMainExtension = defineMainExtension({
                 "A Worker is already connected. Reopen Publishing to view it.",
               );
             const token = await cloudflareSignIn();
-            BrowserWindow.fromWebContents(sender)?.focus();
+            focusWindow(client);
             const account = await publishingAccount(token);
             const endpoint = await provision(
               account.id,
@@ -108,7 +110,7 @@ export const publishingMainExtension = defineMainExtension({
           return JSON.stringify({ endpoint, account });
         if (action === "update-worker") {
           const token = await cloudflareSignIn();
-          BrowserWindow.fromWebContents(sender)?.focus();
+          focusWindow(client);
           const id = account?.id ?? (await publishingAccount(token)).id;
           return updateWorker(id, token, endpoint, secret);
         }
@@ -173,7 +175,7 @@ export const publishingMainExtension = defineMainExtension({
           );
         return result;
       },
-      { sender: true },
+      { client: true },
     );
   },
 });

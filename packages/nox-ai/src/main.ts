@@ -1,4 +1,4 @@
-import type { WebContents } from "electron";
+import type { HostClient } from "@nox/core/hostClient";
 import { z } from "zod";
 import { defineMainExtension } from "@nox/core/mainExtensions";
 import { generate } from "./generate";
@@ -15,29 +15,33 @@ export const aiMainExtension = defineMainExtension({
     const runs = new Map<string, AbortController>();
     ext.handle(
       "generate",
-      async (sender: WebContents, call: unknown) => {
+      async (client: HostClient, call: unknown) => {
         const { id, ...request } = generateCallSchema.parse(call);
-        const key = `${sender.id}:${id}`;
+        const key = `${client.id}:${id}`;
         if (runs.has(key)) throw new Error(`A run with id ${id} is already going.`);
         const controller = new AbortController();
         const cancel = () => controller.abort();
         runs.set(key, controller);
-        sender.once("destroyed", cancel);
+        const unsubscribe = client.onClose(cancel);
         try {
-          return await generate(request, { signal: controller.signal, sender });
+          return await generate(request, {
+            signal: controller.signal,
+            client,
+            runtime: { cwd: ext.workingDirectory, packaged: ext.packaged },
+          });
         } finally {
-          sender.removeListener("destroyed", cancel);
+          unsubscribe();
           runs.delete(key);
         }
       },
-      { sender: true },
+      { client: true },
     );
     ext.handle(
       "stop",
-      (sender: WebContents, id: unknown) => {
-        runs.get(`${sender.id}:${z.string().parse(id)}`)?.abort();
+      (client: HostClient, id: unknown) => {
+        runs.get(`${client.id}:${z.string().parse(id)}`)?.abort();
       },
-      { sender: true },
+      { client: true },
     );
   },
 });

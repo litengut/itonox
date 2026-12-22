@@ -19,6 +19,7 @@ import type {
   FileImporter,
   NoteDeleter,
   SettingsSectionSpec,
+  SyncLink,
   SyncProvider,
 } from "./contributions";
 
@@ -95,6 +96,10 @@ export const points = {
   /** Panels below a note's content (Backlinks…); each renders nothing when it doesn't apply. */
   noteFooters: defineExtensionPoint<Component<{ note: Note }>>("noteFooters"),
   noteDeleters: defineExtensionPoint<NoteDeleter>("noteDeleters"),
+  /** What shared UI must know about notes a sync source links (see `SyncLink`). */
+  syncLinks: defineExtensionPoint<SyncLink>("syncLinks", {
+    validate: unique("sync link source", (item) => item.source),
+  }),
   conflictActions:
     defineExtensionPoint<ConflictActionsEntry>("conflictActions"),
   importers: defineExtensionPoint<FileImporter>("importers", {

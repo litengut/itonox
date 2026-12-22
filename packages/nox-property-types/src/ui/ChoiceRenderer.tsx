@@ -9,7 +9,6 @@ import {
 } from "@ui-sdk/solid/autocomplete";
 import { CircleChevronDown, Plus } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
-import { useApp } from "@nox/core/context";
 import type { PropertyOption, PropertyRenderProps, Scalar } from "@nox/core/properties";
 import { cn } from "@nox/ui/cn";
 import { Icon } from "@nox/ui/Icon";
@@ -18,6 +17,7 @@ import { defaultTagColor, readLook, tagColorClass } from "../look";
 import { asList } from "../scalars";
 import { OptionChip } from "./OptionChip";
 import { propertyChip, propertyHover, propertyIconButton, propertyInput } from "../styles";
+import { useServices } from "@nox/core/extensions";
 
 /** Options whose names match the typed words, best matches first. */
 function rank(options: readonly PropertyOption[], query: string) {
@@ -42,7 +42,7 @@ function OptionPicker(props: {
   onPick: (option: PropertyOption) => void;
   onClose?: () => void;
 }) {
-  const app = useApp();
+  const { library, notes, properties, propertyActions } = useServices();
   const [text, setText] = createSignal("");
   const controller = createAutocompleteController();
   let chosen: string | null = null;
@@ -52,8 +52,8 @@ function OptionPicker(props: {
     const options = [...props.config.options];
     if (!props.config.open) return options;
     const listed = new Set(options.map((option) => option.name.toLowerCase()));
-    for (const note of app.notes())
-      for (const item of asList(app.properties.read(note, props.propertyId))) {
+    for (const note of notes.all())
+      for (const item of asList(properties.read(note, props.propertyId))) {
         const name = String(item);
         if (listed.has(name.toLowerCase())) continue;
         listed.add(name.toLowerCase());
@@ -75,7 +75,7 @@ function OptionPicker(props: {
         findOptionByName({ options: known() }, value);
     if (!option && value.trim())
       option =
-        app.addPropertyOption(
+        propertyActions.addPropertyOption(
           props.propertyId,
           chosen?.startsWith("create:") ? chosen.slice(7) : value.trim(),
         ) ?? undefined;
@@ -106,7 +106,7 @@ function OptionPicker(props: {
         aria-label={props.label}
         placeholder={props.config.options.length ? "Choose…" : "Add option…"}
         autofocus={props.autofocus}
-        disabled={!app.ready()}
+        disabled={!library.ready()}
         onKeyDown={(event: KeyboardEvent) => {
           event.stopPropagation();
           if (event.key === "Escape" && !controller.isOpen()) props.onClose?.();

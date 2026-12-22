@@ -1,4 +1,5 @@
-import { BrowserWindow, type WebContents } from "electron";
+import type { BrowserWindow, WebContents } from "electron";
+import type { HostClient } from "@nox/core/hostClient";
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -119,8 +120,8 @@ export const mapMainExtension: MainExtension = {
     const handles = new Map<number, unknown>();
     const lastFrames = new Map<number, MapFrame>();
 
-    function windowFor(sender: WebContents): BrowserWindow | null {
-      const win = BrowserWindow.fromWebContents(sender);
+    function windowFor(client: HostClient): BrowserWindow | null {
+      const win = ext.nativeWindow?.(client) as BrowserWindow | null | undefined;
       return win && !win.isDestroyed() ? win : null;
     }
 
@@ -164,11 +165,14 @@ export const mapMainExtension: MainExtension = {
       }
     }
 
-    function getOrCreateHandle(sender: WebContents): { handle: unknown; addon: NativeAddon; winId: number } | null {
+    function getOrCreateHandle(
+      client: HostClient,
+    ): { handle: unknown; addon: NativeAddon; winId: number; sender: WebContents } | null {
       const addon = loadAddon();
       if (!addon) return null;
-      const win = windowFor(sender);
+      const win = windowFor(client);
       if (!win) return null;
+      const sender = win.webContents;
       const winId = win.id;
       let handle = handles.get(winId);
       if (!handle) {
@@ -198,7 +202,7 @@ export const mapMainExtension: MainExtension = {
           }
         });
       }
-      return { handle, addon, winId };
+      return { handle, addon, winId, sender };
     }
 
     ext.handle("available", (): MapAvailability => {
@@ -208,43 +212,43 @@ export const mapMainExtension: MainExtension = {
 
     ext.handle(
       "attach",
-      (sender: WebContents): MapAvailability => {
-        const pair = getOrCreateHandle(sender);
+      (client: HostClient): MapAvailability => {
+        const pair = getOrCreateHandle(client);
         if (!pair) {
           return { available: false, reason: loadError ?? "Unable to attach Apple Maps view." };
         }
         return { available: true };
       },
-      { sender: true },
+      { client: true },
     );
 
     ext.handle(
       "set-frame",
-      (sender: WebContents, frame: MapFrame) => {
-        const pair = getOrCreateHandle(sender);
+      (client: HostClient, frame: MapFrame) => {
+        const pair = getOrCreateHandle(client);
         if (!pair || !frame) return;
-        applyFrame(sender, pair.winId, pair.handle, pair.addon, frame);
+        applyFrame(pair.sender, pair.winId, pair.handle, pair.addon, frame);
       },
-      { sender: true },
+      { client: true },
     );
 
     ext.handle(
       "set-visible",
-      (sender: WebContents, visible: boolean) => {
-        const win = windowFor(sender);
+      (client: HostClient, visible: boolean) => {
+        const win = windowFor(client);
         if (!win) return;
         const handle = handles.get(win.id);
         const addon = loadAddon();
         if (!handle || !addon) return;
         addon.setVisible(handle, Boolean(visible));
       },
-      { sender: true },
+      { client: true },
     );
 
     ext.handle(
       "set-notes",
-      (sender: WebContents, notes: MapNoteItem[]) => {
-        const pair = getOrCreateHandle(sender);
+      (client: HostClient, notes: MapNoteItem[]) => {
+        const pair = getOrCreateHandle(client);
         if (!pair || !Array.isArray(notes)) return;
         const resolved = notes.map((item) => ({
           ...item,
@@ -252,63 +256,63 @@ export const mapMainExtension: MainExtension = {
         }));
         pair.addon.setNotes(pair.handle, JSON.stringify(resolved));
       },
-      { sender: true },
+      { client: true },
     );
 
     ext.handle(
       "set-appearance",
-      (sender: WebContents, mode: MapAppearanceMode) => {
-        const pair = getOrCreateHandle(sender);
+      (client: HostClient, mode: MapAppearanceMode) => {
+        const pair = getOrCreateHandle(client);
         if (!pair) return;
         pair.addon.setAppearance(pair.handle, mode || "auto");
       },
-      { sender: true },
+      { client: true },
     );
 
     ext.handle(
       "set-map-type",
-      (sender: WebContents, mode: MapStyleMode) => {
-        const pair = getOrCreateHandle(sender);
+      (client: HostClient, mode: MapStyleMode) => {
+        const pair = getOrCreateHandle(client);
         if (!pair) return;
         pair.addon.setMapType(pair.handle, mode || "standard");
       },
-      { sender: true },
+      { client: true },
     );
 
     ext.handle(
       "fit-all",
-      (sender: WebContents) => {
-        const win = windowFor(sender);
+      (client: HostClient) => {
+        const win = windowFor(client);
         if (!win) return;
         const handle = handles.get(win.id);
         const addon = loadAddon();
         if (!handle || !addon) return;
         addon.fitAll(handle);
       },
-      { sender: true },
+      { client: true },
     );
 
     ext.handle(
       "focus-note",
-      (sender: WebContents, noteId: string) => {
-        const win = windowFor(sender);
+      (client: HostClient, noteId: string) => {
+        const win = windowFor(client);
         if (!win) return;
         const handle = handles.get(win.id);
         const addon = loadAddon();
         if (!handle || !addon) return;
         addon.focusNote(handle, String(noteId));
       },
-      { sender: true },
+      { client: true },
     );
 
     ext.handle(
       "destroy",
-      (sender: WebContents) => {
-        const win = windowFor(sender);
+      (client: HostClient) => {
+        const win = windowFor(client);
         if (!win) return;
         destroyForWindow(win.id);
       },
-      { sender: true },
+      { client: true },
     );
 
     ext.beforeQuit(async () => {

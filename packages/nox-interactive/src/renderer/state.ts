@@ -1,4 +1,4 @@
-import type { AppStore } from "@nox/core/register";
+import type { NoteService } from "@nox/core/extensions";
 import { isBlockStateId } from "../syncedState";
 
 function localStatePrefix(id: string) {
@@ -32,11 +32,11 @@ export function saveInteractiveLocalState(
 
 /** Forgets a `solid` block's synced state (its properties) and local state. */
 export function resetBlockState(
-  app: AppStore,
+  notes: Pick<NoteService, "edit">,
   noteId: string,
   blockId: string,
 ) {
-  app.update(noteId, (note) => {
+  notes.edit(noteId, (note) => {
     const ids = Object.keys(note.properties ?? {}).filter((id) =>
       isBlockStateId(id, blockId),
     );

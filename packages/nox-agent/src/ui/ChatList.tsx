@@ -9,12 +9,12 @@ import {
   Blocks,
   Trash2,
 } from "lucide";
-import { useApp } from "@nox/core/context";
 import type { Conversation } from "@nox/agent/chat";
 import { noteTitle, type Note } from "@nox/core/notes";
 import { Icon, type IconNode } from "@nox/ui/Icon";
 import { fullTime, relativeTime } from "@nox/ui/time";
 import { pickerSearch, pickerSearchInput } from "./styles";
+import { useServices } from "@nox/core/extensions";
 
 const kindIcons: Record<string, IconNode> = {
   markdown: FileText,
@@ -48,13 +48,13 @@ export function ChatList(props: {
   /** Focus the search field on mount (the popover list, not the rail). */
   autoFocus?: boolean;
 }) {
-  const app = useApp();
+  const services = useServices();
   const [query, setQuery] = createSignal("");
   const now = Date.now();
 
   const entries = createMemo<Entry[]>(() => {
-    const current = app.chatConversation();
-    const list: Entry[] = app.chatHistory().map((chat) => ({
+    const current = services.chat.chatConversation();
+    const list: Entry[] = services.chat.chatHistory().map((chat) => ({
       id: chat.id,
       title: chat.title,
       updated: chat.updated,
@@ -86,14 +86,14 @@ export function ChatList(props: {
   });
 
   const notesById = createMemo(
-    () => new Map(app.notes().map((note) => [note.id, note])),
+    () => new Map(services.notes.all().map((note) => [note.id, note])),
   );
   const notesOf = (entry: Entry) =>
     (entry.conversation.notes ?? [])
       .map((id) => notesById().get(id))
       .filter((note): note is Note => !!note);
 
-  const openNote = () => app.activeNote();
+  const openNote = () => services.spaces.activeNote();
   const onThisNote = createMemo(() => {
     const id = openNote()?.id;
     return id
@@ -105,11 +105,11 @@ export function ChatList(props: {
     return entries().filter((entry) => !pinned.has(entry));
   });
 
-  const busy = () => app.runningChat() !== null;
+  const busy = () => services.chat.runningChat() !== null;
   const pick = (entry: Entry) => {
     if (entry.id !== null) {
       if (busy()) return;
-      app.openSavedChat(entry.id);
+      services.chat.openSavedChat(entry.id);
     }
     props.onOpen();
   };
@@ -149,7 +149,7 @@ export function ChatList(props: {
             class="flex size-6 cursor-default items-center justify-center rounded-sm text-surface-muted opacity-0 outline-none group-hover/row:opacity-100 hover:bg-danger-soft hover:text-danger focus-visible:bg-danger-soft focus-visible:text-danger focus-visible:opacity-100"
             title="Delete chat"
             aria-label={`Delete chat “${entry.title}”`}
-            onClick={() => app.deleteSavedChat(entry.id!)}
+            onClick={() => services.chat.deleteSavedChat(entry.id!)}
           >
             <Icon icon={Trash2} size={13} />
           </button>
@@ -165,7 +165,7 @@ export function ChatList(props: {
                     class="flex h-5 max-w-[180px] cursor-default items-center gap-1 rounded-full bg-field px-[7px] text-[11px] text-surface-muted outline-none hover:bg-field-hover hover:text-surface-fg focus-visible:bg-field-hover focus-visible:text-surface-fg data-[open=true]:bg-accent/18 data-[open=true]:text-surface-fg"
                     data-open={note.id === openNote()?.id}
                     title={`Open “${noteTitle(note)}”`}
-                    onClick={() => app.open(note.id)}
+                    onClick={() => services.spaces.open({ type: "note", id: note.id })}
                   >
                     <Icon
                       icon={kindIcons[String(note.properties.kind)] ?? PenLine}
