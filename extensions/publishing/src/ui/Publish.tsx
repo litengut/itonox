@@ -47,7 +47,10 @@ import {
   Connection,
   HostingDetails,
   loadConnection,
+  message,
 } from "./Connection";
+import { PublishedPopover } from "./PublishedPopover";
+import { StateDot } from "./StateDot";
 
 const [enabled, setEnabled] = createSignal(false, { ownedWrite: true });
 const [changed, refresh] = createSignal(0, { ownedWrite: true });
@@ -69,6 +72,8 @@ type Site = {
   fields: string[];
   title?: string;
   state?: string;
+  /** When the content was last uploaded; missing on older sites. */
+  publishedAt?: number;
   appearance: string;
   auto: boolean;
   active: boolean;
@@ -159,9 +164,12 @@ const slug = (title: string, id: string) =>
     .slice(0, 60)
     .replace(/-+$/, "")
     .replace(/^[a-f0-9-]{36}$/, "") || "note-" + id.slice(0, 12);
+/** Whether an access level gets a random address. */
+const randomAddress = (access?: string) =>
+  access === "Unlisted" || access === "Password";
 /** Address sent to the Worker; it picks the random path for Unlisted/Password. */
 const requested = (s: Site, title: string) =>
-  ["Unlisted", "Password"].includes(s.access)
+  randomAddress(s.access)
     ? s.domain + "/"
     : s.domain + "/" + (s.path || slug(title, s.id)) + "/";
 const initial = (endpoint: string): Site => ({
@@ -265,6 +273,7 @@ async function deploy(
     ...s,
     expected: result.revision,
     state: action === "settings" ? s.state : "Published",
+    publishedAt: extra.html ? Date.now() : s.publishedAt,
     url: result.url,
     link: result.url,
     active: action !== "remove",
@@ -422,7 +431,7 @@ function Settings() {
         >
           {(s) => (
             <div class="flex min-w-0 items-center gap-2.5">
-              <span class='size-[7px] rounded-full bg-success data-[state="Changes_pending"]:bg-warning data-[state="Review_required"]:bg-danger' data-state={s?.state || "Published"} />
+              <StateDot state={s?.state} />
               <span class="min-w-0 flex-1">
                 <strong class="block truncate">{s?.title}</strong>
                 <small class="block truncate">{s?.url}</small>
@@ -503,6 +512,9 @@ export const publishingExtension = defineExtension({
 export function Publish(props: { id: string }) {
   const app = useApp();
   const [open, setOpen] = createSignal(false);
+  /** The small popover of a published note; the dialog has all the settings. */
+  const [quickOpen, setQuickOpen] = createSignal(false);
+  /** The settings being edited, in the dialog or the popover. */
   const [site, setSite] = createSignal(initial(""));
   const [password, setPassword] = createSignal("");
   const [status, setStatus] = createSignal("");
@@ -561,7 +573,7 @@ export function Publish(props: { id: string }) {
     setBusy(true);
     setStatus("");
     try {
-      if (action === "open") {
+      if (action === "open" || action === "manage") {
         key = await keyFor(props.id);
         const endpoint = await loadConnection();
         const s = read(key) || initial(endpoint);
@@ -573,7 +585,10 @@ export function Publish(props: { id: string }) {
         setHistory([]);
         setPreview(undefined);
         setVersion(undefined);
-        setOpen(true);
+        // The dialog also handles signing in and moving to another Worker.
+        const quick = action === "manage" && !!endpoint && s.endpoint === endpoint;
+        setQuickOpen(quick);
+        setOpen(!quick);
         return;
       }
       const s = { ...site(), title: noteTitle(note()) };
@@ -585,6 +600,14 @@ export function Publish(props: { id: string }) {
           version,
         });
         setVersion({ html, at: history().find((v) => v.version === version)?.at ?? 0 });
+        return;
+      }
+      if (action === "update") {
+        // New content only: the address, access level and password stay.
+        const stored = read(key)!;
+        const html = await build(note(), { ...stored, title: s.title }, all());
+        setSite(await deploy(key, stored, "auto", { html }));
+        setStatus("Website updated");
         return;
       }
       if (action === "history") {
@@ -611,13 +634,18 @@ export function Publish(props: { id: string }) {
         )
           return;
       } else if (
+        // The popover shows the new address and asks before it applies.
+        action !== "apply" &&
         !confirm(
           s.access + " · " + address() + "\nApply these publishing settings?",
         )
       )
         return;
-      if (action === "settings") {
+      if (action === "settings" || action === "apply") {
         const stored = read(key)!;
+        s.expected = stored.expected;
+        s.state = stored.state;
+        s.publishedAt = stored.publishedAt;
         s.assets = stored.assets;
         s.records = stored.records;
         s.fields = stored.fields;
@@ -627,7 +655,7 @@ export function Publish(props: { id: string }) {
       if (action === "publish" && !s.expected) save(key, s);
       const target =
         action === "remove" || action === "restore" ? read(key)! : s;
-      const updated = await deploy(key, target, action, {
+      const updated = await deploy(key, target, action === "apply" ? "settings" : action, {
         version,
         password: password(),
         html: action === "publish" ? preview()!.html : "",
@@ -636,8 +664,9 @@ export function Publish(props: { id: string }) {
       setPassword("");
       setHistory([]);
       setStatus(updated.active ? "Website updated" : "Website offline");
+      if (!updated.active) setQuickOpen(false);
     } catch (e) {
-      setStatus(String(e));
+      setStatus(message(e));
     } finally {
       setBusy(false);
     }
@@ -694,11 +723,11 @@ export function Publish(props: { id: string }) {
       ),
     ).filter((field) => !["kind", "title"].includes(field) && !field.includes(":"));
   /** Catches address mistakes before the server's domain check does. */
-  const hidden = () => ["Unlisted", "Password"].includes(site().access);
+  const hidden = () => randomAddress(site().access);
   /** What the address will look like; the random part is chosen on publish. */
   const address = () =>
     hidden()
-      ? site().active && site().access === published()?.access && site().url.startsWith(site().domain + "/")
+      ? site().active && randomAddress(published()?.access) && site().url.startsWith(site().domain + "/")
         ? site().url
         : site().domain + "/<random id>/"
       : requested(site(), noteTitle(note()));
@@ -727,24 +756,72 @@ export function Publish(props: { id: string }) {
       return "This isn't your Worker. Use " + worker + " or a custom domain you added to it in Cloudflare.";
     return "";
   };
+  /** Whether the popover's selects differ from what is live. */
+  const sharingChanged = () => {
+    const live = published();
+    return (
+      !!live?.active &&
+      (site().access !== live.access ||
+        site().domain !== new URL(live.url).origin)
+    );
+  };
+  /** Changes a setting in the popover; the last result no longer applies. */
+  function pick(p: Partial<Site>) {
+    setStatus("");
+    patch(p);
+  }
+  function setAuto(auto: boolean) {
+    save(key, { ...read(key)!, auto });
+    pick({ auto });
+  }
+  const visit = (url: string) =>
+    void invoke({ action: "visit", url }).catch((e) => setStatus(message(e)));
   return (
     <Show when={enabled()}>
-      <Button
-        size="sm"
-        variant="ghost"
-        disabled={busy()}
-        class="gap-1.5"
-        title={published()?.active ? published()!.url : undefined}
-        onClick={() => void run("open")}
+      <Show
+        when={published()?.active && published()}
+        fallback={
+          <Button size="sm" variant="ghost" disabled={busy()} onClick={() => void run("open")}>
+            Publish
+          </Button>
+        }
       >
-        <Show when={published()?.active} fallback="Publish">
-          <span
-            class='size-[7px] rounded-full bg-success data-[state="Changes_pending"]:bg-warning data-[state="Review_required"]:bg-danger'
-            data-state={published()?.state || "Published"}
+        {(live) => (
+          <PublishedPopover
+            open={quickOpen()}
+            onOpenChange={(v) => {
+              if (busy()) return;
+              if (v) return void run("manage");
+              setQuickOpen(false);
+              setPassword("");
+            }}
+            live={live()}
+            busy={busy()}
+            status={status()}
+            access={site().access}
+            accessOptions={accessOptions}
+            onAccess={(access) => pick({ access })}
+            domain={site().domain}
+            domains={domainOptions()}
+            onDomain={(domain) => pick({ domain })}
+            password={password()}
+            onPassword={setPassword}
+            changed={sharingChanged()}
+            address={address()}
+            problem={urlProblem()}
+            onApply={() => void run("apply")}
+            onCancel={() => {
+              pick({ access: live().access, domain: new URL(live().url).origin });
+              setPassword("");
+            }}
+            onAuto={setAuto}
+            onUpdate={() => void run("update")}
+            onVisit={() => visit(live().url)}
+            onUnpublish={() => void run("remove")}
+            onMore={() => void run("open")}
           />
-          {published()?.state || "Published"}
-        </Show>
-      </Button>
+        )}
+      </Show>
       <Dialog
         open={open()}
         // Clicking back into Nox from the browser must not dismiss a sign-in.
@@ -1011,11 +1088,7 @@ export function Publish(props: { id: string }) {
                     <Button
                       size="sm"
                       variant="secondary"
-                      onClick={() =>
-                        void invoke({ action: "visit", url: site().link }).catch((e) =>
-                          setStatus(String(e)),
-                        )
-                      }
+                      onClick={() => visit(site().link)}
                     >
                       Open
                     </Button>

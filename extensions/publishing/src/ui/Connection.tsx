@@ -19,7 +19,8 @@ const [working, setWorking] = createSignal(false);
 /** Whether a Cloudflare request, such as a sign-in in the browser, is running. */
 export const connecting = working;
 const [status, setStatus] = createSignal("");
-const message = (error: unknown) => String(error).replace(/^.*Error: /, "");
+/** An error's text without the wrapping Electron adds. */
+export const message = (error: unknown) => String(error).replace(/^.*Error: /, "");
 
 /** Runs a sign-in or the lookup of a saved connection; returns its endpoint. */
 async function connect(action: "connection" | "sign-in") {
