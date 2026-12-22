@@ -14,7 +14,7 @@
 | Difficulty | Hard, mostly known work | Very hard, with open research |
 | Hardest part | Live Markdown editor, native UI polish | Matching pointer behavior and text layout |
 | Risk to existing drawings | None, same code draws them | High until proven by comparison tests |
-| JavaScript left | Fork, canvas host, component sandbox | MathJax and the component sandbox, if kept |
+| JavaScript left | Fork, canvas host, component sandbox | Only the component sandbox, if kept |
 | Excalidraw updates | Still mergeable | Ported by hand, forever |
 | Can stop halfway | Yes, after each phase | Only while the webview canvas still exists |
 
@@ -133,7 +133,14 @@ Dropping features Nox may not need saves only about 8,000 lines: text-to-diagram
 
 `roughr` uses a different random generator, so every existing drawing would get different wobble. Porting rough.js itself is the answer, and it is small. The test covered straight outlines. Curves and fills use trigonometry and still need the same check.
 
-**Formulas can match exactly by keeping MathJax.** The fork already runs MathJax without a page. I ran the same version in QuickJS inside a Rust program. Seven formulas, four TeX and three AsciiMath, gave exactly the same SVG as in Node. Loading took about 50 ms and each formula 0.6 to 2 ms. Drawing that SVG from Rust was not tested. This keeps a small JavaScript engine in the app. A pure Rust renderer such as [RaTeX](https://github.com/erweixin/RaTeX) follows KaTeX instead, so spacing would change, and AsciiMath would need its own parser.
+**Formulas can match exactly, in one of two ways.** I compared both with the fork's own MathJax 3.2.2:
+
+| Route | Result | Missing |
+| --- | --- | --- |
+| [`d2-rs-math`](https://crates.io/crates/d2-rs-math) 0.1.14, a pure Rust translation of MathJax's TeX and SVG code (MPL-2.0) | 46 of 48 TeX formulas had identical shapes and positions. `\boldsymbol{\nabla}` fell back to a text character. `\ce{…}` renders there but is switched off in the fork | AsciiMath, which is the fork's default input |
+| MathJax itself in QuickJS, inside a Rust program | 7 of 7 formulas gave the same SVG, including 3 in AsciiMath. About 50 ms to load, up to 2 ms per formula | Keeps a small JavaScript engine |
+
+Use the crate for TeX and port MathJax's AsciiMath parser to feed it. The crate is new, has essentially one author and was written to match the D2 diagram tool, so pin its version and keep the comparison as a test. Drawing the SVG from Rust was not tested.
 
 ### What cannot be identical for free
 
