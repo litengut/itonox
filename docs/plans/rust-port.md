@@ -10,15 +10,15 @@
 
 |  | Study A: webview | Study B: full rewrite |
 | --- | --- | --- |
-| TypeScript to replace | about 77,000 lines | about 192,000 lines |
-| Difficulty | Hard, mostly known work | Very hard, with open research |
-| Hardest part | Live Markdown editor, native UI polish | Matching pointer behavior and text layout |
+| TypeScript to replace | about 77,000 lines | about 192,000 lines, of which [an existing port](#an-existing-port-excali-rust) already covers most of the drawing engine |
+| Difficulty | Hard, mostly known work | Harder, but no longer from scratch |
+| Hardest part | Live Markdown editor, native UI polish | GPUI drawing and panels, your fork's additions, trusting the port |
 | Risk to existing drawings | None, same code draws them | High until proven by comparison tests |
 | JavaScript left | Fork, canvas host, component sandbox | Only the component sandbox, if kept |
 | Excalidraw updates | Still mergeable | Ported by hand, forever |
 | Can stop halfway | Yes, after each phase | Only while the webview canvas still exists |
 
-**Recommendation:** do Study A. Put the canvas behind a small protocol, so a Rust canvas can replace the webview later. Start Study B only if a native canvas is a goal in itself.
+**Recommendation:** do Study A. Put the canvas behind a small protocol, so a Rust canvas can replace the webview later. Try Study B with `excali-rust` instead of a new rewrite, and only if a native canvas is a goal in itself.
 
 Two reasons to be careful about the motive:
 
@@ -106,7 +106,31 @@ If WebKit fails the first check, `cef` or Tauri 3's CEF runtime (alpha 8) brings
 2. **Picture:** the same drawing looks the same.
 3. **Behavior:** the same pointer and key events produce the same elements.
 
+### An existing port: `excali-rust`
+
+[`HutsonLabs/excali-rust`](https://github.com/HutsonLabs/excali-rust) is an MIT-licensed port of Excalidraw, translated file by file from a September 2026 version. Checked on 2026-12-22:
+
+| Question | Finding |
+| --- | --- |
+| Does it work? | All 2,384 tests passed on this Mac. Many compare against output recorded from the original |
+| How much is there? | About 99,000 lines of native Rust: file format, strokes, text measuring, drawing instructions, tools, binding, elbow arrows, snapping, undo |
+| Is it tied to a browser? | Not the engine. Pointer and key handling is a plain Rust struct, though it sits in the `excali-wasm` crate and would need moving out. The panels (28,000 lines) are web-only and would be rewritten in GPUI |
+| Does it draw natively? | To PNG and SVG. There is no GPUI window backend. Its drawing instructions are a list, so a backend is a contained job |
+| Do Nox drawings survive? | In a five-element sample, `subtype`, `customData`, `frameRole`, `nox://` links and unknown fields were kept. `rawText` was dropped, which the fork uses. Math showed as plain `$…$` text and embeds as empty boxes |
+| Is it maintained? | One author, 912 commits in two weeks, written in an agent-driven workflow, quiet since October. Treat it as code to adopt, not a dependency to follow |
+
+Left out on purpose: live embeds, Mermaid import, AI features, collaboration and other languages. The fork's math, Markdown and roughly 900 marked changes would be added on top. The port follows a newer Excalidraw than the fork, so compare both on real drawings first.
+
+Others I checked:
+
+- [`gpui-excalidraw`](https://github.com/LittleGuest/gpui-excalidraw) (MIT) is a new editor on GPUI Kit, not a translation. Smaller and with features removed, but a useful example of the UI.
+- [Lightweight Excalidraw](https://github.com/Dappner/lightweight-excalidraw) (MIT) is a working macOS app with ported interaction code. It aims for "pretty close" and cannot re-route elbow arrows yet.
+- [`Excalidraw-rs`](https://github.com/adamosophy/Excalidraw-rs) is a redesign for the browser and has no license file.
+- [Boundless](https://github.com/tsingliuwin/boundless) is a GPUI whiteboard under AGPL. Do not copy its code into Nox without deciding on that license.
+
 ### Breakdown
+
+This is the size of the original. `excali-rust` covers most rows except the UI and subtypes.
 
 | Fork part | Lines | Difficulty | Main problem |
 | --- | --- | --- | --- |
@@ -148,8 +172,6 @@ Use the crate for TeX and port MathJax's AsciiMath parser to feed it. The crate 
 - **Math next to text.** The formulas themselves are fine, see above. In mixed text, the fork puts the words and formulas in a hidden page element and asks the browser for their positions. A Rust version has to reproduce that layout, plus wrapping around bound arrows.
 - **Mermaid.** [`merman`](https://github.com/Latias94/merman) lays out diagrams in Rust. Turning the result into editable elements is still our work.
 
-I found no finished Rust port to build on. [Boundless](https://github.com/tsingliuwin/boundless) is a hand-drawn whiteboard on GPUI, useful as proof that the approach works. It is AGPL-licensed, so do not copy its code into Nox without deciding on that license.
-
 ### How to do it safely
 
 1. Record real sessions in the TypeScript editor as input events plus resulting elements.
@@ -165,7 +187,8 @@ If I write the code, output is about 7 seconds per 1,000 tokens. This assumes 12
 |  | Rust to write | Rework factor | My writing time |
 | --- | --- | --- | --- |
 | Study A | 75,000 to 90,000 lines | 2 to 3 times | about 4 to 7 hours |
-| Study B, on top of A | 90,000 to 120,000 lines | 3 to 4 times | about 7 to 12 hours more |
+| Study B on `excali-rust`, on top of A | 30,000 to 45,000 lines | 3 to 4 times | about 2 to 5 hours more |
+| Study B from scratch, on top of A | 90,000 to 120,000 lines | 3 to 4 times | about 7 to 12 hours more |
 
 **Writing is not the bottleneck.** The table leaves out compiling, running tests, debugging and your review, and I have no solid basis for estimating those. They will take much longer than the writing. Study B is worse than its line count suggests, because "does dragging this arrow feel the same" needs a person or a recorded comparison for every case.
 
@@ -253,7 +276,7 @@ JSX stays the source format, because publishing needs a browser version anyway. 
 3. **Native shell** with the canvas webview, sidebar, tabs and search. Never let both apps open one library at once, because the write queue protects only a single process.
 4. **Markdown and components**, using concepts 2 and 5.
 5. **AI and extensions**, one at a time. Retire Electron here. **Study A is complete.**
-6. **Decide on Study B**, starting with the read-only Rust renderer for previews.
+6. **Decide on Study B.** Draw `excali-rust`'s output in a GPUI window, open 20 real drawings read-only and compare them with the fork. Then add editing, math and embeds.
 
 ## Decisions needed
 
