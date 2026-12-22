@@ -566,6 +566,37 @@ export function createLibrary(
     addTo(idsByLowerFile, file.toLowerCase(), id);
   }
 
+  /** Files a note no longer uses, kept until they are really gone from disk. */
+  const staleFiles = new Map<string, Set<string>>();
+
+  /** Whether `name` is on disk as the file of a note that is still there. */
+  async function isCurrentFile(name: string) {
+    if (idsByFile.has(name)) return true;
+    // "Plan.md" and "plan.md" are one file on a case-insensitive disk.
+    for (const id of idsByLowerFile.get(name.toLowerCase()) ?? []) {
+      const [stale, current] = await Promise.all(
+        [name, fileOf(id)].map((file) =>
+          fs.stat(path.join(directory, file)).catch(() => null),
+        ),
+      );
+      if (stale && current && stale.dev === current.dev && stale.ino === current.ino)
+        return true;
+    }
+    return false;
+  }
+
+  /** Deletes the note's old files; one that fails is tried again next time. */
+  async function removeStaleFiles(id: string) {
+    const stale = staleFiles.get(id);
+    if (!stale) return;
+    for (const name of stale) {
+      if (!reservedNoteFiles.has(name.toLowerCase()) && !(await isCurrentFile(name)))
+        await fs.rm(path.join(directory, name), { force: true });
+      stale.delete(name);
+    }
+    staleFiles.delete(id);
+  }
+
   function chooseFilename(note: Note): string {
     const candidate = preferredNoteFilename(note, false);
     const lower = candidate.toLowerCase();
@@ -954,9 +985,8 @@ export function createLibrary(
       // Unchanged bytes stay untouched (no new mtime for Git or sync tools).
       if ((await readOptional(file)) !== text) await writeAtomic(file, text);
       trackFile(note.id, target);
-      if (prev && prev !== target && !reservedNoteFiles.has(prev.toLowerCase())) {
-        await fs.rm(path.join(directory, prev), { force: true });
-      }
+      if (prev && prev !== target) addTo(staleFiles, note.id, prev);
+      await removeStaleFiles(note.id);
       const legacy = filename(note.id);
       if (
         legacy !== target &&
@@ -978,9 +1008,8 @@ export function createLibrary(
   async function removeNote(id: string) {
     const tracked = fileById.get(id);
     untrackFile(id);
-    if (tracked && !reservedNoteFiles.has(tracked.toLowerCase())) {
-      await fs.rm(path.join(directory, tracked), { force: true });
-    }
+    if (tracked) addTo(staleFiles, id, tracked);
+    await removeStaleFiles(id);
     const legacy = filename(id);
     if (legacy !== tracked && !reservedNoteFiles.has(legacy.toLowerCase())) {
       await fs.rm(path.join(directory, legacy), { force: true });

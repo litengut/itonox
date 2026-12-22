@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { createLibrary, moveLibrary, noteFileModified, noteFileTitle } from "./library";
 import type { Note } from "@nox/core/notes/types";
@@ -668,6 +668,75 @@ describe("note filenames", () => {
       "PLAN.md",
       "Roadmap.md",
     ]);
+  });
+
+  /** Makes the next removal of `name` fail, as a locked file would. */
+  function failRemovalOnce(name: string) {
+    const rm = fs.rm;
+    let failed = false;
+    return vi.spyOn(fs, "rm").mockImplementation(async (target, options) => {
+      if (!failed && path.basename(String(target)) === name) {
+        failed = true;
+        throw new Error("locked");
+      }
+      return rm(target, options);
+    });
+  }
+
+  it("deletes the file on retry when removing it failed", async () => {
+    const dir = await makeTempDir();
+    const library = createLibrary(dir);
+    await library.saveChanges({ upserts: [titled("a", "Plan")], removed: [] });
+    const spy = failRemovalOnce("Plan.md");
+    try {
+      await expect(library.saveChanges({ upserts: [], removed: ["a"] })).rejects.toThrow("locked");
+      await library.saveChanges({ upserts: [], removed: ["a"] });
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await createLibrary(dir).load()).toEqual([]);
+  });
+
+  it("deletes the old file on retry when a rename could not", async () => {
+    const dir = await makeTempDir();
+    const library = createLibrary(dir);
+    const notes = path.join(dir, "library", "notes");
+    await library.saveChanges({ upserts: [titled("a", "Plan")], removed: [] });
+    const spy = failRemovalOnce("Plan.md");
+    try {
+      const renamed = { upserts: [titled("a", "Roadmap")], removed: [] };
+      await expect(library.saveChanges(renamed)).rejects.toThrow("locked");
+      await library.saveChanges(renamed);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await fs.readdir(notes)).toEqual(["Roadmap.md"]);
+  });
+
+  it("keeps another note that took the name a failed rename left behind", async () => {
+    const dir = await makeTempDir();
+    const library = createLibrary(dir);
+    const notes = path.join(dir, "library", "notes");
+    await library.saveChanges({ upserts: [titled("a", "Plan")], removed: [] });
+    const spy = failRemovalOnce("Plan.md");
+    try {
+      const renamed = { upserts: [titled("a", "Roadmap")], removed: [] };
+      await expect(library.saveChanges(renamed)).rejects.toThrow("locked");
+      await library.saveChanges({ upserts: [titled("b", "Plan")], removed: [] });
+      await library.saveChanges(renamed);
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await fs.readdir(notes)).sort()).toEqual(["Plan.md", "Roadmap.md"]);
+    expect(library.idOf("Plan.md")).toBe("b");
+  });
+
+  it("keeps the note when a rename only changes the case", async () => {
+    const dir = await makeTempDir();
+    const library = createLibrary(dir);
+    await library.saveChanges({ upserts: [titled("a", "Plan")], removed: [] });
+    await library.saveChanges({ upserts: [titled("a", "plan")], removed: [] });
+    expect((await createLibrary(dir).load()).map((note) => note.properties.title)).toEqual(["plan"]);
   });
 
   it("indexes the notes it finds on disk", async () => {
