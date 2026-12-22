@@ -238,19 +238,28 @@ html[data-resizing] * {
   box-sizing: border-box;
   -webkit-app-region: drag;
 }
+/* The logo is centered, with the branch beside it. When the space right of the
+   logo is too narrow for the branch, the logo moves left to make room. */
 .titlebar-spacer {
-  display: flex;
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
   flex: 1;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 0 6px;
+  column-gap: 6px;
   min-width: 0;
 }
+.titlebar-spacer > .titlebar-brand {
+  grid-column: 2;
+}
 /* The branch sits low beside the logo box, on the logo's baseline (the
-   box's 5px padding plus 1px). */
+   box's 5px padding plus 1px). Its width stops at the space left by the logo
+   box (59px) and the two column gaps. */
 .titlebar-spacer > .branch {
-  align-self: flex-end;
+  grid-column: 3;
+  align-self: end;
+  justify-self: start;
+  max-width: calc(100cqw - 71px);
   margin-bottom: 6px;
 }
 /* The logo on the same frosted field as the search box. */
