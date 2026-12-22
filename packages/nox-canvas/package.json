@@ -13,7 +13,8 @@
     "./properties": "./src/properties.ts",
     "./CanvasIsland.react": "./src/CanvasIsland.react.tsx",
     "./DrawingPreview": "./src/DrawingPreview.tsx",
-    "./previewCache": "./src/previewCache.ts"
+    "./previewCache": "./src/previewCache.ts",
+    "./session": "./src/session.ts"
   },
   "dependencies": {
     "@excalidraw/common": "0.18.0",

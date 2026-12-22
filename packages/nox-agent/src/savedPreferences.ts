@@ -1,6 +1,6 @@
 import { z } from "zod";
-import type { IndexLogEntry, SavedChat } from "@nox/agent/ui/types";
-import type { Conversation } from "@nox/agent/chat";
+import type { IndexLogEntry, SavedChat } from "./ui/types";
+import type { Conversation } from "./chat";
 
 /** Schemas for what the preferences hold (untrusted: written by older versions or by hand). */
 

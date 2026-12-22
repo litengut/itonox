@@ -15,7 +15,6 @@ import {
 import type { PropertyValues } from "@nox/core/properties";
 import type { PropertyConfig, PropertyMigration } from "@nox/library/types";
 import { nox } from "@nox/core/bridge";
-import { CaptureUpdateAction } from "@excalidraw/element";
 import {
   parseHiddenOverviewTags,
   sidebarTags,
@@ -26,33 +25,14 @@ import {
   type SidebarTag,
 } from "@nox/properties/tags";
 import { iconPalette } from "@nox/property-types/look";
-import {
-  convertToExcalidrawElements,
-  exportToSvg,
-  restoreElements,
-  serializeAsJSON,
-} from "@excalidraw/excalidraw";
-import type { ExcalidrawElement } from "@excalidraw/element/types";
-import type {
-  BinaryFiles,
-  ExcalidrawImperativeAPI,
-} from "@excalidraw/excalidraw/types";
+import { convertToExcalidrawElements } from "@excalidraw/excalidraw";
 import { FileText } from "lucide";
 import { createEffect, createMemo, createSignal, flush, onSettled } from "solid-js";
-import type { Accessor } from "solid-js";
-import type { ToolCall } from "@nox/ai/types";
 import { appBranch } from "@nox/core/branch";
-import { activityTabKey, claudePageId, claudeTabKey, libraryChatId, type ChatMessage, type Conversation } from "@nox/agent/chat";
-import {
-  cleanTitle,
-  indexInput,
-  isAIIndexExcluded,
-  isUntitled,
-  mergeAITags,
-  parseAITags,
-  withAIIndex,
-  needsIndex,
-} from "@nox/query/aiIndex";
+import { activityTabKey, claudePageId } from "@nox/agent/chat";
+import { createChat } from "@nox/agent/chatState";
+import { createIndexer } from "@nox/agent/indexer";
+import { createCanvasSession } from "@nox/canvas/session";
 import { hasTag, parseTags, readTags, withTags } from "@nox/query/tags";
 import {
   defaultCopiesProperty,
@@ -61,7 +41,6 @@ import {
   isEmptyNote,
   kindSpec,
   newNoteId,
-  noteDateKey,
   noteFromTemplate,
   noteTitle,
   specOf,
@@ -73,7 +52,6 @@ import { aiPropertyKeys, migrateNestedAITags } from "@nox/query/aiIndex";
 import { isStatePropertyId } from "@nox/interactive/types";
 import { createSaveQueue } from "./saveQueue";
 import { buildNote, createNoteService, parseNotes, touched } from "./noteService";
-import { parseConversation, parseSavedChats } from "./savedPreferences";
 import { searchNotes } from "@nox/query/noteSearch";
 import { foldersOf, updateFolders, withDefaultQueries, type SavedQuery } from "@nox/query/savedQueries";
 import { normalizeTag } from "@nox/query/tagQuery";
@@ -83,27 +61,16 @@ import {
   recordOpened,
   today,
 } from "@nox/query/timeTags";
-import { indexingModelLabel, promptModels } from "@nox/ai/models";
-import { loadModel } from "@nox/agent/ui/modelSettings";
 import { pausePreviews } from "@nox/canvas/previewCache";
 import { trustSource } from "@nox/interactive/renderer/trust";
 import { copyApprovals } from "@nox/interactive/blocks/approvals";
-import { agentToolSpecs, callAgentTool, currentAgentTools } from "@nox/agent/bridge";
 import { createCommandService } from "./commandService";
 import { changedNoteIds, createNotePositions } from "./noteList";
 import { createKeybindingOverrides } from "./keybindingOverrides";
 import {
   appearanceKey,
-  applyAgentEvent,
-  autoIndexKey,
-  autoTagKey,
   clampSidebarWidth,
-  download,
-  indexLogKey,
-  loadFlag,
-  loadIndexLog,
   loadSidebarWidth,
-  saveFlag,
   sidebarCollapsedKey,
   sidebarCollapsedStyleKey,
   sidebarModeKey,
@@ -121,14 +88,12 @@ import { persistInSession, restoredFromSession } from "@nox/core/session";
 import { createEventBus } from "@nox/core/reactive";
 import {
   createExtensionHost,
-  fileImporterFor,
   points,
   type CoreServices,
   type LibraryService,
   type RegisteredExtensions,
   type UiService,
 } from "@nox/core/extensions";
-import type { CanvasElementSkeletons, CanvasService } from "@nox/canvas";
 import type { SidebarService } from "@nox/sidebar";
 import type { AgentHostService } from "@nox/agent/augment";
 import type { WorkbenchService } from "./workbench";
@@ -175,15 +140,10 @@ import {
   type SpaceTheme,
 } from "@nox/sidebar/themes";
 import type {
-  ActiveScene,
   AppStore,
   Appearance,
   Form,
-  IndexLogEntry,
   LibraryMode,
-  LiveTurn,
-  SavedChat,
-  PromptSubmission,
   SidebarCollapsedStyle,
   SidebarMode,
   TabLayout,
@@ -195,9 +155,6 @@ import {
 } from "@nox/core/settingsSections";
 
 const historyLimit = 50;
-const libraryChatKey = "claudeLibraryChat";
-const chatHistoryKey = "claudeChatHistory";
-const chatHistoryLimit = 50;
 
 import type { WhenEvaluator } from "@nox/core/commands";
 
@@ -246,29 +203,11 @@ export function createAppStore(options: AppStoreOptions): AppStore {
   let notesNow: Note[] = [];
   let loaded = false;
   let syncLock = false;
-  let importing = false;
-  let indexingNow = false;
-  let indexBackoff = 0;
-  let runningNow: string | null = null;
-  let liveTurnNow: LiveTurn | null = null;
-  let libraryChatNow = parseConversation(readPreference(libraryChatKey));
-  let chatHistoryNow = parseSavedChats(readPreference(chatHistoryKey));
-  /** Work a tool asked for that must wait until Claude's turn ends. */
-  let afterTurn: (() => void)[] = [];
-  let apiNow: ExcalidrawImperativeAPI | null = null;
-  let focusElement: string | null = null;
   let closedTabs: string[] = [];
   let hiddenOverviewTagsNow: string[] = [];
   let propertySaveFailed = false;
   let propertiesLoaded = false;
   let latestPropertySave: Promise<void> = Promise.resolve();
-  let indexLogNow = loadIndexLog();
-  let pendingCanvas: {
-    noteId: string;
-    elements: readonly ExcalidrawElement[];
-    files: BinaryFiles;
-  } | null = null;
-  let canvasSaveTimer: ReturnType<typeof setTimeout> | undefined;
 
   // ---------------------------------------------------------------- signals
   const [ready, setReady] = createSignal(false);
@@ -276,28 +215,10 @@ export function createAppStore(options: AppStoreOptions): AppStore {
   const [saveStatus, setSaveStatus] = createSignal("Saved locally");
   const [message, setMessage] = createSignal("");
   const [form, setForm] = createSignal<Form | null>(null);
-  const [canvasApi, setCanvasApiSignal] =
-    createSignal<ExcalidrawImperativeAPI | null>(null);
   const [markdownPreview, setMarkdownPreview] = createSignal(false);
   const [paletteOpen, setPaletteOpen] = createSignal(false);
   const [paletteQuery, setPaletteQuery] = createSignal("");
   const [filter, setFilter] = createSignal("");
-  // Whether Claude is docked beside the notes. Full screen is the Claude tab.
-  const [claudeDocked, setClaudeDocked] = createSignal(false);
-  const [drafts, setDrafts] = createSignal<Record<string, string>>({});
-  const [runningChat, setRunningChat] = createSignal<string | null>(null);
-  const [libraryChat, setLibraryChatSignal] = createSignal<
-    Conversation | undefined
-  >(libraryChatNow);
-  const [chatHistory, setChatHistorySignal] =
-    createSignal<SavedChat[]>(chatHistoryNow);
-  const [liveTurn, setLiveTurnSignal] = createSignal<LiveTurn | null>(null);
-  const [stopping, setStopping] = createSignal(false);
-  const [indexing, setIndexing] = createSignal(false);
-  const [indexProgress, setIndexProgress] = createSignal<string | null>(null);
-  const [autoIndex, setAutoIndexSignal] = createSignal(loadFlag(autoIndexKey));
-  const [autoTag, setAutoTagSignal] = createSignal(loadFlag(autoTagKey));
-  const [indexLog, setIndexLogSignal] = createSignal(indexLogNow);
   const [syncing, setSyncing] = createSignal(false);
   const [settingsOpen, setSettingsOpen] = createSignal(false);
   const [settingsSection, setSettingsSection] = createSignal<SettingsSection>(
@@ -400,20 +321,34 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     () => appearance(),
     (value) => applyAppearance(value),
   );
-  // The canvas can be flipped to the opposite theme of the app (⌥⇧D).
-  const [canvasThemeFlipped, setCanvasThemeFlipped] = createSignal(
-    readPreference("canvasThemeFlipped") === true,
-  );
-  const canvasAppearance = createMemo<Appearance>(() => {
-    const value = appearance();
-    if (!canvasThemeFlipped()) return value;
-    return value === "dark" ? "light" : "dark";
+  // The open canvas: its live API, pending edits, theme flip, import and export.
+  const canvasSession = createCanvasSession({
+    latestNotes: () => notesNow,
+    activeNoteId: () => activeNoteIdNow(),
+    appearance,
+    ready,
+    update,
+    commit,
+    keepTab,
+    open,
+    settingsOpen: () => settingsOpen(),
+    setMessage,
+    buildNote,
+    convertElements: convertToExcalidrawElements,
   });
-  const toggleCanvasTheme = () => {
-    const next = !canvasThemeFlipped();
-    setCanvasThemeFlipped(next);
-    writePreference("canvasThemeFlipped", next);
-  };
+  const {
+    canvasApi,
+    canvasAppearance,
+    toggleCanvasTheme,
+    setCanvasApi,
+    onCanvasChange,
+    flushCanvasChanges,
+    getActiveScene,
+    reloadCanvas,
+    exportNote,
+    openImport,
+    importFile,
+  } = canvasSession;
   // The Library drawer has its own theme, separate from every space's.
   const [libraryTint, setLibraryTintSignal] = createSignal<SpaceCustomTheme>(
     parseCustomTheme(readPreference("libraryTheme")) ??
@@ -437,44 +372,33 @@ export function createAppStore(options: AppStoreOptions): AppStore {
   });
   const showingActivity = createMemo(() => active() === activityTabKey);
 
-  // Full-screen Claude is a tab: showing it shows the chat full screen.
-  const claudeFullscreen = createMemo(
-    () => active() === claudeTabKey && !settingsOpen(),
-  );
-  const showClaude = createMemo(() => claudeFullscreen() || claudeDocked());
-  const setShowClaude = (show: boolean) => {
-    // Hiding Claude in full screen closes its tab.
-    if (!show && claudeFullscreen()) closeTab(claudeTabKey);
-    setClaudeDocked(show);
-  };
-  const setClaudeFullscreen = (full: boolean) => {
-    if (full) {
-      open(claudeTabKey, undefined, true);
-      return;
-    }
-    // Leaving full screen docks the chat beside the notes again.
-    if (activeSpaceOf(spacesNow).active === claudeTabKey) closeTab(claudeTabKey);
-    setClaudeDocked(true);
-  };
-  // Claude opening a note mid-reply leaves its tab; dock it to keep the
-  // reply in view.
-  let lastActive: TabKey | null = null;
-  createEffect(
-    () => active(),
-    (id) => {
-      const left = lastActive === claudeTabKey && id !== claudeTabKey;
-      lastActive = id;
-      if (left && runningChat() !== null) setClaudeDocked(true);
-    },
-  );
-  /** Tab title of the Claude tab: the chat's first prompt. */
-  const claudeTabTitle = createMemo(() => {
-    const first = libraryChat()
-      ?.messages.find((message) => message.role === "You")
-      ?.text.replace(/\s+/g, " ")
-      .trim();
-    return first ? first.slice(0, 80) : undefined;
+  // Claude's chat, its docked/full screen panel, and the AI index.
+  const chat = createChat({
+    latestNotes: () => notesNow,
+    activeNoteId: () => activeNoteIdNow(),
+    activeSpace: () => activeSpaceOf(spacesNow),
+    active,
+    settingsOpen,
+    settingsSection,
+    filter,
+    flushCanvas: flushCanvasChanges,
+    open,
+    closeTab,
+    commands: () => commandService.service,
+    turn: (chatId) => services.agent?.turn(chatId),
+    logIndex: (entry) => indexer.logIndex(entry),
   });
+  const indexer = createIndexer({
+    latestNotes: () => notesNow,
+    notes,
+    ready,
+    syncing,
+    locked: () => syncLock,
+    commit,
+    flushCanvas: flushCanvasChanges,
+    setMessage,
+  });
+  const { claudeTabTitle } = chat;
   const emptyTabView = () => null;
   /** Resolve a TabKey to its rendered Tab, or undefined if missing. */
   const tabOf = (key: TabKey): Tab | undefined => {
@@ -571,8 +495,8 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     paletteOpen: [paletteOpen, setPaletteOpen],
     paletteQuery: [paletteQuery, setPaletteQuery],
     filter: [filter, setFilter],
-    showClaude: [claudeDocked, setClaudeDocked],
-    drafts: [drafts, setDrafts],
+    showClaude: [chat.claudeDocked, chat.setClaudeDocked],
+    drafts: [chat.drafts, chat.setDrafts],
     settingsOpen: [settingsOpen, setSettingsOpen],
     settingsSection: [settingsSection, setSettingsSection],
     libraryMode: [libraryMode, setLibraryMode],
@@ -603,8 +527,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
   const canGoForward = createMemo(() => historyCanGoForward(historyEntry()));
 
   function onActiveChanged(key: TabKey | null) {
-    apiNow = null;
-    setCanvasApiSignal(null);
+    setCanvasApi(null);
     setMarkdownPreview(false);
     const ref = parseTabKey(key);
     if (ref?.type === "note") recordOpened(ref.id);
@@ -736,28 +659,16 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     keepTab(noteTab(id));
   }
 
-  function focus(instance: ExcalidrawImperativeAPI) {
-    const target = instance
-      .getSceneElements()
-      .find((element) => element.id === focusElement);
-    if (!target) return;
-    focusElement = null;
-    instance.scrollToContent([target], { fitToViewport: true, animate: true });
-    instance.updateScene({
-      appState: { selectedElementIds: { [target.id]: true } },
-    });
-  }
-
   function open(id: string | null, element?: string, keep = false) {
     setSettingsOpen(false);
-    focusElement = element ?? null;
+    canvasSession.expectFocus(element ?? null);
     const key = toTabKey(id);
     mutateSpace((space) => {
       if (key && spacesNow.essentials.includes(key))
         return space.active === key ? space : { ...space, active: key };
       return openInSpace(space, key, keep);
     });
-    if (apiNow) focus(apiNow);
+    canvasSession.focusLive();
   }
 
   function closeTab(key: TabKey) {
@@ -1528,135 +1439,6 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     });
   }
 
-  // ----------------------------------------------------------------- canvas
-  function noteFilesFor(
-    elements: readonly ExcalidrawElement[],
-    files: BinaryFiles,
-  ): BinaryFiles {
-    const used = new Set<string>();
-    for (const element of elements) {
-      if ("fileId" in element && element.fileId) used.add(element.fileId);
-    }
-    if (!used.size) return {};
-    const out: BinaryFiles = {};
-    for (const id of used) {
-      if (files[id]) out[id] = files[id];
-    }
-    return out;
-  }
-
-  function flushCanvasChanges() {
-    clearTimeout(canvasSaveTimer);
-    canvasSaveTimer = undefined;
-    const pending = pendingCanvas;
-    if (!pending) return;
-    pendingCanvas = null;
-    const { noteId, elements, files } = pending;
-    const scopedFiles = noteFilesFor(elements, files);
-    update(noteId, (item) => {
-      if (!isKind(item, "canvas")) return item;
-      const unchanged =
-        item.elements.length === elements.length &&
-        elements.every((element, index) => {
-          const before = item.elements[index]!;
-          return (
-            before.id === element.id &&
-            before.version === element.version &&
-            before.versionNonce === element.versionNonce
-          );
-        });
-      const filesUnchanged =
-        Object.keys(item.files).length === Object.keys(scopedFiles).length &&
-        Object.values(scopedFiles).every(
-          (file) => item.files[file.id]?.dataURL === file.dataURL,
-        );
-      if (unchanged && filesUnchanged) return item;
-      return {
-        ...item,
-        elements: unchanged ? item.elements : structuredClone(elements),
-        files: filesUnchanged ? item.files : scopedFiles,
-      };
-    });
-  }
-
-  function getActiveScene(): ActiveScene {
-    flushCanvasChanges();
-    const found = notesNow.find((item) => item.id === activeNoteIdNow());
-    const note = found && isKind(found, "canvas") ? found : undefined;
-    const elements = apiNow?.getSceneElements() ?? note?.elements ?? [];
-    const files = apiNow
-      ? noteFilesFor(elements, apiNow.getFiles())
-      : note?.files ?? {};
-    return {
-      elements,
-      files,
-      background: apiNow?.getAppState().viewBackgroundColor ?? "#ffffff",
-    };
-  }
-
-  /**
-   * Brings a canvas note changed outside the editor (a sync) into the
-   * open canvas. Otherwise the canvas's next save writes its older copy over
-   * the note: drawings lose the links a sync put in their customData, and the
-   * next pull can no longer match them. With `linksOnly`,
-   * only each element's customData is copied, keeping edits made meanwhile.
-   */
-  function reloadCanvas(id: string, linksOnly = false) {
-    const found = notesNow.find((item) => item.id === id);
-    const api = apiNow;
-    if (!api || activeNoteIdNow() !== id || !found || !isKind(found, "canvas")) return;
-    const note = found;
-    let elements: ExcalidrawElement[];
-    if (linksOnly) {
-      const saved = new Map(
-        note.elements.map((element) => [element.id, element]),
-      );
-      elements = api.getSceneElementsIncludingDeleted().map((element) => {
-        const customData = saved.get(element.id)?.customData;
-        return customData &&
-          JSON.stringify(customData) !== JSON.stringify(element.customData)
-          ? ({ ...element, customData } as ExcalidrawElement)
-          : element;
-      });
-    } else {
-      api.addFiles(Object.values(note.files));
-      elements = structuredClone(note.elements) as ExcalidrawElement[];
-    }
-    api.updateScene({ elements, captureUpdate: CaptureUpdateAction.NEVER });
-    // A save already waiting holds the scene from before; give it this one.
-    if (pendingCanvas?.noteId === id) {
-      pendingCanvas = {
-        ...pendingCanvas,
-        elements: api.getSceneElementsIncludingDeleted(),
-      };
-    }
-  }
-
-  function setCanvasApi(api: ExcalidrawImperativeAPI | null) {
-    apiNow = api;
-    setCanvasApiSignal(api);
-  }
-
-  function onCanvasChange(
-    noteId: string,
-    elements: readonly ExcalidrawElement[],
-    files: BinaryFiles,
-  ) {
-    if (activeNoteIdNow() !== noteId) return;
-    pausePreviews(1500);
-    if (pendingCanvas && pendingCanvas.noteId !== noteId) {
-      flushCanvasChanges();
-    }
-    pendingCanvas = { noteId, elements, files };
-    clearTimeout(canvasSaveTimer);
-    canvasSaveTimer = setTimeout(flushCanvasChanges, 400);
-    const instance = apiNow;
-    if (instance && focusElement)
-      requestAnimationFrame(() => {
-        if (apiNow === instance) focus(instance);
-      });
-  }
-
   function createTagged(
     tags: readonly string[],
     place: string,
@@ -1690,549 +1472,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     if (libraryMode() === "settings") setLibraryMode("closed");
   }
 
-  // ----------------------------------------------------------- import/export
-  async function exportNote(svg = false) {
-    flushCanvasChanges();
-    const note = notesNow.find((item) => item.id === activeNoteIdNow());
-    if (!note) return;
-    const name = noteTitle(note).replace(/[\\/:*?"<>|]/g, "-");
-    try {
-      if (isKind(note, "markdown"))
-        download(name + ".md", note.text, "text/markdown");
-      else if (!isKind(note, "canvas")) return;
-      else if (svg) {
-        const image = await exportToSvg({
-          elements: note.elements,
-          files: note.files,
-          appState: { exportBackground: true, viewBackgroundColor: "#ffffff" },
-        });
-        download(name + ".svg", image.outerHTML, "image/svg+xml");
-      } else
-        download(
-          name + ".excalidraw",
-          serializeAsJSON(note.elements, {}, note.files, "local"),
-          "application/json",
-        );
-    } catch (error) {
-      setMessage(String(error));
-    }
-  }
-
-  /** See `CanvasService.insertElements`. */
-  function insertCanvasElements(options: {
-    title: string;
-    elements: CanvasElementSkeletons;
-    files?: BinaryFiles;
-    at?: { x: number; y: number };
-  }) {
-    flushCanvasChanges();
-    const current = notesNow.find((value) => value.id === activeNoteIdNow());
-    const existing = current && isKind(current, "canvas") ? current : undefined;
-    const item = existing ?? buildNote("canvas", { properties: { title: options.title } });
-    const files = { ...item.files, ...options.files };
-    const gap = 32;
-    // Without a drop point, additions go to the right of everything already
-    // on the canvas.
-    const left =
-      options.at?.x ??
-      item.elements.reduce(
-        (right, element) =>
-          element.isDeleted
-            ? right
-            : Math.max(right, element.x + element.width + gap),
-        0,
-      );
-    const top = options.at?.y ?? 0;
-    const elements = convertToExcalidrawElements(
-      options.elements.map((element) => ({
-        ...element,
-        x: (element.x ?? 0) + left,
-        y: (element.y ?? 0) + top,
-      })),
-    );
-    if (!elements.length) return 0;
-    const next = touched({
-      ...item,
-      elements: [...item.elements, ...elements],
-      files,
-    });
-    commit(
-      existing
-        ? notesNow.map((value) => (value.id === next.id ? next : value))
-        : [next, ...notesNow],
-    );
-    if (activeNoteIdNow() === next.id && apiNow) {
-      keepTab(noteTab(next.id));
-      apiNow.addFiles(Object.values(files));
-      apiNow.updateScene({
-        elements: next.elements,
-        captureUpdate: CaptureUpdateAction.IMMEDIATELY,
-      });
-      if (!options.at)
-        apiNow.scrollToContent(elements, { fitToViewport: true });
-    } else open(next.id, elements[0]?.id, true);
-    return elements.length;
-  }
-
-  async function importFile(file?: File, at?: { x: number; y: number }) {
-    if (!file || !ready() || importing) return;
-    flushCanvasChanges();
-    importing = true;
-    const title = file.name.replace(/\.[^.]+$/, "");
-    try {
-      const importer = fileImporterFor(file);
-      if (importer) {
-        await importer.import(file, at);
-      } else {
-        const properties = { title };
-        let item: Note;
-        if (/\.md$/i.test(file.name))
-          item = buildNote("markdown", { properties, text: await file.text() });
-        else {
-          const scene = JSON.parse(await file.text());
-          if (!Array.isArray(scene.elements))
-            throw new Error("Choose an Excalidraw scene file.");
-          item = buildNote("canvas", {
-            properties,
-            elements: restoreElements(scene.elements, null),
-            files: scene.files ?? {},
-          });
-        }
-        commit([item, ...notesNow]);
-        open(item.id, undefined, true);
-      }
-    } catch (error) {
-      setMessage((error as Error).message);
-    } finally {
-      importing = false;
-    }
-  }
-
-  function openImport() {
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = [
-      ...points.importers.items().flatMap((importer) => importer.extensions),
-      ".md",
-      ".excalidraw",
-      ".json",
-    ].join(",");
-    input.hidden = true;
-    input.onchange = () => {
-      const file = input.files?.[0];
-      input.onchange = null;
-      void importFile(file);
-    };
-    input.click();
-  }
-
-  // ----------------------------------------------------------------- Claude
-  function writeLiveTurn(turn: LiveTurn | null) {
-    liveTurnNow = turn;
-    setLiveTurnSignal(turn);
-  }
-  function writeRunning(id: string | null) {
-    runningNow = id;
-    setRunningChat(id);
-  }
-  const setDraft = (chatId: string, text: string) =>
-    setDrafts((old) => ({ ...old, [chatId]: text }));
-
-  /** The Claude sidebar keeps one independent chat across all notes. */
-  const chatId = () => libraryChatId;
-  const chatConversation = createMemo(() => libraryChat());
-  const conversationNow = (id: string) =>
-    id === libraryChatId ? libraryChatNow : undefined;
-
-  function writeConversation(
-    id: string,
-    change: (
-      conversation: Conversation | undefined,
-    ) => Conversation | undefined,
-  ) {
-    if (id !== libraryChatId) return;
-    const next = change(libraryChatNow);
-    libraryChatNow = next && {
-      ...next,
-      // Preferences hold the library chat; keep the file small.
-      messages: next.messages.slice(-200),
-    };
-    setLibraryChatSignal(libraryChatNow);
-    writePreference(libraryChatKey, libraryChatNow);
-  }
-
-  function appendChat(id: string, entry: ChatMessage, threadId?: string) {
-    writeConversation(id, (conversation) => ({
-      threadId: threadId ?? conversation?.threadId,
-      messages: [
-        ...(conversation?.messages ?? []),
-        { createdAt: Date.now(), ...entry },
-      ],
-    }));
-  }
-
-  function writeChatHistory(list: SavedChat[]) {
-    chatHistoryNow = [...list]
-      .sort((a, b) => b.updated - a.updated)
-      .slice(0, chatHistoryLimit);
-    setChatHistorySignal(chatHistoryNow);
-    writePreference(
-      chatHistoryKey,
-      chatHistoryNow.length ? chatHistoryNow : undefined,
-    );
-  }
-
-  /** Move the library chat into the history, if it has anything to keep. */
-  function archiveLibraryChat() {
-    const conversation = libraryChatNow;
-    const first = conversation?.messages.find((m) => m.role === "You");
-    if (!conversation || !first) return;
-    const last = conversation.messages.at(-1);
-    writeChatHistory([
-      {
-        id: crypto.randomUUID(),
-        title: first.text.replace(/\s+/g, " ").trim().slice(0, 80),
-        updated: last?.createdAt ?? first.createdAt ?? Date.now(),
-        conversation,
-      },
-      ...chatHistoryNow,
-    ]);
-  }
-
-  /** Record that the running chat touched a note. */
-  function touchChatNote(noteId: string) {
-    const id = runningNow;
-    const ref = parseTabKey(noteId);
-    if (id === null || ref?.type === "page") return;
-    const realId = ref?.type === "note" ? ref.id : noteId;
-    if (conversationNow(id)?.notes?.includes(realId)) return;
-    writeConversation(
-      id,
-      (conversation) =>
-        conversation && {
-          ...conversation,
-          notes: [...(conversation.notes ?? []), realId],
-        },
-    );
-  }
-
-  function newChat(id: string) {
-    if (runningNow === id) return;
-    if (id === libraryChatId) archiveLibraryChat();
-    writeConversation(id, () => undefined);
-  }
-
-  function openSavedChat(savedId: string) {
-    if (runningNow !== null) return;
-    const saved = chatHistoryNow.find((item) => item.id === savedId);
-    if (!saved) return;
-    archiveLibraryChat();
-    writeChatHistory(chatHistoryNow.filter((item) => item.id !== savedId));
-    writeConversation(libraryChatId, () => saved.conversation);
-    setShowClaude(true);
-  }
-
-  function deleteSavedChat(savedId: string) {
-    writeChatHistory(chatHistoryNow.filter((item) => item.id !== savedId));
-  }
-
-  /** Snapshot the target before tools can change the active tab. */
-  function describeContext() {
-    const space = activeSpaceOf(spacesNow);
-    const shown = activeNow();
-    const shownRef = parseTabKey(shown);
-    const note =
-      shownRef?.type === "note"
-        ? notesNow.find((item) => item.id === shownRef.id)
-        : undefined;
-    const view = settingsOpen()
-      ? "settings"
-      : shown === activityTabKey
-      ? "activity"
-      : shown === claudeTabKey
-      ? "chat"
-      : shownRef?.type === "page"
-      ? shownRef.id
-      : note
-      ? "note"
-      : "all_notes";
-    return JSON.stringify({
-      localDate: noteDateKey(Date.now()),
-      view,
-      settingsSection: view === "settings" ? settingsSection() : undefined,
-      filter: view === "all_notes" ? filter() : undefined,
-      openNote: note
-        ? {
-            id: note.id,
-            kind: prop(note, "kind"),
-            title: noteTitle(note),
-            tags: readTags(note),
-          }
-        : null,
-      activeSpace: {
-        id: space.id,
-        name: space.name,
-        openTabs: spaceTabKeys(space).length,
-      },
-      noteCount: notesNow.length,
-    });
-  }
-
-  function logIndex(entry: Omit<IndexLogEntry, "id">) {
-    indexLogNow = [{ id: crypto.randomUUID(), ...entry }, ...indexLogNow].slice(
-      0,
-      50,
-    );
-    setIndexLogSignal(indexLogNow);
-    writePreference(indexLogKey, indexLogNow);
-  }
-  function clearIndexLog() {
-    indexLogNow = [];
-    setIndexLogSignal([]);
-    writePreference(indexLogKey, undefined);
-  }
-
-  async function send({ text, attachments, effort, model }: PromptSubmission) {
-    flushCanvasChanges();
-    const prompt = text.trim();
-    if (!prompt || runningNow !== null) return;
-    const id = chatId();
-    const openNote = notesNow.find((item) => item.id === activeNoteIdNow());
-    const started = Date.now();
-    const metadata = () => {
-      const steps = liveTurnNow?.steps ?? [];
-      return {
-        elapsedMs: Date.now() - started,
-        steps: steps.length ? steps : undefined,
-      };
-    };
-    setDraft(id, "");
-    writeRunning(id);
-    writeLiveTurn({ chatId: id, steps: [], text: "" });
-    const threadId = conversationNow(id)?.threadId;
-    appendChat(id, {
-      role: "You",
-      text: prompt,
-      createdAt: started,
-      attachmentNames: attachments.length
-        ? attachments.map(({ name }) => name)
-        : undefined,
-    });
-    if (openNote) touchChatNote(openNote.id);
-    const chosen = model ?? loadModel();
-    const logChat = (extra: Partial<IndexLogEntry>) =>
-      logIndex({
-        kind: "chat",
-        at: started,
-        auto: false,
-        model:
-          promptModels.find(({ value }) => value === chosen)?.label ?? chosen,
-        durationMs: Date.now() - started,
-        prompt: prompt.length > 160 ? prompt.slice(0, 157) + "…" : prompt,
-        actions: liveTurnNow?.steps.filter((s) => s.kind === "tool").length,
-        notes: openNote
-          ? [{ id: openNote.id, title: noteTitle(openNote), added: [] }]
-          : [],
-        ...extra,
-      });
-    try {
-      const result = await nox.agent({
-        prompt,
-        attachments,
-        effort,
-        model: chosen,
-        chatId: id,
-        context: describeContext(),
-        threadId,
-        tools: agentToolSpecs(currentAgentTools(commandService.service)),
-      });
-      logChat(
-        "stopped" in result
-          ? { stopped: true }
-          : {
-              tokens: result.usage
-                ? result.usage.input + result.usage.output
-                : undefined,
-              actions: result.steps.filter((s) => s.kind === "tool").length,
-            },
-      );
-      if ("stopped" in result)
-        appendChat(id, {
-          role: "Status",
-          text: liveTurnNow?.text
-            ? liveTurnNow.text + "\n\n_Stopped._"
-            : "Request stopped.",
-          ...metadata(),
-        });
-      else
-        appendChat(
-          id,
-          {
-            role: "Codex",
-            text: result.text || "Done.",
-            ...metadata(),
-            steps: result.steps.length ? result.steps : metadata().steps,
-            tokens: result.usage
-              ? result.usage.input + result.usage.output
-              : undefined,
-          },
-          result.threadId,
-        );
-    } catch (error) {
-      logChat({ error: readableError(error) });
-      appendChat(id, {
-        role: "Status",
-        ...metadata(),
-        text: readableError(error),
-      });
-    } finally {
-      writeRunning(null);
-      writeLiveTurn(null);
-      setStopping(false);
-      const tasks = afterTurn;
-      afterTurn = [];
-      for (const task of tasks) task();
-    }
-  }
-
-  function stop() {
-    setStopping(true);
-    nox.stopAgent();
-  }
-
-  // --------------------------------------------------------------- AI index
-  async function buildIndex(noteId?: string, auto = false) {
-    if (indexingNow) return;
-    flushCanvasChanges();
-    const candidates = notesNow.filter((item) =>
-      noteId
-        ? item.id === noteId && !isAIIndexExcluded(item)
-        : needsIndex(item),
-    );
-    const input = candidates
-      .slice(0, auto ? 12 : 60)
-      .map(indexInput)
-      .filter((entry) => entry.body.trim() || noteId);
-    if (!input.length) {
-      if (!auto) setMessage("Every note is indexed and summarized.");
-      return;
-    }
-    indexingNow = true;
-    setIndexing(true);
-    setIndexProgress(
-      `Indexing ${input.length} note${input.length === 1 ? "" : "s"}…`,
-    );
-    const vocabulary = parseAITags(notesNow.flatMap(readTags));
-    const started = Date.now();
-    const chosen = loadModel();
-    const modelLabel = indexingModelLabel(chosen);
-    const logged: IndexLogEntry["notes"] = [];
-    try {
-      const generated = await nox.index(input, vocabulary, chosen);
-      let tagged = 0;
-      commit(
-        notesNow.map((item) => {
-          const original = input.find((entry) => entry.id === item.id);
-          const result = generated.find((entry) => entry.id === item.id);
-          if (!original) return item;
-          if (
-            !result ||
-            original.fingerprint !== indexInput(item).fingerprint
-          ) {
-            logged.push({
-              id: item.id,
-              title: noteTitle(item),
-              added: [],
-              skipped: true,
-            });
-            return item;
-          }
-          const suggested = result.tags ?? [];
-          const current = readTags(item);
-          const tags =
-            autoTag() || noteId ? mergeAITags(item, suggested) : current;
-          if (tags.length > current.length) tagged++;
-          const suggestedTitle = cleanTitle(result.title ?? "");
-          const title =
-            suggestedTitle && isUntitled(noteTitle(item))
-              ? suggestedTitle
-              : noteTitle(item);
-          const renamed = withProp(item, "title", title);
-          logged.push({
-            id: item.id,
-            title: noteTitle(item),
-            description: result.description.trim(),
-            added: tags.filter((tag) => !current.includes(tag)),
-          });
-          // Title is hashed into the fingerprint; index the renamed note so it isn't re-indexed.
-          return withAIIndex(withTags(renamed, tags), result, suggested);
-        }),
-      );
-      indexBackoff = 0;
-      logIndex({
-        at: started,
-        auto,
-        model: modelLabel,
-        durationMs: Date.now() - started,
-        notes: logged,
-      });
-      if (!auto)
-        setMessage(
-          `Indexed ${generated.length} note${
-            generated.length === 1 ? "" : "s"
-          }${tagged ? ` and tagged ${tagged}` : ""}.`,
-        );
-    } catch (error) {
-      indexBackoff = Date.now() + 5 * 60 * 1000;
-      logIndex({
-        at: started,
-        auto,
-        model: modelLabel,
-        durationMs: Date.now() - started,
-        error: readableError(error),
-        notes: input.map(({ id, title }) => ({ id, title, added: [] })),
-      });
-      setMessage(
-        `${
-          auto ? "Automatic AI indexing paused for 5 minutes. " : ""
-        }${readableError(error)}`,
-      );
-    } finally {
-      indexingNow = false;
-      setIndexing(false);
-      setIndexProgress(null);
-    }
-  }
-
-  const setAutoIndex = (on: boolean) => {
-    saveFlag(autoIndexKey, on);
-    setAutoIndexSignal(on);
-  };
-  const setAutoTag = (on: boolean) => {
-    saveFlag(autoTagKey, on);
-    setAutoTagSignal(on);
-  };
   const showActivity = () => open(activityTabKey, undefined, true);
-
-  // Index changed notes in the background once editing settles.
-  createEffect(
-    () => ({
-      ready: ready(),
-      auto: autoIndex(),
-      busy: syncing(),
-      list: notes(),
-      indexing: indexing(),
-    }),
-    ({ ready: isReady, auto, busy, list }) => {
-      if (!isReady || !auto || busy) return;
-      if (!list.some(needsIndex)) return;
-      const wait = Math.max(12000, indexBackoff - Date.now());
-      const timer = setTimeout(() => {
-        if (!syncLock) void buildIndex(undefined, true);
-      }, wait);
-      return () => clearTimeout(timer);
-    },
-  );
 
   createEffect(
     () => {
@@ -2268,7 +1508,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     task: () => Promise<T>,
   ): Promise<T | undefined> {
     if (!ready() || syncLock) return undefined;
-    if (runningNow !== null || indexingNow || importing) {
+    if (chat.running() !== null || indexer.busy() || canvasSession.importing()) {
       setMessage("Wait for the current operation to finish first.");
       return undefined;
     }
@@ -2318,7 +1558,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
   /** Saves pending edits, then moves the library to a folder the user picks. */
   async function changeLibraryFolder() {
     if (!ready() || syncLock) return null;
-    if (runningNow !== null || indexingNow || importing) {
+    if (chat.running() !== null || indexer.busy() || canvasSession.importing()) {
       setMessage(
         "Wait for the current operation to finish before moving notes.",
       );
@@ -2372,21 +1612,6 @@ export function createAppStore(options: AppStoreOptions): AppStore {
   }
 
   // ------------------------------------------------------- store assembly
-  /** Opens a canvas if needed and waits for its live Excalidraw API. */
-  async function waitForCanvas(id: string) {
-    const target = notesNow.find((item) => item.id === id);
-    if (!target) throw new Error("No note has that ID.");
-    if (!isKind(target, "canvas")) throw new Error("That note is not a canvas.");
-    if (activeNoteIdNow() !== id || settingsOpen()) open(id, undefined, true);
-    const deadline = Date.now() + 10000;
-    while (!(apiNow && activeNoteIdNow() === id)) {
-      if (Date.now() > deadline)
-        throw new Error("The canvas did not open in time.");
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
-    return apiNow;
-  }
-
   const commandService = createCommandService({
     overrides: keybindingState.overrides,
     syncing,
@@ -2483,25 +1708,6 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     reload: reloadLibrary,
   };
 
-  const canvasService: CanvasService = {
-    api: canvasApi,
-    appearance: canvasAppearance,
-    toggleTheme: toggleCanvasTheme,
-    activeScene: getActiveScene,
-    view: () => {
-      const state = canvasApi()?.getAppState();
-      const theme =
-        state?.theme ?? (canvasAppearance() === "dark" ? "dark" : "light");
-      return {
-        theme: theme === "dark" ? "dark" : "light",
-        selectedIds: state?.selectedElementIds ?? {},
-      };
-    },
-    insertElements: insertCanvasElements,
-    reload: reloadCanvas,
-    exportSvg: () => exportNote(true),
-  };
-
   const sidebarService: SidebarService = {
     toggleCompact: toggleSidebar,
     collapsed: sidebarCollapsed,
@@ -2521,7 +1727,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     commands: commandService.service,
     ui: uiService,
     library: libraryService,
-    canvas: canvasService,
+    canvas: canvasSession.service,
     sidebar: sidebarService,
   };
 
@@ -2644,7 +1850,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     setCanvasApi,
     onCanvasChange,
     flushCanvasChanges,
-    focusPendingElement: focus,
+    focusPendingElement: canvasSession.focus,
     getActiveScene,
     reloadCanvas,
 
@@ -2656,44 +1862,42 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     agentHost: {
       activeId: activeNoteIdNow,
       spaces: () => spacesNow,
-      api: () => apiNow,
-      waitForCanvas,
-      afterTurn: (task) => afterTurn.push(task),
+      api: canvasSession.liveApi,
+      waitForCanvas: canvasSession.waitForCanvas,
+      afterTurn: chat.afterTurn,
       settingsOpen: () => settingsOpen(),
       hiddenTags: () => hiddenOverviewTagsNow,
-      touchNote: touchChatNote,
+      touchNote: chat.touchNote,
     },
 
-    showClaude,
-    setShowClaude,
-    claudeFullscreen,
-    setClaudeFullscreen,
-    chatId,
-    chatConversation,
-    openLibraryChat: () => {
-      setShowClaude(true);
-    },
-    drafts,
-    setDraft,
-    runningChat,
-    liveTurn,
-    stopping,
-    send,
-    stop,
-    newChat,
-    chatHistory,
-    openSavedChat,
-    deleteSavedChat,
+    showClaude: chat.showClaude,
+    setShowClaude: chat.setShowClaude,
+    claudeFullscreen: chat.claudeFullscreen,
+    setClaudeFullscreen: chat.setClaudeFullscreen,
+    chatId: chat.chatId,
+    chatConversation: chat.chatConversation,
+    openLibraryChat: chat.openLibraryChat,
+    drafts: chat.drafts,
+    setDraft: chat.setDraft,
+    runningChat: chat.runningChat,
+    liveTurn: chat.liveTurn,
+    stopping: chat.stopping,
+    send: chat.send,
+    stop: chat.stop,
+    newChat: chat.newChat,
+    chatHistory: chat.chatHistory,
+    openSavedChat: chat.openSavedChat,
+    deleteSavedChat: chat.deleteSavedChat,
 
-    indexing,
-    indexProgress,
-    buildIndex,
-    autoIndex,
-    setAutoIndex,
-    autoTag,
-    setAutoTag,
-    indexLog,
-    clearIndexLog,
+    indexing: indexer.indexing,
+    indexProgress: indexer.indexProgress,
+    buildIndex: indexer.buildIndex,
+    autoIndex: indexer.autoIndex,
+    setAutoIndex: indexer.setAutoIndex,
+    autoTag: indexer.autoTag,
+    setAutoTag: indexer.setAutoTag,
+    indexLog: indexer.indexLog,
+    clearIndexLog: indexer.clearIndexLog,
     showActivity,
 
     message,
@@ -2754,22 +1958,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
         restoreSession();
       })
       .catch((error) => setMessage(`Could not open notes. ${error}`));
-    const unsubscribeEvents = nox.onAgentEvent((event) => {
-      if (liveTurnNow) writeLiveTurn(applyAgentEvent(liveTurnNow, event));
-    });
-    const unsubscribeTools = nox.onTool((call: ToolCall) => {
-      Promise.resolve()
-        .then(() => {
-          const agent = services.agent;
-          if (!agent) throw new Error("The assistant is not available.");
-          return callAgentTool(commandService.service, agent.turn(call.chatId), call.name, call.args);
-        })
-        .then(
-          (result) =>
-            nox.reply({ id: call.id, result: result ?? { ok: true } }),
-          (error) => nox.reply({ id: call.id, error: readableError(error) }),
-        );
-    });
+    const unsubscribeChat = chat.subscribe();
     const uninstallShortcuts = commandService.installKeys();
     const flushBeforeUnload = () => {
       flushCanvasChanges();
@@ -2783,8 +1972,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     };
     window.addEventListener("beforeunload", flushBeforeUnload);
     return () => {
-      unsubscribeEvents();
-      unsubscribeTools();
+      unsubscribeChat();
       uninstallShortcuts();
       window.removeEventListener("beforeunload", flushBeforeUnload);
       flushBeforeUnload();
