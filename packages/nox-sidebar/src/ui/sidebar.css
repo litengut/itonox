@@ -37,18 +37,17 @@ html[data-resizing] .sidebar {
   transition: none;
 }
 /*
- * On the window (the sidebar, the Library drawer, the tab strip) every
+ * On the window (the sidebar, the Library drawer) every
  * pressed, selected or focused control is the sidebar's active pill, shared
  * Buttons included (their aria-pressed state reads --active), and fields
  * carry a hairline edge so they hold their shape on the gradient.
  */
 .sidebar,
-.library-drawer,
-.tab-strip {
+.library-drawer {
   --active: var(--row-active);
   --active-shadow: var(--row-active-shadow);
 }
-:is(.search-field, .tile, .titlebar-brand, .library-search, .create-space-name-row, .new-row) {
+:is(.search-field, .tile, .titlebar-brand, .library-search, .new-row) {
   box-shadow: inset 0 0 0 0.5px var(--field-edge);
 }
 /*
@@ -90,16 +89,6 @@ html[data-resizing] .sidebar {
 }
 .sidebar:not([data-railed]) .sidebar-bottom .bottom-bar {
   height: 32px;
-}
-/* The Create page keeps the same card box as a space, so a swipe between
-   them does not jump; its form scrolls inside the card. */
-.sidebar:not([data-railed]) .create-space-page {
-  padding: 0 var(--gap);
-}
-.sidebar:not([data-railed]) .create-space-page .page-card {
-  padding: 10px 10px 12px;
-  overflow-y: auto;
-  scrollbar-width: none;
 }
 .sidebar .zen-panel {
   border-radius: 0;
@@ -297,16 +286,6 @@ html[data-resizing] * {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.titlebar .btn,
-.rail-nav .btn,
-.rail-search .btn {
-  color: var(--fg-muted);
-}
-.titlebar .btn:hover:not(:disabled),
-.rail-nav .btn:hover:not(:disabled),
-.rail-search .btn:hover:not(:disabled) {
-  color: var(--fg);
-}
 
 /* --------------------------------------------------------------- search */
 
@@ -355,14 +334,6 @@ html[data-resizing] * {
 .search-kbd {
   flex: none;
   color: var(--fg-muted);
-}
-.tag-icon {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 5px;
 }
 
 /* ----------------------------------------------------------- essentials */
@@ -1144,136 +1115,6 @@ html[data-resizing] * {
   padding-bottom: 8px;
 }
 
-.create-space-page {
-  padding: 8px calc(var(--gap) + 4px) 12px;
-  scrollbar-width: none;
-}
-.create-space-page::-webkit-scrollbar {
-  display: none;
-}
-.create-space-form {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 14px;
-  min-height: 0;
-}
-.create-space-head h2 {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 650;
-  letter-spacing: -0.01em;
-}
-.create-space-head p {
-  margin: 4px 0 0;
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--fg-muted);
-}
-.create-space-name-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 34px;
-  padding: 0 10px;
-  border-radius: 10px;
-  background: var(--field);
-  transition: background-color 120ms, box-shadow 140ms;
-}
-.create-space-name-row:focus-within {
-  background: var(--active);
-  box-shadow: var(--active-shadow), 0 0 0 2px var(--accent-soft);
-}
-.create-space-preview-icon {
-  display: inline-flex;
-  color: var(--fg-muted);
-}
-.create-space-input {
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  border: 0;
-  background: transparent;
-  color: var(--fg);
-  font: inherit;
-  font-weight: 500;
-  outline: none;
-}
-.create-space-input::placeholder {
-  color: var(--fg-faint);
-  font-weight: 400;
-}
-.create-space-section {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.create-space-label {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--fg-faint);
-}
-.create-space-themes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-}
-.create-space-swatch {
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  cursor: default;
-  background: oklch(0.68 calc(var(--swatch-c) * 2) var(--swatch-h));
-  box-shadow: inset 0 0 0 1px oklch(0 0 0 / 16%);
-  transition: transform 140ms var(--ease-spring), box-shadow 140ms;
-}
-.create-space-swatch:hover {
-  transform: scale(1.1);
-}
-.create-space-swatch[data-selected] {
-  box-shadow:
-    0 0 0 2px var(--win-1),
-    0 0 0 3.5px var(--fg);
-}
-.create-space-icons {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(28px, 1fr));
-  gap: 4px;
-}
-.create-space-icon-btn {
-  display: grid;
-  place-items: center;
-  height: 28px;
-  padding: 0;
-  border: 0;
-  border-radius: 8px;
-  background: var(--field);
-  color: var(--fg-muted);
-  cursor: default;
-  transition: background-color 120ms, color 120ms, box-shadow 120ms;
-}
-.create-space-icon-btn:hover {
-  background: var(--field-hover);
-  color: var(--fg);
-}
-.create-space-icon-btn[data-selected] {
-  background: var(--active);
-  box-shadow: var(--active-shadow), inset 0 0 0 1.5px var(--accent);
-  color: var(--fg);
-}
-.create-space-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: auto;
-}
-.create-space-btn {
-  width: 100%;
-  height: 32px;
-  border-radius: 10px;
-}
 .page-header {
   display: flex;
   flex: none;
@@ -1687,12 +1528,6 @@ html[data-resizing] * {
   padding: 0 var(--gap);
   box-sizing: border-box;
 }
-.bottom-bar .btn {
-  color: var(--fg-muted);
-}
-.bottom-bar .btn:hover {
-  color: var(--fg);
-}
 .switcher {
   display: flex;
   flex: 0 1 auto;
@@ -1801,10 +1636,6 @@ html[data-resizing] * {
 }
 .rail-search {
   padding-bottom: 6px;
-}
-.rail-nav .btn,
-.rail-search .btn {
-  width: 36px;
 }
 
 .sidebar[data-collapsed] .essentials {

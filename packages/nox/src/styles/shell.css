@@ -63,10 +63,6 @@
     0
   );
 }
-.shell[data-library="settings"] .content-card > .ox-settings {
-  padding-right: calc(var(--library-compact-w) - var(--content-base-x));
-  box-sizing: border-box;
-}
 /* 1:1 trackpad finger tracking between Space 1 and the Library: Sidebar.tsx
    writes inline transform/opacity on exactly these three layers each frame;
    here we only switch their easing off so they follow the fingers. */
@@ -189,7 +185,6 @@ html[data-resizing] .workbench {
     opacity 260ms var(--ease-out),
     visibility 0s;
 }
-.content-card > .ox-settings,
 .content-card > .ai-page {
   position: relative;
   z-index: 3;
