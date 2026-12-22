@@ -4,12 +4,9 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
     "./NoteProperties": "./src/NoteProperties.tsx",
     "./PropertyBadges": "./src/PropertyBadges.tsx",
     "./PropertySettings": "./src/PropertySettings.tsx",
-    "./PropertySettingsEditor": "./src/PropertySettingsEditor.tsx",
-    "./OptionControls": "./src/OptionControls.tsx",
     "./ui/*": "./src/ui/*.tsx",
     "./*": "./src/*.ts"
   },

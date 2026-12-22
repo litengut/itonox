@@ -11,17 +11,8 @@
     "./links": "./src/links.ts",
     "./sync": "./src/sync.ts",
     "./mappingDebug": "./src/mappingDebug.ts",
-    "./ui/OneNoteUI": "./src/ui/OneNoteUI.tsx",
-    "./ui/OneNoteExportDialog": "./src/ui/OneNoteExportDialog.tsx",
-    "./ui/OneNoteMappingDialog": "./src/ui/OneNoteMappingDialog.tsx",
-    "./syncActions": "./src/syncActions.ts",
     "./main/service": "./src/main/service.ts",
-    "./extension": "./src/extension.tsx",
-    "./ui/OneNoteDeleteDialog": "./src/ui/OneNoteDeleteDialog.tsx",
-    "./ui/OneNoteSyncProvider": "./src/ui/OneNoteSyncProvider.tsx",
-    "./main/publish": "./src/main/publish.ts",
-    "./format": "./src/format/index.ts",
-    "./format/writer": "./src/format/writer/index.ts"
+    "./extension": "./src/extension.tsx"
   },
   "dependencies": {
     "zod": "^4.1.13",

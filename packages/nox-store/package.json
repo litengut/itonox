@@ -4,11 +4,9 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
     "./store": "./src/store.ts",
     "./types": "./src/types.ts",
-    "./workbench": "./src/workbench.ts",
-    "./helpers": "./src/helpers.ts"
+    "./workbench": "./src/workbench.ts"
   },
   "dependencies": {
     "@excalidraw/common": "0.18.0",

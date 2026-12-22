@@ -4,10 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
     "./extension": "./src/extension.tsx",
-    "./main": "./src/main/index.ts",
-    "./types": "./src/types.ts"
+    "./main": "./src/main/index.ts"
   },
   "dependencies": {
     "@nox/ai": "0.1.0",

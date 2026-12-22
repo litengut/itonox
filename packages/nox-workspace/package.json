@@ -4,15 +4,12 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./augment": "./augment.ts",
     "./dataKind": "./dataKind.ts",
-    ".": "./index.ts",
     "./extension": "./extension.tsx",
     "./NoteView": "./NoteView.tsx",
     "./Overview": "./Overview.tsx",
-    "./TimeBadge": "./TimeBadge.tsx",
     "./NotePreview": "./NotePreview.tsx",
-    "./cardClick": "./cardClick.ts",
-    "./views.css": "./views.css",
     "./NoteBanners": "./NoteBanners.tsx"
   },
   "dependencies": {

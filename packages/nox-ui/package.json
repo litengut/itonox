@@ -4,7 +4,6 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
     "./Button": "./src/Button.tsx",
     "./cn": "./src/cn.ts",
     "./Controls": "./src/Controls.tsx",

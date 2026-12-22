@@ -61,7 +61,6 @@ them at its root; larger ones use `src/`, `src/ui/` for components, `tests/`.
 packages/nox-<name>/
   package.json          name @nox/<name>, exports map, deps
   src/
-    index.ts            public API + `<name>Extension`
     augment.ts          every `declare module "@nox/core"` of the package
     extension.tsx       defineExtension: the only place that calls ext.*
     model.ts            pure data + functions (no Solid)
@@ -94,9 +93,9 @@ export const canvasExtension = defineExtension({
 ```
 
 Wiring a new package into the app (checklist, as today): `packages/nox/package.json`
-dep, `apps/electron/tsconfig.json` paths, `packages/nox/vite/config.ts` alias,
-`vitest.config.mts` alias, Solid plugin include, Tailwind `@source` file glob,
-bundled by the desktop build. Then add `<name>Extension` to
+dep, Solid plugin include, Tailwind `@source` file glob, bundled by the desktop
+build. Imports resolve through the package's `exports`, so list every file other
+packages may import. Then add `<name>Extension` to
 `packages/nox/src/extensions.ts`.
 
 ---

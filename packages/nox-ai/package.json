@@ -4,7 +4,6 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
     "./models": "./src/models.ts",
     "./types": "./src/types.ts",
     "./steps": "./src/steps.ts",
