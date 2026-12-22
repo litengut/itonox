@@ -24,7 +24,8 @@ import {
   X,
 } from "lucide";
 import { createSignal, For, Show } from "solid-js";
-import type { Appearance, SidebarCollapsedStyle } from "@nox/store/types";
+import type { SidebarCollapsedStyle } from "@nox/sidebar/sidebarState";
+import type { Appearance } from "@nox/store/types";
 
 const cardRow = cn(card, "flex flex-wrap items-center justify-between gap-3 px-[18px] py-3.5");
 

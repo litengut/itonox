@@ -22,6 +22,12 @@ import type { CommandService, KeybindingOverride } from "@nox/core/commands";
 import type { Space, SpacesState, Tab, TabKey } from "@nox/core/spaces";
 import type { SavedQuery } from "@nox/query/savedQueries";
 import type { SpaceCustomTheme, SpaceTheme } from "@nox/sidebar/themes";
+import type {
+  LibraryMode,
+  SidebarCollapsedStyle,
+  SidebarMode,
+  TabLayout,
+} from "@nox/sidebar/sidebarState";
 
 import type { Appearance } from "@nox/core/register";
 import type { AgentHost } from "@nox/agent/ui/agentTools";
@@ -59,20 +65,6 @@ import type {
 
 import type { ActiveScene } from "@nox/core/scene";
 export type { ActiveScene };
-
-export type SidebarMode = "expanded" | "compact";
-
-/** What collapsing the sidebar leaves behind: an icon rail or nothing. */
-export type SidebarCollapsedStyle = "rail" | "hidden";
-
-/**
- * Where open tabs live: in the sidebar under the tags ("vertical"), or as a
- * browser-style strip above the content with only tags in the sidebar.
- */
-export type TabLayout = "vertical" | "horizontal";
-
-/** Whether the sidebar's leftmost Library drawer is open, and in which layout. */
-export type LibraryMode = "closed" | "compact" | "wide" | "settings";
 
 /**
  * Everything the UI reads and does. Created once by `createAppStore()` and
