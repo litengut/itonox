@@ -518,6 +518,12 @@ export function Publish(props: { id: string }) {
   const [site, setSite] = createSignal(initial(""));
   const [password, setPassword] = createSignal("");
   const [status, setStatus] = createSignal("");
+  /** Whether the status is an error. */
+  const [failed, setFailed] = createSignal(false);
+  function fail(error: unknown) {
+    setFailed(true);
+    setStatus(message(error));
+  }
   const [busy, setBusy] = createSignal(false);
   const [history, setHistory] = createSignal<{ version: string; at: number }[]>(
     [],
@@ -541,7 +547,7 @@ export function Publish(props: { id: string }) {
       }
       void invoke({ action: "preview", html })
         .then(setFrameUrl)
-        .catch((e) => setStatus(String(e)));
+        .catch(fail);
     },
   );
   let key = "";
@@ -572,6 +578,7 @@ export function Publish(props: { id: string }) {
   async function run(action: string, version = "") {
     setBusy(true);
     setStatus("");
+    setFailed(false);
     try {
       if (action === "open" || action === "manage") {
         key = await keyFor(props.id);
@@ -666,7 +673,7 @@ export function Publish(props: { id: string }) {
       setStatus(updated.active ? "Website updated" : "Website offline");
       if (!updated.active) setQuickOpen(false);
     } catch (e) {
-      setStatus(message(e));
+      fail(e);
     } finally {
       setBusy(false);
     }
@@ -683,13 +690,13 @@ export function Publish(props: { id: string }) {
     setPreview(built);
     return built;
   }
-  // Keep the side pane in step with the note and the content settings.
+  // Keep the side pane and the popover's thumbnail in step with the note and the content settings.
   createEffect(
-    () => (open() ? signature() : ""),
+    () => (open() || quickOpen() ? signature() : ""),
     (sig) => {
       if (!sig) return;
       const timer = setTimeout(
-        () => void current().catch((e) => setStatus(String(e))),
+        () => void current().catch(fail),
         400,
       );
       return () => clearTimeout(timer);
@@ -768,6 +775,7 @@ export function Publish(props: { id: string }) {
   /** Changes a setting in the popover; the last result no longer applies. */
   function pick(p: Partial<Site>) {
     setStatus("");
+    setFailed(false);
     patch(p);
   }
   function setAuto(auto: boolean) {
@@ -775,7 +783,7 @@ export function Publish(props: { id: string }) {
     pick({ auto });
   }
   const visit = (url: string) =>
-    void invoke({ action: "visit", url }).catch((e) => setStatus(message(e)));
+    void invoke({ action: "visit", url }).catch(fail);
   return (
     <Show when={enabled()}>
       <Show
@@ -796,13 +804,21 @@ export function Publish(props: { id: string }) {
               setPassword("");
             }}
             live={live()}
+            title={noteTitle(note())}
+            preview={frameUrl()}
             busy={busy()}
             status={status()}
+            failed={failed()}
             access={site().access}
             accessOptions={accessOptions}
             onAccess={(access) => pick({ access })}
             domain={site().domain}
-            domains={domainOptions()}
+            domains={domainOptions().map((origin) => {
+              const { host } = new URL(origin);
+              return origin === site().endpoint
+                ? { value: origin, label: "Worker address", detail: host }
+                : { value: origin, label: host };
+            })}
             onDomain={(domain) => pick({ domain })}
             password={password()}
             onPassword={setPassword}
