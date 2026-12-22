@@ -1,6 +1,4 @@
 /** @jsxImportSource @solidjs/web */
-import { exportToBlob } from "@excalidraw/excalidraw";
-import { getVisibleElements } from "@excalidraw/element";
 import { PenLine } from "lucide";
 import { createEffect, createSignal, Show } from "solid-js";
 import type { CanvasData } from "./data";
@@ -12,6 +10,22 @@ import { cachedPreview, loadPreview, prioritize, previewHash } from "./previewCa
  * pixels wide and previews 150 tall, so this stays sharp on a 2x display.
  */
 const thumbnailSize = 720;
+
+/**
+ * The elements that show something: not deleted and not an accidental click.
+ * Follows Excalidraw's `getVisibleElements`, which would load all of it.
+ */
+function visibleElements(elements: CanvasData["elements"]) {
+  return elements.filter((element) => {
+    if (element.isDeleted) return false;
+    const collapsed =
+      Math.abs(element.width) < 0.1 && Math.abs(element.height) < 0.1;
+    if ("points" in element)
+      return element.points.length > 2 ||
+        (element.points.length === 2 && !(element.type === "arrow" && collapsed));
+    return element.width !== 0 || element.height !== 0;
+  });
+}
 
 /** What a thumbnail shows: each element's version, the images, the theme. */
 function previewKey(
@@ -40,7 +54,7 @@ export function DrawingPreview(props: {
   let frame!: HTMLDivElement;
   const [image, setImage] = createSignal<string>();
   const [failed, setFailed] = createSignal(false);
-  const empty = () => !getVisibleElements(props.elements).length;
+  const empty = () => !visibleElements(props.elements).length;
 
   let shownHash: string | undefined;
 
@@ -51,7 +65,7 @@ export function DrawingPreview(props: {
       dark: props.dark,
     }),
     ({ elements, files, dark }) => {
-      const visible = getVisibleElements(elements);
+      const visible = visibleElements(elements);
       if (!visible.length) return;
       // Notes are new objects after many unrelated changes (a save elsewhere,
       // a space switch), so compare what the drawing contains.
@@ -65,8 +79,9 @@ export function DrawingPreview(props: {
         return;
       }
       let disposed = false;
-      const render = () =>
-        exportToBlob({
+      const render = async () => {
+        const { exportToBlob } = await import("@excalidraw/excalidraw");
+        return exportToBlob({
           elements: visible,
           files,
           maxWidthOrHeight: thumbnailSize,
@@ -74,6 +89,7 @@ export function DrawingPreview(props: {
           quality: 0.85,
           appState: { exportBackground: false, exportWithDarkMode: dark },
         });
+      };
       void loadPreview(hash, render, false)
         .then(async (url) => {
           // Swap in the new image only once it's decoded, so it appears

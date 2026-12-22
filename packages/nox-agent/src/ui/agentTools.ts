@@ -58,7 +58,7 @@ import {
   spaceTabKeys,
   type TabKey,
 } from "@nox/core/spaces";
-import { createCanvasTools } from "./canvasTools";
+import type { createCanvasTools } from "./canvasTools";
 
 type Handlers = {
   [T in CoreToolName]: (args: ToolArgs[T]) => unknown;
@@ -146,7 +146,10 @@ function summary(catalog: PropertyCatalog, note: Note) {
  */
 export function createAgentTools(services: CoreServices) {
   const notes = () => services.notes.latest();
-  const canvasTools = createCanvasTools();
+  // They bring in Excalidraw, so they load with the first tool that needs them.
+  let loadedCanvasTools: Promise<ReturnType<typeof createCanvasTools>> | undefined;
+  const canvasTools = () =>
+    (loadedCanvasTools ??= import("./canvasTools").then((module) => module.createCanvasTools()));
 
   /** The note a tool targets: the given ID, else the open note. */
   function noteOf(id?: string) {
@@ -925,26 +928,26 @@ export function createAgentTools(services: CoreServices) {
     edit_canvas: async (args) => {
       if (!args.add?.length && !args.update?.length && !args.delete?.length)
         throw new Error("Pass elements to add, update, or delete.");
-      return canvasTools.editCanvas(await canvas(args.noteId), args);
+      return (await canvasTools()).editCanvas(await canvas(args.noteId), args);
     },
 
     arrange_elements: async (args) =>
-      canvasTools.arrange(await canvas(args.noteId), args),
+      (await canvasTools()).arrange(await canvas(args.noteId), args),
 
     create_diagram: async (args) =>
-      canvasTools.diagram(await canvas(args.noteId), args),
+      (await canvasTools()).diagram(await canvas(args.noteId), args),
 
     create_mermaid_diagram: async ({ noteId, mermaid, x, y }) =>
-      canvasTools.mermaid(await canvas(noteId), mermaid, { x, y }),
+      (await canvasTools()).mermaid(await canvas(noteId), mermaid, { x, y }),
 
     create_table: async (args) =>
-      canvasTools.table(await canvas(args.noteId), args),
+      (await canvasTools()).table(await canvas(args.noteId), args),
 
     create_chart: async (args) => {
       for (const entry of args.series)
         if (args.type !== "pie" && entry.values.length !== args.labels.length)
           throw new Error("Each series needs one value per label.");
-      return canvasTools.chart(await canvas(args.noteId), args);
+      return (await canvasTools()).chart(await canvas(args.noteId), args);
     },
 
     take_screenshot: async ({ noteId, ids, maxSize }) => {
@@ -991,21 +994,21 @@ export function createAgentTools(services: CoreServices) {
           ...(diag.runtimeError && { runtimeError: diag.runtimeError }),
         };
       }
-      return canvasTools.screenshot(await canvas(note.id), ids, maxSize);
+      return (await canvasTools()).screenshot(await canvas(note.id), ids, maxSize);
     },
 
     describe_canvas: async ({ noteId, offset }) =>
-      canvasTools.describe(await canvas(noteId), offset),
+      (await canvasTools()).describe(await canvas(noteId), offset),
 
     search_canvas: async ({ noteId, query, types }) =>
-      canvasTools.search(await canvas(noteId), query, types),
+      (await canvasTools()).search(await canvas(noteId), query, types),
 
     check_layout: async ({ noteId, ids }) =>
-      canvasTools.checkLayout(await canvas(noteId), ids),
+      (await canvasTools()).checkLayout(await canvas(noteId), ids),
 
     canvas_snapshot: async (args) => {
       const note = noteOf(args.noteId);
-      return canvasTools.snapshot(await canvas(note.id), note.id, args);
+      return (await canvasTools()).snapshot(await canvas(note.id), note.id, args);
     },
 
     focus_canvas: async ({ noteId, ids }) => {

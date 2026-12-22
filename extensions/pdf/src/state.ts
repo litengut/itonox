@@ -153,7 +153,7 @@ export function createPdfState(services: PdfServices) {
       };
     });
     // A dropped PDF starts where it was dropped.
-    const count = services.canvas.insertElements({
+    const count = await services.canvas.insertElements({
       title: file.name.replace(/\.[^.]+$/, ""),
       elements,
       files,

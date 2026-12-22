@@ -10,7 +10,6 @@ import {
 import { defineExtension, points } from "@nox/core/extensions";
 import { stringArg, type CommandSpec } from "@nox/core/commands";
 import { isKind, noteTitle } from "@nox/core/notes";
-import { insertInteractiveEmbed } from "@nox/interactive/renderer/embed";
 import "./augment";
 import { canvasKind } from "./kind";
 import { canvasProperties } from "./properties";
@@ -72,7 +71,8 @@ export const canvasExtension = defineExtension({
             .all()
             .filter((item) => isKind(item, "interactive"))
             .map((item) => ({ title: noteTitle(item) || "Untitled", args: { id: item.id }, icon: Blocks })),
-        run: (args) => {
+        run: async (args) => {
+          const { insertInteractiveEmbed } = await import("@nox/interactive/renderer/insertEmbed");
           const current = api();
           if (current) insertInteractiveEmbed(current, stringArg(args, "id"));
         },

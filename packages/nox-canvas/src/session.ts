@@ -22,8 +22,7 @@ import type { CanvasData } from "./data";
 import { pausePreviews } from "./previewCache";
 
 // The Excalidraw runtime stays out of the startup bundle: this module only
-// imports its types. What runs synchronously with the live API is passed in
-// (`host.convertElements`), the rest is loaded when an export or import needs it.
+// imports its types, and loads the rest when an export or import needs it.
 // `CaptureUpdateAction` from `@excalidraw/element`, as plain values.
 const captureNever = "NEVER" as const;
 const captureImmediately = "IMMEDIATELY" as const;
@@ -49,8 +48,6 @@ export type CanvasSessionHost = {
     (kind: "canvas", init?: { properties?: PropertyValues } & Partial<CanvasData>): NoteOf<"canvas">;
     (kind: "markdown", init: { properties?: PropertyValues; text: string }): Note;
   };
-  /** Excalidraw's `convertToExcalidrawElements`. */
-  convertElements: (elements: CanvasElementSkeletons) => ExcalidrawElement[];
 };
 
 export type CanvasSession = {
@@ -317,12 +314,14 @@ export function createCanvasSession(host: CanvasSessionHost): CanvasSession {
   }
 
   /** See `CanvasService.insertElements`. */
-  function insertCanvasElements(options: {
+  async function insertCanvasElements(options: {
     title: string;
     elements: CanvasElementSkeletons;
     files?: BinaryFiles;
     at?: { x: number; y: number };
   }) {
+    // Loaded first: everything below reads and writes the canvas in one go.
+    const { convertToExcalidrawElements } = await import("@excalidraw/excalidraw");
     flushCanvasChanges();
     const current = host.latestNotes().find((value) => value.id === host.activeNoteId());
     const existing = current && isKind(current, "canvas") ? current : undefined;
@@ -341,7 +340,7 @@ export function createCanvasSession(host: CanvasSessionHost): CanvasSession {
         0,
       );
     const top = options.at?.y ?? 0;
-    const elements = host.convertElements(
+    const elements = convertToExcalidrawElements(
       options.elements.map((element) => ({
         ...element,
         x: (element.x ?? 0) + left,

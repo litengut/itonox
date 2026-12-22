@@ -41,7 +41,6 @@ function setup(initial: Note[], activeId: string | null = "c") {
     settingsOpen: () => false,
     setMessage: vi.fn(),
     buildNote: vi.fn() as never,
-    convertElements: vi.fn(() => []),
   };
   const session = createRoot(() => createCanvasSession(host));
   return { session, host, notes: () => notes };

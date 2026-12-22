@@ -13,10 +13,8 @@ import { createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { fileImporterFor, points, useServices } from "@nox/core/extensions";
-import {
-  insertInteractiveEmbed,
-  mountInteractiveEmbed,
-} from "@nox/interactive/renderer/embed";
+import { mountInteractiveEmbed } from "@nox/interactive/renderer/embed";
+import { insertInteractiveEmbed } from "@nox/interactive/renderer/insertEmbed";
 import { isKind, type Note, type NoteOf } from "@nox/core/notes";
 import { tabMime } from "@nox/ui/dragMime";
 import { cn } from "@nox/ui/cn";

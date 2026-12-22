@@ -63,7 +63,7 @@ export type CanvasService = {
     elements: CanvasElementSkeletons;
     files?: BinaryFiles;
     at?: { x: number; y: number };
-  }) => number;
+  }) => Promise<number>;
   /** Shows a note changed outside the editor in its open canvas; `linksOnly` copies just customData. */
   reload: (noteId: string, linksOnly?: boolean) => void;
   /** Exports the shown note as a file: a Markdown note as `.md`, a canvas as `.excalidraw`, or as SVG with `svg`. */

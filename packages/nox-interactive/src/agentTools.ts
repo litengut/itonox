@@ -13,7 +13,6 @@ import {
   type NoteOf,
 } from "@nox/core/notes";
 import { prop, withProp } from "@nox/core/properties";
-import { insertInteractiveEmbed } from "./renderer/embed";
 import { compileSource, readDiagnostics } from "./renderer/runtime";
 import { trustSource } from "./renderer/trust";
 import { readSyncedState } from "./syncedState";
@@ -351,6 +350,7 @@ export function interactiveCommands(
         const target = noteOf(canvasNoteId);
         if (!isKind(target, "canvas"))
           throw new Error("The target note is not a canvas.");
+        const { insertInteractiveEmbed } = await import("./renderer/insertEmbed");
         const element = insertInteractiveEmbed(
           await canvas(target.id),
           interactive.id,

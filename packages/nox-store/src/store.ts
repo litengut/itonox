@@ -1,6 +1,5 @@
 import { propertyActions } from "./propertyActions";
 import { nox } from "@nox/core/bridge";
-import { convertToExcalidrawElements } from "@excalidraw/excalidraw";
 import { FileText } from "lucide";
 import { createEffect, createMemo, createSignal, onSettled } from "solid-js";
 import { appBranch } from "@nox/core/branch";
@@ -237,7 +236,6 @@ export function createAppServices(options: AppServicesOptions): CoreServices {
     settingsOpen: () => settingsOpen(),
     setMessage,
     buildNote,
-    convertElements: convertToExcalidrawElements,
   });
   const { setCanvasApi, flushCanvasChanges } = canvasSession;
   const setAppearance = (value: Appearance) => {

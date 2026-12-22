@@ -21,6 +21,7 @@
     "./renderer/build": "./src/renderer/build.ts",
     "./renderer/SandboxFrame": "./src/renderer/SandboxFrame.tsx",
     "./renderer/embed": "./src/renderer/embed.tsx",
+    "./renderer/insertEmbed": "./src/renderer/insertEmbed.ts",
     "./renderer/globals": "./src/renderer/globals.ts",
     "./renderer/previews": "./src/renderer/previews.ts",
     "./renderer/preload": "./src/renderer/preload.ts",

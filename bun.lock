@@ -537,7 +537,6 @@
       "version": "0.1.0",
       "dependencies": {
         "@excalidraw/element": "0.18.0",
-        "@excalidraw/excalidraw": "0.18.0-79",
         "@nox/agent": "0.1.0",
         "@nox/ai": "0.1.0",
         "@nox/canvas": "0.1.0",
