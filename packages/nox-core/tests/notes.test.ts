@@ -8,7 +8,6 @@ import {
   isTemplate,
   noteData,
   noteFromTemplate,
-  splitConflict,
 } from "../src/notes";
 import type { Property, PropertyEntry } from "../src/properties/types";
 
@@ -28,14 +27,12 @@ describe("notes", () => {
     expect(() => assembleNote("a", {}, { properties: {} })).toThrow();
     expect(isKind(base, "markdown")).toBe(true);
   });
-  it("splits a conflict copy", () => {
-    const copy = splitConflict(base, "git", { newId: "b", at: 5, summary: "s" });
-    expect(copy.id).toBe("b");
-    expect(conflictOf(copy)).toEqual({ of: "a", source: "git", at: 5, summary: "s" });
+  it("recognizes a conflict copy", () => {
+    const conflict = { of: "a", source: "git", at: 5, summary: "s" };
+    const copy = { ...base, id: "b", properties: { ...base.properties, conflict } };
+    expect(conflictOf(copy)).toEqual(conflict);
     expect(isConflictCopy(copy)).toBe(true);
     expect(isConflictCopy(base)).toBe(false);
-    expect(noteData(copy)).toEqual({ text: "hello" });
-    expect(copy.properties.tags).not.toBe(base.properties.tags);
   });
   it("creates from a template", () => {
     const tpl = assembleNote("t", { template: true, title: "Tpl", tags: ["x"], kind: "markdown" }, { text: "body" });

@@ -16,8 +16,6 @@ export interface NoteKinds {}
 export type NoteKind = keyof NoteKinds & string;
 export type NoteOf<K extends NoteKind> = Note & NoteKinds[K];
 
-export type SearchHit = { ref: string; text: string };
-
 /**
  * What a kind knows about its notes. Functions are declared as methods so a
  * spec for one kind registers on `points.noteKinds` (bivariant parameters).
@@ -44,8 +42,6 @@ export type NoteKindSpec<K extends NoteKind = NoteKind> = {
   preview?(data: NoteKinds[K]): string;
   /** Shows the note in a tab. */
   view(props: { note: NoteOf<K>; active: boolean }): ReturnType<Component>;
-  /** Optional: finer search hits (an element to focus…). */
-  search?(data: NoteKinds[K], query: string): SearchHit[];
 };
 
 export type ConflictInfo = {

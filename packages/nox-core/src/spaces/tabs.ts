@@ -18,9 +18,3 @@ export function parseTabKey(key: string | null | undefined): TabRef | undefined 
 
 export const noteTab = (id: NoteId): TabKey => `note:${id}`;
 export const pageTab = (id: PageId): TabKey => `page:${id}`;
-
-/** The raw note ID used by editor pools and note maps. Pages have none. */
-export function noteIdFromTab(key: TabKey | null | undefined): NoteId | undefined {
-  const ref = parseTabKey(key);
-  return ref?.type === "note" ? ref.id : undefined;
-}

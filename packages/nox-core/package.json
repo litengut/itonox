@@ -4,7 +4,6 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
     "./branch": "./src/branch.ts",
     "./bridge": "./src/bridge.ts",
     "./context": "./src/context.ts",
@@ -24,7 +23,6 @@
     "./spaces": "./src/spaces/index.ts",
     "./spaces/types": "./src/spaces/types.ts",
     "./spaces/tabs": "./src/spaces/tabs.ts",
-    "./next": "./src/next.ts",
     "./notes": "./src/notes/index.ts",
     "./notes/types": "./src/notes/types.ts",
     "./testing": "./src/testing.ts",
@@ -32,8 +30,7 @@
     "./properties/types": "./src/properties/types.ts",
     "./commands": "./src/commands/index.ts",
     "./commands/types": "./src/commands/types.ts",
-    "./reactive": "./src/reactive/index.ts",
-    "./storage": "./src/storage/contract.ts"
+    "./reactive": "./src/reactive/index.ts"
   },
   "dependencies": {
     "@excalidraw/element": "0.18.0",

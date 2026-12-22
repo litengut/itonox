@@ -1,12 +1,9 @@
 import { createRoot, createSignal } from "solid-js";
 import { z } from "zod";
-import {
-  extensionBridge,
-} from "../extensions";
-import { readPreference, writePreference } from "../preferences";
+import { extensionBridge } from "../extensions";
+import { readPreference, writePreference, type PreferenceStore } from "../preferences";
 import type { EventBus, CoreEvents } from "../reactive/events";
 import type { Disposer } from "../reactive/registry";
-import type { PreferenceStore } from "../storage/contract";
 import { contributeTo, type ExtensionPoint } from "./points";
 import type { Register } from "../register";
 import type { Services, ServicesFor } from "./services";
@@ -143,9 +140,6 @@ export type RegisteredExtensions = Register extends {
 }
   ? List
   : readonly AnyExtension[];
-
-/** The ids of the registered extensions (`string` until the app registers its list). */
-export type ExtensionId = RegisteredExtensions[number]["id"];
 
 export type ExtensionHost<List extends readonly AnyExtension[] = RegisteredExtensions> = {
   install: (

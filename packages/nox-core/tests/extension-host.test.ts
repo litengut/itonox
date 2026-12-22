@@ -1,16 +1,16 @@
 import { flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  createEventBus,
   createExtensionHost,
   defineExtension,
   defineExtensionPoint,
   points,
   type AnyExtension,
   type ExtensionHost as TypedHost,
-  type PreferenceStore,
   type Services,
-} from "../src/next";
+} from "../src/extensions";
+import type { PreferenceStore } from "../src/preferences";
+import { createEventBus } from "../src/reactive";
 
 vi.mock("../src/preferences", () => ({
   readPreference: () => undefined,

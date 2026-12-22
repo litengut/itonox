@@ -10,7 +10,6 @@ import type {
   CommandSpec,
   ContextKeySpec,
   KeybindingSpec,
-  MenuItemSpec,
 } from "../commands/types";
 import type {
   ConflictActionsEntry,
@@ -123,7 +122,6 @@ export const points = {
     },
   }),
   keybindings: defineExtensionPoint<KeybindingSpec>("keybindings"),
-  menus: defineExtensionPoint<MenuItemSpec>("menus"),
   contextKeys: defineExtensionPoint<ContextKeySpec>("contextKeys", {
     validate: unique("context key", (item) => item.key),
   }),

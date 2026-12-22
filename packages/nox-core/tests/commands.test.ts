@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  agentTools, candidatesFor, dispatchKey, keyLabelFor, menuItems,
-  normalizeCombo, resolveKeybindings, validateCommand, visibleInPalette,
+  agentTools, candidatesFor, keyLabelFor,
+  normalizeCombo, resolveKeybindings, visibleInPalette,
 } from "../src/commands/index";
 import type { CommandSpec, KeybindingSpec } from "../src/commands/index";
 
@@ -27,26 +27,17 @@ describe("keybindings", () => {
     expect(candidatesFor("Mod+Shift+K", b)[0]!.command).toBe("mine.cmd");
     expect(candidatesFor("Mod+K", b).map((x) => x.command)).toEqual(["ext.thing"]);
   });
-  it("dispatches by when and weight", () => {
-    const yes = () => true;
-    expect(dispatchKey("Mod+K", defaults, yes)?.command).toBe("ext.thing");
-    expect(dispatchKey("Mod+[", defaults, predicate(["canvasFocused"]))).toBeUndefined();
-    expect(dispatchKey("Mod+[", defaults, yes)).toEqual({ command: "nav.back", args: undefined });
+  it("ranks by weight and labels", () => {
+    expect(candidatesFor("Mod+K", defaults).map((x) => x.command)).toEqual(["ext.thing", "workbench.palette"]);
     expect(keyLabelFor("nav.back", defaults)).toBeTruthy();
     expect(keyLabelFor("none", defaults)).toBeUndefined();
     expect(normalizeCombo("shift+cmd+j")).toBe("Mod+Shift+J");
   });
 });
 
-describe("registry and menus", () => {
+describe("registry", () => {
   const cmd = (id: string, extra: Partial<CommandSpec> = {}): CommandSpec => ({
     id, title: id, run: () => {}, ...extra,
-  });
-  it("validates", () => {
-    expect(validateCommand(cmd("git.sync"), "git")).toBeUndefined();
-    expect(validateCommand(cmd("sync"), "git")).toBeTruthy();
-    expect(validateCommand(cmd("other.sync"), "git")).toBeTruthy();
-    expect(validateCommand(cmd("workbench.palette"), "git")).toBeUndefined();
   });
   it("filters palette and agent tools", () => {
     const t = predicate(["open"]);
@@ -57,15 +48,5 @@ describe("registry and menus", () => {
     expect(tools).toEqual([{ id: "a.x", name: "a.x", description: "d", label: "l", detail: undefined, inputSchema: undefined }]);
     const named = agentTools([cmd("a.x", { agent: { ...agent, name: "do_x" } })], t);
     expect(named.map((tool) => [tool.id, tool.name])).toEqual([["a.x", "do_x"]]);
-  });
-  it("sorts menu items", () => {
-    const items = [
-      { menu: "tab/context", command: "c", group: "b", order: 1 },
-      { menu: "tab/context", command: "a", group: "a", order: 2 },
-      { menu: "tab/context", command: "b", group: "a", order: 1 },
-      { menu: "note/context", command: "x" },
-      { menu: "tab/context", command: "hidden", when: "no" },
-    ];
-    expect(menuItems("tab/context", items, predicate([])).map((i) => i.command)).toEqual(["b", "a", "c"]);
   });
 });

@@ -6,16 +6,7 @@ export type SettingsSection = string;
 
 /** Settings sections in sidebar order (lowest `order` first). */
 export function settingsSections(): readonly SettingsSectionInfo[] {
-  return [...points.settingsSections.items()]
-    .sort((a, b) => a.order - b.order)
-    .map(({ id, label, hint, description, icon, order }) => ({
-      id,
-      label,
-      hint,
-      description,
-      icon,
-      order,
-    }));
+  return [...points.settingsSections.items()].sort((a, b) => a.order - b.order);
 }
 
 export const defaultSettingsSection: SettingsSection = "appearance";

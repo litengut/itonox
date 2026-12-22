@@ -1,5 +1,13 @@
 import { nox } from "./bridge";
 import type { Preferences } from "@nox/library/types";
+import type { Json } from "./properties/types";
+
+/** Key-value preferences; `undefined` removes the key. */
+export type PreferenceStore = {
+  /** Untrusted: narrow or parse the value. */
+  get: (key: string) => unknown;
+  set: (key: string, value: Json | undefined) => void;
+};
 
 let cache: Preferences | null = null;
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -50,14 +58,7 @@ export function flushPreferences() {
 }
 
 function ensureCache(): Preferences {
-  if (cache !== null) return cache;
-  const saved = nox.loadPreferencesSync();
-  if (saved !== null) {
-    cache = { ...saved };
-    return cache;
-  }
-  cache = {};
-  return cache;
+  return (cache ??= { ...nox.loadPreferencesSync() });
 }
 
 /** A saved preference, untrusted: narrow or parse it before use. */
@@ -68,8 +69,7 @@ export function readPreference(key: string): unknown {
   const raw = readStorage(key);
   if (raw === null) return undefined;
   try {
-    const parsed: unknown = JSON.parse(raw);
-    return parsed;
+    return JSON.parse(raw);
   } catch {
     return raw;
   }

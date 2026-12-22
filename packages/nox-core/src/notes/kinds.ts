@@ -1,5 +1,5 @@
 import { points } from "../extensions/points";
-import type { Note, NoteKind, NoteKindSpec, NoteOf, SearchHit } from "./types";
+import type { Note, NoteKind, NoteKindSpec, NoteOf } from "./types";
 import { noteTitle } from "./note";
 
 /** The registered spec of a kind; undefined when its extension is off. */
@@ -10,11 +10,6 @@ export function kindSpec(kind: string | undefined): NoteKindSpec | undefined {
 /** The spec of a note's kind (reads the `kind` property). */
 export function specOf(note: Note): NoteKindSpec | undefined {
   return kindSpec(note.properties.kind as string | undefined);
-}
-
-/** Every registered kind id, in registration order. */
-export function noteKindIds(): NoteKind[] {
-  return points.noteKinds.items().map((spec) => spec.kind);
 }
 
 /** "Canvas"; the raw id for a kind nobody registered. */
@@ -65,11 +60,6 @@ export function notePreview(note: Note): string {
     .trim();
 }
 
-/** Finer search hits of a note's kind. */
-export function noteSearchHits(note: Note, query: string): SearchHit[] {
-  return specOf(note)?.search?.(asKind(note), query) ?? [];
-}
-
 /** The kind's copy of the note's data (default structuredClone). */
 export function copyNoteData(
   note: Note,
@@ -77,9 +67,4 @@ export function copyNoteData(
 ): Record<string, unknown> {
   const spec = specOf(note);
   return spec?.copy ? { ...spec.copy(asKind(note)) } : structuredClone(data);
-}
-
-/** The title, or the kind's placeholder for an empty one. */
-export function noteLabel(note: Note): string {
-  return noteTitle(note).trim() || untitledTitle(String(note.properties.kind));
 }

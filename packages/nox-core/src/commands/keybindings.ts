@@ -1,5 +1,4 @@
-import { normalizeCombo } from "./keys";
-import { keyComboToLabel } from "./keys";
+import { keyComboToLabel, normalizeCombo } from "./keys";
 import type { KeybindingOverride, KeybindingSpec } from "./types";
 
 const rank = { user: 0, extension: 1, builtin: 2 } as const;
@@ -52,16 +51,6 @@ export function candidatesFor(
     .filter(({ binding }) => normalizeCombo(binding.key) === wanted)
     .sort((a, b) => weightOf(a.binding) - weightOf(b.binding) || b.index - a.index)
     .map(({ binding }) => binding);
-}
-
-/** The first candidate whose `when` holds. */
-export function dispatchKey(
-  combo: string,
-  bindings: KeybindingSpec[],
-  isTrue: (when?: string) => boolean,
-): { command: string; args?: unknown; allow?: KeybindingSpec["allow"] } | undefined {
-  const hit = candidatesFor(combo, bindings).find((b) => isTrue(b.when));
-  return hit && { command: hit.command, args: hit.args, allow: hit.allow };
 }
 
 /** Label of the command's best binding ("⌘K"), or undefined. */

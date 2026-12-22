@@ -149,22 +149,3 @@ export type WhenEvaluator = (
   expression: string | undefined,
   read: ContextReader,
 ) => boolean;
-
-export type MenuId =
-  | "note/context"
-  | "tab/context"
-  | "space/context"
-  | "sidebar/new"
-  | "titlebar"
-  | (string & {});
-
-export type MenuItemSpec = {
-  menu: MenuId;
-  command: string;
-  /** The note/tab/branch the menu opened on → command args. */
-  args?: (target: unknown) => unknown;
-  /** Separators between groups. */
-  group?: string;
-  order?: number;
-  when?: string;
-};

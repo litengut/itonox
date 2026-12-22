@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   activeSpace, closeInSpace, keepInSpace, moveInSpace, moveTabBetweenSpaces, neighborSpace,
-  noteIdFromTab, noteTab, openInSpace, pageTab, parseTabKey, pruneSpaces, setSpaceData,
+  noteTab, openInSpace, pageTab, parseTabKey, pruneSpaces, setSpaceData,
   tabKey, togglePinInSpace, toggleEssential, pushHistory, back, forward,
-  spacesFromLegacy, spacesToLegacy,
 } from "../src/spaces/index";
 import type { Space, SpacesState } from "../src/spaces/index";
 
@@ -54,10 +53,7 @@ describe("transitions", () => {
     s = togglePinInSpace(s, "note:c");
     expect(s.tabs[0]).toBe("note:c");
   });
-  it("decodes note keys for editor pools and preserves destination pins", () => {
-    expect(noteIdFromTab(noteTab("x:y"))).toBe("x:y");
-    expect(noteIdFromTab(pageTab("x"))).toBeUndefined();
-    expect(noteIdFromTab(null)).toBeUndefined();
+  it("preserves destination pins", () => {
     const before = state(space("a", { tabs: ["note:x"] }), space("b", { pinned: ["note:x"] }));
     const moved = moveTabBetweenSpaces(before, "note:x", "a", "b");
     expect(moved.spaces[0]?.tabs).toEqual([]);
@@ -103,39 +99,7 @@ describe("history", () => {
   });
 });
 
-describe("legacy", () => {
-  const raw = {
-    spaces: [{
-      id: "s1", name: "Notes", icon: "Home", theme: "sand", appearance: "dark",
-      customTheme: { h: 10, c: 0.05 },
-      tabs: ["n1", "itonox:claude"], preview: "n2", pinned: ["itonox:ai-activity"],
-      queries: [{ name: "Todo", expression: "tag:todo", tree: true }],
-      active: "n1",
-    }],
-    activeId: "s1", essentials: ["n3"],
-  };
-  it("round trips", () => {
-    const st = spacesFromLegacy(raw);
-    expect(st.version).toBe(2);
-    expect(st.spaces[0]).toMatchObject({
-      tabs: ["note:n1", "page:claude"], preview: "note:n2",
-      pinned: ["page:ai-activity"], active: "note:n1",
-      look: { theme: "sand", appearance: "dark", custom: { h: 10, c: 0.05 } },
-    });
-    expect(st.spaces[0]!.data).toMatchObject({ query: { folders: [{ name: "Todo", expression: "tag:todo" }] } });
-    expect(st.essentials).toEqual(["note:n3"]);
-    const legacy = spacesToLegacy(st);
-    expect(legacy).toMatchObject({
-      spaces: [
-        {
-          tabs: raw.spaces[0]!.tabs, preview: "n2", pinned: ["itonox:ai-activity"],
-          theme: "sand", appearance: "dark", customTheme: { h: 10, c: 0.05 }, active: "n1",
-          queries: [{ name: "Todo", tree: true }],
-        },
-      ],
-      essentials: ["n3"],
-    });
-  });
+describe("neighborSpace", () => {
   it("returns null from neighborSpace when spaces is empty", () => {
     expect(neighborSpace({ version: 2, spaces: [], activeId: "", essentials: [] }, 1)).toBeNull();
   });
