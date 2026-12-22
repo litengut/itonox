@@ -70,7 +70,7 @@ export const oneNoteExtension = defineExtension({
       () => services.library.ready(),
       (ready) => {
         if (!ready) return;
-        const off = oneNoteApi.on<string>("open-page", (url) => {
+        return oneNoteApi.on<string>("open-page", (url) => {
           const pages = services.notes.latest().flatMap((note) => {
             const link = prop(note, "onenote:link");
             return link && !isConflictCopy(note) ? [{ id: note.id, title: noteTitle(note), link }] : [];
@@ -79,7 +79,6 @@ export const oneNoteExtension = defineExtension({
           if (id) services.spaces.open({ type: "note", id }, { keep: true });
           else services.ui.message("Could not find a unique OneNote page. Sync your notebooks and try again.");
         });
-        onCleanup(off);
       },
     );
     ext.contribute(points.settingsSections, {
