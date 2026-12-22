@@ -16,15 +16,17 @@ export type ButtonSize = "xs" | "sm" | "md" | "lg" | "icon-xs" | "icon-sm" | "ic
 const base =
   "inline-flex flex-none cursor-default items-center justify-center gap-1.5 rounded-sm bg-transparent font-medium whitespace-nowrap text-inherit app-no-drag transition-[background-color,color,box-shadow,opacity,transform,filter] duration-120 ease-out enabled:active:scale-97 disabled:pointer-events-none disabled:opacity-45 aria-disabled:pointer-events-none aria-disabled:opacity-45";
 
+// The colored variants force their text color: zen.css resets every button to
+// `color: inherit` outside the cascade layers, which beats plain utilities.
 const variants: Record<ButtonVariant, string> = {
   ghost:
     "hover:bg-hover aria-expanded:bg-hover data-open:bg-hover aria-pressed:bg-active aria-pressed:shadow-active",
   primary:
-    "bg-accent text-accent-fg shadow-[inset_0_1px_0_oklch(1_0_0/20%),0_0_0_0.5px_oklch(0_0_0/14%),0_1px_2px_oklch(0_0_0/18%)] hover:brightness-106",
+    "bg-accent text-accent-fg! shadow-[inset_0_1px_0_oklch(1_0_0/20%),0_0_0_0.5px_oklch(0_0_0/14%),0_1px_2px_oklch(0_0_0/18%)] hover:brightness-106",
   secondary: "bg-field shadow-[inset_0_0_0_0.5px_var(--field-edge)] hover:bg-field-hover",
   outline: "inset-ring inset-ring-border hover:bg-hover",
   destructive:
-    "bg-danger-soft text-danger hover:bg-[color-mix(in_oklch,var(--danger)_20%,transparent)]",
+    "bg-danger-soft text-danger! hover:bg-[color-mix(in_oklch,var(--danger)_20%,transparent)]",
   link: "h-auto! p-0! text-accent hover:underline",
 };
 

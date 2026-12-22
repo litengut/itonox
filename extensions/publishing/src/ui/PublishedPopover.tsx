@@ -166,7 +166,7 @@ export function PublishedPopover(props: {
         {state()}
       </PopoverTrigger>
       <PopoverContent
-        class="flex w-[340px] flex-col p-0"
+        class="scroll-on-move flex w-[340px] flex-col p-0!"
         side="bottom"
         align="end"
         sideOffset={6}
@@ -340,7 +340,7 @@ export function PublishedPopover(props: {
           </Button>
           <Button
             size="sm"
-            class="text-popover-fg/75 hover:bg-danger-soft hover:text-danger"
+            class="text-popover-fg/75 hover:bg-danger-soft hover:text-danger!"
             disabled={props.busy}
             onClick={() => props.onUnpublish()}
           >

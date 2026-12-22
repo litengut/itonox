@@ -6,6 +6,8 @@
 
 .publish-fields {
   display: grid;
+  /* Long addresses shrink or wrap instead of widening the column. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   border: 0;
   margin: 0;
@@ -18,7 +20,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
+  min-width: 0;
 }
 .publish-fields input:is(:not([type]), [type="text"], [type="password"]) {
   flex: 1;
@@ -89,10 +91,6 @@
   max-height: 200px;
   overflow: auto;
   padding: 4px 10px 10px;
-}
-.publish-fields .publish-check {
-  flex-wrap: nowrap;
-  min-width: 0;
 }
 
 .publish-address-input {

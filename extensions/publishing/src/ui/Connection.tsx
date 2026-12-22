@@ -92,17 +92,19 @@ function ConnectedAccount() {
         <strong class="text-[14px] font-semibold">
           {account()?.name || hosting()?.endpoint || "Cloudflare"}
         </strong>
-        <span class="text-[12px] text-fg-muted">
-          Cloudflare
-          {account() ? " · Account ending in " + account()!.id.slice(-6) : ""}
+        <span class="flex flex-wrap items-center gap-x-1.5 text-[12px] text-fg-muted">
+          <span
+            class="flex items-center gap-1 font-medium text-warning data-[ready=true]:text-success"
+            data-ready={hosting() ? "true" : "false"}
+          >
+            <Icon icon={hosting() ? CircleCheck : TriangleAlert} size={13} />
+            {hosting() ? "Connected" : "Setup incomplete"}
+          </span>
+          <Show when={account()}>
+            <span>· Account ending in {account()!.id.slice(-6)}</span>
+          </Show>
         </span>
       </div>
-      <span
-        class="flex flex-wrap items-center gap-[5px] text-[12px] font-medium text-warning data-[ready=true]:text-success"
-        data-ready={hosting() ? "true" : "false"}>
-        <Icon icon={hosting() ? CircleCheck : TriangleAlert} size={14} />
-        {hosting() ? "Connected" : "Setup incomplete"}
-      </span>
     </div>
   );
 }
@@ -113,8 +115,8 @@ export function HostingDetails() {
       <ConnectedAccount />
       <Show when={hosting()?.endpoint}>
         <div class="flex flex-wrap items-center gap-2 border-t border-(--publish-line) px-4 py-2.5 text-[12px] text-fg-muted">
-          <span class="min-w-0 flex-[1_1_190px] wrap-anywhere">{hosting()?.endpoint}</span>
-          <Button size="xs" variant="ghost" disabled={working()} onClick={() => void checkConnection()}>
+          <span class="min-w-0 basis-full wrap-anywhere">{hosting()?.endpoint}</span>
+          <Button size="xs" variant="ghost" class="-ml-2" disabled={working()} onClick={() => void checkConnection()}>
             Check connection
           </Button>
           <Button size="xs" variant="ghost" disabled={working()} onClick={() => void updateWorker()}>

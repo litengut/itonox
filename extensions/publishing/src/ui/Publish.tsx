@@ -3,6 +3,8 @@ import { createEffect, createSignal, For, Show } from "solid-js";
 import { interactiveToolbar } from "@nox/interactive/toolbar";
 import { invoke } from "../client";
 import {
+  ArrowUpRight,
+  Copy,
   Globe,
   Link,
   EyeOff,
@@ -926,7 +928,7 @@ export function Publish(props: { id: string }) {
               Visitors can see the note's code, title and any data you include.
             </DialogDescription>
           </DialogHeader>
-          <fieldset disabled={busy()} class="publish-fields">
+          <fieldset disabled={busy()} class="publish-fields scroll-on-move">
             <section class={cardSection}>
               <h3 class={sectionLabel}>Content</h3>
               <div class="publish-row">
@@ -1087,26 +1089,27 @@ export function Publish(props: { id: string }) {
                     </Show>
                   </h3>
                   <div class="flex min-w-0 items-center gap-1.5 rounded-sm bg-current/5 py-1.5 pr-1.5 pl-2.5">
-                    <span
-                      class="min-w-0 flex-1 truncate font-mono text-[12px] wrap-normal"
-                      title={site().link}
-                    >{site().link}</span>
+                    <span class="min-w-0 flex-1 truncate wrap-normal" title={site().link}>
+                      {site().link.replace(/^https:\/\//, "")}
+                    </span>
                     <Button
-                      size="sm"
-                      variant="secondary"
+                      size="icon-sm"
+                      aria-label="Copy link"
+                      title="Copy link"
                       onClick={() => {
                         void navigator.clipboard.writeText(site().link);
                         setStatus("Link copied");
                       }}
                     >
-                      Copy
+                      <Icon icon={Copy} size={14} />
                     </Button>
                     <Button
-                      size="sm"
-                      variant="secondary"
+                      size="icon-sm"
+                      aria-label="Open in browser"
+                      title="Open in browser"
                       onClick={() => visit(site().link)}
                     >
-                      Open
+                      <Icon icon={ArrowUpRight} size={15} />
                     </Button>
                   </div>
                   <div class="flex flex-wrap gap-2">
@@ -1114,7 +1117,7 @@ export function Publish(props: { id: string }) {
                       Save sharing settings
                     </Button>
                     <Button size="sm" variant="outline" onClick={() => void run("history")}>
-                      Version history
+                      History
                     </Button>
                     <Button size="sm" variant="destructive" class="ml-auto" onClick={() => void run("remove")}>
                       Unpublish
