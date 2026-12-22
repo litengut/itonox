@@ -55,11 +55,11 @@ type HostPlatform = {
 };
 ```
 
-Electron keeps window state, traffic lights, native dialogs, screen capture, protocols and its storage migration.
+Electron keeps window state, native dialogs, screen capture, protocols and its storage migration.
 
 ### Capabilities
 
-Add `capabilities` to `NoxBridge` so the UI asks what the host can do instead of checking for Electron. Examples are `chooseLibraryFolder`, `revealFiles`, `windowButtons`, `capture` and `nativeMap`. Hide controls that cannot work. A command that is called anyway returns a clear error.
+Add `capabilities` to `NoxBridge` so the UI asks what the host can do instead of checking for Electron. Examples are `chooseLibraryFolder`, `revealFiles`, `capture` and `nativeMap`. Hide controls that cannot work. A command that is called anyway returns a clear error.
 
 ### Transport
 

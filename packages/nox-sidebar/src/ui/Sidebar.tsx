@@ -1,5 +1,4 @@
 /** @jsxImportSource @solidjs/web */
-import { nox } from "@nox/core/bridge";
 import {
   createMenuController,
   Menu,
@@ -226,13 +225,6 @@ export function Sidebar(props: { state: SidebarState }) {
       scheduleHide(flashMs);
     },
     { defer: true },
-  );
-
-  // macOS traffic lights: hidden while the sidebar is collapsed or hidden in
-  // compact mode, and shown again while a hidden sidebar is peeked open.
-  createEffect(
-    () => (collapsed() || floating()) && !peek(),
-    (hidden) => nox?.setWindowButtonsVisible?.(!hidden),
   );
 
   createEffect(modeHoverable, (isFloating) => {
@@ -1033,7 +1025,7 @@ export function Sidebar(props: { state: SidebarState }) {
             <Show
               when={railShown()}
               fallback={
-                <div class="titlebar" data-mac={isMac ? "" : undefined}>
+                <div class="titlebar">
                   <NavButtons />
                 </div>
               }

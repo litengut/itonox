@@ -238,9 +238,6 @@ html[data-resizing] * {
   box-sizing: border-box;
   -webkit-app-region: drag;
 }
-.titlebar[data-mac] {
-  padding-left: 84px;
-}
 .titlebar-spacer {
   display: flex;
   flex: 1;

@@ -60,8 +60,6 @@ registerLogIpc(
     frame === sender.mainFrame &&
     BrowserWindow.fromWebContents(sender) !== null,
 );
-/** Where the macOS traffic lights sit: inside the sidebar's title bar. */
-const trafficLightPosition = { x: 12, y: 16 };
 const appIcon = path.resolve(import.meta.dirname, "../../assets/icon.png");
 const libraryUserData = app.getPath("userData");
 /** Remembers the notes folder chosen in Settings. */
@@ -298,15 +296,6 @@ ipcMain.handle(
   },
 );
 
-ipcMain.on("window:buttons", (event, visible) => {
-  if (process.platform !== "darwin") return;
-  const window = BrowserWindow.fromWebContents(event.sender);
-  if (!window) return;
-  window.setWindowButtonVisibility(!!visible);
-  // Showing the buttons again resets them to the default macOS position, so
-  // put them back where the sidebar's title bar expects them.
-  if (visible) window.setWindowButtonPosition(trafficLightPosition);
-});
 ipcMain.on("agent:stop", ({ sender }) => agentRuns.get(sender.id)?.abort());
 ipcMain.handle(
   "agent:index",
@@ -387,10 +376,7 @@ function open() {
     show: false,
     icon: appIcon,
     title: branch ? `Nox (${branch})` : "Nox",
-    ...(process.platform === "darwin" && {
-      titleBarStyle: "hidden",
-      trafficLightPosition,
-    }),
+    ...(process.platform === "darwin" && { titleBarStyle: "hidden" }),
     webPreferences: {
       preload: path.join(import.meta.dirname, "preload.cjs"),
       contextIsolation: true,
@@ -398,6 +384,9 @@ function open() {
       nodeIntegration: false,
     },
   });
+  // No macOS traffic lights: the menu and its shortcuts cover close, minimize
+  // and zoom.
+  if (process.platform === "darwin") window.setWindowButtonVisibility(false);
   let shown = false;
   const reveal = () => {
     if (shown || window.isDestroyed()) return;

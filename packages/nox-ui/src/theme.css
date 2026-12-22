@@ -67,7 +67,7 @@
 
   /* Inset of the content card from the window edges. */
   --spacing-gap: 8px;
-  /* Height of the sidebar's top row (traffic lights). */
+  /* Height of the sidebar's top row. */
   --spacing-titlebar: 44px;
   /* Sidebar tab row height. */
   --spacing-row: 38px;
