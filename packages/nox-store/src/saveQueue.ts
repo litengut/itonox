@@ -81,15 +81,25 @@ export function createSaveQueue(options: SaveQueueOptions) {
         } catch (error) {
           if (ids.length === 1) throw error;
           // One note that can't be written must not hold back the others.
-          let failed: { error: unknown } | undefined;
-          for (const id of ids) {
-            if (!outstanding.has(id)) continue;
-            try {
-              await write([id]);
-            } catch (reason) {
-              failed ??= { error: reason };
+          let failed = undefined as { error: unknown } | undefined;
+          const writeEach = async (due: (id: string) => boolean) => {
+            for (const id of ids) {
+              if (!outstanding.has(id) || !due(id)) continue;
+              try {
+                await write([id]);
+              } catch (reason) {
+                failed ??= { error: reason };
+              }
             }
-          }
+          };
+          await writeEach((id) => options.latest(id) !== undefined);
+          // A removed note's content may have moved into one that is not
+          // written yet (a resolved conflict), so removals wait for those.
+          await writeEach(
+            (id) =>
+              options.latest(id) === undefined &&
+              ![...outstanding.keys()].some((other) => options.latest(other)),
+          );
           if (failed) throw failed.error;
         }
         failures = 0;

@@ -185,6 +185,22 @@ it("writes the other notes when one of them keeps failing", async () => {
   t.queue.dispose();
 });
 
+it("keeps a removed note on disk until the notes changed with it are written", async () => {
+  const t = setup();
+  t.control.broken = "original";
+  // Keeping a conflict copy: the original takes its content and the copy goes.
+  t.notes.set("original", note("original"));
+  t.queue.change(["copy", "original", "other"]);
+  t.notes.set("other", note("other"));
+  expect(await t.queue.settled()).toBe(false);
+  expect(t.writes.flatMap((write) => write.upserts)).toEqual(["other"]);
+  expect(t.writes.flatMap((write) => write.removed)).toEqual([]);
+
+  t.control.broken = "";
+  await t.queue.flush();
+  expect(t.writes.at(-1)).toMatchObject({ upserts: ["original"], removed: ["copy"] });
+});
+
 it("sends the last edit at once when the window closes during a write", async () => {
   const t = setup();
   let open = () => {};
