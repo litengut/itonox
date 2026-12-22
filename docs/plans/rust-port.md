@@ -12,9 +12,9 @@
 | --- | --- | --- |
 | TypeScript to replace | about 77,000 lines | about 192,000 lines |
 | Difficulty | Hard, mostly known work | Very hard, with open research |
-| Hardest part | Live Markdown editor, native UI polish | Matching pointer behavior, text and math |
+| Hardest part | Live Markdown editor, native UI polish | Matching pointer behavior and text layout |
 | Risk to existing drawings | None, same code draws them | High until proven by comparison tests |
-| JavaScript left | Fork, canvas host, component sandbox | Only the component sandbox, if kept |
+| JavaScript left | Fork, canvas host, component sandbox | MathJax and the component sandbox, if kept |
 | Excalidraw updates | Still mergeable | Ported by hand, forever |
 | Can stop halfway | Yes, after each phase | Only while the webview canvas still exists |
 
@@ -115,7 +115,7 @@ If WebKit fails the first check, `cef` or Tauri 3's CEF runtime (alpha 8) brings
 | UI components | 29,300 | Medium, high volume | Color and font pickers, stats panel, menus, search, dialogs |
 | Renderer and scene | 5,400 | High | Caching at each zoom level, clipping, dark mode, SVG and PNG export |
 | Text editing | 1,100 | **High** | Rotated and zoomed text input with IME, plus identical wrapping |
-| Subtypes (math, Markdown) | 3,800 | **High** | MathJax, AsciiMath and mixed text |
+| Subtypes (math, Markdown) | 3,800 | **High** | Laying out text mixed with formulas |
 | Data | 4,200 | Medium | Migrations in `restore.ts`, clipboard formats, scenes embedded in PNG files |
 
 Another 11,000 lines are fonts, snapping, hooks, history and similar support code.
@@ -133,10 +133,12 @@ Dropping features Nox may not need saves only about 8,000 lines: text-to-diagram
 
 `roughr` uses a different random generator, so every existing drawing would get different wobble. Porting rough.js itself is the answer, and it is small. The test covered straight outlines. Curves and fills use trigonometry and still need the same check.
 
+**Formulas can match exactly by keeping MathJax.** The fork already runs MathJax without a page. I ran the same version in QuickJS inside a Rust program. Seven formulas, four TeX and three AsciiMath, gave exactly the same SVG as in Node. Loading took about 50 ms and each formula 0.6 to 2 ms. Drawing that SVG from Rust was not tested. This keeps a small JavaScript engine in the app. A pure Rust renderer such as [RaTeX](https://github.com/erweixin/RaTeX) follows KaTeX instead, so spacing would change, and AsciiMath would need its own parser.
+
 ### What cannot be identical for free
 
 - **Text.** Browsers measure and shape text themselves, and saved elements store those sizes. Use the saved sizes when opening a drawing, and measure again only on edit. Wrapping can still differ then.
-- **Math.** [RaTeX](https://github.com/erweixin/RaTeX) is pure Rust and claims over 99.5% of KaTeX syntax. Nox uses MathJax, so spacing and some commands will differ. AsciiMath needs its own parser.
+- **Math next to text.** The formulas themselves are fine, see above. In mixed text, the fork puts the words and formulas in a hidden page element and asks the browser for their positions. A Rust version has to reproduce that layout, plus wrapping around bound arrows.
 - **Mermaid.** [`merman`](https://github.com/Latias94/merman) lays out diagrams in Rust. Turning the result into editable elements is still our work.
 
 I found no finished Rust port to build on. [Boundless](https://github.com/tsingliuwin/boundless) is a hand-drawn whiteboard on GPUI, useful as proof that the approach works. It is AGPL-licensed, so do not copy its code into Nox without deciding on that license.
@@ -251,4 +253,4 @@ JSX stays the source format, because publishing needs a browser version anyway. 
 - **Why Rust?** Size, speed, native feel and removing JavaScript lead to different first steps.
 - **Is macOS enough for now?** On Windows, native menus cannot appear above the canvas webview yet.
 - **Must every existing component keep working?** If yes, a webview stays.
-- **How close is "one to one"?** Identical files and strokes are realistic. Identical text and math are not.
+- **How close is "one to one"?** Identical files, strokes and formulas are realistic. Identical text layout is not, including text mixed with formulas.
