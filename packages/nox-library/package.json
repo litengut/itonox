@@ -4,10 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./index.ts",
-    "./library": "./library.ts",
-    "./propertiesFile": "./propertiesFile.ts",
-    "./types": "./types.ts"
+    ".": "./src/index.ts",
+    "./library": "./src/library.ts",
+    "./propertiesFile": "./src/propertiesFile.ts",
+    "./types": "./src/types.ts"
   },
   "dependencies": {
     "@nox/core": "0.1.0",

@@ -6,7 +6,6 @@ import {
 } from "@ui-sdk/solid/segmented-control";
 import { MessageSquare, Search, Sparkles } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
-import { useApp } from "@nox/core/context";
 import { noteTitle } from "@nox/core/notes";
 import type { IndexLogEntry } from "./types";
 import { Button } from "@nox/ui/Button";
@@ -18,6 +17,7 @@ import {
   segmentedCompactIndicator,
   segmentedCompactItem,
 } from "@nox/ui/styles";
+import { useServices } from "@nox/core/extensions";
 
 type JobFilter = "all" | "index" | "chat" | "error";
 const filters: [JobFilter, string][] = [
@@ -53,11 +53,11 @@ function jobMeta(entry: IndexLogEntry) {
 
 /** AI activity: background indexing and Claude sidebar jobs. */
 export function ActivityPage() {
-  const app = useApp();
+  const services = useServices();
   const [filter, setFilter] = createSignal<JobFilter>("all");
 
   const shown = createMemo(() =>
-    app.indexLog().filter((entry) =>
+    services.aiIndex.indexLog().filter((entry) =>
       filter() === "all"
         ? true
         : filter() === "error"
@@ -68,7 +68,7 @@ export function ActivityPage() {
     ),
   );
   const stats = createMemo(() => {
-    const log = app.indexLog();
+    const log = services.aiIndex.indexLog();
     return [
       ["Jobs", log.length],
       [
@@ -102,8 +102,8 @@ export function ActivityPage() {
           <Button
             variant="ghost"
             size="sm"
-            disabled={!app.indexLog().length}
-            onClick={() => app.clearIndexLog()}
+            disabled={!services.aiIndex.indexLog().length}
+            onClick={() => services.aiIndex.clearIndexLog()}
           >
             Clear log
           </Button>
@@ -145,7 +145,7 @@ export function ActivityPage() {
           </For>
         </SegmentedControl>
 
-        <Show when={app.indexProgress() || app.runningChat()}>
+        <Show when={services.aiIndex.indexProgress() || services.chat.runningChat()}>
           <div
             class="flex items-center gap-2.5 rounded-lg bg-accent-soft px-3.5 py-[11px] text-[12.5px]"
             role="status"
@@ -155,12 +155,12 @@ export function ActivityPage() {
               aria-hidden="true"
             />
             <div>
-              <Show when={app.indexProgress()}>{(text) => <p>{text()}</p>}</Show>
-              <Show when={app.runningChat()}>
+              <Show when={services.aiIndex.indexProgress()}>{(text) => <p>{text()}</p>}</Show>
+              <Show when={services.chat.runningChat()}>
                 {(id) => (
                   <p>
-                    {app.notesById().has(id())
-                      ? `Claude is working on “${noteTitle(app.notesById().get(id())!) || "Untitled"}”…`
+                    {services.notes.byId().has(id())
+                      ? `Claude is working on “${noteTitle(services.notes.byId().get(id())!) || "Untitled"}”…`
                       : "Claude is working across your library…"}
                   </p>
                 )}
@@ -241,8 +241,8 @@ export function ActivityPage() {
                                 <button
                                   type="button"
                                   class="cursor-default text-[12.5px] font-medium text-accent enabled:hover:underline disabled:text-surface-muted"
-                                  disabled={!app.notesById().has(item().id)}
-                                  onClick={() => app.open(item().id)}
+                                  disabled={!services.notes.byId().has(item().id)}
+                                  onClick={() => services.spaces.open({ type: "note", id: item().id })}
                                 >
                                   {item().title || "Untitled"}
                                 </button>

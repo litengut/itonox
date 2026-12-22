@@ -20,7 +20,6 @@ import {
   Search,
 } from "lucide";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
-import { useApp } from "@nox/core/context";
 import { hasBridge, nox } from "@nox/core/bridge";
 import {
   visibleInPalette,
@@ -67,6 +66,7 @@ import {
   QueryHighlightOverlay,
   QueryTokenPills,
 } from "./QueryHighlights";
+import { useServices } from "@nox/core/extensions";
 
 const itemIcon =
   "grid size-5 flex-none place-items-center text-surface-muted group-data-highlighted/item:text-inherit group-data-highlighted/item:opacity-80";
@@ -185,18 +185,18 @@ function parseNoteRowId(value: string | null): string | undefined {
 
 /** Unified Cmd+K palette: same note query engine as the sidebar, plus commands and actions. */
 export function CommandPalette() {
-  const app = useApp();
+  const services = useServices();
   const sidebar = useSidebar();
   const controller = createCommandController();
   /** The row the arrow keys or the pointer moved to, and the text it was moved for. */
   const [chosen, setChosen] = createSignal<{ value: string | null; query: string } | null>(null);
 
-  const query = () => app.paletteQuery();
+  const query = () => services.ui.paletteQuery();
 
   // The note search lags the input slightly; clearing the input is instant.
   const [noteQuery, setNoteQuery] = createSignal("");
   createEffect(
-    () => (app.paletteOpen() ? query() : ""),
+    () => (services.ui.paletteOpen() ? query() : ""),
     (next) => {
       if (!next.trim()) {
         setNoteQuery(next);
@@ -209,21 +209,21 @@ export function CommandPalette() {
 
   const session = createSearchSession({
     query: noteQuery,
-    notes: app.notes,
-    catalog: app.properties,
+    notes: services.notes.all,
+    catalog: services.properties,
     semantic: hasBridge() ? nox.semantic : undefined,
     opened: () => {
-      app.openedBucket();
+      services.notes.openedBucket();
       return lastOpenedSignal();
     },
-    today: app.today,
+    today: services.notes.today,
     parseOptions: { allowCommandPrefix: true },
   });
 
   // Parsed from the live input (pills, highlights, command matching); the
   // session parses the delayed query for note results.
   const parsed = createMemo(() =>
-    parseUnifiedQuery(query(), app.properties, { allowCommandPrefix: true }),
+    parseUnifiedQuery(query(), services.properties, { allowCommandPrefix: true }),
   );
   const pipeline = session.pipeline;
 
@@ -232,9 +232,9 @@ export function CommandPalette() {
   // ranks once per frame.
   const [listQuery, setListQuery] = createSignal("");
   createEffect(
-    () => (app.paletteOpen() ? query() : ""),
+    () => (services.ui.paletteOpen() ? query() : ""),
     (next) => {
-      if (!next.trim() || !app.paletteOpen()) {
+      if (!next.trim() || !services.ui.paletteOpen()) {
         setListQuery(next);
         return;
       }
@@ -245,7 +245,7 @@ export function CommandPalette() {
   const listParsed = createMemo(() =>
     listQuery() === query()
       ? parsed()
-      : parseUnifiedQuery(listQuery(), app.properties, { allowCommandPrefix: true }),
+      : parseUnifiedQuery(listQuery(), services.properties, { allowCommandPrefix: true }),
   );
   const commandMode = () => parsed().commandMode;
   const searching = () => query().trim().length > 0;
@@ -253,9 +253,9 @@ export function CommandPalette() {
 
   /** Runnable commands with their choices, read once per change (not per key). */
   const available = createMemo(() => {
-    if (!app.paletteOpen()) return [];
-    return app.commands.all().flatMap((command) => {
-      if (!visibleInPalette(command, app.commands.holds)) return [];
+    if (!services.ui.paletteOpen()) return [];
+    return services.commands.all().flatMap((command) => {
+      if (!visibleInPalette(command, services.commands.holds)) return [];
       const choices = command.choices?.();
       return choices && !choices.length ? [] : [{ command, choices }];
     });
@@ -269,7 +269,7 @@ export function CommandPalette() {
   );
 
   const scope = createMemo(() => {
-    if (!app.paletteOpen() || commandMode()) return undefined;
+    if (!services.ui.paletteOpen() || commandMode()) return undefined;
     for (const command of listed()) {
       const rest = command.choices && scopedQuery(query(), command.title);
       if (rest != null) return { command, query: rest };
@@ -279,18 +279,18 @@ export function CommandPalette() {
 
   const editor = createQueryInputState({
     query,
-    setQuery: app.setPaletteQuery,
+    setQuery: services.ui.setPaletteQuery,
     parsed,
-    catalog: app.properties,
-    tagOptions: app.tagOptions,
-    enabled: () => app.paletteOpen() && !commandMode() && !scope(),
+    catalog: services.properties,
+    tagOptions: services.tags.tagOptions,
+    enabled: () => services.ui.paletteOpen() && !commandMode() && !scope(),
   });
 
   // Whoever opens the palette sets its query first (empty for Cmd+K, a tag or
   // saved query from the sidebar menu); start typing after it.
   let wasOpen = false;
   createEffect(
-    () => app.paletteOpen(),
+    () => services.ui.paletteOpen(),
     (open) => {
       if (open && !wasOpen) editor.setCaret(query().length);
       wasOpen = open;
@@ -457,7 +457,7 @@ export function CommandPalette() {
   };
 
   const sections = createMemo<Section[]>(() => {
-    if (!app.paletteOpen()) return [];
+    if (!services.ui.paletteOpen()) return [];
     const current = scope();
     if (current) {
       const commands = scopedRows();
@@ -493,7 +493,7 @@ export function CommandPalette() {
   // The top row is highlighted, unless the arrow keys or the pointer moved the
   // highlight since the text last changed. This is controlled here because the
   // list picks its first row before the new results are on the page.
-  createEffect(app.paletteOpen, () => {
+  createEffect(services.ui.paletteOpen, () => {
     setChosen(null);
   });
   const highlighted = createMemo(() => {
@@ -523,7 +523,7 @@ export function CommandPalette() {
     if (!canSaveQuery() || !sidebar) return;
     const expression = query().trim();
     if (sidebar.saveQueryExpression(expression)) {
-      app.setMessage(`Saved query “${expression}”`);
+      services.ui.message(`Saved query “${expression}”`);
     }
     editor.focusInput();
   }
@@ -537,20 +537,20 @@ export function CommandPalette() {
   const canSelect = () => !!selectedNote() || !!rowByValue(highlighted());
 
   function enterScope(command: CommandSpec) {
-    app.setPaletteQuery(`${command.title}: `);
+    services.ui.setPaletteQuery(`${command.title}: `);
     editor.focusInput();
   }
 
   const tint = (row: Row) => {
     if (row.look?.property !== "tags") return undefined;
-    return app.tagOptionsByName().get(normalizeTag(row.look.option))?.color;
+    return services.tags.tagOptionsByName().get(normalizeTag(row.look.option))?.color;
   };
 
   function CommandRow(props: { row: Row }) {
     // A choice row (scoped or a suggestion) runs; a command with choices opens them.
     const hasOptions = () => !props.row.choice && !!props.row.command.choices && !scope();
     const color = () => tint(props.row);
-    const keys = () => (props.row.choice ? "" : app.commands.keyLabel(props.row.command.id));
+    const keys = () => (props.row.choice ? "" : services.commands.keyLabel(props.row.command.id));
     return (
       <CommandItem
         class={commandItem}
@@ -562,10 +562,10 @@ export function CommandPalette() {
             enterScope(props.row.command);
             return;
           }
-          app.setPaletteOpen(false);
-          app.commands
+          services.ui.setPaletteOpen(false);
+          services.commands
             .execute(props.row.command.id, props.row.choice?.args, { source: "palette" })
-            .catch((error) => app.setMessage(readableError(error)));
+            .catch((error) => services.ui.message(readableError(error)));
         }}
       >
         <span
@@ -592,8 +592,8 @@ export function CommandPalette() {
 
   return (
     <Dialog
-      open={app.paletteOpen()}
-      onOpenChange={(open) => app.setPaletteOpen(open)}
+      open={services.ui.paletteOpen()}
+      onOpenChange={(open) => services.ui.setPaletteOpen(open)}
     >
       <DialogContent
         class="top-[16vh] max-h-[calc(100vh-16vh-24px)] w-[min(660px,calc(100vw-32px))] translate-y-0 gap-0 overflow-hidden rounded-xl bg-popover p-0 text-popover-fg backdrop-blur-[28px] backdrop-saturate-[1.7] [transition:opacity_140ms_var(--ease-out),scale_220ms_var(--ease-spring)] data-starting-style:scale-97 data-ending-style:scale-97"
@@ -665,9 +665,12 @@ export function CommandPalette() {
                         const hit = selectedNote();
                         if (hit) {
                           event.preventDefault();
-                          app.setPaletteOpen(false);
+                          services.ui.setPaletteOpen(false);
                           remember(`note:${hit.note.id}`);
-                          app.open(hit.note.id, searching() ? hit.match?.id : undefined, true);
+                          services.spaces.open(
+                            { type: "note", id: hit.note.id },
+                            { focus: searching() ? hit.match?.ref : undefined, keep: true },
+                          );
                           return;
                         }
                       }
@@ -786,9 +789,12 @@ export function CommandPalette() {
                             value={noteRowValue(section().key, result().note.id)}
                             onSelect={() => {
                               const { note, match } = result();
-                              app.setPaletteOpen(false);
+                              services.ui.setPaletteOpen(false);
                               remember(`note:${note.id}`);
-                              app.open(note.id, searching() ? match?.id : undefined);
+                              services.spaces.open(
+                                { type: "note", id: note.id },
+                                { focus: searching() ? match?.ref : undefined },
+                              );
                             }}
                           >
                             <span class={itemIcon}>
@@ -854,9 +860,12 @@ export function CommandPalette() {
                   class={keyHint}
                   title="Open in new tab (⌘Enter)"
                   onClick={() => {
-                    app.setPaletteOpen(false);
+                    services.ui.setPaletteOpen(false);
                     remember(`note:${hit().note.id}`);
-                    app.open(hit().note.id, searching() ? hit().match?.id : undefined, true);
+                    services.spaces.open(
+                      { type: "note", id: hit().note.id },
+                      { focus: searching() ? hit().match?.ref : undefined, keep: true },
+                    );
                   }}
                 >
                   <Icon icon={ExternalLink} size={12} />

@@ -17,7 +17,6 @@ import {
   SlidersHorizontal,
   X,
 } from "lucide";
-import { useApp } from "@nox/core/context";
 import { useServices } from "@nox/core/extensions";
 import { runQueryPipeline } from "@nox/query/pipeline";
 import { parseUnifiedQuery } from "@nox/query/unifiedQuery";
@@ -85,7 +84,6 @@ function saveRingConfig(config: StoredRingConfig) {
 }
 
 export function MapPage(props: { active: boolean }) {
-  const app = useApp();
   const services = useServices();
 
   let hostRef!: HTMLDivElement;
@@ -146,12 +144,12 @@ export function MapPage(props: { active: boolean }) {
     setQuery,
     parsed: parsedQuery,
     catalog: services.properties,
-    tagOptions: app.tagOptions,
+    tagOptions: services.tags.tagOptions,
     enabled: () => queryFocused() || hasQuery(),
   });
 
   const allMapItems = createMemo(() =>
-    extractMapNotes(app.notes(), services.properties, {
+    extractMapNotes(services.notes.all(), services.properties, {
       ringPropertyId: ringPropertyId() || null,
       ringValues: selectedRingValues(),
     }),
@@ -163,7 +161,7 @@ export function MapPage(props: { active: boolean }) {
 
   const locatedNotes = createMemo(() => {
     const byId = allMapItemsById();
-    return app.notes().filter((note) => byId.has(note.id));
+    return services.notes.all().filter((note) => byId.has(note.id));
   });
 
   const availableRingValues = createMemo(() =>
@@ -210,10 +208,10 @@ export function MapPage(props: { active: boolean }) {
       props.active &&
       attached() &&
       availability()?.available === true &&
-      !app.paletteOpen() &&
-      !app.settingsOpen() &&
-      app.libraryMode() === "closed" &&
-      app.form() === null,
+      !services.ui.paletteOpen() &&
+      !services.ui.settingsOpen() &&
+      services.sidebar.libraryMode() === "closed" &&
+      services.ui.form() === null,
   );
 
   let frameRaf = 0;
@@ -310,7 +308,7 @@ export function MapPage(props: { active: boolean }) {
 
   // Sync light/dark appearance with Nox.
   createEffect(
-    () => ({ attached: attached(), appearance: app.appearance() }),
+    () => ({ attached: attached(), appearance: services.ui.appearance() }),
     ({ attached: isAttached, appearance }) => {
       if (!isAttached) return;
       void mapApi.invoke("set-appearance", appearance);
@@ -332,8 +330,8 @@ export function MapPage(props: { active: boolean }) {
       attached: attached(),
       list: listOpen(),
       ringPicker: ringPickerOpen(),
-      sidebarW: app.sidebarWidth(),
-      collapsed: app.sidebarCollapsed(),
+      sidebarW: services.sidebar.width(),
+      collapsed: services.sidebar.collapsed(),
       queryLen: query().length,
       completions: editor.displayedCompletions().length,
       diagnostics: parsedQuery().diagnostics.length,

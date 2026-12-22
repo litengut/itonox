@@ -1,6 +1,5 @@
 import { createRequire } from "node:module";
-import { app } from "electron";
-import type { WebContents } from "electron";
+import type { HostClient } from "@nox/core/hostClient";
 import {
   query,
   type McpSdkServerConfigWithInstance,
@@ -14,6 +13,7 @@ import type { CallTool } from "../types";
 import { toolStep } from "../steps";
 import {
   createAgentBridge,
+  type AgentRuntime,
   createStepTracker,
   resumeSessionId,
   type AgentResult,
@@ -44,8 +44,8 @@ function canvasServer(call: CallTool, tools: readonly AgentToolSpec[]): McpSdkSe
  * can't spawn from it (spawn fails with ENOTDIR), so point at the copy that
  * electron-builder unpacks to app.asar.unpacked instead.
  */
-function claudeExecutable(): string | undefined {
-  if (!app.isPackaged) return undefined;
+function claudeExecutable(packaged: boolean): string | undefined {
+  if (!packaged) return undefined;
   const suffix = process.platform === "win32" ? ".exe" : "";
   const candidates =
     process.platform === "linux"
@@ -103,12 +103,19 @@ function userPrompt(
 }
 
 export async function runClaudeAssistant(
-  sender: WebContents | undefined,
+  client: HostClient | undefined,
   parsed: ParsedAgentRequest,
   signal: AbortSignal,
+  runtime: AgentRuntime,
 ): Promise<AgentResult> {
   const model = z.enum(claudeModels).catch(claudeModels[0]).parse(parsed.model);
-  const bridge = createAgentBridge(sender, parsed.chatId, signal, parsed.onEvent);
+  const bridge = createAgentBridge(
+    client,
+    parsed.chatId,
+    signal,
+    runtime.replies,
+    parsed.onEvent,
+  );
 
   const controller = new AbortController();
   const abort = () => controller.abort();
@@ -124,8 +131,8 @@ export async function runClaudeAssistant(
       options: {
         model,
         systemPrompt: parsed.instructions,
-        cwd: app.getPath("userData"),
-        pathToClaudeCodeExecutable: claudeExecutable(),
+        cwd: runtime.cwd,
+        pathToClaudeCodeExecutable: claudeExecutable(runtime.packaged),
         settingSources: [],
         tools: parsed.webSearch ? ["WebSearch", "WebFetch"] : [],
         mcpServers: parsed.oneShot

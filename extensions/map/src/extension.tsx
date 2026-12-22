@@ -1,8 +1,10 @@
 /** @jsxImportSource @solidjs/web */
 import { MapPin } from "lucide";
+import { lazy } from "solid-js";
 import { defineCommand } from "@nox/core/commands";
 import { defineExtension, points } from "@nox/core/extensions";
-import { MapPage } from "./ui/MapPage";
+
+const MapPage = lazy(() => import("./ui/MapPage"), { export: "MapPage" });
 
 export const mapPageId = "map";
 

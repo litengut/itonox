@@ -3,6 +3,7 @@ import {
   activeSpace, closeInSpace, keepInSpace, moveInSpace, moveTabBetweenSpaces, neighborSpace,
   noteTab, openInSpace, pageTab, parseTabKey, pruneSpaces, setSpaceData,
   tabKey, togglePinInSpace, toggleEssential, pushHistory, back, forward,
+  tabKeyFromLegacyId,
 } from "../src/spaces/index";
 import type { Space, SpacesState } from "../src/spaces/index";
 
@@ -99,7 +100,13 @@ describe("history", () => {
   });
 });
 
-describe("neighborSpace", () => {
+describe("legacy ids", () => {
+  it("maps note ids and itonox: page ids to tab keys", () => {
+    expect(tabKeyFromLegacyId("n1")).toBe("note:n1");
+    expect(tabKeyFromLegacyId("itonox:claude")).toBe("page:claude");
+    expect(tabKeyFromLegacyId("itonox:ai-activity")).toBe("page:ai-activity");
+    expect(tabKeyFromLegacyId("itonox:other")).toBe("page:other");
+  });
   it("returns null from neighborSpace when spaces is empty", () => {
     expect(neighborSpace({ version: 2, spaces: [], activeId: "", essentials: [] }, 1)).toBeNull();
   });

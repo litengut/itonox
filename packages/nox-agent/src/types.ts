@@ -18,11 +18,3 @@ export type IndexEntry = {
   description: string;
   tags: string[];
 };
-/** A note as sent to the indexer (see `indexInput` in the app). */
-export type IndexInput = {
-  kind: string;
-  id: string;
-  fingerprint: string;
-  title: string;
-  body: string;
-};

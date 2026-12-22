@@ -1,4 +1,3 @@
-import { exportToBlob } from "@excalidraw/excalidraw";
 import type { CanvasService } from "@nox/canvas/augment";
 import { activeNoteOf, type CoreServices } from "@nox/core/extensions";
 import {
@@ -127,6 +126,7 @@ export function createOneNoteActions(services: OneNoteServices) {
     const scene = services.canvas.activeScene();
     const elements = scene.elements.filter((element) => !element.isDeleted);
     if (!elements.length) throw new Error("Add something to the canvas before exporting.");
+    const { exportToBlob } = await import("@excalidraw/excalidraw");
     const png = await exportToBlob({
       elements,
       files: scene.files,

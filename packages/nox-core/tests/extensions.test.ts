@@ -66,6 +66,27 @@ describe("contributions through the host", () => {
   });
 });
 
+it("keeps `always` contributions while the extension is off", () => {
+  const link = { source: "sample", linkProperty: "sample:link" };
+  const sample = defineExtension({
+    id: "sample",
+    name: "Sample",
+    always(ext) {
+      ext.contribute(points.syncLinks, link);
+    },
+    activate() {},
+  });
+  const host = createExtensionHost<readonly AnyExtension[]>({ events: createEventBus() });
+  const remove = host.install([sample], {});
+  host.setEnabled("sample", false);
+  flush();
+  expect(host.active("sample")).toBe(false);
+  expect(points.syncLinks.items()).toEqual([link]);
+  remove();
+  flush();
+  expect(points.syncLinks.items()).toEqual([]);
+});
+
 describe("pickSyncProvider", () => {
   const provider = (id: string, relevance: (note: Note | undefined) => number): SyncProvider => ({
     id,

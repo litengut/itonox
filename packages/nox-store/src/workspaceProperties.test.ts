@@ -15,7 +15,7 @@ it("reads Essentials and pins by note key without matching a page of the same na
     }],
   });
   let current = state(pageTab(note.id));
-  const entries = workspaceProperties({ spacesState: () => current });
+  const entries = workspaceProperties({ state: () => current });
   const values = () => entries.map((entry) => "read" in entry ? entry.read(note) : undefined);
   expect(values()).toEqual([false, undefined]);
   current = state(noteTab(note.id));

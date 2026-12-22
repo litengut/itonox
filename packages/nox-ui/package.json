@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./AfterFirstOpen": "./src/AfterFirstOpen.tsx",
     "./Button": "./src/Button.tsx",
     "./cn": "./src/cn.ts",
     "./Controls": "./src/Controls.tsx",

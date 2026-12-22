@@ -1,5 +1,5 @@
 import type { Property, PropertyOption } from "@nox/core/properties";
-import type { AppStore } from "@nox/core/register";
+import type { CoreServices } from "@nox/core/extensions";
 import { normalizeTag } from "@nox/query/tagQuery";
 import { readTags } from "@nox/query/tags";
 import type { Note } from "@nox/core/notes";
@@ -110,16 +110,19 @@ export function withRenamedTagOption(property: Property, tag: string, next: stri
 
 /** Saves a tag's color and/or icon on the tags property. */
 export function setTagLook(
-  app: Pick<AppStore, "properties" | "saveProperty">,
+  services: Pick<CoreServices, "properties" | "propertyActions">,
   tag: string,
   look: TagAppearance,
 ) {
-  const property = app.properties.get("tags")?.property;
-  return !!property && app.saveProperty(withTagOption(property, tag, look));
+  const property = services.properties.get("tags")?.property;
+  return !!property && services.propertyActions.saveProperty(withTagOption(property, tag, look));
 }
 
 /** Goes back to the default color and icon by dropping the tag's option. */
-export function resetTagLook(app: Pick<AppStore, "properties" | "saveProperty">, tag: string) {
-  const property = app.properties.get("tags")?.property;
-  return !!property && app.saveProperty(withoutTagOption(property, tag));
+export function resetTagLook(
+  services: Pick<CoreServices, "properties" | "propertyActions">,
+  tag: string,
+) {
+  const property = services.properties.get("tags")?.property;
+  return !!property && services.propertyActions.saveProperty(withoutTagOption(property, tag));
 }

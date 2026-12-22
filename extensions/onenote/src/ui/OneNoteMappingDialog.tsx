@@ -1,6 +1,5 @@
 /** @jsxImportSource @solidjs/web */
 import { oneNoteSyncVersion } from "./OneNoteUI";
-import { exportToSvg } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type { BinaryFiles } from "@excalidraw/excalidraw/types";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
@@ -80,12 +79,15 @@ function RowPreview(props: {
   } else if (props.row.kind === "drawing" || (props.row.kind === "new" && elements.some((el) => el.type !== "text"))) {
     onSettled(() => {
       let url: string | undefined;
-      exportToSvg({
-        elements,
-        files: props.scene.files,
-        appState: { exportBackground: false },
-        exportPadding: 4,
-      })
+      import("@excalidraw/excalidraw")
+        .then(({ exportToSvg }) =>
+          exportToSvg({
+            elements,
+            files: props.scene.files,
+            appState: { exportBackground: false },
+            exportPadding: 4,
+          }),
+        )
         .then((svg) => {
           url = URL.createObjectURL(
             new Blob([new XMLSerializer().serializeToString(svg)], { type: "image/svg+xml" }),

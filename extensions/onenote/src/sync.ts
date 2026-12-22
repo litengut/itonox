@@ -5,8 +5,8 @@ import {
   diffSceneForOneNote,
   elementSyncSignature,
   extractOneNoteBaseline,
-  syncOneNoteSection,
-} from "./format";
+} from "./format/sync-diff";
+import type { syncOneNoteSection } from "./format";
 import {
   assembleNote,
   conflictOf,
@@ -316,11 +316,15 @@ export function stampSyncedElements(
   return { elements: nextElements, baselineText: nextBaseline };
 }
 
+/** The section reader and converter load on first use: nothing else needs them. */
+const readDownloadedSection: typeof syncOneNoteSection = async (...args) =>
+  (await import("./format")).syncOneNoteSection(...args);
+
 /** Merge a downloaded `.one` section into the existing note library without duplicating renamed sections or clobbering local edits. */
 export async function mergeDownloadedSection(
   notes: Note[],
   section: DownloadedSection,
-  syncFn: typeof syncOneNoteSection = syncOneNoteSection,
+  syncFn: typeof syncOneNoteSection = readDownloadedSection,
 ): Promise<{
   notes: Note[];
   imported: number;

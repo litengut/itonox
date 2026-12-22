@@ -1,6 +1,6 @@
 /** @jsxImportSource @solidjs/web */
 import { configure, intervals, preferences } from "../syncPreferences";
-import { diffSceneForOneNote } from "../format";
+import { diffSceneForOneNote } from "../format/sync-diff";
 import { Checkbox, CheckboxIndicator } from "@ui-sdk/solid/checkbox";
 import {
   Collapsible,

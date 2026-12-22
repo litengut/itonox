@@ -1,6 +1,6 @@
 import { nox } from "./bridge";
-import type { Preferences } from "@nox/library/types";
 import type { Json } from "./properties/types";
+import type { Preferences } from "./storage/contract";
 
 /** Key-value preferences; `undefined` removes the key. */
 export type PreferenceStore = {

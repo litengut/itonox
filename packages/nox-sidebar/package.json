@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./extension": "./src/extension.tsx",
+    "./sidebarState": "./src/sidebarState.ts",
     "./state": "./src/state.ts",
     "./themes": "./src/themes.ts",
     "./tint": "./src/tint.ts",

@@ -8,7 +8,10 @@ import { optionFilter, propertyFilterTerm } from "@nox/properties/optionUsage";
 import { findOptionByName } from "@nox/property-types/choice";
 import { findTagIcon, tagIcons } from "@nox/property-types/look";
 import { asList, isEmptyValue, parseInput, type ScalarKind } from "@nox/property-types/scalars";
-import type { AppStore } from "./types";
+import type { CoreServices } from "@nox/core/extensions";
+
+/** What the property commands use of the services. */
+type Services = Pick<CoreServices, "properties" | "propertyActions" | "ui" | "spaces" | "overview">;
 
 const icon = (property: Property, fallback: IconNode): IconNode => {
   const name = findTagIcon(property.icon);
@@ -32,18 +35,18 @@ function scalarKind(property: Property): ScalarKind | undefined {
   return isScalarKind(id) ? id : undefined;
 }
 
-const itemTexts = (app: AppStore, property: Property, value: PropertyValue | undefined) =>
+const itemTexts = (services: Services, property: Property, value: PropertyValue | undefined) =>
   value === undefined
     ? []
     : isList(property)
       ? asList(value).map(String)
-      : [app.properties.toText(property.type, value)];
+      : [services.properties.toText(property.type, value)];
 
 /** The text the edit form starts with; JSON when an item has a comma. */
-function inputText(app: AppStore, property: Property, value: PropertyValue | undefined) {
+function inputText(services: Services, property: Property, value: PropertyValue | undefined) {
   const parts = isChoice(property)
     ? asList(value).map((item) => optionsOf(property.type).find((o) => o.id === item)?.name ?? String(item))
-    : itemTexts(app, property, value);
+    : itemTexts(services, property, value);
   return isList(property) && !isTags(property) && parts.some((part) => /,|^\[/.test(part))
     ? JSON.stringify(parts)
     : parts.join(", ");
@@ -64,7 +67,7 @@ function inputParts(property: Property, text: string): string[] {
   return list;
 }
 
-function parseText(app: AppStore, property: Property, text: string): PropertyValue | undefined {
+function parseText(services: Services, property: Property, text: string): PropertyValue | undefined {
   if (isTags(property)) return text.trim() ? parseTags(text) : undefined;
   const parts = inputParts(property, text).map((item) => item.trim()).filter(Boolean);
   const values: Scalar[] = [];
@@ -72,7 +75,7 @@ function parseText(app: AppStore, property: Property, text: string): PropertyVal
     const options = { options: optionsOf(property.type) };
     for (const name of parts) {
       // Existing choices are reused by name; new names are added to the property.
-      const option = findOptionByName(options, name) ?? app.addPropertyOption(property.id, name);
+      const option = findOptionByName(options, name) ?? services.propertyActions.addPropertyOption(property.id, name);
       if (!option) throw new Error(`Could not add “${name}” to ${property.name}.`);
       if (!values.includes(option.id)) values.push(option.id);
     }
@@ -114,26 +117,30 @@ function detail(property: Property) {
 }
 
 /** Opens the typed edit form for one writable property of a note. */
-function editPropertyForm(app: AppStore, note: Note, property: Property) {
+function editPropertyForm(services: Services, note: Note, property: Property) {
   const tags = isTags(property);
-  app.ask({
+  services.ui.ask({
     title: tags ? "Edit tags" : `Edit ${property.name}`,
     label: property.name,
     detail: detail(property),
     confirmLabel: tags ? "Save tags" : "Save",
-    value: inputText(app, property, app.properties.read(note, property.id)),
+    value: inputText(services, property, services.properties.read(note, property.id)),
     confirm: (text) => {
-      if (!app.setProperty(note.id, property.id, parseText(app, property, text)))
+      if (!services.propertyActions.setProperty(note.id, property.id, parseText(services, property, text)))
         throw new Error(`Could not save ${property.name}.`);
     },
   });
 }
 
 /** Edits a property; checkboxes have two states, so a pick toggles them. */
-function editProperty(app: AppStore, note: Note, property: Property) {
+function editProperty(services: Services, note: Note, property: Property) {
   if (property.type.id === "checkbox")
-    app.setProperty(note.id, property.id, app.properties.read(note, property.id) !== true);
-  else editPropertyForm(app, note, property);
+    services.propertyActions.setProperty(
+      note.id,
+      property.id,
+      services.properties.read(note, property.id) !== true,
+    );
+  else editPropertyForm(services, note, property);
 }
 
 /** The All notes filters for a property: any value, each choice, or checked state. */
@@ -158,17 +165,17 @@ function filterChoices(property: Property): [label: string, query: string][] {
  * values are choices, so the list stays short. Built from the catalog and the
  * current note only: opening the palette never scans every note.
  */
-export function propertyCommands(app: AppStore): CommandSpec[] {
-  const note = () => app.activeNote();
+export function propertyCommands(services: Services): CommandSpec[] {
+  const note = () => services.spaces.activeNote();
   // Automatic and derived properties are read-only: never edited or cleared.
-  const writable = () => (note() ? app.properties.visible().map((entry) => entry.property).filter(isEditable) : []);
+  const writable = () => (note() ? services.properties.visible().map((entry) => entry.property).filter(isEditable) : []);
   const shown = (current: Note, def: Property) => {
-    const value = app.properties.read(current, def.id);
-    return value === undefined || isEmptyValue(value) ? "" : inputText(app, def, value);
+    const value = services.properties.read(current, def.id);
+    return value === undefined || isEmptyValue(value) ? "" : inputText(services, def, value);
   };
   const withDef = (args: unknown, use: (note: Note, def: Property) => void) => {
     const current = note();
-    const def = app.properties.get(stringArg(args, "id"))?.property;
+    const def = services.properties.get(stringArg(args, "id"))?.property;
     if (current && def) use(current, def);
   };
 
@@ -183,7 +190,7 @@ export function propertyCommands(app: AppStore): CommandSpec[] {
       run: () => {
         const current = note();
         const def = writable().find(isTags);
-        if (current && def) editPropertyForm(app, current, def);
+        if (current && def) editPropertyForm(services, current, def);
       },
     },
     // The rest may add options or filter the library, so wait until it loads.
@@ -204,7 +211,7 @@ export function propertyCommands(app: AppStore): CommandSpec[] {
             icon: icon(def, PenLine),
           }));
       },
-      run: (args) => withDef(args, (current, def) => editProperty(app, current, def)),
+      run: (args) => withDef(args, (current, def) => editProperty(services, current, def)),
     },
     {
       id: "properties.clear",
@@ -224,7 +231,9 @@ export function propertyCommands(app: AppStore): CommandSpec[] {
           }));
       },
       run: (args) =>
-        withDef(args, (current, def) => app.setProperty(current.id, def.id, undefined)),
+        withDef(args, (current, def) =>
+          services.propertyActions.setProperty(current.id, def.id, undefined),
+        ),
     },
     {
       id: "properties.showNotes",
@@ -233,7 +242,7 @@ export function propertyCommands(app: AppStore): CommandSpec[] {
       icon: Filter,
       when: "libraryReady",
       choices: () =>
-        app.properties.visible().flatMap(({ property: def }) =>
+        services.properties.visible().flatMap(({ property: def }) =>
           filterChoices(def).map(([label, query]) => ({
             title: `${def.name}: ${label}`,
             args: { query },
@@ -241,8 +250,8 @@ export function propertyCommands(app: AppStore): CommandSpec[] {
           })),
         ),
       run: (args) => {
-        app.open(null);
-        app.setFilter(stringArg(args, "query"));
+        services.spaces.open(null);
+        services.overview.setFilter(stringArg(args, "query"));
       },
     },
   ];

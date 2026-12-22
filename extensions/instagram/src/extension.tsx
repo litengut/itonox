@@ -3,21 +3,30 @@ import { activeNoteOf, defineExtension, points } from "@nox/core/extensions";
 import { defineCommand } from "@nox/core/commands";
 import { prop, type PropertyValues } from "@nox/core/properties";
 import { Bookmark, Link, RefreshCw, Sparkles } from "lucide";
-import { createEffect } from "solid-js";
+import { createEffect, lazy } from "solid-js";
+import { markdownPoints } from "@nox/workspace/markdownEmbeds";
 import "./augment";
+import { instagramEmbed } from "./embed";
 import {
   instagramPropertyContributions,
   readInstagramStatus,
   readLocationType,
 } from "./properties";
 import { createInstagramState } from "./state";
-import { InstagramSettingsSection } from "./ui/InstagramSettingsSection";
+
+const InstagramSettingsSection = lazy(
+  () => import("./ui/InstagramSettingsSection"),
+  { export: "InstagramSettingsSection" },
+);
 
 export const instagramExtension = defineExtension({
   id: "instagram",
   name: "Instagram saves",
   description:
     "Pull saved Instagram Reels and posts, analyze them with local or cloud AI, extract locations & products, and create tagged notes.",
+  always(ext) {
+    ext.contribute(markdownPoints.embeds, instagramEmbed);
+  },
   activate(ext) {
     const { services } = ext;
     const state = createInstagramState(services);

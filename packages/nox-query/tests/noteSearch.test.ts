@@ -1,14 +1,11 @@
-import type { ExcalidrawElement } from "@excalidraw/element/types";
-import { newElementWith, newImageElement } from "@excalidraw/element";
 import { expect, test } from "vitest";
-import { canvasText, emptyCanvas, type CanvasData } from "@nox/canvas/data";
 import { points } from "@nox/core/extensions";
-import { assembleNote, type Note } from "@nox/core/notes";
+import { assembleNote, type Note, type NoteKindSpec } from "@nox/core/notes";
 import { withProp, type PropertyValues } from "@nox/core/properties";
 import { testNote } from "@nox/core/testing";
 import { searchNotes } from "@nox/query/noteSearch";
 import { createTestCatalog } from "@nox/property-types/testing";
-import { needsIndex, withAIIndex } from "@nox/agent/aiIndex";
+import { needsIndex, withAIIndex } from "../src/aiIndex";
 
 points.noteKinds.register({
   kind: "markdown",
@@ -20,16 +17,23 @@ points.noteKinds.register({
   text: (data: { text: string }) => data.text,
   view: () => null,
 });
+/** A stand-in for the canvas kind: parts that search ranks and focuses one by one. */
+type Piece = { id: string; text: string; isDeleted?: boolean };
+type Scene = { elements: readonly Piece[]; files: Record<string, never> };
+const emptyScene = (): Scene => ({ elements: [], files: {} });
+const visiblePieces = (data: Scene) => data.elements.filter((piece) => !piece.isDeleted);
 points.noteKinds.register({
   kind: "canvas",
   label: "Canvas",
   untitled: "Untitled canvas",
   icon: [],
-  create: emptyCanvas,
-  parse: emptyCanvas,
-  text: (data: CanvasData) => canvasText(data),
+  create: emptyScene,
+  parse: emptyScene,
+  text: (data: Scene) => visiblePieces(data).map((piece) => piece.text).join("\n"),
+  searchParts: (data: Scene) =>
+    visiblePieces(data).map((piece) => ({ ref: piece.id, text: piece.text })),
   view: () => null,
-});
+} as unknown as NoteKindSpec<"canvas">);
 
 const { catalog } = createTestCatalog();
 const dec5 = new Date(2026, 11, 5, 12).getTime();
@@ -41,7 +45,7 @@ function note(
     kind?: "markdown" | "canvas";
     text?: string;
     modified?: number;
-    elements?: readonly ExcalidrawElement[];
+    elements?: readonly Piece[];
     properties?: PropertyValues;
   } = {},
 ): Note {
@@ -83,14 +87,8 @@ test("ranks literal matches first and finds all notes matching every term across
 });
 
 test("jumps to the strongest matching PDF page and skips deleted elements", () => {
-  function page(id: string, pdfText: string, isDeleted = false) {
-    const element = newImageElement({
-      type: "image",
-      x: 0,
-      y: 0,
-      customData: { pdfName: "Annual report.pdf", pdfText },
-    });
-    return newElementWith({ ...element, id }, { isDeleted });
+  function page(id: string, pdfText: string, isDeleted = false): Piece {
+    return { id, text: `image Annual report.pdf ${pdfText}`, isDeleted };
   }
   const cover = page("cover", "Revenue");
   const appendix = page("appendix", "Revenue reconciliation");
@@ -98,9 +96,10 @@ test("jumps to the strongest matching PDF page and skips deleted elements", () =
     kind: "canvas",
     elements: [page("deleted", "Classified", true), cover, appendix],
   });
-  expect(searchNotes([canvas], "reveneu reconsiliaton", catalog)[0]?.match).toBe(
-    appendix,
-  );
+  expect(searchNotes([canvas], "reveneu reconsiliaton", catalog)[0]?.match).toEqual({
+    ref: "appendix",
+    text: appendix.text,
+  });
   expect(searchNotes([canvas], "annual", catalog)).toHaveLength(1);
   expect(searchNotes([canvas], "classifed", catalog)).toHaveLength(0);
 });

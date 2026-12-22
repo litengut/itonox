@@ -1,14 +1,10 @@
 /** @jsxImportSource @solidjs/web */
-import { CaptureUpdateAction, getCommonBounds, newEmbeddableElement } from "@excalidraw/element";
-import { restoreElements } from "@excalidraw/excalidraw";
-import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { render } from "@solidjs/web";
 import { Blocks, ExternalLink, Loader, RotateCw, ShieldAlert } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
-import { AppContext, PreviewContext, useApp } from "@nox/core/context";
+import { PreviewContext, previewAppOf } from "@nox/core/context";
 import { isKind, noteTitle } from "@nox/core/notes";
 import { prop } from "@nox/core/properties";
-import type { AppStore } from "@nox/core/register";
 import { Button } from "@nox/ui/Button";
 import { Icon } from "@nox/ui/Icon";
 import { createAppNoteProperties } from "../properties";
@@ -16,6 +12,7 @@ import { SandboxFrame } from "./SandboxFrame";
 import { createBuild, createRunTrust } from "./build";
 import { readDiagnostics } from "./runtime";
 import { isTrusted, trustPending } from "./trust";
+import { ServicesContext, useServices, type CoreServices } from "@nox/core/extensions";
 
 export const interactiveEmbedPrefix = "nox://interactive/";
 
@@ -37,11 +34,11 @@ export function parseInteractiveEmbedLink(link: string | null | undefined) {
 }
 
 function InteractiveEmbed(props: { noteId: string }) {
-  const app = useApp();
+  const { chat, notes, spaces } = useServices();
   const id = props.noteId;
-  const note = () => app.notesById().get(id);
+  const note = () => notes.byId().get(id);
   // Properties of this note: shared with its blocks, embeds and Properties panel.
-  const properties = createAppNoteProperties(app, id);
+  const properties = createAppNoteProperties(id);
   const exists = () => {
     const current = note();
     return !!current && isKind(current, "interactive");
@@ -71,8 +68,8 @@ function InteractiveEmbed(props: { noteId: string }) {
   }));
 
   function openNote(openAssistant = false) {
-    app.open(id, undefined, true);
-    if (openAssistant) app.setShowClaude(true);
+    spaces.open({ type: "note", id }, { keep: true });
+    if (openAssistant) chat.setShowClaude(true);
   }
 
   return (
@@ -172,7 +169,6 @@ function InteractiveEmbed(props: { noteId: string }) {
           <For each={ready()}>
             {(current) => (
               <SandboxFrame
-                app={app}
                 noteId={id}
                 code={current.code}
                 css={current.css}
@@ -194,75 +190,17 @@ function InteractiveEmbed(props: { noteId: string }) {
  */
 export function mountInteractiveEmbed(
   host: HTMLElement,
-  app: AppStore,
+  services: CoreServices,
   noteId: string,
 ) {
   return render(
     () => (
-      <AppContext value={app}>
-        <PreviewContext value={app}>
+      <ServicesContext value={services}>
+        <PreviewContext value={previewAppOf(services)}>
           <InteractiveEmbed noteId={noteId} />
         </PreviewContext>
-      </AppContext>
+      </ServicesContext>
     ),
     host,
   );
-}
-
-/**
- * Inserts an Excalidraw embeddable element pointing to an interactive note.
- * Single undo step; places beside existing content or centered in the view.
- */
-export function insertInteractiveEmbed(
-  api: ExcalidrawImperativeAPI,
-  interactiveNoteId: string,
-  options?: { x?: number; y?: number; width?: number; height?: number },
-) {
-  const width = options?.width ?? 480;
-  const height = options?.height ?? 360;
-  const appState = api.getAppState();
-  const live = api.getSceneElements();
-  let x = options?.x;
-  let y = options?.y;
-  if (x === undefined || y === undefined) {
-    if (live.length) {
-      const [, minY, maxX] = getCommonBounds(live);
-      if (x === undefined) x = Math.round(maxX + 80);
-      if (y === undefined) y = Math.round(minY);
-    } else {
-      const zoom = appState.zoom.value || 1;
-      const centerX = -appState.scrollX + appState.width / (2 * zoom);
-      const centerY = -appState.scrollY + appState.height / (2 * zoom);
-      if (x === undefined) x = Math.round(centerX - width / 2);
-      if (y === undefined) y = Math.round(centerY - height / 2);
-    }
-  }
-  const [created] = restoreElements(
-    [
-      newEmbeddableElement({
-        type: "embeddable",
-        x,
-        y,
-        width,
-        height,
-        link: interactiveEmbedLink(interactiveNoteId),
-        strokeColor: "#868e96",
-        strokeWidth: 1,
-        roughness: 0,
-        roundness: { type: 3 },
-      }),
-    ],
-    null,
-    { refreshDimensions: false },
-  );
-  if (!created) throw new Error("Failed to create embeddable element.");
-  api.updateScene({
-    elements: [...api.getSceneElementsIncludingDeleted(), created],
-    appState: {
-      selectedElementIds: { [created.id]: true },
-    },
-    captureUpdate: CaptureUpdateAction.IMMEDIATELY,
-  });
-  api.scrollToContent([created], { animate: true });
-  return created;
 }

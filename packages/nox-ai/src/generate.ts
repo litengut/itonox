@@ -1,9 +1,14 @@
-import type { WebContents } from "electron";
+import type { HostClient } from "@nox/core/hostClient";
 import { z } from "zod";
 import { modelProvider, type EffortLevel } from "./models";
 import { extractJson } from "./json";
 import { runOllamaChat } from "./ollama";
-import { indexChatId, runParsed, type BinaryAttachment } from "./runner";
+import {
+  indexChatId,
+  runParsed,
+  type AgentRuntime,
+  type BinaryAttachment,
+} from "./runner";
 import type { AgentEvent, AgentUsage } from "./types";
 
 /** Model ids for a local Ollama model: `ollama:<name>`, e.g. `ollama:gemma4:e4b`. */
@@ -34,7 +39,9 @@ export type GenerateOptions = {
   /** Streamed steps and text, for progress UI. */
   onEvent?: (event: Omit<AgentEvent, "chatId">) => void;
   /** The window that started the run (lets the provider tie the run to it). */
-  sender?: WebContents;
+  client?: HostClient;
+  /** Where the provider's command-line tool runs. */
+  runtime: AgentRuntime;
 };
 
 export type GenerateResult = { text: string; usage?: AgentUsage };
@@ -42,7 +49,7 @@ export type GenerateResult = { text: string; usage?: AgentUsage };
 /** Runs a one-off prompt on any model and returns its reply text. */
 export async function generate(
   request: GenerateRequest,
-  { signal, onEvent, sender }: GenerateOptions,
+  { signal, onEvent, client, runtime }: GenerateOptions,
 ): Promise<GenerateResult> {
   if (request.model.startsWith(ollamaPrefix)) {
     return runOllamaChat({
@@ -59,7 +66,7 @@ export async function generate(
     });
   }
   const { text, usage } = await runParsed(
-    sender,
+    client,
     {
       prompt: request.prompt,
       promptText: request.prompt,
@@ -76,6 +83,7 @@ export async function generate(
       onEvent,
     },
     signal,
+    runtime,
   );
   return { text, usage };
 }

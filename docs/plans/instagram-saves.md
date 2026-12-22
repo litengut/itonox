@@ -23,7 +23,7 @@ Follows the same dual-process architecture as `extensions/onenote` and `extensio
     - Progress/status UI & sync provider integration
 - **Small core additions (reusable across Nox)**:
   - **Built-in web search toggle in `@nox/agent`** (`packages/nox-agent/src/runner.ts`, `claude.ts`, `antigravity.ts`, `codex.ts`): add `webSearch?: boolean` to `ParsedAgentRequest` so one-off analysis runs can use the active provider's native web search without third-party search API keys.
-  - **Inline Instagram video embed widget in Markdown notes** (`packages/nox-workspace/markdown/`, `packages/nox-ui/src/Markdown.tsx`): renders embedded Instagram Reels/posts inline in both Live and Preview modes without storing video files on disk.
+  - **Inline Instagram video embed widget in Markdown notes** (`packages/nox-workspace/src/markdown/`, `packages/nox-ui/src/Markdown.tsx`): renders embedded Instagram Reels/posts inline in both Live and Preview modes without storing video files on disk.
 
 ---
 
@@ -61,7 +61,7 @@ No `.mp4` files are ever written to the Nox library or persisted on disk.
 
 ### Inline Playback Inside Notes
 - Each note embeds the Instagram post/Reel using a clean Markdown embed marker (e.g. a dedicated ` ```instagram ` fenced block or `![Instagram Reel](https://www.instagram.com/reel/<shortcode>/)`).
-- **Live mode** (`packages/nox-workspace/markdown/live.ts`) & **Preview mode** (`syntax.ts`):
+- **Live mode** (`packages/nox-workspace/src/markdown/live.ts`) & **Preview mode** (`syntax.ts`):
   - Render an inline player card with two playback paths:
     1. **On-demand authenticated streaming (primary)**: displays the post's preview/play button; clicking Play calls the main process (`ext:instagram:resolve-media`) to fetch a fresh ephemeral CDN video URL via `persist:ext-instagram` and plays it directly in a clean native `<video controls playsinline>` element — fast, no Instagram chrome clutter, works for private/logged-in saves, and **zero bytes stored on disk**.
     2. **Instagram `/embed/` iframe fallback**: if the user is signed out or streaming fails, falls back to `https://www.instagram.com/reel/<shortcode>/embed/` (or a direct "Open on Instagram" link).
@@ -219,7 +219,7 @@ author: @handle
    - Add `webSearch?: boolean` to `ParsedAgentRequest` in `packages/nox-agent/src/runner.ts`.
    - Wire up native web search in `claude.ts` (`WebSearch`, `WebFetch`), `antigravity.ts` (allow built-in web search/fetch tools), and `codex.ts` (`--search`).
 2. **Phase 2 — Inline Instagram Video Embed in Markdown**:
-   - Add ` ```instagram ` embed block rendering to `packages/nox-workspace/markdown/` (Live mode CodeMirror widget + Preview mode HTML) with on-demand authenticated streaming playback and `/embed/` iframe fallback (zero `.mp4` files on disk).
+   - Add ` ```instagram ` embed block rendering to `packages/nox-workspace/src/markdown/` (Live mode CodeMirror widget + Preview mode HTML) with on-demand authenticated streaming playback and `/embed/` iframe fallback (zero `.mp4` files on disk).
 3. **Phase 3 — Extension Scaffold, Instagram Auth & Ingestion**:
    - Create `extensions/instagram`, register in `packages/nox/src/extensions.ts` and `apps/electron/electron/extensions.ts`.
    - Implement Electron `BrowserWindow` login (`persist:ext-instagram`), collections/saves API client, single-URL importer, JSON export importer, and on-demand stream URL resolver.

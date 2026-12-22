@@ -1,5 +1,5 @@
 import { createSignal } from "solid-js";
-import { isKind, noteTitle, type Note } from "@nox/core/notes";
+import { noteTitle, type Note } from "@nox/core/notes";
 import {
   semanticChunks,
   type SemanticBridge,
@@ -46,15 +46,10 @@ async function imageToJpeg(dataURL: string): Promise<string> {
 }
 
 async function chunkToInput(
-  note: Note,
   chunk: SemanticChunk,
 ): Promise<SemanticEmbedItem["input"] | undefined> {
   if ("text" in chunk) return chunk.text;
-  if ("fileId" in chunk && isKind(note, "canvas")) {
-    const file = note.files?.[chunk.fileId];
-    if (!file) return undefined;
-    return { image: await imageToJpeg(file.dataURL) };
-  }
+  if ("fileId" in chunk) return { image: await imageToJpeg(chunk.dataURL) };
   // Ink rendering requires canvas export; skip gracefully when unavailable.
   return undefined;
 }
@@ -127,7 +122,7 @@ export async function syncSemanticIndex(
         const items: SemanticEmbedItem[] = [];
         for (const { note, chunk } of batch) {
           try {
-            const input = await chunkToInput(note, chunk);
+            const input = await chunkToInput(chunk);
             if (!input) continue;
             items.push({
               noteId: note.id,

@@ -7,17 +7,19 @@ import {
   Folder,
   Plus,
 } from "lucide";
-import { For, Show } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 import type { CustomQueryProps } from "@nox/query/customQueries";
 import type { ResultGroup } from "@nox/query/pipeline";
+import type { RankedNote } from "@nox/query/semantic";
+import { entryReuse } from "@nox/properties/entryReuse";
 import { customQuery } from "@nox/query/savedQueries";
-import { useApp } from "@nox/core/context";
 import { noteTitle, specOf, type Note } from "@nox/core/notes";
 import { noteTab, parseTabKey } from "@nox/core/spaces";
 import { Icon, type IconNode } from "@nox/ui/Icon";
 import { manualOrder, queryOpenKey, type BranchLook, type QueryTree, type QueryTreeNode } from "../model";
 import { useSidebar, type NoteDrop } from "../state";
 import { tabMime } from "@nox/ui/dragMime";
+import { useServices } from "@nox/core/extensions";
 
 function shortcut(event: KeyboardEvent, actions?: readonly import("@nox/query/treeDecorators").TreeAction[]) {
   if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
@@ -196,7 +198,7 @@ export function QueryResult(props: {
   siblings?: readonly string[];
 }) {
   const state = useSidebar();
-  const app = useApp();
+  const services = useServices();
   const drop = rowDropHandlers(state, () => ({
     id: props.item.id,
     spot: props.dropSpot,
@@ -230,8 +232,8 @@ export function QueryResult(props: {
         event.dataTransfer.setData(tabMime, props.item.id);
         event.dataTransfer.effectAllowed = "copyMove";
       }}
-      onClick={() => app.open(props.item.id, props.matchId)}
-      onDblClick={() => app.open(props.item.id, props.matchId, true)}
+      onClick={() => services.spaces.open({ type: "note", id: props.item.id }, { focus: props.matchId })}
+      onDblClick={() => services.spaces.open({ type: "note", id: props.item.id }, { focus: props.matchId, keep: true })}
     >
       <Icon
         icon={specOf(props.item)?.icon ?? FileText}
@@ -375,8 +377,11 @@ function ResultGroupRow(props: {
   const drop = noteDropHandlers(state, spot);
   // Drafts (the palette's live search) keep their sort.
   const arranged = () => !!props.saved && state.arrangeable(props.expression);
-  const items = () =>
-    arranged() ? manualOrder(props.group.items, ({ note }) => note) : props.group.items;
+  const reuse = entryReuse<RankedNote>();
+  const items = createMemo(() => {
+    const list = reuse(props.group.items);
+    return arranged() ? manualOrder(list, ({ note }) => note) : list;
+  });
   const ids = () => (arranged() ? items().map(({ note }) => note.id) : undefined);
   return (
     <FolderRow
@@ -414,7 +419,7 @@ function ResultGroupRow(props: {
         {(entry) => (
           <QueryResult
             item={entry().note}
-            matchId={entry().match?.id}
+            matchId={entry().match?.ref}
             expression={props.saved ? props.expression : undefined}
             selected={noteTab(entry().note.id) === props.activeId}
             dropSpot={spot()}
@@ -438,10 +443,11 @@ export function QueryFolder(props: {
   const spot = (): DropSpot => ({ key: `query:${props.expression}`, drop: state.queryDrop(props.expression) });
   const drop = noteDropHandlers(state, spot);
   const arranged = () => state.arrangeable(props.expression);
-  const results = () => {
-    const list = result()?.results ?? [];
+  const reuse = entryReuse<RankedNote>();
+  const results = createMemo(() => {
+    const list = reuse(result()?.results ?? []);
     return arranged() ? manualOrder(list, ({ note }) => note) : list;
-  };
+  });
   const ids = () => (arranged() ? results().map(({ note }) => note.id) : undefined);
   return (
     <FolderRow
@@ -462,7 +468,7 @@ export function QueryFolder(props: {
             {(entry) => (
               <QueryResult
                 item={entry().note}
-                matchId={entry().match?.id}
+                matchId={entry().match?.ref}
                 expression={props.expression}
                 selected={noteTab(entry().note.id) === props.activeId}
                 dropSpot={spot()}

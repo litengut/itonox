@@ -25,8 +25,7 @@ export const sidebarExtension = defineExtension({
   name: "Sidebar",
   locked: true,
   activate(ext) {
-    const { spaces, ui } = ext.services;
-    const sidebar = () => ext.services.sidebar;
+    const { spaces, ui, sidebar } = ext.services;
     const hasTab = "activeTab != none";
     const otherSpaces = () =>
       spaces
@@ -45,38 +44,38 @@ export const sidebarExtension = defineExtension({
         category: "Workspace",
         title: "Toggle compact mode",
         icon: PanelLeft,
-        run: () => sidebar()?.toggleCompact(),
+        run: () => sidebar.toggleCompact(),
       },
       {
         id: "sidebar.toggleCollapsed",
         category: "Workspace",
         get title() {
-          return sidebar()?.collapsed() ? "Expand sidebar" : "Collapse sidebar";
+          return sidebar.collapsed() ? "Expand sidebar" : "Collapse sidebar";
         },
         icon: PanelLeft,
-        run: () => sidebar()?.toggleCollapsed(),
+        run: () => sidebar.toggleCollapsed(),
       },
       {
         id: "sidebar.toggleCollapsedStyle",
         category: "Workspace",
         get title() {
-          return sidebar()?.collapsedStyle() === "rail"
+          return sidebar.collapsedStyle() === "rail"
             ? "Hide sidebar when collapsed"
             : "Collapse to icon rail";
         },
         icon: PanelLeft,
-        run: () => sidebar()?.toggleCollapsedStyle(),
+        run: () => sidebar.toggleCollapsedStyle(),
       },
       {
         id: "sidebar.toggleTabLayout",
         category: "Workspace",
         get title() {
-          return sidebar()?.tabLayout() === "horizontal"
+          return sidebar.tabLayout() === "horizontal"
             ? "Show tabs in the sidebar"
             : "Show tabs on top (horizontal tabs)";
         },
         icon: PanelTop,
-        run: () => sidebar()?.toggleTabLayout(),
+        run: () => sidebar.toggleTabLayout(),
       },
       {
         id: "tabs.reopen",
@@ -185,7 +184,7 @@ export const sidebarExtension = defineExtension({
         category: "Spaces",
         title: "New space",
         icon: Layers,
-        run: () => sidebar()?.newSpace(),
+        run: () => void spaces.create(),
       },
       {
         id: "spaces.next",
@@ -215,7 +214,7 @@ export const sidebarExtension = defineExtension({
         category: "Spaces",
         title: "Edit space theme",
         icon: Palette,
-        run: () => sidebar()?.openThemeEditor(spaces.active().id),
+        run: () => sidebar.openThemeEditor(spaces.active().id),
       },
       {
         id: "spaces.rename",

@@ -1,5 +1,12 @@
 import { points } from "../extensions/points";
-import type { Note, NoteKind, NoteKindSpec, NoteOf } from "./types";
+import type {
+  EmbedPart,
+  Note,
+  NoteKind,
+  NoteKindSpec,
+  NoteOf,
+  SearchPart,
+} from "./types";
 import { noteTitle } from "./note";
 
 /** The registered spec of a kind; undefined when its extension is off. */
@@ -58,6 +65,16 @@ export function notePreview(note: Note): string {
     .replace(/[#*_~`]+/g, "")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+/** The note's visible parts for search; empty for kinds that have none. */
+export function noteSearchParts(note: Note): SearchPart[] {
+  return specOf(note)?.searchParts?.(asKind(note)) ?? [];
+}
+
+/** The note's pictures and drawings for the semantic index. */
+export function noteEmbedParts(note: Note): EmbedPart[] {
+  return specOf(note)?.embedParts?.(asKind(note)) ?? [];
 }
 
 /** The kind's copy of the note's data (default structuredClone). */

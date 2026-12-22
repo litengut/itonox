@@ -7,8 +7,8 @@
 | Today | Where |
 | --- | --- |
 | `{{name}}` is matched by a regex, `/\{\{\s*([A-Za-z_][\w.-]*)\s*\}\}/` | [`propertyReference`](../../packages/nox-interactive/src/properties.ts) |
-| Live mode replaces each match with a reactive widget showing the value | [`markdown/properties.ts`](../../packages/nox-workspace/markdown/properties.ts) |
-| Preview emits `<span data-prop>` and fills it in after rendering | [`markdown/syntax.ts`](../../packages/nox-workspace/markdown/syntax.ts) |
+| Live mode replaces each match with a reactive widget showing the value | [`markdown/properties.ts`](../../packages/nox-workspace/src/markdown/properties.ts) |
+| Preview emits `<span data-prop>` and fills it in after rendering | [`markdown/syntax.ts`](../../packages/nox-workspace/src/markdown/syntax.ts) |
 | A template is a note with `template: true`. A copy gets the body and editable properties. | [`notes/templates.ts`](../../packages/nox-core/src/notes/templates.ts), `createFromTemplate` in the store |
 
 The key behavior to keep: **references stay in the source and read the current note's values.** A copy of a template never has its braces replaced. Every rule below follows from that.

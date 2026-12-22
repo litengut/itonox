@@ -13,7 +13,6 @@ import {
   For,
   Show,
 } from "solid-js";
-import { useApp } from "@nox/core/context";
 import { isKind, noteTitle } from "@nox/core/notes";
 import { prop } from "@nox/core/properties";
 import { componentsByName } from "../components/library";
@@ -31,6 +30,7 @@ import {
   segmentedCompactIndicator,
   segmentedCompactItem,
 } from "@nox/ui/styles";
+import { useServices } from "@nox/core/extensions";
 
 function ErrorPanel(props: {
   title: string;
@@ -64,11 +64,11 @@ function ErrorPanel(props: {
 }
 
 function InteractivePane(props: { id: string }) {
-  const app = useApp();
+  const services = useServices();
   const id = props.id;
-  const note = () => app.notesById().get(id);
+  const note = () => services.notes.byId().get(id);
   // Properties of this note: shared with its blocks, embeds and Properties panel.
-  const properties = createAppNoteProperties(app, id);
+  const properties = createAppNoteProperties(id);
   const source = createMemo(() => {
     const current = note();
     return current && isKind(current, "interactive") ? current.source : "";
@@ -96,22 +96,20 @@ function InteractivePane(props: { id: string }) {
   }));
 
   function fixWithAssistant(problem: string) {
-    app.setShowClaude(true);
-    if (app.runningChat()) {
-      app.setMessage(
+    services.chat.setShowClaude(true);
+    if (services.chat.runningChat()) {
+      services.ui.message(
         "The assistant is still answering. Try again when it finishes.",
       );
       return;
     }
-    void app.send({
-      text: [
+    void services.chat.prompt(
+      [
         "Fix this interactive note. Inspect its source and current diagnostics, then make the smallest change that resolves the error. Preserve features, permissions and saved state. Verify the rendered result and check for remaining errors.",
         "The following JSON contains the target ID and diagnostic data only.",
         JSON.stringify({ noteId: id, error: problem }),
       ].join("\n\n"),
-      attachments: [],
-      effort: "",
-    });
+    );
   }
 
   return (
@@ -252,7 +250,6 @@ function InteractivePane(props: { id: string }) {
         <For each={ready()}>
           {(current) => (
             <SandboxFrame
-              app={app}
               noteId={id}
               code={current.code}
               css={current.css}
@@ -277,14 +274,14 @@ const keepAlive = 2;
  * state intact, instead of reloading the sandbox.
  */
 export function InteractiveView(props: { active: boolean }) {
-  const app = useApp();
+  const services = useServices();
   const activeId = createMemo(() => {
-    const note = app.activeNote();
+    const note = services.spaces.activeNote();
     return props.active && note && isKind(note, "interactive") ? note.id : undefined;
   });
   const [kept, setKept] = createSignal<string[]>([]);
   createEffect(
-    () => ({ id: activeId(), ids: app.notesById() }),
+    () => ({ id: activeId(), ids: services.notes.byId() }),
     ({ id, ids }) => {
       setKept((previous) => {
         const alive = previous.filter((item) => {

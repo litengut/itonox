@@ -24,7 +24,13 @@
   transition:
     transform 300ms var(--ease-out),
     opacity 220ms var(--ease-out),
-    width var(--sidebar-motion);
+    width var(--sidebar-motion),
+    z-index 0s var(--dock-hold, 0s);
+}
+/* Docking a floating sidebar: it stays above the content card, on its panel,
+   until the card has slid out from under it (see "Compact mode" below). */
+.sidebar[data-mode="expanded"]:not([data-railed]) {
+  --dock-hold: var(--sidebar-motion);
 }
 /* Recede the Space sidebar into the background (scale down + fade) while the
    Library drawer slides in over it from the left edge, just like Zen Browser. */
@@ -110,11 +116,11 @@ html[data-resizing] .sidebar {
  * Like Zen, the floating sidebar keeps exactly the docked sidebar's box, so
  * nothing moves when you dock it with the toggle button: only a panel is
  * painted behind it (the space's gradient, inset a few pixels from the
- * window edges), and that panel simply disappears on docking.
+ * window edges), and that panel fades out on docking, once the content card
+ * has moved clear of it.
  */
 .sidebar[data-mode="compact"],
 .sidebar[data-railed] {
-  --float-inset: 4px;
   isolation: isolate;
 }
 .sidebar[data-mode="compact"],
@@ -127,36 +133,45 @@ html[data-resizing] .sidebar {
   opacity: 0;
   pointer-events: none;
 }
-.sidebar[data-mode="compact"]::before,
-.sidebar[data-mode="compact"]::after,
-.sidebar[data-railed]::before,
-.sidebar[data-railed]::after {
+.sidebar::before,
+.sidebar::after {
   content: "";
   position: absolute;
-  inset: var(--float-inset);
+  inset: 4px;
   z-index: -1;
   border-radius: var(--radius-lg);
+  opacity: 0;
   pointer-events: none;
+  /* Docked: 160ms, delayed by the time the content card takes to move. */
+  transition: opacity 160ms var(--sidebar-motion);
+}
+.sidebar[data-railed]::before,
+.sidebar[data-railed]::after {
   transition: opacity 220ms var(--ease-out);
 }
 .sidebar[data-mode="compact"]::before,
-.sidebar[data-railed]::before {
+.sidebar[data-mode="compact"]::after {
+  transition: none;
+}
+.sidebar::before {
   background: var(--win-gradient);
   box-shadow:
     0 0 0 1px color-mix(in oklch, var(--fg) 8%, transparent),
     0 18px 48px -12px rgb(0 0 0 / 0.45),
     0 4px 14px -6px rgb(0 0 0 / 0.3);
 }
-.sidebar[data-mode="compact"]::after,
-.sidebar[data-railed]::after {
-  opacity: var(--grain-opacity);
+.sidebar::after {
   mix-blend-mode: var(--grain-blend);
   background-image: var(--grain-image);
   background-size: var(--grain-tile) var(--grain-tile);
 }
-.sidebar[data-railed]:not([data-rail-peek])::before,
-.sidebar[data-railed]:not([data-rail-peek])::after {
-  opacity: 0;
+.sidebar[data-mode="compact"]::before,
+.sidebar[data-rail-peek]::before {
+  opacity: 1;
+}
+.sidebar[data-mode="compact"]::after,
+.sidebar[data-rail-peek]::after {
+  opacity: var(--grain-opacity);
 }
 /*
  * The icon rail, hovered: it widens to the full sidebar over the content,

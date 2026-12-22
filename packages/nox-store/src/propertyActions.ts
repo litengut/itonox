@@ -2,12 +2,7 @@ import { prop, withProp, type PropertyCatalog } from "@nox/core/properties";
 import { parseTags } from "@nox/query/tags";
 import type { Note } from "@nox/core/notes";
 import { readableError } from "@nox/ui/errors";
-import type { AppStore } from "./types";
-
-type Actions = Pick<
-  AppStore,
-  "createProperty" | "saveProperty" | "deleteProperty" | "addPropertyOption" | "setProperty"
->;
+import type { PropertyActions } from "@nox/core/extensions";
 
 /**
  * The property edits the UI and the agent make, on top of the catalog. The
@@ -19,9 +14,9 @@ export function propertyActions(host: {
   catalog: PropertyCatalog;
   locked: () => boolean;
   notes: () => readonly Note[];
-  update: AppStore["update"];
+  update: (id: string, change: (note: Note) => Note) => void;
   error: (message: string) => void;
-}): Actions {
+}): PropertyActions {
   const { catalog } = host;
 
   function attempt<T>(action: () => T): T | undefined {
@@ -33,13 +28,13 @@ export function propertyActions(host: {
     }
   }
 
-  const createProperty: Actions["createProperty"] = (name, type, preset) =>
+  const createProperty: PropertyActions["createProperty"] = (name, type, preset) =>
     attempt(() => catalog.define({ name, type, ...preset })) ?? null;
 
-  const saveProperty: Actions["saveProperty"] = (property) =>
+  const saveProperty: PropertyActions["saveProperty"] = (property) =>
     attempt(() => (catalog.redefine(property), true)) ?? false;
 
-  const addPropertyOption: Actions["addPropertyOption"] = (id, name) => {
+  const addPropertyOption: PropertyActions["addPropertyOption"] = (id, name) => {
     const entry = catalog.get(id);
     // Tags go through the same parsing as every other tag entry (`#Work` → `work`).
     const label = entry?.property.id === "tags" ? parseTags(name)[0] : name.trim();
@@ -47,11 +42,11 @@ export function propertyActions(host: {
     return attempt(() => catalog.addOption(id, label)) ?? null;
   };
 
-  const deleteProperty: Actions["deleteProperty"] = (id) => {
+  const deleteProperty: PropertyActions["deleteProperty"] = (id) => {
     attempt(() => catalog.remove(id));
   };
 
-  const setProperty: Actions["setProperty"] = (noteId, id, value) => {
+  const setProperty: PropertyActions["setProperty"] = (noteId, id, value) => {
     if (host.locked()) return false;
     const entry = catalog.get(id);
     const parsed =

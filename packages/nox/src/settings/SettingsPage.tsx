@@ -1,5 +1,4 @@
 /** @jsxImportSource @solidjs/web */
-import { useApp } from "@nox/core/context";
 import { settingsSectionInfo } from "@nox/core/settingsSections";
 import { Dynamic } from "@solidjs/web";
 import { Button } from "@nox/ui/Button";
@@ -8,12 +7,12 @@ import { Kbd } from "@nox/ui/Kbd";
 import { isUnclaimedEscape } from "@nox/ui/keys";
 import { sectionLabel } from "@nox/ui/styles";
 import { ArrowLeft } from "lucide";
-import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
-import { points } from "@nox/core/extensions";
+import { createEffect, createSignal, For, Loading, onSettled, Show } from "solid-js";
+import { points, useServices } from "@nox/core/extensions";
 
 /** Full-page Settings (appearance, Git, extensions, tags, …), shown in the content card. */
 export function SettingsPage() {
-  const app = useApp();
+  const { commands, ui } = useServices();
   // An extension's section reports long-running work here; Escape and Back wait for it.
   const [busy, setBusy] = createSignal(false, { ownedWrite: true });
 
@@ -21,7 +20,7 @@ export function SettingsPage() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (isUnclaimedEscape(event) && !busy()) {
         event.preventDefault();
-        app.closeSettings();
+        ui.closeSettings();
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -29,11 +28,11 @@ export function SettingsPage() {
   });
 
   // Falls back to the first section when the saved one is gone (its extension was turned off).
-  const current = () => settingsSectionInfo(app.settingsSection());
+  const current = () => settingsSectionInfo(ui.settingsSection());
   const sections = () => [...points.settingsSections.items()].sort((a, b) => a.order - b.order);
   let scroller: HTMLDivElement | undefined;
   createEffect(
-    () => app.settingsSection(),
+    () => ui.settingsSection(),
     () => scroller?.scrollTo({ top: 0 }),
   );
 
@@ -49,7 +48,7 @@ export function SettingsPage() {
               size="icon-sm"
               aria-label="Back"
               disabled={!!busy()}
-              onClick={() => app.closeSettings()}
+              onClick={() => ui.closeSettings()}
             >
               <Icon icon={ArrowLeft} size={16} />
             </Button>
@@ -59,7 +58,7 @@ export function SettingsPage() {
               <p class="m-0 text-xs text-surface-muted">{current().description}</p>
             </div>
           </div>
-          <Show when={app.commands.keyLabel("workbench.settings")}>
+          <Show when={commands.keyLabel("workbench.settings")}>
             {(label) => <Kbd>{label()}</Kbd>}
           </Show>
         </header>
@@ -67,12 +66,14 @@ export function SettingsPage() {
         <For each={sections()}>
           {(entry) => (
             <Show when={current().id === entry.id}>
-              <Dynamic
-                component={entry.component}
-                setBusy={(next: boolean) => {
-                  setBusy(next);
-                }}
-              />
+              <Loading fallback={null}>
+                <Dynamic
+                  component={entry.component}
+                  setBusy={(next: boolean) => {
+                    setBusy(next);
+                  }}
+                />
+              </Loading>
             </Show>
           )}
         </For>

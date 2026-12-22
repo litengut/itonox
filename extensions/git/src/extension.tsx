@@ -2,9 +2,13 @@
 import { defineExtension, points } from "@nox/core/extensions";
 import { defineCommand } from "@nox/core/commands";
 import { GitBranch, RefreshCw } from "lucide";
+import { lazy } from "solid-js";
 import { createGitState } from "./state";
-import { GitSettingsSection } from "./ui/GitSettingsSection";
 import { createGitSyncProvider } from "./ui/gitSyncProvider";
+
+const GitSettingsSection = lazy(() => import("./ui/GitSettingsSection"), {
+  export: "GitSettingsSection",
+});
 
 export const gitExtension = defineExtension({
   id: "git",

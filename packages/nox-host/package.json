@@ -1,0 +1,21 @@
+{
+  "name": "@nox/host",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./channels": "./src/channels.ts",
+    "./schemas": "./src/schemas.ts"
+  },
+  "dependencies": {
+    "@nox/agent": "0.1.0",
+    "@nox/ai": "0.1.0",
+    "@nox/app": "0.1.0",
+    "@nox/core": "0.1.0",
+    "@nox/interactive": "0.1.0",
+    "@nox/library": "0.1.0",
+    "@nox/query": "0.1.0",
+    "zod": "^4.1.13"
+  }
+}

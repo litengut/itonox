@@ -57,19 +57,34 @@ export function parseNotes(raw: readonly Note[]): Note[] {
   });
 }
 
-/**
- * The store's `NoteService`. `commit` writes a new note list (and saves it);
- * `remove` is the store's delete (with or without asking).
- */
-export function createNoteService(deps: {
+/** What the note service needs from the notes: the operations it names. */
+export type NoteServiceDeps = Pick<
+  NoteService,
+  | "createAndOpen"
+  | "createFromTemplate"
+  | "createTagged"
+  | "rename"
+  | "remove"
+  | "removeTagged"
+  | "removeEmpty"
+  | "saved"
+  | "edit"
+> & {
   notes: Accessor<readonly Note[]>;
   byId: Accessor<ReadonlyMap<NoteId, Note>>;
   latest: () => readonly Note[];
   commit: (next: Note[]) => void;
-  remove: (id: NoteId, opts?: { ask?: boolean }) => void;
   catalog: PropertyCatalog;
-  saved: () => Promise<boolean>;
-}): NoteService {
+};
+
+/**
+ * The `NoteService` without the signals the app adds (`saveStatus`,
+ * `lastOpened`, `openedBucket`, `today`). `commit` writes a new note list (and
+ * saves it); `remove` is the delete (with or without asking).
+ */
+export function createNoteService(
+  deps: NoteServiceDeps,
+): Omit<NoteService, "saveStatus" | "lastOpened" | "openedBucket" | "today"> {
   const { latest, commit, catalog } = deps;
 
   function update(id: NoteId, change: (note: Note) => Note, origin: ChangeOrigin = "user") {
@@ -93,6 +108,10 @@ export function createNoteService(deps: {
       commit([created, ...latest()]);
       return created;
     },
+    createAndOpen: deps.createAndOpen,
+    createFromTemplate: deps.createFromTemplate,
+    createTagged: deps.createTagged,
+    edit: deps.edit,
     update,
     setProperty: (id, prop, value) => {
       const entry = catalog.get(prop);
@@ -103,7 +122,10 @@ export function createNoteService(deps: {
       update(id, (item) => withProp(item, prop, parsed));
       return true;
     },
+    rename: deps.rename,
     remove: deps.remove,
+    removeTagged: deps.removeTagged,
+    removeEmpty: deps.removeEmpty,
     commit: (next) => commit([...next]),
     saved: deps.saved,
   };

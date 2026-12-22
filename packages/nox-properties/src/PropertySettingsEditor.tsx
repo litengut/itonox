@@ -1,7 +1,6 @@
 /** @jsxImportSource @solidjs/web */
 import { ArrowDown, ArrowUp, Lock, Plus, Search, Trash2, X } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
-import { useApp } from "@nox/core/context";
 import {
   hasOptions,
   optionsOf,
@@ -38,10 +37,11 @@ import {
   compatibleChoices,
   optionsForValues,
 } from "./propertySettingsModel";
+import { useServices } from "@nox/core/extensions";
 
 /**
  * The editor inside an expanded property row. Every change saves right away
- * through `app.saveProperty`; a rejected save shows why under the editor.
+ * through `services.propertyActions.saveProperty`; a rejected save shows why under the editor.
  */
 export function PropertyEditor(props: {
   def: Property;
@@ -51,17 +51,17 @@ export function PropertyEditor(props: {
    */
   onShowNotes?: (filter: string) => void;
 }) {
-  const app = useApp();
+  const services = useServices();
   const [error, setError] = createSignal("");
   const def = () => props.def;
   // Derived properties are computed by their owner and never saved, so none
   // of their settings can change here.
-  const derived = () => !!app.properties.get(def().id)?.read;
+  const derived = () => !!services.properties.get(def().id)?.read;
   const locked = () => def().owner !== "user" || derived();
   const readonly = () => def().access === "readonly";
 
   function save(patch: Partial<Property>, failure: string): boolean {
-    const ok = app.saveProperty({ ...def(), ...patch });
+    const ok = services.propertyActions.saveProperty({ ...def(), ...patch });
     setError(ok ? "" : failure);
     return ok;
   }
@@ -97,7 +97,7 @@ export function PropertyEditor(props: {
       <Show when={!derived()}>
         <IconRow
           value={def().icon}
-          fallback={choiceOf(app.properties, def().type).icon}
+          fallback={choiceOf(services.properties, def().type).icon}
           onPick={(icon) => save({ icon }, "Couldn't change the icon.")}
         />
       </Show>
@@ -143,7 +143,7 @@ export function PropertyEditor(props: {
             variant="ghost"
             class="ms-auto text-danger"
             onClick={() =>
-              app.ask({
+              services.ui.ask({
                 title: `Delete ${def().name}?`,
                 label: "",
                 value: "",
@@ -152,7 +152,7 @@ export function PropertyEditor(props: {
                 } property and its value from every note. This can't be undone.`,
                 confirmLabel: "Delete",
                 destructive: true,
-                confirm: () => app.deleteProperty(def().id),
+                confirm: () => services.propertyActions.deleteProperty(def().id),
               })
             }
           >
@@ -186,20 +186,20 @@ function NameRow(props: { def: Property; onSave: (name: string) => boolean }) {
 
 /** Type, limited to conversions that keep values where they can. */
 function TypeRow(props: { def: Property; onError: (message: string) => void }) {
-  const app = useApp();
-  const current = () => choiceOf(app.properties, props.def.type);
-  const choices = () => compatibleChoices(app.properties, props.def);
+  const services = useServices();
+  const current = () => choiceOf(services.properties, props.def.type);
+  const choices = () => compatibleChoices(services.properties, props.def);
 
   function convert(key: string) {
     const target = choices().find((choice) => choice.key === key);
     if (!target) return;
     const type = hasOptions(target.type)
-      ? app.properties.parseType({
+      ? services.properties.parseType({
           ...target.type,
-          options: optionsForValues(app.properties, props.def, app.notes()),
+          options: optionsForValues(services.properties, props.def, services.notes.all()),
         })
       : target.type;
-    const ok = !!type && app.saveProperty({ ...props.def, type });
+    const ok = !!type && services.propertyActions.saveProperty({ ...props.def, type });
     props.onError(
       ok
         ? ""
@@ -278,16 +278,16 @@ function OptionsEditor(props: {
   onError: (message: string) => void;
   onShowNotes?: (filter: string) => void;
 }) {
-  const app = useApp();
+  const services = useServices();
   const options = () => optionsOf(props.def.type);
-  const counts = createMemo(() => optionUsageCounts(app.properties, props.def, app.notes()));
+  const counts = createMemo(() => optionUsageCounts(services.properties, props.def, services.notes.all()));
   const count = (option: PropertyOption) => counts().get(option.id) ?? 0;
   const showNotes = useShowNotes(() => props.onShowNotes);
   const [draft, setDraft] = createSignal("");
 
   function saveOptions(next: PropertyOption[], failure: string) {
-    const type = app.properties.parseType({ ...props.def.type, options: next });
-    const ok = !!type && app.saveProperty({ ...props.def, type });
+    const type = services.properties.parseType({ ...props.def.type, options: next });
+    const ok = !!type && services.propertyActions.saveProperty({ ...props.def, type });
     props.onError(ok ? "" : failure);
     return ok;
   }
@@ -324,7 +324,7 @@ function OptionsEditor(props: {
       props.onError(`${props.def.name} already has an option named “${name}”.`);
       return;
     }
-    const option = app.addPropertyOption(props.def.id, name);
+    const option = services.propertyActions.addPropertyOption(props.def.id, name);
     props.onError(option ? "" : `Couldn't add “${name}”.`);
     if (option) setDraft("");
   }

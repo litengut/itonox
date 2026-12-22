@@ -2,9 +2,9 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { ipcMain } from "electron";
-import type { IpcMainEvent, WebContents } from "electron";
 import { z } from "zod";
+import type { HostClient } from "@nox/core/hostClient";
+import type { ToolReplies } from "./replies";
 import type {
   AgentEvent,
   AgentRequest,
@@ -53,6 +53,16 @@ export type ParsedAgentRequest = {
   webSearch?: boolean;
   /** Optional in-process listener for live steps/streaming text during background runs. */
   onEvent?: (event: Omit<AgentEvent, "chatId">) => void;
+};
+
+/** What a run needs from the host that starts it. */
+export type AgentRuntime = {
+  /** Folder to start the provider's command-line tool in. */
+  cwd: string;
+  /** Whether this is the installed app (its bundled CLI sits outside the asar archive). */
+  packaged: boolean;
+  /** Where the client's tool replies arrive; a run without it can't call tools. */
+  replies?: ToolReplies;
 };
 
 /** Chat ID of background runs; their progress is not sent to the window. */
@@ -175,26 +185,28 @@ export function parseAgentRequest(
 
 /**
  * Tool calls and live events of one run. Tools run in the window that sent
- * the request (`sender`); a run without a window has no tools.
+ * the request (`client`), and only its replies are accepted; a run without a
+ * client has no tools.
  */
 export function createAgentBridge(
-  sender: WebContents | undefined,
+  client: HostClient | undefined,
   chatId: string,
   signal: AbortSignal,
+  replies: ToolReplies | undefined,
   onEvent?: (event: Omit<AgentEvent, "chatId">) => void,
 ): AgentBridge {
   const pending = new Map<string, (error?: string, result?: unknown) => void>();
-  const onReply = (event: IpcMainEvent, { id, result, error }: ToolReply) => {
-    if (event.sender !== sender) return;
-    pending.get(id)?.(error, result);
-  };
-  if (sender) ipcMain.on("agent:reply", onReply);
+  const unsubscribe =
+    client &&
+    replies?.subscribe(client, ({ id, result, error }: ToolReply) => {
+      pending.get(id)?.(error, result);
+    });
 
   const call: CallTool = (name, args) =>
     new Promise((resolve, reject) => {
       if (signal.aborted) return reject(new Error("Request stopped."));
-      if (!sender) return reject(new Error("This run has no tools."));
-      if (sender.isDestroyed())
+      if (!client || !replies) return reject(new Error("This run has no tools."));
+      if (client.isClosed())
         return reject(new Error("Nox window closed."));
       const id = randomUUID();
       const timer = setTimeout(
@@ -207,17 +219,17 @@ export function createAgentBridge(
         if (error) reject(new Error(error));
         else resolve(result);
       });
-      sender.send("agent:tool", { id, name, args, chatId });
+      client.send("agent:tool", { id, name, args, chatId });
     });
 
   const emit = (event: Omit<AgentEvent, "chatId">) => {
     onEvent?.(event);
-    if (sender && chatId !== indexChatId && !sender.isDestroyed())
-      sender.send("agent:event", { chatId, ...event });
+    if (client && chatId !== indexChatId && !client.isClosed())
+      client.send("agent:event", { chatId, ...event });
   };
 
   const cleanup = (endReason: string) => {
-    ipcMain.removeListener("agent:reply", onReply);
+    unsubscribe?.();
     for (const complete of pending.values()) complete(endReason);
     pending.clear();
   };
@@ -278,28 +290,30 @@ export function resolveBinary(name: string): string {
 
 /** Runs a chat turn from the renderer with the given system prompt. */
 export async function runAssistant(
-  sender: WebContents,
+  client: HostClient,
   request: AgentRequest,
   instructions: string,
   signal: AbortSignal,
+  runtime: AgentRuntime,
 ): Promise<AgentResult> {
-  return runParsed(sender, parseAgentRequest(request, instructions), signal);
+  return runParsed(client, parseAgentRequest(request, instructions), signal, runtime);
 }
 
 /** Runs a parsed request on the provider of its model. */
 export async function runParsed(
-  sender: WebContents | undefined,
+  client: HostClient | undefined,
   parsed: ParsedAgentRequest,
   signal: AbortSignal,
+  runtime: AgentRuntime,
 ): Promise<AgentResult> {
   if (parsed.provider === "antigravity") {
     const { runAntigravityAssistant } = await import("./providers/antigravity");
-    return runAntigravityAssistant(sender, parsed, signal);
+    return runAntigravityAssistant(client, parsed, signal, runtime);
   }
   if (parsed.provider === "codex") {
     const { runCodexAssistant } = await import("./providers/codex");
-    return runCodexAssistant(sender, parsed, signal);
+    return runCodexAssistant(client, parsed, signal, runtime);
   }
   const { runClaudeAssistant } = await import("./providers/claude");
-  return runClaudeAssistant(sender, parsed, signal);
+  return runClaudeAssistant(client, parsed, signal, runtime);
 }

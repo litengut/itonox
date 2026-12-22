@@ -1,10 +1,10 @@
 /** @jsxImportSource @solidjs/web */
 import { Show } from "solid-js";
-import { useApp } from "@nox/core/context";
 import type { PropertyRenderProps } from "@nox/core/properties";
 import { noteDateKey } from "@nox/core/notes";
 import { asList, type ScalarKind } from "../scalars";
 import { ScalarField } from "./ScalarField";
+import { useServices } from "@nox/core/extensions";
 
 /** The text a scalar shows when it is not being edited. */
 function shown(kind: ScalarKind | "datetime", value: PropertyRenderProps["value"]) {
@@ -18,7 +18,7 @@ function shown(kind: ScalarKind | "datetime", value: PropertyRenderProps["value"
  * editable. Datetimes are set by the app and only shown.
  */
 export function ScalarRenderer(props: PropertyRenderProps & { kind: ScalarKind | "datetime" }) {
-  const app = useApp();
+  const { library } = useServices();
   return (
     <Show
       when={props.place === "panel" && props.onChange && props.kind !== "datetime"}
@@ -29,7 +29,7 @@ export function ScalarRenderer(props: PropertyRenderProps & { kind: ScalarKind |
         value={asList(props.value)[0]}
         label={props.property.name}
         autofocus={props.autofocus}
-        disabled={!app.ready()}
+        disabled={!library.ready()}
         onCommit={(value) => props.onChange?.(value)}
       />
     </Show>

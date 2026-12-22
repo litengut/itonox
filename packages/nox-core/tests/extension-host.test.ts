@@ -30,11 +30,23 @@ function memoryPreferences(): PreferenceStore & { data: Record<string, unknown> 
 }
 
 const fakeUi: Services["ui"] = {
+  appearance: () => "light",
+  setAppearance: () => {},
+  form: () => null,
   ask: () => {},
+  closeForm: () => {},
   message: () => {},
+  messageText: () => "",
+  paletteOpen: () => false,
+  setPaletteOpen: () => {},
+  paletteQuery: () => "",
+  setPaletteQuery: () => {},
   openSettings: () => {},
   closeSettings: () => {},
   settingsOpen: () => false,
+  settingsSection: () => "appearance",
+  markdownPreview: () => false,
+  setMarkdownPreview: () => {},
 };
 
 type ExtensionHost = TypedHost<readonly AnyExtension[]>;
@@ -255,13 +267,7 @@ describe("extension host", () => {
     const { host } = setup();
     const errors: string[] = [];
     vi.spyOn(console, "error").mockImplementation(() => {});
-    const ui = {
-      ask: () => {},
-      message: () => {},
-      openSettings: () => {},
-      closeSettings: () => {},
-      settingsOpen: () => false,
-    };
+    const ui = fakeUi;
     host.install(
       [
         defineExtension({ id: "a", name: "A", activate: (ext) => ext.provide("ui", ui) }),

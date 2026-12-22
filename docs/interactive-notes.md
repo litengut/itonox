@@ -43,10 +43,15 @@ Choose **Preview**, then **Export HTML ZIP**. Extract the archive and serve its 
 
 Choose **Sign in with Cloudflare** in the Publish dialog or under **Settings → Publishing**. Approve access in your browser. Nox detects your account and asks you to choose only if you have several. Nox creates the shared Worker and private storage, then encrypts the publishing key on your device. The Publish dialog stays open while you approve access and continues with the address and access level once the Worker is connected. The Publish dialog and settings show the connected account and Worker address. Use **Check connection** and **Update Worker** beside the address in either place. This panel lists the current notebook's published sites.
 
-In the note's **Publish** dialog, enter the complete HTTPS URL. Use a lowercase path with a trailing slash, such as `https://notes.example.com/dashboard/`, or use the root of a dedicated hostname. Under **Add custom domain** in settings, you can attach an unused hostname to the Worker. Wait for Cloudflare to activate HTTPS before switching the note URL.
+In the note's **Publish** dialog, choose a domain and, for Public or Link sites, a path. An empty path uses the note title. To use a custom domain, first add it to the Worker in the Cloudflare dashboard. When HTTPS is active, add it under **Settings → Publishing → Domains**.
 
-Choose **Private** for the owner or **Restricted** for an email allowlist. Both need Cloudflare Access configured on that path. **Password** requires a shared password of at least 12 characters. **Unlisted** gives anyone with the generated link access. **Save sharing settings** rotates an unlisted link. **Public** allows any visitor.
+Choose who can see the site:
 
-Choose **Publish to Cloudflare** after previewing. Use **Update website** for manual updates or enable **On save** to upload subsequent saved edits to this interactive note without another preview. Selected snapshot data refreshes with those uploads. **Save sharing settings** changes the address or audience independently of draft edits. **History** restores an earlier build and pauses automatic updates. **Unpublish** takes the site offline and retains its stored versions.
+- **Public**: listed on the domain's index page.
+- **Link**: uses your chosen address and is not listed.
+- **Unlisted**: uses a random address. Anyone with the link can open it.
+- **Password**: uses a random address and requires a shared password of at least 12 characters.
+
+Choose **Publish** after checking the preview. Use **Update website** for manual updates or enable **Update automatically** to upload subsequent saved edits to this interactive note without another preview. Selected snapshot data refreshes with those uploads. **Save sharing settings** changes the address or audience independently of draft edits. **Version history** restores an earlier build and pauses automatic updates. **Unpublish** takes the site offline and retains its stored versions. See [Cloudflare publishing](publishing.md) for diagrams of the infrastructure and both update flows.
 
 Once a note is published, its toolbar button shows the site's state and opens a small popover. It shows a preview, the address and when the site was last updated, and lets you change who can see it, its domain and when it updates. A new access level or domain applies after you choose **Apply**. **Publish changes** uploads pending edits, and **All settings** opens the full dialog.

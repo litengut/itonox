@@ -1,9 +1,9 @@
 /** @jsxImportSource @solidjs/web */
 import { createSignal, For } from "solid-js";
-import { useApp } from "@nox/core/context";
 import { Icon } from "@nox/ui/Icon";
 import { spaceIconNode } from "../model";
 import { useSidebar } from "../state";
+import { useServices } from "@nox/core/extensions";
 
 const spaceMime = "application/x-nox-space";
 
@@ -12,7 +12,7 @@ const spaceMime = "application/x-nox-space";
  * (the pages slide), right-click for the space menu, drag to reorder.
  */
 export function SpaceSwitcher(props: { onPickSpace?: (id: string) => void }) {
-  const app = useApp();
+  const { spaces } = useServices();
   const state = useSidebar();
   const [dragged, setDragged] = createSignal<string | null>(null);
   const [insert, setInsert] = createSignal<string | null>(null);
@@ -29,14 +29,14 @@ export function SpaceSwitcher(props: { onPickSpace?: (id: string) => void }) {
 
   return (
     <div class="switcher" role="tablist" aria-label="Spaces">
-      <For each={app.spaces()} keyed={(space) => space.id}>
+      <For each={spaces.state().spaces} keyed={(space) => space.id}>
         {(space) => (
           <button
             type="button"
             role="tab"
             class="switcher-item"
             data-sidebar-space={space().id}
-            data-active={space().id === app.activeSpace().id ? "" : undefined}
+            data-active={space().id === spaces.active().id ? "" : undefined}
             data-dragging={dragged() === space().id ? "" : undefined}
             data-insert={
               insert()?.startsWith(`before:${space().id}`)
@@ -45,14 +45,14 @@ export function SpaceSwitcher(props: { onPickSpace?: (id: string) => void }) {
                   ? "after"
                   : undefined
             }
-            aria-selected={space().id === app.activeSpace().id ? "true" : "false"}
+            aria-selected={space().id === spaces.active().id ? "true" : "false"}
             aria-label={space().name}
             title={space().name}
             draggable="true"
             onClick={() =>
               props.onPickSpace
                 ? props.onPickSpace(space().id)
-                : app.switchSpace(space().id)
+                : spaces.switchTo(space().id)
             }
             onDragStart={(event) => {
               event.dataTransfer?.setData(spaceMime, space().id);
@@ -75,7 +75,7 @@ export function SpaceSwitcher(props: { onPickSpace?: (id: string) => void }) {
               const source = dragged();
               if (!source || source === space().id) return;
               event.preventDefault();
-              app.moveSpace(source, space().id, after(event));
+              spaces.moveSpace(source, space().id, after(event));
               setDragged(null);
               setInsert(null);
             }}

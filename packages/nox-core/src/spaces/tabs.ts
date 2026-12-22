@@ -18,3 +18,13 @@ export function parseTabKey(key: string | null | undefined): TabRef | undefined 
 
 export const noteTab = (id: NoteId): TabKey => `note:${id}`;
 export const pageTab = (id: PageId): TabKey => `page:${id}`;
+
+/** Page tabs used `itonox:`-prefixed ids in the old spaces.json. */
+const legacyPages: Record<string, string> = {
+  "itonox:ai-activity": "ai-activity",
+  "itonox:claude": "claude",
+};
+
+/** A tab id from the old spaces.json (a note id, or an `itonox:` page id) as a tab key. */
+export const tabKeyFromLegacyId = (id: string): TabKey =>
+  id.startsWith("itonox:") ? pageTab(legacyPages[id] ?? id.slice(7)) : noteTab(id);

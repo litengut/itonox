@@ -17,7 +17,6 @@ import {
 import { ChevronRight, Pin, Plus, X } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { Dynamic } from "@solidjs/web";
-import { useApp } from "@nox/core/context";
 import { valueToText, type PropertyEntry, type PropertyValue } from "@nox/core/properties";
 import { rankSearchItems, searchTerms } from "@nox/query/fuzzySearch";
 import type { Note } from "@nox/core/notes";
@@ -42,6 +41,7 @@ import {
   propertyIcon,
 } from "./propertySettingsModel";
 import "@nox/property-types/properties.css";
+import { useServices } from "@nox/core/extensions";
 
 const openKey = "nox:properties-open";
 function storedOpen() {
@@ -69,11 +69,11 @@ function PropertyRow(props: {
   onSettle: () => void;
   announce: (message: string) => void;
 }) {
-  const app = useApp();
+  const services = useServices();
   const property = () => props.entry.property;
-  const value = () => app.properties.read(props.note, property().id);
+  const value = () => services.properties.read(props.note, property().id);
   const set = (next: PropertyValue | undefined) => {
-    if (!app.setProperty(props.note.id, property().id, next))
+    if (!services.propertyActions.setProperty(props.note.id, property().id, next))
       props.announce(`Couldn't save ${property().name}`);
     else props.onSettle();
   };
@@ -96,11 +96,11 @@ function PropertyRow(props: {
         )}
         title={
           props.stampDragMime
-            ? `${property().name} · ${describeType(app.properties, property().type)} (drag onto canvas to place stamp)`
-            : `${property().name} · ${describeType(app.properties, property().type)}`
+            ? `${property().name} · ${describeType(services.properties, property().type)} (drag onto canvas to place stamp)`
+            : `${property().name} · ${describeType(services.properties, property().type)}`
         }
       >
-        <Icon icon={propertyIcon(app.properties, property())} size={12} />
+        <Icon icon={propertyIcon(services.properties, property())} size={12} />
         <span class="truncate">{property().name}</span>
       </span>
       <span class={propertyValue}>
@@ -122,7 +122,7 @@ function PropertyRow(props: {
             class={cn(propertyIconButton, "enabled:hover:bg-field-hover enabled:hover:text-surface-fg opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100", "property-stamp-btn")}
             aria-label={`Place ${property().name} stamp on canvas`}
             title={`Place ${property().name} stamp on canvas`}
-            disabled={!app.ready()}
+            disabled={!services.library.ready()}
             onClick={() => onStamp()()}
           >
             <Icon icon={Pin} size={11} />
@@ -134,7 +134,7 @@ function PropertyRow(props: {
         class={cn(propertyIconButton, "enabled:hover:bg-field-hover enabled:hover:text-surface-fg opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100", "property-remove")}
         aria-label={`Remove ${property().name} from this note`}
         title="Remove property"
-        disabled={!app.ready()}
+        disabled={!services.library.ready()}
         onClick={props.onRemove}
       >
         <Icon icon={X} size={11} />
@@ -148,7 +148,7 @@ function AddProperty(props: {
   available: PropertyEntry[];
   onAdd: (entry: PropertyEntry) => void;
 }) {
-  const app = useApp();
+  const services = useServices();
   const [editing, setEditing] = createSignal(false);
   const [text, setText] = createSignal("");
   const controller = createAutocompleteController();
@@ -159,10 +159,10 @@ function AddProperty(props: {
   );
   const typed = () => text().trim();
   const exists = () =>
-    app.properties
+    services.properties
       .all()
       .some((entry) => entry.property.name.toLowerCase() === typed().toLowerCase());
-  const choices = createMemo(() => creatableChoices(app.properties));
+  const choices = createMemo(() => creatableChoices(services.properties));
   const close = () => {
     chosen = null;
     setText("");
@@ -174,8 +174,8 @@ function AddProperty(props: {
     if (choice?.startsWith("create:")) {
       const index = Number(choice.slice("create:".length));
       const spec = choices()[index];
-      const created = spec && app.createProperty(typed(), spec.type);
-      const entry = created && app.properties.get(created.id);
+      const created = spec && services.propertyActions.createProperty(typed(), spec.type);
+      const entry = created && services.properties.get(created.id);
       if (!entry) {
         chosen = null;
         return;
@@ -202,7 +202,7 @@ function AddProperty(props: {
             propertyAddButton,
             "mt-0.5 px-2 enabled:hover:bg-field-hover enabled:hover:text-surface-fg",
           )}
-          disabled={!app.ready()}
+          disabled={!services.library.ready()}
           onClick={() => setEditing(true)}
         >
           <Icon icon={Plus} size={12} /> Add property
@@ -251,10 +251,10 @@ function AddProperty(props: {
             <For each={suggestions()} keyed={(entry) => entry.property.id}>
               {(entry) => (
                 <AutocompleteItem value={entry().property.id} label={entry().property.name}>
-                  <Icon icon={propertyIcon(app.properties, entry().property)} size={12} />
+                  <Icon icon={propertyIcon(services.properties, entry().property)} size={12} />
                   <span class="flex-1">{entry().property.name}</span>
                   <span class="text-[11px] text-fg-faint in-data-highlighted:text-inherit in-data-highlighted:opacity-75">
-                    {describeType(app.properties, entry().property.type)}
+                    {describeType(services.properties, entry().property.type)}
                   </span>
                 </AutocompleteItem>
               )}
@@ -299,7 +299,7 @@ export function NoteProperties(props: {
   /** Optional drag MIME type so property rows can be dragged onto the canvas. */
   stampDragMime?: string;
 }) {
-  const app = useApp();
+  const services = useServices();
   // Properties added to this note that may still be empty, scoped to the note
   // so they don't leak into the next one when the panel is reused.
   const [pending, setPending] = createSignal<{ note: string; ids: string[] }>({
@@ -317,16 +317,16 @@ export function NoteProperties(props: {
   let keptFor = props.note.id;
 
   const hasValue = (entry: PropertyEntry) => {
-    const value = app.properties.read(props.note, entry.property.id);
-    const spec = app.properties.spec(entry.property.type.id);
+    const value = services.properties.read(props.note, entry.property.id);
+    const spec = services.properties.spec(entry.property.type.id);
     return value !== undefined && !(spec?.isEmpty?.(value) ?? isEmptyValue(value));
   };
   const editable = createMemo(() =>
-    app.properties.visible().filter((entry) => entry.property.access === "editable"),
+    services.properties.visible().filter((entry) => entry.property.access === "editable"),
   );
   // Created, modified and derived properties: shown, never edited.
   const automatic = createMemo(() =>
-    app.properties.visible().filter((entry) => entry.property.access === "readonly"),
+    services.properties.visible().filter((entry) => entry.property.access === "readonly"),
   );
   const filled = createMemo(() => editable().filter(hasValue));
   const shown = createMemo(() => {
@@ -362,8 +362,8 @@ export function NoteProperties(props: {
       return { note, ids: ids.includes(id) ? ids : [...ids, id] };
     });
     setFocusId(id);
-    const initial = app.properties.spec(type.id)?.initial;
-    if (initial !== undefined) app.setProperty(props.note.id, id, initial);
+    const initial = services.properties.spec(type.id)?.initial;
+    if (initial !== undefined) services.propertyActions.setProperty(props.note.id, id, initial);
     announce(`Added ${name}`);
   };
   const remove = (entry: PropertyEntry) => {
@@ -371,8 +371,8 @@ export function NoteProperties(props: {
     // Forget the row before the value changes, so the recomputed list drops it.
     kept.delete(id);
     if (
-      app.properties.read(props.note, id) !== undefined &&
-      !app.setProperty(props.note.id, id, undefined)
+      services.properties.read(props.note, id) !== undefined &&
+      !services.propertyActions.setProperty(props.note.id, id, undefined)
     ) {
       kept.add(id);
       announce(`Couldn't remove ${name}`);
@@ -412,14 +412,14 @@ export function NoteProperties(props: {
           <For each={automatic()} keyed={(entry) => entry.property.id}>
             {(entry) => {
               const display = () => {
-                const value = app.properties.read(props.note, entry().property.id);
-                const spec = app.properties.spec(entry().property.type.id);
+                const value = services.properties.read(props.note, entry().property.id);
+                const spec = services.properties.spec(entry().property.type.id);
                 const empty =
                   value === undefined ||
                   value === false ||
                   (spec?.isEmpty?.(value) ?? isEmptyValue(value));
                 if (empty) return entry().property.hideWhenEmpty === false ? "—" : undefined;
-                return valueToText(app.properties.spec, entry().property.type, value);
+                return valueToText(services.properties.spec, entry().property.type, value);
               };
               return (
                 <Show when={display()}>

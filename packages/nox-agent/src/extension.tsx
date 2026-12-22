@@ -1,13 +1,19 @@
 /** @jsxImportSource @solidjs/web */
 import { Asterisk, Sparkles } from "lucide";
+import { lazy } from "solid-js";
 import { defineExtension, points } from "@nox/core/extensions";
 import { activityPageId, claudePageId } from "./chat";
-import { ActivityPage } from "./ui/ActivityPage";
-import { ClaudePanel } from "./ui/ClaudePanel";
 import { createAgentTools } from "./ui/agentTools";
 import { agentProperties } from "./properties";
 import "@nox/canvas/augment";
 import "./augment";
+
+const ActivityPage = lazy(() => import("./ui/ActivityPage"), {
+  export: "ActivityPage",
+});
+const ClaudePanel = lazy(() => import("./ui/ClaudePanel"), {
+  export: "ClaudePanel",
+});
 
 /**
  * The assistant: its tools are commands (`agent` set, hidden from the
@@ -20,13 +26,7 @@ export const agentExtension = defineExtension({
   locked: true,
   requires: ["canvas"],
   activate(ext) {
-    const host = ext.services.agentHost;
-    if (!host)
-      throw new Error("Agent extension requires the agentHost service.");
-    const { commands, turn } = createAgentTools({
-      ...host,
-      services: ext.services,
-    });
+    const { commands, turn } = createAgentTools(ext.services);
     for (const command of commands) ext.contribute(points.commands, command);
     for (const property of agentProperties) ext.contribute(points.properties, property);
     ext.contribute(points.pages, {
