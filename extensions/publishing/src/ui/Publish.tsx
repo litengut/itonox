@@ -42,6 +42,8 @@ import { Segmented, ToggleRow } from "@nox/ui/Controls";
 import { cardSection, sectionLabel, stageSheet } from "@nox/ui/styles";
 import { cn } from "@nox/ui/cn";
 import {
+  connectedEndpoint,
+  connecting,
   Connection,
   HostingDetails,
   loadConnection,
@@ -178,6 +180,26 @@ const initial = (endpoint: string): Site => ({
   auto: false,
   active: false,
 });
+/**
+ * Points a site at the connected Worker. That Worker has no record of a site
+ * published with another one, so such a site starts over as unpublished.
+ */
+const connectTo = (s: Site, endpoint: string): Site =>
+  s.endpoint === endpoint
+    ? s
+    : {
+        ...s,
+        endpoint,
+        domain:
+          !s.domain || s.domain === s.endpoint
+            ? defaultOrigin(endpoint)
+            : s.domain,
+        url: "",
+        link: "",
+        expected: "",
+        state: undefined,
+        active: false,
+      };
 async function build(note: Note, s: Site, all: readonly Note[]) {
   if (
     !isKind(note, "interactive") ||
@@ -252,9 +274,6 @@ async function deploy(
   return next;
 }
 function Settings() {
-  const [endpoint, setEndpoint] = createSignal("");
-
-  const [status, setStatus] = createSignal("");
   const [defaults, setDefaults] = createSignal(
     accessOf(localStorage.getItem("website-default-access")),
   );
@@ -282,9 +301,7 @@ function Settings() {
   }
   const [folder, setFolder] = createSignal("");
   void nox.libraryFolder().then(setFolder);
-  void loadConnection()
-    .then(setEndpoint)
-    .catch(() => {});
+  void loadConnection();
   const sites = () => {
     changed();
     return Object.keys(localStorage)
@@ -297,61 +314,18 @@ function Settings() {
       <section class={cardSection}>
         <h3 class={sectionLabel}>Hosting</h3>
         <Show
-          when={endpoint()}
-          fallback={
-            <Connection
-              connected={(origin) => {
-                setEndpoint(origin);
-                setStatus(
-                  "Hosting configured. Allow a moment for the address to activate, then check the connection.",
-                );
-              }}
-            />
-          }
+          when={connectedEndpoint()}
+          fallback={<Connection />}
         >
           <HostingDetails />
-          <div class="flex flex-wrap gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() =>
-                void invoke({ action: "check" })
-                  .then(setStatus)
-                  .catch(() =>
-                    setStatus(
-                      "Could not reach the Worker. Wait a minute, then check that its workers.dev address is enabled in Cloudflare.",
-                    ),
-                  )
-              }
-            >
-              Check connection
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                setStatus("Sign in to Cloudflare in your browser to update the Worker…");
-                void invoke({ action: "update-worker" })
-                  .then(setStatus)
-                  .catch((e) => setStatus(String(e)));
-              }}
-            >
-              Update Worker
-            </Button>
-          </div>
-        </Show>
-        <Show when={status()}>
-          <div role="status" class="rounded-sm bg-current/5 px-2.5 py-2 text-[12.5px] wrap-anywhere">
-            {status()}
-          </div>
         </Show>
       </section>
-      <Show when={endpoint()}>
+      <Show when={connectedEndpoint()}>
         <section class={cardSection}>
           <h3 class={sectionLabel}>Domains</h3>
           <div class="publish-stack">
             <div class="flex min-w-0 items-center justify-between gap-2">
-              <span class="truncate">{endpoint()}</span>
+              <span class="truncate">{connectedEndpoint()}</span>
               <small>Worker address</small>
             </div>
             <For each={savedDomains()}>
@@ -416,7 +390,7 @@ function Settings() {
               value={defaultDomain()}
               onChange={chooseDefault}
               options={[
-                { value: "", label: endpoint() },
+                { value: "", label: connectedEndpoint() },
                 ...savedDomains().map((origin) => ({ value: origin, label: origin })),
               ]}
             />
@@ -589,7 +563,7 @@ export function Publish(props: { id: string }) {
     try {
       if (action === "open") {
         key = await keyFor(props.id);
-        const endpoint = await loadConnection().catch(() => "");
+        const endpoint = await loadConnection();
         const s = read(key) || initial(endpoint);
         s.access = accessOf(s.access);
         if (!s.domain)
@@ -692,6 +666,18 @@ export function Publish(props: { id: string }) {
       return () => clearTimeout(timer);
     },
   );
+  // Follow the connected Worker, so signing in continues in the open dialog.
+  createEffect(
+    () => (open() ? connectedEndpoint() : ""),
+    (endpoint) => {
+      if (!endpoint || site().endpoint === endpoint) return;
+      if (site().active)
+        setStatus(
+          "This website was published with another Worker. Publish it again to move it to the connected one.",
+        );
+      setSite((s) => connectTo(s, endpoint));
+    },
+  );
   function toggle(field: "assets" | "records" | "fields", id: string) {
     const list = site()[field];
     patch({
@@ -761,6 +747,8 @@ export function Publish(props: { id: string }) {
       </Button>
       <Dialog
         open={open()}
+        // Clicking back into Nox from the browser must not dismiss a sign-in.
+        closeOnOutsidePress={!connecting()}
         onOpenChange={(v) => {
           if (!busy()) setOpen(v);
           if (!v && !busy()) {
@@ -924,19 +912,11 @@ export function Publish(props: { id: string }) {
             </section>
 
             <Show
-              when={site().endpoint}
+              when={connectedEndpoint()}
               fallback={
                 <section class={cardSection}>
                   <h3 class={sectionLabel}>Hosting</h3>
-                  <Connection
-                    connected={(origin) => {
-                      patch({
-                        endpoint: origin,
-                        domain: defaultOrigin(origin),
-                      });
-                      setStatus("Hosting configured. Choose an address and access level below.");
-                    }}
-                  />
+                  <Connection />
                 </section>
               }
             >
@@ -1079,7 +1059,7 @@ export function Publish(props: { id: string }) {
               Export ZIP
             </Button>
             <DialogClose class={buttonClass("ghost")}>Close</DialogClose>
-            <Show when={site().endpoint}>
+            <Show when={connectedEndpoint()}>
               <Button
                 variant="primary"
                 disabled={busy() || !!urlProblem()}

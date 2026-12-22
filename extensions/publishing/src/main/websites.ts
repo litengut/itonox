@@ -77,14 +77,16 @@ export const publishingMainExtension = defineMainExtension({
         if (action === "connection" && !(saved && "endpoint" in saved))
           return "null";
         if (action === "sign-in") {
+          // Connected already, e.g. from another window: nothing to approve.
+          if (saved && "endpoint" in saved)
+            return JSON.stringify({
+              endpoint: saved.endpoint,
+              account: saved.account,
+            });
           if (provisioning)
             throw Error("Cloudflare setup is already in progress.");
           provisioning = true;
           try {
-            if (saved && "endpoint" in saved)
-              throw Error(
-                "A Worker is already connected. Reopen Publishing to view it.",
-              );
             const token = await cloudflareSignIn();
             BrowserWindow.fromWebContents(sender)?.focus();
             const account = await publishingAccount(token);
@@ -168,7 +170,7 @@ export const publishingMainExtension = defineMainExtension({
             /^\s*</.test(result)
               ? "The Worker failed (HTTP " +
                   res.status +
-                  "). It may be outdated: choose Update Worker in Settings → Publishing."
+                  "). It may be outdated: choose Update Worker under Hosting."
               : result.slice(0, 200),
           );
         return result;
