@@ -157,19 +157,27 @@ Dropping features Nox may not need saves only about 8,000 lines: text-to-diagram
 
 `roughr` uses a different random generator, so every existing drawing would get different wobble. Porting rough.js itself is the answer, and it is small. The test covered straight outlines. Curves and fills use trigonometry and still need the same check.
 
-**Formulas can match exactly, in one of two ways.** I compared both with the fork's own MathJax 3.2.2:
+**Formulas: KaTeX layout, plus our own AsciiMath to LaTeX transpiler.** KaTeX itself is JavaScript and outputs HTML, which a canvas cannot draw directly. In Rust that means [RaTeX](https://crates.io/crates/ratex-layout) (MIT), a KaTeX port that returns a list of glyphs and lines to draw.
 
-| Route | Result | Missing |
+I compared the options with the fork's own MathJax 3.2.2:
+
+| Route | Result | Existing drawings |
 | --- | --- | --- |
-| [`d2-rs-math`](https://crates.io/crates/d2-rs-math) 0.1.14, a pure Rust translation of MathJax's TeX and SVG code (MPL-2.0) | 46 of 48 TeX formulas had identical shapes and positions. `\boldsymbol{\nabla}` fell back to a text character. `\ce{…}` renders there but is switched off in the fork | AsciiMath, which is the fork's default input |
-| MathJax itself in QuickJS, inside a Rust program | 7 of 7 formulas gave the same SVG, including 3 in AsciiMath. About 50 ms to load, up to 2 ms per formula | Keeps a small JavaScript engine |
+| **RaTeX 0.1.16 (chosen)** | Accepted all 48 TeX formulas, about 4 ms for all of them. Of the 47 comparable ones, 39 were within 5% of MathJax's width and 34 within 5% of its height | Formulas shift slightly |
+| [`d2-rs-math`](https://crates.io/crates/d2-rs-math) 0.1.14, a Rust translation of MathJax (MPL-2.0) | 46 of 48 had identical shapes and positions. `\boldsymbol{\nabla}` came out wrong, and `\ce{…}` renders although the fork has it switched off | Nearly all unchanged |
+| MathJax itself in QuickJS, inside a Rust program | 7 of 7 gave the same SVG, including 3 in AsciiMath | Unchanged, but keeps a small JavaScript engine |
 
-Use the crate for TeX and port MathJax's AsciiMath parser to feed it. The crate is new, has essentially one author and was written to match the D2 diagram tool, so pin its version and keep the comparison as a test. Drawing the SVG from Rust was not tested.
+- **Largest differences in RaTeX.** `align` was twice as wide, `array` and `\xrightarrow` about 45% wider, and nested `\cfrac` 20% narrower. I compared sizes only, not the drawn pictures.
+- **The transpiler is needed for either Rust crate**, since both only read TeX. It also makes the choice reversible: `d2-rs-math` can replace RaTeX without touching the rest.
+- **What it must cover.** AsciiMath is the fork's default input. MathJax's parser for it is 1,543 lines with about 260 symbols. The fork adds `$` and backtick delimiters and its own color codes.
+- **How to test it.** Run the same AsciiMath through MathJax, and compare that with the transpiled LaTeX run through MathJax. This checks the transpiler without KaTeX's layout differences getting in the way.
+- **Keep the stored sizes** of formulas in existing drawings until they are edited, so bound arrows and frames do not move.
+- **Drawing is ours to write.** `ratex-gpui` exists but uses the `gpui-pre` crates, while GPUI Kit pins `gpui` 0.3.0. Drawing from Rust was not tested.
 
 ### What cannot be identical for free
 
 - **Text.** Browsers measure and shape text themselves, and saved elements store those sizes. Use the saved sizes when opening a drawing, and measure again only on edit. Wrapping can still differ then.
-- **Math next to text.** The formulas themselves are fine, see above. In mixed text, the fork puts the words and formulas in a hidden page element and asks the browser for their positions. A Rust version has to reproduce that layout, plus wrapping around bound arrows.
+- **Math next to text.** In mixed text, the fork puts the words and formulas in a hidden page element and asks the browser for their positions. A Rust version has to reproduce that layout, plus wrapping around bound arrows.
 - **Mermaid.** [`merman`](https://github.com/Latias94/merman) lays out diagrams in Rust. Turning the result into editable elements is still our work.
 
 ### How to do it safely
@@ -283,4 +291,4 @@ JSX stays the source format, because publishing needs a browser version anyway. 
 - **Why Rust?** Size, speed, native feel and removing JavaScript lead to different first steps.
 - **Is macOS enough for now?** On Windows, native menus cannot appear above the canvas webview yet.
 - **Must every existing component keep working?** If yes, a webview stays.
-- **How close is "one to one"?** Identical files, strokes and formulas are realistic. Identical text layout is not, including text mixed with formulas.
+- **How close is "one to one"?** Identical files and strokes are realistic. Formulas shift slightly with the chosen KaTeX layout. Identical text layout is not realistic, including text mixed with formulas.
