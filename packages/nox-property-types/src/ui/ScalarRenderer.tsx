@@ -2,14 +2,15 @@
 import { Show } from "solid-js";
 import { useApp } from "@nox/core/context";
 import type { PropertyRenderProps } from "@nox/core/properties";
-import { asList, dayKey, type ScalarKind } from "../scalars";
+import { noteDateKey } from "@nox/core/notes";
+import { asList, type ScalarKind } from "../scalars";
 import { ScalarField } from "./ScalarField";
 
 /** The text a scalar shows when it is not being edited. */
 function shown(kind: ScalarKind | "datetime", value: PropertyRenderProps["value"]) {
   const item = asList(value)[0];
   if (item === undefined) return "";
-  return kind === "datetime" ? dayKey(Number(item)) : String(item);
+  return kind === "datetime" ? noteDateKey(Number(item)) : String(item);
 }
 
 /**

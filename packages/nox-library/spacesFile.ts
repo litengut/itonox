@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isRecord } from "@nox/core/guards";
 import type { Json } from "@nox/core/properties/types";
 import {
   noteTab,
@@ -55,8 +56,6 @@ const fileIsState: SpacesFileV2 extends SpacesState ? true : never = true;
 void fileIsState;
 
 const describe = (error: z.ZodError) => z.prettifyError(error);
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** Make a state valid: unique spaces, one at least, a real activeId, no duplicate tabs. */
 function repair(state: SpacesState): SpacesState {

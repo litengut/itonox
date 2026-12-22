@@ -11,7 +11,7 @@ export type LastOpened = Record<string, number>;
 
 const lastOpenedKey = "lastOpened";
 
-export function loadLastOpened(): LastOpened {
+function loadLastOpened(): LastOpened {
   const value = readPreference(lastOpenedKey);
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   return Object.fromEntries(
@@ -22,83 +22,29 @@ export function loadLastOpened(): LastOpened {
   );
 }
 
-export function saveLastOpened(value: LastOpened) {
-  writePreference(lastOpenedKey, value);
-}
-
 // The last-opened store, shared by the UI and by tag queries.
-let lastOpened: LastOpened | undefined;
-const [openedSignal, setOpenedSignal] = createSignal<LastOpened>(getLastOpened());
+let lastOpened = loadLastOpened();
+/** The last-opened map as a signal; readers update when a note is opened. */
+const [lastOpenedSignal, setLastOpenedSignal] = createSignal(lastOpened);
 /** Bumps only when a note's `opened:` time bucket changes (e.g. first open today). */
-const [openedBucketVersion, setOpenedBucketVersion] = createSignal(0);
-
-let persistTimer: ReturnType<typeof setTimeout> | undefined;
-let persistHooked = false;
-
-function scheduleSaveLastOpened() {
-  if (typeof window === "undefined") {
-    if (lastOpened) saveLastOpened(lastOpened);
-    return;
-  }
-  if (!persistHooked) {
-    persistHooked = true;
-    window.addEventListener("beforeunload", () => {
-      if (persistTimer !== undefined) {
-        clearTimeout(persistTimer);
-        persistTimer = undefined;
-        if (lastOpened) saveLastOpened(lastOpened);
-      }
-    });
-  }
-  clearTimeout(persistTimer);
-  persistTimer = setTimeout(() => {
-    persistTimer = undefined;
-    if (lastOpened) saveLastOpened(lastOpened);
-  }, 500);
-}
-
-export function getLastOpened(): LastOpened {
-  return (lastOpened ??= loadLastOpened());
-}
+const [openedBucketSignal, setOpenedBucket] = createSignal(0);
+export { lastOpenedSignal, openedBucketSignal };
 
 export function recordOpened(id: string, at = Date.now()) {
-  const current = getLastOpened();
-  const previous = current[id];
+  const previous = lastOpened[id];
   const bucketChanged = previous === undefined || !isSameDay(previous, at);
-  lastOpened = { ...current, [id]: at };
-  scheduleSaveLastOpened();
-  setOpenedSignal(lastOpened);
-  if (bucketChanged) setOpenedBucketVersion((v) => v + 1);
+  lastOpened = { ...lastOpened, [id]: at };
+  writePreference(lastOpenedKey, lastOpened);
+  setLastOpenedSignal(lastOpened);
+  if (bucketChanged) setOpenedBucket((v) => v + 1);
 }
 
-/** The last-opened map as a signal; readers update when a note is opened. */
-export function lastOpenedSignal(): LastOpened {
-  return openedSignal();
-}
-
-/** Tracks only changes that affect `opened:` date filters. */
-export function openedBucketSignal(): number {
-  return openedBucketVersion();
-}
-
-// One shared minute timer for relative times and day changes, started by the
-// first reader.
-const [minuteSignal, setMinuteSignal] = createSignal(Date.now());
+// One shared minute timer for day changes, started by the first reader.
 const [todaySignal, setTodaySignal] = createSignal(new Date().toDateString());
 let timer: ReturnType<typeof setInterval> | undefined;
 function ensureTimer() {
   if (timer || typeof setInterval === "undefined") return;
-  timer = setInterval(() => {
-    const now = Date.now();
-    setMinuteSignal(now);
-    setTodaySignal(new Date(now).toDateString());
-  }, 60_000);
-}
-
-/** The current time, updated each minute. */
-export function minute(): number {
-  ensureTimer();
-  return minuteSignal();
+  timer = setInterval(() => setTodaySignal(new Date().toDateString()), 60_000);
 }
 
 /** Today's date; readers update only when the day changes. */

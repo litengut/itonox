@@ -18,6 +18,7 @@ import {
   initialPostTitle,
   normalizeInstagramUrl,
   normalizeLocationType,
+  slugTag,
   toLocationMeta,
 } from "./parse";
 import { readInstagramStatus } from "./properties";
@@ -152,15 +153,7 @@ export function createInstagramState(services: InstagramServices) {
       .find((note) => prop(note, "instagram:link")?.shortcode === post.shortcode);
     if (existing) return null;
 
-    const tags = ["instagram"];
-    if (post.collection) {
-      const slug = post.collection
-        .trim()
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-|-$/g, "");
-      if (slug) tags.push(`instagram/${slug}`);
-    }
+    const tags = ["instagram", ...slugTag("instagram", post.collection)];
 
     const link: InstagramLink = {
       mediaId: post.mediaId,

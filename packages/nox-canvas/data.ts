@@ -1,15 +1,13 @@
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type { BinaryFiles } from "@excalidraw/excalidraw/types";
 import { z } from "zod";
+import { isRecord } from "@nox/core/guards";
 
 /** A canvas note's content fields. */
 export type CanvasData = {
   elements: readonly ExcalidrawElement[];
   files: BinaryFiles;
 };
-
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
  * Disk data is trusted only as far as the shape: Excalidraw restores and
@@ -19,21 +17,21 @@ const elementsSchema = z.custom<readonly ExcalidrawElement[]>(
   (value) =>
     Array.isArray(value) &&
     value.every(
-      (item) => isObject(item) && typeof item.id === "string" && typeof item.type === "string",
+      (item) => isRecord(item) && typeof item.id === "string" && typeof item.type === "string",
     ),
 );
 
 const filesSchema = z.custom<BinaryFiles>(
   (value) =>
-    isObject(value) &&
+    isRecord(value) &&
     Object.values(value).every(
-      (file) => isObject(file) && typeof file.dataURL === "string" && typeof file.mimeType === "string",
+      (file) => isRecord(file) && typeof file.dataURL === "string" && typeof file.mimeType === "string",
     ),
 );
 
 /** Untrusted disk data of a canvas note → its content fields. */
 export function parseCanvasData(raw: unknown): CanvasData {
-  const data = isObject(raw) ? raw : {};
+  const data = isRecord(raw) ? raw : {};
   const elements = elementsSchema.safeParse(data.elements);
   const files = filesSchema.safeParse(data.files);
   return {

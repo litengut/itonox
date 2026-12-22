@@ -1,6 +1,5 @@
 import type {
   PropertyValues,
-  PropertyId,
   PropertyType,
   AnyPropertyTypeSpec,
   PropertyValue,

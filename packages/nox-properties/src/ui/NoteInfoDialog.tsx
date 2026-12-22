@@ -31,9 +31,6 @@ import {
 
 const [infoOpen, setInfoOpen] = createSignal(false);
 
-export const noteInfoOpen = infoOpen;
-export const openNoteInfo = () => setInfoOpen(true);
-export const closeNoteInfo = () => setInfoOpen(false);
 export const toggleNoteInfo = () => setInfoOpen((open) => !open);
 
 function formatRawValue(value: unknown): string {

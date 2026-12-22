@@ -4,7 +4,7 @@ import type { Component } from "solid-js";
 import { z } from "zod";
 import { definePropertyType, type PropertyRenderProps } from "@nox/core/properties";
 import { convertViaText } from "./convert";
-import { asList, scalarFromText, scalarKinds, validScalar } from "./scalars";
+import { asList, scalarFromText, validScalar } from "./scalars";
 import { ListRenderer } from "./ui/ListRenderer";
 
 const Render: Component<PropertyRenderProps> = (props) => <ListRenderer {...props} />;

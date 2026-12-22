@@ -43,7 +43,6 @@ const configSchema = z.object({
 });
 
 export type StoredProperty = z.infer<typeof storedPropertySchema>;
-export type StoredCustomType = z.infer<typeof customTypeSchema>;
 /** `properties.json`, version 3. */
 export type PropertyConfig = z.infer<typeof configSchema>;
 

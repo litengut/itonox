@@ -33,7 +33,6 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  For,
   onCleanup,
   Show,
 } from "solid-js";
@@ -57,7 +56,6 @@ import {
   checkRow,
   dialogForm,
   field as fieldClass,
-  fieldInput,
   fieldLabel,
   segmented,
   segmentedIndicator,

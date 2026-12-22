@@ -2,9 +2,6 @@ import { z } from "zod";
 
 /** Capabilities an interactive note declares in its `interactive:permissions` property. */
 export type InteractivePermission = "notes:write";
-export const interactivePermissions: readonly InteractivePermission[] = [
-  "notes:write",
-];
 
 /** A prop of a component, for autocomplete and docs. */
 export type ComponentProp = {

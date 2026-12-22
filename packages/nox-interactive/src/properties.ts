@@ -5,7 +5,6 @@ import {
   createMemo,
   getObserver,
   onCleanup,
-  untrack,
   type Accessor,
 } from "solid-js";
 import type { AppStore } from "@nox/core/register";
@@ -331,10 +330,6 @@ export function createNotePropertySource(
 
   return source;
 }
-
-/** Values of a source without tracking (for one-off reads outside Solid). */
-export const readProperties = (source: PropertySource) =>
-  untrack(() => source.values());
 
 /** The property source of note `id` in the app, disposed with the current owner. */
 export function createAppNoteProperties(app: AppStore, id: string) {

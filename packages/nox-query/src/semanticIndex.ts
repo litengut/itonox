@@ -14,11 +14,9 @@ const imageBatch = 4;
 export type SemanticProgress = { done: number; total: number };
 
 const [semanticVersion, setSemanticVersion] = createSignal(0);
-const [semanticProgress, setSemanticProgress] = createSignal<SemanticProgress | null>(null);
 
 /** Bumps whenever the local semantic index adds, updates, or prunes vectors. */
 export const semanticVersionSignal = semanticVersion;
-export const semanticProgressSignal = semanticProgress;
 export const bumpSemanticVersion = () => setSemanticVersion((v) => v + 1);
 
 async function blobToBase64(blob: Blob): Promise<string> {
@@ -110,16 +108,11 @@ export async function syncSemanticIndex(
   let done = 0;
 
   if (!total) {
-    setSemanticProgress(null);
     if (changed) bumpSemanticVersion();
     return { done: 0, total: 0 };
   }
 
-  const report = () => {
-    const p = { done, total };
-    setSemanticProgress(done < total ? p : null);
-    onProgress?.(p);
-  };
+  const report = () => onProgress?.({ done, total });
   report();
 
   let embeddedAny = false;
@@ -155,7 +148,6 @@ export async function syncSemanticIndex(
       }
     }
   } finally {
-    setSemanticProgress(null);
     if (changed || embeddedAny) bumpSemanticVersion();
   }
   return { done, total };

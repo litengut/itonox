@@ -268,16 +268,6 @@ export function noteTextTitle(text: string, name?: string): string {
   return noteFileTitle(parseJson(text));
 }
 
-/** Modified timestamp of a note file's raw text (`.md` or `.json`), or 0 when unknown. */
-export function noteTextModified(text: string, name?: string): number {
-  if (name?.endsWith(".md") || text.trimStart().startsWith("---\n")) {
-    const parsed = parseMarkdownNote(text, name);
-    const modified = parsed?.note.properties.modified;
-    return typeof modified === "number" && Number.isFinite(modified) ? modified : 0;
-  }
-  return noteFileModified(parseJson(text));
-}
-
 export function hasMigratedTags(config: unknown): boolean {
   return isRecord(config) && Array.isArray(config.migrated) && config.migrated.includes(magicTagsMigration);
 }

@@ -2,9 +2,10 @@
 import { CalendarDays } from "lucide";
 import type { Component } from "solid-js";
 import { z } from "zod";
+import { noteDateKey } from "@nox/core/notes";
 import { emptyConfig } from "./config";
 import { definePropertyType, type PropertyRenderProps } from "@nox/core/properties";
-import { dayKey, scalarFromText, validScalar } from "./scalars";
+import { scalarFromText, validScalar } from "./scalars";
 import { convertViaText } from "./convert";
 import { ScalarRenderer } from "./ui/ScalarRenderer";
 
@@ -24,7 +25,7 @@ export const date = definePropertyType({
   compare: (a, b) => String(a).localeCompare(String(b)),
   convert: (value, from) =>
     from.id === "datetime" && typeof value === "number"
-      ? dayKey(value)
+      ? noteDateKey(value)
       : convertViaText(value, from, { multiple: false, item: (item) => scalarFromText("date", item) }),
   render: Render,
 });

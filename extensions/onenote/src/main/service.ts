@@ -4,7 +4,7 @@ import { z } from "zod";
 import { app, clipboard, safeStorage, shell } from "electron";
 import { defineMainExtension } from "@nox/core/mainExtensions";
 import { publishDrawing } from "./publish";
-import { oneNoteOpenUrls, type OneNoteOpenTarget } from "@nox/ext-onenote/links";
+import { oneNoteOpenUrls } from "@nox/ext-onenote/links";
 import { writeAtomic } from "@nox/library/library";
 import { formatError } from "@nox/core/logFormat";
 import {

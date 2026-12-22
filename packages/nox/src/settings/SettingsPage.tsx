@@ -1,6 +1,6 @@
 /** @jsxImportSource @solidjs/web */
 import { useApp } from "@nox/core/context";
-import { settingsSectionInfo, settingsSections } from "@nox/core/settingsSections";
+import { settingsSectionInfo } from "@nox/core/settingsSections";
 import { Dynamic } from "@solidjs/web";
 import { Button } from "@nox/ui/Button";
 import { Icon } from "@nox/ui/Icon";

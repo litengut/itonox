@@ -84,9 +84,6 @@ export const iconPalette = Object.keys(tagIcons) as TagIcon[];
 export function findTagIcon(value: string | undefined): TagIcon | undefined {
   return iconPalette.find((icon) => icon === value);
 }
-export function loadTagIcon(value: unknown): TagIcon {
-  return iconPalette.find((icon) => icon === value) ?? "Tag";
-}
 
 const neutralHues = new Set<string>([
   "slate",

@@ -2,13 +2,6 @@ import type { Scalar } from "@nox/core/properties";
 
 /** The value kinds a text field, a list item or a scalar type can hold. */
 export type ScalarKind = "text" | "number" | "date" | "checkbox" | "url";
-export const scalarKinds: readonly ScalarKind[] = [
-  "text",
-  "number",
-  "date",
-  "checkbox",
-  "url",
-];
 
 export type Parsed = { ok: true; value: Scalar | undefined } | { ok: false; error: string };
 
@@ -19,16 +12,6 @@ export function isDayKey(value: string) {
   if (!isoDate.test(value)) return false;
   const date = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
-}
-
-/** `YYYY-MM-DD` of a timestamp, in local time. */
-export function dayKey(timestamp: number) {
-  const date = new Date(timestamp);
-  return [
-    date.getFullYear(),
-    String(date.getMonth() + 1).padStart(2, "0"),
-    String(date.getDate()).padStart(2, "0"),
-  ].join("-");
 }
 
 function isWebUrl(value: string) {

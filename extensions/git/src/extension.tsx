@@ -2,7 +2,7 @@
 import { defineExtension, points } from "@nox/core/extensions";
 import { defineCommand } from "@nox/core/commands";
 import { GitBranch, RefreshCw } from "lucide";
-import { createGitState, type GitState } from "./state";
+import { createGitState } from "./state";
 import { GitSettingsSection } from "./ui/GitSettingsSection";
 import { createGitSyncProvider } from "./ui/gitSyncProvider";
 

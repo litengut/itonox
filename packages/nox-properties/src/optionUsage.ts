@@ -1,10 +1,9 @@
 import { optionsOf, type Property, type PropertyCatalog, type PropertyOption } from "@nox/core/properties";
+import { normalizeTag } from "@nox/query/tagQuery";
 import { readTags } from "@nox/query/tags";
 import type { Note } from "@nox/core/notes";
 import { asList, isEmptyValue } from "@nox/property-types/scalars";
 import { findOption } from "@nox/property-types/choice";
-
-const normalizeTag = (tag: string) => tag.toLowerCase();
 
 /** Notes using each option of a select or multi-select, by option ID. */
 export function optionUsageCounts(

@@ -256,13 +256,6 @@ export type InstagramProgressEvent = {
   usage?: InstagramUsage;
 };
 
-export type InstagramSyncResult = {
-  items: AnalyzedInstagramItem[];
-  skipped: number;
-  failed: Array<{ shortcode: string; url: string; error: string }>;
-  canceled?: boolean;
-};
-
 export type ResolvedInstagramMedia = {
   videoUrl?: string;
   imageUrl?: string;

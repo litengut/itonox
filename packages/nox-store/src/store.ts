@@ -39,7 +39,6 @@ import type {
 } from "@excalidraw/excalidraw/types";
 import { FileText } from "lucide";
 import { createEffect, createMemo, createSignal, flush, onSettled } from "solid-js";
-import type { Accessor } from "solid-js";
 import type { ToolCall } from "@nox/ai/types";
 import { appBranch } from "@nox/core/branch";
 import { activityTabKey, claudePageId, claudeTabKey, libraryChatId, type ChatMessage, type Conversation } from "@nox/agent/chat";

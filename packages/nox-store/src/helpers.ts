@@ -19,14 +19,6 @@ export const keybindingOverridesKey = "keybindingOverrides";
 export const minSidebarWidth = 200;
 export const maxSidebarWidth = 420;
 
-export function readStorage(key: string) {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
 export function loadIndexLog(): IndexLogEntry[] {
   return parseIndexLog(readPreference(indexLogKey));
 }

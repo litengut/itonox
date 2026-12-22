@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isRecord } from "@nox/core/guards";
 import type { ConflictInfo } from "@nox/core/notes";
 import type { Json } from "@nox/core/properties/types";
 
@@ -39,9 +40,6 @@ export type NoteFileMigration = {
 };
 
 const describe = (error: z.ZodError) => z.prettifyError(error);
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** Split a v2 file into the note's parts (strips Excalidraw interoperability wrapper fields). */
 function fromV2(file: NoteFileV2): NoteParts {

@@ -1,5 +1,5 @@
-import { isStatePropertyId, statePropertyPrefix } from "@nox/interactive/types";
-import { assembleNote, noteData, type Note } from "@nox/core/notes";
+import { statePropertyPrefix } from "@nox/interactive/types";
+import type { Note } from "@nox/core/notes";
 import type { PropertyValue, SavedProperty } from "@nox/core/properties";
 
 /**
@@ -115,97 +115,4 @@ export function readSyncedState(
     state[unescapePart(rest)] = decodeState(value);
   }
   return state;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function legacyInteractive(note: Note): Record<string, unknown> | undefined {
-  const data = noteData(note);
-  return isRecord(data.interactive) ? data.interactive : undefined;
-}
-
-function legacyState(note: Note): Record<string, unknown> | undefined {
-  const interactive = legacyInteractive(note);
-  return interactive && isRecord(interactive.state) ? interactive.state : undefined;
-}
-
-function legacyBlocks(note: Note): Record<string, Record<string, unknown>> | undefined {
-  const data = noteData(note);
-  if (!isRecord(data.blocks)) return undefined;
-  const result: Record<string, Record<string, unknown>> = {};
-  for (const [blockId, values] of Object.entries(data.blocks)) {
-    if (isRecord(values)) result[blockId] = values;
-  }
-  return Object.keys(result).length ? result : undefined;
-}
-
-/**
- * Moves the legacy synced state (`state.json` of interactive notes and
- * `blocks` of Markdown notes) into properties, defining the properties it
- * needs. A value already in its property is newer and wins. A value whose
- * property name is taken by another property stays where it is. Null when
- * nothing moved.
- */
-export function migrateSyncedState(
-  notes: readonly Note[],
-  definitions: readonly SavedProperty[],
-): { notes: Note[]; definitions: SavedProperty[] } | null {
-  if (!notes.some((note) => legacyState(note) || legacyBlocks(note)))
-    return null;
-  const defs = [...definitions];
-  let changed = false;
-  /** Moves `values` into `properties`; returns the values that couldn't move. */
-  const migrate = (
-    properties: Record<string, PropertyValue>,
-    values: Record<string, unknown>,
-    blockId?: string,
-  ) => {
-    const left: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(values)) {
-      const name = stateProperty(key, blockId);
-      let def = defs.find((item) => item.id === name);
-      if (!def) {
-        if (defs.some((item) => item.key === name || item.name.toLowerCase() === name)) {
-          console.warn(`Could not move synced state "${key}": the property ${name} exists.`);
-          left[key] = value;
-          continue;
-        }
-        def = stateDefinition(name);
-        defs.push(def);
-      }
-      changed = true;
-      if (!isStatePropertyId(def.id) || properties[def.id] !== undefined) continue;
-      const stored = encodeState(value);
-      if (stored !== undefined) properties[def.id] = stored;
-    }
-    return Object.keys(left).length ? left : undefined;
-  };
-  const next = notes.map((note) => {
-    const oldState = legacyState(note);
-    const oldBlocks = legacyBlocks(note);
-    if (!oldState && !oldBlocks) return note;
-    const properties = { ...note.properties };
-    const state = oldState ? migrate(properties, oldState) : undefined;
-    const blocks: Record<string, Record<string, unknown>> = {};
-    for (const [blockId, values] of Object.entries(oldBlocks ?? {})) {
-      const left = migrate(properties, values, blockId);
-      if (left) blocks[blockId] = left;
-    }
-    const { blocks: _blocks, ...restData } = noteData(note);
-    const prevInteractive = legacyInteractive(note);
-    const interactive = prevInteractive && { ...prevInteractive };
-    if (interactive) {
-      if (state) interactive.state = state;
-      else delete interactive.state;
-    }
-    const nextData: Record<string, unknown> = {
-      ...restData,
-      ...(interactive && { interactive }),
-      ...(Object.keys(blocks).length && { blocks }),
-    };
-    return assembleNote(note.id, properties, nextData);
-  });
-  return changed ? { notes: next, definitions: defs } : null;
 }

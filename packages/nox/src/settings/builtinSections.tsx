@@ -6,7 +6,6 @@ import { readableError } from "@nox/ui/errors";
 import { PropertySettings } from "@nox/properties/PropertySettings";
 import { Button } from "@nox/ui/Button";
 import { Icon } from "@nox/ui/Icon";
-import { Kbd } from "@nox/ui/Kbd";
 import { cn } from "@nox/ui/cn";
 import { Segmented, Switch, ToggleRow } from "@nox/ui/Controls";
 import { card, fieldInput } from "@nox/ui/styles";

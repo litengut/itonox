@@ -1,4 +1,4 @@
-import { assembleNote, type Note } from "@nox/core/notes";
+import { assembleNote } from "@nox/core/notes";
 import type { PropertyCatalog, PropertyValues } from "@nox/core/properties";
 import { normalizeTag, tagQueryTerm, type QueryAtom as Atom } from "./atoms";
 import { matchPropertyTerm, termValue } from "./query";

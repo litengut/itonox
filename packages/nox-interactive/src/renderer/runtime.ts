@@ -164,15 +164,6 @@ function compileCached(
   return pending;
 }
 
-/** Compiles a note's source ahead of time so opening it is instant. */
-export function preloadSource(source: string) {
-  if (!source.trim()) return Promise.resolve();
-  return compileCached(source).then(
-    () => undefined,
-    () => undefined,
-  );
-}
-
 function recordCompile(noteId: string, result: CompileOutput) {
   changeDiagnostics(noteId, (entry) => {
     if ("error" in result)

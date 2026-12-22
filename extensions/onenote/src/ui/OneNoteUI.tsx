@@ -9,7 +9,7 @@ import {
 } from "@ui-sdk/solid/collapsible";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { Input } from "@ui-sdk/solid/input";
-import { Check, ChevronRight, Cloud, RefreshCw, TriangleAlert } from "lucide";
+import { Check, ChevronRight, Cloud, RefreshCw } from "lucide";
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { activeNoteOf } from "@nox/core/extensions";
 import { isKind } from "@nox/core/notes";

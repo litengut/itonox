@@ -614,20 +614,22 @@ export function parseAnalysisJson(
   };
 }
 
+/** The tag `<parent>/<name as a slug>`, or none when the name has no letters or digits. */
+export function slugTag(parent: string, name: string | undefined): string[] {
+  const slug = (name ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+  return slug ? [`${parent}/${slug}`] : [];
+}
+
 /** Merge default `instagram` + collection + AI tags into a clean tag list. */
 export function buildNoteTags(
   post: InstagramSavedPost,
   analysis: InstagramAnalysis,
 ): string[] {
-  const tags = new Set<string>(["instagram"]);
-  if (post.collection) {
-    const slug = post.collection
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-|-$/g, "");
-    if (slug) tags.add(`instagram/${slug}`);
-  }
+  const tags = new Set<string>(["instagram", ...slugTag("instagram", post.collection)]);
   if (analysis.category && analysis.category !== "other") {
     tags.add(analysis.category);
   }
@@ -788,24 +790,14 @@ export function toLocationMeta(loc: AnalyzedLocation): InstagramLocationMeta {
 }
 
 export function buildLocationNoteTags(loc: AnalyzedLocation): string[] {
-  const tags = new Set<string>(["instagram", "location", "place"]);
-  if (loc.country) {
-    const slug = loc.country
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-|-$/g, "");
-    if (slug) tags.add(`place/${slug}`);
-  }
-  if (loc.city) {
-    const slug = loc.city
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-|-$/g, "");
-    if (slug) tags.add(`place/${slug}`);
-  }
-  return [...tags].slice(0, 7);
+  const tags = new Set([
+    "instagram",
+    "location",
+    "place",
+    ...slugTag("place", loc.country),
+    ...slugTag("place", loc.city),
+  ]);
+  return [...tags];
 }
 
 function buildReelMentionLine(

@@ -71,8 +71,6 @@ export function defaultLibraryTint(): SpaceCustomTheme {
   return { h, c, h2, h3 };
 }
 
-export const defaultCustomTheme = defaultLibraryTint;
-
 /** Generate a fresh, harmonious 2-stop Zen-style random gradient theme. */
 export function randomSpaceTheme(): SpaceCustomTheme {
   const h = Math.round(Math.random() * 360);

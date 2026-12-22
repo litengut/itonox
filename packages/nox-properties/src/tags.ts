@@ -1,5 +1,6 @@
 import type { Property, PropertyOption } from "@nox/core/properties";
 import type { AppStore } from "@nox/core/register";
+import { normalizeTag } from "@nox/query/tagQuery";
 import { readTags } from "@nox/query/tags";
 import type { Note } from "@nox/core/notes";
 import {
@@ -8,8 +9,6 @@ import {
   type TagColor,
   type TagIcon,
 } from "@nox/property-types/look";
-
-const normalizeTag = (tag: string) => tag.toLowerCase();
 
 /** A tag as listed in the UI: its saved option, with the default look filled in. */
 export type SidebarTag = { id: string; name: string; color: TagColor; icon: TagIcon };

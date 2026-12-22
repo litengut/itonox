@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { isArrowElement } from "@excalidraw/element";
-import type { ExcalidrawElement } from "@excalidraw/element/types";
 import { createCanvasTools } from "@nox/agent/ui/canvasTools";
 import { fakeCanvas } from "./fakeCanvas";
 

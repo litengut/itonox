@@ -1,4 +1,4 @@
-import { readTags, tagSearchName } from "@nox/query/tags";
+import { readTags } from "@nox/query/tags";
 import { isSameDay } from "date-fns";
 import {
   createContext,
@@ -316,10 +316,6 @@ export function createSidebarState() {
     );
     if (id) expandQuery(expression, true);
   }
-  const viewKey = (expression: string) => {
-    const group = groupedBy(expression);
-    return `${group ? `group=${group.id}` : "list"}:${expression}`;
-  };
 
   // Lifecycle-scoped `createSearchSession` instances for open ordinary saved folders.
   // Each open folder runs the exact same query/semantic/sort/group pipeline as the draft
@@ -631,9 +627,6 @@ export function createSidebarState() {
   }
 
   return {
-    query,
-    setQuery,
-    updateQuery,
     queryOpen,
     expandQuery,
     treeOpen,
@@ -662,8 +655,6 @@ export function createSidebarState() {
     metaHeld,
     setMetaHeld,
     focusSearch,
-    indexed,
-    draft,
     customMatches,
     exactCustom,
     openCustom,
@@ -676,9 +667,7 @@ export function createSidebarState() {
     savedView,
     groupedBy,
     setGroupBy,
-    groupDropAction,
     newNoteInGroup,
-    tagLook,
     branchLook,
     branchNode,
     newNoteIn,
