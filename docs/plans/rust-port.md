@@ -115,7 +115,7 @@ If WebKit fails the first check, `cef` or Tauri 3's CEF runtime (alpha 8) brings
 | Does it work? | All 2,384 tests passed on this Mac. Many compare against output recorded from the original |
 | How much is there? | About 99,000 lines of native Rust: file format, strokes, text measuring, drawing instructions, tools, binding, elbow arrows, snapping, undo |
 | Is it tied to a browser? | Not the engine. Pointer and key handling is a plain Rust struct, though it sits in the `excali-wasm` crate and would need moving out. The panels (28,000 lines) are web-only and would be rewritten in GPUI |
-| Does it draw natively? | To PNG and SVG. There is no GPUI window backend. Its drawing instructions are a list, so a backend is a contained job |
+| Does it draw natively? | To PNG and SVG. It has no GPUI window backend, but a local prototype (not in the repository) adds one in about 250 lines. Drawing, dragging, undo and typing work there. With 1,000 shapes on screen a redraw takes about 70 ms, so shapes need caching |
 | Do Nox drawings survive? | In a five-element sample, `subtype`, `customData`, `frameRole`, `nox://` links and unknown fields were kept. `rawText` was dropped, which the fork uses. Math showed as plain `$…$` text and embeds as empty boxes |
 | Is it maintained? | One author, 912 commits in two weeks, written in an agent-driven workflow, quiet since October. Treat it as code to adopt, not a dependency to follow |
 
