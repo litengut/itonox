@@ -33,7 +33,7 @@ export function sectionOf(note: Note): OneNoteSectionTarget | undefined {
 
 export type OneNoteServices = CoreServices & { canvas: CanvasService };
 
-/** Uploading, creating and opening OneNote pages from the app. */
+/** Creating, opening and exporting OneNote pages from the app. */
 export function createOneNoteActions(services: OneNoteServices) {
   async function upload(noteId: string, section: OneNoteSectionTarget) {
     // Read the scene first: it saves pending canvas edits into the note.
@@ -136,7 +136,7 @@ export function createOneNoteActions(services: OneNoteServices) {
     return oneNoteApi.invoke("publish", sectionPath, await png.arrayBuffer());
   }
 
-  return { upload, create, open, exportDrawing };
+  return { create, open, exportDrawing };
 }
 
 export type OneNoteActions = ReturnType<typeof createOneNoteActions>;

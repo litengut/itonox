@@ -4,12 +4,12 @@ import type { Note } from "@nox/core/notes";
 import { prop, withProp } from "@nox/core/properties";
 import { testNote } from "@nox/core/testing";
 import { normalizeTag } from "@nox/query/tagQuery";
-import { queryTree, queryView, type IndexedNote } from "@nox/sidebar/model";
+import type { IndexedNote } from "@nox/query/customQueries";
 import type { OneNoteActions, OneNoteServices } from "../src/actions";
 import { createTestCatalog } from "@nox/property-types/testing";
 import { oneNoteContributions } from "../src/properties";
 import { localCopy, pageTransfers } from "../src/transfers";
-import { knownSections, oneNoteQuery, oneNoteTreeDecorator, sectionAtPath } from "../src/tree";
+import { knownSections, oneNoteQuery, sectionAtPath } from "../src/tree";
 
 const { upload, invoke } = vi.hoisted(() => ({ upload: vi.fn(), invoke: vi.fn() }));
 vi.mock("../src/client", () => ({ oneNoteApi: { invoke } }));
@@ -23,8 +23,7 @@ vi.mock("../src/ui/OneNoteUI", () => ({
   footerBusyLabel: () => null,
 }));
 
-const actions: OneNoteActions = { upload: vi.fn(), create: vi.fn(), open: vi.fn(), exportDrawing: vi.fn() };
-const decorators = [oneNoteTreeDecorator(actions)];
+const actions: OneNoteActions = { create: vi.fn(), open: vi.fn(), exportDrawing: vi.fn() };
 const { catalog } = createTestCatalog({ contributions: oneNoteContributions });
 
 function index(notes: Note[]): IndexedNote[] {
@@ -63,26 +62,30 @@ const page = (
     },
   );
 
-describe("OneNote tree decorator", () => {
+describe("OneNote query tree", () => {
+  const build = (notes: Note[]) => {
+    const services = { notes: { latest: () => notes }, ui: { message: vi.fn() } } as unknown as OneNoteServices;
+    return oneNoteQuery(services, actions).build(index(notes), catalog);
+  };
+
   it("lists OneNote pages oldest first", () => {
     const notes = [
       page("new", "Mathe", "Integrale", "2026-12-01"),
       page("old", "Mathe", "Integrale", "2025-01-01"),
       page("mid", "Mathe", "Integrale", "2026-03-01"),
     ];
-    const { tree } = queryTree(index(notes), "has:onenote-path", catalog, decorators);
+    const { tree } = build(notes);
     const [notebook] = tree.children;
     expect(notebook!.children[0]!.items.map((item) => item.id)).toEqual(["old", "mid", "new"]);
   });
 
   it("builds the tree from the path, not from tags", () => {
-    const notes = index([
+    const view = build([
       page("a", "Mathe", "Integrale"),
       page("b", "Mathe", "Ableitung", undefined, ["LK"]),
       // Same names in another notebook stay separate.
       page("c", "Physik", "Integrale"),
     ]);
-    const view = queryView(notes, "has:onenote-path", catalog, true, decorators);
     const labels: string[] = [];
     const walk = (nodes: typeof view.tree.children) => {
       for (const node of nodes) {
@@ -98,8 +101,6 @@ describe("OneNote tree decorator", () => {
     )!;
     expect(integrale.items.map((item) => item.id)).toEqual(["a"]);
     const section = view.looks.get(integrale.key);
-    section?.drop?.("x");
-    expect(actions.upload).toHaveBeenCalledWith("x", expect.objectContaining({ sectionName: "Integrale" }));
     expect(section?.actions?.map((action) => action.label)).toEqual(["Open in OneNote"]);
   });
 });

@@ -53,7 +53,6 @@ function sectionLevels(
       label,
       icon: levelIcons[kind],
       ...(kind === "section" && {
-        drop: (noteId: string) => void actions.upload(noteId, section),
         create: () => actions.create(section),
       }),
       actions: [
@@ -98,11 +97,9 @@ export function sectionAtPath(
 }
 
 /**
- * OneNote in saved-query trees: branches for synced notebooks, section groups
- * and sections take their OneNote names and icons, sections accept dropped
- * notes (uploading them) and new notes, and pages are listed oldest first,
- * like in OneNote itself. With `services`, a note filed into a Path folder
- * named like a section ("Notebook/Section") is uploaded to that section too.
+ * OneNote in ordinary saved queries: synced pages can be opened in OneNote.
+ * With `services`, a note filed into a Path folder named like a section
+ * ("Notebook/Section") is uploaded to that section too.
  */
 export function oneNoteTreeDecorator(actions: OneNoteActions, services?: OneNoteServices): TreeDecorator {
   const transfers = services && pageTransfers(services);
@@ -114,15 +111,6 @@ export function oneNoteTreeDecorator(actions: OneNoteActions, services?: OneNote
       if (!section || transfers.mode(noteId, section) !== "move") return;
       transfers.drop(noteId, section);
     }),
-    order: {
-      owns: (note) => !!prop(note, "onenote:link"),
-      compare: (a, b) => noteCreationDate(a).localeCompare(noteCreationDate(b)),
-    },
-    path(note) {
-      const link = sectionOf(note);
-      if (!link || isKind(note, "interactive")) return;
-      return sectionLevels(link, actions);
-    },
     noteActions: (note) => {
       const link = prop(note, "onenote:link");
       return link
@@ -227,7 +215,8 @@ export function oneNoteQuery(
         place(section, row.item);
       }
       function sort(tree: QueryView["tree"]) {
-        tree.items.sort(base.order!.compare);
+        // Oldest first, like in OneNote itself.
+        tree.items.sort((a, b) => noteCreationDate(a).localeCompare(noteCreationDate(b)));
         tree.children.sort((a, b) =>
           view.looks
             .get(a.key)!

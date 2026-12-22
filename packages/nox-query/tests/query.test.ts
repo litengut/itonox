@@ -3,12 +3,11 @@ import { noteTitle, type Note } from "@nox/core/notes";
 import { readTags } from "@nox/query/tags";
 import { testNote } from "@nox/core/testing";
 import { searchNotes } from "@nox/query/noteSearch";
-import { parseTagQuery, valuesMatching } from "@nox/query/tagQuery";
+import { valuesMatching } from "@nox/query/tagQuery";
+import { parseUnifiedQuery } from "@nox/query/unifiedQuery";
 import {
-  emptyGroupKey,
-  groupByProperty,
   matchPropertyTerm,
-  parsePropertyTerm,
+  parsePropertyTerms,
 } from "@nox/query/query";
 import type { PropertyValues, SavedProperty } from "@nox/core/properties";
 import { createTestCatalog } from "@nox/property-types/testing";
@@ -77,33 +76,34 @@ const b = note(
 const c = note("C", { "p-archived": false });
 
 const matching = (query: string) => {
-  const { match, error } = parseTagQuery(query, catalog);
-  expect(error).toBeNull();
+  const { match, valid } = parseUnifiedQuery(query, catalog, { legacy: true });
+  expect(valid).toBe(true);
   return [a, b, c]
-    .filter((item) => match!(new Set(readTags(item).map((t) => t.toLowerCase())), item))
+    .filter((item) => match(item, new Set(readTags(item).map((t) => t.toLowerCase()))))
     .map(noteTitle);
 };
 
-describe("parsePropertyTerm", () => {
+describe("parsePropertyTerms", () => {
+  const parse = (text: string) => parsePropertyTerms(text, catalog)?.terms[0];
   it("reads every term form", () => {
-    expect(parsePropertyTerm("has:deadline", catalog)).toMatchObject({ kind: "has" });
-    expect(parsePropertyTerm("resources:empty", catalog)).toMatchObject({ kind: "empty" });
-    expect(parsePropertyTerm("authors.length:>2", catalog)).toMatchObject({
+    expect(parse("has:deadline")).toMatchObject({ kind: "has" });
+    expect(parse("resources:empty")).toMatchObject({ kind: "empty" });
+    expect(parse("authors.length:>2")).toMatchObject({
       kind: "length",
       op: ">",
       value: 2,
     });
-    expect(parsePropertyTerm("priority:>=3", catalog)).toMatchObject({
+    expect(parse("priority:>=3")).toMatchObject({
       kind: "compare",
       op: ">=",
       value: "3",
     });
-    expect(parsePropertyTerm('status:"in progress"', catalog)).toMatchObject({
+    expect(parse('status:"in progress"')).toMatchObject({
       value: "in progress",
     });
-    expect(parsePropertyTerm("unknown:x", catalog)).toBeNull();
-    expect(parsePropertyTerm("#project:alpha", catalog)).toBeNull();
-    expect(parsePropertyTerm("priority:", catalog)).toBeNull();
+    expect(parse("unknown:x")).toBeUndefined();
+    expect(parse("#project:alpha")).toBeUndefined();
+    expect(parse("priority:")).toMatchObject({ kind: "has" });
   });
 });
 
@@ -136,9 +136,9 @@ describe("tag queries with properties", () => {
 
   it("matches automatic dates", () => {
     const old = note("Old", {}, new Date(2020, 4, 1, 12).getTime());
-    const { match } = parseTagQuery("created:<2021-01-01", catalog);
-    expect(match!(new Set(), old)).toBe(true);
-    expect(match!(new Set(), a)).toBe(false);
+    const { match } = parseUnifiedQuery("created:<2021-01-01", catalog, { legacy: true });
+    expect(match(old, new Set())).toBe(true);
+    expect(match(a, new Set())).toBe(false);
   });
 
   it("gives a new note real values for the terms it can satisfy", () => {
@@ -167,32 +167,9 @@ describe("searchNotes with properties", () => {
   });
 });
 
-describe("groupByProperty", () => {
-  it("groups by option order, then notes without a value", () => {
-    const project = catalog.get("p-project")!.property;
-    const groups = groupByProperty([a, b, c], project, catalog);
-    expect(
-      groups.map(({ label, items }) => [label, items.map(noteTitle)]),
-    ).toEqual([
-      ["Beta", ["B"]],
-      ["Alpha", ["A"]],
-      ["No Project", ["C"]],
-    ]);
-    expect(groups[0]!.initial).toBe("o-beta");
-    expect(groups[2]!.key).toBe(emptyGroupKey);
-  });
-
-  it("puts a note in each of its array values once", () => {
-    const authors = catalog.get("p-authors")!.property;
-    const groups = groupByProperty([a], authors, catalog);
-    expect(groups.map(({ label, initial }) => [label, initial])).toEqual([
-      ["Alice", ["Alice"]],
-      ["Bob", ["Bob"]],
-    ]);
-  });
-
+describe("matchPropertyTerm", () => {
   it("matches terms against a derived property", () => {
-    const derived = parsePropertyTerm("derived:3", catalog)!;
+    const derived = parsePropertyTerms("derived:3", catalog)!.terms[0]!;
     expect(matchPropertyTerm(derived, c, catalog)).toBe(true);
     expect(matchPropertyTerm(derived, a, catalog)).toBe(false);
   });

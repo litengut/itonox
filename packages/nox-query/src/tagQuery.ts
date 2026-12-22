@@ -1,17 +1,11 @@
 import { assembleNote, type Note } from "@nox/core/notes";
 import type { PropertyCatalog, PropertyValues } from "@nox/core/properties";
-import {
-  normalizeTag,
-  parseOperator,
-  tagQueryTerm,
-  type QueryAtom,
-} from "./atoms";
+import { normalizeTag, tagQueryTerm, type QueryAtom as Atom } from "./atoms";
 import { matchPropertyTerm, termValue } from "./query";
 import { parseUnifiedQuery, type FilterNode } from "./unifiedQuery";
 
-export { normalizeTag, parseOperator, tagQueryTerm, type QueryAtom };
+export { normalizeTag, tagQueryTerm };
 
-type Atom = QueryAtom;
 type Evaluate = (test: (atom: Atom) => boolean) => boolean;
 
 function toEvaluator(node: FilterNode | null): Evaluate {
@@ -44,37 +38,6 @@ function toEvaluator(node: FilterNode | null): Evaluate {
       return (test) => children.some((fn) => fn(test));
     }
   }
-}
-
-/**
- * Legacy-compatible wrapper over `parseUnifiedQuery(..., { legacy: true })`.
- * `match` takes a note's normalized plain tags and the note; `terms` are the
- * plain tags the query names.
- */
-export function parseTagQuery(value: string, catalog: PropertyCatalog) {
-  const parsed = parseUnifiedQuery(value, catalog, { legacy: true });
-  if (!parsed.valid) {
-    return {
-      match: null,
-      evaluate: null,
-      atoms: [] as Atom[],
-      terms: new Set<string>() as ReadonlySet<string>,
-      error: parsed.diagnostics[0]?.message ?? "Invalid query.",
-    };
-  }
-  const evaluate = toEvaluator(parsed.filter);
-  const terms = new Set(
-    parsed.atoms.flatMap(({ tag }) => (tag === undefined ? [] : [tag])),
-  );
-  const match = (tags: ReadonlySet<string>, note: Note) =>
-    parsed.match(note, tags);
-  return {
-    match,
-    evaluate,
-    atoms: parsed.atoms,
-    terms: terms as ReadonlySet<string>,
-    error: null,
-  };
 }
 
 /** Plain tags and property values for a new note. */

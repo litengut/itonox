@@ -7,7 +7,6 @@ import {
   parseUnifiedQuery,
   queryCompletions,
   withGroupModifier,
-  withSortModifier,
 } from "../src/unifiedQuery";
 
 const userProp = (
@@ -172,13 +171,11 @@ describe("parseUnifiedQuery", () => {
     expect(parsed.modifiers.limit?.value).toBe(10);
   });
 
-  it("synchronizes sort/group modifiers and converts legacy expressions", () => {
+  it("synchronizes group modifiers and converts legacy expressions", () => {
     const base = "#university neural networks";
     const withGroup = withGroupModifier(base, catalog, { field: "subject" });
     expect(withGroup).toBe("#university neural networks group:subject");
-    const withSort = withSortModifier(withGroup, catalog, { field: "modified" });
-    expect(withSort).toBe("#university neural networks group:subject sort:modified");
-    const clearedGroup = withGroupModifier(withSort, catalog, null);
+    const clearedGroup = withGroupModifier(`${withGroup} sort:modified`, catalog, null);
     expect(clearedGroup).toBe("#university neural networks sort:modified");
 
     expect(convertLegacyExpression("(work | school) & !archived", catalog, "subject")).toBe(

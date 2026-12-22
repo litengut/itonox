@@ -4,7 +4,7 @@ import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type { Note } from "@nox/core/notes";
 import { binaryFile, fileId, testNote } from "@nox/core/testing";
 import { createTestCatalog } from "@nox/property-types/testing";
-import { matchPropertyTerm, parsePropertyTerm } from "@nox/query/query";
+import { matchPropertyTerm, parsePropertyTerms } from "@nox/query/query";
 import { attachmentCount, canvasProperties } from "../properties";
 
 const image = (id: string, isDeleted = false): ExcalidrawElement => ({
@@ -52,7 +52,7 @@ describe("canvas properties", () => {
       expect(catalog.read(board, "attachments")).toBe(1);
       expect(catalog.read(text, "attachments")).toBeUndefined();
       const matches = (note: Note, query: string) => {
-        const term = parsePropertyTerm(query, catalog);
+        const term = parsePropertyTerms(query, catalog)?.terms[0];
         return !!term && matchPropertyTerm(term, note, catalog);
       };
       expect(matches(board, "attachments:>0")).toBe(true);

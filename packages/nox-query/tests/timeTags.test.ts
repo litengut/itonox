@@ -2,7 +2,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import type { Note } from "@nox/core/notes";
 import { searchNotes } from "@nox/query/noteSearch";
 import { sidebarTags } from "@nox/properties/tags";
-import { parseTagQuery } from "@nox/query/tagQuery";
+import { parseUnifiedQuery } from "@nox/query/unifiedQuery";
 import { createTestCatalog } from "@nox/property-types/testing";
 import { openedProperty } from "../src/extension";
 import { inTimeBucket, recordOpened, timeBuckets } from "@nox/query/timeTags";
@@ -53,9 +53,9 @@ test("opened:today works as a property filter and stays out of Tags", () => {
     searchNotes([openedNote, otherNote], "opened:today mathe", catalog),
   ).toHaveLength(1);
 
-  const { match } = parseTagQuery("opened:today & mathe", catalog);
-  expect(match!(new Set(["mathe"]), openedNote)).toBe(true);
-  expect(match!(new Set(["mathe"]), otherNote)).toBe(false);
+  const { match } = parseUnifiedQuery("opened:today & mathe", catalog, { legacy: true });
+  expect(match(openedNote, new Set(["mathe"]))).toBe(true);
+  expect(match(otherNote, new Set(["mathe"]))).toBe(false);
 
   const tag = sidebarTags([openedNote, otherNote], []).find(
     ({ name }) => name === "opened:today",

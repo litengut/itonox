@@ -157,21 +157,6 @@ export function parsePropertyTerms(
   };
 }
 
-/**
- * Parses one exact property term, or null when it names no known property.
- */
-export function parsePropertyTerm(
-  text: string,
-  catalog: PropertyCatalog,
-): PropertyTerm | null {
-  const parsed = parsePropertyTerms(text, catalog);
-  if (!parsed || parsed.isPrefix || parsed.terms.length !== 1) return null;
-  // Preserve legacy behavior: bare `prop:` with no value returns null here.
-  const colon = text.indexOf(":");
-  if (colon > 0 && !text.slice(colon + 1).trim()) return null;
-  return parsed.terms[0]!;
-}
-
 const isEmptyScalar = (value: unknown) =>
   value === undefined || value === null || value === "";
 
@@ -377,74 +362,4 @@ export function termValue(
   return catalog.parse(property.type, result);
 }
 
-export type PropertyGroup = {
-  /** Stable within the property: an option id, a day, or the value's text. */
-  key: string;
-  label: string;
-  /** The value a new note in this group gets; none for read-only properties. */
-  initial?: PropertyValue;
-  items: Note[];
-};
-
 export const emptyGroupKey = "\u0000empty";
-
-/**
- * Notes grouped by the values of one property. A note with several values
- * (multi-select, arrays, tags) is in each of their groups; notes without a
- * value come last in an "No <name>" group. Dates group by day.
- */
-export function groupByProperty(
-  notes: readonly Note[],
-  property: Property,
-  catalog: PropertyCatalog,
-): PropertyGroup[] {
-  const groups = new Map<string, PropertyGroup>();
-  const empty: Note[] = [];
-  const kind = kindOf(catalog, property);
-  const settable = writable(catalog, property);
-  for (const note of notes) {
-    let items = readItems(catalog, note, property);
-    if (kind.checkbox) items = [items.some((item) => item === true || item === "true")];
-    if (!items.length) {
-      empty.push(note);
-      continue;
-    }
-    const seen = new Set<string>();
-    for (const item of items) {
-      const day = kind.date && datePattern.test(String(item));
-      const key = day ? String(item).slice(0, 10) : String(item);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      let group = groups.get(key);
-      if (!group) {
-        const shown: Scalar = day ? key : item;
-        const label = day
-          ? key
-          : catalog.toText(property.type, kind.many && !kind.choice ? [shown] : shown);
-        group = {
-          key,
-          label: label || key,
-          ...(settable && { initial: kind.many ? [shown] : shown }),
-          items: [],
-        };
-        groups.set(key, group);
-      }
-      group.items.push(note);
-    }
-  }
-  const options = optionsOf(property.type).map((option) => option.id);
-  const sorted = [...groups.values()].sort((a, b) => {
-    if (kind.choice) {
-      const order = options.indexOf(a.key) - options.indexOf(b.key);
-      if (order) return order;
-    }
-    if (kind.date) return b.key.localeCompare(a.key);
-    return a.label.localeCompare(b.label, undefined, {
-      sensitivity: "base",
-      numeric: true,
-    });
-  });
-  if (empty.length)
-    sorted.push({ key: emptyGroupKey, label: `No ${property.name}`, items: empty });
-  return sorted;
-}

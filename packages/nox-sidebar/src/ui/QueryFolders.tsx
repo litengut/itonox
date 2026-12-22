@@ -15,7 +15,7 @@ import { useApp } from "@nox/core/context";
 import { noteTitle, specOf, type Note } from "@nox/core/notes";
 import { noteTab, parseTabKey } from "@nox/core/spaces";
 import { Icon, type IconNode } from "@nox/ui/Icon";
-import { emptyTree, manualOrder, queryOpenKey, type BranchLook, type QueryTree, type QueryTreeNode } from "../model";
+import { manualOrder, queryOpenKey, type BranchLook, type QueryTree, type QueryTreeNode } from "../model";
 import { useSidebar, type NoteDrop } from "../state";
 import { tabMime } from "@nox/ui/dragMime";
 

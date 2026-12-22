@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { assembleNote, isKind } from "@nox/core/notes";
 import { queryPoints } from "@nox/query/points";
-import { parseTagQuery, valuesMatching } from "@nox/query/tagQuery";
+import { valuesMatching } from "@nox/query/tagQuery";
+import { parseUnifiedQuery } from "@nox/query/unifiedQuery";
 import { createTestCatalog } from "@nox/property-types/testing";
 
 const { catalog } = createTestCatalog();
@@ -33,14 +34,15 @@ it("composes extension operators, preserves explicit tags and unregisters cleanl
     suggest: () => ["canvas"],
     match: (item, arg) => arg.toLowerCase() === "canvas" && isKind(item, "canvas"),
   });
+  const matches = (query: string, tags: string[] = []) =>
+    parseUnifiedQuery(query, catalog, { legacy: true }).match(note, new Set(tags));
   try {
-    const query = parseTagQuery("EXAMPLE:canvas & !archived", catalog);
-    expect(query.match?.(new Set(), note)).toBe(true);
-    expect(query.match?.(new Set(["archived"]), note)).toBe(false);
-    expect(parseTagQuery("#example:canvas", catalog).match?.(new Set(), note)).toBe(false);
+    expect(matches("EXAMPLE:canvas & !archived")).toBe(true);
+    expect(matches("EXAMPLE:canvas & !archived", ["archived"])).toBe(false);
+    expect(matches("#example:canvas")).toBe(false);
     expect(valuesMatching("example:canvas & work", catalog).tags).toEqual(["work"]);
   } finally {
     dispose();
   }
-  expect(parseTagQuery("example:canvas", catalog).match?.(new Set(), note)).toBe(false);
+  expect(matches("example:canvas")).toBe(false);
 });

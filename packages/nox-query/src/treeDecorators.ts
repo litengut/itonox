@@ -1,8 +1,6 @@
 /**
- * Tree decorators: how a synced source (a notebook service) shows up in
- * saved-query trees. It places its notes by their own path (notebook >
- * section), names and icons those folders, accepts notes dropped on them,
- * adds menu items, and orders its pages.
+ * Tree decorators: what a synced source (a notebook service) adds to saved
+ * queries: menu items for its notes, and filing notes dropped on a folder.
  */
 import type { Note } from "@nox/core/notes";
 import type { IconNode } from "@nox/ui/Icon";
@@ -31,16 +29,6 @@ export type BranchLook = {
 
 export type TreeDecorator = {
   id: string;
-  /** The note's folders in the source, root first, keyed uniquely within the source. */
-  path?: (note: Note) => (BranchLook & { key: string })[] | undefined;
-  /**
-   * Levels holding only notes this decorator `owns` are sorted with
-   * `compare` (a sync lists pages in the source's order).
-   */
-  order?: {
-    owns: (note: Note) => boolean;
-    compare: (a: Note, b: Note) => number;
-  };
   /** Context-menu items for a note. */
   noteActions?: (note: Note) => readonly TreeAction[];
   /**

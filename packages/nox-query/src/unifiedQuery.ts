@@ -1390,23 +1390,6 @@ function spliceRanges(
 }
 
 /**
- * Synchronize the `sort:...` modifier in a query expression while preserving
- * all unrelated filters, text, and other modifiers.
- */
-export function withSortModifier(
-  expression: string,
-  catalog: PropertyCatalog,
-  sort: { field: string; direction?: SortDirection } | null,
-): string {
-  const parsed = parseUnifiedQuery(expression, catalog);
-  const ranges = parsed.modifiers.sorts.map((s) => s.range);
-  const addition = sort
-    ? `sort:${sort.field}${sort.direction ? `:${sort.direction}` : ""}`
-    : undefined;
-  return spliceRanges(expression, ranges, addition);
-}
-
-/**
  * Synchronize the `group:...` modifier in a query expression while preserving
  * all unrelated filters, text, and other modifiers.
  */
