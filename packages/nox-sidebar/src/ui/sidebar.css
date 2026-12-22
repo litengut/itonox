@@ -1121,17 +1121,6 @@ html[data-resizing] * {
   padding: 0 10px;
   color: var(--fg-muted);
 }
-.page-title {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .space-name-input {
   flex: 1;
   min-width: 0;
@@ -1655,7 +1644,6 @@ html[data-resizing] * {
  * is the one of the state being entered, so they hide quickly while the rail
  * narrows and appear once the sidebar has widened again.
  */
-.page-title,
 .space-name-input,
 .row-label,
 .row-meta {
@@ -1666,7 +1654,6 @@ html[data-resizing] * {
     opacity 160ms var(--ease-out) 100ms,
     visibility 0s;
 }
-.sidebar[data-collapsed] .page-title,
 .sidebar[data-collapsed] .space-name-input,
 .sidebar[data-collapsed] .row-label,
 .sidebar[data-collapsed] .row-meta {

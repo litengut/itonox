@@ -53,7 +53,7 @@ function SpaceNameInput(props: {
 }
 
 /**
- * One space's sidebar: header, All notes, pinned notes, open tabs,
+ * One space's sidebar: name editor while renaming, All notes, pinned notes, open tabs,
  * saved-query folders and synced sources. Pages of other spaces are shown read-only
  * while swiping (`current` is false: they are inert).
  */
@@ -113,30 +113,18 @@ export function SpacePage(props: { space: Space; current: boolean }) {
       data-current={props.current ? "" : undefined}
     >
       <Panel class="page-card">
-        <header
-          class="page-header"
-          data-sidebar-space={props.space.id}
-          title={state.railShown() ? props.space.name : undefined}
-          onDblClick={() => state.setRenamingSpace(props.space.id)}
-        >
-          <Icon icon={spaceIconNode(props.space.icon)} size={15} class="row-icon" />
-          <Show
-            when={state.renamingSpace() !== props.space.id}
-            fallback={
-              <SpaceNameInput
-                name={props.space.name}
-                onDone={(name) => {
-                  state.setRenamingSpace(null);
-                  if (name) app.editSpace(props.space.id, { name });
-                }}
-              />
-            }
-          >
-            <h2 class="page-title" title="Double-click to rename">
-              {props.space.name}
-            </h2>
-          </Show>
-        </header>
+        <Show when={state.renamingSpace() === props.space.id}>
+          <header class="page-header">
+            <Icon icon={spaceIconNode(props.space.icon)} size={15} class="row-icon" />
+            <SpaceNameInput
+              name={props.space.name}
+              onDone={(name) => {
+                state.setRenamingSpace(null);
+                if (name) app.editSpace(props.space.id, { name });
+              }}
+            />
+          </header>
+        </Show>
 
         <div class="page-scroll scroll-on-move" ref={scroller}>
           <button
