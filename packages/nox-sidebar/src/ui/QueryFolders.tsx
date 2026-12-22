@@ -13,13 +13,13 @@ import type { ResultGroup } from "@nox/query/pipeline";
 import type { RankedNote } from "@nox/query/semantic";
 import { entryReuse } from "@nox/properties/entryReuse";
 import { customQuery } from "@nox/query/savedQueries";
-import { useApp } from "@nox/core/context";
 import { noteTitle, specOf, type Note } from "@nox/core/notes";
 import { noteTab, parseTabKey } from "@nox/core/spaces";
 import { Icon, type IconNode } from "@nox/ui/Icon";
 import { emptyTree, manualOrder, queryOpenKey, type BranchLook, type QueryTree, type QueryTreeNode } from "../model";
 import { useSidebar, type NoteDrop } from "../state";
 import { tabMime } from "@nox/ui/dragMime";
+import { useServices } from "@nox/core/extensions";
 
 function shortcut(event: KeyboardEvent, actions?: readonly import("@nox/query/treeDecorators").TreeAction[]) {
   if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
@@ -198,7 +198,7 @@ export function QueryResult(props: {
   siblings?: readonly string[];
 }) {
   const state = useSidebar();
-  const app = useApp();
+  const services = useServices();
   const drop = rowDropHandlers(state, () => ({
     id: props.item.id,
     spot: props.dropSpot,
@@ -232,8 +232,8 @@ export function QueryResult(props: {
         event.dataTransfer.setData(tabMime, props.item.id);
         event.dataTransfer.effectAllowed = "copyMove";
       }}
-      onClick={() => app.open(props.item.id, props.matchId)}
-      onDblClick={() => app.open(props.item.id, props.matchId, true)}
+      onClick={() => services.spaces.open({ type: "note", id: props.item.id }, { focus: props.matchId })}
+      onDblClick={() => services.spaces.open({ type: "note", id: props.item.id }, { focus: props.matchId, keep: true })}
     >
       <Icon
         icon={specOf(props.item)?.icon ?? FileText}

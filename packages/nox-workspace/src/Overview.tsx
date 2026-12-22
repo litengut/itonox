@@ -17,8 +17,7 @@ import {
   X,
 } from "lucide";
 import { createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
-import { useApp } from "@nox/core/context";
-import { pickSyncProvider, points } from "@nox/core/extensions";
+import { pickSyncProvider, points, useServices } from "@nox/core/extensions";
 import { isCardBodyClick } from "./cardClick";
 import { createCardLoader } from "./cardLoader";
 import { isKind, kindLabel, noteTitle } from "@nox/core/notes";
@@ -44,12 +43,12 @@ const EAGER_CARDS = 16;
 
 /** All notes: a calm grid of note cards with filter, tags and times. */
 export function Overview() {
-  const app = useApp();
+  const services = useServices();
   let scroller!: HTMLElement;
   const loader = createCardLoader(() => scroller);
-  const reuse = entryReuse<ReturnType<typeof app.overviewResults>[number]>();
-  const results = createMemo(() => reuse(app.overviewResults()));
-  const hidden = createMemo(() => new Set(app.hiddenOverviewTags()));
+  const reuse = entryReuse<ReturnType<typeof services.overview.results>[number]>();
+  const results = createMemo(() => reuse(services.overview.results()));
+  const hidden = createMemo(() => new Set(services.tags.hiddenOverviewTags()));
   // The library's sync (the sync footer's choice with no note open).
   const sync = createMemo(() => pickSyncProvider(points.syncProviders.items(), undefined));
   const syncLabel = () => {
@@ -59,7 +58,7 @@ export function Overview() {
     return `Sync with ${provider.label} · ${status.label}`;
   };
   const toggleFilter = (query: string) =>
-    app.setFilter(app.filter() === query ? "" : query);
+    services.overview.setFilter(services.overview.filter() === query ? "" : query);
 
   return (
     <section ref={scroller} class="overview rail-scroll h-full overflow-y-auto px-8 pt-9 pb-12">
@@ -68,7 +67,7 @@ export function Overview() {
           <div>
             <h1 class="text-[26px] font-[650] tracking-[-0.02em]">All notes</h1>
             <p class="mt-0.5 text-[13px] text-surface-muted">
-              {app.notes().length} {app.notes().length === 1 ? "note" : "notes"}
+              {services.notes.all().length} {services.notes.all().length === 1 ? "note" : "notes"}
             </p>
           </div>
           <div class="overview-actions flex items-center gap-1.5">
@@ -84,27 +83,27 @@ export function Overview() {
                       data-pending={provider().status().dot === "warning" ? "" : undefined}
                       data-failed={provider().status().dot === "danger" ? "" : undefined}
                       aria-label={syncLabel()}
-                      disabled={!app.ready() || app.syncing() || provider().status().busy}
+                      disabled={!services.library.ready() || services.library.busy() || provider().status().busy}
                       onClick={() => void provider().sync()}
                     >
                       <Icon
                         icon={RefreshCw}
                         size={15}
-                        class={app.syncing() || provider().status().busy ? "spin" : undefined}
+                        class={services.library.busy() || provider().status().busy ? "spin" : undefined}
                       />
                     </Button>
                   )}
                 </IconTip>
               )}
             </Show>
-            <IconTip label={titleWithKey("Import file", app.commands.keyLabel("workbench.import"))}>
+            <IconTip label={titleWithKey("Import file", services.commands.keyLabel("workbench.import"))}>
               {(part) => (
                 <Button
                   {...part}
                   variant="ghost"
                   size="icon"
                   aria-label="Import file"
-                  onClick={() => app.openImport()}
+                  onClick={() => services.canvas.openImport()}
                 >
                   <Icon icon={Upload} size={15} />
                 </Button>
@@ -113,29 +112,29 @@ export function Overview() {
             <Button
               variant="secondary"
               size="md"
-              disabled={!app.ready()}
-              onClick={() => app.create("markdown")}
+              disabled={!services.library.ready()}
+              onClick={() => services.notes.createAndOpen("markdown")}
             >
               <Icon icon={FileText} size={14} /> Markdown
             </Button>
             <Button
               variant="primary"
               size="md"
-              disabled={!app.ready()}
-              onClick={() => app.create("canvas")}
+              disabled={!services.library.ready()}
+              onClick={() => services.notes.createAndOpen("canvas")}
             >
               <Icon icon={Plus} size={15} /> New canvas
             </Button>
           </div>
         </header>
 
-        <Show when={app.indexProgress()}>
+        <Show when={services.aiIndex.indexProgress()}>
           {(progress) => (
             <button
               type="button"
               class="inline-flex cursor-default items-center gap-1.5 self-start rounded-full bg-accent-soft px-[11px] py-[5px] text-[12px] font-medium text-accent hover:bg-accent/24"
               role="status"
-              onClick={() => app.showActivity()}
+              onClick={() => services.aiIndex.showActivity()}
             >
               <Icon icon={Sparkles} size={13} /> {progress()}
             </button>
@@ -146,17 +145,17 @@ export function Overview() {
           <Icon icon={Search} size={16} />
           <Input
             class="h-full min-w-0 flex-1 bg-transparent text-[14px] text-surface-fg shadow-none outline-none placeholder:text-surface-muted/80"
-            value={app.filter()}
-            onValueChange={(value: string) => app.setFilter(value)}
+            value={services.overview.filter()}
+            onValueChange={(value: string) => services.overview.setFilter(value)}
             aria-label="Filter notes"
             placeholder="Search notes, #tags or properties like status:done"
           />
-          <Show when={app.filter()}>
+          <Show when={services.overview.filter()}>
             <button
               type="button"
               class="inline-flex cursor-default rounded-full bg-field p-1 hover:bg-field-hover"
               aria-label="Clear filter"
-              onClick={() => app.setFilter("")}
+              onClick={() => services.overview.setFilter("")}
             >
               <Icon icon={X} size={13} />
             </button>
@@ -169,13 +168,13 @@ export function Overview() {
               <Icon icon={LayoutGrid} size={20} />
             </span>
             <h2 class="text-[15px] font-semibold text-surface-fg">
-              {!app.ready()
+              {!services.library.ready()
                 ? "Opening notes…"
-                : app.filter()
+                : services.overview.filter()
                   ? "No matching notes"
                   : "Your notes will appear here"}
             </h2>
-            <Show when={app.ready() && !app.filter()}>
+            <Show when={services.library.ready() && !services.overview.filter()}>
               <p>Create a canvas, start a Markdown note, or import a file.</p>
             </Show>
           </div>
@@ -186,9 +185,9 @@ export function Overview() {
             {(result, index) => {
               const note = () => result().note;
               const open = () =>
-                app.open(
-                  note().id,
-                  app.filter() ? result().match?.ref : undefined,
+                services.spaces.open(
+                  { type: "note", id: note().id },
+                  { focus: services.overview.filter() ? result().match?.ref : undefined },
                 );
               const [mounted, setMounted] = createSignal(untrack(index) < EAGER_CARDS);
               let card!: HTMLElement;
@@ -218,7 +217,7 @@ export function Overview() {
                           <DrawingPreview
                             elements={canvas().elements}
                             files={canvas().files}
-                            dark={app.appearance() === "dark"}
+                            dark={services.ui.appearance() === "dark"}
                           />
                         </div>
                       )}
@@ -240,7 +239,7 @@ export function Overview() {
                       <CardMetadata
                         note={note()}
                         hiddenTags={hidden()}
-                        isActive={(term) => app.filter() === term}
+                        isActive={(term) => services.overview.filter() === term}
                         onFilter={toggleFilter}
                       />
                     </div>

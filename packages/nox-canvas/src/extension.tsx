@@ -123,7 +123,7 @@ export const canvasExtension = defineExtension({
         title: "Export canvas as SVG",
         icon: ArrowDownToLine,
         when: onCanvas,
-        run: () => void canvas()?.exportSvg(),
+        run: () => void canvas()?.exportNote(true),
       },
       {
         id: "canvas.fit",

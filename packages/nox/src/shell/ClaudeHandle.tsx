@@ -1,8 +1,8 @@
 /** @jsxImportSource @solidjs/web */
-import { useApp } from "@nox/core/context";
 import { titleWithKey } from "@nox/core/commands";
 import { passWheel } from "./ScrollRail";
 import { gap } from "./claudeWidth";
+import { useServices } from "@nox/core/extensions";
 
 /**
  * Pull handle on the right edge of the content card for the Claude panel.
@@ -16,7 +16,7 @@ export function ClaudeHandle(props: {
   onPull: (width: number) => void;
   onPullEnd: (width: number) => void;
 }) {
-  const app = useApp();
+  const { chat, commands } = useServices();
   const dragThreshold = 6;
 
   function start(event: PointerEvent) {
@@ -25,7 +25,7 @@ export function ClaudeHandle(props: {
     event.stopPropagation();
     // Capture, so the pull keeps going over iframes (interactive notes).
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-    const wasOpen = app.showClaude();
+    const wasOpen = chat.showClaude();
     const startX = event.clientX;
     let lastX = startX;
     let dragging = false;
@@ -61,7 +61,7 @@ export function ClaudeHandle(props: {
       if (dragging) {
         props.onPullEnd(rawWidth());
       } else if (stopEvent.type === "pointerup") {
-        app.setShowClaude(!wasOpen);
+        chat.setShowClaude(!wasOpen);
       }
     };
     window.addEventListener("pointermove", move);
@@ -70,7 +70,7 @@ export function ClaudeHandle(props: {
   }
 
   const label = () =>
-    titleWithKey(`${app.showClaude() ? "Close" : "Open"} Claude`, app.commands.keyLabel("claude.toggle"));
+    titleWithKey(`${chat.showClaude() ? "Close" : "Open"} Claude`, commands.keyLabel("claude.toggle"));
 
   return (
     <button
@@ -78,7 +78,7 @@ export function ClaudeHandle(props: {
       class="group app-no-drag absolute top-1/2 right-0 z-6 flex h-24 w-5 -translate-y-1/2 cursor-grab items-center justify-end pr-1.5 outline-none active:cursor-grabbing"
       data-rail-chrome
       aria-label={label()}
-      aria-expanded={app.showClaude() ? "true" : "false"}
+      aria-expanded={chat.showClaude() ? "true" : "false"}
       title={`${label()} — click or drag`}
       onPointerDown={start}
       onWheel={(event: WheelEvent) => passWheel(event)}
@@ -86,7 +86,7 @@ export function ClaudeHandle(props: {
       onKeyDown={(event: KeyboardEvent) => {
         if (event.key !== "Enter" && event.key !== " ") return;
         event.preventDefault();
-        app.setShowClaude(!app.showClaude());
+        chat.setShowClaude(!chat.showClaude());
       }}
     >
       <span class="h-14 w-1.5 rounded-full bg-surface-fg/25 transition-[background-color,transform] duration-150 ease-out group-hover:bg-surface-fg/55 group-focus-visible:bg-surface-fg/55 group-active:scale-y-95" />

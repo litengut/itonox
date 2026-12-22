@@ -1,7 +1,6 @@
 /** @jsxImportSource @solidjs/web */
 import { X } from "lucide";
 import { createSignal, onSettled, Show } from "solid-js";
-import { useApp } from "@nox/core/context";
 import { parseTabKey } from "@nox/core/spaces";
 import { Icon } from "@nox/ui/Icon";
 import { keyComboToLabel } from "@nox/core/commands";
@@ -9,6 +8,7 @@ import { Kbd } from "@nox/ui/Kbd";
 import { useSidebar } from "../state";
 
 import { tabMime } from "@nox/ui/dragMime";
+import { useServices } from "@nox/core/extensions";
 
 /** Inline title editor: Enter or blur saves, Escape cancels. */
 export function TitleInput(props: {
@@ -79,9 +79,9 @@ export function TabRow(props: {
   preview?: boolean;
   selected: boolean;
 }) {
-  const app = useApp();
+  const { notes, spaces } = useServices();
   const state = useSidebar();
-  const tab = () => app.tabOf(props.id);
+  const tab = () => spaces.tabOf(props.id);
   const title = () => tab()?.title ?? "";
   const shortcut = () =>
     props.pinned
@@ -103,7 +103,7 @@ export function TabRow(props: {
     return event.clientY >= top + height / 2;
   };
   const reorderBlocked = (dragged: string | null) =>
-    props.preview || dragged === app.previewTabId();
+    props.preview || dragged === spaces.previewKey();
 
   return (
     <Show when={tab()}>
@@ -146,7 +146,7 @@ export function TabRow(props: {
             if (!dragged || !sameList(dragged) || reorderBlocked(dragged)) return;
             event.preventDefault();
             event.stopPropagation();
-            app.moveTab(dragged, props.id, afterMidpoint(event));
+            spaces.move(dragged, props.id, afterMidpoint(event));
             state.endDrag();
           }}
         >
@@ -158,7 +158,7 @@ export function TabRow(props: {
                 onDone={(next) => {
                   state.setRenamingId(null);
                   const ref = parseTabKey(props.id);
-                  if (next !== null && ref?.type === "note") app.renameNote(ref.id, next);
+                  if (next !== null && ref?.type === "note") notes.rename(ref.id, next);
                 }}
               />
             }
@@ -174,16 +174,19 @@ export function TabRow(props: {
               title={`${title()}${
                 shortcut() ? ` (${keyComboToLabel(`Mod+${shortcut()}`)})` : ""
               }${props.preview ? " · Preview" : ""}`}
-              onClick={() => app.open(props.id)}
+              onClick={() => {
+                const ref = parseTabKey(props.id);
+                if (ref) spaces.open(ref);
+              }}
               onAuxClick={(event) => {
                 // Middle-click closes an open tab (the rail has no close button).
                 if (event.button === 1 && !props.pinned) {
                   event.preventDefault();
-                  app.closeTab(props.id);
+                  spaces.close(props.id);
                 }
               }}
               onDblClick={() => {
-                app.keepTab(props.id);
+                spaces.keep(props.id);
                 if (parseTabKey(props.id)?.type === "note")
                   state.setRenamingId(props.id);
               }}
@@ -198,9 +201,9 @@ export function TabRow(props: {
                   return;
                 const after = event.key === "ArrowDown";
                 const neighbor = props.siblings[props.index + (after ? 1 : -1)];
-                if (neighbor && !props.preview && neighbor !== app.previewTabId()) {
+                if (neighbor && !props.preview && neighbor !== spaces.previewKey()) {
                   event.preventDefault();
-                  app.moveTab(props.id, neighbor, after);
+                  spaces.move(props.id, neighbor, after);
                   // The row is re-created in its new place; keep keyboard focus.
                   const id = props.id;
                   requestAnimationFrame(() =>
@@ -227,7 +230,7 @@ export function TabRow(props: {
                 class="tab-close"
                 aria-label={`Close ${title()}`}
                 title={`Close ${title()}`}
-                onClick={() => app.closeTab(props.id)}
+                onClick={() => spaces.close(props.id)}
               >
                 <Icon icon={X} size={13} />
               </button>

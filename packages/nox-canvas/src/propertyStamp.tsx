@@ -5,14 +5,14 @@ import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { Dynamic, render } from "@solidjs/web";
 import { AlertCircle } from "lucide";
 import { Show } from "solid-js";
-import { AppContext, PreviewContext, useApp } from "@nox/core/context";
-import { valueToText, type PropertyValue } from "@nox/core/properties";
+import { PreviewContext, previewAppOf } from "@nox/core/context";
+import { valueToText, type PropertyCatalog, type PropertyValue } from "@nox/core/properties";
 import type { Note } from "@nox/core/notes";
-import type { AppStore } from "@nox/core/register";
 import { propertyIcon } from "@nox/properties/propertySettingsModel";
 import { isEmptyValue } from "@nox/property-types/scalars";
 import { Icon } from "@nox/ui/Icon";
 import "@nox/property-types/properties.css";
+import { ServicesContext, useServices, type CoreServices } from "@nox/core/extensions";
 
 export const propertyStampPrefix = "nox://property/";
 export const propertyStampMime = "application/x-nox-property";
@@ -38,9 +38,9 @@ export function parsePropertyStampLink(link: string | null | undefined) {
 }
 
 function PropertyStamp(props: { noteId: string; propertyId: string }) {
-  const app = useApp();
-  const note = () => app.notesById().get(props.noteId);
-  const entry = () => app.properties.get(props.propertyId);
+  const { notes, properties, propertyActions } = useServices();
+  const note = () => notes.byId().get(props.noteId);
+  const entry = () => properties.get(props.propertyId);
 
   return (
     <Show
@@ -55,19 +55,19 @@ function PropertyStamp(props: { noteId: string; propertyId: string }) {
       {(() => {
         const currentNote = () => note()!;
         const property = () => entry()!.property;
-        const value = () => app.properties.read(currentNote(), property().id);
+        const value = () => properties.read(currentNote(), property().id);
         const set = (next: PropertyValue | undefined) => {
-          app.setProperty(currentNote().id, property().id, next);
+          propertyActions.setProperty(currentNote().id, property().id, next);
         };
         const readonlyText = () => {
           const raw = value();
-          const spec = app.properties.spec(property().type.id);
+          const spec = properties.spec(property().type.id);
           const empty =
             raw === undefined ||
             raw === false ||
             (spec?.isEmpty?.(raw) ?? isEmptyValue(raw));
           if (empty) return "—";
-          return valueToText(app.properties.spec, property().type, raw);
+          return valueToText(properties.spec, property().type, raw);
         };
 
         return (
@@ -80,7 +80,7 @@ function PropertyStamp(props: { noteId: string; propertyId: string }) {
               class="inline-flex max-w-[45%] flex-none items-center gap-[5px] text-surface-muted"
               title={property().name}>
               <Icon
-                icon={propertyIcon(app.properties, property())}
+                icon={propertyIcon(properties, property())}
                 size={12}
                 class="flex-none"
               />
@@ -120,17 +120,17 @@ function PropertyStamp(props: { noteId: string; propertyId: string }) {
  */
 export function mountPropertyStamp(
   host: HTMLElement,
-  app: AppStore,
+  services: CoreServices,
   noteId: string,
   propertyId: string,
 ) {
   return render(
     () => (
-      <AppContext value={app}>
-        <PreviewContext value={app}>
+      <ServicesContext value={services}>
+        <PreviewContext value={previewAppOf(services)}>
           <PropertyStamp noteId={noteId} propertyId={propertyId} />
         </PreviewContext>
-      </AppContext>
+      </ServicesContext>
     ),
     host,
   );
@@ -205,7 +205,7 @@ export function findPropertyStamps(api: ExcalidrawImperativeAPI) {
  */
 export function insertSetPropertyStamps(
   api: ExcalidrawImperativeAPI,
-  app: AppStore,
+  properties: PropertyCatalog,
   note: Note,
 ) {
   const existing = findPropertyStamps(api);
@@ -214,14 +214,14 @@ export function insertSetPropertyStamps(
       .map((el) => parsePropertyStampLink(el.link))
       .filter((id): id is string => !!id),
   );
-  const toPlace = app.properties
+  const toPlace = properties
     .visible()
     .filter(({ property }) => {
       if (property.access !== "editable" || existingIds.has(property.id)) {
         return false;
       }
-      const value = app.properties.read(note, property.id);
-      const spec = app.properties.spec(property.type.id);
+      const value = properties.read(note, property.id);
+      const spec = properties.spec(property.type.id);
       return value !== undefined && !(spec?.isEmpty?.(value) ?? isEmptyValue(value));
     })
     .map(({ property }) => property.id);

@@ -5,10 +5,9 @@ import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { render } from "@solidjs/web";
 import { Blocks, ExternalLink, Loader, RotateCw, ShieldAlert } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
-import { AppContext, PreviewContext, useApp } from "@nox/core/context";
+import { PreviewContext, previewAppOf } from "@nox/core/context";
 import { isKind, noteTitle } from "@nox/core/notes";
 import { prop } from "@nox/core/properties";
-import type { AppStore } from "@nox/core/register";
 import { Button } from "@nox/ui/Button";
 import { Icon } from "@nox/ui/Icon";
 import { createAppNoteProperties } from "../properties";
@@ -16,6 +15,7 @@ import { SandboxFrame } from "./SandboxFrame";
 import { createBuild, createRunTrust } from "./build";
 import { readDiagnostics } from "./runtime";
 import { isTrusted, trustPending } from "./trust";
+import { ServicesContext, useServices, type CoreServices } from "@nox/core/extensions";
 
 export const interactiveEmbedPrefix = "nox://interactive/";
 
@@ -37,11 +37,11 @@ export function parseInteractiveEmbedLink(link: string | null | undefined) {
 }
 
 function InteractiveEmbed(props: { noteId: string }) {
-  const app = useApp();
+  const { chat, notes, spaces } = useServices();
   const id = props.noteId;
-  const note = () => app.notesById().get(id);
+  const note = () => notes.byId().get(id);
   // Properties of this note: shared with its blocks, embeds and Properties panel.
-  const properties = createAppNoteProperties(app, id);
+  const properties = createAppNoteProperties(id);
   const exists = () => {
     const current = note();
     return !!current && isKind(current, "interactive");
@@ -71,8 +71,8 @@ function InteractiveEmbed(props: { noteId: string }) {
   }));
 
   function openNote(openAssistant = false) {
-    app.open(id, undefined, true);
-    if (openAssistant) app.setShowClaude(true);
+    spaces.open({ type: "note", id }, { keep: true });
+    if (openAssistant) chat.setShowClaude(true);
   }
 
   return (
@@ -172,7 +172,6 @@ function InteractiveEmbed(props: { noteId: string }) {
           <For each={ready()}>
             {(current) => (
               <SandboxFrame
-                app={app}
                 noteId={id}
                 code={current.code}
                 css={current.css}
@@ -194,16 +193,16 @@ function InteractiveEmbed(props: { noteId: string }) {
  */
 export function mountInteractiveEmbed(
   host: HTMLElement,
-  app: AppStore,
+  services: CoreServices,
   noteId: string,
 ) {
   return render(
     () => (
-      <AppContext value={app}>
-        <PreviewContext value={app}>
+      <ServicesContext value={services}>
+        <PreviewContext value={previewAppOf(services)}>
           <InteractiveEmbed noteId={noteId} />
         </PreviewContext>
-      </AppContext>
+      </ServicesContext>
     ),
     host,
   );

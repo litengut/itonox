@@ -16,7 +16,8 @@ import {
   Show,
   untrack,
 } from "solid-js";
-import { AppContext, PreviewContext } from "@nox/core/context";
+import { PreviewContext, previewAppOf } from "@nox/core/context";
+import { ServicesContext } from "@nox/core/extensions";
 import { blockScope } from "@nox/interactive/blocks/fence";
 import { componentsByName } from "@nox/interactive/components/library";
 import { openComponentLibrary } from "@nox/interactive/components/open";
@@ -47,11 +48,11 @@ import { minHeight, type BlockViewProps, type Host } from "./blockManager";
 export function mountBlock(host: Host, props: BlockViewProps) {
   return render(
     () => (
-      <AppContext value={props.app}>
-        <PreviewContext value={props.app}>
+      <ServicesContext value={props.services}>
+        <PreviewContext value={previewAppOf(props.services)}>
           <BlockView {...props} />
         </PreviewContext>
-      </AppContext>
+      </ServicesContext>
     ),
     host.el,
   );
@@ -176,7 +177,7 @@ function BlockView(props: BlockViewProps) {
             <MenuItem
               value="reset"
               onSelect={() => {
-                resetBlockState(props.app, props.noteId, key);
+                resetBlockState(props.services.notes, props.noteId, key);
                 host.setReload((value) => value + 1);
               }}
             >
@@ -291,7 +292,6 @@ function BlockView(props: BlockViewProps) {
       <Show when={compiled()}>
         {(current) => (
           <SandboxFrame
-            app={props.app}
             noteId={props.noteId}
             blockId={key}
             scope={scope}

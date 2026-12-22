@@ -110,7 +110,7 @@ describe("renameTagTo", () => {
 
     state.tags.renameTagTo("work", "job");
 
-    expect(state.tags.hiddenLatest()).toEqual(["job", "home"]);
+    expect(state.tags.latestHiddenOverviewTags()).toEqual(["job", "home"]);
     expect(state.host.persistProperties).toHaveBeenCalledOnce();
     expect(state.tags.editingTag()).toBe("job");
     expect(state.filter()).toBe("#job");

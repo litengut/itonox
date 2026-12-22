@@ -1,18 +1,18 @@
 import { noteTab } from "@nox/core/spaces";
 import type { PropertyContribution } from "@nox/core/properties";
-import type { AppStore } from "./types";
+import type { SpacesService } from "@nox/core/spaces";
 
 /**
  * `essential` and `pinned-in`: where a note sits in the spaces. Derived, so
  * they never change the note.
  */
 export function workspaceProperties(
-  app: Pick<AppStore, "spacesState">,
+  spaces: Pick<SpacesService, "state">,
 ): PropertyContribution[] {
   // Spaces are replaced on change. Build the reverse lookup once per snapshot.
-  const membership = new WeakMap<ReturnType<AppStore["spacesState"]>, Map<string, Set<string>>>();
+  const membership = new WeakMap<ReturnType<SpacesService["state"]>, Map<string, Set<string>>>();
   function pinnedIn(id: string) {
-    const state = app.spacesState();
+    const state = spaces.state();
     let index = membership.get(state);
     if (!index) {
       index = new Map();
@@ -37,7 +37,7 @@ export function workspaceProperties(
         type: { id: "checkbox" },
         hideWhenEmpty: true,
       },
-      read: (note) => app.spacesState().essentials.includes(noteTab(note.id)),
+      read: (note) => spaces.state().essentials.includes(noteTab(note.id)),
     },
     {
       property: {

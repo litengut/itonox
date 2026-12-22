@@ -1,6 +1,5 @@
 import { propertyActions } from "./propertyActions";
 import { nox } from "@nox/core/bridge";
-import { iconPalette } from "@nox/property-types/look";
 import { convertToExcalidrawElements } from "@excalidraw/excalidraw";
 import { FileText } from "lucide";
 import { createEffect, createMemo, createSignal, onSettled } from "solid-js";
@@ -41,14 +40,18 @@ import { createEventBus } from "@nox/core/reactive";
 import {
   createExtensionHost,
   points,
+  type AiIndexService,
   type CoreServices,
+  type Form,
   type LibraryService,
+  type NoteService,
+  type OverviewService,
   type RegisteredExtensions,
+  type SidebarService,
   type UiService,
 } from "@nox/core/extensions";
-import type { SidebarService } from "@nox/sidebar";
-import type { AgentHostService } from "@nox/agent/augment";
-import type { WorkbenchService } from "./workbench";
+import type { Appearance } from "@nox/core/register";
+import type { SavedQueriesService } from "@nox/query/augment";
 import {
   parseTabKey,
   spaceTabKeys,
@@ -58,7 +61,6 @@ import {
 } from "@nox/core/spaces";
 import { createSidebarLayout } from "@nox/sidebar/sidebarState";
 import { withLookAppearance } from "@nox/sidebar/themes";
-import type { AppStore, Appearance, Form } from "./types";
 import {
   defaultSettingsSection,
   type SettingsSection,
@@ -66,14 +68,19 @@ import {
 
 import type { WhenEvaluator } from "@nox/core/commands";
 
-export type AppStoreOptions = {
+export type AppServicesOptions = {
   /** Every extension to install, in activation order (the app's `extensions` list); the enabled ones activate before the library loads. */
   extensions: RegisteredExtensions | readonly [];
   /** Evaluates `when` context expressions (injected by the app shell from `@nox/query/when`). */
   evaluateWhen?: WhenEvaluator;
 };
 
-export function createAppStore(options: AppStoreOptions): AppStore {
+/**
+ * Creates the services the app provides before any extension activates
+ * (`ServicesContext`), wires the packages' state factories to each other, and
+ * installs the extensions.
+ */
+export function createAppServices(options: AppServicesOptions): CoreServices {
   const events = createEventBus();
   const extensionHost = createExtensionHost({ events });
   const appTitle = appBranch ? `Nox (${appBranch})` : "Nox";
@@ -144,7 +151,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     locked: () => !noteState.loaded() || library.locked(),
     setMessage,
     onSaved: () => events.emit("notes.saved", { ids: [] }),
-    hiddenTags: () => tagState.hiddenLatest(),
+    hiddenTags: () => tagState.latestHiddenOverviewTags(),
     loadHiddenTags: (value) => tagState.loadHidden(value),
     publishHiddenTags: () => tagState.publishHidden(),
   });
@@ -168,19 +175,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     ask,
     saved: () => library.savesSettled(),
   });
-  const {
-    notes,
-    notesById,
-    commit,
-    update,
-    create,
-    createFromTemplate,
-    renameNote,
-    deleteNote,
-    deleteNotesWithTag,
-    deleteEmptyNotes,
-    createTagged,
-  } = noteState;
+  const { notes, notesById, commit, update } = noteState;
 
   // The spaces with their tabs and history.
   const spaceState = createSpacesState({
@@ -244,19 +239,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     buildNote,
     convertElements: convertToExcalidrawElements,
   });
-  const {
-    canvasApi,
-    canvasAppearance,
-    toggleCanvasTheme,
-    setCanvasApi,
-    onCanvasChange,
-    flushCanvasChanges,
-    getActiveScene,
-    reloadCanvas,
-    exportNote,
-    openImport,
-    importFile,
-  } = canvasSession;
+  const { setCanvasApi, flushCanvasChanges } = canvasSession;
   const setAppearance = (value: Appearance) => {
     setGlobalAppearance(value);
     const current = activeSpace();
@@ -349,7 +332,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     if (ref?.type === "note") recordOpened(ref.id);
   }
 
-  const properties = propertyActions({
+  const actions = propertyActions({
     catalog: propertyCatalog,
     locked: () => !noteState.loaded() || library.locked(),
     notes: () => noteState.latest(),
@@ -365,7 +348,7 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     commit,
     update,
     ask,
-    saveProperty: (property) => properties.saveProperty(property),
+    saveProperty: (property) => actions.saveProperty(property),
     persistProperties: () => void propertyConfig.persist(),
     filter,
     setFilter,
@@ -469,17 +452,40 @@ export function createAppStore(options: AppStoreOptions): AppStore {
   const spacesService: SpacesService = {
     ...spaceState.service,
     activeTab,
+    activeNote,
     tabs,
     pinned: pinnedTabs,
     essentials,
+    previewKey: previewTabId,
+    tabOf,
+  };
+
+  const notesService: NoteService = {
+    ...noteState.noteService,
+    saveStatus,
+    lastOpened: lastOpenedSignal,
+    openedBucket: openedBucketSignal,
+    today,
   };
 
   const uiService: UiService = {
+    appearance,
+    setAppearance,
+    form,
     ask,
+    closeForm,
     message: setMessage,
+    messageText: message,
+    paletteOpen,
+    setPaletteOpen,
+    paletteQuery,
+    setPaletteQuery,
     openSettings,
     closeSettings,
     settingsOpen,
+    settingsSection,
+    markdownPreview,
+    setMarkdownPreview,
   };
 
   const libraryService: LibraryService = {
@@ -487,169 +493,22 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     busy: syncing,
     withLock: library.withLibraryLock,
     reload: library.reloadLibrary,
+    changeFolder: library.changeLibraryFolder,
+    migrate: library.migrateNotes,
   };
 
-  const sidebarService: SidebarService = {
-    toggleCompact: sidebarLayout.toggleSidebar,
-    collapsed: sidebarLayout.sidebarCollapsed,
-    toggleCollapsed: sidebarLayout.toggleSidebarCollapsed,
-    collapsedStyle: sidebarLayout.collapsedStyle,
-    toggleCollapsedStyle: sidebarLayout.toggleCollapsedStyle,
-    tabLayout: sidebarLayout.tabLayout,
-    toggleTabLayout: sidebarLayout.toggleTabLayout,
-    openThemeEditor: sidebarLayout.openThemeEditor,
-    newSpace: () => addSpace(),
-  };
-
-  const services: CoreServices = {
-    notes: noteState.noteService,
-    properties: propertyCatalog,
-    spaces: spacesService,
-    commands: commandService.service,
-    ui: uiService,
-    library: libraryService,
-    canvas: canvasSession.service,
-    sidebar: sidebarService,
-  };
-
-  const store: AppStore = {
-    extensionHost,
-    services,
-    appearance,
-    setAppearance,
-    canvasAppearance,
-    toggleCanvasTheme,
-    branch: appBranch,
-
-    ready,
-    notes,
-    notesById,
-    latestNotes: () => noteState.latest(),
-    commit,
-    update,
-    create,
-    createFromTemplate,
-    renameNote,
-    deleteNote,
-    deleteNotesWithTag,
-    deleteEmptyNotes,
-    toggleTag: tagState.toggleTag,
-    tagNote: tagState.tagNote,
-    exportNote,
-    openImport,
-    importFile,
-    saveStatus,
-    lastOpened: lastOpenedSignal,
-    openedBucket: openedBucketSignal,
-    today,
-
-    spacesState,
-    spaces,
-    activeSpace,
-    switchSpace,
-    switchSpaceBy,
-    addSpace,
-    editSpace,
-    deleteSpace,
-    moveSpace,
-    moveTabToSpace,
-    moveTabBetweenSpaces,
-    essentials,
-    toggleEssential,
-    pinnedTabs,
-    togglePin,
-    tabs,
-    tabOf,
-    activeTab,
-    previewTabId,
-    active,
-    activeNote,
-    showingActivity,
-    open,
-    keepTab,
-    closeTab,
-    moveTab,
-    reopenTab,
-    canGoBack,
-    canGoForward,
-    goBack: spaceState.goBack,
-    goForward: spaceState.goForward,
-    savedQueries,
-    setSavedQueries,
-
-    ...sidebarLayout,
-    keybindings: keybindingState.overrides,
-    setKeybinding: keybindingState.set,
-    resetKeybinding: keybindingState.reset,
-    resetAllKeybindings: keybindingState.resetAll,
-    keybindingCustomized: keybindingState.isCustomized,
-
-    ...properties,
-    properties: propertyCatalog,
-    tagOptions,
-    tagOptionsByName,
-    promptAddTag: tagState.promptAddTag,
-    deleteTag: tagState.deleteTag,
-    renameTag: tagState.renameTag,
-    renameTagTo: tagState.renameTagTo,
-    addTag: tagState.addTag,
-    copiedTag: tagState.copiedTag,
-    setCopiedTag: tagState.setCopiedTag,
-    editingTag: tagState.editingTag,
-    setEditingTag: tagState.setEditingTag,
-    hiddenOverviewTags: tagState.hiddenOverviewTags,
-    setHiddenOverviewTags: tagState.setHiddenOverviewTags,
-    tagIconNames: iconPalette,
-
+  const overviewService: OverviewService = {
     filter,
     setFilter,
-    overviewResults,
+    results: overviewResults,
+  };
 
-    markdownPreview,
-    setMarkdownPreview,
-    canvasApi,
-    setCanvasApi,
-    onCanvasChange,
-    flushCanvasChanges,
-    focusPendingElement: canvasSession.focus,
-    getActiveScene,
-    reloadCanvas,
+  const savedQueriesService: SavedQueriesService = {
+    all: savedQueries,
+    update: setSavedQueries,
+  };
 
-    paletteOpen,
-    setPaletteOpen,
-    paletteQuery,
-    setPaletteQuery,
-    commands: commandService.service,
-    agentHost: {
-      activeId: spaceState.activeNoteId,
-      spaces: spaceState.latest,
-      api: canvasSession.liveApi,
-      waitForCanvas: canvasSession.waitForCanvas,
-      afterTurn: chat.afterTurn,
-      settingsOpen: () => settingsOpen(),
-      hiddenTags: () => tagState.hiddenLatest(),
-      touchNote: chat.touchNote,
-    },
-
-    showClaude: chat.showClaude,
-    setShowClaude: chat.setShowClaude,
-    claudeFullscreen: chat.claudeFullscreen,
-    setClaudeFullscreen: chat.setClaudeFullscreen,
-    chatId: chat.chatId,
-    chatConversation: chat.chatConversation,
-    openLibraryChat: chat.openLibraryChat,
-    drafts: chat.drafts,
-    setDraft: chat.setDraft,
-    runningChat: chat.runningChat,
-    liveTurn: chat.liveTurn,
-    stopping: chat.stopping,
-    send: chat.send,
-    stop: chat.stop,
-    newChat: chat.newChat,
-    chatHistory: chat.chatHistory,
-    openSavedChat: chat.openSavedChat,
-    deleteSavedChat: chat.deleteSavedChat,
-
+  const aiIndexService: AiIndexService = {
     indexing: indexer.indexing,
     indexProgress: indexer.indexProgress,
     buildIndex: indexer.buildIndex,
@@ -660,28 +519,50 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     indexLog: indexer.indexLog,
     clearIndexLog: indexer.clearIndexLog,
     showActivity,
-
-    message,
-    setMessage,
-    form,
-    ask,
-    closeForm,
-
-    syncing,
-    changeLibraryFolder: library.changeLibraryFolder,
-    migrateNotes: library.migrateNotes,
-
-    settingsOpen,
-    settingsSection,
-    openSettings,
-    closeSettings,
-    createTagged,
   };
 
-  const workbenchService: WorkbenchService = { store };
-  const agentHostService: AgentHostService = { ...store.agentHost, app: store };
-  services.workbench = workbenchService;
-  services.agentHost = agentHostService;
+  const sidebarService: SidebarService = {
+    mode: sidebarLayout.sidebarMode,
+    setMode: sidebarLayout.setSidebarMode,
+    toggleCompact: sidebarLayout.toggleSidebar,
+    collapsed: sidebarLayout.sidebarCollapsed,
+    setCollapsed: sidebarLayout.setSidebarCollapsed,
+    toggleCollapsed: sidebarLayout.toggleSidebarCollapsed,
+    collapsedStyle: sidebarLayout.collapsedStyle,
+    setCollapsedStyle: sidebarLayout.setCollapsedStyle,
+    toggleCollapsedStyle: sidebarLayout.toggleCollapsedStyle,
+    tabLayout: sidebarLayout.tabLayout,
+    setTabLayout: sidebarLayout.setTabLayout,
+    toggleTabLayout: sidebarLayout.toggleTabLayout,
+    width: sidebarLayout.sidebarWidth,
+    setWidth: sidebarLayout.setSidebarWidth,
+    libraryMode: sidebarLayout.libraryMode,
+    setLibraryMode: sidebarLayout.setLibraryMode,
+    libraryTint: sidebarLayout.libraryTint,
+    setLibraryTint: sidebarLayout.setLibraryTint,
+    editingThemeSpaceId: sidebarLayout.editingThemeSpaceId,
+    openThemeEditor: sidebarLayout.openThemeEditor,
+    closeThemeEditor: sidebarLayout.closeThemeEditor,
+  };
+
+  const services: CoreServices = {
+    notes: notesService,
+    properties: propertyCatalog,
+    propertyActions: actions,
+    spaces: spacesService,
+    commands: commandService.service,
+    keybindings: keybindingState,
+    ui: uiService,
+    library: libraryService,
+    overview: overviewService,
+    extensions: extensionHost,
+    savedQueries: savedQueriesService,
+    tags: tagState,
+    canvas: canvasSession.service,
+    sidebar: sidebarService,
+    chat,
+    aiIndex: aiIndexService,
+  };
 
   const uninstallExtensions = extensionHost.install(
     options.extensions,
@@ -735,5 +616,5 @@ export function createAppStore(options: AppStoreOptions): AppStore {
     };
   });
 
-  return store;
+  return services;
 }

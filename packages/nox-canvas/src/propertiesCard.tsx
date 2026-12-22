@@ -5,9 +5,8 @@ import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { render } from "@solidjs/web";
 import { SlidersHorizontal } from "lucide";
 import { Show } from "solid-js";
-import { AppContext, PreviewContext, useApp } from "@nox/core/context";
+import { PreviewContext, previewAppOf } from "@nox/core/context";
 import { noteTitle } from "@nox/core/notes";
-import type { AppStore } from "@nox/core/register";
 import { NoteProperties } from "@nox/properties/NoteProperties";
 import { NoteTags } from "@nox/properties/ui/NoteTags";
 import { Icon } from "@nox/ui/Icon";
@@ -16,6 +15,7 @@ import {
   type CanvasPropertiesMode,
 } from "./propertiesMode";
 import { propertyStampMime } from "./propertyStamp";
+import { ServicesContext, useServices, type CoreServices } from "@nox/core/extensions";
 
 export const propertiesCardLink = "nox://properties";
 export const defaultCardWidth = 340;
@@ -33,8 +33,8 @@ function PropertiesCard(props: {
   onStamp: (propertyId: string) => void;
   onModeSelect?: (mode: CanvasPropertiesMode) => void;
 }) {
-  const app = useApp();
-  const note = () => app.notesById().get(props.noteId);
+  const { notes } = useServices();
+  const note = () => notes.byId().get(props.noteId);
 
   return (
     <Show when={note()}>
@@ -74,22 +74,22 @@ function PropertiesCard(props: {
  */
 export function mountPropertiesCard(
   host: HTMLElement,
-  app: AppStore,
+  services: CoreServices,
   noteId: string,
   onStamp: (propertyId: string) => void,
   onModeSelect?: (mode: CanvasPropertiesMode) => void,
 ) {
   return render(
     () => (
-      <AppContext value={app}>
-        <PreviewContext value={app}>
+      <ServicesContext value={services}>
+        <PreviewContext value={previewAppOf(services)}>
           <PropertiesCard
             noteId={noteId}
             onStamp={onStamp}
             onModeSelect={onModeSelect}
           />
         </PreviewContext>
-      </AppContext>
+      </ServicesContext>
     ),
     host,
   );

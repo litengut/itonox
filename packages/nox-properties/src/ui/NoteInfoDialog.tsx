@@ -2,7 +2,6 @@
 import { EyeOff, Info, Lock, Search } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { Dynamic } from "@solidjs/web";
-import { useApp } from "@nox/core/context";
 import { noteTitle, type Note } from "@nox/core/notes";
 import {
   valueToText,
@@ -28,6 +27,7 @@ import {
   propertyRow,
   propertyValue,
 } from "../propertyStyles";
+import { useServices } from "@nox/core/extensions";
 
 const [infoOpen, setInfoOpen] = createSignal(false);
 
@@ -54,21 +54,21 @@ function InfoPropertyRow(props: {
   entry: PropertyEntry;
   note: Note;
 }) {
-  const app = useApp();
+  const services = useServices();
   const property = () => props.entry.property;
-  const value = () => app.properties.read(props.note, property().id);
+  const value = () => services.properties.read(props.note, property().id);
   const display = () => {
     const raw = value();
-    const spec = app.properties.spec(property().type.id);
+    const spec = services.properties.spec(property().type.id);
     const empty =
       raw === undefined ||
       (spec?.isEmpty?.(raw) ?? isEmptyValue(raw));
     if (empty) return "—";
-    const text = valueToText(app.properties.spec, property().type, raw);
+    const text = valueToText(services.properties.spec, property().type, raw);
     return text || formatRawValue(raw);
   };
   const set = (next: PropertyValue | undefined) => {
-    app.setProperty(props.note.id, property().id, next);
+    services.propertyActions.setProperty(props.note.id, property().id, next);
   };
   const accessNote = () =>
     property().access === "hidden"
@@ -85,9 +85,9 @@ function InfoPropertyRow(props: {
     >
       <span
         class={propertyName}
-        title={`${property().name} (${property().key}) · ${describeType(app.properties, property().type)}${accessNote()}`}
+        title={`${property().name} (${property().key}) · ${describeType(services.properties, property().type)}${accessNote()}`}
       >
-        <Icon icon={propertyIcon(app.properties, property())} size={12} />
+        <Icon icon={propertyIcon(services.properties, property())} size={12} />
         <span class="truncate">{property().name}</span>
         <Show when={property().access === "hidden"}>
           <Icon
@@ -140,12 +140,12 @@ function InfoPropertyRow(props: {
  * unified property-row list.
  */
 export function NoteInfoDialog() {
-  const app = useApp();
+  const services = useServices();
   const [query, setQuery] = createSignal("");
   const [hideEmpty, setHideEmpty] = createSignal(false);
 
-  const note = createMemo(() => app.activeNote());
-  const allEntries = createMemo(() => app.properties.all());
+  const note = createMemo(() => services.spaces.activeNote());
+  const allEntries = createMemo(() => services.properties.all());
 
   const accessRank = (access: PropertyEntry["property"]["access"]) =>
     access === "editable" ? 0 : access === "readonly" ? 1 : 2;
@@ -156,8 +156,8 @@ export function NoteInfoDialog() {
     const q = query().trim().toLowerCase();
     return allEntries()
       .filter((entry) => {
-        const raw = app.properties.read(current, entry.property.id);
-        const spec = app.properties.spec(entry.property.type.id);
+        const raw = services.properties.read(current, entry.property.id);
+        const spec = services.properties.spec(entry.property.type.id);
         const empty =
           raw === undefined ||
           (spec?.isEmpty?.(raw) ?? isEmptyValue(raw));
@@ -165,7 +165,7 @@ export function NoteInfoDialog() {
         if (!q) return true;
         const text = empty
           ? ""
-          : valueToText(app.properties.spec, entry.property.type, raw).toLowerCase();
+          : valueToText(services.properties.spec, entry.property.type, raw).toLowerCase();
         return (
           entry.property.name.toLowerCase().includes(q) ||
           entry.property.key.toLowerCase().includes(q) ||
@@ -295,7 +295,7 @@ export function NoteInfoDialog() {
                 class="me-auto"
                 onClick={() => {
                   setInfoOpen(false);
-                  app.openSettings("properties");
+                  services.ui.openSettings("properties");
                 }}
               >
                 Manage properties…

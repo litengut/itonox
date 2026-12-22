@@ -51,7 +51,6 @@ import { isKind, noteTitle } from "@nox/core/notes";
 import { libraryChatId } from "@nox/agent/chat";
 import { noteDescription } from "@nox/query/aiIndex";
 import { readTags } from "@nox/query/tags";
-import { useApp } from "@nox/core/context";
 import type { PromptSubmission } from "./types";
 import { Icon, type IconNode } from "@nox/ui/Icon";
 import { Button } from "@nox/ui/Button";
@@ -59,6 +58,7 @@ import { Markdown } from "@nox/ui/Markdown";
 import { ChatList } from "./ChatList";
 import { PromptInput } from "./PromptInput";
 import "./claude.css";
+import { useServices } from "@nox/core/extensions";
 
 type Suggestion = readonly [icon: IconNode, label: string, prompt: string, mode?: "draft"];
 
@@ -349,7 +349,7 @@ function TurnActivity(props: { entry: ChatMessage }) {
 }
 
 function Chat(props: { chatId: string }) {
-  const app = useApp();
+  const services = useServices();
   let viewport!: HTMLDivElement;
   let log!: HTMLDivElement;
   let input: HTMLTextAreaElement | undefined;
@@ -365,19 +365,19 @@ function Chat(props: { chatId: string }) {
   const [copied, setCopied] = createSignal<number | null>(null);
   const [copyError, setCopyError] = createSignal(false);
 
-  const full = () => app.claudeFullscreen();
-  const openNote = () => app.activeNote();
-  const messages = () => app.chatConversation()?.messages ?? [];
-  const running = () => app.runningChat() === props.chatId;
+  const full = () => services.chat.claudeFullscreen();
+  const openNote = () => services.spaces.activeNote();
+  const messages = () => services.chat.chatConversation()?.messages ?? [];
+  const running = () => services.chat.runningChat() === props.chatId;
   const unavailable = () => {
-    const other = app.runningChat();
+    const other = services.chat.runningChat();
     return other !== null && other !== props.chatId
       ? "The assistant is working in another chat. You can draft a prompt here."
       : null;
   };
   const canSend = () => !running() && unavailable() === null;
   const live = () => {
-    const turn = app.liveTurn();
+    const turn = services.chat.liveTurn();
     return turn && turn.chatId === props.chatId ? turn : null;
   };
   const started = () => {
@@ -398,11 +398,11 @@ function Chat(props: { chatId: string }) {
     const first = messages().find((m) => m.role === "You")?.text;
     return first ? first.replace(/\s+/g, " ").slice(0, 80) : "Assistant";
   };
-  const draft = () => app.drafts()[props.chatId] ?? "";
+  const draft = () => services.chat.drafts()[props.chatId] ?? "";
 
   const sendPrompt = (text: string, mode?: "draft") => {
     if (mode === "draft") {
-      app.setDraft(props.chatId, text);
+      services.chat.setDraft(props.chatId, text);
       requestAnimationFrame(() => {
         if (!input) return;
         input.focus();
@@ -410,12 +410,12 @@ function Chat(props: { chatId: string }) {
       });
       return;
     }
-    void app.send({ text, attachments: [], effort: "" });
+    void services.chat.send({ text, attachments: [], effort: "" });
   };
   const send = (submission: PromptSubmission) => {
     stick = true;
     setAway(false);
-    void app.send(submission);
+    void services.chat.send(submission);
   };
 
   const toEnd = (smooth = false) =>
@@ -434,12 +434,12 @@ function Chat(props: { chatId: string }) {
     });
   };
   const startNewChat = () => {
-    app.newChat(props.chatId);
+    services.chat.newChat(props.chatId);
     setView("chat");
     requestAnimationFrame(focusInput);
   };
   const shortcut = () => {
-    return app.commands.keyLabel("claude.toggleFullscreen");
+    return services.commands.keyLabel("claude.toggleFullscreen");
   };
 
   // The rail lists every chat in full screen, so the popover list closes.
@@ -499,7 +499,7 @@ function Chat(props: { chatId: string }) {
       start !== undefined && clock() >= start + 1000
         ? formatDuration(clock() - start)
         : "";
-    if (app.stopping()) return "Stopping…";
+    if (services.chat.stopping()) return "Stopping…";
     if (last?.status === "running")
       return [`${last.label}…`, elapsed].filter(Boolean).join(" · ");
     return elapsed ? `Working for ${elapsed}` : "Working…";
@@ -532,15 +532,15 @@ function Chat(props: { chatId: string }) {
           class="relative z-2 box-border flex h-11 flex-none items-center gap-0.5 pr-2 pl-(--chat-gutter) after:pointer-events-none after:absolute after:inset-[100%_0_auto] after:h-5 after:bg-[linear-gradient(var(--surface),transparent)] group-data-full/panel:h-12"
           onDblClick={(event) => {
             if ((event.target as Element).closest("button")) return;
-            app.setClaudeFullscreen(!full());
+            services.chat.setClaudeFullscreen(!full());
           }}
         >
           <Icon icon={Asterisk} size={18} class="mr-1.5 text-accent" />
           <Show when={view() === "chat"}>
             <span
               class="max-w-[35%] flex-[0_1_auto] truncate text-surface-muted"
-              title={app.activeSpace().name}>
-              {app.activeSpace().name}
+              title={services.spaces.active().name}>
+              {services.spaces.active().name}
             </span>
             <span class="mx-[7px] flex-none text-surface-muted opacity-60" aria-hidden="true">
               /
@@ -561,13 +561,13 @@ function Chat(props: { chatId: string }) {
             aria-label={
               openNote() ? "Refresh AI summary and tags" : "Index changed notes"
             }
-            disabled={app.indexing()}
-            onClick={() => void app.buildIndex(openNote()?.id)}
+            disabled={services.aiIndex.indexing()}
+            onClick={() => void services.aiIndex.buildIndex(openNote()?.id)}
           >
             <Icon
               icon={RefreshCw}
               size={14}
-              class={app.indexing() ? "spin" : undefined}
+              class={services.aiIndex.indexing() ? "spin" : undefined}
             />
           </Button>
           <Button
@@ -603,7 +603,7 @@ function Chat(props: { chatId: string }) {
             aria-label={full() ? "Exit full screen" : "Full screen"}
             aria-pressed={full() ? "true" : "false"}
             onClick={() => {
-              app.setClaudeFullscreen(!full());
+              services.chat.setClaudeFullscreen(!full());
               requestAnimationFrame(focusInput);
             }}
           >
@@ -614,7 +614,7 @@ function Chat(props: { chatId: string }) {
             size="icon-sm"
             title="Close Claude"
             aria-label="Close Claude"
-            onClick={() => app.setShowClaude(false)}
+            onClick={() => services.chat.setShowClaude(false)}
           >
             <Icon icon={X} size={14} />
           </Button>
@@ -669,8 +669,8 @@ function Chat(props: { chatId: string }) {
                         </span>
                         <div class="min-w-0 flex-1">
                           <div class="truncate font-[560]">
-                            {app.notes().length} notes in {app.spaces().length}{" "}
-                            {app.spaces().length === 1 ? "space" : "spaces"}
+                            {services.notes.all().length} notes in {services.spaces.state().spaces.length}{" "}
+                            {services.spaces.state().spaces.length === 1 ? "space" : "spaces"}
                           </div>
                           <div class="mt-0.5 line-clamp-3 text-[12.5px] leading-[1.45] text-surface-muted">
                             Find, create, open, tag, and organize your notes,
@@ -892,7 +892,7 @@ function Chat(props: { chatId: string }) {
         >
           <span class="sr-only" role="status">
             {running()
-              ? app.stopping()
+              ? services.chat.stopping()
                 ? "Stopping…"
                 : "Claude is working."
               : copyError()
@@ -914,11 +914,11 @@ function Chat(props: { chatId: string }) {
           <PromptInput
             inputRef={(element) => (input = element)}
             draft={draft()}
-            onDraft={(text) => app.setDraft(props.chatId, text)}
+            onDraft={(text) => services.chat.setDraft(props.chatId, text)}
             onSend={send}
-            onStop={() => app.stop()}
+            onStop={() => services.chat.stop()}
             running={running()}
-            stopping={app.stopping()}
+            stopping={services.chat.stopping()}
             blocked={unavailable() !== null}
 
             />

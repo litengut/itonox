@@ -1,8 +1,7 @@
 /** @jsxImportSource @solidjs/web */
 import { TriangleAlert } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
-import { useApp } from "@nox/core/context";
-import { points } from "@nox/core/extensions";
+import { points, useServices } from "@nox/core/extensions";
 import { conflictOf, type Note } from "@nox/core/notes";
 import { Button } from "@nox/ui/Button";
 import { Icon } from "@nox/ui/Icon";
@@ -13,7 +12,7 @@ import { keepBoth, resolveConflict, resolvedTitle } from "./conflictResolution";
  * source. Sources add buttons with `points.conflictActions`.
  */
 export function ConflictBanner(props: { note: Note }) {
-  const app = useApp();
+  const { canvas, notes, spaces, ui } = useServices();
   const [busy, setBusy] = createSignal(false);
 
   const view = createMemo(() => {
@@ -21,8 +20,8 @@ export function ConflictBanner(props: { note: Note }) {
     const info = conflictOf(note);
     const isCopy = !!info;
     const other = info
-      ? app.notes().find((n) => n.id === info.of)
-      : app.notes().find((n) => conflictOf(n)?.of === note.id);
+      ? notes.all().find((n) => n.id === info.of)
+      : notes.all().find((n) => conflictOf(n)?.of === note.id);
     if (!isCopy && !other) return undefined;
     const copy = isCopy ? note : other!;
     return { isCopy, other, copy, original: isCopy ? other : note };
@@ -41,26 +40,27 @@ export function ConflictBanner(props: { note: Note }) {
   function keep(winner: "copy" | "original") {
     const v = view();
     if (!v) return;
-    app.flushCanvasChanges();
+    canvas.flush();
     const { copy, original } = v;
     const links = points.syncLinks.items();
     const title = resolvedTitle(copy, links);
-    app.commit(
-      resolveConflict(app.latestNotes(), copy, original, winner, links, Date.now()),
+    notes.commit(
+      resolveConflict(notes.latest(), copy, original, winner, links, Date.now()),
+      "user",
     );
     if (original) {
-      app.open(original.id, undefined, true);
+      spaces.open({ type: "note", id: original.id }, { keep: true });
       // Opening an already-active canvas keeps its scene; show the kept version.
-      if (winner === "copy") app.reloadCanvas(original.id);
+      if (winner === "copy") canvas.reload(original.id);
     }
-    app.setMessage(`Resolved conflict: kept ${winner === "copy" ? "the other" : "this"} version of "${title}".`);
+    ui.message(`Resolved conflict: kept ${winner === "copy" ? "the other" : "this"} version of "${title}".`);
   }
 
   function keepBothVersions() {
     const v = view();
     if (!v) return;
-    app.commit(keepBoth(app.latestNotes(), v.copy.id, points.syncLinks.items()));
-    app.setMessage("Kept both notes as separate copies.");
+    notes.commit(keepBoth(notes.latest(), v.copy.id, points.syncLinks.items()), "user");
+    ui.message("Kept both notes as separate copies.");
   }
 
   const run = async (action: () => void | Promise<void>) => {
@@ -98,7 +98,7 @@ export function ConflictBanner(props: { note: Note }) {
                 <Button
                   size="xs"
                   disabled={busy()}
-                  onClick={() => app.open(other().id, undefined, true)}
+                  onClick={() => spaces.open({ type: "note", id: other().id }, { keep: true })}
                 >
                   Open other
                 </Button>

@@ -3,8 +3,7 @@ import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { Input } from "@ui-sdk/solid/input";
 import { createEffect, createSignal, For, lazy, Loading, onSettled, Show } from "solid-js";
 import { Dynamic } from "@solidjs/web";
-import { useApp } from "@nox/core/context";
-import type { Form } from "@nox/store/types";
+import type { Form } from "@nox/core/extensions";
 import { Button, buttonClass } from "@nox/ui/Button";
 import {
   Dialog,
@@ -22,7 +21,7 @@ import {
   fieldInput,
   fieldLabel,
 } from "@nox/ui/styles";
-import { points } from "@nox/core/extensions";
+import { points, useServices } from "@nox/core/extensions";
 import { NoteInfoDialog } from "@nox/properties/ui/NoteInfoDialog";
 import { TagCustomizeDialog } from "@nox/properties/ui/TagCustomizeDialog";
 import { AfterFirstOpen } from "@nox/ui/AfterFirstOpen";
@@ -33,7 +32,7 @@ const ThemeEditorDialog = lazy(() => import("@nox/sidebar/ui/ThemeEditorDialog")
 
 /** Every app-level dialog: form prompts, PDF, tag customize, and the extensions' dialogs. */
 export function AppDialogs() {
-  const app = useApp();
+  const services = useServices();
   return (
     <>
       <FormDialog />
@@ -46,7 +45,7 @@ export function AppDialogs() {
       </For>
       <NoteInfoDialog />
       <TagCustomizeDialog />
-      <AfterFirstOpen when={!!app.editingThemeSpaceId()}>
+      <AfterFirstOpen when={!!services.sidebar.editingThemeSpaceId()}>
         <ThemeEditorDialog />
       </AfterFirstOpen>
     </>
@@ -80,13 +79,13 @@ function FormField(props: {
 }
 
 function FormDialog() {
-  const app = useApp();
+  const services = useServices();
   const [value, setValue] = createSignal("");
   const [error, setError] = createSignal("");
 
   // A new form always starts from its own values.
   createEffect(
-    () => app.form(),
+    () => services.ui.form(),
     (form) => {
       setValue(form?.value ?? "");
       setError("");
@@ -95,14 +94,14 @@ function FormDialog() {
 
   return (
     <Dialog
-      open={!!app.form()}
+      open={!!services.ui.form()}
       onOpenChange={(open) => {
         if (open) return;
-        app.form()?.cancel?.();
-        app.closeForm();
+        services.ui.form()?.cancel?.();
+        services.ui.closeForm();
       }}
     >
-      <Show when={app.form()} keyed>
+      <Show when={services.ui.form()} keyed>
         {(form) => (
           <DialogContent
             initialFocus={form.label ? "#nox-form-field" : "auto"}
@@ -119,7 +118,7 @@ function FormDialog() {
                 event.preventDefault();
                 try {
                   form.confirm(value());
-                  app.closeForm();
+                  services.ui.closeForm();
                 } catch (caught) {
                   setError(
                     caught instanceof Error ? caught.message : String(caught),

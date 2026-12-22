@@ -26,13 +26,7 @@ export const agentExtension = defineExtension({
   locked: true,
   requires: ["canvas"],
   activate(ext) {
-    const host = ext.services.agentHost;
-    if (!host)
-      throw new Error("Agent extension requires the agentHost service.");
-    const { commands, turn } = createAgentTools({
-      ...host,
-      services: ext.services,
-    });
+    const { commands, turn } = createAgentTools(ext.services);
     for (const command of commands) ext.contribute(points.commands, command);
     for (const property of agentProperties) ext.contribute(points.properties, property);
     ext.contribute(points.pages, {

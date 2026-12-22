@@ -1,8 +1,8 @@
 # Building on @nox/core
 
-Status: **draft for review** (2026-12-15). Companion to [CONCEPT.md](./CONCEPT.md):
+Status: **partly implemented**. Companion to [CONCEPT.md](./CONCEPT.md):
 that document defines core; this one defines how every other package is
-built on it. Nothing here is implemented yet.
+built on it. Written as a draft on 2026-12-15; the services (`@nox/store`, and how agent, canvas, sidebar and the host provide and use them) are built as described in §5. Other parts were not checked against the code again; where they differ, the code wins. Parts not built are marked "not built".
 
 - §1 Rules every package follows
 - §2 Anatomy of a package
@@ -381,7 +381,7 @@ Each entry: **role**, **owns**, **adds**, **uses**, **moves in from today**.
 ### @nox/canvas
 - **Role:** the canvas kind and everything Excalidraw. The only package (with interactive's renderer) that imports Excalidraw.
 - **Owns:** `CanvasData`, the canvas view, previews cache, viewports, element text for search.
-- **Adds:** kind, `Services.canvas` (`activeScene`, `insertElements`, `reload`, `view`), `canvasFocused`, derived properties `attachments`, `last-activity`, `.excalidraw` importer, PNG/SVG exporters, canvas commands and keys (theme flip), `edit_canvas` tool.
+- **Adds:** kind, `Services.canvas` (`activeScene`, `insertElements`, `reload`, `view`, plus the editor's `latestApi`, `setApi`, `onChange`, `flush`, `focusPending`, `waitFor`, `exportNote`, `openImport`, `importFile`), `canvasFocused`, derived properties `attachments`, `last-activity`, `.excalidraw` importer, PNG/SVG exporters, canvas commands and keys (theme flip), `edit_canvas` tool.
 - **Moves in:** `ActiveScene`, `CanvasElementSkeletons`, `insertCanvasElements`, `canvasView`, `reloadCanvas` from core/store; `elementText`, `hasDrawing` from `@nox/notes`; canvas session viewports from core `session.ts`.
 
 ### @nox/interactive
@@ -399,7 +399,7 @@ Each entry: **role**, **owns**, **adds**, **uses**, **moves in from today**.
 - **Role:** navigation UI: spaces, tabs (vertical and strip), essentials, pinned, folders, the Library drawer, theme editor, shortcuts panel, sync footer.
 - **Owns:** `SpaceLook` palettes and tint math (moved out of core), space icons.
 - **Uses:** `services.spaces` for all tab/space state, `services.query` for folders and trees, `syncProviders` for the footer, `services.commands` for the shortcuts panel (it lists keybindings × commands; no own list).
-- **Adds:** Appearance and Sidebar settings sections, space and tab commands and keys (⌘1–9, ⌃Tab, next/prev space), `sidebarFocused` context key.
+- **Adds:** the rest of `Services.sidebar` (core declares mode, collapsed, collapsed style and tab layout; sidebar adds toggles, width, library mode and tint, theme editor), Appearance and Sidebar settings sections, space and tab commands and keys (⌘1–9, ⌃Tab, next/prev space), `sidebarFocused` context key.
 
 ### @nox/ai
 - **Role:** the one way any package talks to a model. No UI, no feature knowledge.
@@ -410,7 +410,7 @@ Each entry: **role**, **owns**, **adds**, **uses**, **moves in from today**.
 ### @nox/agent
 - **Role:** the assistant: chats, the Nox system prompt and agent tools, AI index. Runs models through `@nox/ai`.
 - **Owns:** chat types (`Conversation`, `ChatMessage`, `AgentStep`) and chat storage, model settings, the MCP bridge: every command with `agent` set becomes a tool; it adds `CommandSources.agent` (the turn context: `afterTurn`, `touch`, `note`).
-- **Adds:** pages `claude` and `ai-activity`, `Services.agent`, `agentRunning`, properties `summary`, `description`, `terms` (stored) and `ai-status` (derived), the AI settings section, commands and keys, its own agent commands (`find_notes`, `set_property`, `create_note`…). Indexing runs through the normal runner and writes properties.
+- **Adds:** pages `claude` and `ai-activity`, `Services.agent` (the turn and the tools; optional), the rest of `Services.chat` (core declares only `setShowClaude`, `runningChat`, `prompt`; the agent merges in the chat's surface, including `afterTurn` and `touchNote`), `agentRunning`, properties `summary`, `description`, `terms` (stored) and `ai-status` (derived), the AI settings section, commands and keys, its own agent commands (`find_notes`, `set_property`, `create_note`…). Indexing runs through the normal runner and writes properties.
 - **Uses:** `query` for `find_notes`, `notes`/`properties` services for everything it changes.
 - **Moves in:** AI index helpers and chat types from `@nox/notes`; Claude/activity state from the store.
 
@@ -421,9 +421,10 @@ Each entry: **role**, **owns**, **adds**, **uses**, **moves in from today**.
 - **pdf:** importer, exporter, commands, dialogs. `requires: ["canvas"]`.
 
 ### @nox/store
-- **Role:** the default implementation of core's services, nothing else.
-- **Owns:** `notes` (load, save queue, debounced writes, `modified`), `properties` (catalog + `properties.json`), `spaces` (state, persistence, history), `commands` (registry, keybinding dispatcher, context evaluation), `ui` (forms, messages, settings open), `library` (lock, reload).
-- **Must not import** any feature package. Today it imports agent, canvas, interactive, onenote, properties; after the refactor its imports are core, ui and library types.
+- **Role:** the default implementation of core's services, nothing else. `createAppServices(options)` wires the factories and returns the services (`CoreServices`); there is no store object and no `useApp()`.
+- **Owns:** `notes` (load, save queue, debounced writes, `modified`), `properties` and `propertyActions` (catalog + `properties.json`), `spaces` (state, persistence, history), `commands` and `keybindings` (registry, dispatcher, context evaluation, overrides), `ui` (forms, messages, settings, palette), `library` (lock, reload), `overview`, `extensions` (the extension host), `chat`, `aiIndex`, `sidebar`, `canvas`, `tags`, `savedQueries` (built from the owning packages' factories), and the workbench commands (`workbench.ts`, an extension that reads `ext.services`).
+- **Must not import** a feature package's UI. It imports the factories and types it wires; the layer check (`scripts/checkBoundaries.ts`) enforces the allowed imports.
+- **Not built:** the dependency list in §4 still shows the target; the store still imports the agent, canvas, interactive, properties and sidebar factories to wire them.
 
 ### packages/nox (@nox/app)
 - **Role:** shell. Lays out sidebar, content area (the active tab's view), dialogs, palette; lists extensions. Hosted by `apps/electron` (Electron main/preload).
@@ -462,7 +463,7 @@ property of a type) whose extension is off is kept untouched (CONCEPT §3.3).
 | Today | Replaced by |
 | --- | --- |
 | `@nox/notes` | core (`Note`), workspace, canvas, interactive, agent |
-| `Register { store, bridge }` + `useApp()` returning the whole store | `Services` + `ext.services` / `useServices()` |
+| `Register { store, bridge }` + `useApp()` returning the whole store | `Services` + `ext.services` / `useServices()` (done; `Register` keeps the bridge only) |
 | `ExtensionApp` | `Services` |
 | `ext.registerX(...)` (13 wrappers) | `ext.contribute(points.x, ...)` |
 | `registerAgentTools`, `run_command`, `AgentToolContext` | commands with `args` + `agent`, `CommandContext` |

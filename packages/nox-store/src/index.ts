@@ -1,2 +1,1 @@
-export { createAppStore } from "./store";
-export type * from "./types";
+export { createAppServices } from "./store";

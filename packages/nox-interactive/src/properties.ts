@@ -8,7 +8,7 @@ import {
   untrack,
   type Accessor,
 } from "solid-js";
-import type { AppStore } from "@nox/core/register";
+import { useServices } from "@nox/core/extensions";
 import {
   optionsOf,
   withProp,
@@ -202,7 +202,7 @@ export function inferPropertyType(value: unknown): PropertyType | undefined {
   return kind && { id: kind };
 }
 
-/** Creates a library property (`AppStore.createProperty`). */
+/** Creates a library property (`PropertyActions.createProperty`). */
 export type CreateProperty = (
   name: string,
   type: PropertyType,
@@ -337,17 +337,18 @@ export const readProperties = (source: PropertySource) =>
   untrack(() => source.values());
 
 /** The property source of note `id` in the app, disposed with the current owner. */
-export function createAppNoteProperties(app: AppStore, id: string) {
+export function createAppNoteProperties(id: string) {
+  const { notes, properties: catalog, propertyActions } = useServices();
   const properties = createNotePropertySource(
-    app.properties,
-    () => app.notesById().get(id),
+    catalog,
+    () => notes.byId().get(id),
     (edit) =>
-      app.update(id, (item) => withProp(edit(item), "modified", Date.now())),
+      notes.edit(id, (item) => withProp(edit(item), "modified", Date.now())),
     // Synced state gets its fixed text definition, whatever the value looks like.
     (name, type) =>
       isStatePropertyId(name)
-        ? app.createProperty(name, { id: "text" }, stateDefinition(name))
-        : app.createProperty(name, type),
+        ? propertyActions.createProperty(name, { id: "text" }, stateDefinition(name))
+        : propertyActions.createProperty(name, type),
   );
   onCleanup(properties.dispose);
   return properties;

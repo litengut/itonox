@@ -442,8 +442,12 @@ export function createChat(host: ChatHost) {
     /** The running chat's ID, always up to date. */
     running: () => runningNow,
     /** Runs `task` once Claude's turn ends. */
-    afterTurn: (task: () => void) => afterTurn.push(task),
+    afterTurn: (task: () => void) => {
+      afterTurn.push(task);
+    },
     touchNote: touchChatNote,
+    /** Sends `text` as a prompt, without attachments and with the default effort. */
+    prompt: (text: string) => send({ text, attachments: [], effort: "" }),
     describeContext,
     subscribe,
   };

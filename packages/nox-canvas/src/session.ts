@@ -445,7 +445,15 @@ export function createCanvasSession(host: CanvasSessionHost): CanvasSession {
     },
     insertElements: insertCanvasElements,
     reload: reloadCanvas,
-    exportSvg: () => exportNote(true),
+    exportNote,
+    openImport,
+    importFile,
+    latestApi: () => apiNow,
+    setApi: setCanvasApi,
+    onChange: onCanvasChange,
+    flush: flushCanvasChanges,
+    focusPending: focus,
+    waitFor: waitForCanvas,
   };
 
   return {

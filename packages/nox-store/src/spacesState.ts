@@ -436,9 +436,21 @@ export function createSpacesState(host: SpacesHost) {
   }
 
   /** The part of the spaces service that needs only the spaces; the tab lists are added by the store. */
-  const service: Omit<SpacesService, "activeTab" | "tabs" | "pinned" | "essentials"> = {
+  const service: Omit<
+    SpacesService,
+    "activeTab" | "activeNote" | "tabs" | "pinned" | "essentials" | "previewKey" | "tabOf"
+  > = {
     state: spacesState,
     active: activeSpace,
+    activeKey: active,
+    canGoBack,
+    canGoForward,
+    create: addSpace,
+    editActive: (change) => mutateSpace(change, false),
+    moveSpace,
+    moveBetweenSpaces: moveTabBetweenSpaces,
+    latest: () => spacesNow,
+    latestActiveNoteId: activeNoteIdNow,
     open: (ref, opts) => {
       open(ref ? tabKey(ref) : null, opts?.focus, opts?.keep);
     },

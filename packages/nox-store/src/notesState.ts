@@ -144,7 +144,14 @@ export function createNotesState(host: NotesHost) {
     byId: notesById,
     latest: () => notesNow,
     commit,
+    edit: update,
+    createAndOpen: (kind) => create(kind),
+    createFromTemplate: (templateId) => createFromTemplate(templateId),
+    createTagged: (tags, place, initial) => createTagged(tags, place, initial),
+    rename: (id, title) => renameNote(id, title),
     remove: (id, opts) => (opts?.ask ? deleteNote(id) : removeById(id)),
+    removeTagged: (tag) => deleteNotesWithTag(tag),
+    removeEmpty: () => deleteEmptyNotes(),
     catalog: host.catalog,
     saved: host.saved,
   });
@@ -340,13 +347,6 @@ export function createNotesState(host: NotesHost) {
     noteService,
     commit,
     update,
-    create,
-    createFromTemplate,
-    renameNote,
-    deleteNote,
-    deleteNotesWithTag,
-    deleteEmptyNotes,
-    createTagged,
   };
 }
 

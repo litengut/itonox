@@ -12,8 +12,7 @@ import type {
 import { createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
-import { useApp } from "@nox/core/context";
-import { fileImporterFor, points } from "@nox/core/extensions";
+import { fileImporterFor, points, useServices } from "@nox/core/extensions";
 import {
   insertInteractiveEmbed,
   mountInteractiveEmbed,
@@ -54,7 +53,7 @@ const maxPoolSize = 3;
  * workspaces is a pure CSS visibility flip with zero React or Excalidraw work.
  */
 function CanvasSlot(props: { id: string; active: boolean }) {
-  const app = useApp();
+  const services = useServices();
   let host!: HTMLDivElement;
   let root: Root | undefined;
   let api: ExcalidrawImperativeAPI | null = null;
@@ -63,7 +62,7 @@ function CanvasSlot(props: { id: string; active: boolean }) {
   let lastWidth = 0;
   let lastHeight = 0;
   let switching = false;
-  const noteSignal = createMemo(() => app.notesById().get(props.id));
+  const noteSignal = createMemo(() => services.notes.byId().get(props.id));
   const viewMode = createMemo(() => {
     return noteSignal()?.properties?.["read-only"] === true;
   });
@@ -75,7 +74,7 @@ function CanvasSlot(props: { id: string; active: boolean }) {
     } else if (mode === "stamps") {
       const current = noteSignal();
       if (current && findPropertyStamps(api).length === 0) {
-        insertSetPropertyStamps(api, app, current);
+        insertSetPropertyStamps(api, services.properties, current);
       }
     }
   }
@@ -83,29 +82,29 @@ function CanvasSlot(props: { id: string; active: boolean }) {
   function renderIsland(note: NoteOf<"canvas">) {
     return h(CanvasIsland, {
       note,
-      appearance: app.canvasAppearance(),
+      appearance: services.canvas.appearance(),
       viewModeEnabled: viewMode(),
       onApi: (instance) => {
         api = instance;
         lastWidth = host.clientWidth;
         lastHeight = host.clientHeight;
         if (props.active) {
-          app.setCanvasApi(instance);
+          services.canvas.setApi(instance);
           requestAnimationFrame(() => {
-            if (props.active) app.focusPendingElement(instance);
+            if (props.active) services.canvas.focusPending(instance);
           });
         }
       },
       onChange: (elements: readonly ExcalidrawElement[], files: BinaryFiles) => {
         if (!props.active || switching) return;
-        app.onCanvasChange(props.id, elements, files);
+        services.canvas.onChange(props.id, elements, files);
       },
       mountInteractiveEmbed: (container: HTMLElement, noteId: string) =>
-        mountInteractiveEmbed(container, app, noteId),
+        mountInteractiveEmbed(container, services, noteId),
       mountPropertiesCard: (container: HTMLElement) =>
         mountPropertiesCard(
           container,
-          app,
+          services,
           props.id,
           (propertyId) => {
             if (api && !viewMode()) insertPropertyStamp(api, propertyId);
@@ -113,15 +112,15 @@ function CanvasSlot(props: { id: string; active: boolean }) {
           handleModeSelect,
         ),
       mountPropertyStamp: (container: HTMLElement, propertyId: string) =>
-        mountPropertyStamp(container, app, props.id, propertyId),
+        mountPropertyStamp(container, services, props.id, propertyId),
     });
   }
 
   // Update React props only when appearance or the read-only property changes.
   createEffect(
-    () => ({ appearance: app.canvasAppearance(), viewMode: viewMode() }),
+    () => ({ appearance: services.canvas.appearance(), viewMode: viewMode() }),
     () => {
-      const note = app.latestNotes().find((item) => item.id === props.id);
+      const note = services.notes.latest().find((item) => item.id === props.id);
       if (!note || !isKind(note, "canvas")) return;
       if (!root) {
         lastElements = note.elements;
@@ -145,8 +144,8 @@ function CanvasSlot(props: { id: string; active: boolean }) {
         }
         lastWidth = host.clientWidth;
         lastHeight = host.clientHeight;
-        app.flushCanvasChanges();
-        const latest = app.latestNotes().find((item) => item.id === props.id);
+        services.canvas.flush();
+        const latest = services.notes.latest().find((item) => item.id === props.id);
         lastElements = latest && isKind(latest, "canvas") ? latest.elements : undefined;
         lastFiles = latest && isKind(latest, "canvas") ? latest.files : undefined;
         return;
@@ -154,7 +153,7 @@ function CanvasSlot(props: { id: string; active: boolean }) {
 
       if (!api) return;
 
-      const note = app.latestNotes().find((item) => item.id === props.id);
+      const note = services.notes.latest().find((item) => item.id === props.id);
       if (
         note &&
         isKind(note, "canvas") &&
@@ -181,7 +180,7 @@ function CanvasSlot(props: { id: string; active: boolean }) {
         }
       }
 
-      app.setCanvasApi(api);
+      services.canvas.setApi(api);
       const instance = api;
       // Only refresh Excalidraw's bounds if the window/sidebar resized while hidden.
       const resized =
@@ -191,7 +190,7 @@ function CanvasSlot(props: { id: string; active: boolean }) {
         lastHeight = host.clientHeight;
         instance.refresh();
       }
-      app.focusPendingElement(instance);
+      services.canvas.focusPending(instance);
     },
   );
 
@@ -226,7 +225,7 @@ function CanvasSlot(props: { id: string; active: boolean }) {
     }
     const draggedTabId = event.dataTransfer?.getData(tabMime);
     if (draggedTabId && api) {
-      const dragged = app.notesById().get(draggedTabId);
+      const dragged = services.notes.byId().get(draggedTabId);
       if (dragged && isKind(dragged, "interactive")) {
         event.preventDefault();
         event.stopPropagation();
@@ -249,7 +248,7 @@ function CanvasSlot(props: { id: string; active: boolean }) {
     const at = api
       ? viewportCoordsToSceneCoords(event, api.getAppState())
       : undefined;
-    void app.importFile(file, at);
+    void services.canvas.importFile(file, at);
   };
 
   onSettled(() => {
@@ -258,10 +257,10 @@ function CanvasSlot(props: { id: string; active: boolean }) {
     return () => {
       host.removeEventListener("dragover", onDragOver, true);
       host.removeEventListener("drop", onDrop, true);
-      if (props.active) app.flushCanvasChanges();
+      if (props.active) services.canvas.flush();
       root?.unmount();
       root = undefined;
-      if (api && app.canvasApi() === api) app.setCanvasApi(null);
+      if (api && services.canvas.api() === api) services.canvas.setApi(null);
       api = null;
     };
   });
@@ -290,11 +289,11 @@ const maxInlineCanvasTags = 3;
  * opens the note's property editor in a popover.
  */
 function CanvasTags(props: { note: Note }) {
-  const app = useApp();
+  const services = useServices();
   const allTags = createMemo(() => readTags(props.note));
   const propertyCount = () =>
-    app.properties.visible().filter(({ property }) => {
-      const value = app.properties.read(props.note, property.id);
+    services.properties.visible().filter(({ property }) => {
+      const value = services.properties.read(props.note, property.id);
       return property.access === "editable" && value !== undefined && !isEmptyValue(value);
     }).length;
   const inlineTags = () => allTags().slice(0, maxInlineCanvasTags);
@@ -360,12 +359,12 @@ function CanvasTags(props: { note: Note }) {
           <div class="mb-1 flex items-center justify-between gap-2 border-b border-border px-0.5 pt-0.5 pb-1.5">
             <CanvasPropertiesModeSwitch
               onSelect={(mode) => {
-                const api = app.canvasApi();
+                const api = services.canvas.api();
                 if (!api) return;
                 if (mode === "card") {
                   insertOrFocusPropertiesCard(api);
                 } else if (mode === "stamps" && findPropertyStamps(api).length === 0) {
-                  insertSetPropertyStamps(api, app, props.note);
+                  insertSetPropertyStamps(api, services.properties, props.note);
                 }
               }}
             />
@@ -375,7 +374,7 @@ function CanvasTags(props: { note: Note }) {
                 class="inline-flex h-[22px] cursor-pointer items-center gap-1 rounded-sm px-[7px] text-[11px] font-medium text-surface-muted hover:bg-field-hover hover:text-surface-fg"
                 title="Place or focus draggable Properties Card on canvas"
                 onClick={() => {
-                  const api = app.canvasApi();
+                  const api = services.canvas.api();
                   if (api) insertOrFocusPropertiesCard(api);
                 }}
               >
@@ -387,8 +386,8 @@ function CanvasTags(props: { note: Note }) {
                 class="inline-flex h-[22px] cursor-pointer items-center gap-1 rounded-sm px-[7px] text-[11px] font-medium text-surface-muted hover:bg-field-hover hover:text-surface-fg"
                 title="Place stamps for all set properties on canvas"
                 onClick={() => {
-                  const api = app.canvasApi();
-                  if (api) insertSetPropertyStamps(api, app, props.note);
+                  const api = services.canvas.api();
+                  if (api) insertSetPropertyStamps(api, services.properties, props.note);
                 }}
               >
                 <Icon icon={Pin} size={12} />
@@ -400,7 +399,7 @@ function CanvasTags(props: { note: Note }) {
             note={props.note}
             expanded
             onStamp={(propertyId) => {
-              const api = app.canvasApi();
+              const api = services.canvas.api();
               if (api) insertPropertyStamp(api, propertyId);
             }}
             stampDragMime={propertyStampMime}
@@ -417,7 +416,7 @@ function CanvasTags(props: { note: Note }) {
  * without holding dozens of Excalidraw instances and GPU canvases in memory.
  */
 export function Canvas(props: { active: boolean }) {
-  const app = useApp();
+  const services = useServices();
   const [pool, setPool] = createSignal<string[]>([]);
   const lastUsed = new Map<string, number>();
   let useTick = 0;
@@ -426,7 +425,7 @@ export function Canvas(props: { active: boolean }) {
     !!note && isKind(note, "canvas");
 
   const activeCanvasId = createMemo(() => {
-    const note = app.activeNote();
+    const note = services.spaces.activeNote();
     return isCanvas(note) ? note.id : undefined;
   });
 
@@ -435,7 +434,7 @@ export function Canvas(props: { active: boolean }) {
     setPool((current) => {
       // Keep existing slots in stable DOM order so mounted React roots never move.
       if (current.includes(id)) return current;
-      const byId = app.notesById();
+      const byId = services.notes.byId();
       const live = current.filter((item) => isCanvas(byId.get(item)));
       live.push(id);
       // Evict least-recently-used canvases past the cap.
@@ -469,7 +468,7 @@ export function Canvas(props: { active: boolean }) {
 
   // Drop deleted notes from the pool.
   createEffect(
-    () => app.notesById(),
+    () => services.notes.byId(),
     (byId) => {
       setPool((current) => {
         const next = current.filter((id) => isCanvas(byId.get(id)));
@@ -479,7 +478,7 @@ export function Canvas(props: { active: boolean }) {
   );
 
   const activeCanvasNote = createMemo(() => {
-    const note = app.activeNote();
+    const note = services.spaces.activeNote();
     return isCanvas(note) ? note : undefined;
   });
 

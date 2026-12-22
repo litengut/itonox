@@ -12,8 +12,7 @@ import {
 } from "solid-js";
 import { NoteBanners } from "@nox/workspace/NoteBanners";
 import { SettingsPage } from "../settings/SettingsPage";
-import { useApp } from "@nox/core/context";
-import { points } from "@nox/core/extensions";
+import { points, useServices } from "@nox/core/extensions";
 import { isKind } from "@nox/core/notes";
 import { parseTabKey } from "@nox/core/spaces";
 import { claudePageId } from "@nox/agent/chat";
@@ -59,18 +58,18 @@ const ClaudePanel = lazy(() => import("@nox/agent/ui/ClaudePanel"), {
 });
 
 export function Shell() {
-  const app = useApp();
+  const services = useServices();
   // Compact mode and a collapsed sidebar with the "hidden" style both take
   // the sidebar out of the window's columns; it floats in on hover.
   const floating = () =>
-    app.sidebarMode() === "compact" ||
-    (app.sidebarCollapsed() && app.collapsedStyle() === "hidden");
-  const railed = () => app.sidebarCollapsed() && app.collapsedStyle() === "rail";
+    services.sidebar.mode() === "compact" ||
+    (services.sidebar.collapsed() && services.sidebar.collapsedStyle() === "hidden");
+  const railed = () => services.sidebar.collapsed() && services.sidebar.collapsedStyle() === "rail";
   const [claudeWidth, setClaudeWidth] = createSignal(loadClaudeWidth());
   const [pullWidth, setPullWidth] = createSignal<number | null>(null);
   const [claudeAnimating, setClaudeAnimating] = createSignal(false);
   const [renderedClaudeOpen, setRenderedClaudeOpen] = createSignal(
-    app.showClaude(),
+    services.chat.showClaude(),
   );
   let claudeAnimRaf = 0;
 
@@ -102,9 +101,9 @@ export function Shell() {
     if (reducedMotion() || Math.abs(toWidth - fromWidth) < 1) {
       setRenderedClaudeOpen(nextOpen);
       setPullWidth(null);
-      if (app.showClaude() !== nextOpen) {
+      if (services.chat.showClaude() !== nextOpen) {
         suppressClaudeTransition = true;
-        app.setShowClaude(nextOpen);
+        services.chat.setShowClaude(nextOpen);
       }
       finishClaudeMotion();
       return;
@@ -124,9 +123,9 @@ export function Shell() {
         claudeAnimRaf = 0;
         setRenderedClaudeOpen(nextOpen);
         setPullWidth(null);
-        if (app.showClaude() !== nextOpen) {
+        if (services.chat.showClaude() !== nextOpen) {
           suppressClaudeTransition = true;
-          app.setShowClaude(nextOpen);
+          services.chat.setShowClaude(nextOpen);
         }
         finishClaudeMotion();
       }
@@ -136,9 +135,9 @@ export function Shell() {
 
   let claudeInitialized = false;
   let suppressClaudeTransition = false;
-  let wasFullscreen = app.claudeFullscreen();
+  let wasFullscreen = services.chat.claudeFullscreen();
   createEffect(
-    () => ({ open: app.showClaude(), full: app.claudeFullscreen() }),
+    () => ({ open: services.chat.showClaude(), full: services.chat.claudeFullscreen() }),
     ({ open, full }) => {
       // Switching to or from the Claude tab snaps, like any tab switch.
       const tabSwitch = full !== wasFullscreen;
@@ -193,20 +192,20 @@ export function Shell() {
     return `opacity:${progress.toFixed(3)};transform:translate3d(${offset}px,0,0) scale(${scale.toFixed(4)})`;
   };
   const activePage = () => {
-    if (app.settingsOpen()) return undefined;
-    const ref = parseTabKey(app.active());
+    if (services.ui.settingsOpen()) return undefined;
+    const ref = parseTabKey(services.spaces.activeKey());
     if (ref?.type !== "page" || ref.id === claudePageId) return undefined;
     const spec = points.pages.items().find((page) => page.id === ref.id);
     return spec ? { spec, state: ref.state } : undefined;
   };
   const showingOverview = () =>
-    !app.settingsOpen() &&
+    !services.ui.settingsOpen() &&
     !activePage() &&
-    !app.claudeFullscreen() &&
-    !app.activeNote();
+    !services.chat.claudeFullscreen() &&
+    !services.spaces.activeNote();
   const showingKind = (kind: "canvas" | "markdown" | "interactive") => {
-    if (app.settingsOpen() || activePage()) return false;
-    const note = app.activeNote();
+    if (services.ui.settingsOpen() || activePage()) return false;
+    const note = services.spaces.activeNote();
     return !!note && isKind(note, kind);
   };
   const showingCanvas = () => showingKind("canvas");
@@ -221,11 +220,11 @@ export function Shell() {
   createEffect(showingInteractive, (showing) => {
     if (showing) setInteractiveUsed(true);
   });
-  createEffect(app.ready, (ready) => {
+  createEffect(services.library.ready, (ready) => {
     if (ready) warmOnIdle();
   });
   createEffect(
-    () => (app.ready() ? app.activeNote()?.properties.kind : undefined),
+    () => (services.library.ready() ? services.spaces.activeNote()?.properties.kind : undefined),
     (kind) => rememberEditor(kind),
   );
 
@@ -233,7 +232,7 @@ export function Shell() {
   let lastTintedSpaceId = "";
   createEffect(
     () => {
-      const space = app.activeSpace();
+      const space = services.spaces.active();
       return { id: space.id, tint: spaceTint(space) };
     },
     ({ id, tint }) => {
@@ -320,12 +319,12 @@ export function Shell() {
     <div
       class="zen-window shell"
       data-mode={floating() ? "compact" : "expanded"}
-      data-collapsed={app.sidebarCollapsed() ? "" : undefined}
-      data-library={app.libraryMode() !== "closed" ? app.libraryMode() : undefined}
+      data-collapsed={services.sidebar.collapsed() ? "" : undefined}
+      data-library={services.sidebar.libraryMode() !== "closed" ? services.sidebar.libraryMode() : undefined}
       data-mac={isMac ? "" : undefined}
-      data-tabs={app.tabLayout()}
-      data-claude-full={app.claudeFullscreen() && claudeOpen() ? "" : undefined}
-      style={`--sidebar-w:${railed() ? railWidth : app.sidebarWidth()}px;--sidebar-full-w:${app.sidebarWidth()}px`}
+      data-tabs={services.sidebar.tabLayout()}
+      data-claude-full={services.chat.claudeFullscreen() && claudeOpen() ? "" : undefined}
+      style={`--sidebar-w:${railed() ? railWidth : services.sidebar.width()}px;--sidebar-full-w:${services.sidebar.width()}px`}
     >
       <div class="window-tint live-tint" aria-hidden="true" />
       <div class="window-tint window-tint-next live-tint" aria-hidden="true" />
@@ -337,27 +336,27 @@ export function Shell() {
         aria-hidden="true"
       />
       <SidebarContext value={sidebarState}>
-        <div class="workbench" ref={workbench} inert={app.syncing()}>
+        <div class="workbench" ref={workbench} inert={services.library.busy()}>
           <div class="sidebar-slot">
             <Sidebar state={sidebarState} />
           </div>
           <main class="content">
             <div class="content-main flex min-h-0 min-w-0 flex-1 flex-col gap-1.5">
-              <Show when={app.tabLayout() === "horizontal"}>
+              <Show when={services.sidebar.tabLayout() === "horizontal"}>
                 <TabStrip />
               </Show>
               <div
                 class="zen-card content-card"
                 onClick={() => {
                   if (
-                    app.libraryMode() === "wide" ||
-                    app.libraryMode() === "compact"
+                    services.sidebar.libraryMode() === "wide" ||
+                    services.sidebar.libraryMode() === "compact"
                   ) {
-                    app.setLibraryMode("closed");
+                    services.sidebar.setLibraryMode("closed");
                   }
                 }}
               >
-                <Show when={app.ready()}>
+                <Show when={services.library.ready()}>
                   <div
                     class="overview-host"
                     data-active={showingOverview() ? "" : undefined}
@@ -374,7 +373,7 @@ export function Shell() {
                     aria-hidden={showingCanvas() ? undefined : "true"}
                     inert={!showingCanvas()}
                   >
-                    <Show when={app.activeNote()}>
+                    <Show when={services.spaces.activeNote()}>
                       {(note) =>
                         isKind(note(), "canvas") ? (
                           <NoteBanners note={note()} />
@@ -409,7 +408,7 @@ export function Shell() {
                   </div>
                 </Show>
                 <Switch>
-                  <Match when={app.settingsOpen()}>
+                  <Match when={services.ui.settingsOpen()}>
                     <SettingsPage />
                   </Match>
                   <Match when={activePage()}>
@@ -474,7 +473,7 @@ export function Shell() {
               </div>
           </main>
         </div>
-        <AfterFirstOpen when={app.paletteOpen()}>
+        <AfterFirstOpen when={services.ui.paletteOpen()}>
           <CommandPalette />
         </AfterFirstOpen>
       </SidebarContext>

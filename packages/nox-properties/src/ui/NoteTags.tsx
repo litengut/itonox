@@ -4,7 +4,6 @@ import { MenuItem, MenuSeparator } from "@ui-sdk/solid/menu";
 import { Filter, FilterX, X } from "lucide";
 import { createMemo, For, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { useApp } from "@nox/core/context";
 import { noteTitle, type Note } from "@nox/core/notes";
 import { tagColorClass, tagForeground, tagIcons } from "@nox/property-types/look";
 import { tagLook, type SidebarTag } from "@nox/properties/tags";
@@ -13,6 +12,7 @@ import { TagContextMenu } from "./TagMenu";
 import { Icon } from "@nox/ui/Icon";
 import { MenuIcon } from "@nox/ui/MenuIcon";
 import { AddTagInput } from "./AddTagInput";
+import { useServices } from "@nox/core/extensions";
 
 /**
  * Editable tag strip for a note: colored tag pills with context menus,
@@ -35,7 +35,7 @@ export function NoteTags(props: {
   /** Extra elements rendered between the tags and the `+` button (e.g. an overflow trigger). */
   children?: JSX.Element;
 }) {
-  const app = useApp();
+  const services = useServices();
   const noteTags = createMemo(() => readTags(props.note));
   const visibleTags = () => props.tags ?? noteTags();
   const handleTagClick = (tag: string) => {
@@ -43,8 +43,8 @@ export function NoteTags(props: {
       props.onTagClick(tag);
       return;
     }
-    app.setFilter(`#${tag}`);
-    app.open(null);
+    services.overview.setFilter(`#${tag}`);
+    services.spaces.open(null);
   };
 
   return (
@@ -52,7 +52,7 @@ export function NoteTags(props: {
       <For each={visibleTags()}>
         {(tag) => {
           const category = (): SidebarTag =>
-            app.tagOptionsByName().get(normalizeTag(tag)) ?? tagLook(tag, []);
+            services.tags.tagOptionsByName().get(normalizeTag(tag)) ?? tagLook(tag, []);
           const active = () => props.isFilterActive?.(tag) ?? false;
           return (
             <span class="note-card-tag">
@@ -84,8 +84,8 @@ export function NoteTags(props: {
                     </MenuItem>
                     <MenuItem
                       value="remove-tag-from-note"
-                      disabled={!app.ready()}
-                      onSelect={() => app.toggleTag(props.note.id, tag)}
+                      disabled={!services.library.ready()}
+                      onSelect={() => services.tags.toggleTag(props.note.id, tag)}
                     >
                       <MenuIcon icon={X} />
                       Remove tag from this note
@@ -99,8 +99,8 @@ export function NoteTags(props: {
                 class="note-card-tag-remove"
                 aria-label={`Remove tag ${tag} from ${noteTitle(props.note)}`}
                 title="Remove tag from this note"
-                disabled={!app.ready()}
-                onClick={() => app.toggleTag(props.note.id, tag)}
+                disabled={!services.library.ready()}
+                onClick={() => services.tags.toggleTag(props.note.id, tag)}
               >
                 <Icon icon={X} size={10} strokeWidth={2.5} />
               </button>
@@ -111,10 +111,10 @@ export function NoteTags(props: {
       {props.children}
       <Show when={props.showAdd !== false}>
         <AddTagInput
-          tags={app.tagOptions()}
+          tags={services.tags.tagOptions()}
           noteTags={noteTags()}
-          disabled={!app.ready()}
-          onAdd={(tag) => app.tagNote(props.note.id, tag)}
+          disabled={!services.library.ready()}
+          onAdd={(tag) => services.tags.tagNote(props.note.id, tag)}
         />
       </Show>
     </div>

@@ -1,7 +1,6 @@
 /** @jsxImportSource @solidjs/web */
 import { Eye, History } from "lucide";
 import { createMemo, Show } from "solid-js";
-import { useApp } from "@nox/core/context";
 import { hasDrawing } from "@nox/canvas/data";
 import {
   isKind,
@@ -16,6 +15,7 @@ import { normalizeTag } from "@nox/query/tagQuery";
 import { NoteTags } from "@nox/properties/ui/NoteTags";
 import { PropertyBadges } from "@nox/properties/PropertyBadges";
 import { TimeBadge } from "./TimeBadge";
+import { useServices } from "@nox/core/extensions";
 
 /**
  * A note card's metadata: AI description (or a content preview), tags,
@@ -30,14 +30,14 @@ export function CardMetadata(props: {
   isActive: (term: string) => boolean;
   onFilter: (term: string) => void;
 }) {
-  const app = useApp();
+  const { notes, properties } = useServices();
   const shown = createMemo(
-    () => new Set(app.properties.visible().filter(({ property }) => property.showOnCard).map(({ property }) => property.id)),
+    () => new Set(properties.visible().filter(({ property }) => property.showOnCard).map(({ property }) => property.id)),
   );
   // The AI description already fills the description line, so it never
   // repeats as a badge.
   const badgeDefs = createMemo(() =>
-    app.properties.visible().filter(({ property }) => property.id !== "description"),
+    properties.visible().filter(({ property }) => property.id !== "description"),
   );
   const tags = () =>
     shown().has("tags")
@@ -83,7 +83,7 @@ export function CardMetadata(props: {
         <Show when={shown().has("modified")}>
           <TimeBadge label="Modified" icon={History} value={noteModified(props.note)} />
         </Show>
-        <Show when={shown().has("opened") && app.lastOpened()[props.note.id]}>
+        <Show when={shown().has("opened") && notes.lastOpened()[props.note.id]}>
           {(opened) => <TimeBadge label="Opened" icon={Eye} value={opened()} />}
         </Show>
       </div>

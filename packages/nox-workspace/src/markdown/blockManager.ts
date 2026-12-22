@@ -1,5 +1,5 @@
 import { createSignal, untrack, type Accessor, type Setter } from "solid-js";
-import type { AppStore } from "@nox/core/register";
+import type { CoreServices } from "@nox/core/extensions";
 import type { SolidFence } from "@nox/interactive/blocks/fence";
 import type { PropertySource } from "@nox/interactive/properties";
 
@@ -37,7 +37,7 @@ export type Host = {
 
 /** What a block's view gets (see BlockView.tsx). */
 export type BlockViewProps = {
-  app: AppStore;
+  services: CoreServices;
   noteId: string;
   host: Host;
   properties: PropertySource;
@@ -94,7 +94,7 @@ export class BlockManager {
 
   constructor(
     private options: {
-      app: AppStore;
+      services: CoreServices;
       noteId: string;
       properties: PropertySource;
       actions: BlockActions;
@@ -246,7 +246,7 @@ export class BlockManager {
       height: minHeight,
     };
     const dispose = this.options.mount(host, {
-      app: this.options.app,
+      services: this.options.services,
       noteId: this.options.noteId,
       host,
       properties: this.options.properties,

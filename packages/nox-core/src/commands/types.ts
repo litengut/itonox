@@ -140,6 +140,19 @@ export type KeybindingOverride =
   | { command: string; key: string; args?: unknown; when?: string } // add
   | { command: string; key: string; remove: true }; // unbind a default
 
+/** The user's keybinding overrides: read, change and reset them. */
+export type KeybindingOverrides = {
+  /** The overrides, persisted. */
+  overrides: Accessor<KeybindingOverride[]>;
+  /** Replaces the command's default keys with `combo` ("" unbinds it). */
+  set: (command: string, combo: string) => void;
+  /** Back to the command's default keys. */
+  reset: (command: string) => void;
+  resetAll: () => void;
+  /** Whether the user changed the command's keys. */
+  isCustomized: (command: string) => boolean;
+};
+
 /** Context key → value type. Augmented by packages. */
 export interface ContextKeys {
   modalOpen: boolean;

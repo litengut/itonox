@@ -12,7 +12,7 @@ import {
   solidFence,
 } from "@nox/interactive/blocks/fence";
 import type { PropertySource } from "@nox/interactive/properties";
-import { createAppStore } from "@nox/store/store";
+import { createAppServices } from "@nox/store/store";
 import { BlockManager, type Host } from "./blockManager";
 import {
   editingBlock,
@@ -58,7 +58,7 @@ function mount(text: string, source = false) {
   const mounted: Host[] = [];
   const disposed: string[] = [];
   const manager = new BlockManager({
-    app: createAppStore({ extensions: [] }),
+    services: createAppServices({ extensions: [] }),
     noteId: "note",
     properties,
     actions: { edit() {}, copy() {}, duplicate() {}, remove() {} },

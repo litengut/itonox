@@ -10,8 +10,7 @@ import {
   X,
 } from "lucide";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
-import { useApp } from "@nox/core/context";
-import { points } from "@nox/core/extensions";
+import { points, useServices } from "@nox/core/extensions";
 import {
   eventToKeyCombo,
   keyComboToCaps,
@@ -73,7 +72,7 @@ export function ShortcutsPanel(props: {
   onQueryChange: (value: string) => void;
   onReturnToSpace: () => void;
 }) {
-  const app = useApp();
+  const { commands, keybindings, ui } = useServices();
   const [category, setCategory] = createSignal<CategoryFilter>("all");
   const [recordingSearch, setRecordingSearch] = createSignal(false);
   const [recordedSearchCombo, setRecordedSearchCombo] = createSignal<string | null>(
@@ -84,11 +83,11 @@ export function ShortcutsPanel(props: {
   const [selectedId, setSelectedId] = createSignal<string | null>(null);
 
   const commandOf = (id: string): CommandSpec | undefined =>
-    app.commands.all().find((command) => command.id === id);
+    commands.all().find((command) => command.id === id);
 
   /** Every command that has a default or a user key, in contribution order. */
   const rows = createMemo(() => {
-    const bindings = app.commands.bindings();
+    const bindings = commands.bindings();
     const ids = [
       ...new Set([
         ...points.keybindings.items().map((binding) => binding.command),
@@ -118,7 +117,7 @@ export function ShortcutsPanel(props: {
           rebindable: fixed.length === 0,
           effectiveKeys,
           fixed: fixedCaps(fixed),
-          custom: app.keybindingCustomized(id),
+          custom: keybindings.isCustomized(id),
           conflicts: effectiveKeys.flatMap((combo) =>
             (owners.get(combo) ?? [])
               .filter((other) => other !== id)
@@ -223,7 +222,7 @@ export function ShortcutsPanel(props: {
           event.stopImmediatePropagation();
           const next = pendingCombo();
           if (next) {
-            app.setKeybinding(target.id, next);
+            keybindings.set(target.id, next);
             setEditing(null);
             setPendingCombo(null);
           }
@@ -258,13 +257,13 @@ export function ShortcutsPanel(props: {
 
   const runShortcut = (id: string) => {
     props.onReturnToSpace();
-    app.commands
+    commands
       .execute(id, undefined, { source: "palette" })
-      .catch((error) => app.setMessage(String(error)));
+      .catch((error) => ui.message(String(error)));
   };
 
   const canRun = (row: ShortcutRow) =>
-    row.rebindable && app.commands.isEnabled(row.id);
+    row.rebindable && commands.isEnabled(row.id);
 
   return (
     <div
@@ -295,7 +294,7 @@ export function ShortcutsPanel(props: {
               <Button
                 variant="ghost"
                 size="xs"
-                onClick={() => app.resetAllKeybindings()}
+                onClick={() => keybindings.resetAll()}
               >
                 <Icon icon={RotateCcw} size={12} />
                 Reset all ({modifiedCount()})
@@ -496,7 +495,7 @@ export function ShortcutsPanel(props: {
                               title="Reset to default"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                app.resetKeybinding(row().id);
+                                keybindings.reset(row().id);
                               }}
                             >
                               <Icon icon={RotateCcw} size={12} />
@@ -677,7 +676,7 @@ export function ShortcutsPanel(props: {
                   onClick={() => {
                     const target = editing();
                     if (!target) return;
-                    app.setKeybinding(target.id, "");
+                    keybindings.set(target.id, "");
                     setEditing(null);
                     setPendingCombo(null);
                   }}
@@ -685,14 +684,14 @@ export function ShortcutsPanel(props: {
                   <Icon icon={Trash2} size={12} />
                   Unbind
                 </Button>
-                <Show when={app.keybindingCustomized(editing()!.id)}>
+                <Show when={keybindings.isCustomized(editing()!.id)}>
                   <Button
                     variant="ghost"
                     size="xs"
                     onClick={() => {
                       const target = editing();
                       if (!target) return;
-                      app.resetKeybinding(target.id);
+                      keybindings.reset(target.id);
                       setEditing(null);
                       setPendingCombo(null);
                     }}
@@ -721,7 +720,7 @@ export function ShortcutsPanel(props: {
                     const target = editing();
                     const next = pendingCombo();
                     if (!target || !next) return;
-                    app.setKeybinding(target.id, next);
+                    keybindings.set(target.id, next);
                     setEditing(null);
                     setPendingCombo(null);
                   }}

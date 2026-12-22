@@ -14,7 +14,6 @@ import {
 } from "solid-js";
 import { Portal } from "@solidjs/web";
 import { ChevronDown } from "lucide";
-import { useApp } from "@nox/core/context";
 import { isKind, noteTitle } from "@nox/core/notes";
 import {
   blockScope,
@@ -62,12 +61,13 @@ import {
 } from "@nox/ui/styles";
 import { cn } from "@nox/ui/cn";
 import { NoteFooters } from "../NoteBanners";
+import { useServices } from "@nox/core/extensions";
 
 const layerClass = "pointer-events-none absolute left-0 top-0 z-[3] h-0 w-0";
 
 export function MarkdownNote(props: { id: string; active: boolean }) {
-  const app = useApp();
-  const note = () => app.notesById().get(props.id);
+  const services = useServices();
+  const note = () => services.notes.byId().get(props.id);
   const markdownText = () => {
     const current = note();
     return current && isKind(current, "markdown") ? current.text : "";
@@ -77,14 +77,14 @@ export function MarkdownNote(props: { id: string; active: boolean }) {
     return (current && noteTitle(current)) || "Untitled";
   };
   const linkTargets = (): LinkTarget[] =>
-    app.latestNotes().map((item) => ({
+    services.notes.latest().map((item) => ({
       id: item.id,
       title: noteTitle(item),
       kind: String(item.properties.kind ?? ""),
     }));
   const [source, setSource] = createSignal(false);
   const [tools, setTools] = createSignal<ToolbarState>();
-  const previewing = () => app.markdownPreview() && props.active;
+  const previewing = () => services.ui.markdownPreview() && props.active;
   let host!: HTMLDivElement;
   // Footers (Backlinks…) scroll with the text: the editor gets them after its content.
   const editorFooter = document.createElement("div");
@@ -94,11 +94,11 @@ export function MarkdownNote(props: { id: string; active: boolean }) {
   let editor: ReturnType<typeof createEditor> | undefined;
   const openNote = (title: string) => {
     const target = resolveNote(linkTargets(), title);
-    if (target) app.open(target.id);
-    else app.setMessage(`No note named “${title}” was found.`);
+    if (target) services.spaces.open({ type: "note", id: target.id });
+    else services.ui.message(`No note named “${title}” was found.`);
   };
 
-  const properties = createAppNoteProperties(app, props.id);
+  const properties = createAppNoteProperties(props.id);
 
   // The block toolbar edits the text through the editor, which exists (hidden)
   // in Preview too.
@@ -108,7 +108,7 @@ export function MarkdownNote(props: { id: string; active: boolean }) {
     edit(key, line) {
       const fence = fenceOf(key);
       if (!editor || !fence) return;
-      if (app.markdownPreview()) app.setMarkdownPreview(false);
+      if (services.ui.markdownPreview()) services.ui.setMarkdownPreview(false);
       const { doc } = editor.view.state;
       const target =
         !fence.inline && line !== undefined && fence.line + line <= doc.lines
@@ -181,7 +181,7 @@ export function MarkdownNote(props: { id: string; active: boolean }) {
   const editorLayer = document.createElement("div");
   editorLayer.className = layerClass;
   const manager = new BlockManager({
-    app,
+    services,
     noteId: props.id,
     properties,
     actions,
@@ -253,7 +253,7 @@ export function MarkdownNote(props: { id: string; active: boolean }) {
             if (hadSolid || knownSolid) approveLocalEdit(props.id, known, markdown);
             remembered = markdown;
             known = markdown;
-            app.update(props.id, (latest) => withMarkdown(latest, markdown));
+            services.notes.edit(props.id, (latest) => withMarkdown(latest, markdown));
           },
         });
         editor.view.scrollDOM.append(editorFooter);
@@ -271,7 +271,7 @@ export function MarkdownNote(props: { id: string; active: boolean }) {
   );
   let reading = false;
   createEffect(
-    () => ({ active: props.active, preview: app.markdownPreview() }),
+    () => ({ active: props.active, preview: services.ui.markdownPreview() }),
     ({ active, preview }) => {
       if (active && !preview) {
         // Lay the blocks out over the editor again.
@@ -351,7 +351,7 @@ export function MarkdownNote(props: { id: string; active: boolean }) {
             </Show>
           </PopoverContent>
         </Popover>
-        <Show when={!app.markdownPreview()}>
+        <Show when={!services.ui.markdownPreview()}>
           <FormatBar
             state={tools()}
             run={(command) => {
@@ -365,12 +365,12 @@ export function MarkdownNote(props: { id: string; active: boolean }) {
           class={cn(segmentedCompact, "markdown-mode")}
           aria-label="Markdown mode"
           value={
-            app.markdownPreview() ? "preview" : source() ? "source" : "live"
+            services.ui.markdownPreview() ? "preview" : source() ? "source" : "live"
           }
           onValueChange={(value: string | null) => {
             if (!value) return;
             if (value !== "preview") setSource(value === "source");
-            app.setMarkdownPreview(value === "preview");
+            services.ui.setMarkdownPreview(value === "preview");
           }}
         >
           <SegmentedControlIndicator class={segmentedCompactIndicator} />
@@ -390,8 +390,8 @@ export function MarkdownNote(props: { id: string; active: boolean }) {
       </Show>
       <div
         class="md-writing"
-        hidden={app.markdownPreview()}
-        inert={app.syncing()}
+        hidden={services.ui.markdownPreview()}
+        inert={services.library.busy()}
         data-source={source() ? "" : undefined}
       >
         <div class="md-editor" ref={host} />
@@ -421,7 +421,7 @@ export function MarkdownNote(props: { id: string; active: boolean }) {
           )}
         </Show>
       </div>
-      <Show when={!app.markdownPreview() && note()}>
+      <Show when={!services.ui.markdownPreview() && note()}>
         {(current) => (
           <Portal mount={editorFooter}>
             <NoteFooters note={current()} />

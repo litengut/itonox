@@ -1,7 +1,6 @@
 /** @jsxImportSource @solidjs/web */
 import { Ban } from "lucide";
 import { createSignal, For, Show } from "solid-js";
-import { useApp } from "@nox/core/context";
 import {
   iconPalette,
   tagColorClass,
@@ -17,6 +16,7 @@ import { Icon } from "@nox/ui/Icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@nox/ui/Popover";
 import { fieldInput, tagIcon } from "@nox/ui/styles";
 import { noteCountLabel } from "./optionUsage";
+import { useServices } from "@nox/core/extensions";
 
 /**
  * Pieces shared by the tag manager and the select / multi-select option
@@ -41,12 +41,12 @@ export const chevron =
  * close whatever surface the settings sit in (the Library).
  */
 export function useShowNotes(handler: () => ((filter: string) => void) | undefined) {
-  const app = useApp();
+  const { overview, spaces } = useServices();
   return (filter: string) => {
     const custom = handler();
     if (custom) return custom(filter);
-    app.setFilter(filter);
-    app.open(null);
+    overview.setFilter(filter);
+    spaces.open(null);
   };
 }
 

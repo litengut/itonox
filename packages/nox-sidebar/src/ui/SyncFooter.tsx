@@ -1,7 +1,6 @@
 /** @jsxImportSource @solidjs/web */
 import { Dynamic } from "@solidjs/web";
-import { useApp } from "@nox/core/context";
-import { pickSyncProvider, points } from "@nox/core/extensions";
+import { pickSyncProvider, points, useServices } from "@nox/core/extensions";
 import { titleWithKey } from "@nox/core/commands";
 import { Button } from "@nox/ui/Button";
 import { cn } from "@nox/ui/cn";
@@ -13,11 +12,11 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 
 /** Sync status row at the bottom of the sidebar, with the providers' popover. */
 export function SyncFooter() {
-  const app = useApp();
+  const { commands, spaces, ui } = useServices();
   const [open, setOpen] = createSignal(false);
   const close = () => setOpen(false);
 
-  const active = createMemo(() => pickSyncProvider(points.syncProviders.items(), app.activeNote()));
+  const active = createMemo(() => pickSyncProvider(points.syncProviders.items(), spaces.activeNote()));
   // The reported provider first, then the others.
   const ordered = createMemo(() => {
     const first = active();
@@ -91,12 +90,12 @@ export function SyncFooter() {
         size="icon-xs"
         class="text-fg-muted"
         aria-label="Settings"
-        aria-pressed={app.settingsOpen() ? "true" : "false"}
-        title={titleWithKey("Settings", app.commands.keyLabel("workbench.settings"))}
+        aria-pressed={ui.settingsOpen() ? "true" : "false"}
+        title={titleWithKey("Settings", commands.keyLabel("workbench.settings"))}
         onClick={() => {
           close();
-          if (app.settingsOpen()) app.closeSettings();
-          else app.openSettings();
+          if (ui.settingsOpen()) ui.closeSettings();
+          else ui.openSettings();
         }}
       >
         <Icon icon={Settings} size={14} />

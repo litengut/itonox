@@ -20,7 +20,6 @@ import {
   onSettled,
   Show,
 } from "solid-js";
-import { useApp } from "@nox/core/context";
 import { componentList, saveComponent } from "./library";
 import {
   componentNameProblem,
@@ -41,6 +40,7 @@ import {
 import { readableError } from "@nox/ui/errors";
 import { Icon } from "@nox/ui/Icon";
 import { alert, fieldInput, fieldLabel } from "@nox/ui/styles";
+import { useServices } from "@nox/core/extensions";
 
 /** A small JSX editor for a component's source. */
 function SourceEditor(props: {
@@ -131,7 +131,7 @@ function PropRow(props: {
  * interactive notes use by name. Edits apply to every use.
  */
 export function ComponentLibraryDialog() {
-  const app = useApp();
+  const { notes, spaces } = useServices();
   const open = () => !!componentLibraryRequest();
   const [selected, setSelected] = createSignal<string | null>(null);
   const [name, setName] = createSignal("");
@@ -164,7 +164,7 @@ export function ComponentLibraryDialog() {
 
   const usages = createMemo(() => {
     const current = componentList().find((item) => item.id === selected());
-    return current ? findComponentUsages(current.name, app.notes()) : [];
+    return current ? findComponentUsages(current.name, notes.all()) : [];
   });
   const nameProblem = () => (name() ? componentNameProblem(name()) : null);
 
@@ -172,7 +172,7 @@ export function ComponentLibraryDialog() {
     setError("");
     try {
       const saved = saveComponent(
-        app,
+        notes,
         {
           name: name().trim(),
           source: source(),
@@ -214,7 +214,7 @@ export function ComponentLibraryDialog() {
     )
       return;
     // The app asks to delete the note; the library then shows another.
-    app.deleteNote(current);
+    notes.remove(current, { ask: true });
     load(componentList().find((item) => item.id !== current)?.id ?? null);
   }
 
@@ -354,7 +354,7 @@ export function ComponentLibraryDialog() {
                         onClick={() => {
                           if (usage.kind === "component") load(usage.noteId);
                           else {
-                            app.open(usage.noteId);
+                            spaces.open({ type: "note", id: usage.noteId });
                             closeComponentLibrary();
                           }
                         }}

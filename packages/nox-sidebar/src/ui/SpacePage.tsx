@@ -2,8 +2,7 @@
 import { Dynamic } from "@solidjs/web";
 import { LayoutGrid, Pin, Plus } from "lucide";
 import { createEffect, createMemo, For, onSettled, Show } from "solid-js";
-import { useApp } from "@nox/core/context";
-import { points } from "@nox/core/extensions";
+import { points, useServices } from "@nox/core/extensions";
 import { parseTabKey, spaceTabKeys, type Space } from "@nox/core/spaces";
 import { customFolder } from "@nox/query/customQueries";
 import { customQuery, foldersOf } from "@nox/query/savedQueries";
@@ -58,7 +57,7 @@ function SpaceNameInput(props: {
  * while swiping (`current` is false: they are inert).
  */
 export function SpacePage(props: { space: Space; current: boolean }) {
-  const app = useApp();
+  const services = useServices();
   const state = useSidebar();
   let scroller!: HTMLDivElement;
   let tabsSection!: HTMLElement;
@@ -69,7 +68,7 @@ export function SpacePage(props: { space: Space; current: boolean }) {
     if (!ref) return false;
     return ref.type === "page"
       ? points.pages.items().some((page) => page.id === ref.id)
-      : app.notesById().has(ref.id);
+      : services.notes.byId().has(ref.id);
   };
   const sameIds = (a: readonly string[] | undefined, b: readonly string[]) =>
     !!a && a.length === b.length && a.every((id, i) => id === b[i]);
@@ -127,7 +126,7 @@ export function SpacePage(props: { space: Space; current: boolean }) {
                 name={props.space.name}
                 onDone={(name) => {
                   state.setRenamingSpace(null);
-                  if (name) app.editSpace(props.space.id, { name });
+                  if (name) services.spaces.edit(props.space.id, (space) => ({ ...space, name }));
                 }}
               />
             }
@@ -145,9 +144,9 @@ export function SpacePage(props: { space: Space; current: boolean }) {
             data-active={activeId() === null ? "" : undefined}
             aria-current={activeId() === null ? "page" : undefined}
             aria-keyshortcuts="Meta+O Control+O"
-            title={titleWithKey("All notes", app.commands.keyLabel("workbench.allNotes"))}
+            title={titleWithKey("All notes", services.commands.keyLabel("workbench.allNotes"))}
             aria-label="All notes"
-            onClick={() => app.open(null)}
+            onClick={() => services.spaces.open(null)}
             data-drop-target={state.dropTarget() === "library" ? "" : undefined}
             onDragOver={(event) => {
               if (!copyToLibrary()) return;
@@ -186,7 +185,7 @@ export function SpacePage(props: { space: Space; current: boolean }) {
               const dragged = state.draggedTab();
               if (!dragged || !canDropPin()) return;
               event.preventDefault();
-              app.togglePin(dragged);
+              services.spaces.togglePin(dragged);
               state.endDrag();
             }}
           >
@@ -224,7 +223,7 @@ export function SpacePage(props: { space: Space; current: boolean }) {
               const dragged = state.draggedTab();
               if (!dragged || !canDropUnpin()) return;
               event.preventDefault();
-              app.togglePin(dragged);
+              services.spaces.togglePin(dragged);
               state.endDrag();
             }}
           >
@@ -244,10 +243,10 @@ export function SpacePage(props: { space: Space; current: boolean }) {
             <button
               type="button"
               class="row new-row"
-              title={titleWithKey("New Excalidraw canvas", app.commands.keyLabel("notes.newCanvas"))}
+              title={titleWithKey("New Excalidraw canvas", services.commands.keyLabel("notes.newCanvas"))}
               aria-label="New note"
-              disabled={!app.ready()}
-              onClick={() => app.create("canvas")}
+              disabled={!services.library.ready()}
+              onClick={() => services.notes.createAndOpen("canvas")}
             >
               <Icon icon={Plus} size={16} class="row-icon" />
               <span class="row-label">New note</span>
@@ -274,8 +273,8 @@ export function SpacePage(props: { space: Space; current: boolean }) {
                         component={owner().component}
                         folder={customFolder(owner().folder, query())}
                         activeId={activeId()}
-                        notes={app.notes()}
-                        catalog={app.properties}
+                        notes={services.notes.all()}
+                        catalog={services.properties}
                         open={state.queryOpen(query().expression)}
                         onOpenChange={(open: boolean) => state.expandQuery(query().expression, open)}
                       />

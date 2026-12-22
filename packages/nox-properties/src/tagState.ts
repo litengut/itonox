@@ -89,7 +89,7 @@ export function createTagState(host: TagHost) {
   );
 
   /** The tags hidden on Overview cards, always up to date (not the signal). */
-  const hiddenLatest = () => hiddenOverviewTagsNow;
+  const latestHiddenOverviewTags = () => hiddenOverviewTagsNow;
   /** Takes the hidden tags of a loaded property config; `publishHidden` shows them. */
   function loadHidden(value: unknown) {
     hiddenOverviewTagsNow = parseHiddenOverviewTags(value);
@@ -273,7 +273,7 @@ export function createTagState(host: TagHost) {
     setEditingTag,
     hiddenOverviewTags,
     setHiddenOverviewTags,
-    hiddenLatest,
+    latestHiddenOverviewTags,
     loadHidden,
     publishHidden,
   };

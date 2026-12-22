@@ -32,11 +32,10 @@ import { parseTabKey } from "@nox/core/spaces";
 import { prop, withProp } from "@nox/core/properties";
 import { readTags } from "@nox/query/tags";
 import { touched } from "./noteService";
-import { defineExtension, extensionDialogOpen, points } from "@nox/core/extensions";
+import { defineExtension, extensionDialogOpen, points, type CoreServices } from "@nox/core/extensions";
 import { stringArg, type CommandSpec, type ContextKeySpec, type KeybindingSpec } from "@nox/core/commands";
 import { propertyCommands } from "./propertyCommands";
 import { workspaceProperties } from "./workspaceProperties";
-import type { AppStore } from "./types";
 
 const inputFocused = () => {
   const el = document.activeElement;
@@ -47,42 +46,43 @@ const inputFocused = () => {
   );
 };
 
-function workbenchSpecs(app: AppStore) {
+function workbenchSpecs(services: CoreServices) {
+  const { notes, spaces, ui, library, tags, chat, aiIndex, canvas, sidebar } = services;
   const contextKeys: ContextKeySpec[] = [
     {
       key: "modalOpen",
       value: () =>
         !!(
-          app.form() ||
+          ui.form() ||
           extensionDialogOpen() ||
-          app.editingTag() ||
+          tags.editingTag() ||
           document.querySelector('[role="dialog"][aria-modal="true"]:not(.palette)')
         ),
     },
-    { key: "paletteOpen", value: app.paletteOpen },
-    { key: "settingsOpen", value: app.settingsOpen },
+    { key: "paletteOpen", value: ui.paletteOpen },
+    { key: "settingsOpen", value: ui.settingsOpen },
     { key: "inputFocused", value: inputFocused },
     {
       key: "activeTab",
-      value: () => (app.active() === null ? "none" : app.activeNote() ? "note" : "page"),
+      value: () => (spaces.activeKey() === null ? "none" : spaces.activeNote() ? "note" : "page"),
     },
     {
       key: "activeNoteKind",
       value: () => {
-        const note = app.activeNote();
+        const note = spaces.activeNote();
         return note ? prop(note, "kind") : undefined;
       },
     },
     {
       key: "activePage",
       value: () => {
-        const ref = parseTabKey(app.active());
+        const ref = parseTabKey(spaces.activeKey());
         return ref?.type === "page" ? ref.id : undefined;
       },
     },
-    { key: "spaceCount", value: () => app.spaces().length },
-    { key: "libraryReady", value: app.ready },
-    { key: "hasMessage", value: () => !!app.message() },
+    { key: "spaceCount", value: () => spaces.state().spaces.length },
+    { key: "libraryReady", value: library.ready },
+    { key: "hasMessage", value: () => !!ui.messageText() },
   ];
 
   const commands: CommandSpec[] = [
@@ -92,8 +92,8 @@ function workbenchSpecs(app: AppStore) {
       title: "Command palette",
       palette: false,
       run: () => {
-        app.setPaletteQuery("");
-        app.setPaletteOpen(!app.paletteOpen());
+        ui.setPaletteQuery("");
+        ui.setPaletteOpen(!ui.paletteOpen());
       },
     },
     {
@@ -101,21 +101,21 @@ function workbenchSpecs(app: AppStore) {
       category: "Quick actions",
       title: "All notes",
       icon: LayoutGrid,
-      run: () => app.open(null),
+      run: () => spaces.open(null),
     },
     {
       id: "workbench.back",
       category: "Workspace",
       title: "Go back",
       icon: ArrowLeft,
-      run: () => app.goBack(),
+      run: () => spaces.back(),
     },
     {
       id: "workbench.forward",
       category: "Workspace",
       title: "Go forward",
       icon: ArrowRight,
-      run: () => app.goForward(),
+      run: () => spaces.forward(),
     },
     {
       id: "workbench.settings",
@@ -123,26 +123,26 @@ function workbenchSpecs(app: AppStore) {
       title: "Settings",
       keywords: ["preferences", "options"],
       icon: Settings,
-      run: () => (app.settingsOpen() ? app.closeSettings() : app.openSettings()),
+      run: () => (ui.settingsOpen() ? ui.closeSettings() : ui.openSettings()),
     },
     {
       id: "workbench.propertiesSettings",
       category: "Settings and sync",
       title: "Properties settings",
       icon: Tags,
-      run: () => app.openSettings("tags"),
+      run: () => ui.openSettings("tags"),
     },
     {
       id: "workbench.toggleAppearance",
       category: "Settings and sync",
       get title() {
-        return app.appearance() === "dark" ? "Switch to light mode" : "Switch to dark mode";
+        return ui.appearance() === "dark" ? "Switch to light mode" : "Switch to dark mode";
       },
       keywords: ["theme", "appearance", "dark", "light"],
       get icon() {
-        return app.appearance() === "dark" ? Sun : Moon;
+        return ui.appearance() === "dark" ? Sun : Moon;
       },
-      run: () => app.setAppearance(app.appearance() === "dark" ? "light" : "dark"),
+      run: () => ui.setAppearance(ui.appearance() === "dark" ? "light" : "dark"),
     },
     {
       id: "workbench.migrateNotes",
@@ -150,7 +150,7 @@ function workbenchSpecs(app: AppStore) {
       title: "Migrate all notes to latest format",
       icon: RefreshCw,
       when: "libraryReady",
-      run: () => void app.migrateNotes(),
+      run: () => void library.migrate(),
     },
     {
       id: "workbench.dismissMessage",
@@ -158,14 +158,14 @@ function workbenchSpecs(app: AppStore) {
       title: "Dismiss message",
       icon: X,
       when: "hasMessage",
-      run: () => app.setMessage(""),
+      run: () => ui.message(""),
     },
     {
       id: "workbench.import",
       category: "Quick actions",
       title: "Import PDF, Markdown, or Excalidraw",
       icon: Upload,
-      run: () => app.openImport(),
+      run: () => canvas.openImport(),
     },
     // ------------------------------------------------------------ notes
     {
@@ -173,14 +173,14 @@ function workbenchSpecs(app: AppStore) {
       category: "Quick actions",
       title: "New canvas",
       icon: PenLine,
-      run: () => app.create("canvas"),
+      run: () => notes.createAndOpen("canvas"),
     },
     {
       id: "notes.newMarkdown",
       category: "Quick actions",
       title: "New Markdown note",
       icon: FileText,
-      run: () => app.create("markdown"),
+      run: () => notes.createAndOpen("markdown"),
     },
     {
       id: "notes.newInteractive",
@@ -188,8 +188,8 @@ function workbenchSpecs(app: AppStore) {
       title: "New interactive note",
       icon: Blocks,
       run: () => {
-        app.create("interactive");
-        app.setShowClaude(true);
+        notes.createAndOpen("interactive");
+        chat.setShowClaude(true);
       },
     },
     {
@@ -198,11 +198,11 @@ function workbenchSpecs(app: AppStore) {
       title: "New note from template",
       icon: Copy,
       choices: () =>
-        app
-          .notes()
+        notes
+          .all()
           .filter(isTemplate)
           .map((item) => ({ title: noteTitle(item) || "Untitled", args: { id: item.id }, icon: Copy })),
-      run: (args) => app.createFromTemplate(stringArg(args, "id")),
+      run: (args) => notes.createFromTemplate(stringArg(args, "id")),
     },
     {
       id: "notes.deleteEmpty",
@@ -211,7 +211,7 @@ function workbenchSpecs(app: AppStore) {
       keywords: ["clean up", "cleanup", "remove", "blank", "untitled"],
       icon: Trash2,
       when: "libraryReady",
-      run: () => app.deleteEmptyNotes(),
+      run: () => notes.removeEmpty(),
     },
     // --------------------------------------------------------- current note
     {
@@ -226,15 +226,15 @@ function workbenchSpecs(app: AppStore) {
       id: "note.toggleTemplate",
       category: "Current note",
       get title() {
-        const note = app.activeNote();
+        const note = spaces.activeNote();
         return note && isTemplate(note) ? "Stop using as template" : "Use as template";
       },
       icon: Copy,
       when: "activeNoteKind",
       run: () => {
-        const note = app.activeNote();
+        const note = spaces.activeNote();
         if (note)
-          app.update(note.id, (item) =>
+          notes.edit(note.id, (item) =>
             touched(withProp(item, "template", isTemplate(item) ? undefined : true)),
           );
       },
@@ -246,8 +246,8 @@ function workbenchSpecs(app: AppStore) {
       icon: Sparkles,
       when: "activeNoteKind",
       run: () => {
-        const note = app.activeNote();
-        if (note) void app.buildIndex(note.id);
+        const note = spaces.activeNote();
+        if (note) void aiIndex.buildIndex(note.id);
       },
     },
     {
@@ -257,15 +257,15 @@ function workbenchSpecs(app: AppStore) {
       icon: PenLine,
       when: "activeNoteKind",
       run: () => {
-        const note = app.activeNote();
+        const note = spaces.activeNote();
         if (!note) return;
-        app.ask({
+        ui.ask({
           title: "Rename note",
           label: "Title",
           value: noteTitle(note),
           confirm: (title) => {
             if (!title.trim()) throw new Error("Enter a title.");
-            app.renameNote(note.id, title.trim());
+            notes.rename(note.id, title.trim());
           },
         });
       },
@@ -276,7 +276,7 @@ function workbenchSpecs(app: AppStore) {
       title: "Export note",
       icon: ArrowDownToLine,
       when: "activeNoteKind",
-      run: () => void app.exportNote(),
+      run: () => void canvas.exportNote(),
     },
     {
       id: "note.delete",
@@ -286,28 +286,28 @@ function workbenchSpecs(app: AppStore) {
       icon: X,
       when: "activeNoteKind",
       run: () => {
-        const note = app.activeNote();
-        if (note) app.deleteNote(note.id);
+        const note = spaces.activeNote();
+        if (note) notes.remove(note.id, { ask: true });
       },
     },
     {
       id: "note.previewMarkdown",
       category: "Current note",
       get title() {
-        return app.markdownPreview() ? "Edit Markdown" : "Preview Markdown";
+        return ui.markdownPreview() ? "Edit Markdown" : "Preview Markdown";
       },
       icon: FileText,
       when: "activeNoteKind == markdown",
-      run: () => app.setMarkdownPreview(!app.markdownPreview()),
+      run: () => ui.setMarkdownPreview(!ui.markdownPreview()),
     },
-    ...propertyCommands(app),
+    ...propertyCommands(services),
     // ------------------------------------------------------------- tags
     {
       id: "tags.add",
       category: "Workspace",
       title: "Add tag",
       icon: Plus,
-      run: () => app.promptAddTag(),
+      run: () => tags.promptAddTag(),
     },
     {
       id: "tags.customize",
@@ -315,15 +315,15 @@ function workbenchSpecs(app: AppStore) {
       title: "Customize tag",
       icon: PenLine,
       choices: () =>
-        app.tagOptions().map(({ name, icon }) => ({
+        tags.tagOptions().map(({ name, icon }) => ({
           title: name,
           args: { tag: name },
           icon: tagIcons[icon],
           look: { property: "tags", option: name },
         })),
       run: (args) => {
-        if (app.sidebarMode() === "compact") app.setSidebarMode("expanded");
-        app.setEditingTag(stringArg(args, "tag"));
+        if (sidebar.mode() === "compact") sidebar.setMode("expanded");
+        tags.setEditingTag(stringArg(args, "tag"));
       },
     },
     {
@@ -333,9 +333,9 @@ function workbenchSpecs(app: AppStore) {
       icon: Trash2,
       choices: () => {
         // One pass over the notes, and only once they have loaded.
-        if (!app.ready()) return [];
-        const usage = tagUsageCounts(app.notes());
-        return app.tagOptions().flatMap(({ name, icon }) => {
+        if (!library.ready()) return [];
+        const usage = tagUsageCounts(notes.all());
+        return tags.tagOptions().flatMap(({ name, icon }) => {
           const count = usage.get(normalizeTag(name)) ?? 0;
           return count > 0
             ? [
@@ -349,7 +349,7 @@ function workbenchSpecs(app: AppStore) {
             : [];
         });
       },
-      run: (args) => app.deleteNotesWithTag(stringArg(args, "tag")),
+      run: (args) => notes.removeTagged(stringArg(args, "tag")),
     },
     {
       id: "tags.toggleOnNote",
@@ -358,10 +358,10 @@ function workbenchSpecs(app: AppStore) {
       icon: Plus,
       when: "activeNoteKind && libraryReady",
       choices: () => {
-        const note = app.activeNote();
+        const note = spaces.activeNote();
         if (!note) return [];
         const noteTags = new Set(readTags(note).map(normalizeTag));
-        return app.tagOptions().map(({ name }) => {
+        return tags.tagOptions().map(({ name }) => {
           const title = noteTags.has(normalizeTag(name))
             ? `Remove tag from note: ${name}`
             : `Add tag to note: ${name}`;
@@ -370,8 +370,8 @@ function workbenchSpecs(app: AppStore) {
         });
       },
       run: (args) => {
-        const note = app.activeNote();
-        if (note) app.toggleTag(note.id, stringArg(args, "tag"));
+        const note = spaces.activeNote();
+        if (note) tags.toggleTag(note.id, stringArg(args, "tag"));
       },
     },
     // ----------------------------------------------------------- Claude
@@ -379,21 +379,21 @@ function workbenchSpecs(app: AppStore) {
       id: "claude.toggle",
       category: "Claude",
       get title() {
-        return app.showClaude() ? "Hide Claude" : "Show Claude";
+        return chat.showClaude() ? "Hide Claude" : "Show Claude";
       },
       icon: Sparkles,
-      run: () => app.setShowClaude(!app.showClaude()),
+      run: () => chat.setShowClaude(!chat.showClaude()),
     },
     {
       id: "claude.toggleFullscreen",
       category: "Claude",
       get title() {
-        return app.claudeFullscreen() ? "Exit full-screen Claude" : "Full-screen Claude";
+        return chat.claudeFullscreen() ? "Exit full-screen Claude" : "Full-screen Claude";
       },
       get icon() {
-        return app.claudeFullscreen() ? Minimize2 : Maximize2;
+        return chat.claudeFullscreen() ? Minimize2 : Maximize2;
       },
-      run: () => app.setClaudeFullscreen(!app.claudeFullscreen()),
+      run: () => chat.setClaudeFullscreen(!chat.claudeFullscreen()),
     },
     {
       id: "claude.newChat",
@@ -401,8 +401,8 @@ function workbenchSpecs(app: AppStore) {
       title: "New Claude chat",
       icon: Sparkles,
       run: () => {
-        app.newChat(app.chatId());
-        app.setShowClaude(true);
+        chat.newChat(chat.chatId());
+        chat.setShowClaude(true);
       },
     },
     {
@@ -410,41 +410,41 @@ function workbenchSpecs(app: AppStore) {
       category: "Claude",
       title: "Library chat with Claude",
       icon: Sparkles,
-      run: () => app.openLibraryChat(),
+      run: () => chat.openLibraryChat(),
     },
     {
       id: "claude.indexNotes",
       category: "Claude",
       title: "Index and summarize notes with Claude",
       icon: Search,
-      run: () => void app.buildIndex(),
+      run: () => void aiIndex.buildIndex(),
     },
     {
       id: "claude.showActivity",
       category: "Claude",
       title: "Show AI activity",
       icon: ScrollText,
-      run: () => app.showActivity(),
+      run: () => aiIndex.showActivity(),
     },
     {
       id: "claude.toggleAutoIndex",
       category: "Claude",
       get title() {
-        return app.autoIndex()
+        return aiIndex.autoIndex()
           ? "Turn off automatic AI indexing"
           : "Turn on automatic AI indexing";
       },
       icon: Sparkles,
-      run: () => app.setAutoIndex(!app.autoIndex()),
+      run: () => aiIndex.setAutoIndex(!aiIndex.autoIndex()),
     },
     {
       id: "claude.toggleAutoTag",
       category: "Claude",
       get title() {
-        return app.autoTag() ? "Turn off automatic AI tagging" : "Turn on automatic AI tagging";
+        return aiIndex.autoTag() ? "Turn off automatic AI tagging" : "Turn on automatic AI tagging";
       },
       icon: Tags,
-      run: () => app.setAutoTag(!app.autoTag()),
+      run: () => aiIndex.setAutoTag(!aiIndex.autoTag()),
     },
   ];
 
@@ -469,35 +469,21 @@ function workbenchSpecs(app: AppStore) {
   return { contextKeys, commands, keys };
 }
 
-/** Store access for the built-in workbench extension. */
-export type WorkbenchService = {
-  store: AppStore;
-};
-
-declare module "@nox/core/extensions/services" {
-  interface Services {
-    workbench: WorkbenchService;
-  }
-}
-
 /**
  * The workbench: the app's own commands, keys and context keys (palette,
  * settings, new notes, tags, Claude, the open note). A locked built-in
- * extension; its commands drive the store via `ext.services.workbench`.
+ * extension; its commands drive the app through `ext.services`.
  */
 export const workbenchExtension = defineExtension({
   id: "workbench",
   name: "Workbench",
   locked: true,
   activate(ext) {
-    const workbench = ext.services.workbench;
-    if (!workbench)
-      throw new Error("Workbench extension requires the workbench service.");
-    const { contextKeys, commands, keys } = workbenchSpecs(workbench.store);
+    const { contextKeys, commands, keys } = workbenchSpecs(ext.services);
     for (const key of contextKeys) ext.contribute(points.contextKeys, key);
     for (const command of commands) ext.contribute(points.commands, command);
     for (const key of keys) ext.contribute(points.keybindings, key);
-    for (const property of workspaceProperties(workbench.store))
+    for (const property of workspaceProperties(ext.services.spaces))
       ext.contribute(points.properties, property);
   },
 });

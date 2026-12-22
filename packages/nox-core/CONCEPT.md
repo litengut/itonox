@@ -1,6 +1,6 @@
 # @nox/core — refactor concept
 
-Status: **draft for review** (2026-12-15). Nothing here is implemented yet.
+Status: **partly implemented**. Written as a draft on 2026-12-15; §6.4 (services) is built and describes the code as it is now. The other sections are the original concept and have not all been checked against the code since; where they differ, the code wins.
 
 ## 1. Goal
 
@@ -925,64 +925,48 @@ Lifecycle stays as today (a Solid root per activation, disposers in reverse, ena
 
 ### 6.4 Services: the narrow app API, split by domain
 
-`ExtensionApp` (one 25-member object typed through `Register`) becomes a set of services. Core defines the interfaces; the store implements them; packages add their own by augmentation:
+`ExtensionApp` (one 25-member object typed through `Register`) becomes a set of services. Core defines the interfaces; `@nox/store` implements them (`createAppServices`); packages add their own by augmentation. Components and commands read them with `useServices()` / `ext.services`; there is no app-wide store object and no `useApp()`.
+
+Services the app provides before any extension activates are non-optional in `useServices()`: core lists them in the open `AppProvidedServices` interface (packages add theirs by augmentation) and `CoreProvidedServices` derives from it. Services from optional extensions (`agent`, ...) stay optional.
 
 ```ts
 export interface Services {
   notes: NoteService;
   properties: PropertyCatalog;
+  propertyActions: PropertyActions; // create/save/delete a property, set a value, add an option
   spaces: SpacesService;
   commands: CommandService;
+  keybindings: KeybindingOverrides;
   ui: UiService;
   library: LibraryService;
+  overview: OverviewService;       // All notes: filter and results
+  extensions: ExtensionsService;   // which extensions exist and which are on
+  chat: ChatService;               // base in core, rest added by @nox/agent
+  aiIndex: AiIndexService;
+  sidebar: SidebarService;         // base in core, rest added by @nox/sidebar
 }
-// @nox/canvas augments:  canvas: CanvasService   (activeScene, insertElements, reload, view)
-// @nox/agent augments:   agent: AgentService
+// @nox/canvas augments:      canvas: CanvasService   (active scene, api, change/flush, export, import)
+// @nox/properties augments:  tags: TagService
+// @nox/query augments:       savedQueries: SavedQueriesService
+// @nox/agent augments:       agent: AgentService     (optional)
+```
 
+`chat` and `sidebar` are declared by interface merging: core declares the few members that packages below the owner use, and the owning package adds the rest in its `augment.ts`. That lets, for example, interactive send a prompt without importing the agent. The members of each service are in the interfaces in `packages/nox-core/src/extensions/services.ts` and `packages/nox-core/src/spaces/types.ts`; the main ones of `NoteService`:
+
+```ts
 export type NoteService = {
-  all: Accessor<readonly Note[]>;
-  byId: Accessor<ReadonlyMap<NoteId, Note>>;
-  get: (id: NoteId) => Note | undefined;
-  latest: () => readonly Note[]; // untracked, includes unflushed writes
-  /** Apply initial fields over the kind's defaults and set kind, created and modified. */
-  create: <K extends NoteKind>(
-    kind: K,
-    init?: { properties?: PropertyValues } & Partial<NoteKinds[K]>,
-  ) => NoteOf<K>;
-  /** Any change, including owner-written hidden properties; bumps `modified`. */
-  update: (
-    id: NoteId,
-    change: (note: Note) => Note,
-    origin?: ChangeOrigin,
-  ) => void;
-  /** The user/agent path: refuses readonly and hidden properties (§4.1). */
-  setProperty: (
-    id: NoteId,
-    prop: PropertyId,
-    value: PropertyValue | undefined,
-  ) => boolean;
-  remove: (id: NoteId, opts?: { ask?: boolean }) => void;
-  commit: (next: readonly Note[], origin: ChangeOrigin) => void; // bulk (sync)
-  saved: () => Promise<boolean>;
-};
-
-export type UiService = {
-  ask: (form: Form) => void; // one Form type (today there are two)
-  message: (text: string) => void;
-  openSettings: (section?: string) => void;
-  closeSettings: () => void;
-  settingsOpen: Accessor<boolean>;
-};
-
-export type LibraryService = {
-  ready: Accessor<boolean>;
-  busy: Accessor<boolean>;
-  withLock: <T>(task: () => Promise<T>) => Promise<T | undefined>;
-  reload: () => Promise<void>;
+  all; byId; get; latest;             // read: reactive, by id, untracked with unflushed writes
+  create; createAndOpen; createFromTemplate; createTagged; rename;
+  update;                             // origin "user" takes the editor's fast path (keeps a preview tab)
+  setProperty;                        // refuses readonly and hidden properties
+  remove(id, { ask });                // ask: confirm first
+  removeTagged; removeEmpty;
+  commit(next, origin);               // bulk (sync)
+  saved; saveStatus; lastOpened; openedBucket; today;
 };
 ```
 
-This is what removes core's need for `Register`/`AppStore`: core types everything itself, and `@nox/store` becomes "the default implementation of `Services`".
+Core types everything itself: `Register` only holds the app's bridge and extension list, and `@nox/store` is the default implementation of `Services` (`createAppServices` returns them; there is no store object). `PreviewContext`/`usePreviewApp` remain for the interactive sandbox's small `PreviewApp` type (`notesById`, `appearance`, `open`).
 
 ### 6.5 Main-process half
 
@@ -1187,7 +1171,7 @@ Each phase leaves the app working and typechecking.
 3. **Property model.** Core gets the mechanism (`Property`, `PropertyTypeSpec`, registry, catalog); queries, sorting, search and trees move to the new `@nox/query`; the type logic from `model.ts`/`edit.ts`/`sorting.ts` and the built-in property definitions move into the new `@nox/property-types`, one file per type; drop `"automatic"`. `@nox/properties` keeps only the UI (panel, settings, badges).
 4. **Note model into core.** Introduce `Note` and `NoteOf<K>` with top-level content fields (§3.1), hidden properties, `PropertyTypes` and the kind registry. Write the new note file format; old files are migrated on load (§8). Dissolve `@nox/notes`. (Largest phase: ~88 files import `@nox/notes`; good fit for parallel Sonnet subagents split by package.)
 5. **Spaces into core.** `TabRef/TabKey`, pages point, history, `SpacesService`; theme data → sidebar.
-6. **Services.** Replace `ExtensionApp` and `Register` with `Services`; extensions move to `ext.services.*`.
+6. **Services.** Replace `ExtensionApp` and `Register` with `Services`; extensions move to `ext.services.*`. **Done:** the store object, `useApp`, `AppContext`, the `agentHost` and `workbench` services are gone.
 7. **Disk format.** Done inside phases 3–5: each phase writes its file in the new format and migrates old files on load (§8).
 
 ---

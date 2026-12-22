@@ -5,7 +5,6 @@ import type { Command } from "@codemirror/view";
 import { Select } from "@nox/ui/Select";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@nox/ui/Menu";
 import { MenuIcon } from "@nox/ui/MenuIcon";
-import { useApp } from "@nox/core/context";
 import { Icon, type IconNode } from "@nox/ui/Icon";
 import { shortcutLabel } from "@nox/ui/Kbd";
 import {
@@ -33,6 +32,7 @@ import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { insertSolidBlockCommand } from "./blocks";
 import type { ToolbarState } from "./editor";
 import { block, formats, shortcuts } from "./format";
+import { useServices } from "@nox/core/extensions";
 
 const commands = {
   ...formats,
@@ -93,7 +93,7 @@ export function FormatBar(props: {
   state?: ToolbarState;
   run: (command: Command) => void;
 }) {
-  const app = useApp();
+  const { library } = useServices();
   let bar!: HTMLDivElement;
   const [width, setWidth] = createSignal(0);
   onSettled(() => {
@@ -133,7 +133,7 @@ export function FormatBar(props: {
       class="md-format"
       role="group"
       aria-label="Format Markdown"
-      inert={app.syncing()}
+      inert={library.busy()}
       style={{ "--tool-size": `${layout().size}px` }}
     >
       <div class="md-heading" style={{ width: `${layout().heading}px` }}>

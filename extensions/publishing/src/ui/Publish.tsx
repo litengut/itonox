@@ -15,11 +15,10 @@ import {
   History,
 } from "lucide";
 import { Icon } from "@nox/ui/Icon";
-import { defineExtension, points } from "@nox/core/extensions";
+import { defineExtension, points, useServices } from "@nox/core/extensions";
 import { nox } from "@nox/core/bridge";
 import { isKind, noteTitle, type Note } from "@nox/core/notes";
 import { prop } from "@nox/core/properties";
-import { useApp } from "@nox/core/context";
 import { Button, buttonClass } from "@nox/ui/Button";
 import {
   Dialog,
@@ -527,7 +526,7 @@ export const publishingExtension = defineExtension({
   },
 });
 export function Publish(props: { id: string }) {
-  const app = useApp();
+  const services = useServices();
   const [open, setOpen] = createSignal(false);
   const [site, setSite] = createSignal(initial(""));
   const [password, setPassword] = createSignal("");
@@ -564,8 +563,8 @@ export function Publish(props: { id: string }) {
   /** Stored state of this note's website, for the toolbar button. */
   const published = () =>
     folder() ? read("publishing:" + folder() + ":" + props.id) : undefined;
-  const note = () => app.notesById().get(props.id)!;
-  const all = () => Array.from(app.notesById().values());
+  const note = () => services.notes.byId().get(props.id)!;
+  const all = () => Array.from(services.notes.byId().values());
   const assets = () => {
     const n = note();
     return isKind(n, "interactive") ? n.assets || [] : [];
@@ -576,7 +575,7 @@ export function Publish(props: { id: string }) {
       site().assets,
       site().fields,
       site().includeText,
-      site().records.map((id) => app.notesById().get(id)),
+      site().records.map((id) => services.notes.byId().get(id)),
       site().appearance,
       Array.from(componentsByName()),
     ]);
@@ -703,7 +702,7 @@ export function Publish(props: { id: string }) {
     Array.from(
       new Set(
         site().records.flatMap((id) =>
-          Object.keys(app.notesById().get(id)?.properties || {}),
+          Object.keys(services.notes.byId().get(id)?.properties || {}),
         ),
       ),
     ).filter((field) => !["kind", "title"].includes(field) && !field.includes(":"));

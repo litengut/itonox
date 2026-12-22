@@ -9,9 +9,9 @@ import {
   Show,
 } from "solid-js";
 import { NoteBanners } from "./NoteBanners";
-import { useApp } from "@nox/core/context";
 import { isKind, type Note } from "@nox/core/notes";
 import "./views.css";
+import { useServices } from "@nox/core/extensions";
 
 const MarkdownNote = lazy(() => import("./markdown/MarkdownNote"), {
   export: "MarkdownNote",
@@ -25,7 +25,7 @@ const maxPoolSize = 3;
  * keeps the most recently used ones warm for fast switching.
  */
 export function NoteView(props: { active: boolean }) {
-  const app = useApp();
+  const { notes, spaces } = useServices();
   const [pool, setPool] = createSignal<string[]>([]);
   const lastUsed = new Map<string, number>();
   let useTick = 0;
@@ -33,7 +33,7 @@ export function NoteView(props: { active: boolean }) {
   const isMarkdown = (note: Note | undefined) => !!note && isKind(note, "markdown");
 
   const activeMarkdownId = createMemo(() => {
-    const note = app.activeNote();
+    const note = spaces.activeNote();
     return note && isKind(note, "markdown") ? note.id : undefined;
   });
 
@@ -45,7 +45,7 @@ export function NoteView(props: { active: boolean }) {
       lastUsed.set(id, ++useTick);
       setPool((current) => {
         if (current.includes(id)) return current;
-        const byId = app.notesById();
+        const byId = notes.byId();
         const live = current.filter((item) => isMarkdown(byId.get(item)));
         live.push(id);
         while (live.length > maxPoolSize) {
@@ -71,7 +71,7 @@ export function NoteView(props: { active: boolean }) {
 
   // Drop deleted notes from the pool.
   createEffect(
-    () => app.notesById(),
+    () => notes.byId(),
     (byId) => {
       setPool((current) => {
         const next = current.filter((id) => isMarkdown(byId.get(id)));
@@ -84,7 +84,7 @@ export function NoteView(props: { active: boolean }) {
     <div class="markdown-pool">
       <For each={pool()}>
         {(id) => {
-          const note = () => app.notesById().get(id);
+          const note = () => notes.byId().get(id);
           const isActive = () => props.active && activeMarkdownId() === id;
           return (
             <div
