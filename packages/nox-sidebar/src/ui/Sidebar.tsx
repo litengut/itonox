@@ -75,7 +75,12 @@ function NavButtons(props: { collapsed?: boolean }) {
         aria-controls="note-sidebar"
         aria-keyshortcuts="Meta+Shift+E Control+Shift+E"
         title={titleWithKey(`${collapsed() ? "Expand" : "Collapse"} sidebar`, services.commands.keyLabel("sidebar.toggleCollapsed"))}
-        onClick={() => services.sidebar.toggleCollapsed()}
+        onClick={(event) => {
+          services.sidebar.toggleCollapsed();
+          // A mouse click (detail > 0) must not leave focus here: the next key
+          // press or window switch would draw the keyboard focus ring on it.
+          if (event.detail > 0) event.currentTarget.blur();
+        }}
       >
         <Icon icon={collapsed() ? PanelLeftOpen : PanelLeftClose} size={16} />
       </Button>
