@@ -34,6 +34,7 @@ import type {
   OneNotePushRequest,
   OneNoteSectionTarget,
   OneNoteState,
+  SyncSectionMeta,
 } from "@nox/ext-onenote/types";
 
 export interface OneNoteSyncContext {
@@ -471,6 +472,93 @@ export async function pushSavedNotes(
 }
 
 /**
+ * Downloads and merges a list of OneNote sections into the local library,
+ * acknowledging each downloaded section's eTag once saved locally.
+ */
+export async function pullOneNoteSections(
+  ctx: OneNoteSyncContext,
+  sections: readonly SyncSectionMeta[],
+  onProgress: (label: string) => void,
+  { force = false }: { force?: boolean } = {},
+): Promise<{
+  state?: OneNoteState;
+  imported: number;
+  updated: number;
+  skipped: number;
+  conflicts: number;
+  errors: string[];
+}> {
+  let imported = 0;
+  let updated = 0;
+  let skipped = 0;
+  let conflicts = 0;
+  const errors: string[] = [];
+  let latestState: OneNoteState | undefined;
+
+  for (let i = 0; i < sections.length; i++) {
+    const meta = sections[i]!;
+    onProgress(`Syncing ${i + 1}/${sections.length}: ${meta.sectionName}…`);
+    try {
+      const downloaded = await oneNoteApi.invoke("download-section", meta, { force });
+      if (downloaded.status === "no-access") {
+        applyReadOnlyToNotes(ctx, (link) => link.sectionPath === meta.sectionPath);
+        const msg = `Download section "${meta.notebookName} › ${meta.sectionName}": ${downloaded.error}`;
+        errors.push(msg);
+        appendSyncLog("error", msg);
+        continue;
+      }
+      if (downloaded.status === "unchanged") {
+        if (downloaded.readOnly) {
+          applyReadOnlyToNotes(ctx, (link) => link.sectionPath === meta.sectionPath);
+        }
+        skipped++;
+        continue;
+      }
+      if (ctx.activeNote) ctx.getActiveScene(); // Flush pending canvas edits before merging.
+      const before = ctx.getLatestNotes();
+      const merged = await mergeDownloadedSection(before, downloaded.section);
+      if (ctx.activeNote) ctx.getActiveScene();
+      const latest = ctx.getLatestNotes();
+      if (latest.length !== before.length || latest.some((note, idx) => note !== before[idx])) {
+        throw new Error("Local notes changed during download. Sync again to retry this section.");
+      }
+      ctx.onCommitNotes(merged.notes);
+      const activeId = ctx.activeNote?.id;
+      if (
+        activeId &&
+        merged.notes.find((n) => n.id === activeId) !==
+          before.find((n) => n.id === activeId)
+      ) {
+        ctx.onReloadCanvas?.(activeId);
+      }
+      imported += merged.imported;
+      updated += merged.updated;
+      conflicts += merged.conflicts;
+      if (merged.imported || merged.updated || merged.conflicts) {
+        appendSyncLog(
+          "info",
+          `${meta.notebookName} / ${meta.sectionName}: ${merged.imported} new, ${merged.updated} updated${merged.conflicts ? `, ${merged.conflicts} conflicts` : ""}`,
+        );
+      }
+      if (ctx.saved && !(await ctx.saved())) {
+        throw new Error("Local save failed. Retry sync to download this section again.");
+      }
+      if (downloaded.section.eTag) {
+        latestState = await oneNoteApi.invoke("ack", {
+          [downloaded.section.sectionPath]: downloaded.section.eTag,
+        });
+      }
+    } catch (err) {
+      const msg = `Download section "${meta.notebookName} › ${meta.sectionName}": ${errorMessage(err)}`;
+      errors.push(msg);
+      appendSyncLog("error", msg);
+    }
+  }
+
+  return { state: latestState, imported, updated, skipped, conflicts, errors };
+}
+
+/**
  * With `force`, every section is downloaded again even when its eTag says it
  * is unchanged, so OneNote edits a stale eTag hid are found. Pages are still
  * matched by revision, so unchanged pages are left alone. With `pullOnly`,
@@ -541,82 +629,17 @@ export async function runFullOneNoteSync(
   for (const err of listed.errors) {
     appendSyncLog("error", err);
   }
-  let imported = 0;
-  let updated = 0;
-  let skipped = 0;
-  let conflicts = 0;
   errors.push(...listed.errors);
-  let latestState: OneNoteState | undefined;
 
-  for (let i = 0; i < listed.sections.length; i++) {
-    const meta = listed.sections[i]!;
-    onProgress(`Syncing ${i + 1}/${listed.sections.length}: ${meta.sectionName}…`);
-    try {
-      const downloaded = await oneNoteApi.invoke("download-section", meta, { force });
-      if (downloaded.status === "no-access") {
-        applyReadOnlyToNotes(ctx, (link) => link.sectionPath === meta.sectionPath);
-        const msg = `Download section "${meta.notebookName} › ${meta.sectionName}": ${downloaded.error}`;
-        errors.push(msg);
-        appendSyncLog("error", msg);
-        continue;
-      }
-      if (downloaded.status === "unchanged") {
-        if (downloaded.readOnly) {
-          applyReadOnlyToNotes(ctx, (link) => link.sectionPath === meta.sectionPath);
-        }
-        skipped++;
-        continue;
-      }
-      if (ctx.activeNote) ctx.getActiveScene(); // Flush pending canvas edits before merging.
-      const before = ctx.getLatestNotes();
-      const merged = await mergeDownloadedSection(before, downloaded.section);
-      if (ctx.activeNote) ctx.getActiveScene();
-      const latest = ctx.getLatestNotes();
-      if (latest.length !== before.length || latest.some((note, i) => note !== before[i])) {
-        throw new Error("Local notes changed during download. Sync again to retry this section.");
-      }
-      ctx.onCommitNotes(merged.notes);
-      const activeId = ctx.activeNote?.id;
-      if (
-        activeId &&
-        merged.notes.find((n) => n.id === activeId) !==
-          before.find((n) => n.id === activeId)
-      ) {
-        ctx.onReloadCanvas?.(activeId);
-      }
-      imported += merged.imported;
-      updated += merged.updated;
-      conflicts += merged.conflicts;
-      if (merged.imported || merged.updated || merged.conflicts) {
-        appendSyncLog(
-          "info",
-          `${meta.notebookName} / ${meta.sectionName}: ${merged.imported} new, ${merged.updated} updated${merged.conflicts ? `, ${merged.conflicts} conflicts` : ""}`,
-        );
-      }
-      if (ctx.saved && !(await ctx.saved())) {
-        throw new Error("Local save failed. Retry sync to download this section again.");
-      }
-      if (downloaded.section.eTag) {
-        latestState = await oneNoteApi.invoke("ack", {
-          [downloaded.section.sectionPath]: downloaded.section.eTag,
-        });
-      }
-    } catch (err) {
-      const msg = `Download section "${meta.notebookName} › ${meta.sectionName}": ${errorMessage(err)}`;
-      errors.push(msg);
-      appendSyncLog("error", msg);
-    }
-  }
-
-  if (!latestState) {
-    latestState = await oneNoteApi.invoke("ack", {});
-  }
+  const pulled = await pullOneNoteSections(ctx, listed.sections, onProgress, { force });
+  errors.push(...pulled.errors);
+  const latestState = pulled.state ?? (await oneNoteApi.invoke("ack", {}));
 
   const pushedPart = pushedCount
     ? `uploaded ${pushedCount} ${pushedCount === 1 ? "note" : "notes"}, `
     : "";
-  const conflictPart = conflicts ? `, ${conflicts} conflicts` : "";
-  const summary = `OneNote ${pullOnly ? "pulled" : force ? "force synced" : "synced"}: ${pushedPart}${imported} new, ${updated} updated${conflictPart} (${skipped} unchanged).`;
+  const conflictPart = pulled.conflicts ? `, ${pulled.conflicts} conflicts` : "";
+  const summary = `OneNote ${pullOnly ? "pulled" : force ? "force synced" : "synced"}: ${pushedPart}${pulled.imported} new, ${pulled.updated} updated${conflictPart} (${pulled.skipped} unchanged).`;
   appendSyncLog(errors.length ? "error" : "success", summary);
   ctx.onStatusMessage(summary);
   ctx.onSynced?.();

@@ -9,6 +9,7 @@
   "exports": {
     "./types": "./src/types.ts",
     "./links": "./src/links.ts",
+    "./openPage": "./src/openPage.ts",
     "./sync": "./src/sync.ts",
     "./mappingDebug": "./src/mappingDebug.ts",
     "./main/service": "./src/main/service.ts",
