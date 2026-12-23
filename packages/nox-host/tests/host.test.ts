@@ -104,6 +104,16 @@ describe("host", () => {
     await host.shutdown();
   });
 
+  it("knows which extensions the user turned off", async () => {
+    const demo = defineMainExtension({ id: "demo", activateMain() {} });
+    const host = createHost({ platform: platform(), extensions: [demo] });
+    expect(host.extensions.enabled("demo")).toBe(true);
+    expect(host.extensions.enabled("unknown")).toBe(false);
+    await host.invoke(fakeClient("1"), "preferences:save", [{ extensions: { demo: false } }]);
+    expect(host.extensions.enabled("demo")).toBe(false);
+    await host.shutdown();
+  });
+
   it("rejects two handlers on one extension channel", () => {
     const duplicate = defineMainExtension({
       id: "dup",

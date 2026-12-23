@@ -1,6 +1,11 @@
 import { extensionChannel } from "@nox/core/mainExtensions";
-import { findOneNoteDeepLink, isOneNoteDeepLink } from "@nox/ext-onenote/openPage";
-import { app, BrowserWindow, ipcMain } from "electron";
+import {
+  browserUrl,
+  findOneNoteDeepLink,
+  isOneNoteDeepLink,
+  parseOneNoteDeepLink,
+} from "@nox/ext-onenote/openPage";
+import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
 import path from "node:path";
 import { createHost } from "@nox/host";
 import { builtinMainExtensions } from "./extensions";
@@ -48,6 +53,12 @@ if (!app.requestSingleInstanceLock()) {
   // `open-url` (often before ready) on macOS.
   let pendingPage: string | undefined = findOneNoteDeepLink(process.argv);
   let pageWindow: BrowserWindow | undefined;
+  /** The window opened last. `getAllWindows` also has the hidden one that moves old storage. */
+  let appWindow: BrowserWindow | undefined;
+
+  function openAppWindow() {
+    appWindow = openWindow({ host, devOrigin, branch });
+  }
 
   function focusWindow(win: BrowserWindow) {
     if (win.isDestroyed()) return;
@@ -63,13 +74,44 @@ if (!app.requestSingleInstanceLock()) {
     pendingPage = undefined;
   }
 
+  /** With OneNote sync turned off no page listens for the link: offer the browser instead. */
+  async function offerBrowserWhenOff() {
+    if (!pendingPage || host.extensions.enabled("onenote")) return;
+    const parsed = parseOneNoteDeepLink(pendingPage);
+    pendingPage = undefined;
+    const web = parsed && browserUrl(parsed);
+    const win = appWindow;
+    if (!win || win.isDestroyed()) return;
+    // A new window stays hidden until its first paint, at most 3 seconds, and
+    // would then cover a dialog that is already open.
+    if (!win.isVisible() && !win.isMinimized()) {
+      await new Promise<void>((resolve) => {
+        win.once("show", () => resolve());
+        setTimeout(resolve, 4000);
+      });
+      if (win.isDestroyed()) return;
+    }
+    const { response } = await dialog.showMessageBox(win, {
+      type: "info",
+      message: "OneNote sync is turned off in Nox",
+      detail: web
+        ? `Turn it on in Settings to open OneNote links here, or open this one on ${new URL(web).host}.`
+        : "Turn it on in Settings to open OneNote links here.",
+      buttons: web ? ["Open in browser", "Cancel"] : ["OK"],
+      defaultId: 0,
+      cancelId: web ? 1 : 0,
+    });
+    if (web && response === 0) await shell.openExternal(web);
+  }
+
   function handleDeepLink(url: string) {
     if (!isOneNoteDeepLink(url)) return;
     pendingPage = url;
     if (app.isReady()) {
       const existing = BrowserWindow.getAllWindows()[0];
-      if (!existing) openWindow({ host, devOrigin, branch });
+      if (!existing) openAppWindow();
       else if (!pageWindow && (existing.isVisible() || existing.isMinimized())) focusWindow(existing);
+      void offerBrowserWhenOff().catch(console.error);
     }
     showPendingPage();
   }
@@ -105,18 +147,19 @@ if (!app.requestSingleInstanceLock()) {
     if (existing) {
       if (existing.isVisible() || existing.isMinimized()) focusWindow(existing);
     } else {
-      openWindow({ host, devOrigin, branch });
+      openAppWindow();
     }
   });
 
   app.whenReady().then(() => {
     if (process.platform === "darwin") app.dock?.setIcon(appIcon);
     handleProtocols(host, path.resolve(import.meta.dirname, "../renderer"));
-    if (!BrowserWindow.getAllWindows().length) openWindow({ host, devOrigin, branch });
+    if (!BrowserWindow.getAllWindows().length) openAppWindow();
+    void offerBrowserWhenOff().catch(console.error);
   });
 
   app.on("activate", () => {
-    if (!BrowserWindow.getAllWindows().length) openWindow({ host, devOrigin, branch });
+    if (!BrowserWindow.getAllWindows().length) openAppWindow();
   });
 
   // Let extensions finish their work (Git commits the last edits). Bounded so a

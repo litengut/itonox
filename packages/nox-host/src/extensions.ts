@@ -108,6 +108,11 @@ export function createExtensionHost(
   }
 
   return {
+    /** Whether the user has the extension `id` turned on. */
+    enabled(id: string) {
+      const extension = extensions.find((item) => item.id === id);
+      return !!extension && enabledIn(services.library(), extension);
+    },
     /** Every `ext:<id>:<method>` channel the extensions handle. */
     channels: () => [...handlers.keys()],
     /** Answers a call to an extension channel. */

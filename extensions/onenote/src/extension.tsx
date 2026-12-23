@@ -1,11 +1,8 @@
 /** @jsxImportSource @solidjs/web */
 import "@nox/canvas/augment";
 import { activeNoteOf, defineExtension, points } from "@nox/core/extensions";
-import {
-  findMatchingNotebook,
-  resolveOneNoteDeepLink,
-  selectMatchingSections,
-} from "./openPage";
+import { createDeepLinkOpener, type DeepLinkOpener } from "./deepLink";
+import { selectMatchingSections, type ParsedOneNoteDeepLink } from "./openPage";
 import { oneNoteApi } from "./client";
 import { isConflictCopy, isKind, noteCreated, noteModified, noteTitle } from "@nox/core/notes";
 import { prop } from "@nox/core/properties";
@@ -16,6 +13,12 @@ import { queryPoints } from "@nox/query/points";
 import { Cloud, RefreshCw, Search, Upload, type IconNode } from "lucide";
 import { createEffect, onCleanup } from "solid-js";
 import { askDeleteOneNote, OneNoteDeleteDialog } from "./ui/OneNoteDeleteDialog";
+import {
+  closeOneNoteLinkDialog,
+  offerOneNoteInBrowser,
+  OneNoteLinkDialog,
+  oneNoteLinkDialogOpen,
+} from "./ui/OneNoteLinkDialog";
 import {
   OneNoteExportDialog,
   oneNoteExportOpen,
@@ -80,11 +83,12 @@ export const oneNoteExtension = defineExtension({
     const { services } = ext;
     ext.on("notes.saved", startAutomaticSync(services));
     const actions = createOneNoteActions(services);
+    const syncBusy = () => !!footerBusyLabel() || services.library.busy();
+    let opener: DeepLinkOpener | undefined;
     createEffect(
       () => services.library.ready(),
       (ready) => {
         if (!ready) return;
-        let openSeq = 0;
         const collectSyncedPages = () =>
           services.notes.latest().flatMap((note) => {
             const link = prop(note, "onenote:link");
@@ -101,127 +105,57 @@ export const oneNoteExtension = defineExtension({
               : [];
           });
 
-        async function openDeepLink(url: string) {
-          const seq = ++openSeq;
-          const initial = resolveOneNoteDeepLink(url, collectSyncedPages());
-          if (initial.status === "matched") {
-            services.spaces.open({ type: "note", id: initial.id }, { keep: true });
-            return;
-          }
-          if (initial.status === "ambiguous") {
-            services.ui.message(
-              "Multiple OneNote pages match this link. Open it from the OneNote sidebar.",
-            );
-            return;
-          }
-          if (initial.status === "invalid") {
-            services.ui.message("Could not open this OneNote link.");
-            return;
-          }
-
-          const { parsed } = initial;
-          if (!services.library.ready() || services.library.busy()) {
-            services.ui.message("Could not find this OneNote page yet. Try again in a moment.");
-            return;
-          }
-
-          const state = await oneNoteApi.invoke("state").catch(() => undefined);
-          if (seq !== openSeq) return;
-          if (!state?.signedInRead) {
-            services.ui.message(
-              "This OneNote page isn't synced yet. Sign in to OneNote in Settings to sync your notebooks.",
-            );
-            return;
-          }
-          if (!state.selectedNotebookIds.length) {
-            services.ui.message(
-              "This OneNote page isn't synced yet. Select notebooks in OneNote Settings and sync.",
-            );
-            return;
-          }
-
-          const configuredOrigin = state.config.sharePointOrigin
-            ? URL.parse(state.config.sharePointOrigin)?.origin.toLowerCase()
-            : undefined;
-          if (parsed.siteOrigin && configuredOrigin && configuredOrigin !== parsed.siteOrigin) {
-            services.ui.message(
-              "This OneNote link points to a different SharePoint site than the one configured in OneNote Settings.",
-            );
-            return;
-          }
-
-          const matchedNotebook = findMatchingNotebook(parsed, state.notebooks);
-          if (matchedNotebook && !state.selectedNotebookIds.includes(matchedNotebook.id)) {
-            services.ui.message(
-              `Notebook “${matchedNotebook.name}” isn't selected for OneNote sync. Enable it in OneNote Settings and sync.`,
-            );
-            return;
-          }
-
-          if (footerBusyLabel()) {
-            services.ui.message(
-              "OneNote sync is already running. Try opening this link again once it finishes.",
-            );
-            return;
-          }
-
+        /** Downloads the sections `parsed` can be in, so the page can be looked up again. */
+        async function lookUp(parsed: ParsedOneNoteDeepLink, isCurrent: () => boolean) {
           setFooterBusyLabel("Looking up OneNote page…");
-          let syncError: string | undefined;
           try {
             const listed = await oneNoteApi.invoke("list-sections");
-            if (seq !== openSeq) return;
+            if (!isCurrent()) return {};
             setListedSections(listed.sections);
-            if (listed.errors.length) {
-              for (const err of listed.errors) appendSyncLog("error", err);
-              syncError = listed.errors[0];
-            }
+            for (const err of listed.errors) appendSyncLog("error", err);
 
             const { sections: targets, targeted } = selectMatchingSections(parsed, listed.sections);
-            if (targeted && targets.length === 0) {
-              services.ui.message(
-                "Could not find this OneNote page in your selected notebooks. Check your notebook selection in OneNote Settings.",
-              );
-              return;
-            }
-            if (targets.length > 0) {
-              const ctx = syncContext(services);
-              ctx.onStatusMessage = () => {};
-              const pulled = await pullOneNoteSections(ctx, targets, setFooterBusyLabel, {
-                force: targeted,
-              });
-              if (pulled.errors.length && !syncError) syncError = pulled.errors[0];
-              if (pulled.imported || pulled.updated || pulled.conflicts) bumpOneNoteSync();
-            }
+            if (!targets.length) return { error: listed.errors[0], outsideSelection: targeted };
+            const ctx = syncContext(services);
+            ctx.onStatusMessage = () => {};
+            const pulled = await pullOneNoteSections(ctx, targets, setFooterBusyLabel, {
+              force: targeted,
+            });
+            if (pulled.imported || pulled.updated || pulled.conflicts) bumpOneNoteSync();
+            return { error: listed.errors[0] ?? pulled.errors[0] };
           } catch (err) {
-            const msg = errorMessage(err);
-            appendSyncLog("error", msg);
-            syncError = msg;
+            const error = errorMessage(err);
+            appendSyncLog("error", error);
+            return { error };
           } finally {
             setFooterBusyLabel(null);
           }
-
-          if (seq !== openSeq) return;
-          const retried = resolveOneNoteDeepLink(url, collectSyncedPages());
-          if (retried.status === "matched") {
-            services.spaces.open({ type: "note", id: retried.id }, { keep: true });
-          } else if (retried.status === "ambiguous") {
-            services.ui.message(
-              "Multiple OneNote pages match this link. Open it from the OneNote sidebar.",
-            );
-          } else if (syncError) {
-            services.ui.message(`Could not find this OneNote page (${syncError}).`);
-          } else {
-            services.ui.message(
-              "Could not find this OneNote page after syncing. Check that its notebook is selected in OneNote Settings.",
-            );
-          }
         }
 
+        opener = createDeepLinkOpener({
+          pages: collectSyncedPages,
+          open: (id) => services.spaces.open({ type: "note", id }, { keep: true }),
+          busy: syncBusy,
+          waiting: () =>
+            services.ui.message("Nox is syncing. The OneNote link opens when it finishes."),
+          state: () => oneNoteApi.invoke("state"),
+          lookUp,
+          failed(reason, url) {
+            if (url) offerOneNoteInBrowser(reason, url);
+            else services.ui.message(reason);
+          },
+        });
+
         return oneNoteApi.on<string>("open-page", (url) => {
-          void openDeepLink(url);
+          closeOneNoteLinkDialog();
+          void opener?.open(url);
         });
       },
     );
+    // A link that arrived during a sync opens once the sync is done.
+    createEffect(syncBusy, (busy) => {
+      if (!busy) opener?.resume();
+    });
     ext.contribute(points.settingsSections, {
       id: "onenote",
       label: "OneNote sync",
@@ -299,6 +233,10 @@ export const oneNoteExtension = defineExtension({
     ext.contribute(points.dialogs, {
       component: () => <OneNoteExportDialog exportDrawing={actions.exportDrawing} />,
       open: oneNoteExportOpen,
+    });
+    ext.contribute(points.dialogs, {
+      component: OneNoteLinkDialog,
+      open: oneNoteLinkDialogOpen,
     });
     ext.contribute(points.dialogs, {
       component: () => <OneNoteMappingDialog services={services} />,

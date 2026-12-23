@@ -20,6 +20,8 @@ export type ParsedOneNoteDeepLink = {
   title?: string;
   /** Distinct candidate titles in preference order (explicit `title`, then `url`/`webUrl`). */
   titles: string[];
+  /** The titles found in `url`/`webUrl`: they name a page, unlike an explicit `title`, which may be a label. */
+  urlTitles: string[];
   section?: string;
   siteOrigin?: string;
   sectionPath?: string;
@@ -51,6 +53,8 @@ const COMPACT_GUID_RE = /(?:^|[^a-f0-9])([a-f0-9]{32})(?=$|[^a-f0-9])/i;
 const SHAREPOINT_SYSTEM_PATH_RE = /\/(?:_layouts|_api|_vti_bin|forms)\//i;
 const NON_FOLDER_EXT_RE =
   /\.(?:aspx|html?|php|jsp|one|onetoc2|pdf|docx?|xlsx?|pptx?|txt|md|json|xml|js|css)$/i;
+const SHAREPOINT_HOST_RE = /\.sharepoint(?:-df)?\.com$/i;
+const ONENOTE_HOST_RE = /(?:^|\.)onenote\.com$/i;
 const SITE_ROOT_PREFIXES = new Set(["sites", "teams", "personal"]);
 const FRAGMENT_META_RE = /^(?:section-id|page-id|base-path)=|^end$/i;
 
@@ -107,7 +111,8 @@ function parseHttpsUrl(raw: string): URL | undefined {
 }
 
 type ExtractedUrlSignals = {
-  origin: string;
+  /** The site the page is on. Not set for onenote.com, which shows pages of any site. */
+  origin?: string;
   sectionPath?: string;
   sectionName?: string;
   folderPath?: string;
@@ -218,11 +223,13 @@ function isLikelyFolderPath(decodedPath: string): boolean {
 }
 
 function extractSignalsFromHttpsUrl(url: URL): ExtractedUrlSignals {
-  const signals: ExtractedUrlSignals = {
-    origin: url.origin.toLowerCase(),
-  };
+  const onSharePoint = SHAREPOINT_HOST_RE.test(url.hostname);
+  const signals: ExtractedUrlSignals = ONENOTE_HOST_RE.test(url.hostname)
+    ? {}
+    : { origin: url.origin.toLowerCase() };
 
-  const decodedPath = decodeServerRelativePath(url.pathname);
+  // Only SharePoint paths are the server-relative paths that synced pages carry.
+  const decodedPath = onSharePoint ? decodeServerRelativePath(url.pathname) : undefined;
   if (decodedPath && /\.one$/i.test(decodedPath)) {
     signals.sectionPath = decodedPath;
     const base = decodedPath.slice(decodedPath.lastIndexOf("/") + 1);
@@ -233,7 +240,7 @@ function extractSignalsFromHttpsUrl(url: URL): ExtractedUrlSignals {
   }
 
   // SharePoint library viewer links sometimes pass the server-relative path in `id=...`.
-  if (!signals.sectionPath) {
+  if (onSharePoint && !signals.sectionPath) {
     const idParam = url.searchParams.get("id")?.trim();
     if (idParam?.startsWith("/")) {
       const decodedId = decodeServerRelativePath(idParam);
@@ -279,6 +286,16 @@ function extractSignalsFromHttpsUrl(url: URL): ExtractedUrlSignals {
   }
 
   return signals;
+}
+
+function distinctTitles(candidates: readonly (string | undefined)[]): string[] {
+  const seen = new Set<string>();
+  return candidates.filter((candidate): candidate is string => {
+    const key = candidate ? normalize(candidate) : "";
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 /**
@@ -334,15 +351,8 @@ export function parseOneNoteDeepLink(raw: string): ParsedOneNoteDeepLink | undef
     ? stripOneExt(rawSection).trim() || undefined
     : (urlSignals?.sectionName ?? webSignals?.sectionName);
   const groupPath = urlSignals?.groupPath ?? webSignals?.groupPath;
-  const titles: string[] = [];
-  const seenTitles = new Set<string>();
-  for (const candidate of [rawTitle, urlSignals?.title, webSignals?.title]) {
-    if (!candidate) continue;
-    const key = normalize(candidate);
-    if (!key || seenTitles.has(key)) continue;
-    seenTitles.add(key);
-    titles.push(candidate);
-  }
+  const urlTitles = distinctTitles([urlSignals?.title, webSignals?.title]);
+  const titles = distinctTitles([rawTitle, ...urlTitles]);
   const title = titles[0];
 
   return {
@@ -353,6 +363,7 @@ export function parseOneNoteDeepLink(raw: string): ParsedOneNoteDeepLink | undef
     pageId,
     title,
     titles,
+    urlTitles,
     section,
     siteOrigin,
     sectionPath,
@@ -365,6 +376,37 @@ export function parseOneNoteDeepLink(raw: string): ParsedOneNoteDeepLink | undef
 /** Whether `raw` is a valid OneNote deep link accepted by Nox. */
 export function isOneNoteDeepLink(raw: string): boolean {
   return parseOneNoteDeepLink(raw) !== undefined;
+}
+
+/**
+ * Whether the link says which page, section or notebook it means. A bare sharing
+ * link (`/:o:/s/Team/Eabc`) does not: only SharePoint can resolve it.
+ */
+export function identifiesPage(parsed: ParsedOneNoteDeepLink): boolean {
+  return !!(
+    parsed.pageId ||
+    parsed.title ||
+    parsed.section ||
+    parsed.sectionPath ||
+    parsed.folderPath
+  );
+}
+
+/** The https address that shows the link's page in a browser, if it carries one. */
+export function browserUrl(parsed: ParsedOneNoteDeepLink): string | undefined {
+  if (parsed.webUrl) return parsed.webUrl;
+  if (!parsed.url) return undefined;
+  const url = parseHttpsUrl(parsed.url);
+  if (!url) return undefined;
+  // Without `web=1`, SharePoint downloads a `.one` file instead of showing it.
+  if (
+    SHAREPOINT_HOST_RE.test(url.hostname) &&
+    /\.one$/i.test(url.pathname) &&
+    !url.searchParams.has("web")
+  ) {
+    url.searchParams.set("web", "1");
+  }
+  return url.href;
 }
 
 /** Finds the first valid OneNote deep link argument in an argv array (skipping argv[0]). */
@@ -401,6 +443,18 @@ function matchesFolderPath(
   const nb = normalizePath(candidate.link.notebookId);
   const sp = normalizePath(candidate.link.sectionPath);
   return (!!nb && nb === target) || (!!sp && sp.startsWith(`${target}/`));
+}
+
+/** Whether the link names a folder that `candidate` is known to be outside of. */
+function outsideFolder(
+  candidate: OneNotePageCandidate,
+  parsed: ParsedOneNoteDeepLink,
+): boolean {
+  return (
+    !!parsed.folderPath &&
+    !!(candidate.link.notebookId || candidate.link.sectionPath) &&
+    !matchesFolderPath(candidate, parsed)
+  );
 }
 
 function matchesSectionName(
@@ -541,7 +595,12 @@ export function resolveOneNoteDeepLink(
         parsed.section &&
         only.link.sectionName &&
         !matchesSectionName(only, parsed);
-      if (!originMismatch && !sectionPathMismatch && !sectionNameMismatch) {
+      if (
+        !originMismatch &&
+        !sectionPathMismatch &&
+        !sectionNameMismatch &&
+        !outsideFolder(only, parsed)
+      ) {
         return { status: "matched", id: only.id, match: "title", parsed };
       }
     } else if (byTitle.length > 1) {
@@ -558,9 +617,7 @@ export function resolveOneNoteDeepLink(
         if (narrowed.length > 1 && parsed.groupPath?.length) {
           narrowed = narrowBy(narrowed, (p) => matchesGroupPath(p, parsed.groupPath));
         }
-        if (narrowed.length > 1 && parsed.folderPath) {
-          narrowed = narrowBy(narrowed, (p) => matchesFolderPath(p, parsed));
-        }
+        narrowed = narrowed.filter((p) => !outsideFolder(p, parsed));
       }
       if (narrowed.length === 1) {
         return { status: "matched", id: narrowed[0]!.id, match: "title", parsed };
@@ -603,14 +660,15 @@ export function resolveOneNoteDeepLink(
       }
     }
 
-    // 4c. SharePoint notebook / section-group folder URL.
+    // 4c. SharePoint notebook / section-group folder URL. The path already says which
+    // notebook it is, so an explicit title that matches nothing (a Teams tab's label)
+    // is ignored. A title inside the URL names a page and still has to match.
     if (parsed.folderPath) {
       const inFolder = pages.filter((p) => matchesFolderPath(p, parsed));
       if (inFolder.length) {
         const titleOk =
-          !parsed.titles.length ||
-          titlesMatchContainerName(parsed.titles, parsed.folderName) ||
-          inFolder.some((p) => titlesMatchContainerName(parsed.titles, p.link.notebookName));
+          titlesMatchContainerName(parsed.urlTitles, parsed.folderName) ||
+          inFolder.some((p) => titlesMatchContainerName(parsed.urlTitles, p.link.notebookName));
         if (titleOk) {
           const distinctNotebooks = new Set(
             inFolder.map((p) => `${originOf(p.link.siteUrl) ?? ""}\0${normalizePath(p.link.notebookId)}`),

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  browserUrl,
   findMatchingNotebook,
   findOneNoteDeepLink,
+  identifiesPage,
   isOneNoteDeepLink,
   MAX_DEEP_LINK_LENGTH,
   parseOneNoteDeepLink,
@@ -334,6 +336,73 @@ describe("resolvePage & resolveOneNoteDeepLink", () => {
     });
   });
 
+  it("opens the linked notebook, not a page elsewhere that has the notebook's name", () => {
+    const pages: OneNotePageCandidate[] = [
+      {
+        id: "science-page",
+        title: "Biology",
+        link: makeLink({
+          notebookId: "/sites/Team/Shared Documents/Science",
+          notebookName: "Science",
+          sectionPath: "/sites/Team/Shared Documents/Science/Topics.one",
+          sectionName: "Topics",
+        }),
+      },
+      {
+        id: "biology-page",
+        title: "Cells",
+        link: makeLink({
+          notebookId: "/sites/Team/Shared Documents/Biology",
+          notebookName: "Biology",
+          sectionPath: "/sites/Team/Shared Documents/Biology/Notes.one",
+          sectionName: "Notes",
+        }),
+      },
+    ];
+    const url = noxOpen({
+      url: "https://contoso.sharepoint.com/sites/Team/Shared%20Documents/Biology",
+      title: "Biology",
+    });
+    expect(resolveOneNoteDeepLink(url, pages)).toMatchObject({
+      status: "matched",
+      id: "biology-page",
+      match: "notebook",
+    });
+    // The same with several pages of that name elsewhere, and with the notebook not synced.
+    const twice = [pages[0]!, { ...pages[0]!, id: "science-page-2" }];
+    expect(resolveOneNoteDeepLink(url, [...twice, pages[1]!])).toMatchObject({ id: "biology-page" });
+    expect(resolveOneNoteDeepLink(url, pages.slice(0, 1)).status).toBe("not-found");
+    expect(resolveOneNoteDeepLink(url, twice).status).toBe("not-found");
+  });
+
+  it("ignores a Teams tab label on a notebook folder URL, but not a page named in the URL", () => {
+    const notebookUrl = "https://contoso.sharepoint.com/sites/Team/Shared%20Documents/School";
+    expect(
+      resolveOneNoteDeepLink(noxOpen({ url: notebookUrl, title: "Class notes" }), syncedPages),
+    ).toMatchObject({ status: "matched", id: "math-2", match: "notebook" });
+    expect(
+      resolveOneNoteDeepLink(noxOpen({ url: `${notebookUrl}#Missing%20Page&end` }), syncedPages).status,
+    ).toBe("not-found");
+  });
+
+  it("does not take onenote.com for the page's SharePoint site", () => {
+    const parsed = parseOneNoteDeepLink(
+      noxOpen({ url: "https://www.onenote.com/notebooks/abc", title: "Homework" }),
+    )!;
+    expect(parsed.siteOrigin).toBeUndefined();
+    expect(parsed.folderPath).toBeUndefined();
+    expect(
+      resolveOneNoteDeepLink(parsed.raw, syncedPages.slice(0, 3)),
+    ).toMatchObject({ status: "matched", id: "math-2", match: "title" });
+    // Personal OneDrive is a different site: a page with the same title is another page.
+    expect(
+      resolveOneNoteDeepLink(
+        noxOpen({ url: "https://onedrive.live.com/edit.aspx?resid=1", title: "Homework" }),
+        syncedPages.slice(0, 3),
+      ).status,
+    ).toBe("not-found");
+  });
+
   it("does NOT fall back to section when a specific missing pageId or distinct page title was requested", () => {
     const sectionUrl =
       "https://contoso.sharepoint.com/sites/Team/Shared%20Documents/School/Math.one";
@@ -351,6 +420,30 @@ describe("resolvePage & resolveOneNoteDeepLink", () => {
         syncedPages,
       ).status,
     ).toBe("not-found");
+  });
+});
+
+describe("identifiesPage & browserUrl", () => {
+  const parse = (params: Record<string, string>) => parseOneNoteDeepLink(noxOpen(params))!;
+
+  it("knows that a bare sharing link names no page", () => {
+    const share = "https://contoso.sharepoint.com/:o:/s/Math/Eabc123?e=xyz";
+    expect(identifiesPage(parse({ url: share }))).toBe(false);
+    expect(identifiesPage(parse({ url: "https://1drv.ms/o/s!AbCd" }))).toBe(false);
+    expect(identifiesPage(parse({ url: "https://www.onenote.com/classnotebook" }))).toBe(false);
+    expect(identifiesPage(parse({ url: share, title: "Homework" }))).toBe(true);
+    expect(
+      identifiesPage(parse({ url: "https://contoso.sharepoint.com/sites/Team/Docs/Math.one" })),
+    ).toBe(true);
+  });
+
+  it("prefers the web address and shows .one files instead of downloading them", () => {
+    const file = "https://contoso.sharepoint.com/sites/Team/Docs/Math.one";
+    const web = "https://contoso.sharepoint.com/sites/Team/_layouts/15/Doc.aspx?sourcedoc=1";
+    expect(browserUrl(parse({ url: file, webUrl: web }))).toBe(web);
+    expect(browserUrl(parse({ url: `${file}#Week%201&end` }))).toBe(`${file}?web=1#Week%201&end`);
+    expect(browserUrl(parse({ url: `${file}?web=0` }))).toBe(`${file}?web=0`);
+    expect(browserUrl(parse({ title: "Homework" }))).toBeUndefined();
   });
 });
 
