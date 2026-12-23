@@ -154,7 +154,7 @@ function selectRuntimeDependencies(appPkg: {
 function buildElectronBuilderConfig(options: CliOptions, electronVersion: string) {
   const config: Record<string, unknown> = {
     appId: "com.itonox.nox",
-    protocols: [{ name: "OneNote page in Nox", schemes: ["nox-onenote"] }],
+    protocols: [{ name: "Nox", schemes: ["nox", "nox-onenote"] }],
     productName: "Nox",
     electronVersion,
     artifactName: "Nox-${version}-${arch}.${ext}",
